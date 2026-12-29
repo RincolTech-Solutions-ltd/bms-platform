@@ -63,7 +63,6 @@ export function mayForget(error: unknown, key: string): boolean {
   return settled && !keyMayBeRecorded(key);
 }
 
-/** The fields in which an entry sends the day it is for. */
 /** The forms in which a person chooses the day of an entry. */
 const DATED: EntryKind[] = ['expense', 'savings', 'withdrawal', 'banking', 'advance', 'repayment', 'transfer', 'purchase'];
 

@@ -69,18 +69,22 @@ counted then, although the counter had recorded usage since.
    - **Kept is what was sent, not a hash of it.** A hash covers every field, but it changes when a release adds a field to a request
      (an empty field is part of the JSON) and stops matching when a data key is retired. The phone's own entry would then be
      refused, and entered again it would be there twice. So the row keeps the facts of the request, in `sent`: its numbers,
-     days, ids, yes or no, how it was paid and whether goods were used or damaged. A list of items is kept as its SHA-256.
+     days, ids, yes or no, how it was paid, whether goods were used or damaged and what a package is for. A list of items is kept as its SHA-256.
    - **Compared field by field, by name.** A field that is empty, false or 0 now and unknown to the kept request is a field a release
-     added, and decides nothing. Nor does a kept field that the request does not have any more. Every other difference in
-     what is kept makes it another entry.
+     added, and decides nothing. A kept field that the request does not have any more decides nothing either, unless it is one that a
+     request leaves out when it is not chosen (`SentFacts.LEFT_OUT` and the choices above). The phone leaves "paid from" out for shop
+     cash, so an expense first paid from the bank and then from shop cash is another entry. Every other difference in what is kept
+     makes it another entry.
    - **Never compared with the record.** A record voided, undone, reversed or changed since is still answered.
    - **Other text is not kept**, as typed words can hold a name or a telephone number. When only an explanation, a note, a reason, the
      name of a new item, the time of a banking or withdrawal, or the version of the item a price was set on is another one, the late
      request is answered with the first entry, and the change is not saved.
    - **Keys that `V203` copied.** Their request was never kept, only its answer: the record as it was first recorded. The copy makes
      the facts from that answer, and what the server filled in itself is not compared. Another amount, shop, item, quantity or way of
-     paying is refused as above. So is another day of an expense, savings or a payment, and of the others when a reason was sent with
-     it; without a reason the server may have used the day the entry was made on the phone, so the day proves nothing.
+     paying is refused as above, where the answer names it. The answer of an expense that waited for approval names only its amount.
+     Refused too is another day of an expense, savings or a payment, and of the others when a reason was sent with it; without a
+     reason the server may have used the day the entry was made on the phone, so the day proves nothing. What is not noticed for
+     such a key is listed under Consequences.
 
    So that a difference could not pass unseen where none of this applies, the phone says the amount and the day of the server's record
    beside a sent entry when they are not the ones of the entry: "The server has it as UGX 2,500 on 26 Oct 2026." The day of the entry
@@ -103,16 +107,25 @@ counted then, although the counter had recorded usage since.
   again, it is judged as new, as it was until now.
 - An entry recorded by the release before this one, after `V203` ran, keeps its key for 7 days only. That is the short time of a
   deploy, or the time spent on that release after a rollback.
-- Of a key that `V203` copied some changes are not noticed after the 7 days: a price in a delivery, a Quick add or a list of items, a
-  day without a reason, a day or another field taken away, how a delivery or a Quick add is shared over the shops, and which line of a
-  list was which item. They are the entries of the 7 days
-  before the release, and only when the form was kept open and changed for more than 7 days.
+- After the 7 days the change of a text that is not kept is not noticed (decision 4).
+- Of a key that `V203` copied these changes are not noticed either:
+  - of an expense that waited for approval: anything but its amount;
+  - of a delivery, a Quick add or a list of items: a price, how the goods are shared over the shops, and wholesale prices;
+  - of a delivery: the unit or the pack size of a line, as five pieces and then five boxes;
+  - of a Quick add: the packages, and the category and unit of the new item;
+  - of a list of items: which line was which item, and how it was paid;
+  - of a count: whether it was to be saved at once, and which big drops were ticked as right;
+  - of a payment on account: which sales it was for;
+  - of an advance: who took the money;
+  - a day without a reason, other than of an expense, savings or a payment; and a day or another field taken away, except "paid from".
+
+  They are the entries of the 7 days before the release, and only when the form was kept open and changed for more than 7 days.
 - The late answer of a list of items does not name the categories and units it made, nor its purchase.
 
 **Costs:** one small row per entry, never deleted while the business exists. `bms_app` may only read and insert, and a trigger
 refuses a change, as on the audit log.
 
 **Watch for:** a new route the phone may keep must call `onceForGood`, or it has the 7 days again. `RetailEntrySentAgainLateIT` is the
-test to add it to; it also sends every kind again as `V203` copies it. A release may add a field to one of these requests or take one
-away. It may not fill in, before `onceForGood`, a field that a phone left out, nor read an old field under a new name: an entry still
+test to add it to; it also sends every kind again as `V203` copies it. A release may add a field to one of these requests, or take away one
+that is not in `SentFacts.LEFT_OUT` or its choices. It may not fill in, before `onceForGood`, a field that a phone left out, nor read an old field under a new name: an entry still
 on a phone would then be refused as another one.

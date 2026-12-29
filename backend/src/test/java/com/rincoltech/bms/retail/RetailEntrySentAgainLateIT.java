@@ -795,6 +795,62 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
         softly.assertAll();
     }
 
+    static Map<String, Object> without(Map<String, Object> entry, String field) {
+        Map<String, Object> changed = new LinkedHashMap<>(entry);
+        changed.remove(field);
+        return changed;
+    }
+
+    /** The phone leaves "paid from" out for shop cash, so a change to it is a field that is gone. */
+    @Test
+    void anExpensePaidFromTheBankThenFromShopCashIsRefusedHoweverLate() {
+        LocalDate today = LocalDate.now(BusinessClock.DEFAULT_ZONE);
+        ok(post(
+                "/bankings",
+                body(
+                        "branch_id",
+                        hq,
+                        "amount_minor",
+                        30_000,
+                        "business_date",
+                        today.minusDays(3).toString(),
+                        "date_reason",
+                        "Test reason"),
+                CashbookTestSupport.key()));
+        Map<String, Object> bank = expense(EIGHT_DAYS);
+        bank.remove("offline");
+        bank.put("business_date", today.minusDays(1).toString());
+        bank.put("date_reason", "Test reason");
+        bank.put("paid_from", "bank");
+        SoftAssertions softly = new SoftAssertions();
+        refusedWhenChanged(softly, "/expenses", bank, List.of(without(bank, "paid_from")));
+        Map<String, Object> shopCash = without(bank, "paid_from");
+        refusedWhenChanged(softly, "/expenses", shopCash, List.of(with(shopCash, "paid_from", "bank")));
+        softly.assertAll();
+    }
+
+    /** A list bought with cash, then sent as stock the shop already had. */
+    @Test
+    void aListWhosePaymentWasTakenAwayIsRefusedHoweverLate() {
+        Map<String, Object> list = body(
+                "csv",
+                "description,category,unit,qty,cost_price,sell_price\nTest Paid Rice,Test Food,Piece,5,4000,5000\n",
+                "branch_id",
+                hq,
+                "paid_from",
+                "cash");
+        String key = CashbookTestSupport.key();
+        ok(post("/products/import?dry_run=false", list, key));
+        Map<String, Long> before = written();
+        forgetKeys();
+        SoftAssertions softly = new SoftAssertions();
+        refusedAsAnother(softly, "not paid", post("/products/import?dry_run=false", without(list, "paid_from"), key));
+        ResponseEntity<JsonNode> same = post("/products/import?dry_run=false", list, key);
+        softly.assertThat(same.getStatusCode()).as("%s", same.getBody()).isEqualTo(HttpStatus.OK);
+        softly.assertThat(written()).isEqualTo(before);
+        softly.assertAll();
+    }
+
     /** The day a person takes away again, for an entry of today, is a change too. */
     @Test
     void anEntryWhoseDayWasTakenAwayIsRefusedHoweverLate() {

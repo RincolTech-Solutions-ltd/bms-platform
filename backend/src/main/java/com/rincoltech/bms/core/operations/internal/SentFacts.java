@@ -19,13 +19,27 @@ import tools.jackson.databind.node.ObjectNode;
  *
  * <p>Not a hash of the request, which inside the 7 days is enough: a field added by a release, or a data key retired, would
  * give the phone's own entry another hash, and it would be refused though it is recorded. Here a field is compared by name,
- * and one that says nothing on either side (left out, null, false, 0, empty) or that the request does not have any more
- * decides nothing.
+ * and one that says nothing on either side (left out, null, false, 0, empty) decides nothing. Nor does a kept field that the
+ * request does not have any more, except those of {@link #LEFT_OUT}.
  */
 final class SentFacts {
 
-    /** The texts that are one of a few fixed words, never typed: how it was paid, or used or damaged. */
-    private static final Set<String> CODES = Set.of("method", "payment_method", "paid_from", "kind");
+    /** The texts that are one of a few fixed words, never typed: how it was paid, used or damaged, what a package is for. */
+    private static final Set<String> CODES = Set.of("method", "payment_method", "paid_from", "kind", "packs.purpose");
+
+    /**
+     * The fields a request leaves out when they are not given (JsonInclude NON_NULL, or the phone does), beside {@link #CODES}.
+     * One that was sent and is missing now was taken away by the person: paid from the bank, then from shop cash. A release may
+     * not take one of these away from a request while phones may still hold entries with it.
+     */
+    private static final Set<String> LEFT_OUT = Set.of(
+            "supplier_id",
+            "shops",
+            "wholesale_list_id",
+            "wholesale_list_ref",
+            "wholesale_prices",
+            "commit",
+            "acknowledged");
 
     /** The text of a list of items (POST /retail/products/import). */
     private static final String LIST = "csv";
@@ -52,7 +66,9 @@ final class SentFacts {
         if (value.isObject()) {
             ObjectNode out = JsonNodeFactory.instance.objectNode();
             for (Map.Entry<String, JsonNode> field : value.properties()) {
-                JsonNode kept = fact(field.getKey(), field.getValue());
+                // A withdrawal's or an advance's purpose is typed; a package's is a choice.
+                boolean choice = name.equals("packs") && field.getKey().equals("purpose");
+                JsonNode kept = fact(choice ? "packs.purpose" : field.getKey(), field.getValue());
                 if (kept != null) {
                     out.set(field.getKey(), kept);
                 }
@@ -94,7 +110,9 @@ final class SentFacts {
         }
         if (kept.isObject() && sent.isObject()) {
             return kept.properties().stream()
-                            .allMatch(f -> !sent.has(f.getKey()) || agree(f.getValue(), sent.get(f.getKey())))
+                            .allMatch(f -> sent.has(f.getKey())
+                                    ? agree(f.getValue(), sent.get(f.getKey()))
+                                    : !takenAway(f.getKey()) || saysNothing(f.getValue()))
                     && sent.properties().stream().allMatch(f -> kept.has(f.getKey()) || saysNothing(f.getValue()));
         }
         if (kept.isArray() && sent.isArray()) {
@@ -111,6 +129,10 @@ final class SentFacts {
         return kept.getNodeType() != sent.getNodeType() || kept.equals(sent);
     }
 
+    private static boolean takenAway(String field) {
+        return CODES.contains(field) || LEFT_OUT.contains(field);
+    }
+
     /** What a field a release added holds when an older phone sends its entry, which does not know the field. */
     private static boolean saysNothing(JsonNode value) {
         if (value.isContainer()) {
@@ -124,13 +146,28 @@ final class SentFacts {
     /**
      * A key V203 copied: what the record said when it was made. A field the request leaves out was filled in by the server,
      * so it decides nothing. {@code with_reason} holds a day that is the day sent only when the reason for it was sent too:
-     * without one the day an entry was made on the phone is recorded instead (OfflineEntry).
+     * without one the day an entry was made on the phone is recorded instead (OfflineEntry). Where the money came from is
+     * told by its absence too: an expense without it is paid from shop cash, a Quick add without it paid nothing.
      */
     private static boolean sameAsAnswered(JsonNode kept, JsonNode sent) {
         JsonNode request = sent.path("request").isObject() ? sent.get("request") : sent;
         return given(kept.get(ANSWERED), request)
-                && (!request.path("date_reason").isString() || given(kept.path(WITH_REASON), request))
+                && samePaidFrom(kept, request)
+                && (!hasReason(request) || given(kept.path(WITH_REASON), request))
                 && (!kept.path(ITEMS).isObject() || quantities(kept.get(ITEMS)).equals(perItem(request)));
+    }
+
+    private static boolean hasReason(JsonNode request) {
+        JsonNode reason = request.path("date_reason");
+        return reason.isString() && !reason.asString().isBlank();
+    }
+
+    private static boolean samePaidFrom(JsonNode kept, JsonNode request) {
+        JsonNode from = kept.get(ANSWERED).path("paid_from");
+        boolean quickAdd = kept.path(ITEMS).has("");
+        return !from.isString()
+                || request.path("paid_from").isString()
+                || (from.asString().equals("cash") && !quickAdd);
     }
 
     private static boolean given(JsonNode answered, JsonNode request) {

@@ -39,7 +39,8 @@ public interface Idempotency {
      * person's key is {@link #OTHER_USER}; another route's, or another entry's, is {@link #KEY_REUSED}. A key with no row is a
      * new request, judged as before.
      *
-     * <p>What was sent is compared field by field, by name, so a release may add a field to a request or take one away. It may
+     * <p>What was sent is compared field by field, by name, so a release may add a field to a request or take one away (but
+     * see {@code SentFacts.LEFT_OUT}). It may
      * not fill in, before this call, a field a phone left out, nor read an old field under a new name: an entry a phone still
      * holds would then be taken for another one and refused.
      */

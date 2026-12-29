@@ -52,8 +52,7 @@ class SentFactsTest {
                     .as(added)
                     .isTrue();
         }
-        assertThat(same(EXPENSE, EXPENSE.replace("\"paid_from\": \"cash\",", "")))
-                .isTrue();
+        assertThat(same(EXPENSE.replace("{", "{\"old_field\": 5, "), EXPENSE)).isTrue();
         assertThat(same(EXPENSE, EXPENSE.replace("2000", "\"2000\"")))
                 .as("a field whose type changed")
                 .isTrue();
@@ -87,6 +86,31 @@ class SentFactsTest {
         assertThat(same("{\"csv\": \"a\"}", "{\"csv\": \"b\"}")).isFalse();
     }
 
+    /** The phone leaves "paid from" out for shop cash, and other choices when they are not made. */
+    @Test
+    void aChoiceTakenAwayIsAnotherEntry() {
+        String bank = EXPENSE.replace("\"cash\"", "\"bank\"");
+        String shopCash = EXPENSE.replace("\"paid_from\": \"cash\",", "");
+        assertThat(same(bank, shopCash)).isFalse();
+        assertThat(same(shopCash, bank)).isFalse();
+        assertThat(same(bank, bank)).isTrue();
+        assertThat(same(shopCash, shopCash)).isTrue();
+        String list = "{\"request\": {\"csv\": \"a\", \"paid_from\": \"cash\"}, \"make_codes\": true}";
+        assertThat(same(list, list.replace(", \"paid_from\": \"cash\"", ""))).isFalse();
+        assertThat(same(list, list)).isTrue();
+        String count = "{\"commit\": true, \"lines\": []}";
+        assertThat(same(count, count.replace("\"commit\": true, ", ""))).isFalse();
+        String goods = "{\"lines\": [{\"qty\": 1, \"wholesale_prices\": [{\"price_minor\": 5}]}]}";
+        assertThat(same(goods, "{\"lines\": [{\"qty\": 1}]}")).isFalse();
+        assertThat(same("{\"commit\": false, \"acknowledged\": []}", "{}"))
+                .as("nothing was said")
+                .isTrue();
+        String packs = "{\"purpose\": \"Typed words\", \"packs\": [{\"purpose\": \"buy\"}]}";
+        assertThat(SentFacts.of(json(packs))).isEqualTo(json("{\"packs\": [{\"purpose\": \"buy\"}]}"));
+        assertThat(same(packs, packs.replace("buy", "sell"))).isFalse();
+        assertThat(same(packs, packs)).isTrue();
+    }
+
     /** Typed words are not kept, so they alone do not make another entry: ADR-249 says so. */
     @Test
     void anotherExplanationAloneIsNotNoticed() {
@@ -115,10 +139,27 @@ class SentFactsTest {
     }
 
     @Test
+    void whereTheMoneyOfACopiedKeyCameFromIsComparedWhenItIsLeftOutToo() {
+        String none = "{\"amount_minor\": 2000}";
+        assertThat(copied("{\"paid_from\": \"bank\"}", "{}", "null", none)).isFalse();
+        assertThat(copied("{\"paid_from\": \"cash\"}", "{}", "null", none))
+                .as("the server answers cash to an expense without it")
+                .isTrue();
+        assertThat(copied("{\"paid_from\": \"cash\"}", "{}", "null", none.replace("}", ", \"paid_from\": \"bank\"}")))
+                .isFalse();
+        assertThat(copied("{\"paid_from\": \"cash\"}", "{}", "{\"\": 5}", "{\"qty\": 5, \"paid_from\": null}"))
+                .as("a Quick add without it is opening stock")
+                .isFalse();
+    }
+
+    @Test
     void theDayOfACopiedKeyIsComparedWhereItIsTheDaySent() {
         String day = "{\"purchased_on\": \"2026-11-03\"}";
         assertThat(copied("{}", day, "null", "{\"purchased_on\": \"2026-11-05\", \"date_reason\": null}"))
                 .as("dated by the phone, not by the day sent")
+                .isTrue();
+        assertThat(copied("{}", day, "null", "{\"purchased_on\": \"2026-11-05\", \"date_reason\": \"  \"}"))
+                .as("spaces are no reason")
                 .isTrue();
         assertThat(copied("{}", day, "null", "{\"purchased_on\": \"2026-11-05\", \"date_reason\": \"Test\"}"))
                 .isFalse();
