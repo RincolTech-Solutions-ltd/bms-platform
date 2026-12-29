@@ -67,7 +67,9 @@ describe.each([
 
     // The page loads under the cover with nothing but the phone to read from.
     await page.waitForFunction(() => !document.documentElement.hasAttribute('data-updating'), undefined, { timeout: 15_000 });
-    await context.setOffline(true);
+    // The server is gone. Chromium is told so as well; this WebKit, once told, ends every page load with an error of its own and never asks the worker.
+    await shop.stop();
+    if (name !== 'WebKit') await context.setOffline(true);
     await page.evaluate((key) => {
       sessionStorage.removeItem(key);
       sessionStorage.setItem('bms.updateCover', JSON.stringify({ at: Date.now(), from: 'another' }));
@@ -76,6 +78,5 @@ describe.each([
     await figures(page);
     expect(await looks(page)).toEqual([{ where: 'cover', own: true, theme }]);
     await context.close();
-    await shop.stop();
   });
 });
