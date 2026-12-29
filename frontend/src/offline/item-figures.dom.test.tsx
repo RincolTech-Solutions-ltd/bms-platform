@@ -47,6 +47,7 @@ import { COPY_TRIES, OfflineProvider, browserServices, useOfflineSupport, type O
 import { OfflineProductPicker } from './offline-sale';
 import type { OutboxItem } from './outbox';
 import { isSavedCopy, keepReads, restore } from './read-cache';
+import { COPY_AGAIN_MS } from './copy-follows';
 import { memoryStore } from './store';
 import { testConnectivity } from './test-kit';
 
@@ -63,6 +64,8 @@ let shelf: Record<string, { qty: number; sell: number }>;
 let whole: { path: string; let: () => void; signal: AbortSignal }[];
 let hold: boolean;
 let smallFails: boolean;
+/** Items switched off: the whole copy leaves them out, a small read still brings them, as the server does. */
+let off: Set<string>;
 let wholeFails: boolean;
 let smallWaits: Promise<void> | undefined;
 let asked: string[];
@@ -80,6 +83,7 @@ beforeEach(() => {
   whole = [];
   hold = false;
   smallFails = false;
+  off = new Set();
   wholeFails = false;
   smallWaits = undefined;
   asked = [];
@@ -92,7 +96,7 @@ beforeEach(() => {
     if (request.method !== 'GET') return write(request);
     const query = url.searchParams.get('query') ?? '';
     const level = url.searchParams.get('stock_level');
-    const items = Object.keys(shelf).filter((i) => code(i).includes(query));
+    const items = Object.keys(shelf).filter((i) => code(i).includes(query) && (query !== '' || path !== '/products' || !off.has(i)));
     const list = path === '/stock' ? { items: level ? [] : items.map((i) => ({ product_id: i, ...line(i) })) }
       : path === '/stock/all-branches' ? { branches: [{ id: shop, name: 'Test Shop' }, { id: id(501), name: 'Test Store' }], items: items.map((i) => { const { qty, ...rest } = line(i); return { product_id: i, ...rest, total_qty: qty, balances: [{ branch_id: id(501), qty: '0.000' }, { branch_id: shop, qty }] }; }) }
         : path === '/products' ? { items: items.map((i) => ({ id: i, ...line(i) })) }
@@ -668,6 +672,75 @@ describe('entries kept on the phone, and the copies it keeps', () => {
     const before = asked.length;
     await settled();
     expect(asked).toHaveLength(before);
+  }, 20_000);
+
+  const copiesRead = () => asked.filter((a) => a === '/products').length;
+
+  // Nothing here looks at the numbers: it fails only when the screen itself does not ask for the copy.
+  it.each([
+    { view: 'search' as View, when: 'open before the delivery', opened: true },
+    { view: 'search' as View, when: 'opened after it', opened: false },
+    { view: 'pictures' as View, when: 'open before the delivery', opened: true },
+    { view: 'pictures' as View, when: 'opened after it', opened: false },
+  ])('the $view of Sell, $when, asks for the copy by itself after a delivery the outbox sent', async ({ view, opened }) => {
+    const { open } = await sell(view, opened);
+    asked = [];
+    await deliver();
+    await settled();
+    open();
+    await waitFor(() => expect(copiesRead()).toBe(1));
+  });
+
+  it.each([
+    { what: 'one item switched off whose small read was lost', long: false },
+    { what: 'a long delivery with items switched off past the first 20', long: true },
+  ])('after $what, a sale reads the copy once, not once for the item that left it too', async ({ long }) => {
+    const { open } = await sell('pictures');
+    if (long) {
+      off = new Set([id(121), id(122)]);
+      await deliver();
+      await act(async () => { hold = false; whole.forEach((w) => w.let()); });
+    } else {
+      off = new Set([bulb]);
+      smallFails = true;
+      await act(() => buy(bulb, 1));
+    }
+    open();
+    await settled();
+    await settled();
+    smallFails = false;
+    // The item is still waited for, and the copy does not hold it any more.
+    expect(figuresOf(client)?.again(itemsScope(shop)).size).toBe(long ? 2 : 1);
+    expect(screen.getByTestId('copy').textContent).toBe(long ? '25' : '26');
+    for (let n = 0; n < 3; n++) {
+      asked = [];
+      await act(() => buy(cable, -1));
+      await settled();
+      await settled();
+      expect(copiesRead()).toBe(1);
+    }
+  });
+
+  it('tries a copy that could not be read once more after a while, and then leaves it to the next save', async () => {
+    const { says } = await sell('pictures');
+    await deliver();
+    await settled();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    asked = [];
+    wholeFails = true;
+    await act(async () => { hold = false; whole.forEach((w) => w.let()); });
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    await wait(COPY_AGAIN_MS - 1000);
+    expect(copiesRead()).toBe(0);
+    await wait(1500);
+    expect(copiesRead()).toBe(1);
+    await wait(COPY_AGAIN_MS * 6);
+    expect(copiesRead()).toBe(1);
+    expect(await says(last)).toContain('Reading again');
+    wholeFails = false;
+    await act(() => buy(cable, 1, false));
+    await wait(100);
+    await waitFor(async () => expect(await says(last)).not.toContain('Reading again'));
   }, 20_000);
 
   it('the search of Sell with no internet says it too, by the number the copy still has', async () => {

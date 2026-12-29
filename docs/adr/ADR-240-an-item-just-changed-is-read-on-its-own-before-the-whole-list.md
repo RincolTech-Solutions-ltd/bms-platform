@@ -42,6 +42,8 @@ There was a second fault. A list on its way for the first time was not stopped b
    the quantity, with and without internet, in place of Out or Low; a picture on Sell, in place of Out of stock or Only N left; and the page of
    an item shown from the phone. An item put on a line meanwhile goes without its quantity, so the line says nothing by the old number.
    A screen that shows the copy has it read again while items of it wait, also when it was opened after the save (`offline/copy-follows.ts`).
+   Only an item the copy holds is a reason to: one switched off is in no later copy, so it never makes a sale read the copy again. When
+   that read fails it is tried once more after 10 seconds. After that the next save, the internet coming back or the 15 minute timer asks.
 6. **One quiet line says that the rest is being read:** "Reading the rest of the list again." The counts of Low and Out show no number while
    a row is newer than the list they come from (ADR-235), and the totals of Stores and shops are not shown until the whole list
    is in, also when that read fails or waits for the internet: one line then says that they come with it.

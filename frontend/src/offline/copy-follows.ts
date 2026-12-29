@@ -1,8 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
+import type { Product } from '../api/retail';
 import { smallReadsFirst } from '../api/saved-items';
 import { figuresOf, itemsScope, useReadingAgain } from './item-figures';
 import { useOffline, useOnline } from './offline-context';
+
+/** How long after a read of the copy that failed it is tried once more. */
+export const COPY_AGAIN_MS = 10_000;
 
 /**
  * Keeps the phone's copy of a shop's items up with the saves, for a screen that shows it (`on`). Every such screen calls this: nothing else
@@ -27,15 +31,30 @@ export function useCopyFollows(branchId: string | undefined, on: boolean): void 
     staleTime: Infinity,
   });
   // Items the small reads of a save left out, or could not bring, also when that save was made before this screen was opened, or sent by the
-  // outbox. The set is a new one with each change, and a call while the copy is being read is given that read, so this never goes round.
+  // outbox. Only an item the copy itself holds is a reason to read it: one switched off is not in the next copy, so no read would ever free it
+  // and each later sale would ask for the whole copy again. A call while the copy is being read is given that read.
   const scope = itemsScope(branchId);
   const left = useReadingAgain(scope);
+  const rows = useRef<Product[]>([]);
+  rows.current = offline?.catalogue?.products[branchId ?? ''] ?? [];
   useEffect(() => {
     if (!on || !online || left.size === 0) return undefined;
     let live = true;
-    void Promise.resolve(smallReadsFirst()).then(() => {
-      if (live && figuresOf(queryClient)?.again(scope).size) void refresh.current?.();
-    });
-    return () => { live = false; };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waits = () => {
+      const now = figuresOf(queryClient)?.again(scope);
+      return live && now !== undefined && rows.current.some((r) => now.has(r.id ?? ''));
+    };
+    void (async () => {
+      await smallReadsFirst();
+      if (!waits()) return;
+      await refresh.current?.();
+      // The read failed. It is tried once more; after that the next save, the internet coming back or the 15 minutes ask for it.
+      if (live) timer = setTimeout(() => { if (waits()) void refresh.current?.(); }, COPY_AGAIN_MS);
+    })();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
   }, [on, online, left, scope, queryClient]);
 }
