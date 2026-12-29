@@ -1313,7 +1313,7 @@ class RetailOrderItemChangesIT extends IntegrationTest {
 
     /**
      * Issue #1660: the discount of a price changed on an order is measured from the list price it was changed from, also when the
-     * list has another price or, on a strict list, none by the day of delivery. List price 9,000, typed 8,500, retail 10,000.
+     * list, strict or not, has no price for the item by the day of delivery. List price 9,000, typed 8,500, retail 10,000.
      */
     @Test
     void theDiscountOfAChangedPriceIsMeasuredFromTheListPriceOfTheOrder() {
