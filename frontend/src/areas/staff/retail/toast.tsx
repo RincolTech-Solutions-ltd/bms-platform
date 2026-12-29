@@ -108,7 +108,10 @@ function useClearOfField(pill: RefObject<HTMLElement>): boolean {
   return top;
 }
 
-/** A message up to this many letters never needs a line without its button: it is narrower than what `.toast-acts` keeps for it. */
+/**
+ * A message up to this many letters keeps its button beside it: at normal text size it is narrower than the 176 px that `.toast-acts` keeps for the
+ * words. With large text it can be wider, and then wraps beside the button.
+ */
 const SHORT_MESSAGE = 20;
 
 export function Toast({ message, tone, silent = false, action, more }: { message: string; tone: ToastTone; silent?: boolean; action?: ToastAction; /** Muted words after the message, such as how many more there are. */ more?: string }) {
