@@ -54,6 +54,8 @@ const BMS_BACK_AGAIN_MS = 1000;
 const BMS_BACK_TRIES = 15;
 /** How long another worker of this phone may take to say its build; one from before #1541 never does. */
 const BMS_WHICH_MS = 1500;
+/** A file the page asks for that did not come, or came broken, is asked for again after these. */
+const BMS_AGAIN_MS = [300, 1000];
 const BMS_NOT_PAGES = [/^\/api\//, /^\/healthz/, /^\/readyz/, /^\/version/, /^\/robots\.txt$/];
 
 const bmsPause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -538,24 +540,54 @@ async function bmsNavigate(event) {
   }
 }
 
-/** A file of the build, cache first: this build's own copy, else any cache, else the network, kept for next time. */
+/**
+ * A file from the server, asked for again when it does not come or comes broken (issue #1670), past the browser's own cache, whose bad copy would
+ * else be answered every time: a page whose module failed once may never ask again. A 404 is an answer. `fresh`: past that cache at once, and
+ * once, since the page itself asks again.
+ */
+async function bmsFromServer(request, file, fresh) {
+  for (let tried = 0; ; tried++) {
+    const last = fresh || tried === BMS_AGAIN_MS.length || (self.navigator && self.navigator.onLine === false);
+    try {
+      const response = await fetch(request, fresh || tried > 0 ? { cache: 'reload' } : {});
+      if (last || response.status === 404 || !file.path.startsWith('/assets/')) return response;
+      if (bmsKeepable(response, file.path) && (await bmsIsFile(file, await response.clone().arrayBuffer()))) return response;
+    } catch (e) {
+      if (last) throw e;
+    }
+    await bmsPause(BMS_AGAIN_MS[tried]);
+  }
+}
+
+/**
+ * A file of the build, cache first: this build's own copy, else any cache, else the network, kept for next time. A page whose screen did not
+ * open asks for the server's copy (`Bms-Fresh`, frontend/src/app/screen-files.ts), which takes the place of the one kept here.
+ */
 async function bmsAsset(request) {
   const path = new URL(request.url).pathname;
+  const fresh = Boolean(request.headers && request.headers.get('Bms-Fresh'));
   let own = null;
+  let kept;
   try {
     own = await caches.open(BMS_OWN);
-    const mine = await own.match(request, { ignoreSearch: true, ignoreVary: true });
-    if (mine) return mine;
-    const hit = await caches.match(request, { ignoreSearch: true, ignoreVary: true });
-    if (hit) return hit;
+    const ways = { ignoreSearch: true, ignoreVary: true };
+    kept = (await own.match(request, ways)) || (await caches.match(request, ways));
+    if (kept && !fresh) return kept;
   } catch (e) {
     // Fall through to the network.
   }
-  const response = await fetch(request);
+  const file = BMS_NEEDED.find((needed) => needed.path === path) || { path };
+  let response;
+  try {
+    response = await bmsFromServer(request, file, fresh);
+  } catch (e) {
+    if (kept) return kept;
+    throw e;
+  }
+  if (kept && !bmsKeepable(response, path)) return kept;
   if (own && path.startsWith('/assets/') && bmsKeepable(response, path)) {
     const copy = response.clone();
     // A file staff screens need is kept only when it is the one the build made; a later save counts what is here as saved.
-    const file = BMS_NEEDED.find((needed) => needed.path === path) || { path };
     const keep = async () => (await bmsIsFile(file, await copy.clone().arrayBuffer())) && own.put(request, copy);
     keep().catch(() => {});
   }

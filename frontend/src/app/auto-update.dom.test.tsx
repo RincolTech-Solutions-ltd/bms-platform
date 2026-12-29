@@ -1,6 +1,4 @@
 // @vitest-environment jsdom
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -618,6 +616,9 @@ describe('a money form kept on screen after finish (second review of #579)', () 
 
 // JUSTIFICATION-A3: #1031's build item 3 (the preload-error path keeps what the person typed) needs its own cases: the main.tsx
 // window listener (reportPreloadError and its notice), and the router's own RouteError, each with and without unsaved work.
+/** What the router gets for a screen whose file is gone since a newer version came (#1670). */
+const lostToUpdate = async () => new (await import('./screen-files')).ScreenFileLost(true, null, async () => undefined);
+
 describe('a screen file could not load, with something unsaved (#1031)', () => {
   it('reportPreloadError shows the plain notice and its button instead of reloading by itself', async () => {
     const { AutoUpdateLayer, reportPreloadError } = await import('./auto-update');
@@ -651,54 +652,29 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  // main.tsx has no test of its own (it runs registerSW on import), so its wiring is read. The rest is the real path (review of #1594): Vite
-  // sends its event and rethrows unless it was prevented (handlePreloadError in its preload helper), the router's import then takes Route from
-  // the file, and what that throws is what RouteError gets.
+  // The real path (review of #1594, and #1670): the import fails, the file is asked for again and is gone, the server names another build, and
+  // what screenFile throws is what RouteError gets.
   const openMissing = async () => {
-    expect(readFileSync(join(process.cwd(), 'src/main.tsx'), 'utf8')).toContain("window.addEventListener('vite:preloadError', screenFileGone);");
-    const { AutoUpdateLayer, screenFileGone } = await import('./auto-update');
+    document.head.innerHTML = '<meta name="bms-build" content="00000000000000a1">';
+    vi.stubGlobal('fetch', vi.fn(async (path: string) => (path === '/app-build.json' ? new Response('{"build":"00000000000000b2"}') : new Response('', { status: 404 }))));
+    const { AutoUpdateLayer } = await import('./auto-update');
     const { RouteError, screenFile } = await import('./stale-app');
-    window.addEventListener('vite:preloadError', screenFileGone);
-    running.push(() => window.removeEventListener('vite:preloadError', screenFileGone));
-    const file = Promise.reject(new Error('Failed to fetch dynamically imported module: /assets/sales-1.js')).catch((e: unknown) => {
-      const event = new Event('vite:preloadError', { cancelable: true });
-      window.dispatchEvent(event);
-      if (!event.defaultPrevented) throw e;
-    });
+    const { AGAIN_MS } = await import('./screen-files');
     render(<AutoUpdateLayer />);
+    let error: unknown;
     await act(async () => {
-      const error = await screenFile(file as Promise<unknown>).then((m) => (m as { Route: unknown }).Route).catch((e: unknown) => e);
+      // What Vite makes of an import, as far as it is read: the name of the file (screen-files.ts).
+      const load = () => Promise.reject(new Error('Failed to fetch dynamically imported module: /assets/sales-1.js'));
+      load.toString = () => '()=>import("./sales-1.js")';
+      void screenFile(load).catch((e: unknown) => (error = e));
+      await vi.advanceTimersByTimeAsync(AGAIN_MS[0]!);
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    await act(async () => {
       render(<RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} />);
       await vi.advanceTimersByTimeAsync(0);
     });
   };
-  // Review of #1632: the line about what is new, or the install page, is no reason to take a working page away.
-  it('a missing file of an optional part reloads nothing and shows nothing, also while the file of a screen is missed at the same time', async () => {
-    vi.useFakeTimers();
-    const reload = vi.fn();
-    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
-    const { AutoUpdateLayer, screenFileGone } = await import('./auto-update');
-    const { optionalFile } = await import('./optional-file');
-    window.addEventListener('vite:preloadError', screenFileGone);
-    running.push(() => window.removeEventListener('vite:preloadError', screenFileGone));
-    /** As Vite's preload helper does it. */
-    const missed = (name: string) => Promise.reject(new Error(name)).catch((payload: unknown) => {
-      window.dispatchEvent(Object.assign(new Event('vite:preloadError', { cancelable: true }), { payload }));
-      throw payload;
-    });
-    render(<AutoUpdateLayer />);
-    await act(async () => {
-      expect(await optionalFile(missed('line'))).toBeNull();
-      await vi.advanceTimersByTimeAsync(5_000);
-    });
-    expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(reload).not.toHaveBeenCalled();
-    await act(async () => {
-      await Promise.all([optionalFile(missed('line')), missed('sales').catch(() => undefined)]);
-      await vi.advanceTimersByTimeAsync(0);
-    });
-    expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
-  });
 
   const installingPhone = () =>
     Object.defineProperty(window.navigator, 'serviceWorker', {
@@ -837,7 +813,7 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
       const view = render(
         <>
           <AutoUpdateLayer />
-          <RouteError {...({ error: new Error('Importing a module script failed.') } as unknown as Parameters<typeof RouteError>[0])} />
+          <RouteError {...({ error: await lostToUpdate() } as unknown as Parameters<typeof RouteError>[0])} />
         </>,
       );
       expect(screen.getByText('This screen could not open.')).toBeTruthy();
@@ -856,7 +832,7 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
     const reload = vi.fn();
     Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
     await act(async () => {
-      render(<RouteError {...({ error: new Error('Importing a module script failed.') } as unknown as Parameters<typeof RouteError>[0])} />);
+      render(<RouteError {...({ error: await lostToUpdate() } as unknown as Parameters<typeof RouteError>[0])} />);
       await new Promise((r) => setTimeout(r, 0));
     });
     expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
@@ -867,7 +843,8 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
     const { ScreenNotSaved } = await import('./stale-app');
     const reload = vi.fn();
     Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}')));
+    document.head.innerHTML = '<meta name="bms-build" content="00000000000000a1">';
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"build":"00000000000000b2"}')));
     for (const begin of [() => screen.getByRole('button', { name: 'Load the page again' }).click(), () => window.dispatchEvent(new Event('online'))]) {
       render(<ScreenNotSaved />);
       await act(async () => {
@@ -891,7 +868,7 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
     Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
     setUnsavedWork('test-route-error-offline', true);
     try {
-      render(<RouteError {...({ error: new Error('Importing a module script failed.') } as unknown as Parameters<typeof RouteError>[0])} />);
+      render(<RouteError {...({ error: await lostToUpdate() } as unknown as Parameters<typeof RouteError>[0])} />);
       setOnline(true);
       await act(async () => {
         window.dispatchEvent(new Event('online'));

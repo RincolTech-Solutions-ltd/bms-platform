@@ -1,4 +1,4 @@
-import { createLazyRoute, type ErrorComponentProps } from '@tanstack/react-router';
+import { createLazyRoute, useRouter, type ErrorComponentProps } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { reportPreloadError, useScreenStands } from './auto-update';
 import { hasUnsavedWork } from './unsaved-work';
@@ -6,7 +6,9 @@ import { appKnownOffline } from '../offline/connectivity';
 import { otherBuildSaved } from '../offline/readiness';
 import { coverStays } from './update-cover';
 import { savedSoFar } from './update-progress';
-import { UpdatingScreen, type UpdatingState } from './updating-screen';
+import { newVersion, openScreen, ScreenFileLost } from './screen-files';
+import { BusyButton } from './ui/BusyButton';
+import { TRY_AGAIN, UpdatingScreen, type UpdatingState } from './updating-screen';
 
 // After a deploy the screens are split into new files with new names (ADR-009), and the old ones are gone.
 // A phone still running the app it loaded before the deploy then fails to open the next screen with
@@ -168,19 +170,14 @@ function useFreshApp(first: UpdatingState | null = null): [UpdatingState | null,
   return [state, get];
 }
 
-/** Stands in for a screen whose file never arrived: the plain line and Load the page again. Once the server answers again (the
- * browser's online event, or a check every 30 seconds) it loads the app again by itself unless something on the page is unsaved.
- * Never a reload offline, which would show the browser's own page. */
-export function ScreenNotSaved() {
-  const [getting, get] = useFreshApp();
+/** Runs `run` when the server answers again: at the browser's online event, or by a look every 30 seconds; while `on`. */
+function useWhenBack(on: boolean, run: () => void): void {
   useEffect(() => {
-    // Not while it loads already; it looks again should the network go before the new version is here.
-    if (getting) return;
+    if (!on) return;
     let done = false;
     const back = async () => {
-      if (done || hasUnsavedWork() || !(await serverAnswers()) || done) return;
-      done = true;
-      void get(loadFreshApp);
+      if (done || !(await serverAnswers()) || done) return;
+      run();
     };
     const timer = window.setInterval(() => void back(), ASK_AGAIN_MS);
     const online = () => void back();
@@ -190,14 +187,37 @@ export function ScreenNotSaved() {
       window.clearInterval(timer);
       window.removeEventListener('online', online);
     };
-  }, [getting, get]);
+  }, [on, run]);
+}
+
+/** Stands in for a screen whose file never arrived: the plain line and Load the page again. Once the server answers again (the
+ * browser's online event, or a check every 30 seconds) it loads the app again by itself unless something on the page is unsaved.
+ * Never a reload offline, which would show the browser's own page. The update screen shows only when there is another version (#1670). */
+export function ScreenNotSaved() {
+  const [getting, get] = useFreshApp();
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(
+    async (tapped: boolean) => {
+      if (!tapped && hasUnsavedWork()) return;
+      setBusy(true);
+      if (isOffline() || (await newVersion())) await get(tapped ? loadOnTap : loadFreshApp);
+      else {
+        location.reload();
+        await wait(LEAVE_MS);
+      }
+      setBusy(false);
+    },
+    [get],
+  );
+  // Not while it loads already; it looks again should the network go before the new version is here.
+  useWhenBack(!getting && !busy, useCallback(() => void load(false), [load]));
   if (getting) return <UpdatingScreen state={getting} onTry={() => void get(loadOnTap)} />;
   return (
     <div role="alert" className="alert alert-info">
       <p>{NOT_SAVED_WORDS}</p>
-      <button type="button" className="btn btn-primary" onClick={() => void get(loadOnTap)}>
+      <BusyButton type="button" className="btn btn-primary" busy={busy} onClick={() => void load(true)}>
         Load the page again
-      </button>
+      </BusyButton>
     </div>
   );
 }
@@ -212,9 +232,11 @@ const NOT_SAVED_MODULE: unknown = new Proxy({}, { get: (_target, key) => (key ==
  * SCREEN_FILE_MS, when the server does not answer either (`answers`), the screen resolves to the stand-in above rather than
  * rejecting. A rejection was not enough: the router forgets a lazy load that failed and asks for the file again, so each retry
  * started its own deadline and the Loading never ended. On a slow link that still answers it waits on, asking again every
- * SCREEN_FILE_MS: a big screen on 2G is slow, not missing (review of #1054). The stand-in stays until the page loads again.
+ * SCREEN_FILE_MS: a big screen on 2G is slow, not missing (review of #1054). The stand-in stays until the page loads again. A file that
+ * fails is asked for again before anybody hears of it (openScreen, issue #1670).
  */
-export function screenFile<T>(loading: Promise<T>, ms: number = SCREEN_FILE_MS, answers: () => Promise<boolean> = serverAnswers): Promise<T> {
+export function screenFile<T>(load: () => Promise<T>, ms: number = SCREEN_FILE_MS, answers: () => Promise<boolean> = serverAnswers): Promise<T> {
+  const loading = openScreen(load);
   return new Promise<T>((resolve, reject) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -247,7 +269,7 @@ export function screenFile<T>(loading: Promise<T>, ms: number = SCREEN_FILE_MS, 
 
 /** Whether the browser says it has no network. Where it cannot tell, the phone counts as online. */
 // The app's own connectivity counts too (issue #1053): a link that never answers keeps navigator.onLine true.
-const isOffline = () => saysOffline() || appKnownOffline();
+export const isOffline = () => saysOffline() || appKnownOffline();
 const saysOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 /**
@@ -378,31 +400,109 @@ export function reloadOnce(now = Date.now(), storage: Storage | null = sessionSt
   return true;
 }
 
+/** Loads the page again: as an update when there is another version to load, else as it is, with no word of one. */
+async function loadPage(): Promise<void> {
+  if (isOffline() || (await newVersion())) await loadOnTap();
+  else location.reload();
+}
+
+/** The words for a screen whose files did not arrive although the internet is there: nothing is known but that. */
+export const NOT_LOADED_WORDS = 'This page did not load. Check your internet, then try again.';
+
 /**
- * The router's error screen: a stale app reloads itself; anything else says so in plain words. With something unsaved on the
- * page (#1031) a stale app never reloads by itself either: the drafts kept for forms come back on a reload, but a reload no
+ * The router's error screen. A screen whose files did not arrive says so and tries again in place (issue #1670); only when there is another
+ * version to load does it say that one is ready, and load it. Anything else says so in plain words.
+ */
+export function RouteError({ error }: ErrorComponentProps) {
+  // A part of a screen that asked for its own file and not through screenFile: nothing is known of it, so only the page itself can load again.
+  const [lost] = useState(() =>
+    error instanceof ScreenFileLost
+      ? error
+      : isStaleAppError(error)
+        ? new ScreenFileLost(false, null, async (tapped) => {
+            if (tapped) await loadPage();
+            await wait(LEAVE_MS);
+            throw error;
+          })
+        : null,
+  );
+  useEffect(() => {
+    if (!lost) console.error('Screen error', error);
+  }, [lost, error]);
+  if (lost) return <FileLost first={lost} />;
+  return (
+    <div role="alert" className="alert alert-danger">
+      <p>This screen could not open.</p>
+      <button type="button" className="btn btn-primary" onClick={() => void loadPage()}>
+        Load the page again
+      </button>
+    </div>
+  );
+}
+
+/** Files that did not arrive: Try again asks for them once more, where the person is, and the screen opens when they are here. */
+function FileLost({ first }: { first: ScreenFileLost }) {
+  const router = useRouter({ warn: false });
+  const [lost, setLost] = useState(first);
+  const [busy, setBusy] = useState(false);
+  // Waiting for the internet: it opens by itself once the server answers, as its words say.
+  const [offline, setOffline] = useState(isOffline);
+  useEffect(() => {
+    const gone = () => setOffline(true);
+    window.addEventListener('offline', gone);
+    return () => window.removeEventListener('offline', gone);
+  }, []);
+  const again = useCallback(
+    async (tapped: boolean) => {
+      setBusy(true);
+      try {
+        await lost.again(tapped);
+        // The router asks for the screen once more and finds it here.
+        await router?.invalidate();
+      } catch (e) {
+        if (e instanceof ScreenFileLost) setLost(e);
+      }
+      setOffline(isOffline());
+      setBusy(false);
+    },
+    [lost, router],
+  );
+  useWhenBack(offline && !busy && !lost.update, useCallback(() => void again(false), [again]));
+  if (lost.update) return <NewVersionReady />;
+  return (
+    <div role="alert" className="alert alert-info">
+      <p>{offline ? NOT_SAVED_WORDS : NOT_LOADED_WORDS}</p>
+      <BusyButton type="button" className="btn btn-primary" busy={busy} onClick={() => void again(true)}>
+        {TRY_AGAIN}
+      </BusyButton>
+    </div>
+  );
+}
+
+/**
+ * Another version is there and this page's own files are not: the page loads it by itself, once a minute at most, under the update screen. With
+ * something unsaved on the
+ * page (#1031) it never loads by itself: the drafts kept for forms come back on a reload, but a reload no
  * one asked for would still interrupt whatever was being typed or sent. That notice is the app's one shared notice (rule 32),
  * built once in AutoUpdateLayer and never duplicated by a screen of its own, so this calls reportPreloadError and renders
  * nothing rather than drawing a second "This screen could not open" of its own.
  */
-export function RouteError({ error }: ErrorComponentProps) {
-  const stale = isStaleAppError(error);
+function NewVersionReady() {
   // Frozen at the first render, like offline and reloading below (review of #1031): read live, clearing the cart while
   // this screen is up would flip it from rendering nothing to drawing its own alert over the still-shown notice, duplicating
   // it (rule 32).
-  const [unsaved] = useState(() => stale && hasUnsavedWork());
+  const [unsaved] = useState(hasUnsavedWork);
   // The decision is made once, at the first render; the reload itself runs after rendering.
-  const [offline, setOffline] = useState(() => stale && isOffline());
-  const [reloading] = useState(() => stale && !unsaved && !offline && claimReload());
+  const [offline, setOffline] = useState(isOffline);
+  const [reloading] = useState(() => !unsaved && !offline && claimReload());
   // While the new app downloads the page must not be reloaded again, so the update screen shows instead of the button.
   const [getting, get] = useFreshApp(reloading ? 'getting' : null);
   const load = useCallback((how: () => Promise<Loaded>) => void get(how).then((r) => setOffline(r === 'offline')), [get]);
   useEffect(() => {
     if (unsaved) reportPreloadError();
     else if (reloading) load(loadFreshApp);
-    else if (!stale) console.error('Screen error', error);
-  }, [unsaved, reloading, stale, error, load]);
-  // While the update screen of the missing file stands over this one it does that work: a second one here would say everything twice.
+  }, [unsaved, reloading, load]);
+  // While the too-old screen stands over this one it does that work: a second one here would say everything twice.
   const covered = useScreenStands();
   // Back online, the waiting app updates by itself, as the offline message promises; but never with something unsaved
   // (review of #1031), since this screen renders nothing itself then and the person never agreed to the reload the
@@ -413,18 +513,11 @@ export function RouteError({ error }: ErrorComponentProps) {
     window.addEventListener('online', back, { once: true });
     return () => window.removeEventListener('online', back);
   }, [offline, unsaved, getting, covered, load]);
-  // The network went while the update screen of the missing file stood over this one (auto-update.tsx): it says so and goes on, as above.
-  useEffect(() => {
-    if (!stale || unsaved) return;
-    const gone = () => setOffline(true);
-    window.addEventListener('offline', gone);
-    return () => window.removeEventListener('offline', gone);
-  }, [stale, unsaved]);
   if (unsaved) return null;
   if (getting) return <UpdatingScreen state={getting} onTry={() => load(loadOnTap)} />;
   return (
-    <div role="alert" className={stale ? 'alert alert-info' : 'alert alert-danger'}>
-      <p>{offline ? OFFLINE_MESSAGE : stale ? 'A new version of the app is ready.' : 'This screen could not open.'}</p>
+    <div role="alert" className="alert alert-info">
+      <p>{offline ? OFFLINE_MESSAGE : 'A new version of the app is ready.'}</p>
       <button type="button" className="btn btn-primary" onClick={() => load(loadOnTap)}>
         Load the page again
       </button>
