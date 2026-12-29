@@ -98,7 +98,9 @@ totals shown while typing are a preview; the server's response is the receipt.
   `split('T')[0]`, also split across lines), `toDateString()`, a date or time formatted without a `timeZone`
   (`toLocaleString` counts on a `new Date(...)` or with date options), and date-fns on now. A hit that means
   it (a calendar sum on a UTC midnight, a moment of this phone's own) carries `business-day-ok: <reason>` at
-  the end of its own line or alone in a comment on the line above; an empty reason does not count. The staff
+  the end of its own line or alone in a comment on the line above; an empty reason does not count. The same file
+  finds a date or number formatted with the browser's language where the formatter is called (no language, `undefined`,
+  `'default'`, `navigator.language`); a language that comes in a variable, an array or a function it does not find. The staff
   screens show the business's own moments (approvals, payments, reports, notifications, feedback, referrals,
   SMS, price history, cash times) in `businessZone()`. The operator area keeps Africa/Kampala or the operator's
   own clock, since it spans every business, and the mock server is not scanned (its today is `businessToday`).

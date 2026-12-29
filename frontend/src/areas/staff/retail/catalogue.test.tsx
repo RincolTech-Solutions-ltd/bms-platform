@@ -162,6 +162,8 @@ describe('items and prices', () => {
     expect(showWhen('2026-10-06T22:30:00Z')).toBe('7 Oct 2026, 01:30');
     expect(showWhen('2026-10-06T21:00:00Z')).toBe('7 Oct 2026, 00:00');
     expect(showWhen(undefined)).toBe('');
+    // The month as the reports write it, not the "Sept" of a browser's British words (issue #1674).
+    expect(showWhen('2026-09-05T09:00:00Z')).toBe('5 Sep 2026, 12:00');
   });
 });
 

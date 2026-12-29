@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+import { QueryClient } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { followPages, pageHasWork, pageSaved, watchPageWork } from './page-work';
+import { followPages, followSaves, pageHasWork, pageSaved, pageSending, watchPageWork } from './page-work';
 import { DateField } from './ui/DateField';
 import { HowPaid, MONEY_WAYS } from './ui/HowPaid';
 import { PeriodButton } from './ui/ReportHead';
@@ -294,6 +295,62 @@ describe('work on the page', () => {
     pageSaved();
     expect(pageHasWork(), 'the role chosen for the other form').toBe(true);
     fireEvent.click(screen.getByText('Role'));
+    pageSaved();
+    expect(pageHasWork()).toBe(false);
+  });
+
+  it('a save lets go only of the form it was sent from, whatever is pressed before its answer (issue #1675)', () => {
+    const page = (sheet: boolean) => (
+      <><form><input aria-label="Name" /><button type="button">Add</button></form><form><button type="button">Role</button></form>
+        <button type="button">Help</button>{sheet && <div role="dialog"><button type="button" aria-pressed="false">Seller</button></div>}</>
+    );
+    const view = render(page(false));
+    typeIn('Name', 'Test');
+    fireEvent.click(screen.getByText('Add'));
+    const save = {};
+    pageSending(save);
+    typeIn('Name', '');
+    fireEvent.click(screen.getByText('Role'));
+    view.rerender(page(true));
+    fireEvent.click(screen.getByText('Seller'));
+    view.rerender(page(false));
+    fireEvent.click(screen.getByText('Help'));
+    pageSending(save);
+    pageSaved(save);
+    expect(pageHasWork(), 'the role chosen for the other form').toBe(true);
+    fireEvent.click(screen.getByText('Role'));
+    const role = {};
+    pageSending(role);
+    pageSaved(role);
+    expect(pageHasWork()).toBe(false);
+  });
+
+  it('a real save is tied to its form as it is sent, and lets go when it goes through (issue #1675)', async () => {
+    const client = new QueryClient();
+    ends.push(followSaves(client.getMutationCache()));
+    render(<><form><input aria-label="Name" /><button type="button">Add</button></form><form><input aria-label="Phone" /><button type="button">Call</button></form></>);
+    typeIn('Name', 'Test');
+    typeIn('Phone', '0700');
+    fireEvent.click(screen.getByText('Add'));
+    let answer = () => undefined as void;
+    const save = client.getMutationCache().build(client, { mutationFn: () => new Promise<void>((done) => { answer = done; }) }).execute(undefined);
+    await vi.waitFor(() => expect(client.isMutating()).toBe(1));
+    fireEvent.click(screen.getByText('Call'));
+    typeIn('Phone', '');
+    typeIn('Name', '');
+    await act(async () => { answer(); await save; });
+    expect(pageHasWork(), 'the phone emptied in the other form').toBe(true);
+    fireEvent.click(screen.getByText('Call'));
+    await act(async () => { await client.getMutationCache().build(client, { mutationFn: async () => undefined }).execute(undefined); });
+    expect(pageHasWork()).toBe(false);
+  });
+
+  it('a search sent with Enter is not the form a save was sent from (issue #1675)', () => {
+    render(<><form role="search" aria-label="Find"><input type="search" aria-label="Words" /></form><form><input aria-label="Name" /><button type="button">Add</button></form></>);
+    typeIn('Name', 'Drinks');
+    fireEvent.click(screen.getByText('Add'));
+    fireEvent.submit(screen.getByRole('search'));
+    typeIn('Name', '');
     pageSaved();
     expect(pageHasWork()).toBe(false);
   });

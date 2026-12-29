@@ -24,8 +24,8 @@
 }
 
 # The security headers of every answer of a route (chapter 8 section 8.8). The block removes Server and gives a policy only
-# where the api set none, so Caddy applies it when an answer is written, and only to an answer of the route it stands in: an error answered by
-# handle_errors needs the import again (issues #1645 and #1665).
+# where the api set none, so Caddy applies it when an answer is written, and only to an answer of the route it stands in: an
+# error answered by handle_errors needs the import again (issues #1645 and #1665).
 (security_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000"

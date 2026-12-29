@@ -408,12 +408,12 @@ class ValuationExport implements ScreenExport {
         }
         // Two rights, two notes (issue #1666): a shop may show its buying prices and not its profit, never the reverse.
         if (anyCost && !names.keySet().stream().allMatch(costIn)) {
-            out.note("The buying price and the stock at buying price are blank for the shops whose buying prices you"
-                    + " may not see, and in every total that counts them.");
+            out.note("Buying prices and stock at buying price are blank for shops whose buying prices you may not see,"
+                    + " and in totals that count them.");
         }
         if (anyProfit && !names.keySet().stream().allMatch(profitIn)) {
-            out.note("The stock at selling price and the profit are blank for the shops whose profit you may not see,"
-                    + " and in every total that counts them.");
+            out.note("Stock at selling price and profit are blank for shops whose profit you may not see,"
+                    + " and in totals that count them.");
         }
         if (outOfRange) {
             out.note("An item's stock is too large to value; its row has no value and is left out of the totals.");
