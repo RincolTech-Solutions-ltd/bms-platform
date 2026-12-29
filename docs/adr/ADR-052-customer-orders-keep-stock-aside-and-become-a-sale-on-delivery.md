@@ -181,7 +181,8 @@ for one could find the other's orders or credit buyer record.
   change, and the sale has it as `order_agreed`, with the retail price as the resolved one, because the list has none; the sale calls that figure the retail price. A price typed
   when the order was taken stays an `override`. The same holds with pack sizes turned off for a line ordered in a package.
 - **Only the stored line gives that right** (`SalesService.Agreement`, made from the order's own lines). A new line and a changed quantity
-  are refused as before, also at a typed price. So is a stored price of 0 that nobody typed: it means not priced yet. A sale that is
+  are refused as before, also at a typed price. So is a stored price of 0, unless a list or a
+  person set it (amendment 5). A sale that is
   corrected (ADR-120) is not an order: a strict list without the price still refuses it.
 - **Each line of the new items can say which line it is.** `line_no` is the number of the line on the order read last, or 0 for a new line. A
   numbered line keeps the price agreed only of that line, and only when its item, unit and quantity are unchanged and it has no other
@@ -193,3 +194,21 @@ for one could find the other's orders or credit buyer record.
   changes.
 - The app sends the number on every line. A new line sends a price only when one was typed, so somebody who may not see the prices of the
   list is shown none and sends none.
+
+## Amendment 5: a changed price is measured from the price it was changed from (2026-12-29, issue #1660)
+
+- **The sale keeps what the order line says a changed price was changed from.** That is the resolved price, the list and the break stored on
+  the order line. Before, the sale line took today's figure: with a list price of 9,000, a typed price of 8,500 and a retail price of 10,000,
+  an item that had left the list by the day of delivery counted a discount of 1,500 for one instead of 500. Controls, the page of where money
+  is leaking and the note under the sale line all read the sale line, so all three follow. It holds for a strict list and for any other, and
+  also when the list has another price by then.
+- **With pack sizes turned off since**, a line ordered in a package is sold in single units, so the price it was changed from and the break are
+  worked out per single unit too, rounded as the price of the line itself is.
+- **Any other agreed price is still compared with today's list** (`order_agreed`). Nobody changed it, so it is no discount and Controls does
+  not count it. A price typed while price lists were off is one of these: the order line does not say what it was changed from.
+- **A stored price of 0 is an agreed one when the order line shows that a list held it or that a person changed the price to it.** Such a line
+  needs no price in a strict list, like any other agreed line. An item's own price of 0 means not priced yet (ADR-126, ADR-171), so it is
+  still refused. So is a 0 typed while price lists were off, because the line does not say who set it.
+- **A small package price that rounds to 0 for a single unit** (pack sizes turned off since) is an agreed price: the package's own price is
+  above 0. The line is sold at 0 a unit, as it already was without a strict list.
+- **Sales already made are not rewritten.** A sale from before this change keeps the figure it has.

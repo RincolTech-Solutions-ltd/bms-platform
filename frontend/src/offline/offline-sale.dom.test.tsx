@@ -183,7 +183,7 @@ describe('Record a sale offline', () => {
     screenWith(offline);
 
     expect(await screen.findByTestId('offline-note')).toBeTruthy();
-    expect(screen.getByText(/Prices as of/)).toBeTruthy();
+    expect(screen.getByText('Prices as of 22 Oct 2026, 12:14')).toBeTruthy();
     expect((screen.getByLabelText('Credit (pay later)') as HTMLInputElement).disabled).toBe(true);
 
     fireEvent.change(screen.getByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'bulb' } });

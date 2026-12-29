@@ -1,3 +1,4 @@
+import { showWhen } from '../api/business-day';
 import type { Me } from '../api/client';
 import type { Customer, Product, ResolvedLine, SaleRequest } from '../api/retail';
 import { filterItems } from '../app/ui/itemFilter';
@@ -182,11 +183,9 @@ export function searchSaved(catalogue: Catalogue | null, branchId: string | unde
 /** When the phone read its copy, by its own clock as far as it is known (issue #1508); 0 with no copy. */
 export const copyReadAt = (copy: Pick<Catalogue, 'pricesAsOf' | 'readAt'> | null | undefined): number => copy?.readAt ?? (Date.parse(copy?.pricesAsOf ?? '') || 0);
 
-/** "Prices as of 22 Oct, 09:14", in the device's own words for the time. */
+/** "Prices as of 22 Oct 2026, 09:14", on the business's clock. */
 export function pricesAsOfWords(pricesAsOf: string | undefined): string {
-  if (!pricesAsOf) return 'No prices saved on this phone yet. Go online once to save them.';
-  const at = new Date(pricesAsOf);
-  return `Prices as of ${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`; // business-day-ok: a moment shown on this phone's clock, never sent
+  return pricesAsOf ? `Prices as of ${showWhen(pricesAsOf)}` : 'No prices saved on this phone yet. Go online once to save them.';
 }
 
 /**
