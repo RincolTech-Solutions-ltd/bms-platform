@@ -34,24 +34,36 @@ export function files(entries) {
 const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
 /**
- * Tries every file, then only those that failed again after each pause (issue #1685): one lost download is not a fault, and with GitHub
- * away the pauses are waited once for all files, not for each. `tryOne` answers nothing for a file that is there, or its problem and
- * whether another try can help; a request that breaks off can. Returns the problems that stayed.
+ * How long, in milliseconds: one request with its body (the largest video, 7 MB, needs a line of 1 Mbit/s), the pauses between the
+ * rounds, and all files together. The last one ends the step well inside the 30 minutes of a CI part, so that it says what is missing.
  */
-export async function inRounds(list, tryOne, pauses = [5000, 20000]) {
+const LIMITS = { request: 60_000, pauses: [5_000, 20_000], all: 600_000 };
+
+/**
+ * Tries every file, then only those that failed again after each pause (issue #1685), because one lost download is not a fault.
+ * `tryOne` answers nothing for a file that is there, or its problem and whether another try can help; a request that breaks off can.
+ * It hands the signal to its request, which ends one that hangs, while it connects or in its body. Once the time for all files is
+ * over nothing more is asked for. Returns the problems that stayed, every file not reached among them.
+ */
+export async function inRounds(list, tryOne, limits = LIMITS) {
   const problems = [];
-  let left = list;
+  const over = AbortSignal.timeout(limits.all);
+  let left = list.map((file) => ({ file, text: `${file.asset}: not asked for, the ${limits.all / 1000} s for all files were over` }));
   for (let round = 0; left.length > 0; round++) {
     const again = [];
-    for (const f of left) {
-      const problem = await tryOne(f).catch((e) => ({ text: `${f.asset}: ${e.cause?.code ?? e.message}`, again: true }));
+    for (const { file, text } of left) {
+      if (over.aborted) {
+        problems.push(text);
+        continue;
+      }
+      const problem = await tryOne(file, AbortSignal.any([AbortSignal.timeout(limits.request), over])).catch((e) => ({ text: `${file.asset}: ${e.cause?.code ?? e.message}`, again: true }));
       if (!problem) continue;
-      if (problem.again && round < pauses.length) again.push(f);
+      if (problem.again && round < limits.pauses.length) again.push({ file, text: problem.text });
       else problems.push(problem.text);
     }
-    if (again.length > 0) {
-      console.warn(`[help-videos] ${again.length} file(s) did not arrive, trying again in ${pauses[round] / 1000} s: ${again.slice(0, 5).map((f) => f.asset).join(', ')}`);
-      await sleep(pauses[round]);
+    if (again.length > 0 && !over.aborted) {
+      console.warn(`[help-videos] ${again.length} file(s) did not arrive, trying again in ${limits.pauses[round] / 1000} s: ${again.slice(0, 5).map((f) => f.file.asset).join(', ')}`);
+      await sleep(limits.pauses[round]);
     }
     left = again;
   }
@@ -61,12 +73,12 @@ export async function inRounds(list, tryOne, pauses = [5000, 20000]) {
 async function fetchAll() {
   mkdirSync(OUT, { recursive: true });
   let fetched = 0;
-  const problems = await inRounds(files(manifest()), async (f) => {
+  const problems = await inRounds(files(manifest()), async (f, signal) => {
     if (!f.sha256) return { text: `${f.local}: the manifest has no SHA-256 for it; re-record it` };
     const target = new URL(f.local, OUT);
     if (existsSync(target) && sha256(readFileSync(target)) === f.sha256) return undefined;
     const url = `https://github.com/${REPO}/releases/download/${TAG}/${f.asset}`;
-    const res = await fetch(url);
+    const res = await fetch(url, { signal });
     // The release does not hold it: that does not change by asking again.
     if (res.status === 404) return { text: `${f.asset}: 404 from ${url}; publish it (node scripts/help-videos.mjs publish)` };
     if (!res.ok) return { text: `${f.asset}: ${res.status} from ${url}`, again: true };
