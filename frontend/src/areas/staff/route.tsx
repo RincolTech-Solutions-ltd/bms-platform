@@ -39,7 +39,7 @@ import { FOOT_LINKS, helpLink, roleOf, staffMenu, useMenuCounts } from './menu';
 import { litRow } from './page-home';
 import { useSells } from './retail/nav';
 import { StaffTabBar } from './tabs';
-import { canSeeProfit, showRetail } from './retail/permissions';
+import { canSeeCost, canSeeProfit, showRetail } from './retail/permissions';
 import { LAYOUT_HOME, currentLayout, saveLayout, useMainEntry, type Layout } from './layout-choice';
 import { rememberPage } from './feedback/feedback-state';
 import { useAskEnabled } from './help/ask';
@@ -351,7 +351,7 @@ function StaffLayout() {
   const profile = profileNow;
   if (mock) {
     void loadRetailMock().then((m) => {
-      m.setMockProfitAccess(canSeeProfit(profile));
+      m.setMockProfitAccess(canSeeProfit(profile), canSeeCost(profile));
       m.setMockOwner(profile.is_owner === true);
     });
   }

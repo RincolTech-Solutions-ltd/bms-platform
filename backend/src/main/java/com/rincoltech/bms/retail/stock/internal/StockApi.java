@@ -47,7 +47,7 @@ final class StockApi {
             @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = RetailCatalogue.PRICE_ONLY)
             Long sellMinor,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY)
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = RetailCatalogue.COST_OR_PROFIT)
             Long costMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -159,7 +159,8 @@ final class StockApi {
             @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = RetailCatalogue.PRICE_ONLY)
             Long sellMinor,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY + " in every branch of the page")
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = RetailCatalogue.COST_OR_PROFIT + " in every branch of the page")
             Long costMinor,
 
             @Schema(description = "One entry per branch of the page, in the page's branch order")

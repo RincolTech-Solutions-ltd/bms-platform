@@ -703,7 +703,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   // The amount received is said under its own field once it is left or Record sale is pressed (issue #1153), never in the
   // form's note, so it does not flash on each key; it still holds the sale.
   const formProblem = (usesUnsent && draft.method === 'credit' ? UNSENT_CREDIT : null) ?? (usesUnsent ? null : floorProblem)
-    ?? (keptHere ? offlineProblem(listHere ? shown : draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked, listHere ? resolved : undefined) : draftProblem(shown, pricing, accounts, reasonsAsked));
+    ?? (keptHere ? offlineProblem(listHere ? shown : draft, holdsAt(me, PRICE_OVERRIDE, branchId), reasonsAsked, listHere ? resolved : undefined) : draftProblem(shown, profit, pricing, accounts, reasonsAsked));
   const changeProblem = receivedProblem(draft.method, total, received);
   const cashGiven = readReceived(received);
   const problem = formProblem ?? changeProblem;

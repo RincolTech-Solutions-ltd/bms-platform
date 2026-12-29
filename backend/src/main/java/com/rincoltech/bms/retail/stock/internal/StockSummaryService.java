@@ -7,6 +7,7 @@ import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.stock.RetailBranchContext;
 import com.rincoltech.bms.retail.stock.internal.StockSummaryApi.Group;
 import com.rincoltech.bms.retail.stock.internal.StockSummaryApi.Summary;
@@ -76,6 +77,7 @@ class StockSummaryService {
             closedLeftOut = repo.branchesListing(new Spec(
                     "branch",
                     false,
+                    false,
                     List.copyOf(closedHolding),
                     search,
                     q.categoryId(),
@@ -107,10 +109,14 @@ class StockSummaryService {
                     null);
         }
         int offset = q.offset() == null ? 0 : q.offset();
-        boolean cost = ids.stream().allMatch(b -> principal.may(StockService.PROFIT_READ, b));
+        // ADR-247: what the stock cost for whoever sees buying prices; what it sells for is the owner's figure
+        // (ADR-055).
+        boolean cost = ids.stream().allMatch(b -> RetailCatalogue.maySeeCost(principal, b));
+        boolean value = ids.stream().allMatch(b -> principal.may(StockService.PROFIT_READ, b));
         Spec spec = new Spec(
                 level,
                 cost,
+                value,
                 ids,
                 search,
                 q.categoryId(),

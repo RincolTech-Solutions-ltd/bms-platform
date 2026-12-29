@@ -415,16 +415,19 @@ describe('Home for every seeded shop role, alone and together (review of #1557)'
     retail_purchasing: ['Buy stock'],
     retail_supervisor: ['Count'],
     branch_manager: ['Count'],
+    // On top of another role, and only to see: no job of its own (issue #1652).
+    retail_costs: [],
   };
   const JOBS = ['Sell', 'Buy stock', 'Expense', 'Count', 'Close the day'];
-  const PAIRS = [['retail_sales', 'retail_till'], ['retail_sales', 'retail_storekeeper'], ['retail_storekeeper', 'retail_purchasing'], ['retail_storekeeper', 'retail_till'], ['retail_supervisor', 'retail_till'], ['retail_sales', 'retail_supervisor']];
+  const PAIRS = [['retail_sales', 'retail_till'], ['retail_sales', 'retail_storekeeper'], ['retail_storekeeper', 'retail_purchasing'], ['retail_storekeeper', 'retail_till'], ['retail_supervisor', 'retail_till'], ['retail_sales', 'retail_supervisor'], ['retail_sales', 'retail_costs'], ['retail_supervisor', 'retail_costs']];
 
   it('knows every role the migrations give a shop right, whatever its name; the administrator has them all', () => {
     const holders = [...migrations().matchAll(/\('([a-z_]+)',\s*'retail\.[a-z_.]+'\)/g)].map((m) => m[1]);
-    expect([...new Set(holders)].filter((r) => r !== 'tenant_admin').sort()).toEqual(Object.keys(MAY).sort());
+    // demo_shop is the demo's own, an administrator without staff (V168).
+    expect([...new Set(holders)].filter((r) => r !== 'tenant_admin' && r !== 'demo_shop').sort()).toEqual(Object.keys(MAY).sort());
   });
 
-  it.each([...Object.keys(MAY).map((r) => [r]), ...PAIRS])('%s %s has its own jobs on Home and the way to the shop', async (...roles) => {
+  it.each([...Object.keys(MAY).filter((r) => MAY[r]?.length).map((r) => [r]), ...PAIRS])('%s %s has its own jobs on Home and the way to the shop', async (...roles) => {
     const named = roles.filter((r): r is string => typeof r === 'string' && r in MAY);
     vi.spyOn(retail, 'salesSummary').mockResolvedValue({ items: [] } as never);
     show({ ...admin, permissions: [...new Set(named.flatMap(seeded))], permission_scopes: undefined } as unknown as Me);

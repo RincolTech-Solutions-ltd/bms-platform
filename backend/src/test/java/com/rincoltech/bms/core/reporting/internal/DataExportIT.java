@@ -340,6 +340,46 @@ class DataExportIT extends LendingBookSupport {
         assertThat(branches.text(col(branches, "Status") + "2")).isEqualTo("Open");
     }
 
+    /** Issue #1652, ADR-247: buying prices without profit change no sheet of Download my data, which asks its own permission. */
+    @Test
+    void buyingPricesWithoutProfitChangeNoSheet() throws Exception {
+        Shop s = shop("DXB");
+        assertThat(s.api()
+                        .sell(s.t().headOffice(), "cash", s.product(), "2")
+                        .getStatusCode()
+                        .is2xxSuccessful())
+                .isTrue();
+        String plain = PERM + ",retail.stock.read,retail.sale.read,retail.sale.all_sellers";
+        Map<String, List<Map<String, String>>> before = sheets(s.t(), plain);
+        assertThat(before).containsKeys("Sales", "Sale lines", "Products");
+        assertThat(sheets(s.t(), plain + ",retail.cost.read")).isEqualTo(before);
+        assertThat(before.get("Sales").get(0).values()).doesNotContain("Cost (UGX)", "Profit (UGX)");
+    }
+
+    /** Every table of a person's workbook by sheet and cell, without the pages that say when it was made. */
+    Map<String, List<Map<String, String>>> sheets(TestDatabase.Fixture t, String permissions) throws Exception {
+        UUID user = UUID.randomUUID();
+        assertThat(ask(t, user, permissions).getStatusCode().value()).isEqualTo(202);
+        drain();
+        JsonNode run = card(t, user, permissions).getBody().get("latest");
+        assertReady(run, "the data export");
+        XlsxReader x = XlsxReader.read(
+                downloadBytes(t, user, permissions, run.get("document_id").asString()));
+        Map<String, List<Map<String, String>>> out = new java.util.LinkedHashMap<>();
+        for (Sheet sheet : x.sheets) {
+            if (!List.of("Parameters", "Read me").contains(sheet.name())) {
+                List<Map<String, String>> rows = new java.util.ArrayList<>();
+                sheet.rows().forEach(r -> {
+                    Map<String, String> cells = new java.util.TreeMap<>();
+                    r.forEach((ref, c) -> cells.put(ref, String.valueOf(c.value())));
+                    rows.add(cells);
+                });
+                out.put(sheet.name(), rows);
+            }
+        }
+        return out;
+    }
+
     @Test
     void textThatBeginsLikeAFormulaStaysTextAndANegativeAmountIsANegativeNumber() throws Exception {
         TestDatabase.Fixture t = TestDatabase.tenant(CELLS, false, true);

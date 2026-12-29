@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
 import { type ItemShop, type ItemStock, itemPageApi } from '../../../api/item-page';
-import { businessToday, type StockMovement } from '../../../api/retail';
+import { businessToday, retail, type StockMovement } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyState } from '../../../app/ui/EmptyState';
 import { PeriodButton } from '../../../app/ui/ReportHead';
@@ -13,8 +13,9 @@ import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useOnline } from '../../../offline/offline-context';
 import { useStaff } from '../context';
+import { PriceHistory } from './catalogue-products';
 import { ChangeItem } from './change-item';
-import { canUse } from './permissions';
+import { canSeeCost, canSeeProfit, canUse } from './permissions';
 import { ItemOnPhone, wasRefused, useKeepWhileChanging, useSavedItem, useSentId, useSlow } from './phone-items';
 import { BranchLink } from './screen-link';
 import { milliOf, showDate } from './maths';
@@ -25,7 +26,8 @@ import { ClosedNotCounted, Gate, Money, Problem, useBranchView } from './ui';
 // The item page (issue #813, ADR-121): the owner checks that stock tallies by opening one item, as the old app allowed. At the top
 // what each shop holds of it, then every delivery, sale, move in and out, use, damage, count and correction, newest first, with
 // what the shop held just after it. A shop and dates narrow the list; the balances stay those of the whole history. Buying prices
-// and profit show only when the server sends them (retail.profit.read). Kept for reading offline like My stock (ADR-116).
+// and profit show only when the server sends them (retail.profit.read; the average buying price also with the buying prices,
+// ADR-247). Kept for reading offline like My stock (ADR-116).
 
 /** What a movement was, in plain words. */
 export function movementWords(m: Pick<StockMovement, 'kind' | 'source_type' | 'reverses_movement_id' | 'correction'>): string {
@@ -125,6 +127,23 @@ function MoveRow({ m, shop }: { m: StockMovement; shop: string }) {
   );
 }
 
+/**
+ * Issue #1652 (ADR-247): the buying and selling prices of the item over time, for someone who may see buying prices and no profit.
+ * An administrator has them under Change price on Items, which such a person cannot open. Read when it is opened.
+ */
+function BuyingPrices({ productId }: { productId: string }) {
+  const [open, setOpen] = useState(false);
+  const history = useQuery({ queryKey: ['retail', 'price-history', productId], queryFn: () => retail.priceHistory(productId), enabled: open });
+  return (
+    <details className="rt-card" data-testid="item-price-history" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Price history</summary>
+      {open && history.isPending && (history.fetchStatus === 'paused' ? <p className="muted">The price history shows when the phone is back online.</p> : <SkeletonList label="Loading the price history" />)}
+      <Problem error={history.error} />
+      {history.data && <PriceHistory changes={history.data} />}
+    </details>
+  );
+}
+
 export function ItemPageView({ item, productId, branch, readAt = 0 }: { item: ItemStock; productId: string; /** When the item was read. */ readAt?: number; /** The shop the person came from: `?branch=` (issue #336), else the one chosen at the top. It is first and large, and its movements show. */ branch?: string }) {
   const { me } = useStaff();
   const shops = item.shops ?? [];
@@ -172,6 +191,7 @@ export function ItemPageView({ item, productId, branch, readAt = 0 }: { item: It
         )}
         <ClosedNotCounted count={item.closed_branches} />
       </section>
+      {canSeeCost(me) && !canSeeProfit(me) && <BuyingPrices productId={productId} />}
       {/* The one thing done with an item: always in reach at the bottom of the screen. */}
       <ChangeItem bar productId={productId} name={item.description ?? ''} branchId={here?.branch_id ?? null} />
       <section aria-label="Every movement of this item" data-tour="item-page-moves">

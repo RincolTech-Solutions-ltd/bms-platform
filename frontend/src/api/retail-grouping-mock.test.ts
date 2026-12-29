@@ -50,6 +50,7 @@ describe('the stock summary', () => {
   const held: Record<string, number> = { 'b1|p1': 10000, 'b2|p2': 5000 };
   const stock = (extra = {}) => ({
     cost: true,
+    value: true,
     branches: [{ id: 'b1', name: 'Test Branch One' }, { id: 'b2', name: 'Test Branch Two' }],
     products: [
       { id: 'p1', category: 'Cables', categoryId: 'c1', sellMinor: 1500, costMinor: 1000 },
@@ -65,6 +66,10 @@ describe('the stock summary', () => {
     expect(r.items?.[0]).toMatchObject({ key: 'b1', items_count: 2, value_minor: 15000, cost_minor: 10000 });
     expect(r.next_level).toBe('category');
     expect(summariseStock({ level: 'branch', chain: ['branch'] }, stock({ cost: false })).items?.[0]?.cost_minor).toBeUndefined();
+    // Buying prices without profit (issue #1652): what it cost, never what it sells for.
+    const paid = summariseStock({ level: 'branch', chain: ['branch'] }, stock({ value: false }));
+    expect(paid.total?.cost_minor).toBe(20000);
+    expect(JSON.stringify(paid)).not.toContain('value_minor');
   });
 
   it('narrows a category under one shop, and by stock level', () => {

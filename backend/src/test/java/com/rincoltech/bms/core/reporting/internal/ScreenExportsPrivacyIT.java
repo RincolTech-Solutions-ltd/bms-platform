@@ -251,6 +251,36 @@ class ScreenExportsPrivacyIT extends ReportsItSupport {
                 .isTrue();
     }
 
+    /** Issue #1652, ADR-247: buying prices without profit give the value at cost and never the value at the selling price. */
+    @Test
+    void stockWithBuyingPricesAndNoProfitHasTheValueAtCostAlone() throws Exception {
+        Shop s = shop();
+        UUID owner = UUID.randomUUID();
+        String full = perms(STOCK_READ, PROFIT);
+        String costs = perms(STOCK_READ, "retail.sale.create", "retail.cost.read");
+        UUID person = UUID.randomUUID();
+        JsonNode paid = made(s.t(), person, costs, STOCK, Map.of("level", "branch"));
+        assertThat(cells(s.t(), person, costs, paid))
+                .contains("Value at buying price (UGX)", "SXP-01")
+                .doesNotContain("Value at selling price (UGX)");
+        // Without the role, or for someone who sees no selling prices: refused, and a file of their own has no cost.
+        String seller = perms(STOCK_READ, "retail.sale.create");
+        String keeper = perms(STOCK_READ, "retail.cost.read");
+        for (String less : java.util.List.of(seller, keeper)) {
+            assertThat(downloadUrl(s.t(), person, less, paid).getStatusCode().is4xxClientError())
+                    .as(less)
+                    .isTrue();
+            UUID other = UUID.randomUUID();
+            assertThat(cells(s.t(), other, less, made(s.t(), other, less, STOCK, Map.of("level", "branch"))))
+                    .as(less)
+                    .doesNotContain("Value at buying price (UGX)", "Value at selling price (UGX)");
+        }
+        // The owner's file, with the value at the selling price, is not theirs to fetch.
+        JsonNode both = made(s.t(), owner, full, STOCK, Map.of("level", "branch"));
+        assertThat(downloadUrl(s.t(), owner, costs, both).getStatusCode().is4xxClientError())
+                .isTrue();
+    }
+
     // ---- the report runs' rules -------------------------------------------------------------------------------------
 
     @Test

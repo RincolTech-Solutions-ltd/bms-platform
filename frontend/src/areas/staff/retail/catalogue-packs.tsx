@@ -6,7 +6,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { RetailError, retail, type Pack, type Product, type Unit } from '../../../api/retail';
 import { useStaff } from '../context';
 import { showQty } from './maths';
-import { Money, Problem, money } from './ui';
+import { Money, Problem, money, useProfitAccess } from './ui';
 import { SETTINGS_MANAGE, UNITS, capabilityOn, holds, mayAddPacks } from './permissions';
 import { factorMilli, hasOwnPrice, packPriceMinor, quantityIn, unitWord, unitWords } from './units-state';
 import { WORDS } from '../../../app/glossary';
@@ -65,7 +65,7 @@ export function suggestedHint(product: Product, factor: string): string | null {
 }
 
 /**
- * The warning while a price is typed (review of #624), only when the caller can see cost: the pack's price (the typed one, else
+ * The warning while a price is typed (review of #624), only for a reader of profit: the pack's price (the typed one, else
  * the suggested one) is not above its size times the last price paid per piece. The saved pack's Below cost is judged on the
  * server against the average cost per piece (ADR-079); a sale below cost is refused unless the seller may sell below cost.
  */
@@ -123,7 +123,8 @@ function PackSheet({ product, pack, mayPrice, onClose, fixed }: {
   // Review of #624: a pack with its own price keeps its size and stays sold for someone who may not change prices. The flag
   // comes to every caller, the amount only to one who may see prices.
   const locked = hasOwnPrice(pack) && !mayPrice;
-  const low = purpose === 'buy' ? null : packBelowCostHint(product, factor, mayPrice ? priceMinor : (pack.sell_minor ?? null));
+  const profit = useProfitAccess();
+  const low = purpose === 'buy' || !profit ? null : packBelowCostHint(product, factor, mayPrice ? priceMinor : (pack.sell_minor ?? null));
   const id = pack.unit_id ?? '';
   return (
     <Sheet

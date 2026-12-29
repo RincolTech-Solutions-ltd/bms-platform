@@ -519,7 +519,7 @@ class CatalogueService {
 
     // ---- Products ------------------------------------------------------------------------
 
-    static final String ADD_NEEDS_COST = "Only someone who sees buying prices can add items. Ask the owner.";
+    static final String ADD_NEEDS_COST = "Only someone who sees the profit can add items. Ask the owner.";
 
     /**
      * Issue #1161 (ADR-174, owner decision of 16 Dec 2026): every item comes in bought, so it is added with its buying price,
@@ -2088,16 +2088,17 @@ class CatalogueService {
                     "Permission denied",
                     "Prices are for the people who sell or set them.");
         }
-        boolean cost = mayReadCost();
+        boolean cost = RetailCatalogue.maySeeCost(CurrentPrincipal.require());
         return new PriceHistory(
                 repo.history(id).stream().map(h -> cost ? h : h.withoutCost()).toList());
     }
 
     Product visible(Product p) {
-        if (!RetailCatalogue.maySeePrices(CurrentPrincipal.require())) {
+        Principal principal = CurrentPrincipal.require();
+        if (!RetailCatalogue.maySeePrices(principal)) {
             return p.withoutPrice();
         }
-        return mayReadCost() ? p : p.withoutCost();
+        return RetailCatalogue.maySeeCost(principal) ? p : p.withoutCost();
     }
 
     static String code(String raw) {
@@ -2108,6 +2109,7 @@ class CatalogueService {
                         "A code must not be blank or contain control characters or special spaces."))));
     }
 
+    /** Cost beside profit, a margin or a floor, and typing a cost: not the buying price alone (ADR-247). */
     static boolean mayReadCost() {
         Principal principal = CurrentPrincipal.require();
         return principal.hasPermission(PROFIT_READ);

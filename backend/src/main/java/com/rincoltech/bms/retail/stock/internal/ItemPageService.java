@@ -5,6 +5,7 @@ import com.rincoltech.bms.core.tenancy.Branches.Branch;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.stock.Quantities;
 import com.rincoltech.bms.retail.stock.RetailBranchContext;
 import com.rincoltech.bms.retail.stock.internal.StockApi.MovementPage;
@@ -56,7 +57,9 @@ class ItemPageService {
             boolean negative,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Schema(description = "The shop's average buying price per piece (ADR-079); " + StockApi.COST_ONLY)
+            @Schema(
+                    description = "The shop's average buying price per piece (ADR-079); "
+                            + RetailCatalogue.COST_OR_PROFIT + " in this branch")
             Long avgCostMinor) {}
 
     @Schema(name = "RetailItemStock", description = "The top of the item page (issue #813)")
@@ -125,7 +128,7 @@ class ItemPageService {
                     !b.active(),
                     Quantities.format(q),
                     q.signum() < 0,
-                    principal.may(StockService.PROFIT_READ, b.id()) ? avg.get(b.id()) : null));
+                    RetailCatalogue.maySeeCost(principal, b.id()) ? avg.get(b.id()) : null));
         }
         return new ItemStock(
                 productId,

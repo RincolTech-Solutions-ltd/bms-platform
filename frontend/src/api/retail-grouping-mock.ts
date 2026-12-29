@@ -145,7 +145,10 @@ export function summariseUsage(movements: StockMovement[], q: UsageSummaryQuery,
 
 /** What the mock knows of the stock: the products the search and category kept, the branches, and each balance in thousandths. */
 export interface StockContext {
+  /** What was paid: with the buying prices (ADR-247). */
   cost: boolean;
+  /** What it sells for: with the profit permission (ADR-055). */
+  value: boolean;
   branches: { id: string; name: string }[];
   products: { id: string; category: string; categoryId: string; sellMinor: number; costMinor: number }[];
   balance: (branchId: string, productId: string) => number;
@@ -186,7 +189,8 @@ export function summariseStock(q: StockSummaryQuery, ctx: StockContext): StockSu
   const offset = q.offset ?? 0;
   const sent = (key: string, g: typeof whole): StockSummaryGroup => ({
     key, label: g.label, items_count: g.items.size, negative_count: g.negative.size,
-    ...(ctx.cost ? { value_minor: g.value, cost_minor: g.cost, no_buying_price_count: g.unpaid.size, no_selling_price_count: g.unpriced.size } : {}),
+    ...(ctx.cost ? { cost_minor: g.cost, no_buying_price_count: g.unpaid.size } : {}),
+    ...(ctx.value ? { value_minor: g.value, no_selling_price_count: g.unpriced.size } : {}),
   });
   const items = all.slice(offset, offset + 100).map(([key, g]) => sent(key, g));
   const more = all.length > offset + 100;

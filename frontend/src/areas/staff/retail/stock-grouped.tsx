@@ -26,7 +26,7 @@ export interface StockFilter {
   includeInactive: boolean;
 }
 
-/** Which amounts there are: those the server sent (ADR-055: neither without retail.profit.read in every shop covered). */
+/** Which amounts there are: those the server sent (ADR-055, ADR-247: what was paid with the buying prices, what it sells for with the profit, each in every shop covered). */
 interface Columns { paid: boolean; sell: boolean }
 
 const count = (c: Columns) => Number(c.paid) + Number(c.sell);
@@ -108,7 +108,7 @@ function Worth({ at, covers, shops, narrowed }: { at: LevelDrawn<StockChainLevel
   const { level, groups, total, closed, inactive, onAll, onOpen } = at;
   const some = total ?? groups[0];
   const columns: Columns = { paid: some?.cost_minor !== undefined, sell: some?.value_minor !== undefined };
-  const about = count(columns) === 0 ? 'your stock' : narrowed ? 'what the items shown are worth' : 'what your stock is worth';
+  const about = count(columns) === 0 ? 'your stock' : !columns.sell ? (narrowed ? 'what you paid for the items shown' : 'what you paid for your stock') : narrowed ? 'what the items shown are worth' : 'what your stock is worth';
   const missing = leftOut(closed, inactive);
   // A shop whose items are all inactive lists nothing, but it is not without stock.
   if (groups.length === 0) return <><p className="empty-state">{NOTHING}</p>{missing && <p className="hint sw-hint">{missing}</p>}</>;

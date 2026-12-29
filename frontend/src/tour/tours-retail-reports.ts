@@ -182,13 +182,14 @@ export const valuationPage: Tour = {
   // Version 2 trades the Which branch step, now the title of the top bar, for the stock at price in large figures (issue #526).
   // Version 3 says buying price and selling price (issue #680).
   // Version 4 says the branch is chosen at the top, in the one place every page has it (issue #1505).
-  version: 4,
+  // Version 5 also fits someone who sees buying prices and no profit (issue #1652).
+  version: 5,
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/valuation',
   steps: [
-    retail({ id: 'total', target: 'valuation-total', title: 'What your stock is worth', body: 'The large figure is your stock at the price you sell it, for the branch at the top.' }),
-    retail({ id: 'figures', target: 'valuation-figures', title: 'By category and item', body: 'See the value at selling price, by category and by item. If you may see buying prices, you also see the value at buying price and the profit you expect. Tap an item to open it in Stock.' }),
+    retail({ id: 'total', target: 'valuation-total', title: 'What your stock is worth', body: 'The large figure is your stock at the price you sell it, for the branch at the top. If you do not see profit, it is what the stock cost.' }),
+    retail({ id: 'figures', target: 'valuation-figures', title: 'By category and item', body: 'See the value at buying price, by category and by item. If you may see profit, you also see the value at selling price and the profit you expect. Tap an item to open it in Stock.' }),
   ],
 };
 

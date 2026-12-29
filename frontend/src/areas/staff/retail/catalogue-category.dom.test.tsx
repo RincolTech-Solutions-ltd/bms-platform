@@ -92,7 +92,7 @@ describe('the category page', () => {
   it('offers Add an item only to someone who sees buying prices, and says who adds items otherwise (issue #1161)', async () => {
     listCatalogue.mockResolvedValue({ items: [] });
     screenOf(<CategoryPage categoryId="c1" />, { ...admin, permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.profit.read') });
-    expect((await screen.findByTestId('category-needs-cost')).textContent).toBe('Only someone who sees buying prices can add items. Ask the owner.');
+    expect((await screen.findByTestId('category-needs-cost')).textContent).toBe('Only someone who sees the profit can add items. Ask the owner.');
     expect(screen.queryByRole('button', { name: 'Add an item' })).toBeNull();
   });
 

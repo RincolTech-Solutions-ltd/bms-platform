@@ -15,7 +15,7 @@ import { ReadingRest, StockRows, StockTag, isLow, isOut, stockWord, useStockLeve
 import { lineTotalMinor, milliOf } from './maths';
 import { packsAndPiecesParts, type PackSize } from './units-state';
 import { EmptyState, SkeletonList } from '../../../components/states';
-import { BranchRequired, CategoryLabel, Gate, ItemPageLink, NoStockHere, Problem, money, useBranchView, useIsPhone, useProfitAccess } from './ui';
+import { BranchRequired, CategoryLabel, Gate, ItemPageLink, NoStockHere, Problem, money, useBranchView, useCostAccess, useIsPhone, useProfitAccess } from './ui';
 import { ChangeItem, mayChange } from './change-item';
 import { useStaff } from '../context';
 import { ListPending, ShopNow, toTop, useTopOnSearch } from './phone-list';
@@ -41,8 +41,8 @@ import { NotSellingList, SuggestedMinimums } from './not-selling';
 import { Amounts } from '../../../components/Amounts';
 
 // Stock per branch (FR-RET-03): balances with a negative flag and a search box. The cost column
-// exists only for a session holding retail.profit.read: showCost is the screen's choice and the server
-// sends no cost field to anyone else.
+// exists only for a session that may see buying prices (canSeeCost, ADR-247): showCost is the screen's choice and
+// the server sends no cost field to anyone else. What the stock is worth at the selling price stays the owner's (ADR-055).
 
 /** Search and filters of a stock list, so its groups start again when they change (category-groups.tsx). */
 type Narrowing = { searching?: boolean; filterKey?: string; pending?: boolean; /** Under a group of the grouped view the items are one plain list (issue #350). */ flat?: boolean };
@@ -78,7 +78,7 @@ function whereElse(r: StockRow, elsewhere: ReadonlyMap<string, Elsewhere> | unde
 }
 
 /** "worth UGX 2,100, cost UGX 1,400" of quantities valued each on its own (ValueLine), or nothing. */
-const worthOf = (qtys: (string | undefined)[], r: { sell_minor?: number; cost_minor?: number }) => worthWords(qtys, r.sell_minor, r.cost_minor) ?? undefined;
+const worthOf = (qtys: (string | undefined)[], r: { sell_minor?: number; cost_minor?: number }, sells: boolean) => worthWords(qtys, r.sell_minor, r.cost_minor, sells) ?? undefined;
 
 const NO_LEVELS: Levels = {};
 
@@ -95,10 +95,12 @@ function onScreen(data: StockRow[] | AllBranchesStock | undefined, at: number, s
  * My stock on a phone (issue #1395, ADR-216; the row of issue #1512, ADR-235): the name, the prices under it, how many at the right and a
  * word in colour when it is low or finished. A row opens in place: Change, the category, each shop's quantity and the item's own page.
  */
-export function StockLines({ data, showCost, showValue = false, correctable, elsewhere, first, levels = NO_LEVELS }: {
+export function StockLines({ data, showCost, showValue = false, showSellValue = showCost, correctable, elsewhere, first, levels = NO_LEVELS }: {
   data: StockRow[] | AllBranchesStock;
   showCost: boolean;
   showValue?: boolean;
+  /** With showValue, also at the selling price: for a reader of profit only. */
+  showSellValue?: boolean;
   correctable?: Correctable;
   elsewhere?: ReadonlyMap<string, Elsewhere>;
   /** An item that starts open: the one a link came for. */
@@ -120,10 +122,10 @@ export function StockLines({ data, showCost, showValue = false, correctable, els
     if (!showValue || !showCost) return shown;
     return shown.map((l, i) => {
       const r = data.items[i] as AllBranchesStock['items'][number];
-      const worth = worthOf(r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty], r);
-      return { ...l, notes: worth ? [worth] : [], shops: l.shops?.map((s) => ({ ...s, worth: worthOf([s.qty], r) })) };
+      const worth = worthOf(r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty], r, showSellValue);
+      return { ...l, notes: worth ? [worth] : [], shops: l.shops?.map((s) => ({ ...s, worth: worthOf([s.qty], r, showSellValue) })) };
     });
-  }, [data, showCost, showValue, elsewhere]);
+  }, [data, showCost, showValue, showSellValue, elsewhere]);
   const some = lines.length > 0;
   const [open, toggle] = useOpenLines(first);
   const branchId = correctable?.branchId;
@@ -256,24 +258,25 @@ const branchName = (b: { code?: string; name?: string; closed?: boolean }) => `$
  * Issue #1275: Show value. What the quantities are worth at the selling price and at the average buying price, each shop's
  * valued on its own and none or less than none counting nothing (ADR-197), so the Total adds up the shops' cells; nothing
  * without a price. ADR-055: the worth of the stock at the selling price is the owner's figure, so it is drawn only for a reader
- * of costs (`showCost`), never for a seller who receives prices to sell.
+ * of profit (`sells`), never for a seller who receives prices to sell; a reader of buying prices sees the cost alone (ADR-247).
  */
-function ValueLine({ qtys, sell, cost }: { qtys: (string | undefined)[]; sell?: number; cost?: number }) {
-  const words = worthWords(qtys, sell, cost);
+function ValueLine({ qtys, sell, cost, sells }: { qtys: (string | undefined)[]; sell?: number; cost?: number; sells: boolean }) {
+  const words = worthWords(qtys, sell, cost, sells);
   return words === null ? null : <div className="hint"><Amounts>{words}</Amounts></div>;
 }
 
-function worthWords(qtys: (string | undefined)[], sell?: number, cost?: number): string | null {
+function worthWords(qtys: (string | undefined)[], sell: number | undefined, cost: number | undefined, sells: boolean): string | null {
   const millis = qtys.map((q) => milliOf(q ?? '0')).filter((m) => m > 0);
-  if (millis.length === 0 || sell === undefined) return null;
   const worth = (each: number) => millis.reduce((sum, m) => sum + lineTotalMinor(each, m), 0);
+  if (!sells) return millis.length === 0 || cost === undefined ? null : `cost ${money(worth(cost))}`;
+  if (millis.length === 0 || sell === undefined) return null;
   return `worth ${money(worth(sell))}${cost !== undefined ? `, cost ${money(worth(cost))}` : ''}`;
 }
 
 /** All branches on a wide screen: a column per branch and a total, the negative flag on each cell; with showValue each cell's worth. */
-export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValue = false, searching = false, filterKey = '', pending = false, flat = false, correctable, levels = NO_LEVELS }: { data: AllBranchesStock; showCost: boolean; showValue?: boolean; correctable?: Correctable; levels?: Levels } & Narrowing) {
+export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValue = false, showSellValue = mayCost, searching = false, filterKey = '', pending = false, flat = false, correctable, levels = NO_LEVELS }: { data: AllBranchesStock; showCost: boolean; showValue?: boolean; showSellValue?: boolean; correctable?: Correctable; levels?: Levels } & Narrowing) {
   const showCost = mayCost && data.items.some((r) => r.cost_minor !== undefined);
-  // Only a reader of costs sees what the stock is worth (ADR-055).
+  // Only a reader of costs sees what the stock cost, and only a reader of profit what it sells for (ADR-055, ADR-247).
   const showValue = askedValue && mayCost;
   const g = useCategoryGroups({ screen: 'stock', items: data.items, categoryOf: (r) => r.category, subtotalOf: totalsSubtotal, resetKey: filterKey, searching, pending });
   const grouping = g.active && !flat;
@@ -281,9 +284,9 @@ export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValu
   const row = (r: AllBranchesStock['items'][number]) => (
     <tr key={r.product_id}>
       <td>{r.description}{!grouping && <><br /><CategoryLabel category={r.category} /></>}<div><ItemPageLink productId={r.product_id} name={r.description} /></div>{correctable && <div><ChangeItem productId={r.product_id ?? ''} name={r.description ?? ''} branchId={correctable.branchId} /></div>}</td>
-      <td className={r.standard_pack ? 'num qty-packs' : 'num'}><strong><Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative && !belowInAShop(r)} pack={r.standard_pack} /></strong><LevelTag line={{ id: r.product_id ?? '', qty: r.total_qty ?? '0', shops: (r.balances ?? []).map((c) => ({ id: c.branch_id ?? '', name: '', qty: c.qty ?? '0', kept: null })) }} levels={levels} />{showValue && <ValueLine qtys={r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</td>
+      <td className={r.standard_pack ? 'num qty-packs' : 'num'}><strong><Qty qty={r.total_qty ?? '0'} unit={r.unit} negative={r.negative && !belowInAShop(r)} pack={r.standard_pack} /></strong><LevelTag line={{ id: r.product_id ?? '', qty: r.total_qty ?? '0', shops: (r.balances ?? []).map((c) => ({ id: c.branch_id ?? '', name: '', qty: c.qty ?? '0', kept: null })) }} levels={levels} />{showValue && <ValueLine qtys={r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} sells={showSellValue} />}</td>
       {(r.balances ?? []).map((c) => (
-        <td key={c.branch_id} className={r.standard_pack ? 'num qty-packs' : 'num'}><Qty qty={c.qty ?? '0'} unit={r.standard_pack ? r.unit : undefined} negative={c.negative} pack={r.standard_pack} />{showValue && <ValueLine qtys={[c.qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} />}</td>
+        <td key={c.branch_id} className={r.standard_pack ? 'num qty-packs' : 'num'}><Qty qty={c.qty ?? '0'} unit={r.standard_pack ? r.unit : undefined} negative={c.negative} pack={r.standard_pack} />{showValue && <ValueLine qtys={[c.qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} sells={showSellValue} />}</td>
       ))}
       {showCost && <td className="num">{r.cost_minor !== undefined ? money(r.cost_minor) : ''}</td>}
       <td className="num">{r.sell_minor !== undefined ? money(r.sell_minor) : ''}</td>
@@ -340,7 +343,7 @@ export function StockLevelFilter({ level, counts = {}, onChange }: { level: Stoc
 /** The items of an opened group of the grouped view (issue #350): the same tables as the flat list, filtered by what was opened, so Change works here. */
 function OpenedStock({ sel, filter, all, branchId }: { sel: ListSelection; filter: StockFilter; all: boolean; branchId: string | null }) {
   const { me } = useStaff();
-  const canProfit = useProfitAccess();
+  const canCost = useCostAccess();
   const phone = useIsPhone();
   const branch = sel.branchId ?? (all ? null : branchId);
   const categoryId = sel.categoryId ?? filter.categoryId;
@@ -366,9 +369,9 @@ function OpenedStock({ sel, filter, all, branchId }: { sel: ListSelection; filte
       {result.isPending && <SkeletonList label="Loading stock" />}
       <Problem error={result.error} />
       {branch !== null && one.data && (phone
-        ? <StockLines data={one.data} showCost={canProfit} correctable={mayChange(me, branch) ? { branchId: branch } : undefined} elsewhere={elsewhere} levels={levels} />
-        : <StockTable rows={one.data} showCost={canProfit} flat filterKey={key} correctable={mayChange(me, branch) ? { branchId: branch } : undefined} elsewhere={elsewhere} levels={levels} />)}
-      {branch === null && many.data && (phone ? <StockLines data={many.data} showCost={canProfit} correctable={mayChange(me, null) ? { branchId: null } : undefined} levels={levels} /> : <AllBranchesTable data={many.data} showCost={canProfit} correctable={mayChange(me, null) ? { branchId: null } : undefined} levels={levels} flat filterKey={key} />)}
+        ? <StockLines data={one.data} showCost={canCost} correctable={mayChange(me, branch) ? { branchId: branch } : undefined} elsewhere={elsewhere} levels={levels} />
+        : <StockTable rows={one.data} showCost={canCost} flat filterKey={key} correctable={mayChange(me, branch) ? { branchId: branch } : undefined} elsewhere={elsewhere} levels={levels} />)}
+      {branch === null && many.data && (phone ? <StockLines data={many.data} showCost={canCost} correctable={mayChange(me, null) ? { branchId: null } : undefined} levels={levels} /> : <AllBranchesTable data={many.data} showCost={canCost} correctable={mayChange(me, null) ? { branchId: null } : undefined} levels={levels} flat filterKey={key} />)}
     </>
   );
 }
@@ -412,6 +415,7 @@ export function StockPage() {
   const oneItem = fromAddress.item !== undefined;
   const { all, branchId, branchName } = useBranchView();
   const canProfit = useProfitAccess();
+  const canCost = useCostAccess();
   const phone = useIsPhone();
   // The amounts of a grouped list, for the phone header over them.
   const [worth, setWorth] = useState<WorthHeads | null>(null);
@@ -522,7 +526,7 @@ export function StockPage() {
           </label>
         </>
       )}
-      {!quiet && all && !grouped && canProfit && (
+      {!quiet && all && !grouped && canCost && (
         <label style={{ fontWeight: 400 }}>
           <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showValue} onChange={(e) => setShowValue(e.target.checked)} />
           Show value
@@ -593,8 +597,8 @@ export function StockPage() {
   };
   const ways = [
     { value: 'flat' as const, label: 'Item by item', hint: 'Each item with its prices' },
-    { value: 'category' as const, label: 'By category', hint: canProfit ? 'What each category is worth' : 'What each category holds' },
-    ...(all || shownAs === 'branch' ? [{ value: 'branch' as const, label: 'By shop', hint: canProfit ? 'What each shop\'s stock is worth' : 'What each shop holds' }] : []),
+    { value: 'category' as const, label: 'By category', hint: canProfit ? 'What each category is worth' : canCost ? 'What each category cost you' : 'What each category holds' },
+    ...(all || shownAs === 'branch' ? [{ value: 'branch' as const, label: 'By shop', hint: canProfit ? 'What each shop\'s stock is worth' : canCost ? 'What each shop\'s stock cost you' : 'What each shop holds' }] : []),
   ];
   const clearAll = () => {
     setCategoryId('');
@@ -626,7 +630,7 @@ export function StockPage() {
                       <StockLevelFilter level={showing} onChange={(next) => { setLevel(next); toTop(); }} />
                     </div>
                     <div onChange={toTop}>{checks}</div>
-                    <PriceTips cost={canProfit} />
+                    <PriceTips cost={canCost} />
                   </ListFilter>
                 }
               />
@@ -699,9 +703,9 @@ export function StockPage() {
       <ReadingRest queryKey={all ? manyKey : oneKey} fetching={result.isFetching} />
       <SearchResults fetching={finding}>
         {!all && oneRows && (phone
-          ? <StockLines key={match} first={fromAddress.item} data={oneRows} showCost={canProfit} correctable={correctable} elsewhere={elsewhere} levels={levels} />
-          : <StockTable rows={oneRows} showCost={canProfit} correctable={correctable} elsewhere={elsewhere} levels={levels} {...narrowing} />)}
-        {all && manyData && (phone ? <StockLines key={match} first={fromAddress.item} data={manyData} showCost={canProfit} correctable={correctable} showValue={showValue && canProfit} levels={levels} /> : <AllBranchesTable data={manyData} showCost={canProfit} correctable={correctable} showValue={showValue && canProfit} levels={levels} {...narrowing} />)}
+          ? <StockLines key={match} first={fromAddress.item} data={oneRows} showCost={canCost} correctable={correctable} elsewhere={elsewhere} levels={levels} />
+          : <StockTable rows={oneRows} showCost={canCost} correctable={correctable} elsewhere={elsewhere} levels={levels} {...narrowing} />)}
+        {all && manyData && (phone ? <StockLines key={match} first={fromAddress.item} data={manyData} showCost={canCost} correctable={correctable} showValue={showValue && canCost} showSellValue={canProfit} levels={levels} /> : <AllBranchesTable data={manyData} showCost={canCost} correctable={correctable} showValue={showValue && canCost} showSellValue={canProfit} levels={levels} {...narrowing} />)}
       </SearchResults>
       </div>
       )}

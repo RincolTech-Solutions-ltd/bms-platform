@@ -118,3 +118,8 @@ own figures.
 - A new retail route must keep declaring a permission and checking the branch of what it touches; a route that reads across branches without
   the scope would leak to a storekeeper or a seller. `RetailRolesIT` is the place to add the new route to the role matrix.
 - A future check that reads a role name (for example "is this a storekeeper") would break decision 4; check permissions, never role keys.
+
+## Amendment (issue #1652, 29 December 2026, ADR-247)
+
+One more role on top of another, `retail_costs` ("Can see buying prices"), shows a Sales person or Supervisor the buying prices and what the
+stock cost, without the profit. Decision 5 stands: the value of the stock at the selling price stays with the owner.

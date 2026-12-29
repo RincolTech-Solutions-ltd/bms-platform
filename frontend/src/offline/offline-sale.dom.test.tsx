@@ -98,6 +98,69 @@ afterEach(() => {
   resolvePrices.mockReset();
 });
 
+/** Issue #1652 (ADR-247): sees the buying prices and no profit; the last price paid for the business is above this shop's average and price. */
+const ticked = { ...seller, permissions: [...(seller.permissions ?? []), 'retail.cost.read'] };
+const dear = { ...bulb, cost_minor: 5200 } as Product;
+
+describe('Sell for a person who sees buying prices and no profit (issue #1652)', () => {
+  it('sells online below the last price paid for the business, with the words of a sale without that right', async () => {
+    const shown: string[] = [];
+    const sent: unknown[] = [];
+    for (const [me, item] of [[seller, bulb], [ticked, dear]] as const) {
+      listProducts.mockResolvedValue([item]);
+      createSale.mockResolvedValue({ id: 'sale-9', sale_no: 'RS00000043', lines: [] });
+      const offline = testOffline(me, { online: true, catalogue: { ...catalogue, products: { [branch]: [item] } } });
+      if (!offline) throw new Error('a seller sells offline');
+      screenWith(offline, me);
+      fireEvent.change(screen.getByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'bulb' } });
+      fireEvent.click(await screen.findByRole('option', { name: /^Test Bulb 9W/ }));
+      const save = screen.getByRole('button', { name: /^Record sale/ }) as HTMLButtonElement;
+      await waitFor(() => expect(ready(save)).toBe(true));
+      expect(document.body.textContent).not.toMatch(/what the item cost|5,200/);
+      shown.push(document.querySelector('.line-card')?.textContent ?? 'no line');
+      fireEvent.click(save);
+      await waitFor(() => expect(createSale).toHaveBeenCalledTimes(1));
+      sent.push(createSale.mock.calls[0]?.[0]);
+      cleanup();
+      sessionStorage.clear();
+      createSale.mockReset();
+    }
+    expect(shown[1]).toBe(shown[0]);
+    expect(sent[0]).toMatchObject({ lines: [{ product_id: 'p2' }] });
+    expect(sent[1]).toEqual({ ...(sent[0] as object), client_sale_id: expect.any(String) });
+  });
+
+  it('saves the same sale on the phone from a copy that holds the price paid, also a sale half made before a reload', async () => {
+    const offline = testOffline(ticked, { online: false, catalogue: { ...catalogue, products: { [branch]: [dear] } } });
+    if (!offline) throw new Error('a seller sells offline');
+    const { unmount } = screenWith(offline, ticked);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'bulb' } });
+    fireEvent.click(await screen.findByRole('option', { name: /^Test Bulb 9W/ }));
+    await waitFor(() => expect(ready(screen.getByRole('button', { name: /^Save on this phone/ }))).toBe(true));
+    unmount();
+    screenWith(offline, ticked);
+    const save = await screen.findByRole('button', { name: /^Save on this phone/ });
+    await waitFor(() => expect(ready(save)).toBe(true));
+    expect(document.querySelector('.line-card')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/what the item cost|5,200/);
+    fireEvent.click(save);
+    expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
+    expect(offline.engine.snapshot().items[0]?.request?.lines).toMatchObject([{ product_id: 'p2', unit_price_minor: 5000 }]);
+  });
+
+  it('still says a price not above the cost to a reader of profit, and holds the sale', async () => {
+    const owner = { ...ticked, permissions: [...ticked.permissions, 'retail.profit.read'] };
+    listProducts.mockResolvedValue([dear]);
+    const offline = testOffline(owner, { online: true, catalogue: { ...catalogue, products: { [branch]: [dear] } } });
+    if (!offline) throw new Error('a seller sells offline');
+    screenWith(offline, owner);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'bulb' } });
+    fireEvent.click(await screen.findByRole('option', { name: /^Test Bulb 9W/ }));
+    expect(await screen.findByText('The price must be above what the item cost.')).toBeTruthy();
+    expect(ready(screen.getByRole('button', { name: /^Record sale/ }))).toBe(false);
+  });
+});
+
 describe('Record a sale offline', () => {
   it('says what the phone holds when no item on it matches, and when nothing is saved on it yet', async () => {
     const withCopy = testOffline(seller, { online: false, catalogue });

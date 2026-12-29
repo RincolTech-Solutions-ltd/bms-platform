@@ -15,4 +15,4 @@ words: cost price, buying price, selling price, price list, prices, item price, 
 3. Tap an item to open it. You can see its stock in each shop and every movement there.
 4. To see all your shops together, choose **All shops** at the top. The list then shows the total, and a tap on an item shows how many each shop has.
 
-> Prices are for one single unit, such as one piece. The buying price is the average you paid. Only people allowed to see profit see it. The selling price is the same in every shop, but a carton or a customer on a price list can have a price of its own.
+> Prices are for one single unit, such as one piece. The buying price is the average you paid. Administrators see it, and anyone who was given **Can see buying prices** on the Staff page. The selling price is the same in every shop, but a carton or a customer on a price list can have a price of its own.

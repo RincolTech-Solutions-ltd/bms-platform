@@ -118,13 +118,15 @@ export const PRICE_ABOVE_COST = 'The price must be above what the item cost.';
 
 /**
  * An early refusal for one line, in plain words, or null: more than the branch holds, a quantity that does not
- * convert to the item's own unit, or (for a user holding retail.profit.read, who the form was given the cost for) a
- * price not above it. Issue #1022: this plain "above cost" check is only a fast first opinion where the cost happens
+ * convert to the item's own unit, or, for a reader of profit (`seesProfit`), a price not above the cost. Having the cost in hand is
+ * not enough (issue #1652, ADR-247): a person who may see buying prices and no profit gets the last price paid for the whole business,
+ * the server judges by the shop's own average, and that right changes nothing about selling. A line kept on the phone from when the
+ * person did see profit is judged the same way. Issue #1022: this plain "above cost" check is only a fast first opinion where the cost happens
  * to be in hand; the owner's minimum profit bands are what the server (and the debounced live check, {@link
  * ../price-floor-state}) actually judge the price against, so a price that clears this hint can still be refused a
  * moment later once that check settles.
  */
-export function lineHint(line: DraftLine): string | null {
+export function lineHint(line: DraftLine, seesProfit: boolean): string | null {
   const f = lineFigures(line);
   if (f === null) return null;
   const { qty, cost_minor: cost, unit } = line.product;
@@ -136,8 +138,9 @@ export function lineHint(line: DraftLine): string | null {
     // Issue #1340: a pack line is told its limit in that pack and its pieces, not in pieces alone.
     return stockLimitHint(qty, unit, pack);
   }
-  if (cost !== undefined && pack && f.totalMinor <= lineCostMinor(baseMilli, cost)) return PRICE_ABOVE_COST;
-  if (cost !== undefined && !pack && f.priceMinor <= cost) return PRICE_ABOVE_COST;
+  if (!seesProfit || cost === undefined) return null;
+  if (pack && f.totalMinor <= lineCostMinor(baseMilli, cost)) return PRICE_ABOVE_COST;
+  if (!pack && f.priceMinor <= cost) return PRICE_ABOVE_COST;
   return null;
 }
 
@@ -146,11 +149,11 @@ export function draftTotal(lines: DraftLine[]): number {
   return lines.reduce((sum, l) => sum + (lineFigures(l)?.totalMinor ?? 0), 0);
 }
 
-/** What stops the sale being saved, in plain words, or null when it can be saved. */
-export function draftProblem(draft: Draft, pricing?: Pricing, accounts?: Accounts, reasonsAsked = true): string | null {
+/** What stops the sale being saved, in plain words, or null when it can be saved. `seesProfit`: as {@link lineHint} asks. */
+export function draftProblem(draft: Draft, seesProfit: boolean, pricing?: Pricing, accounts?: Accounts, reasonsAsked = true): string | null {
   if (draft.lines.length === 0) return 'Add at least one item.';
   if (draft.lines.some((l) => lineFigures(l) === null)) return 'Check the quantity and price on each item.';
-  if (draft.lines.some((l) => lineHint(l) !== null)) return 'Fix the items marked above.';
+  if (draft.lines.some((l) => lineHint(l, seesProfit) !== null)) return 'Fix the items marked above.';
   if (pricing) {
     if (pricing.checking) return 'Checking the prices.';
     if (!pricing.resolved) return 'The prices could not be checked. Try again.';

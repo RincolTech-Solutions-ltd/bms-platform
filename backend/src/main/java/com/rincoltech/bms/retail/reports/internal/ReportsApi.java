@@ -7,10 +7,16 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** Bodies of the retail reports (chapter 7 section 7.11.20). Cost fields are absent without retail.profit.read. */
+/**
+ * Bodies of the retail reports (chapter 7 section 7.11.20). Profit fields are absent without
+ * retail.profit.read; the buying price and the value at cost also show with retail.cost.read (ADR-247).
+ */
 final class ReportsApi {
 
     static final String COST_ONLY = "Present only with retail.profit.read";
+    /** ADR-247: the buying price and the value at cost, without profit. */
+    static final String BUYING = "Present only with retail.cost.read or retail.profit.read";
+
     static final String PERCENT =
             "; expected profit over value at cost in basis points (2500 is 25 percent), rounded half up; absent when the value at cost is not above zero";
 
@@ -57,10 +63,10 @@ final class ReportsApi {
                             "True when qty times a price is too large to hold; the row's values are absent and left out of the totals")
             boolean amountOutOfRange,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY)
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = BUYING)
             Long costMinor,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY + "; qty times the current cost")
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = BUYING + "; qty times the current cost")
             Long valueAtCostMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -91,7 +97,7 @@ final class ReportsApi {
                             "Expected sales, the stock at the current sell price; present only with retail.profit.read in every branch it covers (ADR-055)")
             Long expectedSalesMinor,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY)
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = BUYING)
             Long valueAtCostMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -123,7 +129,7 @@ final class ReportsApi {
                             "Expected sales, the stock at the current sell price; present only with retail.profit.read in every branch it covers (ADR-055)")
             Long expectedSalesMinor,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY)
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = BUYING)
             Long valueAtCostMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY)
@@ -146,7 +152,7 @@ final class ReportsApi {
                             "Expected sales, the stock at the current sell price; present only with retail.profit.read in every branch it covers (ADR-055)")
             Long expectedSalesMinor,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = COST_ONLY)
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = BUYING)
             Long valueAtCostMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)

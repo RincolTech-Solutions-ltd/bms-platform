@@ -2411,6 +2411,15 @@ and delete it later: a commit is permanent.
   `fixtures/retail/package-follows-piece-1621.json`. A new reader of list prices asks one of the two, never the rows alone. Tests: `RetailPackageFollowsPieceIT`,
   `package-follows-piece.test.ts`.
 
+- **Built (buying prices without profit, issue #1652, ADR-247, FR-RET-151):** migration `V202` (permission `retail.cost.read`, role `retail_costs`, a tick on
+  top of Sales person or Supervisor). `RetailCatalogue.maySeeCost` is the one question for a place that shows a buying price and no profit; the
+  places are the table in the ADR. **A new cost field asks `retail.profit.read`** unless it is added to that table: a cost beside a sale,
+  a margin or a value at the selling price gives the profit away. Frontend: `useCostAccess` and `canSeeCost` show a buying price.
+  **`cost_minor` in an answer never means the reader may see profit**: a check or hint that compares a price with cost asks `canSeeProfit`
+  (`lineHint` and `draftProblem` take it as an argument), and a form that would fill in the last price paid reads the item through
+  `forForm(item, me)`. The offline copy loses its costs when the right is gone (`withoutHiddenCosts`). Tests: `RetailBuyingPricesIT`,
+  `buying-prices.dom.test.tsx`, `offline-sale.dom.test.tsx`, `offline-context.dom.test.tsx`.
+
 - **Built (a refresh whose reply was lost no longer signs the person out, issue #1489, ADR-014 amendment):** migration `V198`
   (`first_used_at`, `replaced_by`, `lost_replies` and the reason `reply_lost` on `auth_sessions` and `platform_sessions`), no API change. `AuthFlow.refresh`
   accepts the direct predecessor for three days (an operator: five minutes; one hour for staff until #1633), three times at most, while its successor was never used, and replaces the successor; anything else stays a
@@ -3116,6 +3125,8 @@ Accepted (this list is the ADR index):
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
+- ADR-247 A person can see buying prices without profit (Accepted, #1652; amends ADR-055 and ADR-020 decision 10): `retail.cost.read`, the
+  role `retail_costs` per shop, read only; the places that show a cost to it are listed, everything else keeps `retail.profit.read`.
 - ADR-246 A package with no price of its own in a price list follows the price of the single unit (Accepted, #1621; amends ADR-033 and 243): that
   price times its size, half up, never above the package's own retail price; a price typed for the package wins; a strict list sells it; a package
   counts as the units it holds for a price from a quantity.

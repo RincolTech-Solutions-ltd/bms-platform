@@ -103,7 +103,7 @@ describe('a sale line sold at another price (the screen of issue #1042)', () => 
   it('asks why while the setting is on, and the sale waits for it', () => {
     card(asking);
     expect(screen.getByLabelText('Why is the price changed? (at least 5 characters)')).toBeTruthy();
-    expect(draftProblem(saleDraft(), { resolved: [resolved], checking: false }, undefined, true)).toBe('Give a reason for each changed price.');
+    expect(draftProblem(saleDraft(), true, { resolved: [resolved], checking: false }, undefined, true)).toBe('Give a reason for each changed price.');
     expect(offlineProblem(saleDraft(), true, true)).toMatch(/Say why the price of Test pen is changed/);
   });
 
@@ -115,7 +115,7 @@ describe('a sale line sold at another price (the screen of issue #1042)', () => 
     fireEvent.click(screen.getByRole('button', { name: /edit price$/ }));
     expect(screen.getByRole('button', { name: 'Add a note' })).toBeTruthy();
     expect(screen.getByText('Use the list price')).toBeTruthy();
-    expect(draftProblem(saleDraft(), { resolved: [resolved], checking: false }, undefined, false)).toBeNull();
+    expect(draftProblem(saleDraft(), true, { resolved: [resolved], checking: false }, undefined, false)).toBeNull();
     expect(offlineProblem(saleDraft(), true, false)).toBeNull();
     // Who may change a price is still the rule.
     expect(offlineProblem(saleDraft(), false, false)).toMatch(/you may not change prices/);

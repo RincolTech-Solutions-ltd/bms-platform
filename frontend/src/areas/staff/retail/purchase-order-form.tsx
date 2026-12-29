@@ -8,7 +8,7 @@ import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { ClearForm } from './clear-form';
 import { usePersistedDraft } from './idempotency';
-import { PURCHASE_CREATE, UNITS, branchesWhere, canUse, capabilityOn } from './permissions';
+import { PURCHASE_CREATE, UNITS, branchesWhere, canUse, capabilityOn, forForm } from './permissions';
 import {
   ORDER_COST_PROBLEM, ORDER_QTY_PROBLEM, blankOrder, buildOrderRequest, formFromOrder, orderCost, orderLineFor, orderLineTotal, orderProblem, orderQty,
   orderTotal, withOrderUnit, type OrderForm, type OrderLineForm,
@@ -136,7 +136,7 @@ function useItemPicker(onAdd: (line: OrderLineForm) => void): ReactNode {
     <ProductPicker
       id={ITEM_PICKER}
       showStock={false}
-      onAdd={(p: Product) => onAdd(orderLineFor(p, unitsOn))}
+      onAdd={(p: Product) => onAdd(orderLineFor(forForm(p, me), unitsOn))}
     />
   );
 }

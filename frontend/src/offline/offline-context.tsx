@@ -4,7 +4,7 @@ import { api, type Me } from '../api/client';
 import { LIST_PRICE_KEYS, retail } from '../api/retail';
 import { getAccessToken, refreshFailedOffline, refreshSession, signedInUser, subscribe as onToken } from '../auth/session';
 import { onListsChanged, smallReadsFirst, type ListChange } from '../api/saved-items';
-import { REFRESH_EVERY_MS, readPriceLists, refreshCatalogue, withNewItems, withQuantities, type CatalogueSource } from './catalogue';
+import { REFRESH_EVERY_MS, readPriceLists, refreshCatalogue, withNewItems, withQuantities, withoutHiddenCosts, type CatalogueSource } from './catalogue';
 import { browserConnectivity, type Connectivity } from './connectivity';
 import { sayDone } from '../areas/staff/retail/toast';
 import { sentWords } from './entries';
@@ -409,7 +409,10 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
           // Issue #1613: the lists as they are now, with what was saved while the copy was on its way.
           if (held.current?.priceLists && keepsPriceLists(current)) copy = { ...copy, priceLists: held.current.priceLists, listsOff: held.current.listsOff };
           // What the phone has written may be another: the old copy with a row put in it meanwhile, or one read again.
-          const write = tries > 1 || held.current !== before || came.some((b) => b.newer.length > 0);
+          // ADR-247: the right to see buying prices may have gone while the copy was on its way.
+          const read = copy;
+          copy = withoutHiddenCosts(copy, profile.current ?? current);
+          const write = copy !== read || tries > 1 || held.current !== before || came.some((b) => b.newer.length > 0);
           // In use before it is written, so a row that comes during the writing goes into this one.
           held.current = copy;
           setCatalogue(copy);
@@ -508,6 +511,21 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
   // under the rights they hold now (a copy made under other rights is thrown away), new ones are written to it, and reads
   // pause while offline instead of failing.
   const access = me ? accessOf(me) : '';
+  // ADR-247 (issue #1652): the items copy is kept over a change of rights, so an offline sale goes on; its buying prices are not. They leave
+  // the copy at once, in memory and on the phone, and the copy is read again under the new rights.
+  const copyAccess = useRef<string | null>(null);
+  useEffect(() => {
+    const mine = profile.current;
+    if (!svc || !scope || !mine || readScope !== scope) return;
+    const left = held.current && withoutHiddenCosts(held.current, mine);
+    if (left && left !== held.current) {
+      held.current = left;
+      setCatalogue(left);
+      void svc.store.putCatalogue(scope, left).catch(() => undefined);
+    }
+    if (copyAccess.current !== null && copyAccess.current !== access) void refresh();
+    copyAccess.current = access;
+  }, [svc, scope, readScope, access, refresh]);
   const reads = useRef<ReadKeeper | null>(null);
   // The rights the kept reads in memory were loaded under, to drop them when the rights change in the session.
   const accessBefore = useRef<string | null>(null);

@@ -6,9 +6,12 @@ import { sellsOffline } from '../../../offline/offline-context';
 // Which retail screens a session may use. The API is the authority; this only decides what the
 // menu and the routes offer, from the same /me permissions the rest of the app reads. Cost,
 // cost snapshot and profit appear only with retail.profit.read, and the server never sends them
-// otherwise (docs/sdd/07-api-design.md section 7.11.20, chapter 8 section 8.3.2).
+// otherwise (docs/sdd/07-api-design.md section 7.11.20, chapter 8 section 8.3.2). The buying prices
+// of the items and the stock value at buying price also appear with retail.cost.read (ADR-247).
 
 export const PROFIT = 'retail.profit.read';
+/** Issue #1652 (ADR-247): see the buying prices of the items and what the stock cost, without any profit. Given per person, on top of another role. */
+export const COST = 'retail.cost.read';
 /**
  * See the sales and totals of every seller, not only one's own (issue #399, ADR-055): the owner's. Without it the sales lists and
  * their totals are the person's own sales (the server filters them), and the reports that add up everybody's sales are not offered.
@@ -196,8 +199,9 @@ const NEEDS: Record<RetailScreen, string[]> = {
   // Landed costs and supplier credit notes are the administrator's too (issue #199): no new permission exists.
   landedCosts: [PAYABLE_MANAGE],
   supplierCredits: [PAYABLE_MANAGE],
-  // Stock value, even at the selling price, is the owner's figure (ADR-055): the server leaves it out without retail.profit.read.
-  valuation: ['retail.stock.read', PROFIT],
+  // Stock value at the selling price is the owner's figure (ADR-055); at the buying price it is also for whoever may see buying
+  // prices (ADR-247). `canUse` asks canSeeCost on top.
+  valuation: ['retail.stock.read'],
   profit: [PROFIT],
   // The evening close report (issue #1144, ADR-170): profit, savings and staff of every shop; the server also wants the profit
   // read over every branch (403 evening_report_owner_only otherwise).
@@ -276,6 +280,9 @@ const ANY_OF: Partial<Record<RetailScreen, string[]>> = {
   pricesAndStock: ['retail.sale.create', PRICE_EDIT, ALL_SELLERS, PROFIT],
 };
 
+/** The permissions of someone who sees selling prices (RetailCatalogue.maySeePrices): the buying prices are given only on top of one. */
+const SELLING_PRICES: readonly string[] = ['retail.sale.create', PRICE_EDIT, ALL_SELLERS];
+
 /** Every permission a screen needs. */
 export function needsOf(screen: RetailScreen): string[] {
   return NEEDS[screen];
@@ -307,6 +314,22 @@ export function canSeeProfit(me: Pick<Me, 'permissions'>): boolean {
   return permissionsOf(me).includes(PROFIT);
 }
 
+/**
+ * May see the buying prices of the items and the stock value at buying price (issue #1652, ADR-247): with the profit permission, or
+ * with retail.cost.read on top of a role that sees selling prices. The server's own rule (RetailCatalogue.maySeeCost), held at any
+ * shop; the figures of a shop where it is not held are left out by the server.
+ */
+export function canSeeCost(me: Pick<Me, 'permissions'>): boolean {
+  return canSeeProfit(me) || (holds(me, COST) && SELLING_PRICES.some((p) => holds(me, p)));
+}
+
+/**
+ * An item as a form that buys stock takes it: without the last price paid for a person who may see buying prices and no profit (issue
+ * #1652, ADR-247), so the form fills in and says exactly what it does without that right, which is for reading only.
+ */
+export const forForm = <T extends { cost_minor?: number }>(item: T, me: Pick<Me, 'permissions'>): T =>
+  (item.cost_minor === undefined || canSeeProfit(me) ? item : { ...item, cost_minor: undefined });
+
 /** The person may record a sale with no network (ADR-067): the one check of the offline banner and the Home line (issue #763). */
 export function recordsSalesOffline(me: Pick<Me, 'permissions' | 'module_capabilities' | 'modules'>): boolean {
   return sellsOffline(me) && canUse(me, 'sale');
@@ -336,6 +359,7 @@ export function profitInEveryShop(me: Pick<Me, 'permissions'> & Partial<Pick<Me,
 export function canUse(me: Pick<Me, 'permissions' | 'module_capabilities'> & Partial<Pick<Me, 'permission_scopes'>> & { salespeople_see_savings_amount?: boolean }, screen: RetailScreen): boolean {
   if (screen === 'catalogue') return CATALOGUE_SCREENS.some((s) => canUse(me, s));
   if (screen === 'eveningReport' && !profitInEveryShop(me)) return false;
+  if (screen === 'valuation' && !canSeeCost(me)) return false;
   if ((screen === 'savings' || screen === 'recordSavings') && savesAsSalesStaff(me)) return true;
   const capability = SCREEN_CAPABILITY[screen];
   if (capability && !capabilityOn(me, 'retail', capability)) return false;
@@ -625,7 +649,7 @@ export function homeGroupOf(screen: RetailScreen): RetailHomeGroupId | undefined
 }
 
 /** Issue #1161 (ADR-174): every item is added with its buying price, so only someone who sees buying prices adds items. */
-export const ADD_NEEDS_COST = 'Only someone who sees buying prices can add items. Ask the owner.';
+export const ADD_NEEDS_COST = 'Only someone who sees the profit can add items. Ask the owner.';
 
 /** Issue #1161: may make new items: the catalogue permission and the buying prices, as the server checks it. */
 export function mayAddItems(me: Pick<Me, 'permissions'>): boolean {

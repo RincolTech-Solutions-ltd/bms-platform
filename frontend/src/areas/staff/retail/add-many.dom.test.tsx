@@ -343,7 +343,7 @@ describe('Add many items', () => {
 
   it('tells someone who may not see buying prices that only such a person adds items (issue #1161)', () => {
     open(withoutProfit());
-    expect(screen.getByTestId('am-needs-cost').textContent).toBe('Only someone who sees buying prices can add items. Ask the owner.');
+    expect(screen.getByTestId('am-needs-cost').textContent).toBe('Only someone who sees the profit can add items. Ask the owner.');
     expect(screen.queryByRole('button', { name: 'Save the list' })).toBeNull();
   });
   it('keeps the list on the phone as one entry while offline and sends it once when back online', async () => {

@@ -7,8 +7,11 @@ import { money } from './ui';
 // Stock by category or by shop on a phone, one line a row: the name and how many items, then what was paid and what it sells for, with
 // UGX said once in the headings. The total is the first row. The name gives way to the amounts, which are never cut.
 
-/** The width of each amount column, wide enough for the longest amount in it; none when the server sent no amount. */
-export interface WorthHeads { columns: string }
+/**
+ * The width of each amount column, wide enough for the longest amount in it; none when the server sent no amount. `sells` is false
+ * when what the stock sells for was not sent, so what was paid stands alone (ADR-247).
+ */
+export interface WorthHeads { columns: string; sells: boolean }
 
 const amountOf = (minor: number | undefined) => money(minor ?? 0).split(' ')[1] ?? '';
 
@@ -23,17 +26,17 @@ const wide = (amount: string) => {
 
 const columnFor = (amounts: string[]) => `${Math.max(4.75, ...amounts.map(wide)).toFixed(2)}rem`;
 
-export function WorthHeadings({ columns }: WorthHeads) {
+export function WorthHeadings({ columns, sells }: WorthHeads) {
   return (
     <div className="ps-headings sw-headings" style={{ gridTemplateColumns: `minmax(0, 1fr) ${columns}` }} aria-hidden="true">
       <span className="ps-first">Worth, UGX</span>
       <span>{WORDS.youPaid}</span>
-      <span>{WORDS.sellsFor}</span>
+      {sells && <span>{WORDS.sellsFor}</span>}
     </div>
   );
 }
 
-function WorthRow({ name, group, warnings, columns, total = false, onOpen }: { name: string; group: StockSummaryGroup; warnings: string[]; columns: string; total?: boolean; onOpen: () => void }) {
+function WorthRow({ name, group, warnings, columns, sells, total = false, onOpen }: { name: string; group: StockSummaryGroup; warnings: string[]; columns: string; sells: boolean; total?: boolean; onOpen: () => void }) {
   const figure = (word: string, minor: number | undefined) => <span className="ps-figure"><span className="ps-figure-name">{word}, UGX </span><span className={long(amountOf(minor)) ? 'sw-amount sw-long' : 'sw-amount'}>{amountOf(minor)} </span></span>;
   return (
     <li className={total ? 'sw-total' : undefined}>
@@ -47,7 +50,7 @@ function WorthRow({ name, group, warnings, columns, total = false, onOpen }: { n
         {columns !== '' && (
           <span className="ps-figures" style={{ gridTemplateColumns: columns }}>
             {figure(WORDS.youPaid, group.cost_minor)}
-            {figure(WORDS.sellsFor, group.value_minor)}
+            {sells && figure(WORDS.sellsFor, group.value_minor)}
           </span>
         )}
       </button>
@@ -69,11 +72,12 @@ export function WorthLines({ label, groups, total, nameOf, warningsOf, missing, 
 }) {
   const all = total ? [total, ...groups] : groups;
   const sent = all.some((g) => g.cost_minor !== undefined || g.value_minor !== undefined);
-  const columns = sent ? `${columnFor(all.map((g) => amountOf(g.cost_minor)))} ${columnFor(all.map((g) => amountOf(g.value_minor)))}` : '';
+  const sells = all.some((g) => g.value_minor !== undefined);
+  const columns = sent ? [columnFor(all.map((g) => amountOf(g.cost_minor))), ...(sells ? [columnFor(all.map((g) => amountOf(g.value_minor)))] : [])].join(' ') : '';
   useLayoutEffect(() => {
-    onHeads(columns === '' ? null : { columns });
+    onHeads(columns === '' ? null : { columns, sells });
     return () => onHeads(null);
-  }, [onHeads, columns]);
+  }, [onHeads, columns, sells]);
   const everything = total?.items_count === undefined ? 'All items' : `All ${total.items_count.toLocaleString('en')} ${total.items_count === 1 ? 'item' : 'items'}`;
   // A row has room for a sign only; the words for all of them stand once, under the rows.
   const sum = (of: 'negative_count' | 'no_buying_price_count' | 'no_selling_price_count') => groups.reduce((n, g) => n + (g[of] ?? 0), 0);
@@ -83,8 +87,8 @@ export function WorthLines({ label, groups, total, nameOf, warningsOf, missing, 
     <>
       <ul className="ps-list sw-list" aria-label={label}>
         {/* A copy saved on the phone before the server sent a total has no figure for it. */}
-        {onAll && <WorthRow total name={everything} group={total ?? {}} warnings={[]} columns={total ? columns : ''} onOpen={() => onAll(everything)} />}
-        {groups.map((g) => <WorthRow key={g.key} name={nameOf(g)} group={g} warnings={warningsOf(g)} columns={columns} onOpen={() => onOpen(g)} />)}
+        {onAll && <WorthRow total name={everything} group={total ?? {}} warnings={[]} columns={total ? columns : ''} sells={sells} onOpen={() => onAll(everything)} />}
+        {groups.map((g) => <WorthRow key={g.key} name={nameOf(g)} group={g} warnings={warningsOf(g)} columns={columns} sells={sells} onOpen={() => onOpen(g)} />)}
       </ul>
       {said.length > 0 && <p className="hint sw-said">{said.join('. ')}.</p>}
     </>

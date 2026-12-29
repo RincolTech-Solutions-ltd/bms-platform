@@ -11,7 +11,7 @@ import { ItemAddedNext } from './next-steps';
 import { ADD_NEEDS_COST, mayAddItems } from './permissions';
 import { AddHere, ScreenLink } from './screen-link';
 import { ScreenToast } from './toast';
-import { Gate, Problem, changeFailureText, requireVersion, useProfitAccess, useToast } from './ui';
+import { Gate, Problem, changeFailureText, requireVersion, useCostAccess, useToast } from './ui';
 
 // One category (issue #493, owner decisions D14 and D16): its items, and Add an item, which opens the item form with this category
 // fixed (no category dropdown). Every item added gets the category's next code, such as BLB-0001, made by the app and never
@@ -76,7 +76,7 @@ function PrefixEditor({ category, onSaved }: { category: Category; onSaved: (tex
 
 export function CategoryPage({ categoryId }: { categoryId: string }) {
   const { me } = useStaff();
-  const profit = useProfitAccess();
+  const canCost = useCostAccess();
   const { show, toast } = useToast();
   const queryClient = useQueryClient();
   // Issue #1075 review: the form open is in the address, a history step (useItemView, shared with Items).
@@ -106,7 +106,7 @@ export function CategoryPage({ categoryId }: { categoryId: string }) {
     <ProductCard
       key={p.id}
       product={p}
-      showCost={profit}
+      showCost={canCost}
       canPrice={canPrice}
       onEdit={() => open(p.id ?? '')}
       onPrice={() => setView({ mode: 'price', id: p.id ?? '' })}

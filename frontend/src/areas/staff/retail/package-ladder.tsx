@@ -11,7 +11,7 @@ import { MoneyInput } from '../../../app/ui/MoneyInput';
 import { Segmented } from '../../../app/ui/Segmented';
 import { PURPOSES, factorForUnit, factorProblem, packBelowCostHint, purposeForUnit, suggestedHint, usualFactor, type Purpose } from './catalogue-packs';
 import { LOOP_WORDS, chain, changeWords, changesOf, hasLoop, holdsChain, holdsProblem, ladderOf, many, one, shown, soOne, type Rung } from './ladder-state';
-import { Problem } from './ui';
+import { Problem, useProfitAccess } from './ui';
 import { UnitPicker } from './unit-picker';
 import { showQty } from './maths';
 import { factorMilli, hasOwnPrice, unitWord } from './units-state';
@@ -427,7 +427,8 @@ function AddBigger({ product, rungs, taken, mayPrice, onDone }: {
   const pieces = problem !== null ? null : onTop ? top.pieces * BigInt(value.trim()) : factorMilli(value.trim());
   const factor = pieces === null ? '' : shown(pieces).replace(/,/g, '');
   const sold = purpose !== 'buy';
-  const low = sold && pieces !== null ? packBelowCostHint(product, factor, mayPrice ? priceMinor : null) : null;
+  const profit = useProfitAccess();
+  const low = profit && sold && pieces !== null ? packBelowCostHint(product, factor, mayPrice ? priceMinor : null) : null;
   const add = useMutation({
     mutationFn: () => retail.addPack(product.id ?? '', {
       unit_id: unitId,

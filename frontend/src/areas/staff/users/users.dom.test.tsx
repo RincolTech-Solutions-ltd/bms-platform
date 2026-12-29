@@ -39,6 +39,7 @@ const ROLES = [
   { key: 'retail_sales', name: 'Sales', permissions: [] },
   { key: 'retail_storekeeper', name: 'Storekeeper', permissions: [] },
   { key: 'retail_purchasing', name: 'Purchasing', permissions: [] },
+  { key: 'retail_costs', name: 'Buying prices', permissions: [] },
 ];
 const BRANCHES = [
   { id: 'b-head', code: 'HQ', name: 'Head office', status: 'active' },
@@ -200,6 +201,34 @@ describe('the invite form', () => {
         { role_key: 'retail_purchasing', branch_id: 'b-store' },
       ],
     }));
+  });
+
+  // Issue #1652, ADR-247: buying prices without profit, a tick for the roles that see selling prices.
+  it('offers the buying prices to a sales person and not to a storekeeper, and sends them for the same shops', async () => {
+    api.invite.mockResolvedValue({ user: { id: 'u-new', full_name: 'Test Cashier 05', phone_e164: '+256700000005' }, invitation: { url: LINK, expires_at: '2026-10-22T10:00:00Z' } });
+    shell(<InviteScreen />);
+    await fillInvite({ role: 'retail_sales', branches: true });
+    const tick = () => screen.queryByRole('checkbox', { name: /Can see buying prices/ });
+    // Beside the tick, before anything is sent: the last price paid is not kept per shop, and the profit can be worked out.
+    const beside = document.getElementById(tick()?.getAttribute('aria-describedby') ?? '')?.textContent;
+    expect(beside).toContain('The last price paid for an item is one for the whole business, not only for these shops.');
+    expect(beside).toContain('No profit is shown, but a person can work it out for an item or for your stock.');
+    pick(screen, 'What will this person do?', /^Storekeeper/);
+    expect(tick()).toBeNull();
+    pick(screen, 'What will this person do?', ROLE_NAME.retail_sales);
+    fireEvent.click(tick() as HTMLElement);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Test Branch Two (KLA)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
+    await waitFor(() => expect(api.invite).toHaveBeenCalledWith(expect.objectContaining({
+      roles: [{ role_key: 'retail_sales', branch_id: 'b-two' }, { role_key: 'retail_costs', branch_id: 'b-two' }],
+    })));
+  });
+
+  it('says at the moment of choosing Administrator that it shows profit and costs (issue #1652)', async () => {
+    shell(<InviteScreen />, ADMIN, false, true);
+    await rolesReady();
+    pick(screen, 'What will this person do?', ROLE_NAME.tenant_admin);
+    expect(screen.getByText('An administrator works everywhere and sees everything, profit and costs included.')).toBeTruthy();
   });
 
   it('invites once when the button is tapped twice before the answer', async () => {
@@ -619,6 +648,38 @@ describe('adding a role in the role editor', () => {
     pick(within(card), 'Role 2', ROLE_NAME.cashier);
     expect(within(card).queryByRole('checkbox', { name: /Test Old Branch/ })).toBeNull();
     expect(within(card).getAllByRole('checkbox', { name: 'Test Branch Two (KLA)' }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('the buying prices in the role editor (issue #1652)', () => {
+  it('are offered on top of a sales person, and not to someone who sees no selling prices', async () => {
+    const keeper: StaffUser = { id: 'u-keep', version: 7, full_name: 'Test Keeper 07', phone_e164: '+256700000007', status: 'active', roles: [{ role_key: 'retail_storekeeper', branch_id: 'b-store' }] };
+    api.list.mockResolvedValue([SELF, WAITING, keeper]);
+    shell(<UsersScreen />);
+    const offered = async (person: string) => {
+      const card = (await screen.findByText(person)).closest('li') as HTMLElement;
+      fireEvent.click(within(card).getByRole('button', { name: 'Change roles' }));
+      fireEvent.click(within(card).getByRole('button', { name: 'Add another role' }));
+      fireEvent.click(within(card).getByRole('button', { name: /^Role 2/ }));
+      const names = within(screen.getByRole('listbox')).getAllByRole('option').map((o) => o.textContent);
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      fireEvent.click(within(card).getByRole('button', { name: 'Cancel' }));
+      return names;
+    };
+    expect(await offered('Test Seller 02')).toContain('Can see buying prices');
+    expect(await offered('Test Keeper 07')).not.toContain('Can see buying prices');
+  });
+
+  it('say beside the shops, before they are saved, that the last price paid is one for the whole business', async () => {
+    shell(<UsersScreen />);
+    const card = (await screen.findByText('Test Seller 02')).closest('li') as HTMLElement;
+    fireEvent.click(within(card).getByRole('button', { name: 'Change roles' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Add another role' }));
+    const before = within(card).queryByText(/one for the whole business, not only for these shops/);
+    expect(before).toBeNull();
+    pick(within(card), 'Role 2', /^Can see buying prices/);
+    expect(within(card).getByText('Tick the shops and stores. The last price paid for an item is one for the whole business, not only for these shops.')).toBeTruthy();
+    expect(within(card).getByText(/work out the profit on an item or on your stock/)).toBeTruthy();
   });
 });
 

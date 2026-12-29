@@ -18,12 +18,18 @@ import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOff
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Amounts } from '../../../components/Amounts';
 
-// Stock value (FR-RET-09) is a stock read; its cost columns arrive only with retail.profit.read.
+// Stock value (FR-RET-09) is a stock read; the value at buying price arrives with the buying prices (ADR-247), the value at
+// selling price and the expected profit only with retail.profit.read.
 // Daily profit (FR-RET-10) needs retail.profit.read (the Gate), and the server refuses it otherwise.
 
-/** True when the server sent any cost or profit figure on this total or row (retail.profit.read where it is held). */
-const hasCost = (x: { value_at_cost_minor?: number; expected_profit_minor?: number }) =>
-  x.value_at_cost_minor !== undefined || x.expected_profit_minor !== undefined;
+type Sent = { value_at_cost_minor?: number; expected_sales_minor?: number; expected_profit_minor?: number };
+
+/** True when the server sent what this total or row cost (at the shops whose buying prices the person may see, ADR-247). */
+const hasCost = (x: Sent) => x.value_at_cost_minor !== undefined || x.expected_profit_minor !== undefined;
+/** True when the server sent what it sells for, and with it the expected profit (retail.profit.read where it is held). */
+const hasSales = (x: Sent) => x.expected_sales_minor !== undefined || x.expected_profit_minor !== undefined;
+/** Which columns a table draws; the selling price when no figure at all was sent. */
+const columnsOf = (all: Sent[]) => ({ withCost: all.some(hasCost), withSales: all.some(hasSales) || !all.some(hasCost) });
 
 type Sums = { sales?: number; cost?: number; profit?: number; bp?: number };
 
@@ -31,6 +37,14 @@ type Sums = { sales?: number; cost?: number; profit?: number; bp?: number };
 /** The stock at price as the key figure (issue #526), with the cost and the profit expected under it for a reader of costs. */
 function Headline({ sums, covers, date }: { sums: Sums; covers: Valuation['covers']; date: string | undefined }) {
   const withCost = sums.cost !== undefined;
+  // A shop in it is not this person's to see, so no total was sent: never a false UGX 0.
+  if (!withCost && sums.sales === undefined) {
+    return <div role="note" className="alert alert-info" data-tour="valuation-total"><p>There is no total, because you do not see the stock value at every shop here.</p></div>;
+  }
+  // Someone who may see buying prices and no profit reads one figure: what the stock cost (ADR-247).
+  if (withCost && sums.sales === undefined) {
+    return <KeyFigure label="Stock at buying price" covers={<Covers of={covers} days={asOf(date)} />} value={money(sums.cost ?? 0)} tour="valuation-total" />;
+  }
   return (
     <KeyFigure label="Stock at selling price" covers={<Covers of={covers} days={asOf(date)} />} value={money(sums.sales ?? 0)} tour="valuation-total">
       {withCost && (
@@ -48,7 +62,7 @@ function Headline({ sums, covers, date }: { sums: Sums; covers: Valuation['cover
  * Rows of totals (branches, categories): a table with a column for each figure, or on a phone one card
  * each with a line per figure, so the profit is never off the edge of the screen.
  */
-function SummaryRows({ label, rows, withCost }: { label: string; rows: { key: string; name: string; sums: Sums }[]; withCost: boolean }) {
+function SummaryRows({ label, rows, withCost, withSales }: { label: string; rows: { key: string; name: string; sums: Sums }[]; withCost: boolean; withSales: boolean }) {
   const phone = useIsPhone();
   if (phone) {
     return (
@@ -56,7 +70,7 @@ function SummaryRows({ label, rows, withCost }: { label: string; rows: { key: st
         {rows.map(({ key, name, sums }) => (
           <li key={key} className="rt-card">
             <strong>{label === 'Branch' ? <ToStock branch={key}>{name}</ToStock> : name}</strong>
-            <div className="rt-row"><span>At selling price</span><span className="num"><Amounts>{money(sums.sales ?? 0)}</Amounts></span></div>
+            {withSales && sums.sales !== undefined && <div className="rt-row"><span>At selling price</span><span className="num"><Amounts>{money(sums.sales)}</Amounts></span></div>}
             {withCost && sums.cost !== undefined && <div className="rt-row"><span>At buying price</span><span className="num"><Amounts>{money(sums.cost)}</Amounts></span></div>}
             {withCost && sums.profit !== undefined && <div className="rt-row"><span>Expected profit</span><span className="num"><Amounts>{money(sums.profit)}</Amounts></span></div>}
             {withCost && sums.profit !== undefined && <div className="rt-row"><span>Profit % (over buying price)</span><span className="num">{showPercent(sums.bp)}</span></div>}
@@ -71,9 +85,9 @@ function SummaryRows({ label, rows, withCost }: { label: string; rows: { key: st
         <tr>
           <th>{label}</th>
           {withCost && <th className="num">At buying price</th>}
-          <th className="num">At selling price</th>
-          {withCost && <th className="num">Expected profit</th>}
-          {withCost && <th className="num">Profit %</th>}
+          {withSales && <th className="num">At selling price</th>}
+          {withCost && withSales && <th className="num">Expected profit</th>}
+          {withCost && withSales && <th className="num">Profit %</th>}
         </tr>
       </thead>
       <tbody>
@@ -81,9 +95,9 @@ function SummaryRows({ label, rows, withCost }: { label: string; rows: { key: st
           <tr key={key}>
             <td>{label === 'Branch' ? <ToStock branch={key}>{name}</ToStock> : label === 'Category' ? <ToItems category={key}>{name}</ToItems> : name}</td>
             {withCost && <td className="num">{sums.cost !== undefined ? money(sums.cost) : ''}</td>}
-            <td className="num">{money(sums.sales ?? 0)}</td>
-            {withCost && <td className="num">{sums.profit !== undefined ? money(sums.profit) : ''}</td>}
-            {withCost && <td className="num">{sums.profit !== undefined ? showPercent(sums.bp) : ''}</td>}
+            {withSales && <td className="num">{sums.sales !== undefined ? money(sums.sales) : ''}</td>}
+            {withCost && withSales && <td className="num">{sums.profit !== undefined ? money(sums.profit) : ''}</td>}
+            {withCost && withSales && <td className="num">{sums.profit !== undefined ? showPercent(sums.bp) : ''}</td>}
           </tr>
         ))}
       </tbody>
@@ -99,16 +113,21 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
   // A cost or profit column exists when the server sent a figure for the total, a row or a category:
   // a caller who holds retail.profit.read at some branches only still sees it where it was sent.
   const categories = valuation.categories ?? [];
-  const withCost = hasCost(valuation) || categories.some(hasCost) || (valuation.rows ?? []).some(hasCost);
+  const { withCost, withSales } = columnsOf([valuation, ...categories, ...(valuation.rows ?? [])]);
+  const withProfit = withCost && withSales;
   const phone = useIsPhone();
   const rows = valuation.rows ?? [];
+  const hidden = rows.length > 0 && ![valuation, ...(valuation.branches ?? []), ...rows].some((x) => hasCost(x) || hasSales(x));
   // By item sits under one header per category with its count and stock at selling price (rule 1, issue #798): only the
-  // selling price total, so the header never shows a cost.
+  // selling price total, so the header never shows a cost, but where only the buying price was sent it is that total (ADR-247).
   const g = useCategoryGroups({
     screen: 'valuation', items: rows, categoryOf: (r) => r.category, resetKey: nameOf ? 'all' : 'one', searching: false, minGroups: 2,
-    subtotalOf: (items) => `${money(items.reduce((sum, r) => sum + (r.expected_sales_minor ?? 0), 0))} at selling price`,
+    subtotalOf: (items) => (withSales
+      ? `${money(items.reduce((sum, r) => sum + (r.expected_sales_minor ?? 0), 0))} at selling price`
+      : `${money(items.reduce((sum, r) => sum + (r.value_at_cost_minor ?? 0), 0))} at buying price`),
   });
-  const columns = 2 + (phone ? 0 : 1) + (withCost ? (phone ? 1 : 3) : 0);
+  const costColumn = withCost && (!phone || !withSales);
+  const columns = 1 + (phone ? 0 : 1) + Number(costColumn) + Number(withSales) + (withProfit ? (phone ? 1 : 2) : 0);
   // One stock row of By item, drawn the same in the grouped and the flat body.
   const row = (r: (typeof rows)[number]) => (
     <tr key={`${r.branch_id}-${r.product_id}`}>
@@ -116,27 +135,28 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
         <ToStock item={r.product_id} branch={r.branch_id}>{r.description}</ToStock>
         {!g.active && <><br /><CategoryLabel category={r.category} /></>}
         {nameOf && <><br /><span className="hint"><ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock></span></>}
-        {phone && <><br /><span className="hint">{showQty(r.qty ?? '0')} in stock<Amounts>{withCost && r.value_at_cost_minor !== undefined ? `. At buying price ${money(r.value_at_cost_minor)}` : ''}</Amounts></span></>}
+        {phone && <><br /><span className="hint">{showQty(r.qty ?? '0')} in stock<Amounts>{withProfit && r.value_at_cost_minor !== undefined ? `. At buying price ${money(r.value_at_cost_minor)}` : ''}</Amounts></span></>}
       </td>
       {!phone && <td className="num">{showQty(r.qty ?? '0')}</td>}
-      {withCost && !phone && <td className="num">{r.value_at_cost_minor !== undefined ? money(r.value_at_cost_minor) : ''}</td>}
-      <td className="num">{money(r.expected_sales_minor ?? 0)}</td>
-      {withCost && (
+      {costColumn && <td className="num">{r.value_at_cost_minor !== undefined ? money(r.value_at_cost_minor) : ''}</td>}
+      {withSales && <td className="num">{r.expected_sales_minor !== undefined ? money(r.expected_sales_minor) : ''}</td>}
+      {withProfit && (
         <td className="num">
           <Amounts>{r.expected_profit_minor !== undefined ? money(r.expected_profit_minor) : ''}</Amounts>
           {phone && r.expected_profit_minor !== undefined && <><br /><span className="hint">{showPercent(r.expected_profit_bp)}</span></>}
         </td>
       )}
-      {withCost && !phone && <td className="num">{r.expected_profit_minor !== undefined ? showPercent(r.expected_profit_bp) : ''}</td>}
+      {withProfit && !phone && <td className="num">{r.expected_profit_minor !== undefined ? showPercent(r.expected_profit_bp) : ''}</td>}
     </tr>
   );
+  if (hidden) return <div role="note" className="alert alert-info" data-tour="valuation-total"><p>You do not see the stock value at this shop.</p></div>;
   return (
     <>
       <Headline sums={sumsOf(valuation)} covers={valuation.covers} date={valuation.as_of} />
       {categories.length > 0 && (
         <>
           <h2>By category</h2>
-          <SummaryRows label="Category" withCost={categories.some(hasCost)} rows={categories.map((c) => ({ key: c.category_id ?? '', name: c.category ?? '', sums: sumsOf(c) }))} />
+          <SummaryRows label="Category" {...columnsOf(categories)} rows={categories.map((c) => ({ key: c.category_id ?? '', name: c.category ?? '', sums: sumsOf(c) }))} />
         </>
       )}
       <h2>By item</h2>
@@ -146,10 +166,10 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
           <tr>
             <th>Item</th>
             {!phone && <th className="num">Qty</th>}
-            {withCost && !phone && <th className="num">At buying price</th>}
-            <th className="num">At selling price</th>
-            {withCost && <th className="num">{phone ? 'Profit' : 'Expected profit'}</th>}
-            {withCost && !phone && <th className="num">Profit %</th>}
+            {costColumn && <th className="num">At buying price</th>}
+            {withSales && <th className="num">At selling price</th>}
+            {withProfit && <th className="num">{phone ? 'Profit' : 'Expected profit'}</th>}
+            {withProfit && !phone && <th className="num">Profit %</th>}
           </tr>
         </thead>
         {g.active ? <GroupedBodies state={g} colSpan={columns} renderRow={row} /> : <tbody>{rows.map(row)}</tbody>}
@@ -161,12 +181,11 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
 /** Every branch's totals side by side: what the owner reads first in All branches (#144). */
 export function BranchTotals({ valuation, nameOf }: { valuation: Valuation; nameOf: (id: string | undefined) => string }) {
   const branches = valuation.branches ?? [];
-  const withCost = hasCost(valuation) || branches.some(hasCost);
   if (branches.length === 0) return null;
   return (
     <>
       <h2>By branch</h2>
-      <SummaryRows label="Branch" withCost={withCost} rows={branches.map((b) => ({ key: b.branch_id ?? '', name: nameOf(b.branch_id), sums: sumsOf(b) }))} />
+      <SummaryRows label="Branch" {...columnsOf([valuation, ...branches])} rows={branches.map((b) => ({ key: b.branch_id ?? '', name: nameOf(b.branch_id), sums: sumsOf(b) }))} />
       {/* The figure under it says which shops: the ones the answer counted, not the choice at the top (issue #1401). */}
       <h2>Together</h2>
     </>

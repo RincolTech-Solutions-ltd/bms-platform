@@ -7,7 +7,9 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { Stepper } from '../../../app/ui/Stepper';
 import { Amounts, BigAmount } from '../../../components/Amounts';
 import { icons } from '../../../components/icons';
+import { useOptionalStaff } from '../context';
 import { ReasonField, useChangeReasons } from './change-reasons';
+import { canSeeProfit } from './permissions';
 import { PRICE_FLOOR_MESSAGE } from './price-floor-state';
 import { MIN_REASON, PRICE_WORDS, followedNote, hasNoPrice, isOverride, normalPriceNote, reasonOk, sourceNote, type PriceState } from './price-state';
 import { PRICE_ABOVE_COST, defaultPrice, lineFigures, lineHint, type DraftLine } from './sale-state';
@@ -71,7 +73,8 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   const f = lineFigures(line);
   const noPrice = price ? hasNoPrice(price.resolved) : false;
   const unknown: PriceState | undefined = noPrice ? 'none' : price?.state;
-  const early = lineHint(line);
+  const me = useOptionalStaff()?.me;
+  const early = lineHint(line, me !== undefined && canSeeProfit(me));
   // A price not known yet is not judged against the cost.
   const hint = unknown && early === PRICE_ABOVE_COST ? null : early;
   const packs = unitsOn ? sellingPacks(line.product) : [];

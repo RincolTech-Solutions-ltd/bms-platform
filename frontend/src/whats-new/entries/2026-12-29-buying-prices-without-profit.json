@@ -1,0 +1,6 @@
+{
+  "text": "Let a sales person or supervisor see buying prices, without the profit.",
+  "to": "/staff/users",
+  "module": "retail",
+  "needs": ["core.users.manage"]
+}

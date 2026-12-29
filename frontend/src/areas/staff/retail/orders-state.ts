@@ -80,7 +80,7 @@ export function itemsDraft(o: Pick<Order, 'lines'>, products: Record<string, Pro
 export function itemsProblem(lines: DraftLine[]): string | null {
   if (lines.length === 0) return 'Keep at least one item. To take every item off, cancel the order.';
   if (lines.some((l) => lineFigures(l) === null)) return 'Check the quantity and price on each item.';
-  if (lines.some((l) => (lineHint(l) ?? '').includes('does not convert exactly'))) return 'Fix the items marked above.';
+  if (lines.some((l) => (lineHint(l, false) ?? '').includes('does not convert exactly'))) return 'Fix the items marked above.';
   return null;
 }
 
@@ -270,7 +270,7 @@ export function orderProblem(d: OrderDraft, today: string): string | null {
   if (d.customerId === '' && d.name.trim() === '') return 'Type the name of the customer, or pick them from the list.';
   if (d.lines.length === 0) return 'Add at least one item.';
   if (d.lines.some((l) => lineFigures(l) === null)) return 'Check the quantity and price on each item.';
-  if (d.lines.some((l) => (lineHint(l) ?? '').includes('does not convert exactly'))) return 'Fix the items marked above.';
+  if (d.lines.some((l) => (lineHint(l, false) ?? '').includes('does not convert exactly'))) return 'Fix the items marked above.';
   if (feeOf(d.fee) === null) return 'The delivery fee is a whole number of shillings.';
   if (d.deliveryDate !== '' && d.deliveryDate < today) return 'The delivery day cannot be before today.';
   return null;

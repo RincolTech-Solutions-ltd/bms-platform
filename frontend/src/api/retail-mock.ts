@@ -60,7 +60,7 @@ const TILL_PERMISSIONS = ['retail.savings.record', 'retail.banking.record', 'ret
 const CASHIER_PERMISSIONS = [...SALES_PERMISSIONS, ...TILL_PERMISSIONS];
 const ADMIN_PERMISSIONS = [
   ...SALES_PERMISSIONS, 'retail.catalogue.manage', 'retail.price.edit', 'retail.sale.void',
-  'retail.stocktake.commit', 'retail.purchase.create', 'retail.stock.transfer', 'retail.profit.read', 'core.settings.manage', 'retail.branch_role.manage', 'retail.pricelist.manage', 'retail.pricelist.use', 'retail.credit.manage', 'retail.credit.write_off', 'retail.credit.override', 'retail.document.issue', 'retail.sale.return', 'retail.controls.read', 'retail.sale.all_sellers', 'core.billing.read', 'retail.entry_location.read', 'retail.stocktake.see_expected',
+  'retail.stocktake.commit', 'retail.purchase.create', 'retail.stock.transfer', 'retail.profit.read', 'retail.cost.read', 'core.settings.manage', 'retail.branch_role.manage', 'retail.pricelist.manage', 'retail.pricelist.use', 'retail.credit.manage', 'retail.credit.write_off', 'retail.credit.override', 'retail.document.issue', 'retail.sale.return', 'retail.controls.read', 'retail.sale.all_sellers', 'core.billing.read', 'retail.entry_location.read', 'retail.stocktake.see_expected',
   'retail.savings.record', 'retail.savings.overwrite', 'retail.banking.record', 'retail.expense.record', 'retail.expense.manage',
   'retail.withdrawal.record', 'retail.advance.create', 'retail.advance.repay', 'retail.cashbook.read', 'retail.cashbook.void', 'retail.payable.manage',
   'retail.till.close', 'retail.entry.backdate',
@@ -141,6 +141,8 @@ export function mockMe(role: string | undefined): Me & { modules: string[] } {
 }
 
 let profitAccess = true;
+/** Buying prices and the stock value at buying price, with or without the profit (ADR-247). */
+let costAccess = true;
 let ownerAccess = true;
 let transferReceipt = false;
 let storeBranches: string[] = MOCK_BRANCHES.filter((b) => b.sells_goods === false).map((b) => b.id);
@@ -172,8 +174,9 @@ export function mockWaiting(actionType: string, amountMinor: number, id: string)
 }
 
 /** The staff layout tells the mock what the session may see; the real API decides by itself. */
-export function setMockProfitAccess(allowed: boolean): void {
+export function setMockProfitAccess(allowed: boolean, cost = allowed): void {
   profitAccess = allowed;
+  costAccess = allowed || cost;
 }
 
 /** Issue #1065: whether the session is the Owner, the only person who may change the savings share and basis. */
@@ -549,8 +552,9 @@ export function createMockRetail(): RetailApi {
   const replay = new Map<string, { hash: string; value: unknown }>();
   let seq = 100;
   const nextId = (prefix: string) => `${prefix}0000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
-  // Cost, cost snapshot and profit fields exist only for a session holding retail.profit.read.
-  const cost = <T extends object>(row: T, fields: Record<string, number>): T => (profitAccess ? { ...row, ...fields } : row);
+  // A buying price exists only for a session that may see buying prices (ADR-247); profit only with retail.profit.read.
+  const cost = <T extends object>(row: T, fields: Record<string, number>): T => (costAccess ? { ...row, ...fields } : row);
+  const profitOnly = <T extends object>(row: T, fields: Record<string, number>): T => (profitAccess ? { ...row, ...fields } : row);
   const once = <T>(key: string, request: unknown, make: () => T): T => {
     const hash = JSON.stringify(request);
     const seen = replay.get(key);
@@ -1098,7 +1102,7 @@ export function createMockRetail(): RetailApi {
     }),
     receiptPhoto: (kind, recordId) => run(() => photos.get(`${kind}:${recordId}`) ?? refuse(404, 'not_found', 'That could not be found.')),
 
-    priceHistory: (id) => run(() => ((find(id) && history.get(id)) || undefined)?.map((h) => (profitAccess ? h : { ...h, old_cost_minor: undefined, new_cost_minor: undefined })) || [{ id: nextId('h'), at: '2026-09-01T08:00:00Z', source: 'initial', new_sell_minor: find(id).sellMinor, currency: 'UGX', ...(profitAccess ? { new_cost_minor: find(id).costMinor } : {}) }]),
+    priceHistory: (id) => run(() => ((find(id) && history.get(id)) || undefined)?.map((h) => (costAccess ? h : { ...h, old_cost_minor: undefined, new_cost_minor: undefined })) || [{ id: nextId('h'), at: '2026-09-01T08:00:00Z', source: 'initial', new_sell_minor: find(id).sellMinor, currency: 'UGX', ...(costAccess ? { new_cost_minor: find(id).costMinor } : {}) }]),
 
     // Issue #1145 (ADR-171): the mock has no bands or branch averages, so an item is to check when its price does not clear the
     // last price paid; the suggestion keeps the margin from before the cost last went up, at least the cost plus one, rounded
@@ -1570,7 +1574,7 @@ export function createMockRetail(): RetailApi {
           const packPrice = l.unit_price_minor ?? listed?.price ?? pack.sell_minor ?? Math.round(p.sellMinor * factor);
           move(branchId, p.id, -baseMilli);
           costTotal += lineTotal(p.costMinor, baseMilli);
-          return cost({
+          return profitOnly({
             id: nextId('l'), line_no: n + 1, product_id: p.id, code: p.code, description: p.description, qty: fromMilli(baseMilli),
             unit_price_minor: Math.round(packPrice / factor), line_total_minor: lineTotal(packPrice, packMilli),
             sale_qty: l.qty, sale_unit: unitRows.find((u) => u.id === pack.unit_id)?.name, sale_unit_id: pack.unit_id, sale_unit_price_minor: packPrice, unit_factor: pack.factor,
@@ -1587,13 +1591,13 @@ export function createMockRetail(): RetailApi {
         const how = priced
           ? { price: { source: overridden ? 'override' : hit ? 'list' : 'retail', resolved_unit_price_minor: resolved, ...(hit ? { price_list_id: hit.list.id, price_list: hit.list.name, break_min_qty: hit.minQty } : {}), ...(overridden ? { override_reason: l.price_override_reason } : {}) } }
           : {};
-        return cost({ id: nextId('l'), line_no: n + 1, product_id: p.id, code: p.code, description: p.description, qty: l.qty, unit_price_minor: price, line_total_minor: lineTotal(price, milli), ...how },
+        return profitOnly({ id: nextId('l'), line_no: n + 1, product_id: p.id, code: p.code, description: p.description, qty: l.qty, unit_price_minor: price, line_total_minor: lineTotal(price, milli), ...how },
           { unit_cost_minor: p.costMinor, line_cost_minor: lineTotal(p.costMinor, milli) });
       });
       const total = lines.reduce((sum, l) => sum + (l.line_total_minor ?? 0), 0);
       const credit = body.payment_method === 'credit';
       const buyer = body.buyer_name ?? customers.find((c) => c.id === body.customer_id)?.name;
-      const sale = cost({
+      const sale = profitOnly({
         id: nextId('5'), sale_no: `S-${String(seq).padStart(6, '0')}`, branch_id: branchId, sale_date: body.sale_date ?? today(), created_by: MOCK_SELLER.id,
         payment_method: body.payment_method, status: 'completed', currency: 'UGX',
         ...(buyer ? { buyer_name: buyer } : {}), ...(body.customer_id ? { customer_id: body.customer_id } : {}), ...((dueDate ?? body.due_date) ? { due_date: dueDate ?? body.due_date } : {}),
@@ -1720,7 +1724,8 @@ export function createMockRetail(): RetailApi {
 
     stockSummary: (q) =>
       delay(summariseStock(q, {
-        cost: profitAccess,
+        cost: costAccess,
+        value: profitAccess,
         branches: MOCK_BRANCHES.map((b) => ({ id: b.id, name: b.name })),
         products: [...products.values()].filter((p) => matches(p, q.query)).map((p) => ({ id: p.id, category: p.category, categoryId: categoryId(p.category), sellMinor: p.sellMinor, costMinor: p.costMinor })),
         balance: bal,
@@ -1779,12 +1784,12 @@ export function createMockRetail(): RetailApi {
         const p = find(l.product_id);
         const lineCost = lineTotal(p.costMinor, toMilli(l.qty));
         move(branchId, p.id, -toMilli(l.qty));
-        logMove(cost({ branch_id: branchId, product_id: p.id, code: p.code, description: p.description, unit: p.unit, kind: body.kind === 'used' ? 'usage' : 'damage', qty: `-${l.qty}`, source_type: 'retail.usage', source_id: reportId, note: body.reason }, { unit_cost_minor: p.costMinor, line_cost_minor: lineCost }));
+        logMove(profitOnly({ branch_id: branchId, product_id: p.id, code: p.code, description: p.description, unit: p.unit, kind: body.kind === 'used' ? 'usage' : 'damage', qty: `-${l.qty}`, source_type: 'retail.usage', source_id: reportId, note: body.reason }, { unit_cost_minor: p.costMinor, line_cost_minor: lineCost }));
         costTotal += lineCost;
-        return cost({ line_no: n + 1, product_id: p.id, code: p.code, description: p.description, qty: l.qty }, { unit_cost_minor: p.costMinor, line_cost_minor: lineCost });
+        return profitOnly({ line_no: n + 1, product_id: p.id, code: p.code, description: p.description, qty: l.qty }, { unit_cost_minor: p.costMinor, line_cost_minor: lineCost });
       });
       usageCostByDay.set(today(), (usageCostByDay.get(today()) ?? 0) + costTotal);
-      return cost({ id: reportId, branch_id: branchId, kind: body.kind, reason: body.reason, occurred_on: body.occurred_on ?? today(), currency: 'UGX', lines }, { cost_total_minor: costTotal });
+      return profitOnly({ id: reportId, branch_id: branchId, kind: body.kind, reason: body.reason, occurred_on: body.occurred_on ?? today(), currency: 'UGX', lines }, { cost_total_minor: costTotal });
       })),
 
     // Issue #818: every line of the entry goes back and is marked undone, once; the entry is kept.
@@ -1931,7 +1936,8 @@ export function createMockRetail(): RetailApi {
         };
       })),
 
-    // The valuation is read with retail.stock.read; the value at price, cost and profit columns need retail.profit.read (ADR-055).
+    // The valuation is read with retail.stock.read; the value at price and the profit need retail.profit.read (ADR-055),
+    // the value at cost the buying prices (ADR-247).
     // Without a branch it covers every branch, with a total per branch, as the server does (#144).
     valuation: ({ branchId, asOf }) => {
       const bp = (profit: number, atCost: number): { expected_profit_bp?: number } => (atCost > 0 ? { expected_profit_bp: Math.round((profit * 10000) / atCost) } : {});
@@ -1940,14 +1946,14 @@ export function createMockRetail(): RetailApi {
         const milli = bal(id, p.id);
         const sells = lineTotal(p.sellMinor, milli);
         const atCost = lineTotal(p.costMinor, milli);
-        return cost({ branch_id: id, product_id: p.id, code: p.code, description: p.description, category_id: categoryId(p.category), category: p.category, unit: p.unit, qty: fromMilli(milli), negative: milli < 0, sell_minor: p.sellMinor },
-          { expected_sales_minor: sells, cost_minor: p.costMinor, value_at_cost_minor: atCost, expected_profit_minor: sells - atCost, ...bp(sells - atCost, atCost) });
+        return profitOnly(cost({ branch_id: id, product_id: p.id, code: p.code, description: p.description, category_id: categoryId(p.category), category: p.category, unit: p.unit, qty: fromMilli(milli), negative: milli < 0, sell_minor: p.sellMinor },
+          { cost_minor: p.costMinor, value_at_cost_minor: atCost }), { expected_sales_minor: sells, expected_profit_minor: sells - atCost, ...bp(sells - atCost, atCost) });
       }));
       const sum = (pick: (r: ValuationRow) => number | undefined, from: ValuationRow[] = rows) => from.reduce((s, r) => s + (pick(r) ?? 0), 0);
       const totals = (own: ValuationRow[]) => {
         const sells = sum((r) => r.expected_sales_minor, own);
         const atCost = sum((r) => r.value_at_cost_minor, own);
-        return cost({}, { expected_sales_minor: sells, value_at_cost_minor: atCost, expected_profit_minor: sells - atCost, ...bp(sells - atCost, atCost) });
+        return profitOnly(cost({}, { value_at_cost_minor: atCost }), { expected_sales_minor: sells, expected_profit_minor: sells - atCost, ...bp(sells - atCost, atCost) });
       };
       const branches = ids.map((id) => ({ branch_id: id, ...totals(rows.filter((r) => r.branch_id === id)) }));
       const categories = CATEGORIES.map((c) => ({ category_id: c.id, category: c.name, ...totals(rows.filter((r) => r.category_id === c.id)) }));

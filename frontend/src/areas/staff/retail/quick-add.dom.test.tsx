@@ -289,7 +289,7 @@ describe('quick add', () => {
 
   it('tells someone who may not see buying prices that only such a person adds items, and shows no form', () => {
     open({ ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'retail.profit.read') });
-    expect(screen.getByTestId('qa-needs-cost').textContent).toBe('Only someone who sees buying prices can add items. Ask the owner.');
+    expect(screen.getByTestId('qa-needs-cost').textContent).toBe('Only someone who sees the profit can add items. Ask the owner.');
     expect(screen.queryByLabelText(/^Name/)).toBeNull();
   });
 

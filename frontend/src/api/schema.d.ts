@@ -16871,7 +16871,7 @@ export interface components {
             code?: string;
             /**
              * Format: int64
-             * @description Present only with retail.profit.read in every branch of the page
+             * @description Present only with retail.cost.read or retail.profit.read in every branch of the page
              */
             cost_minor?: number;
             description?: string;
@@ -20011,7 +20011,7 @@ export interface components {
         RetailItemShop: {
             /**
              * Format: int64
-             * @description The shop's average buying price per piece (ADR-079); Present only with retail.profit.read
+             * @description The shop's average buying price per piece (ADR-079); Present only with retail.cost.read or retail.profit.read in this branch
              */
             avg_cost_minor?: number;
             /** Format: uuid */
@@ -21379,14 +21379,14 @@ export interface components {
             id?: string;
             /**
              * Format: int64
-             * @description Present only with retail.profit.read
+             * @description Present only with retail.cost.read or retail.profit.read
              */
             new_cost_minor?: number;
             /** Format: int64 */
             new_sell_minor?: number;
             /**
              * Format: int64
-             * @description Present only with retail.profit.read
+             * @description Present only with retail.cost.read or retail.profit.read
              */
             old_cost_minor?: number;
             /** Format: int64 */
@@ -21759,7 +21759,7 @@ export interface components {
             code?: string;
             /**
              * Format: int64
-             * @description Present only with retail.profit.read
+             * @description Present only with retail.cost.read or retail.profit.read
              */
             cost_minor?: number;
             /** Format: date-time */
@@ -24455,7 +24455,7 @@ export interface components {
             code?: string;
             /**
              * Format: int64
-             * @description Present only with retail.profit.read
+             * @description Present only with retail.cost.read or retail.profit.read
              */
             cost_minor?: number;
             description?: string;
@@ -24508,7 +24508,7 @@ export interface components {
         RetailStockSummaryGroup: {
             /**
              * Format: int64
-             * @description Present only with retail.profit.read in every branch the figures cover: what the stock holds at cost, a balance below zero counting nothing
+             * @description Present only with retail.cost.read or retail.profit.read in every branch the figures cover: what the stock holds at cost, a balance below zero counting nothing
              */
             cost_minor?: number;
             /**
@@ -24527,7 +24527,7 @@ export interface components {
             negative_count?: number;
             /**
              * Format: int64
-             * @description Present only with retail.profit.read in every branch the figures cover: items in stock with no buying price, missing from cost_minor (#1397)
+             * @description Present only with retail.cost.read or retail.profit.read in every branch the figures cover: items in stock with no buying price, missing from cost_minor (#1397)
              */
             no_buying_price_count?: number;
             /**
@@ -25880,7 +25880,7 @@ export interface components {
             rows?: components["schemas"]["RetailValuationRow"][];
             /**
              * Format: int64
-             * @description Present only with retail.profit.read
+             * @description Present only with retail.cost.read or retail.profit.read
              */
             value_at_cost_minor?: number;
         };
@@ -25920,7 +25920,7 @@ export interface components {
             revaluation_difference_minor?: number;
             /**
              * Format: int64
-             * @description Present only with retail.profit.read
+             * @description Present only with retail.cost.read or retail.profit.read
              */
             value_at_cost_minor?: number;
         };
@@ -25946,7 +25946,7 @@ export interface components {
             expected_sales_minor?: number;
             /**
              * Format: int64
-             * @description Present only with retail.profit.read
+             * @description Present only with retail.cost.read or retail.profit.read
              */
             value_at_cost_minor?: number;
         };
@@ -25961,7 +25961,7 @@ export interface components {
             code?: string;
             /**
              * Format: int64
-             * @description Present only with retail.profit.read
+             * @description Present only with retail.cost.read or retail.profit.read
              */
             cost_minor?: number;
             description?: string;
@@ -25992,7 +25992,7 @@ export interface components {
             unit?: string;
             /**
              * Format: int64
-             * @description Present only with retail.profit.read; qty times the current cost
+             * @description Present only with retail.cost.read or retail.profit.read; qty times the current cost
              */
             value_at_cost_minor?: number;
         };
