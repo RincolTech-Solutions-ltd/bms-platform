@@ -66,7 +66,7 @@ import { useBranchHold } from '../branch-picker';
 import { SELL_COUNT_NOTE, savingCount, unfinishedKey } from './unfinished-counts';
 import { icons } from '../../../components/icons';
 import { LocationAskAfterSale, useWhereNow } from './entry-location';
-import { ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
+import { RECEIPT_KEPT, ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 
@@ -400,6 +400,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       setReceipt(null);
       if (!('kept' in done)) sendReceiptPhotoAfter('sale', done.sale.id, receipt, sayPhoto);
       if ('kept' in done) {
+        if (receipt) sayPhoto(RECEIPT_KEPT);
         // The sale goes to the server from the outbox: its confirmed warnings are recorded and forgotten, as for a sent sale.
         entry.saved();
         finish();
@@ -777,6 +778,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     },
     onSuccess: (item) => {
       finish();
+      if (receipt) sayPhoto(RECEIPT_KEPT);
       setReceipt(null);
       if (offline?.connectivity.online()) void offline.engine.sync();
       onQueued?.(item);

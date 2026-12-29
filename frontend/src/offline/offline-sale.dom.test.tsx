@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactElement } from 'react';
 import type { Product } from '../api/retail';
 import { SALE_ANSWER_MS } from './connectivity';
 import { waiting, type OutboxItem } from './outbox';
@@ -50,6 +51,7 @@ vi.mock('../api/retail', async (original) => {
 const { mockMe } = await import('../api/retail-mock');
 const { StaffContext } = await import('../areas/staff/context');
 const { RecordSale } = await import('../areas/staff/retail/sale');
+const { DoneToast } = await import('../areas/staff/retail/toast');
 const { OfflineProvider, othersOnPhone, waitingNow } = await import('./offline-context');
 const { SyncStatus } = await import('./sync-status');
 const { testOffline } = await import('./test-kit');
@@ -61,13 +63,14 @@ const branch = seller.branches?.[0]?.id ?? '';
 const bulb = { id: 'p2', code: 'BLB-9', description: 'Test Bulb 9W', category: 'Test Lighting', unit: 'pc', sell_minor: 5000, qty: '1.000', active: true } as Product;
 const catalogue = { pricesAsOf: '2026-10-22T09:14:00.000Z', products: { [branch]: [bulb] }, customers: [{ id: 'c1', name: 'Test Customer 05' }] };
 
-function screenWith(offline: ReturnType<typeof testOffline>, me = seller) {
+function screenWith(offline: ReturnType<typeof testOffline>, me = seller, beside: ReactElement | null = null) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <StaffContext.Provider value={{ me, branch }}>
         <OfflineProvider value={offline}>
           <RecordSale />
+          {beside}
         </OfflineProvider>
       </StaffContext.Provider>
     </QueryClientProvider>,
@@ -298,6 +301,30 @@ describe('Record a sale offline', () => {
     expect(item?.request).toMatchObject({ ...body, occurred_at: item?.occurredAt, recorded_offline: true });
     expect(item?.request?.prices_as_of).not.toBe(catalogue.pricesAsOf);
     expect(String(item?.request?.prices_as_of) <= String(item?.occurredAt)).toBe(true);
+  });
+
+  it.each([
+    { how: 'its answer was lost', drops: true },
+    { how: 'the network went first', drops: false },
+  ])('says that the photo of a sale kept on the phone is added later (issue #1605): $how', async ({ drops }) => {
+    listProducts.mockResolvedValue([bulb]);
+    createSale.mockImplementation(noNetwork);
+    const offline = testOffline(seller, { online: true, catalogue });
+    if (!offline) throw new Error('a seller sells offline');
+    screenWith(offline, seller, <DoneToast />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Receipt photo/ }));
+    fireEvent.change(screen.getByLabelText('Add receipt photo'), { target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'receipt.png', { type: 'image/png' })] } });
+    if (drops) await addBulbAndRecord();
+    else {
+      act(() => offline.connectivity.set(false));
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'bulb' } });
+      fireEvent.click(await screen.findByRole('option', { name: /^Test Bulb 9W/ }));
+      const save = await screen.findByRole('button', { name: /^Save on this phone/ });
+      await waitFor(() => expect(ready(save)).toBe(true));
+      fireEvent.click(save);
+    }
+    await waitFor(() => expect(offline.engine.snapshot().items).toHaveLength(1));
+    await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toBe('Saved on this phone. Add the photo from the record once it is sent.'));
   });
 
   it('keeps a sale on the phone when Cloudflare answers for a server that is off (ADR-222)', async () => {
