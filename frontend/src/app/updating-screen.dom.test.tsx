@@ -284,6 +284,57 @@ describe('the update screen', () => {
     expect(gone.mock.calls).toEqual(saving ? [] : [['bms-room-probe']]);
   });
 
+  const CHECK = 'What is already saved stays on the phone. Check your internet, then try again.';
+  const CLOSE_BROWSER = 'Close the browser fully, then open it again to finish the update.';
+  /** The screen as its callers draw it: Try again starts another try, which ends after `seconds`. */
+  const tryAgainFor = async (view: ReturnType<typeof render>, seconds: number) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    view.rerender(<UpdatingScreen state="getting" />);
+    await pass(seconds);
+    view.rerender(<UpdatingScreen state="failed" />);
+    await pass(1);
+  };
+
+  it.each([
+    ['the installed app', true, 'Close the app fully, then open it again to finish the update.'],
+    ['a browser tab', false, CLOSE_BROWSER],
+  ])('Try again brought nothing more (%s): it says to close it fully, and Try again stays (#1717)', async (_where, installed, words) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: installed && query === '(display-mode: standalone)' }));
+    begin(NEW);
+    save(NEW, 4);
+    const view = render(<UpdatingScreen state="failed" />);
+    await pass(1);
+    expect(said()).toBe(CHECK);
+    await tryAgainFor(view, 3);
+    expect(said()).toBe(words);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    await tryAgainFor(view, 3);
+    expect(said()).toBe(words);
+  });
+
+  it('Try again brought more files: the usual words, and the ones to close it only once a try brings nothing', async () => {
+    begin(NEW);
+    save(NEW, 4);
+    const view = render(<UpdatingScreen state="failed" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    view.rerender(<UpdatingScreen state="getting" />);
+    await pass(2);
+    save(NEW, 6);
+    await pass(2);
+    view.rerender(<UpdatingScreen state="failed" />);
+    await pass(1);
+    expect(said()).toBe(CHECK);
+    await tryAgainFor(view, 3);
+    expect(said()).toBe(CLOSE_BROWSER);
+  });
+
+  it('Try again with no new worker left, its install failed: closing would change nothing, so it is not said', async () => {
+    const view = render(<UpdatingScreen state="failed" />);
+    installing = null;
+    await tryAgainFor(view, 3);
+    expect(said()).toBe(CHECK);
+  });
+
   it('closes a sheet the browser would draw over it, so the button can be tapped', () => {
     const sheet = document.createElement('dialog');
     sheet.setAttribute('open', '');

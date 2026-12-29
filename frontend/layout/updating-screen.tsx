@@ -1,10 +1,11 @@
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { UPDATING_WORDS, UpdatingScreen, type UpdatingState } from '../src/app/updating-screen';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 
 // The page updating-screen.layout.test.ts lays out in a real browser (issue #1594): the update screen over the page's real caches, which
-// this page fills as the worker does. `?state=getting|offline|failed`, `?case=cover` for the plain cover of index.html; `?saved=` files of
+// this page fills as the worker does. `?state=getting|offline|failed|vain` (vain: failed again after Try again, with nothing more saved), `?case=cover` for the plain cover of index.html; `?saved=` files of
 // 20 (left out: nothing is known); `?font=` scales the root font size as a phone's large text setting does; `?theme=dark`.
 
 const query = new URLSearchParams(window.location.search);
@@ -28,6 +29,16 @@ async function fill(): Promise<void> {
 const worker = { postMessage: (_: unknown, [port]: MessagePort[]) => port?.postMessage(BUILD) };
 Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistrations: async () => [{ installing: worker }] } });
 
+/** Failed, Try again pressed, then failed again with nothing more saved (issue #1717). */
+function InVain() {
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    if (tries === 0) document.querySelector<HTMLButtonElement>('.update-cover button')!.click();
+    if (tries === 1) setTries(2);
+  }, [tries]);
+  return <UpdatingScreen state={tries === 1 ? 'getting' : 'failed'} onTry={() => setTries(1)} />;
+}
+
 void fill().then(() =>
   createRoot(document.getElementById('root') as HTMLElement).render(
     query.get('case') === 'cover' ? (
@@ -35,6 +46,8 @@ void fill().then(() =>
         <img src="/icon.svg" alt="" width={72} height={72} />
         <p>{UPDATING_WORDS}</p>
       </div>
+    ) : query.get('state') === 'vain' ? (
+      <InVain />
     ) : (
       <UpdatingScreen state={(query.get('state') ?? 'getting') as UpdatingState} />
     ),

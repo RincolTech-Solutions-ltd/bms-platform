@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { standalone } from '../install/standalone';
 import { APP_ICON, updateIcon } from './business-icon';
-import { phoneIsFull, SLOW_AFTER, useUpdateProgress } from './update-progress';
+import { phoneIsFull, savedSoFar, SLOW_AFTER, useUpdateProgress, workerStillThere } from './update-progress';
 
 // The one screen of the app while it gets a new version (issue #1594, ADR-088 decision 9): the calm cover of #1519 with the bar and the
 // words under it, drawn by RouteError, ScreenNotSaved and AutoUpdateLayer alike. The icon and the title stand where the cover has them, so
@@ -15,12 +16,22 @@ export const NO_INTERNET_WORDS = 'No internet. The update goes on when the inter
 export const FAILED_TITLE = 'The app could not finish updating';
 export const FAILED_WORDS = 'What is already saved stays on the phone. Check your internet, then try again.';
 export const FULL_WORDS = 'The phone is full. Delete some photos or apps, then try again. What is already saved stays on the phone.';
+/** Try again was pressed and nothing more came (issue #1717): the browser may have ended the saving, and only a full close lets it begin again. */
+export const CLOSE_APP_WORDS = 'Close the app fully, then open it again to finish the update.';
+export const CLOSE_BROWSER_WORDS = 'Close the browser fully, then open it again to finish the update.';
 export const TRY_AGAIN = 'Try again';
 
 /** `getting`: the new version is on its way. `offline`: it waits for the network. `failed`: it needs the person. */
 export type UpdatingState = 'getting' | 'offline' | 'failed';
 
 const BEGUN_MS = 300;
+
+/** What helps after a failure. `triedInVain`: Try again was pressed on this screen and nothing more has been saved since. */
+async function wordsForFailure(triedInVain: boolean): Promise<string> {
+  // With no new worker left its install failed, and closing the app would change nothing.
+  if (triedInVain && (await workerStillThere())) return standalone() ? CLOSE_APP_WORDS : CLOSE_BROWSER_WORDS;
+  return (await phoneIsFull()) ? FULL_WORDS : FAILED_WORDS;
+}
 
 const watchNetwork = (changed: () => void) => {
   window.addEventListener('online', changed);
@@ -75,7 +86,9 @@ export function UpdatingScreen({ state = 'getting', onTry, online = false }: { s
   const cutOff = useSyncExternalStore(watchNetwork, () => navigator.onLine === false);
   const offline = state === 'offline' || (state === 'getting' && cutOff && !online && !whole);
   const slow = state === 'getting' && !offline && !whole && still >= SLOW_AFTER;
-  const [full, setFull] = useState(false);
+  const [help, setHelp] = useState(FAILED_WORDS);
+  /** What had been saved when Try again was last pressed. */
+  const triedAt = useRef<number | null>(null);
   // An open Sheet (Radix) listens on the document and takes the focus back whenever it goes elsewhere, so Try again could not have it. What
   // moves the focus to this screen stops at the body, below that listener and where React, which must still hear it, has its own. Before the
   // effect that moves the focus.
@@ -95,7 +108,7 @@ export function UpdatingScreen({ state = 'getting', onTry, online = false }: { s
     if (!failed) return;
     button.current?.focus();
     let over = false;
-    void phoneIsFull().then((is) => !over && setFull(is));
+    void wordsForFailure(triedAt.current === savedSoFar()).then((words) => !over && setHelp(words));
     return () => void (over = true);
   }, [failed]);
   // A screen reader says what changes in a line that is there already, so the first words come a moment after the screen.
@@ -107,7 +120,11 @@ export function UpdatingScreen({ state = 'getting', onTry, online = false }: { s
     return () => clearTimeout(timer);
   }, []);
 
-  const note = failed ? (full ? FULL_WORDS : FAILED_WORDS) : offline ? NO_INTERNET_WORDS : slow ? SLOW_WORDS : null;
+  const tryAgain = () => {
+    triedAt.current = savedSoFar();
+    onTry?.();
+  };
+  const note = failed ? help : offline ? NO_INTERNET_WORDS : slow ? SLOW_WORDS : null;
   const shareWords = whole ? OPENING_WORDS : share === null ? null : `${share}%`;
   // A screen reader hears each quarter, not every percent, and each change of what is going on.
   const quarter = share === null ? 0 : Math.floor(share / 25) * 25;
@@ -141,7 +158,7 @@ export function UpdatingScreen({ state = 'getting', onTry, online = false }: { s
           </p>
         )}
         {failed && (
-          <button ref={button} type="button" className="btn btn-primary" onClick={onTry}>
+          <button ref={button} type="button" className="btn btn-primary" onClick={tryAgain}>
             {TRY_AGAIN}
           </button>
         )}

@@ -41,6 +41,7 @@ const STATES = [
   { name: 'everything saved', query: 'saved=20', words: ['Updating the app', 'Opening the new version'] },
   { name: 'offline', query: 'state=offline&saved=8', words: ['No internet. The update goes on when the internet is back.'] },
   { name: 'failed', query: 'state=failed', words: ['The app could not finish updating', 'Try again'] },
+  { name: 'failed again', query: 'state=vain&saved=8', words: ['Close the browser fully, then open it again to finish the update.', 'Try again'] },
 ];
 
 for (const width of [320, 390]) {

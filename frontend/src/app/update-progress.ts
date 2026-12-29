@@ -103,6 +103,15 @@ export async function phoneIsFull(): Promise<boolean> {
   }
 }
 
+/** Whether a new worker of this phone is still saving, or saved and not in charge. A browser that does not say counts as no. */
+export async function workerStillThere(): Promise<boolean> {
+  try {
+    return (await navigator.serviceWorker.getRegistrations()).some((r) => r.installing ?? r.waiting);
+  } catch {
+    return false;
+  }
+}
+
 let advances = 0;
 /** Counts up each time a shown screen saw that more was saved: loadFreshApp waits on while it does (stale-app.tsx). */
 export const savedSoFar = (): number => advances;
