@@ -12,14 +12,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 
-/** Review F2: a deadlock or serialisation failure is a 409 the client may retry, not a 500. */
+/** Review F2 and issue #1710: a deadlock, a serialisation failure or a wait for a lock that ran out is a 409 the client may retry, not a 500. */
 class ApiExceptionHandlerTest {
 
     final ApiExceptionHandler handler = new ApiExceptionHandler();
 
     @ParameterizedTest
-    @ValueSource(strings = {"40P01", "40001"})
-    void aDeadlockOrSerialisationFailureAsksTheClientToRetry(String state) {
+    @ValueSource(strings = {"40P01", "40001", "55P03"})
+    void aDatabaseConflictAsksTheClientToRetry(String state) {
         Exception e =
                 new PessimisticLockingFailureException("aborted", new SQLException("ERROR: deadlock detected", state));
         ResponseEntity<ProblemDetail> response = handler.handleUnexpected(e);

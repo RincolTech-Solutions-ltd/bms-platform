@@ -571,6 +571,23 @@ describe('Record a sale offline', () => {
     expect(qty.matches(':disabled')).toBe(true);
   });
 
+  it('keeps a sale the busy server did not take on the phone and sends it once (issue #1710)', async () => {
+    createSale.mockRejectedValue(new RetailError('Busy', 409, 'transaction_conflict'));
+    listProducts.mockResolvedValue([bulb]);
+    const send = vi.fn(async (_item: OutboxItem) => ({ status: 201, body: { id: 'sale-1', sale_no: 'RS00000071' } }));
+    const offline = testOffline(seller, { online: true, catalogue, deps: { send } });
+    if (!offline) throw new Error('a seller sells offline');
+    screenWith(offline);
+    await addBulbAndRecord();
+    expect(await screen.findByRole('heading', { name: 'Sale saved on this phone' })).toBeTruthy();
+    expect(await screen.findByText('Sale sent')).toBeTruthy();
+    await act(() => offline.engine.syncNow());
+    expect(createSale).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    const [, key] = createSale.mock.calls[0] as [unknown, string];
+    expect(send.mock.calls[0]?.[0]).toMatchObject({ id: key, key });
+  });
+
   it('keeps a sale with no answer within 8 seconds on the phone, and the late answer makes no second sale (issue #769)', async () => {
     // A fake server as the real one behaves: one sale per Idempotency-Key, whose hash leaves the delivery fields out; while
     // the first request still holds the key a second is 409 idempotency_in_progress; once it is done, the same sale again.
