@@ -14,7 +14,7 @@ short contract developers work to.
 
 ```
 branch --PR--> ci.yml (self-hosted hillary-pi): backend mvn verify in 4 shards | frontend contract, types,
-               tests, build | actionlint, shellcheck, compose config  + dash, ADR citation, model
+               tests, build in 6 parts | actionlint, shellcheck, compose config  + dash, ADR citation, model
                guards. Read-only: no packages:write, no deploy secret ever reaches this runner.
    |
    | squash merge
@@ -89,7 +89,7 @@ starts in the shared test context. A test that needs one turns it on with `db-sc
 | Job | Steps | Proves |
 |---|---|---|
 | Backend | JDK 25 (Temurin), `mvn -B verify` in `backend/`, as four parallel shards and the aggregator `Backend (mvn verify)` (below) | Unit tests; the Spring Modulith boundary test and the core-never-depends-on-a-vertical rule (NFR-MNT-01); the one-clock rule; Spotless formatting; then integration tests against PostgreSQL 16 in Testcontainers, connected as `bms_app`: the RLS catalogue, cross-tenant and unbound-session suites (NFR-ISO-01 to 03), the tenant binding hook, the role guard (NFR-SEC-03), ledger invariants (ADR-004), the members API, actuator exposure, route permissions (FR-IAM-03) and the OpenAPI snapshot (chapter 7 section 7.3). Reports are uploaded on failure. |
-| Frontend | Node 22, `npm ci`, regenerate `src/api/schema.d.ts` from `docs/api/openapi.json` and fail on a diff, `npm run lint` (TypeScript), `npm test` (Vitest), `npm run build` | The typed client matches the committed contract; the PWA builds |
+| Frontend | Node 22, `npm ci`, as six parallel parts and the aggregator `Frontend (types, tests, build)` (below): regenerate `src/api/schema.d.ts` from `docs/api/openapi.json` and fail on a diff, `npm run lint` (TypeScript), `npm test` (Vitest), the layout checks in Chromium and WebKit, `npm run build`, the list of offline files, the offline checks through the real service worker | The typed client matches the committed contract; the screens stand as designed in real browsers; the PWA builds, opens offline and moves to a new version |
 | Delivery | `actionlint`, `shellcheck` on `deploy/` (including the puller, the host checks and their tests), the host script tests (`deploy/tests/monitor-test.sh`, ADR-058; `pi-net-watchdog-test.sh` and `pi-online-alert-test.py`, ADR-225), `docker compose config` on the three compose files, `systemd-analyze verify` on the staging slice, the timers and the units of `deploy/pi-watchdog/` | Workflows, scripts, compose files and unit files are valid; the host checks alert, repeat and clear as designed |
 
 **The backend runs as four shards (issue #1167, ADR-006 amendment of 16 Dec 2026).** One `mvn -B verify` took 40 to 60
@@ -112,6 +112,19 @@ every shard; each shard keeps its reports on failure as `backend-test-reports-N`
 unless the shards' result is `success` (a skipped result fails too) (a prose-only pull request succeeds in every shard). Locally, `make test` still runs the
 whole suite in one `mvn -B verify`. With three laptop runners, a fourth shard queues until one is free or the staging
 host's runner takes it.
+
+**The frontend runs as six parts (issue #1678, ADR-248).** One job took 32 minutes on a good runner and over its limit of 45 on a
+slow one. Three jobs, each a matrix of two halves, now run at the same time: `frontend-unit` (the unit tests, after fetching the help
+videos; the second half also checks the typed API client and the types), `frontend-layout` (the layout checks in Chromium) and
+`frontend-app` (the layout checks in WebKit, the help videos, `npm run build`, `check-help-precache.mjs` and the offline checks, for which each half
+makes its own two builds). Vitest's `--shard=N/2` deals the test files out by a hash of their path, so a new file lands in one half
+by itself. A half has as many Vitest workers as the whole suite had, so a test that measures time has no more neighbours than before.
+Each part has a limit of 30 minutes and the prose-only step. The required check keeps its name: the job `frontend` needs the parts,
+runs `if: always()` and fails unless every result is `success`; failed, cancelled and skipped are red. `test_ci_parts.py` runs in the
+Delivery job, also on a prose change: it fails when a job is missing from the `needs` of its collecting job or a part's matrix is not
+exactly its halves, frontend or backend, when a frontend part's commands or conditions are not exactly those it lists, when a Vitest
+settings file leaves files out, or when a frontend test file belongs to no suite. Locally, `npm test` and `npm run test:layout` still
+run a whole suite. Runbook: `docs/runbooks/deploy.md`, "The Frontend check is red or slow".
 
 **Maven files (ADR-226, issue #1499).** The four shards and the api image build start from one saved copy of the Maven repository in
 the GitHub Actions cache, `maven-<kind of runner>-<hash of backend/pom.xml>`. Only shard 1 saves it, after it passed, because only

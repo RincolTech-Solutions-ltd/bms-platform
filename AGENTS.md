@@ -919,6 +919,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`deploy.yml`, build context `m2`, this exact `pom.xml` only) start from it. `cache-mode: read` stops a workflow from saving caches.
   `backend/.mvn/maven.config` makes Maven try a refused download (429, 503) 6 times. A build step that shard 1 does not run is not in
   the copy. Runbook `docs/runbooks/deploy.md`, "Maven Central refuses a download".
+- **Built (the frontend check in parts, issue #1678, ADR-248):** CI only. `frontend-unit`, `frontend-layout` and `frontend-app` in `ci.yml`,
+  two halves each; the job `frontend` keeps the required name and only collects. A new test file is picked up by its name:
+  `*.test.ts(x)` in `src/`, `*.layout.test.ts`, `*.webkit.layout.test.ts` or `*.sw.test.ts` in `layout/`; `.github/scripts/test_ci_parts.py`
+  refuses any other place, a new job of `ci.yml` that no collecting job needs, and a frontend command that differs from its own list, so
+  change both. `check-help-precache.mjs` needs `npm run help:videos:fetch` before the build. Runbook `docs/runbooks/deploy.md`, "The Frontend check is red or slow".
 - **Built (the staging Pi restarts itself, issue #1483, ADR-225):** host side only, staging only. `deploy/pi-watchdog/`:
   `pi-net-watchdog.sh` (a service on the Pi) restarts the host after 5 minutes without a 200 from the public `/version` page, not in
   the first 10 minutes of uptime, not before an hour of uptime after its own restart (for the whole boot, by a mark with the boot id; every boot when
@@ -1660,7 +1665,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`frontend/public/help-videos/` is ignored): they are assets `<article>-<version>.<kind>` of the rolling `help-videos` release,
   added by `npm run help:videos:publish` (`make help-videos-publish`, or the Help videos workflow run by hand with publish) and
   fetched and checked by SHA-256 by `npm run help:videos:fetch` (`frontend/scripts/help-videos.mjs`), which the web image's
-  Dockerfile and CI's frontend job run; `manifest.json` names each file's SHA-256. A video script may answer the core API with
+  Dockerfile and CI's unit test parts run; `manifest.json` names each file's SHA-256. A video script may answer the core API with
   its own fabricated `routes` (invite someone). The weekly Help videos run is on a GitHub-hosted runner. Offline, the video block
   shows the internet line and the transcript.
 - **Built (help videos house style, issue #1192, ADR-183):** `record.mjs` records with the DevTools screencast at device scale 2
@@ -3126,6 +3131,8 @@ Accepted (this list is the ADR index):
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
+- ADR-248 The frontend check runs its parts side by side (Accepted, #1678; as ADR-006 amended does for the backend): six parts by Vitest's
+  `--shard`, the required check only collects; `test_ci_parts.py` fails on a part nobody waits for, a changed frontend command or a test file in no suite.
 - ADR-247 A person can see buying prices without profit (Accepted, #1652; amends ADR-055 and ADR-020 decision 10): `retail.cost.read`, the
   role `retail_costs` per shop, read only; the places that show a cost to it are listed, everything else keeps `retail.profit.read`.
 - ADR-246 A package with no price of its own in a price list follows the price of the single unit (Accepted, #1621; amends ADR-033 and 243): that

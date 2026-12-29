@@ -54,7 +54,10 @@ if (!/<div id="update-cover"[\s\S]*<link rel="stylesheet"[^>]* href="\/assets\//
 if (JSON.parse(readFileSync(new URL('app-build.json', dist), 'utf8')).build !== files.build) problems.push('app-build.json does not name the build of offline-files.json');
 if (precached.includes('app-build.json')) problems.push('the precache holds app-build.json, so an old app would never learn of a new build');
 if (precached.includes('robots.txt')) problems.push('the precache holds robots.txt, which only search engines read');
-// The how-to videos (issue #1098, ADR-162) are static files fetched only when played: never in the precache.
+// The how-to videos (issue #1098, ADR-162) are static files fetched only when played: never in the precache. A build without them
+// would pass the two checks of the videos without checking anything, so they are fetched before it (issue #1678).
+const videoFolder = new URL('help-videos/', dist);
+if (!existsSync(videoFolder) || !readdirSync(videoFolder).some((n) => n.endsWith('.mp4'))) problems.push('the build holds no help video: run npm run help:videos:fetch before npm run build');
 const videos = precached.filter((u) => u.startsWith('help-videos/') || /\.(mp4|vtt)$/.test(u));
 if (videos.length > 0) problems.push(`the precache holds help video file(s): ${videos.join(', ')}`);
 if (sw.includes('NavigationRoute')) problems.push("sw.js registers workbox's own NavigationRoute, which throws once the precache is gone");
