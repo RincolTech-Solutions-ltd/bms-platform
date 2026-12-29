@@ -704,7 +704,7 @@ class RetailSellingPacksIT extends IntegrationTest {
         assertThat(low.getStatusCode()).isEqualTo(HttpStatus.OK);
         // The editor is told, and the price is kept: the owner decides.
         assertThat(low.getBody().get("below_cost").asBoolean()).isTrue();
-        // The cost flag never reaches a caller who may not read cost.
+        // The cost flag never reaches a caller who may not see profit.
         assertThat(packOf(carton, NO_PROFIT).has("below_cost")).isFalse();
         assertThat(packOf(carton, NO_PROFIT).get("sell_minor").asLong()).isEqualTo(996);
 

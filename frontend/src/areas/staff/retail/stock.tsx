@@ -276,7 +276,7 @@ function worthWords(qtys: (string | undefined)[], sell: number | undefined, cost
 /** All branches on a wide screen: a column per branch and a total, the negative flag on each cell; with showValue each cell's worth. */
 export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValue = false, showSellValue = mayCost, searching = false, filterKey = '', pending = false, flat = false, correctable, levels = NO_LEVELS }: { data: AllBranchesStock; showCost: boolean; showValue?: boolean; showSellValue?: boolean; correctable?: Correctable; levels?: Levels } & Narrowing) {
   const showCost = mayCost && data.items.some((r) => r.cost_minor !== undefined);
-  // Only a reader of costs sees what the stock cost, and only a reader of profit what it sells for (ADR-055, ADR-247).
+  // Only a reader of buying prices sees what the stock cost, and only a reader of profit what it sells for (ADR-055, ADR-247).
   const showValue = askedValue && mayCost;
   const g = useCategoryGroups({ screen: 'stock', items: data.items, categoryOf: (r) => r.category, subtotalOf: totalsSubtotal, resetKey: filterKey, searching, pending });
   const grouping = g.active && !flat;

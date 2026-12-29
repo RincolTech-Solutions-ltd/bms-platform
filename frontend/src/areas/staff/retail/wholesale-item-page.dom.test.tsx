@@ -216,14 +216,14 @@ describe('the wholesale prices on the page of an item', () => {
     expect(s.getByText('Your price lists are switched off. Switch one on in Price lists first.')).toBeTruthy();
   });
 
-  it('says a price that is too low while it is typed, with the lowest price only for whoever may see costs', async () => {
+  it('says a price that is too low while it is typed, with the lowest price only for whoever may see profit', async () => {
     await shop.changeProfitBands((await shop.profitBands()).version ?? 1, { bands: [{ from_cost_minor: 0, min_profit_minor: 500 }] });
     const send = vi.spyOn(shop, 'setWholesalePrices');
     const s = await open();
     await openRow(s);
     type(box(s), String((bulb.cost_minor ?? 0) + 100));
     expect(await s.findByText(/^Too low to sell at: the lowest price allowed is UGX /)).toBeTruthy();
-    // Whoever may not see costs is told without the figure.
+    // Whoever may not see profit is told without the figure.
     vi.spyOn(shop, 'checkWholesalePrices').mockResolvedValue({ prices: [{ ok: false, rule: 'minimum_profit' }] });
     type(box(s), String((bulb.cost_minor ?? 0) + 200));
     expect(await s.findByText('Too low to sell at: it is under the minimum profit.')).toBeTruthy();

@@ -117,7 +117,7 @@ export function RestockCard({ purchase, supplier, onDone }: { purchase: Purchase
   const sums = lines.length > 0 && lines.every((l) => l.line_total_minor !== undefined);
   return (
     <section aria-label="Purchase" className="sale-detail" data-testid="restock-card">
-      {/* The amount is sent only to a person who may see buying prices. */}
+      {/* The amount is sent only to whoever recorded the purchase or may see profit (ADR-055). */}
       {purchase.total_minor === undefined ? <p className="hint">{from}</p> : <KeyFigure label="Total" covers="one record" value={money(purchase.total_minor)} note={from} />}
       {/* Issue #830: an edited delivery names the one it replaces, which stays in this list marked Voided. */}
       {purchase.note && <p className="hint" data-testid="purchase-note">{purchase.note}</p>}
@@ -205,7 +205,7 @@ function usePurchaseFigures(range: { from: string; to: string; branchId?: string
     covers: years.data?.pages[0]?.covers,
     count: groups.reduce((n, g) => n + (g.purchases_count ?? 0), 0),
     voided: groups.reduce((n, g) => n + (g.voided_count ?? 0), 0),
-    // Sent only to a person who may see buying prices in every shop counted.
+    // Sent only to a person who may see profit in every shop counted.
     totalMinor: groups.every((g) => g.total_minor !== undefined) ? groups.reduce((n, g) => n + (g.total_minor ?? 0), 0) : undefined,
     from: (suppliers.data?.pages ?? []).flatMap((p) => p.items ?? []),
   };

@@ -365,7 +365,7 @@ class RetailWholesaleWithStockIT extends IntegrationTest {
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(count("SELECT count(*) FROM retail_purchases WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
-        // Whoever sets one but does not see costs is not told that it is below cost.
+        // Whoever sets one but may not see profit is not told that it is below cost.
         ResponseEntity<JsonNode> blind = api.postKeyed(
                 "/purchases",
                 delivery(product, List.of(price(null, 900))),

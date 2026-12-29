@@ -9,7 +9,7 @@ import { money } from './ui';
 // round trip. Never carries or infers the cost: the server's answer is the only source of "too low".
 // Issue #1064: the words follow the rule the server applied. Under a minimum profit band they never say "above the
 // buying price" (that is not the rule): they name the lowest price allowed when the server sent it (only to a caller
-// who may read cost), otherwise only that the price is below the owner's minimum profit.
+// who may see profit), otherwise only that the price is below the owner's minimum profit.
 
 export const PRICE_FLOOR_DELAY_MS = 300;
 export const PRICE_FLOOR_MESSAGE = 'The selling price is too low. It must be above the buying price.';

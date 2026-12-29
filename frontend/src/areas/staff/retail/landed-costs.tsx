@@ -103,7 +103,7 @@ export function AllocationTable({ lines, total, received }: {
   const sum = total ?? lines.reduce((s, l) => s + (l.allocated_minor ?? 0), 0);
   return (
     <div className="table-wrap" tabIndex={0}>
-      {!shares && <p className="hint" data-testid="landed-shares-hidden">Amounts are shown to people who can read costs.</p>}
+      {!shares && <p className="hint" data-testid="landed-shares-hidden">Amounts are shown to people who may see profit.</p>}
       <table data-testid="landed-allocation">
         <thead>
           <tr>

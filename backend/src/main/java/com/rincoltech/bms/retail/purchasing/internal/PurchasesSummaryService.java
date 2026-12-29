@@ -34,7 +34,7 @@ class PurchasesSummaryService {
     static final int BRANCHES = 100;
     static final int OTHERS = 50;
 
-    private static final String COST_READ = "retail.profit.read";
+    private static final String PROFIT_READ = "retail.profit.read";
 
     private final PurchasesSummaryRepository repo;
     private final CurrentTenant tenant;
@@ -145,8 +145,11 @@ class PurchasesSummaryService {
     /** What was bought, at cost, needs {@code retail.profit.read} in every branch the figures cover (ADR-017). */
     static boolean costVisible(Principal principal, List<UUID> filter) {
         if (filter == null) {
-            return principal.scopeOf(COST_READ).map(Principal.BranchScope::all).orElse(false);
+            return principal
+                    .scopeOf(PROFIT_READ)
+                    .map(Principal.BranchScope::all)
+                    .orElse(false);
         }
-        return filter.stream().allMatch(b -> principal.may(COST_READ, b));
+        return filter.stream().allMatch(b -> principal.may(PROFIT_READ, b));
     }
 }

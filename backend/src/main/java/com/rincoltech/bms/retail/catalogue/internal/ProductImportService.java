@@ -149,7 +149,7 @@ class ProductImportService {
         if (withCost && !principal.hasPermission("retail.profit.read")) {
             throw ApiException.rule(
                     "cost_not_allowed",
-                    "The buying price column needs permission to see buying prices. Take that column out of the file and try again.");
+                    "Only someone who sees the profit can enter buying prices. Take that column out of the file and try again.");
         }
         List<List<String>> dataRows = table.subList(1, table.size());
         if (dataRows.size() > MAX_ROWS) {
@@ -202,7 +202,7 @@ class ProductImportService {
         if (bought) {
             stock.mayBuy(at);
         }
-        // Issue #1161 (ADR-174): every row that makes an item needs its buying price, for whoever sees buying prices,
+        // Issue #1161 (ADR-174): every row that makes an item needs its buying price, for whoever may see profit,
         // with or without a qty column (review of #1163, must-fix 1: a plain file is no exception). A list a phone kept
         // offline with a build from before the rule (its block has no rules of RetailCatalogue.COST_RULES) is taken as
         // it was made, as Quick add's is.
@@ -507,7 +507,7 @@ class ProductImportService {
                     qty,
                     otherNames));
         }
-        // Issue #1161 (ADR-174): only someone who sees buying prices adds items, on every way an item is made.
+        // Issue #1161 (ADR-174): only someone who may see profit adds items, on every way an item is made.
         if (added > 0) {
             CatalogueService.requireBuyingPriceAccess();
         }

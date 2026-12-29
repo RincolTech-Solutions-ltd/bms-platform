@@ -1,7 +1,7 @@
 import type { Me } from '../api/client';
 import { HELP_TIPS, type HelpTipKey } from '../app/help-tips';
 import { featureKey, featuresFor, type Feature } from '../areas/staff/feature-search-state';
-import { SCREEN_CAPABILITY } from '../areas/staff/retail/permissions';
+import { COST, SCREEN_CAPABILITY } from '../areas/staff/retail/permissions';
 
 // The app map (issue #1242, ADR-189): every staff screen Find a screen can open, with its name, its one-line hint and the words
 // that find it, and every help tip with the screen it sits on, written to src/words/app-map.json, which the server reads (the
@@ -9,7 +9,8 @@ import { SCREEN_CAPABILITY } from '../areas/staff/retail/permissions';
 // person cannot open, so each screen carries what opens it: the permissions, modules and capabilities of a smallest session that
 // still lists it in feature search, found by taking away one at a time from a session that holds everything and keeping only
 // what it cannot lose. A permission of that session another one can stand in for goes to `needs_any` with those others (issue
-// #1384), for the first such permission; that rule may be stricter than the app's, never looser. app-map.test.ts fails while the file is not what this makes; `npm run help:app-map` writes it.
+// #1384), for the first such permission; when only two together can (buying prices with a role that sees selling prices, for Stock
+// value, issue #1666), the entry names both as `a + b`. That rule may be stricter than the app's, never looser. app-map.test.ts fails while the file is not what this makes; `npm run help:app-map` writes it.
 
 export interface AppMapScreen {
   /** The address with its search and section, as feature search opens it: `/staff/retail/stock`, `/staff/setup#your-data`. */
@@ -20,7 +21,7 @@ export interface AppMapScreen {
   words: string[];
   /** Every one needed. */
   needs: string[];
-  /** One of these at least, when any one of several permissions opens it; none of them is in `needs` (issue #1384). */
+  /** One of these at least, when any one of several permissions opens it (issue #1384); `a + b` is both together (issue #1666). */
   needs_any?: string[];
   /** The modules the business must have on. */
   modules: string[];
@@ -121,9 +122,12 @@ function meOf(s: Session): Me {
   } as unknown as Me;
 }
 
-/** Every permission any gate of feature search asks about: read by a session whose list answers yes to all and notes each ask. */
+/**
+ * Every permission any gate of feature search asks about: read by a session whose list answers yes to all and notes each ask. A
+ * gate stops asking at its first yes, so the buying prices, asked only of a person without the profit, are named here (issue #1666).
+ */
 function askedPermissions(): string[] {
-  const asked = new Set<string>();
+  const asked = new Set<string>([COST]);
   const permissions = new Proxy([] as string[], {
     get(target, prop, receiver) {
       if (prop === 'includes') return (p: string) => (asked.add(p), true);
@@ -137,6 +141,9 @@ function askedPermissions(): string[] {
   featuresFor(me, { sells: true, ask: true });
   return [...asked].filter((p) => p.includes('.')).sort();
 }
+
+/** Two permissions that only together stand in for one (issue #1666), as an entry of `needs_any` writes them. */
+export const TOGETHER = ' + ';
 
 const keysOf = (s: Session) => new Set(featuresFor(meOf(s), { sells: true, ask: true }).map(featureKey));
 
@@ -167,6 +174,23 @@ export function buildAppMap(): AppMap {
         break;
       }
       s.permissions.add(p);
+    }
+    // No single one can: a permission that is not needed when all the others are there, with every two that open the screen without it.
+    if (any.length === 0) {
+      for (const p of [...s.permissions].sort()) {
+        const rest = [...all.permissions].filter((o) => o !== p).sort();
+        if (!keysOf({ ...s, permissions: new Set(rest) }).has(key)) continue;
+        s.permissions.delete(p);
+        const free = rest.filter((o) => !s.permissions.has(o));
+        const pairs = free.flatMap((a, i) => free.slice(i + 1).map((b) => [a, b] as const))
+          .filter(([a, b]) => keysOf({ ...s, permissions: new Set([...s.permissions, a, b]) }).has(key))
+          .map(([a, b]) => `${a}${TOGETHER}${b}`);
+        if (pairs.length > 0) {
+          any = [p, ...pairs].sort();
+          break;
+        }
+        s.permissions.add(p);
+      }
     }
     screens.push({
       path: key,

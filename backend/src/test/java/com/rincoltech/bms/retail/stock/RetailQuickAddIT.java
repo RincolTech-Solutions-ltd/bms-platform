@@ -225,7 +225,7 @@ class RetailQuickAddIT extends IntegrationTest {
 
     @Test
     void someoneWhoMayNotReadCostAddsNoItemOnQuickAddOrItems() {
-        // Issue #1161 (ADR-174): every item comes in bought, so only someone who sees buying prices adds one.
+        // Issue #1161 (ADR-174): every item comes in bought, so only someone who may see profit adds one.
         String noProfit = "retail.catalogue.manage,retail.stock.read,retail.stocktake.commit,retail.stocktake.count";
         Map<String, Object> body = item("Test Kettle", 9_000, "1", hq);
         ResponseEntity<JsonNode> quick =

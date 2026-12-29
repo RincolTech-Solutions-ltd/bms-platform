@@ -231,7 +231,7 @@ export type ProfitBands = S['RetailProfitBands'];
 export type ProfitBandSet = S['RetailProfitBandSet'];
 export type ProfitBandsUpdate = S['RetailProfitBandsUpdate'];
 export type PriceFloorCheckRequest = S['RetailPriceFloorCheckRequest'];
-/** Yes or no and the rule that applied; the lowest price allowed only to a caller who may read cost (issue #1064). Never the cost. */
+/** Yes or no and the rule that applied; the lowest price allowed only to a caller who may see profit (issue #1064). Never the cost. */
 export type PriceFloorCheckResult = S['RetailPriceFloorCheckResult'];
 export type PurchaseRequest = S['RetailPurchaseRequest'];
 export type Purchase = S['RetailPurchase'];

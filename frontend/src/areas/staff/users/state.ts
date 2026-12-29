@@ -44,11 +44,14 @@ export const TILL = 'retail_till';
 /** The role that shows buying prices without profit (issue #1652, ADR-247): given on top of another role, as a tick box on the invitation. */
 export const COSTS = 'retail_costs';
 
-/** Said under the tick before the invitation goes: what is not kept per shop (also beside the shops under Change roles), and what a person can still work out. */
+/** Said under the tick before the invitation goes: what is not kept per shop, and what a person can still work out. */
 export const COSTS_HINTS: readonly string[] = [
   'The last price paid for an item is one for the whole business, not only for these shops.',
   'No profit is shown, but a person can work it out for an item or for your stock.',
 ];
+
+/** The one sentence beside the shops of this role under Change roles, short enough for a phone (issue #1666). */
+export const COSTS_SHOPS_HINT = 'The last price paid for an item shows for the whole business, whichever shops you tick.';
 
 /**
  * The roles the buying prices can be added to: the ones that see selling prices. A storekeeper sees no prices at all (ADR-055), and

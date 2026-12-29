@@ -302,7 +302,7 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
         UUID partner = UUID.randomUUID();
         XlsxReader mixed = workbook(b.t(), partner, full, key, rule);
         assertThat(text(mixed, true))
-                .contains("Worth at cost (UGX)", "Some figures are blank for the shops whose cost you may not see.");
+                .contains("Worth at cost (UGX)", "Some figures are blank for the shops whose profit you may not see.");
         XlsxReader.Sheet notSelling = ScreenExportsSlice2IT.sheet(mixed, "Not selling");
         String atCost = columnOf(notSelling, "Worth at cost (UGX)");
         String atPrice = columnOf(notSelling, "Worth at selling price (UGX)");

@@ -870,7 +870,7 @@ a copy made for someone who holds `retail.profit.read` in every branch; the week
 Owner ticked `weekly_costs`. The workbook's notes say which applies: left out, included for someone who may see buying
 prices, or included because the Owner asked for them in the weekly copy. A copy with cost and profit and one without are
 different files: the cost modules are part of the run's dedupe key (`ReportDefinition.dedupeScope`), so an open run made
-before the requester could see buying prices is not handed back to them after, nor the other way round. Every other report
+before the requester could see profit is not handed back to them after, nor the other way round. Every other report
 keeps its dedupe key unchanged.
 
 **Rows on every sheet.** The Returns, Supplier bills, Supplier payments, Supplier credits, Stocktakes and Price lists

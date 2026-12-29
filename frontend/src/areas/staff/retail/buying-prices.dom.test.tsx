@@ -8,12 +8,14 @@ import type { ItemStock } from '../../../api/item-page';
 import { retail, type AllBranchesStock, type StockRow, type StockSummaryGroup, type Valuation } from '../../../api/retail';
 import { createMockRetail, mockMe, setMockProfitAccess } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
+import { pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
 import { ItemPageView, movementsKey } from './item-page';
 import { writeView } from './list-chain-state';
 import { canSeeCost, canSeeProfit, canUse, forForm } from './permissions';
 import { ValuationTable } from './profit';
 import { blindLineFor, orderLineFor } from './purchasing-state';
+import { RestockForm } from './restock';
 import { AllBranchesTable, StockPage, StockTable } from './stock';
 import { WorthLines } from './stock-worth';
 
@@ -44,7 +46,7 @@ function show(node: ReactNode, me: Me, branch: string = hq, client = new QueryCl
   return render(<QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch }}>{node}</StaffContext.Provider></QueryClientProvider>);
 }
 
-beforeEach(() => { localStorage.clear(); vi.stubGlobal('scrollTo', () => undefined); });
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.stubGlobal('scrollTo', () => undefined); });
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -200,5 +202,29 @@ describe('the mock answers as the server does', () => {
     expect(JSON.stringify(sale)).not.toMatch(/cost|profit/);
     setMockProfitAccess(false);
     expect((await createMockRetail().listStock({ branchId: hq }))[0]?.cost_minor).toBeUndefined();
+  });
+});
+
+// Issue #1666: Buy stock itself, not only the rule it asks (forForm). The mock sends the last price paid, as the server does to both.
+describe('Buy stock for a person with buying prices and no profit', () => {
+  const NAME = 'LED bulb 9W screw';
+  const buys = (me: Me) => ({ ...me, permissions: [...(me.permissions ?? []), 'retail.purchase.create'], module_capabilities: { retail: [] } }) as Me;
+  async function buyingPriceAfterPicking(me: Me) {
+    Object.assign(retail, createMockRetail());
+    show(<RestockForm />, me);
+    await pickItem(NAME);
+    return await screen.findByLabelText(/^Buying price/) as HTMLInputElement;
+  }
+
+  it('fills in and says no price paid, as without the tick', async () => {
+    expect((await buyingPriceAfterPicking(buys(withCosts))).value).toBe('');
+    expect(document.body.textContent).not.toMatch(/Last paid|Expected profit|Should sell for/);
+    expect((await retail.listProducts({ query: NAME })).find((p) => p.description === NAME)?.cost_minor, 'the price was in hand').toBeGreaterThan(0);
+    // The selling price, which the person sees, is filled in.
+    expect((screen.getByLabelText(/^Selling price/) as HTMLInputElement).value).not.toBe('');
+  });
+
+  it('still fills it in for a person who sees the profit', async () => {
+    expect((await buyingPriceAfterPicking(buys(admin))).value).not.toBe('');
   });
 });

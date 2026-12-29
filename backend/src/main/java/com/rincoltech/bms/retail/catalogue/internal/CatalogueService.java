@@ -523,7 +523,7 @@ class CatalogueService {
 
     /**
      * Issue #1161 (ADR-174, owner decision of 16 Dec 2026): every item comes in bought, so it is added with its buying price,
-     * and only by someone who sees buying prices. Checked on every way a new item is made (Add an item, Quick add, Add it
+     * and only by someone who may see profit. Checked on every way a new item is made (Add an item, Quick add, Add it
      * here, sizes and colours, Import items); a 403 of its own, since the catalogue permission alone no longer adds items.
      */
     static void requireBuyingPriceAccess() {
@@ -1368,7 +1368,7 @@ class CatalogueService {
         return new PackList(forCaller(repo.packs(productId)));
     }
 
-    /** Issue #624: a pack's prices go only to a caller who may see prices, its cost flag only to one who may read cost. */
+    /** Issue #624: a pack's prices go only to a caller who may see prices, its cost flag only to a reader of profit. */
     private static List<Pack> forCaller(List<Pack> packs) {
         boolean prices = RetailCatalogue.maySeePrices(CurrentPrincipal.require());
         boolean cost = mayReadCost();

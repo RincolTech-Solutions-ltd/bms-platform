@@ -89,7 +89,7 @@ describe('the category page', () => {
     expect(listCatalogue).toHaveBeenCalledWith(expect.objectContaining({ categoryId: 'c1' }));
   });
 
-  it('offers Add an item only to someone who sees buying prices, and says who adds items otherwise (issue #1161)', async () => {
+  it('offers Add an item only to someone who may see profit, and says who adds items otherwise (issue #1161)', async () => {
     listCatalogue.mockResolvedValue({ items: [] });
     screenOf(<CategoryPage categoryId="c1" />, { ...admin, permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.profit.read') });
     expect((await screen.findByTestId('category-needs-cost')).textContent).toBe('Only someone who sees the profit can add items. Ask the owner.');

@@ -35,6 +35,9 @@ class AppMap {
     static final String LOCATION = "words/app-map.json";
     private static final Pattern WORD = Pattern.compile("\\p{L}[\\p{L}'\\-]*|\\[[a-z]+\\]");
 
+    /** Between two permissions of one {@code needs_any} entry that only together open a screen, as {@code app-map.ts} writes it. */
+    private static final String TOGETHER = " \\+ ";
+
     /** Words of a question that say nothing about a screen. */
     static final Set<String> STOP = Set.of(
             "how", "what", "why", "where", "when", "who", "which", "can", "could", "should", "would", "will", "is",
@@ -56,15 +59,16 @@ class AppMap {
             List<String> capabilities) {
 
         /**
-         * Every permission, module and capability it needs, and one at least of {@code needsAny} when it names some;
-         * capabilities as {@code module:capability}.
+         * Every permission, module and capability it needs, and one entry at least of {@code needsAny} when it names some, an
+         * entry {@code a + b} being both permissions together (issue #1666); capabilities as {@code module:capability}.
          */
         boolean openTo(
                 Set<String> permissions, Set<String> enabledModules, Map<String, List<String>> enabledCapabilities) {
             if (!permissions.containsAll(needs) || !enabledModules.containsAll(modules)) {
                 return false;
             }
-            if (!needsAny.isEmpty() && needsAny.stream().noneMatch(permissions::contains)) {
+            if (!needsAny.isEmpty()
+                    && needsAny.stream().noneMatch(any -> permissions.containsAll(List.of(any.split(TOGETHER))))) {
                 return false;
             }
             for (String c : capabilities) {

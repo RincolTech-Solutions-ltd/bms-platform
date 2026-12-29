@@ -126,7 +126,7 @@ export function CategoryPage({ categoryId }: { categoryId: string }) {
           <p className="hint" data-tour="category-codes">{category ? codeLine(category) : 'Loading'}</p>
           {canManage && (category?.active === false
             ? <p className="hint">Switch this category on to add items to it.</p>
-            // Issue #1161 (ADR-174), review of #1163: only someone who sees buying prices adds items, here as on Items.
+            // Issue #1161 (ADR-174), review of #1163: only someone who may see profit adds items, here as on Items.
             : !mayAdd ? <p className="hint" data-tour="category-add-item" data-testid="category-needs-cost">{ADD_NEEDS_COST}</p>
             : <AddHere label="Add an item" onClick={() => setView({ mode: 'new' })} tour="category-add-item" disabled={!category} />)}
           {canManage && (category

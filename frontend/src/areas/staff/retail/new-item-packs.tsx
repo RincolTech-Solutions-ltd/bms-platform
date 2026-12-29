@@ -261,7 +261,7 @@ export function NewItemPackages({ smallest, units, load, answer, onAnswer, rows,
   plain?: boolean;
   /** Issue #1161: Quick add's own words for the question. */
   question?: string;
-  /** Issue #1161: for whoever sees buying prices, what one package costs, worked out from the one buying price, under its price. */
+  /** Issue #1161: for whoever may see profit, what one package costs, worked out from the one buying price, under its price. */
   costHint?: (row: PackageRow, pieces: bigint | null) => string | undefined;
   /** Issue #699: the row the item is usually sold by, whose price the selling question below asks; 0 for none. */
   soldAt?: number;

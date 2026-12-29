@@ -192,7 +192,7 @@ class RetailProductImportIT extends IntegrationTest {
     // buying price too.
     @Test
     void aPlainFileMakesNoItemWithoutItsBuyingPriceForWhoeverSeesBuyingPrices() {
-        // Review of #1163, must-fix 1 (ADR-174): a manager who sees buying prices but may not count stock sends a list
+        // Review of #1163, must-fix 1 (ADR-174): a manager who sees profit but may not count stock sends a list
         // with no qty column. Every row that makes an item still needs its buying price.
         String manager = "retail.catalogue.manage,retail.stock.read,retail.profit.read";
         api.product("IMP-OLD", 100, 200);

@@ -40,7 +40,7 @@ import org.springframework.stereotype.Component;
  * the business (an imported history row keeps the old system's user in {@code retail_import_refs.source_user}); a blank
  * time instead of midnight for an imported row that carries only its day; the stock movements, so the opening balances
  * plus every movement explain each stock balance; and cost and profit, named in {@link #COSTS}, which the sheets keep only
- * in a copy made for someone who sees buying prices ({@link #costPermission}). Read in the run's snapshot, so the sheets
+ * in a copy made for someone who may see profit ({@link #costPermission}). Read in the run's snapshot, so the sheets
  * agree with each other.
  */
 @Component
@@ -65,14 +65,14 @@ class RetailDataExport implements DataExportSection {
     private static final Set<String> PERSONAL = Set.of("contact");
 
     /**
-     * The cost and profit columns (ADR-191): kept only in a copy made for someone who holds {@link #COST_READ} in every
+     * The cost and profit columns (ADR-191): kept only in a copy made for someone who holds {@link #PROFIT_READ} in every
      * branch, and in the weekly email only when the Owner asked for them.
      */
     static final Set<String> COSTS =
             Set.of("unit_cost", "line_cost", "line_profit", "cost", "profit", "average_cost", "value_at_cost");
 
     /** The permission that shows buying prices and profit in the app. */
-    static final String COST_READ = "retail.profit.read";
+    static final String PROFIT_READ = "retail.profit.read";
 
     /** What a credit sale still owes: its unpaid total and a delivery fee left on the account (the credit pages' rule). */
     private static final String OWED = "(s.total_minor - s.paid_minor + coalesce((SELECT o.delivery_fee_minor"
@@ -209,7 +209,7 @@ class RetailDataExport implements DataExportSection {
 
     @Override
     public String costPermission() {
-        return COST_READ;
+        return PROFIT_READ;
     }
 
     @Override
@@ -227,7 +227,7 @@ class RetailDataExport implements DataExportSection {
                 new ReadMe(
                         "Stock balances",
                         "Stock today, whatever the period: a row per item with a column for each shop and a total, with the"
-                                + " reorder level and, for those who may see buying prices, the value at cost.",
+                                + " reorder level and, for those who may see profit, the value at cost.",
                         "Product code"),
                 new ReadMe("Sales", "One row per sale: total, paid, who sold it and its status.", "Sale no"),
                 new ReadMe(

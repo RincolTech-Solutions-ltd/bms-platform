@@ -342,7 +342,7 @@ describe('an entry on the phone whose key the server has used for another', () =
 describe('an entry the server refused always has a way on', () => {
   it.each([
     { what: 'a price someone else changed', kind: 'price' as const, status: 409, code: VERSION_CONFLICT, after: ['Fix', 'Discard'] },
-    { what: 'an item of someone who does not see buying prices', kind: 'quick-add' as const, status: 403, code: ADD_NEEDS_COST_CODE, after: ['Discard'] },
+    { what: 'an item of someone who may not see profit', kind: 'quick-add' as const, status: 403, code: ADD_NEEDS_COST_CODE, after: ['Discard'] },
   ])('$what, that may be recorded: Send again, and the second refusal brings the rest back', async ({ kind, status, code, after }) => {
     const phone = testOffline(admin, { deps: { send: async () => ({ status, body: { code, detail: 'Test refusal.' } }) } });
     if (!phone) throw new Error('the mock admin works offline');
@@ -398,7 +398,7 @@ describe('an entry the server refused always has a way on', () => {
       // While it may be recorded only Send again leads on (ADR-067 decision 13(e)); after that any of these does.
       const leadsOn = c.unsure ? on.join() === 'Send again' : on.some((b) => ['Fix', 'Send again', 'Discard', 'This is a new entry'].includes(b));
       // Certainly not recorded and with a form to open: Fix, whatever its kind, but for the two refusals Fix cannot help (a price that moved on is
-      // read again online only, and an item is added by someone who sees buying prices).
+      // read again online only, and an item is added by someone who may see profit).
       const fixHelps = c.item.entry?.fix !== undefined && !c.unsure && ![KEY_REUSED_CODE, ADD_NEEDS_COST_CODE].includes(c.item.error.code ?? '')
         && (connected || c.item.entry.kind !== 'price' || c.item.error.code !== VERSION_CONFLICT);
       const noFix = on.includes('Fix') !== fixHelps && (fixHelps || c.unsure);

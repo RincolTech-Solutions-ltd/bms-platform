@@ -702,7 +702,7 @@ describe('the buying prices in the role editor (issue #1652)', () => {
     const before = within(card).queryByText(/one for the whole business, not only for these shops/);
     expect(before).toBeNull();
     pick(within(card), 'Role 2', /^Can see buying prices/);
-    expect(within(card).getByText('Tick the shops and stores. The last price paid for an item is one for the whole business, not only for these shops.')).toBeTruthy();
+    expect(within(card).getByText('The last price paid for an item shows for the whole business, whichever shops you tick.')).toBeTruthy();
     expect(within(card).getByText(/work out the profit on an item or on your stock/)).toBeTruthy();
   });
 });

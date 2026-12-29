@@ -150,6 +150,26 @@ class AskShopServiceTest {
         assertThat(answer.link()).isEqualTo(AskShopService.PROFIT);
     }
 
+    /**
+     * Issue #1666 (ADR-247): the answer about the stock is its value at the selling price, so a person with buying prices and no
+     * profit is told so with no figure, and the link opens Stock value, where they see what the stock cost.
+     */
+    @Test
+    void frAia11_aReaderOfBuyingPricesGetsNoStockFigure() {
+        signIn(Set.of("retail.sale.read", "retail.stock.read", "retail.cost.read"), true, Set.of());
+        chooses("stock_value", null, null);
+        DashboardApi.Report report = mock(DashboardApi.Report.class);
+        when(report.stock()).thenReturn(new DashboardApi.Stock(null, null, 0, 0, "10"));
+        when(dashboard.dashboard(null, null, null, null)).thenReturn(report);
+
+        Answer answer = service.ask("what is the stock worth?");
+
+        assertThat(answer.source()).isEqualTo("not_allowed");
+        assertThat(answer.answer())
+                .isEqualTo("You do not have access to what the stock would sell for. Ask the owner.");
+        assertThat(answer.link()).isEqualTo(AskShopService.STOCK);
+    }
+
     @Test
     void frAia11_aReportTheAskerIsRefusedIsSaidPlainly() {
         chooses("sales", null, THIS_WEEK);

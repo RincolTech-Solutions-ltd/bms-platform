@@ -35,10 +35,11 @@ import org.springframework.stereotype.Component;
  * Export on Stock value (issue #1311, slice 3c of #1243, ADR-196): the shop on screen, read by the same figures as {@code GET
  * /retail/valuation} as of the export's business day. With more than one shop, each shop's totals; then each category; then
  * every item in each shop, cut at {@code bms.exports.list-rows} with a note, its Total the report's own; then, when the caller
- * may see cost in every shop of the file, each category's stock at selling price with every shop in its own column and a
- * Total last. ADR-055 as on screen: cost and the stock's value only in the shops where the caller holds {@code
- * retail.profit.read}, the selling price only to whoever sells, sets prices or reads cost. That sight is frozen at the request
- * and checked again at download. A closed shop is in the file only with {@code include_closed}, as on screen; else the file is
+ * may see profit in every shop of the file, each category's stock at selling price with every shop in its own column and
+ * a Total last. As on screen, the buying price and the value at it only in the shops where the caller may see buying prices
+ * (ADR-247), the value at the selling price and the profit only where the caller holds {@code retail.profit.read}
+ * (ADR-055), the selling price only to whoever sells, sets prices or sees the profit. That sight is frozen at the request and
+ * checked again at download. A closed shop is in the file only with {@code include_closed}, as on screen; else the file is
  * named All open shops and says how many closed shops with stock it does not count (ADR-041 amendment, issue #1582).
  */
 @Component
@@ -405,9 +406,14 @@ class ValuationExport implements ScreenExport {
         if (withFigures.stream().anyMatch(ReportShops.closed(run)::contains)) {
             out.note("Closed shops are counted too, marked (closed).");
         }
-        if ((anyCost && !names.keySet().stream().allMatch(costIn))
-                || (anyProfit && !names.keySet().stream().allMatch(profitIn))) {
-            out.note("Some figures are blank for the shops whose cost you may not see.");
+        // Two rights, two notes (issue #1666): a shop may show its buying prices and not its profit, never the reverse.
+        if (anyCost && !names.keySet().stream().allMatch(costIn)) {
+            out.note("The buying price and the stock at buying price are blank for the shops whose buying prices you"
+                    + " may not see, and in every total that counts them.");
+        }
+        if (anyProfit && !names.keySet().stream().allMatch(profitIn)) {
+            out.note("The stock at selling price and the profit are blank for the shops whose profit you may not see,"
+                    + " and in every total that counts them.");
         }
         if (outOfRange) {
             out.note("An item's stock is too large to value; its row has no value and is left out of the totals.");
