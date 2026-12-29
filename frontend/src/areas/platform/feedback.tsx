@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
+import { showWhen } from '../../api/business-day';
 import { PageTitle } from '../../app/ui/PageFrame';
 import { BusyButton } from '../../app/ui/BusyButton';
 import {
@@ -44,11 +45,7 @@ export function issueNumberOf(text: string): number | null | undefined {
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'The change was not saved. Try again.');
 
-function When({ iso }: { iso?: string | null }) {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return <>{Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</>; // business-day-ok: the operator sees every business, on the operator's own clock
-}
+const when = (iso?: string | null) => showWhen(iso, new Intl.DateTimeFormat('en-GB').resolvedOptions().timeZone); // business-day-ok: the operator sees every business, on the operator's own clock
 
 function Screenshot({ id, load }: { id: string; load: (id: string) => Promise<Blob> }) {
   const [open, setOpen] = useState(false);
@@ -119,7 +116,7 @@ function FeedbackCard({ item, save, link, loadScreenshot }: {
     <li className="rt-card stack" data-tour="feedback-item">
       <span>
         <strong>{KIND_WORDS[item.kind ?? ''] ?? item.kind}</strong> from {item.sender_name} at {item.tenant_name} ({item.tenant_slug}),{' '}
-        <When iso={item.created_at} />. <span className="badge">{STATUS_WORDS[item.status ?? ''] ?? item.status}</span>
+        {when(item.created_at)}. <span className="badge">{STATUS_WORDS[item.status ?? ''] ?? item.status}</span>
       </span>
       <span style={{ whiteSpace: 'pre-wrap' }}>{item.message}</span>
       <span className="hint">

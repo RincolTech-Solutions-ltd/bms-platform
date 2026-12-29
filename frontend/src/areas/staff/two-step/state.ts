@@ -1,4 +1,5 @@
 import type { Me, TenantSettings } from '../../../api/client';
+import { businessToday, showDate } from '../../../api/business-day';
 import { type Choice, type Policy, relaxes, widens } from '../../../api/two-step';
 
 // The rules of the Two-step sign-in screens (issue #348; ADR-046), kept out of the components so they can be tested: who may change the
@@ -59,7 +60,7 @@ export function dateWords(iso: string | null | undefined, zone: string = DEFAULT
   if (!iso) return null;
   const when = new Date(iso);
   if (Number.isNaN(when.getTime())) return null;
-  return when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: zone });
+  return showDate(businessToday(when, zone));
 }
 
 const localDay = (at: Date, zone: string): string => at.toLocaleDateString('en-CA', { timeZone: zone });

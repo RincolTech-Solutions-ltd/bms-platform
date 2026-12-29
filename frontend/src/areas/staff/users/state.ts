@@ -1,5 +1,5 @@
 import type { Me } from '../../../api/client';
-import { businessZone } from '../../../api/retail';
+import { businessZone, showWhen } from '../../../api/business-day';
 import { cleanEmail } from '../../../api/sign-in-reset';
 import type { InviteUserBody, RoleAssignmentRequest, StaffBranch, StaffRole, StaffUser } from '../../../api/users';
 import { foldText } from '../../../app/ui/fold';
@@ -362,10 +362,10 @@ export function resetProofProblem(mfaEnabled: boolean, typed: string): string | 
   return typed === '' ? 'Type your own password.' : null;
 }
 
-/** The expiry in the reader's own words, for example "Fri 23 Oct 2026, 14:30". */
+/** The expiry in the reader's own words, for example "Fri, 23 Oct 2026, 14:30". */
 export function expiryWords(iso: string | undefined): string {
   const d = iso ? new Date(iso) : null;
-  return d && !Number.isNaN(d.getTime()) ? d.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: businessZone() }) : 'soon';
+  return d && !Number.isNaN(d.getTime()) ? `${d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: businessZone() })}, ${showWhen(iso)}` : 'soon';
 }
 
 /** The WhatsApp link with the message already typed. With a phone the chat opens on that person; without one, WhatsApp asks who. */

@@ -48,7 +48,8 @@ back to what opened it.
 8. Every amount uses tabular figures (`font-variant-numeric: tabular-nums`) and goes through one money formatter
    (`formatMinor`, `money()` on the retail screens). UGX shows no decimals. The key amount on a screen is large: 40 to 56px,
    semibold, with its label small above it: the kit's `KeyFigure`. Tabular figures are set once on the body. Dates read
-   "23 Oct 2026" through the one formatter, `showDate`.
+   "23 Oct 2026" through the one formatter, `showDate`; without the year `showDayMonth`, and a moment "23 Oct 2026, 14:05" through
+   `showWhen` (`src/api/business-day.ts`). Never a month from the browser's own words, which say "Sept" (issue #1683).
 9. At most 4 text sizes plus 1 display size, and 2 weights.
 
 ## Forms

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { businessToday, setBusinessZone } from './retail';
+import { businessToday, setBusinessZone, showDayMonth, showWhen } from './business-day';
 
 // Issue #667: from 21:00 to 24:00 UTC Kampala is already on the next day. Today and every default range come from
 // businessToday, in the business's own zone, never from the device's calendar, so a phone or a runner in another zone asks
@@ -153,6 +153,21 @@ describe('the business date guard', () => {
       "const a = 'https://x.y'; d.toLocaleString()", "const a = '/*'; d.toLocaleString(); // */",
     ]) expect(inBrowserWords(code), code).toBe(true);
     for (const code of ["d.toLocaleString('en-GB', { timeZone: zone })", '// never d.toLocaleString()', '/* new Intl.NumberFormat() */']) expect(inBrowserWords(code), code).toBe(false);
+  });
+
+  // Issue #1683: the browser's British words say "Sept" where the reports say "Sep": showDate, showDayMonth and showWhen write the month.
+  it("finds no short month in the browser's words", () => {
+    const found = sources(SRC).filter((path) => /\bdateStyle\b|month: 'short'/.test(readFileSync(path, 'utf8'))).map((path) => relative(SRC, path));
+    expect(found).toEqual([]);
+  });
+
+  it('writes September as the reports do', () => {
+    const at = '2026-09-05T21:30:00Z';
+    expect(showWhen(at)).toBe('6 Sep 2026, 00:30');
+    expect(showWhen(at, 'UTC')).toBe('5 Sep 2026, 21:30');
+    expect(showWhen(null)).toBe('');
+    expect(showDayMonth('2026-09-05')).toBe('5 Sep');
+    expect(showDayMonth(null)).toBe('');
   });
 
   it('catches each way of writing one', () => {

@@ -35,13 +35,16 @@ export function showDate(iso: string | null | undefined): string {
   return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : '';
 }
 
-/** A moment as "6 Oct 2026, 14:05" in the business's time zone, not the browser's, and never in the browser's own words (issue #1663). */
-export function showWhen(iso: string | undefined): string {
+/** The same without its year, as "5 Sep", for a date near today (issue #1683). */
+export const showDayMonth = (iso: string | null | undefined): string => showDate(iso).slice(0, -5);
+
+/** A moment as "6 Oct 2026, 14:05" in the business's time zone (or `zone`), not the browser's, and never in the browser's own words (issue #1663). */
+export function showWhen(iso: string | null | undefined, zone: string = zoneNow): string {
   if (!iso) return '';
   const when = new Date(iso);
   if (Number.isNaN(when.getTime())) return iso;
-  const t = new Intl.DateTimeFormat('en-GB', { timeZone: zoneNow, hour: '2-digit', minute: '2-digit', hour12: false }).format(when);
-  return `${showDate(businessToday(when))}, ${t}`;
+  const t = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false }).format(when);
+  return `${showDate(businessToday(when, zone))}, ${t}`;
 }
 
 /** Today as yyyy-mm-dd in the business's timezone, not the browser's or UTC (#112 items 3 and 9, #667). */

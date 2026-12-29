@@ -1,5 +1,5 @@
 import type { Business, Plan, PlanPrice, SavePlanRequest, SubscriptionStatus } from '../../api/operator';
-import { RETAIL_ZONE, businessToday } from '../../api/retail';
+import { RETAIL_ZONE, businessToday, showWhen } from '../../api/business-day';
 import { formatMinor, parseMinor } from '../../components/money';
 import { PROFILE_NAMES, profileName, type Profile } from '../staff/retail/capabilities-state';
 
@@ -88,19 +88,10 @@ export function formatDay(day: string | null | undefined): string {
   return `${d} ${MONTHS[m - 1] ?? ''} ${y}`;
 }
 
-/** 21 Oct 2026, 14:05 in Kampala time. */
+/** 21 Oct 2026 14:05 in Kampala time. */
 export function formatMoment(at: string | null | undefined): string {
   if (!at) return '';
-  const local = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Africa/Kampala',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(new Date(at));
-  return local.replace(',', '');
+  return showWhen(at, RETAIL_ZONE).replace(',', '');
 }
 
 /** Today in Kampala, as YYYY-MM-DD: the one business date helper (issue #667). */

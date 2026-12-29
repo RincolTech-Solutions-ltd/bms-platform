@@ -1,7 +1,7 @@
 import type { CollateralItem } from '../../../api/collateral';
 import type { FieldMessages } from '../../../api/lending-forms';
 import type { Loan, LoanListItem } from '../../../api/lending';
-import { businessToday } from '../../../api/retail';
+import { businessToday, showDayMonth } from '../../../api/business-day';
 import { clockTime } from '../retail/cash-state';
 import type { CreateLoanBody, DecisionBody, GuarantorInput, LoanAppraisal, LoanProduct, PledgeInput, UpdateLoanBody } from '../../../api/loan-applications';
 import { parseMinor } from '../../../components/money';
@@ -118,7 +118,7 @@ export function pledgeable(item: CollateralItem, currency: string): boolean {
 export function draftQuestion(l: LoanListItem, today: string, zone: string): string {
   const t = Date.parse(l.created_at ?? '');
   const day = Number.isNaN(t) ? '' : businessToday(new Date(t), zone);
-  const on = day && day !== today ? ` on ${new Intl.DateTimeFormat('en-GB', { timeZone: zone, day: 'numeric', month: 'short' }).format(t)}` : '';
+  const on = day && day !== today ? ` on ${showDayMonth(day)}` : '';
   return `This member already has a draft loan${l.loan_no ? `, ${l.loan_no}` : ''}${day ? `, started${on} at ${clockTime(l.created_at, zone)}` : ''}. Continue it?`;
 }
 

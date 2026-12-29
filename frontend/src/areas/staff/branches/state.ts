@@ -1,4 +1,5 @@
 import type { Me } from '../../../api/client';
+import { businessToday, showDate } from '../../../api/business-day';
 import type { AdminBranch, CloseFacts } from '../../../api/branches';
 import { formatMinor } from '../../../components/money';
 
@@ -34,7 +35,7 @@ export function closedOn(b: AdminBranch): string | null {
   if (!isClosed(b) || !b.closed_at) return null;
   const when = new Date(b.closed_at);
   if (Number.isNaN(when.getTime())) return null;
-  return `Closed on ${when.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}`;
+  return `Closed on ${showDate(businessToday(when, 'UTC'))}`;
 }
 
 /** The stock value of a closing warning in the business's currency, or null when it is not known. */
