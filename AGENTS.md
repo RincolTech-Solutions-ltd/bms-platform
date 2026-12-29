@@ -1402,8 +1402,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   30 second deadline and never counts toward the banner. Tests: `connectivity.test.ts`, `deadline.test.ts`, `session.test.ts`, `route.dom.test.tsx` (also mounts the literal
   `StaffLayout` through the real router with `opening` stuck on a main-address open), `layout/offline-start.layout.test.ts`
   (real browser, the app's own route tree, so the real `StaffLayout`, Sell and All sales screens): after one online visit,
-  offline and a black hole both reach Sell and All sales with its kept figures within 10 seconds, the black hole also showing
-  the offline banner inside that budget, and record a cash sale into the outbox (brief item 3); a refresh that answers while
+  offline and a black hole both reach Sell within 10 seconds, and All sales with its kept figures within 3 seconds of opening it,
+  the black hole also showing the offline banner inside the same budget, and record a cash sale into the outbox (brief item 3); a refresh that answers while
   the rest hangs opens through the 8 second backstop; a black hole with nothing saved reaches sign-in within 10 seconds.
 - **Built (every amount box groups as it is typed, issue #1021, ADR-141):** PWA only, no migration, no API change.
   `MoneyAmountInput` (`app/ui/MoneyInput.tsx`) is the bare grouped amount input behind `MoneyInput` (#520): it groups the

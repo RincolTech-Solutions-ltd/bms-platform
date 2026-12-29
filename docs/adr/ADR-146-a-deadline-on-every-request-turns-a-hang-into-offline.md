@@ -105,9 +105,11 @@ Three ways were weighed:
    seconds of silence", also on a later visit to the staff area and after a sign-in. The 8 seconds behind the loader stay
    as the most it ever takes. Silence means that no read went out, first or again, and no headers of an answer came
    (`onLineMoved`, `frontend/src/offline/connectivity.ts`, told by the API client and the session refresh), so a slow
-   line that answers is not taken for none. One thing cannot be seen there: a body that needs more than 6 seconds
-   after its headers counts as silence, and what is saved then opens up to 2 seconds sooner than before; the live
-   profile takes its place when it is here. A start that itself takes longer than 2 seconds adds its time beyond those two.
+   line that answers is not taken for none. Two exceptions, both accepted. A body that needs more than 6 seconds after
+   its headers counts as silence, since nobody hears of it, and what is saved then opens up to 2 seconds sooner than
+   before. And a first try with no answer at all ends the silence at 6 seconds, while the second goes out about 1 second
+   later (React Query's own pause): when that one is answered at once, the saved screen opens at 6 seconds and the live
+   profile takes over at 7, the same moment as before. In both the live profile takes its place when it is here. A start that itself takes longer than 2 seconds adds its time beyond those two.
 7. **Only a start-up or a reconnect is ever given up on at its own deadline.** `refreshSession(startup)`
    (`frontend/src/auth/session.ts`) only races `REQUEST_DEADLINE_MS` against its shared rotation, and only sets
    `refreshFailedOffline()` true from that timer, when the caller passes `startup: true`: `useSessionRestore`, the

@@ -103,8 +103,10 @@ export const PATIENT_SIGNING_OUT_LABEL = 'Finishing your last sign-out.';
  * The person counts from opening the app, not from this loader's first moment (issue #1587). So the wait also ends after a silence of a request's
  * whole deadline (REQUEST_DEADLINE_MS, 6 seconds), once the app has been open for PATIENT_LOADING_MS. In practice: 8 seconds from opening the app, and
  * 6 seconds of silence at any later time, a later visit to the staff area and the moments after a sign-in included. Every read that goes out, first or
- * again, and the headers of every answer end the silence (`onLineMoved`), so a slow line that answers keeps its PATIENT_LOADING_MS from here. What
- * cannot be seen is a body still arriving: one that needs more than those 6 seconds after its headers counts as silence.
+ * again, and the headers of every answer end the silence (`onLineMoved`), so a slow line that answers keeps its PATIENT_LOADING_MS from here. Two
+ * exceptions, both accepted: a body that needs more than those 6 seconds after its headers counts as silence, since nobody hears of it; and a first
+ * try with no answer ends the silence at 6 seconds, about 1 second before the second goes out (React Query's own pause), so what is saved shows for
+ * that second and the live profile takes over at the same moment as without this rule.
  */
 export function usePatientLabel(blocked: boolean): { label: string; patient: boolean } {
   const [patient, setPatient] = useState(false);
