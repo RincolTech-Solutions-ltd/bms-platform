@@ -1,6 +1,7 @@
 package com.rincoltech.bms.core.approvals.internal;
 
 import com.rincoltech.bms.core.approvals.ApprovalAction;
+import com.rincoltech.bms.core.approvals.ApprovalWaiting;
 import com.rincoltech.bms.core.approvals.Approvals;
 import com.rincoltech.bms.core.approvals.RequestSupersededException;
 import com.rincoltech.bms.core.approvals.internal.ApprovalController.ApprovalPage;
