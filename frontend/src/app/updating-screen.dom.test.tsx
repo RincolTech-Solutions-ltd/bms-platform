@@ -277,9 +277,9 @@ describe('the update screen', () => {
 
   it.each([
     ['QuotaExceededError', null, 'The phone is full. Delete some photos or apps, then try again. What is already saved stays on the phone.'],
-    ['SecurityError', null, 'What is already saved stays on the phone. Check your internet, then try again.'],
-    ['', null, 'What is already saved stays on the phone. Check your internet, then try again.'],
-    ['QuotaExceededError', 'a worker still saving', 'What is already saved stays on the phone. Check your internet, then try again.'],
+    ['SecurityError', null, 'What is already saved stays on the phone. Try again.'],
+    ['', null, 'What is already saved stays on the phone. Try again.'],
+    ['QuotaExceededError', 'a worker still saving', 'What is already saved stays on the phone. Try again.'],
   ])('failed, and the storage answers a try with "%s" (%s): the words that help', async (refusal, saving, words) => {
     installing = saving ? newWorker(NEW) : null;
     const put = vi.fn(async () => {
@@ -294,7 +294,7 @@ describe('the update screen', () => {
     expect(gone.mock.calls).toEqual(saving ? [] : [['bms-room-probe']]);
   });
 
-  const CHECK = 'What is already saved stays on the phone. Check your internet, then try again.';
+  const CHECK = 'What is already saved stays on the phone. Try again.';
   const CLOSE_BROWSER = 'Close the browser fully, then open it again to finish the update.';
   const button = () => screen.queryByRole('button', { name: 'Try again' });
   /** The screen as its callers draw it, at its button with four files saved, and Try again pressed: the load begins once more. */

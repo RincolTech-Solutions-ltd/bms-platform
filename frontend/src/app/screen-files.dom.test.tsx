@@ -895,3 +895,12 @@ it('a worker that does not answer, and a file that never comes: true words, and 
   expect(screen.getByRole('alert').textContent).toBe('This page did not open, but the internet works. Tap Try again.Try again');
   expect(bodies()).toMatchObject([{ said: null, around: 'failed' }]);
 });
+
+it('the server does not answer either: the worker is not asked to stand aside, for the internet may be gone (#1747)', async () => {
+  const worker = stuckWorker();
+  server['/healthz'] = lost;
+  server[FILE] = lost;
+  await open(importing(() => false));
+  expect(files().length).toBeGreaterThan(1);
+  expect(worker.aside).toBe(false);
+});
