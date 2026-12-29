@@ -166,7 +166,7 @@ function Editor({ saved, canManage, lender, notice, setNotice }: { saved: SmsSet
   const people = lender ? 'members' : 'customers';
   // What is typed and not saved yet, right or wrong: the button stands at the bottom only then (issue #1515).
   const typed = JSON.stringify(draft) !== JSON.stringify(draftOf(saved));
-  useUnsavedWork(typed);
+  useUnsavedWork(typed, draft);
   const windowError = problems.window ?? failure.fields.window_start ?? failure.fields.window_end;
   const dailyError = fieldError('daily_cap', problems.daily_cap);
   const monthlyError = fieldError('monthly_cap', problems.monthly_cap);

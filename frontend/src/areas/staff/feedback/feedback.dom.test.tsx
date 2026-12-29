@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FeedbackError, type FeedbackItem, type FeedbackSend } from '../../../api/feedback';
+import { pageHasWork, watchPageWork } from '../../../app/page-work';
+import { hasUnsavedWork } from '../../../app/unsaved-work';
 import { FeedbackForm, FeedbackHistory } from './page';
 import { DoneToast, doneToasts } from '../retail/toast';
 
@@ -46,6 +48,21 @@ describe('the feedback form', () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]?.[0]).toEqual({ kind: 'problem', message: 'The till froze after the third item.', pagePath: '/staff/retail/sale', screenshot: picture });
     expect(message().value).toBe('');
+  });
+
+  it('holds an app update back from the first change until it is sent, though its fields stay on the page (issue #1651)', async () => {
+    const stop = watchPageWork();
+    try {
+      show(<FeedbackForm send={() => Promise.resolve(SENT)} from={() => null} />);
+      fireEvent.click(screen.getByLabelText(/A problem/));
+      fireEvent.change(message(), { target: { value: 'Test problem' } });
+      expect([hasUnsavedWork(), pageHasWork()]).toEqual([true, true]);
+      fireEvent.click(sendButton());
+      await screen.findByText('Feedback sent');
+      await waitFor(() => expect([hasUnsavedWork(), pageHasWork()]).toEqual([false, false]));
+    } finally {
+      stop();
+    }
   });
 
   it('refuses a picture that is not a PNG or JPEG, or larger than 2 MB, without sending', () => {

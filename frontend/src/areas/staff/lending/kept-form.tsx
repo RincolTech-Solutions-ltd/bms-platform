@@ -159,10 +159,11 @@ export function useKeptForm<T>(form: KeptForm, userId: string | undefined, draft
   const latest = useRef(draft);
   latest.current = draft;
   const blankText = useRef(JSON.stringify(blank)).current;
-  const dirty = JSON.stringify(draft) !== blankText;
+  const typed = JSON.stringify(draft);
+  const dirty = typed !== blankText;
   // While the offer waits nothing is written, so the older draft is not overwritten by a blank form.
   const writing = active && key !== null && offer === null;
-  useUnsavedWork(writing && dirty && !closed);
+  useUnsavedWork(writing && dirty && !closed, typed);
 
   const flush = useCallback(() => {
     if (!writing || closedNow.current || !key || shut.has(key)) return;

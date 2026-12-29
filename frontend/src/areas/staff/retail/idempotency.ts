@@ -185,7 +185,7 @@ export function usePersistedDraft<T>(
   const done = useRef(false);
   const [finished, setFinished] = useState(false);
   const changed = useMemo(() => JSON.stringify(saved.draft) !== JSON.stringify(blank), [saved.draft, blank]);
-  useUnsavedWork(changed && !finished);
+  useUnsavedWork(changed && !finished, saved.draft);
   useEffect(() => {
     if (!done.current) saveDraft(store, name, saved);
     markInProgress(store, name, changed && !done.current);

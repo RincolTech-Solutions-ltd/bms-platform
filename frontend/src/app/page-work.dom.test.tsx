@@ -7,7 +7,7 @@ import { followPages, pageHasWork, pageSaved, watchPageWork } from './page-work'
 import { DateField } from './ui/DateField';
 import { HowPaid, MONEY_WAYS } from './ui/HowPaid';
 import { PeriodButton } from './ui/ReportHead';
-import { setUnsavedWork } from './unsaved-work';
+import { hasUnsavedWork, onUnsavedWorkChange, useUnsavedWork } from './unsaved-work';
 
 // What holds the app's own reload back when no form registered it (issue #1519). The real pages are in page-work-pages.dom.test.tsx.
 
@@ -23,6 +23,106 @@ afterEach(() => {
 
 const typeIn = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const units = <><option>a</option><option>b</option></>;
+
+/** A form that registers what it holds and stays on the page: Save keeps what was typed, Cancel puts back what was saved. */
+function Piece({ name }: { name: string }) {
+  const [saved, setSaved] = useState('');
+  const [text, setText] = useState('');
+  useUnsavedWork(text !== saved, text);
+  return (
+    <form>
+      <input aria-label={name} value={text} onChange={(e) => setText(e.target.value)} />
+      {/* Kept by the field alone, as an amount that cannot be read yet. */}
+      <input aria-label={`${name} note`} />
+      <button type="button" onClick={() => setSaved(text)}>Save {name}</button>
+      <button type="button" onClick={() => setText(saved)}>Cancel {name}</button>
+    </form>
+  );
+}
+/** A link shown once: work of its own, with no field in it. */
+function ShownLink() {
+  useUnsavedWork(true);
+  return <p>Link</p>;
+}
+const held = () => hasUnsavedWork() || pageHasWork();
+
+describe('two pieces of work on one page (issue #1651)', () => {
+  it.each([['A', 'B'], ['B', 'A']])('%s saved or cancelled leaves %s its hold, and the page is free with the last one', (first, last) => {
+    render(<><Piece name="A" /><Piece name="B" /></>);
+    typeIn('A', 'one');
+    typeIn('B', 'two');
+    typeIn('A note', 'three');
+    typeIn('B note', 'four');
+    fireEvent.click(screen.getByText(`Save ${first}`));
+    expect(hasUnsavedWork()).toBe(true);
+    expect(pageHasWork()).toBe(true);
+    fireEvent.click(screen.getByText(`Cancel ${last}`));
+    expect(hasUnsavedWork()).toBe(false);
+    expect(pageHasWork()).toBe(false);
+  });
+
+  it.each(['the form first', 'the link first'])('a link that is closed leaves what was typed in a form that registers nothing: %s', (order) => {
+    const page = (link: boolean) => <><form><input aria-label="Email" /></form>{link && <ShownLink />}</>;
+    const view = render(page(order === 'the link first'));
+    typeIn('Email', 'a@example.test');
+    if (order === 'the form first') view.rerender(page(true));
+    expect(hasUnsavedWork()).toBe(true);
+    view.rerender(page(false));
+    expect(hasUnsavedWork()).toBe(false);
+    expect(pageHasWork()).toBe(true);
+    view.rerender(<p>Another view</p>);
+    expect(pageHasWork()).toBe(false);
+  });
+
+  it('a form taken off the page lets go of its own work only, once', () => {
+    const ended: (string | null)[] = [];
+    ends.push(onUnsavedWorkChange((id) => id !== null && ended.push(id)));
+    const view = render(<><Piece key="a" name="A" /><Piece key="b" name="B" /></>);
+    typeIn('A', 'one');
+    typeIn('B', 'two');
+    view.rerender(<Piece key="b" name="B" />);
+    expect(ended).toHaveLength(1);
+    expect(held()).toBe(true);
+    fireEvent.click(screen.getByText('Save B'));
+    expect(ended).toHaveLength(2);
+    expect(held()).toBe(false);
+    // Saved already, so its end on the way out is no second one.
+    view.unmount();
+    expect(ended).toHaveLength(2);
+  });
+
+  it('what a form changes later by itself is not the work of the field typed in before it', async () => {
+    let fill: (text: string) => void = () => undefined;
+    function Filled() {
+      const [text, setText] = useState('');
+      fill = setText;
+      useUnsavedWork(text !== '', text);
+      return <p>{text}</p>;
+    }
+    render(<><form><input aria-label="Email" /></form><Filled /></>);
+    typeIn('Email', 'a@example.test');
+    await new Promise((done) => setTimeout(done, 5));
+    act(() => fill('from the server'));
+    expect(hasUnsavedWork()).toBe(true);
+    act(() => fill(''));
+    expect(hasUnsavedWork()).toBe(false);
+    expect(pageHasWork()).toBe(true);
+  });
+
+  it('a tick taken away again holds nothing, though the browser tells of it after the click', () => {
+    function Tick() {
+      const [on, setOn] = useState(false);
+      useUnsavedWork(on, on);
+      return <form><input type="checkbox" aria-label="Active" checked={on} onChange={(e) => setOn(e.target.checked)} /></form>;
+    }
+    render(<Tick />);
+    fireEvent.click(screen.getByLabelText('Active'));
+    expect(hasUnsavedWork()).toBe(true);
+    expect(pageHasWork()).toBe(true);
+    fireEvent.click(screen.getByLabelText('Active'));
+    expect(held()).toBe(false);
+  });
+});
 
 describe('work on the page', () => {
   it('is what is typed, ticked, chosen or attached for a form, and ends the moment another address opens', () => {
@@ -153,10 +253,29 @@ describe('work on the page', () => {
   });
 
   it('a registered form with nothing unsaved any more answers for its page, so an empty Sell screen updates by itself', () => {
-    render(<input aria-label="Quantity" />);
+    render(<Piece name="Quantity" />);
     typeIn('Quantity', '2');
-    setUnsavedWork('sale', true);
-    setUnsavedWork('sale', false);
+    expect(pageHasWork()).toBe(true);
+    fireEvent.click(screen.getByText('Save Quantity'));
+    expect(pageHasWork()).toBe(false);
+  });
+
+  it('a save sent from one form says nothing of what was chosen in a sheet for another (issue #1651)', () => {
+    const page = (sheet: boolean) => (
+      <><form><button type="button">Role</button></form><form><input aria-label="Name" /><button type="button">Add</button></form>{sheet && <div role="dialog"><button type="button" aria-pressed="false">Seller</button></div>}</>
+    );
+    const view = render(page(false));
+    fireEvent.click(screen.getByText('Role'));
+    view.rerender(page(true));
+    fireEvent.click(screen.getByText('Seller'));
+    view.rerender(page(false));
+    typeIn('Name', 'Test');
+    typeIn('Name', '');
+    fireEvent.click(screen.getByText('Add'));
+    pageSaved();
+    expect(pageHasWork()).toBe(true);
+    fireEvent.click(screen.getByText('Role'));
+    pageSaved();
     expect(pageHasWork()).toBe(false);
   });
 });

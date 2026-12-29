@@ -6,6 +6,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockMe } from '../../../api/retail-mock';
+import { pageHasWork, watchPageWork } from '../../../app/page-work';
+import { hasUnsavedWork } from '../../../app/unsaved-work';
 import type { SmsImportResult, SmsOptOut, SmsSettings, SmsTemplate } from '../../../api/sms';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
@@ -218,6 +220,7 @@ describe('the settings form', () => {
   });
 
   it('refuses a window the server would refuse, and sends a good one', async () => {
+    const stop = watchPageWork();
     api.changeSettings.mockResolvedValue({ ...saved, window_start: '09:30', version: 4 });
     shell(<SmsSettingsScreen />);
     fireEvent.change(await screen.findByLabelText('From'), { target: { value: '05:00' } });
@@ -225,7 +228,11 @@ describe('the settings form', () => {
     expect((screen.getByRole('button', { name: 'Save changes' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '09:30' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect([hasUnsavedWork(), pageHasWork()]).toEqual([true, true]);
     await waitFor(() => expect(api.changeSettings).toHaveBeenCalledWith(3, { window_start: '09:30' }));
+    // Saved, with the new hours still in their boxes: nothing holds an app update back any more (issue #1651).
+    await waitFor(() => expect([hasUnsavedWork(), pageHasWork()]).toEqual([false, false]));
+    stop();
   });
 
   it('puts the server\'s word next to the box when it refuses a field', async () => {

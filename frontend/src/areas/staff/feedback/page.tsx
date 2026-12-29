@@ -41,7 +41,7 @@ export function FeedbackForm({ send = sendFeedback, from = pageBeforeFeedback, a
   const [screenshot, setScreenshot] = useState<File | null>(null);
   const [tried, setTried] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
-  useUnsavedWork(kind !== (ask ? 'question' : null) || message !== (ask ?? '') || screenshot !== null);
+  useUnsavedWork(kind !== (ask ? 'question' : null) || message !== (ask ?? '') || screenshot !== null, `${kind}|${message}|${screenshot?.name}`);
   const submit = useMutation({
     mutationFn: send,
     onSuccess: () => {

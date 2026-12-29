@@ -325,7 +325,8 @@ back to what opened it.
     screen writes a waiting line of its own: the share is counted from what is saved, never guessed, never goes back and never says 100%;
     not known, the bar moves without a number; each trouble has its plain words (a full phone is told to free space, never to check its internet), and only a failure has a button, Try again. Anything
     typed, chosen or attached on the page and not saved or left (`page-work.ts`) leaves only the notice and Update now, whether or not
-    the form registered it. Otherwise the update never applies at a move between screens, only when the tab is hidden or shown again,
+    the form registered it. Each piece of work holds for itself (issue #1651): a form that registers and stays on the page after its
+    save or Cancel gives `useUnsavedWork` what its fields hold, so they are let go with it. Otherwise the update never applies at a move between screens, only when the tab is hidden or shown again,
     when 3 minutes pass with no touch, key or scroll and nothing is unsaved, typed or on its way to the server, or when Update
     now is tapped, each gated the same way a save never is interrupted (rule 7, "writes are optimistic" stays true throughout):
     registered unsaved work (`useUnsavedWork`) and a focused field that actually carries typed text are never lost to an
