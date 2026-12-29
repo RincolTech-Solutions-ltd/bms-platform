@@ -1,0 +1,7 @@
+{
+  "text": "The discount on an order is counted from the price when it was agreed, not at delivery.",
+  "to": "/staff/retail/controls",
+  "module": "retail",
+  "capability": "price_lists",
+  "needs": ["retail.controls.read"]
+}

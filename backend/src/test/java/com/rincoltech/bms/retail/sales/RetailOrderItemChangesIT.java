@@ -1294,6 +1294,184 @@ class RetailOrderItemChangesIT extends IntegrationTest {
         JsonNode sale = saleOf(id);
         assertThat(sale.get("total_minor").asLong()).isEqualTo(112_400);
         assertThat(sale.get("lines").get(0).get("unit_price_minor").asLong()).isEqualTo(9_000);
+        assertThat(sale.get("lines").get(0).get("price").get("source").asString())
+                .isEqualTo("order_agreed");
+        assertThat(kept(romper)).isEqualByComparingTo("0");
+    }
+
+    /** What Controls counts as discounts, each as its value and its sale. */
+    List<String> discounts() {
+        List<String> out = new ArrayList<>();
+        ResponseEntity<JsonNode> r = api.get("/controls/records?metric=discounts", ADMIN + ",retail.controls.read");
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        r.getBody()
+                .get("items")
+                .forEach(d -> out.add(
+                        d.get("value_minor").asLong() + " " + d.get("sale_no").asString()));
+        return out;
+    }
+
+    /**
+     * Issue #1660: the discount of a price changed on an order is measured from the list price it was changed from, also when the
+     * list, strict or not, has no price for the item by the day of delivery. List price 9,000, typed 8,500, retail 10,000.
+     */
+    @Test
+    void theDiscountOfAChangedPriceIsMeasuredFromTheListPriceOfTheOrder() {
+        api.stockUp(hq, cap, "20");
+        List<String> expected = new ArrayList<>();
+        for (boolean strict : List.of(true, false)) {
+            UUID item = api.product("OIC-LOST-" + strict, 6_000, 10_000);
+            api.stockUp(hq, item, "5");
+            UUID buyer = buyerOnList(
+                    "Test Customer " + (strict ? "31" : "32"),
+                    strict,
+                    List.of(new Object[] {item, "0", 9_000}, new Object[] {cap, "0", 3_500}));
+            UUID id = placedAs(
+                    ORDERS + ",retail.price.override",
+                    buyer,
+                    List.of(priced(item, "2", 8_500, "Test regular customer price"), line(cap, "1")));
+            losePrices(item);
+            // A change of the other items leaves what the line keeps as it is.
+            ResponseEntity<JsonNode> changed = change(
+                    id,
+                    List.of(numbered(1, line(item, "2")), numbered(2, line(cap, "1")), numbered(0, line(cap, "1"))));
+            assertThat(changed.getStatusCode()).as("%s", changed.getBody()).isEqualTo(HttpStatus.OK);
+
+            JsonNode sale = saleOf(id);
+            assertThat(sale.get("total_minor").asLong()).isEqualTo(24_000);
+            JsonNode line = sale.get("lines").get(0);
+            assertThat(line.get("unit_price_minor").asLong()).isEqualTo(8_500);
+            JsonNode price = line.get("price");
+            assertThat(price.get("source").asString()).isEqualTo("override");
+            assertThat(price.get("resolved_unit_price_minor").asLong()).isEqualTo(9_000);
+            assertThat(price.get("price_list").asString()).startsWith("Test Wholesale");
+            assertThat(price.get("override_reason").asString()).isEqualTo("Test regular customer price");
+            expected.add("1000 " + sale.get("sale_no").asString());
+        }
+        assertThat(discounts()).containsExactlyInAnyOrderElementsOf(expected);
+        assertKeptMatchesOpenOrders();
+    }
+
+    /**
+     * Issue #1660: the same for a line ordered in a package and delivered with pack sizes off. The sale is in single units, so the
+     * price it was changed from is per single unit too.
+     */
+    @Test
+    void aChangedPackagePriceIsMeasuredPerSingleUnitWithPackSizesOff() {
+        capability("units");
+        UUID carton = api.unit("oic-carton-changed");
+        ResponseEntity<JsonNode> pack =
+                api.post("/products/" + romper + "/units", Map.of("unit_id", carton, "factor", "6"), ADMIN);
+        assertThat(pack.getStatusCode()).as("%s", pack.getBody()).isEqualTo(HttpStatus.CREATED);
+        api.stockUp(hq, romper, "30");
+        UUID buyer = buyerOnList("Test Customer 33", true, List.of(new Object[][] {{romper, "0", 9_000}}));
+        Map<String, Object> twoCartons = priced(romper, "2", 51_000, "Test regular customer price");
+        twoCartons.put("unit_id", carton);
+        UUID id = placedAs(ORDERS + ",retail.price.override", buyer, List.of(twoCartons));
+        losePrices(romper);
+        capability("units", false);
+
+        JsonNode sale = saleOf(id);
+        assertThat(sale.get("total_minor").asLong()).isEqualTo(102_000);
+        JsonNode line = sale.get("lines").get(0);
+        assertThat(line.get("unit_price_minor").asLong()).isEqualTo(8_500);
+        assertThat(line.get("price").get("source").asString()).isEqualTo("override");
+        assertThat(line.get("price").get("resolved_unit_price_minor").asLong()).isEqualTo(9_000);
+        assertThat(discounts()).containsExactly("6000 " + sale.get("sale_no").asString());
+    }
+
+    /**
+     * Issue #1660: an item the list gives for nothing, and one a person gave for nothing, stay agreed at 0 once a strict list has no
+     * price for them: the order changes and is delivered. An item nobody had priced yet is refused as before.
+     */
+    @Test
+    void aPriceOfNothingThatWasAgreedIsDeliveredAndOneNotPricedYetIsRefused() {
+        api.stockUp(hq, romper, "20");
+        api.stockUp(hq, bib, "20");
+        api.stockUp(hq, cap, "20");
+        UUID buyer = buyerOnList(
+                "Test Customer 34",
+                true,
+                List.of(new Object[] {romper, "0", 9_000}, new Object[] {cap, "0", 0}, new Object[] {bib, "0", 2_200}));
+        UUID id = placedAs(
+                ORDERS + ",retail.price.override,retail.price.below_cost",
+                buyer,
+                List.of(line(cap, "1"), priced(bib, "1", 0, "Test gift to a customer"), line(romper, "1")));
+        losePrices(cap);
+        losePrices(bib);
+        ResponseEntity<JsonNode> changed = change(
+                id, List.of(numbered(1, line(cap, "1")), numbered(2, line(bib, "1")), numbered(3, line(romper, "2"))));
+        assertThat(changed.getStatusCode()).as("%s", changed.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(lines(changed.getBody())).containsExactly("OIC-CAP x1 @0", "OIC-BIB x1 @0", "OIC-ROMPER x2 @9000");
+        JsonNode sale = saleOf(id);
+        assertThat(sale.get("total_minor").asLong()).isEqualTo(18_000);
+        List<String> sold = new ArrayList<>();
+        sale.get("lines")
+                .forEach(l -> sold.add(l.get("unit_price_minor").asLong() + " "
+                        + l.get("price").get("source").asString() + " "
+                        + l.get("price").get("resolved_unit_price_minor").asLong()));
+        assertThat(sold).containsExactly("0 order_agreed 4000", "0 override 2200", "9000 list 9000");
+
+        // Not priced yet: the item's own price is 0 and the list, not strict when the order was taken, has none.
+        UUID unpriced = api.product("OIC-UNPRICED", 1_000, 0);
+        api.stockUp(hq, unpriced, "5");
+        UUID other = buyerOnList("Test Customer 35", false, List.of(new Object[][] {{romper, "0", 9_000}}));
+        UUID waiting = placedAs(ORDERS + ",retail.price.below_cost", other, List.of(line(unpriced, "1")));
+        assertThat(storedLine(waiting, unpriced).get("price_source")).isEqualTo("retail");
+        TestDatabase.owner()
+                .sql("UPDATE retail_price_lists SET strict = true WHERE tenant_id = ?")
+                .params(t.tenantId())
+                .update();
+        ResponseEntity<JsonNode> refused = api.postKeyed(
+                "/orders/" + waiting + "/deliver",
+                Map.of("payment_method", "cash"),
+                ORDERS,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(code(refused)).isEqualTo("no_price_in_list");
+    }
+
+    /** Issue #1660: an order with a changed price that a strict list lost is delivered on credit, whole and with part paid. */
+    @Test
+    void anOrderWithAPriceTheListLostIsDeliveredOnCreditAndWithPartPaid() {
+        api.stockUp(hq, romper, "20");
+        UUID buyer = buyerOnList("Test Customer 36", true, List.of(new Object[][] {{romper, "0", 9_000}}));
+        List<UUID> ids = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            ids.add(placedAs(
+                    ORDERS + ",retail.price.override",
+                    buyer,
+                    List.of(line(romper, "1"), priced(romper, "1", 8_500, "Test regular customer price"))));
+        }
+        losePrices(romper);
+        for (UUID id : ids) {
+            boolean part = id.equals(ids.getLast());
+            Map<String, Object> pay = new LinkedHashMap<>();
+            pay.put("payment_method", "credit");
+            if (part) {
+                pay.put("paid_now_minor", 5_000);
+                pay.put("paid_now_method", "cash");
+            }
+            ResponseEntity<JsonNode> done = api.postKeyed(
+                    "/orders/" + id + "/deliver",
+                    pay,
+                    ORDERS,
+                    "*",
+                    UUID.randomUUID().toString());
+            assertThat(done.getStatusCode()).as("%s", done.getBody()).isEqualTo(HttpStatus.OK);
+            assertThat(done.getBody().get("owed_minor").asLong()).isEqualTo(part ? 12_500 : 17_500);
+            JsonNode lines = api.get("/sales/" + done.getBody().get("sale_id").asString(), ADMIN)
+                    .getBody()
+                    .get("lines");
+            assertThat(lines.get(0).get("price").get("source").asString()).isEqualTo("order_agreed");
+            assertThat(lines.get(1).get("price").get("source").asString()).isEqualTo("override");
+            assertThat(lines.get(1)
+                            .get("price")
+                            .get("resolved_unit_price_minor")
+                            .asLong())
+                    .isEqualTo(9_000);
+        }
         assertThat(kept(romper)).isEqualByComparingTo("0");
     }
 

@@ -1564,7 +1564,8 @@ own: the order is copied from the chat, so the form asks for the phone first and
   price only when the one shown differs from the sell price, as New order does, so with price lists on the server may charge the customer's list
   price or a quantity price break, which it then shows, issue #1654), Change the
   delivery details (name, phone, place, day, fee, notes), Open sale (the ordinary sale view, with its payments, returns and void) once delivered,
-  and the history: each step with the time, the person and the note. The breadcrumb names the order.
+  and the history: each step with the time ("29 Dec 2026, 03:42", by `showWhen` in `api/business-day.ts`, issue #1663), the person and the note. Change the items
+  and Change the delivery details are in one row that wraps with a gap; a form opened there takes the whole row. The breadcrumb names the order.
 - **Delivery fees and cancellations** (`/staff/retail/orders-report`, `orders-report.tsx`): the days (the last 30 by default), the fees taken
   grouped by day, where the orders came from or who delivered, and the orders cancelled with the reason and the source, each opening the
   order, and the customer opening the account when the order names one (`BuyerLink`, issue #936).
@@ -1936,7 +1937,7 @@ branch the person may sell at (with their pack sizes, prices and the stock when 
 profile, refreshed when the app comes online, at sign-in and every 15 minutes (`frontend/src/offline/`).
 
 - **Offline**, the form shows "You are offline. This sale is kept on this phone and sent when the phone is back online." with
-  "Prices as of 22 Oct, 09:14". The item search reads the copy ("in stock when saved"); Credit (pay later) is greyed with "A credit
+  "Prices as of 22 Oct 2026, 09:14", in the business's time zone (`showWhen`, issue #1663). The item search reads the copy ("in stock when saved"); Credit (pay later) is greyed with "A credit
   sale needs the internet."; a price list kept on the phone can be chosen (issue #1613, for whoever may choose and set lists), else a line is priced at the item's price or its pack price saved on the phone; only a holder of
   `retail.price.override` may type another, with a reason (at least 5 characters), as online; for anyone else the price field is
   read only with "The sale is kept on this phone, so the price saved here is used. You do not have permission to change it." and a **Use the price

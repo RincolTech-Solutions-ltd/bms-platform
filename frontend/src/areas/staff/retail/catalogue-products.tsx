@@ -6,7 +6,8 @@ import { ChangedMeanwhile, inWords, isStale, useEditForm, type EditForm } from '
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { RETAIL_CURRENCY, businessZone, retail, type Category, type PriceChange, type Product, type SimilarProduct } from '../../../api/retail';
+import { showWhen } from '../../../api/business-day';
+import { RETAIL_CURRENCY, retail, type Category, type PriceChange, type Product, type SimilarProduct } from '../../../api/retail';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
 import { useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
@@ -73,16 +74,6 @@ import { useWhileHere } from '../../../app/ui/still-here';
 // is made (price_below_cost, unless the seller holds retail.price.below_cost).
 
 const PRICE = 'retail.price.edit';
-
-/** A moment as "6 Oct 2026, 14:05" in the business's time zone, not the browser's. */
-export function showWhen(iso: string | undefined): string {
-  if (!iso) return '';
-  const when = new Date(iso);
-  if (Number.isNaN(when.getTime())) return iso;
-  const d = new Intl.DateTimeFormat('en-GB', { timeZone: businessZone(), day: 'numeric', month: 'short', year: 'numeric' }).format(when);
-  const t = new Intl.DateTimeFormat('en-GB', { timeZone: businessZone(), hour: '2-digit', minute: '2-digit', hour12: false }).format(when);
-  return `${d}, ${t}`;
-}
 
 const SOURCES: Record<string, string> = { initial: 'First price', manual: 'Changed by hand', purchase: 'Purchase', import: 'Import' };
 

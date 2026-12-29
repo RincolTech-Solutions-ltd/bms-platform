@@ -3,7 +3,7 @@ import { useOnline } from '../../offline/offline-context';
 import { NeedsInternet } from '../../offline/keep-entry';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { businessZone } from '../../api/retail';
+import { showWhen } from '../../api/business-day';
 import { type Approval, api, getApproval, listPendingApprovals, problemOf } from '../../api/client';
 import { branchFilter } from '../../auth/branch';
 import { formatMinor } from '../../components/money';
@@ -142,7 +142,7 @@ export function Row({ item, id }: { item: Approval; id: string }) {
       </td>
       <td data-label="Amount" className="num">{item.amount_minor != null && item.currency ? formatMinor(item.amount_minor, item.currency) : ''}</td>
       <td data-label="Requested by">{item.requested_by_name ?? item.requested_by}</td>
-      <td data-label="Requested at">{item.requested_at ? new Date(item.requested_at).toLocaleString(undefined, { timeZone: businessZone() }) : ''}</td>
+      <td data-label="Requested at">{showWhen(item.requested_at)}</td>
       <td data-label="Decision" className="cell-stack">
         <div className="decision">
           {/* Issue #1055 (ADR-154, review of #1059): no decision is started offline; the note at the top says why. */}

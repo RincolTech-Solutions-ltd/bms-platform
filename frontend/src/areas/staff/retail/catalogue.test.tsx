@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import { renderToString as render } from '../../../components/amounts-test-kit';
 import { describe, expect, it, vi } from 'vitest';
+import { showWhen } from '../../../api/business-day';
 import type { Category, Customer, PriceChange, Product } from '../../../api/retail';
 import { createMockRetail, mockMe, setMockProfitAccess } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
@@ -10,7 +11,7 @@ import { ImportPage, ImportReport, NOT_UTF8, readCsvText } from './catalogue-imp
 import { NamedRow, usedText } from './catalogue-lists';
 import { PersonRow } from './catalogue-people';
 import { countableStock } from './stocktake';
-import { PriceForm, PriceHistory, ProductCard, ProductForm, belowCostHint, inactiveWarning, showWhen } from './catalogue-products';
+import { PriceForm, PriceHistory, ProductCard, ProductForm, belowCostHint, inactiveWarning } from './catalogue-products';
 import { CATALOGUE_LINKS, canUse, screensFor } from './permissions';
 import { Gate } from './ui';
 
@@ -159,6 +160,7 @@ describe('items and prices', () => {
 
   it('prints a moment in the business time zone, not UTC', () => {
     expect(showWhen('2026-10-06T22:30:00Z')).toBe('7 Oct 2026, 01:30');
+    expect(showWhen('2026-10-06T21:00:00Z')).toBe('7 Oct 2026, 00:00');
     expect(showWhen(undefined)).toBe('');
   });
 });

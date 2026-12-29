@@ -26,6 +26,7 @@ import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.ProductSnapshot;
 import com.rincoltech.bms.retail.catalogue.RetailPricing;
+import com.rincoltech.bms.retail.sales.internal.CustomerOrdersRepository.StoredLine;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Customer;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.CustomerBalance;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.CustomerList;
@@ -418,17 +419,12 @@ class SalesService {
     }
 
     /**
-     * How a line of a customer order was priced when the order was taken (issue #385): {@code source} is the order line's price
-     * source (null without price lists), {@code overriddenBy} who changed the price then (the person who took the order), when
-     * the source is override. {@code onOrder}: made from a stored line of an order, never from what a caller sent; a corrected
-     * sale (issue #1010) has {@code kept} instead, how its line was priced.
+     * A line sold at a price agreed before: how that price was chosen ({@code source}, and for a changed price who changed it).
+     * {@code kept}, when not null, is written on the sale line as it is, so a changed price is measured from the price it was
+     * changed from and never from today's (issue #1660). {@code needsNoListPrice}: a strict list without a price for the item
+     * does not refuse the line (issue #1656).
      */
-    record Agreement(String source, UUID overriddenBy, LinePricing kept, boolean onOrder) {
-
-        /** A line of an order, as stored. */
-        Agreement(String source, UUID overriddenBy) {
-            this(source, overriddenBy, null, true);
-        }
+    record Agreement(String source, UUID overriddenBy, LinePricing kept, boolean needsNoListPrice) {
 
         /** A line of a sale being corrected, whose price stays. */
         Agreement(String source, UUID overriddenBy, LinePricing kept) {
@@ -436,11 +432,31 @@ class SalesService {
         }
 
         /**
-         * Whether the line needs no price in a strict list (issue #1656): it was agreed on an order. A price of 0 that nobody
-         * typed means not priced yet, so it is no agreement and the line is refused as a new one is.
+         * A line of a customer order, as stored; {@code inPieces} when it is sold in the item's own unit because pack sizes were
+         * turned off since. A stored price of 0 is an agreed one only when a list held it or somebody changed the price to it
+         * (issue #1660). Any other was not priced yet, or the line does not say who set it: it is refused as a new one is.
          */
-        boolean needsNoListPrice(Long price) {
-            return onOrder && price != null && (price > 0 || "override".equals(source));
+        static Agreement ofOrder(StoredLine l, boolean inPieces) {
+            boolean changed = "override".equals(l.priceSource());
+            return new Agreement(
+                    l.priceSource(),
+                    l.overriddenBy(),
+                    changed ? (inPieces ? perPiece(l) : l.pricing()) : null,
+                    l.unitPriceMinor() > 0 || changed || "list".equals(l.priceSource()));
+        }
+
+        /** How a line ordered in a pack was priced, per piece: worked out as its own price per piece is. */
+        private static LinePricing perPiece(StoredLine l) {
+            LinePricing p = l.pricing();
+            return new LinePricing(
+                    p.source(),
+                    p.priceListId(),
+                    p.breakMinQty() == null
+                            ? null
+                            : p.breakMinQty().multiply(l.baseQty()).divide(l.qty(), 3, RoundingMode.HALF_UP),
+                    Quantities.perBase(Quantities.value(l.qty(), p.resolvedUnitPriceMinor()), l.baseQty()),
+                    p.overrideReason(),
+                    p.overriddenBy());
         }
     }
 
@@ -450,8 +466,9 @@ class SalesService {
      * delivery fee left on the account), the amount the credit limit is checked against; {@code agreements}, one per line, means
      * the lines carry the prices agreed when the order was taken, already checked then, so the price floor, the price override
      * permission and the inactive product are not checked again (the stock is). A price changed when the order was taken stays an
-     * override, for the person who changed it; an agreed price that today's price list would price otherwise is order_agreed,
-     * which the Controls page does not count again. Every other rule of a sale holds.
+     * override, for the person who changed it, with the price it was changed from; an agreed price that today's price list would
+     * price otherwise, or has no price for, is order_agreed, which the Controls page does not count again. Every other rule of a
+     * sale holds.
      */
     Sale record(SaleRequest r, Long creditDelta, List<Agreement> agreements) {
         return record(r, creditDelta, agreements, null);
@@ -921,7 +938,7 @@ class SalesService {
                 Decision d = devicePrice
                         ? pricing.decideOffline(list, sold, saleDate, l.unitPriceMinor())
                         : pricing.decide(list, sold, saleDate);
-                if (d.refused() && !devicePrice && !(agreed && agreement.needsNoListPrice(l.unitPriceMinor()))) {
+                if (d.refused() && !devicePrice && !(agreed && agreement.needsNoListPrice())) {
                     throw ApiException.rule(
                             "no_price_in_list",
                             "The price list " + list.name() + " has no price for " + p.description() + " on line "

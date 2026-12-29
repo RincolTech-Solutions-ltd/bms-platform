@@ -77,6 +77,18 @@ describe('Change the items on the order page', () => {
     expect(screen.queryByRole('button', { name: 'Change the items' })).toBeNull();
   });
 
+  it('writes the time in the history as everywhere else, not in the words of the browser (issue #1663)', () => {
+    page(order('ordered'));
+    expect(screen.getByRole('region', { name: 'History' }).textContent).toContain('Order taken, 21 Oct 2026, 11:00');
+  });
+
+  it('keeps the two buttons apart, in one row that wraps (issue #1663)', () => {
+    page(order('ordered'));
+    const row = screen.getByRole('button', { name: 'Change the items' }).parentElement;
+    expect(row?.className).toBe('rt-row');
+    expect(screen.getByRole('button', { name: 'Change the delivery details' }).parentElement).toBe(row);
+  });
+
   it('shows the items at the price agreed and saves a new quantity once, priced again, with the version and a key', async () => {
     getProduct.mockResolvedValue(romper);
     changeItems.mockResolvedValue({ ...order('ordered'), version: 5 });

@@ -236,7 +236,7 @@ describe('a price typed on a new quotation (review of #1225)', () => {
     await screen.findByText(/Priced from the list Test Wholesale/);
     const prices = screen.getAllByLabelText(/^Selling price/) as HTMLInputElement[];
     expect(prices.every((p) => p.readOnly)).toBe(true);
-    expect(screen.getAllByText('The price comes from the price list. You do not have permission to change it.')).toHaveLength(2);
+    expect(screen.getAllByText('The price comes from the price list, and you may not change it.')).toHaveLength(2);
     const q = await saved();
     expect(createQuotation.mock.calls[0]?.[0].lines.every((l) => l.unit_price_minor === undefined)).toBe(true);
     expect(q.total_minor).toBe(5 * 86_000 + 4 * 3_500);
