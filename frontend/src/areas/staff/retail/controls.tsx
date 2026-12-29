@@ -337,7 +337,7 @@ export function ControlsPage() {
   const about = <Hint>What deserves a second look: sales cancelled, goods taken back, credit written off and prices changed. Nothing here changes any record.</Hint>;
   // With nothing to look at and no check asked for, there is no list to open.
   const nothing = summary.data !== undefined && found.length === 0 && picked === null;
-  // Which check the list opens on is known once these days have answered.
+  // Which check the list opens on is known once these days have answered; with no internet the figures above say why it is not here.
   const waiting = ready && summary.isPending && picked === null;
   return (
     <Gate screen="controls" title="Controls" head={head}>
@@ -359,10 +359,10 @@ export function ControlsPage() {
             {summary.data && <ControlsCards data={summary.data} metric={chosen} onPick={(m) => { setTapped({ metric: m, of }); drill.reset(); }} within={within} />}
           </section>
 
-          {!nothing && !waiting && <Section title={words.title} hint={`${words.what(within)}${isLineMetric(chosen) ? '' : ' Person is whose sale it was; Approver is who cancelled it, took the goods back or wrote it off.'} Tap a line to open it.`}>
+          {!nothing && !(waiting && summary.fetchStatus === 'paused') && <Section title={words.title} hint={`${words.what(within)}${isLineMetric(chosen) ? '' : ' Person is whose sale it was; Approver is who cancelled it, took the goods back or wrote it off.'} Tap a line to open it.`}>
             <div data-tour="controls-tables">
               <GroupBy chain={chain} levels={CONTROLS_LEVELS} names={LEVEL_NAMES} tour="controls-group-by" onChange={(next) => setChain(next)} />
-              {shown.length > 0 && ready && (
+              {shown.length > 0 && ready && !waiting && (
                 <div className="rt-groups">
                   <GroupTrail view={view} rootLabel={words.title} />
                   <LevelList
