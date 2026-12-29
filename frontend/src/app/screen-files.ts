@@ -111,7 +111,10 @@ async function openOnce<T>(load: () => Promise<T>, files: ScreenFiles): Promise<
 /** Whether `error` is a file that did not arrive or arrived broken, and not a fault of the screen itself. */
 export const isFileError = (error: unknown) => isStaleAppError(error) || error instanceof SyntaxError;
 
-/** Fetches a file from the server past the browser's own cache, which then holds the new copy: its status, 0 when it did not come whole. */
+/**
+ * Fetches a file from the server past the browser's own cache: its status, 0 when it did not come whole. In Chromium the new copy replaces a bad one
+ * there; in the WebKit we test with, the good copy is kept only after the page load.
+ */
 async function fetchFresh(path: string): Promise<{ status: number; text: string }> {
   try {
     const answer = await fileWithin(fetch(path, { cache: 'reload', headers: { [FRESH]: '1' } }), FILE_MS);
@@ -148,7 +151,7 @@ async function fetchAgain({ all }: ScreenFiles, limit: Limit, deep: boolean): Pr
         const answer = coming.get(path) ?? fetchFresh(path);
         coming.set(path, answer);
         const { status, text } = await answer;
-        coming.delete(path);
+        if (coming.get(path) === answer) coming.delete(path);
         if (status !== 200) {
           lost.push({ path, status });
           trouble ||= IN_TROUBLE.includes(status);
@@ -247,17 +250,52 @@ export async function newVersion(gone = false, offline = isOffline()): Promise<b
   return Boolean(waiting) && (await buildOf(waiting)) !== own;
 }
 
-/** Whether the page may load again by itself for a file that is here and still does not run: nothing on it to lose, and once for each build. */
-function mayLoadPage(): boolean {
-  if (hasUnsavedWork() || pageHasWork()) return false;
+/** Builds a tab remembers: more than one, or two that a server gives in turn would load the page every minute. */
+const BUILDS_KEPT = 8;
+
+/** Claims the one page load of the minute, and only once for each build of the page in a tab: `key` holds the builds that have had it. */
+export function claimOncePerBuild(key: string): boolean {
   try {
     const build = pageBuild() || 'none';
-    if (window.sessionStorage.getItem(PAGE_LOAD_KEY) === build || !claimReload()) return false;
-    window.sessionStorage.setItem(PAGE_LOAD_KEY, build);
-    return window.sessionStorage.getItem(PAGE_LOAD_KEY) === build;
+    const had = (window.sessionStorage.getItem(key) ?? '').split(' ').filter(Boolean);
+    if (had.includes(build) || !claimReload()) return false;
+    const now = [...had, build].slice(-BUILDS_KEPT).join(' ');
+    window.sessionStorage.setItem(key, now);
+    return window.sessionStorage.getItem(key) === now;
   } catch {
     return false;
   }
+}
+
+/** Whether the page may load again by itself for a file that is here and still does not run: nothing on it to lose, and once for each build. */
+const mayLoadPage = () => !hasUnsavedWork() && !pageHasWork() && claimOncePerBuild(PAGE_LOAD_KEY);
+
+/** What this page told the server already. */
+const told = new Set<string>();
+
+/**
+ * Tells the server once that a file was not to be had (issue #1672, ADR-088 decision 12), for its log: without it nobody knows what a phone
+ * met. No business, no person and no words of ours: the browser's own header says which one it is. `status` 200: the file is here and does not run.
+ */
+async function tell(file: string, status: number): Promise<void> {
+  const what = `${file} ${status}`;
+  if (told.has(what)) return;
+  told.add(what);
+  const page = pageBuild();
+  const report = {
+    file,
+    status,
+    page: /^[0-9a-f]{16}$/.test(page) ? page : '',
+    server: await servedBuild(),
+    worker: Boolean(navigator.serviceWorker?.controller),
+  };
+  await fetch('/api/v1/app/lost-file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(report),
+    credentials: 'omit',
+    keepalive: true,
+  }).catch(() => null);
 }
 
 /** The page load that has begun, for every screen whose files it is for: a screen and the layout around it are asked for together. */
@@ -318,6 +356,8 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
   } finally {
     asked();
     limit.end();
+    // One that still hangs is not waited for by the next try, which asks anew: the line may be back by then.
+    for (const path of files.all) coming.delete(path);
   }
   const offline = limit.over === 'offline';
   const missing = [...files.all].find((path) => !here.has(path));
@@ -330,6 +370,8 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
     }
     await leaving;
   }
+  // A file that a newer version replaced is no trouble, and with no internet there is nobody to tell.
+  if (!update && !offline && !isOffline()) void tell(file?.path ?? '', file?.status ?? (remembered ? 200 : 0));
   throw new ScreenFileLost(update, file, (byHand) => openAgain(load, files, whole, byHand ? taps + 1 : taps, byHand, cause), cause, offline);
 }
 

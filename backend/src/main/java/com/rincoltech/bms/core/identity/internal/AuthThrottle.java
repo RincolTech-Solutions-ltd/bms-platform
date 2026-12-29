@@ -2,14 +2,12 @@ package com.rincoltech.bms.core.identity.internal;
 
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.ClientAddresses;
 import com.rincoltech.bms.kernel.EmailAddresses;
 import com.rincoltech.bms.kernel.PhoneNumbers;
-import java.net.Inet6Address;
-import java.net.InetAddress;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -87,7 +85,7 @@ class AuthThrottle {
 
     /** Takes one token for the client IP or answers 429 {@code rate_limited} with Retry-After. */
     void acquire(Limit limit, String ip) {
-        take(limit, ip(ip));
+        take(limit, ClientAddresses.key(ip));
     }
 
     /** Takes one token for a subject (a sign-in address, an account) or answers 429 {@code rate_limited} with Retry-After. */
@@ -102,7 +100,7 @@ class AuthThrottle {
      * fails ({@link #isFailure}) and given back otherwise, so a success costs nothing once it is over.
      */
     <T> T countingFailures(Limit limit, String ip, Supplier<T> work) {
-        String key = ip(ip);
+        String key = ClientAddresses.key(ip);
         take(limit, key);
         boolean keep = false;
         try {
@@ -128,12 +126,12 @@ class AuthThrottle {
 
     /** Whether one more request from {@code ip} would be let through now; takes nothing. */
     boolean allows(Limit limit, String ip) {
-        return waitFor(limit, ip(ip)) == null;
+        return waitFor(limit, ClientAddresses.key(ip)) == null;
     }
 
     /** Counts one failure for {@code ip}, as {@link #countingFailures} does when its work fails. */
     void recordFailure(Limit limit, String ip) {
-        failed(limit, ip(ip));
+        failed(limit, ClientAddresses.key(ip));
     }
 
     /**
@@ -242,21 +240,6 @@ class AuthThrottle {
                     "Sign-in throttle {} holds {} keys that still remember requests; new keys are not counted",
                     limit.name(),
                     MAX_KEYS);
-        }
-    }
-
-    private static String ip(String address) {
-        if (address == null || address.isBlank()) {
-            return "unknown";
-        }
-        try {
-            InetAddress parsed = InetAddress.ofLiteral(address.trim());
-            if (parsed instanceof Inet6Address) {
-                return "v6:" + HexFormat.of().formatHex(parsed.getAddress(), 0, 8) + "::/64";
-            }
-            return "v4:" + parsed.getHostAddress();
-        } catch (IllegalArgumentException e) {
-            return "raw:" + address;
         }
     }
 

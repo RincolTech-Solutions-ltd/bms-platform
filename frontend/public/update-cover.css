@@ -22,6 +22,7 @@
   --space-5: 24px;
   --space-6: 32px;
   --radius-control: 28px;
+  --radius-plain: 8px;
   --z-toast: 400;
   --tap: 48px;
   --motion-slow: 250ms;
@@ -70,6 +71,11 @@
 
 .update-cover > * {
   flex: none;
+}
+
+/* The business's icon is drawn as a full square (#1672); the app's own has its corners in the picture. */
+.update-cover > img {
+  border-radius: var(--radius-plain);
 }
 
 .update-cover p {

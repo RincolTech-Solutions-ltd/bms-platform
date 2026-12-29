@@ -6,7 +6,7 @@ import { appKnownOffline } from '../offline/connectivity';
 import { otherBuildSaved } from '../offline/readiness';
 import { coverStays } from './update-cover';
 import { savedSoFar } from './update-progress';
-import { newVersion, openScreen, ScreenFileLost } from './screen-files';
+import { claimOncePerBuild, newVersion, openScreen, ScreenFileLost } from './screen-files';
 import { BusyButton } from './ui/BusyButton';
 import { TRY_AGAIN, UpdatingScreen, type UpdatingState } from './updating-screen';
 
@@ -490,8 +490,12 @@ function FileLost({ first }: { first: ScreenFileLost }) {
   );
 }
 
+/** The build that loaded a newer version by itself. Not the mark of a file that did not run (screen-files.ts): having used that keeps no update back. */
+const VERSION_LOAD_KEY = 'bms.newVersionLoad';
+
 /**
- * Another version is there and this page's own files are not: the page loads it by itself, once a minute at most, under the update screen. With
+ * Another version is there and this page's own files are not: the page loads it by itself, once a minute at most and once for each build, under
+ * the update screen: a page that comes back as the same build, whatever the server names, offers the button. With
  * something unsaved on the page (#1031) it never loads by itself: the drafts kept for forms come back on a reload, but a reload no one asked
  * for would still interrupt whatever was being typed or sent. The notice for that is the app's one shared notice (rule 32), built once in
  * AutoUpdateLayer, so this calls reportPreloadError and renders nothing rather than drawing a second "This screen could not open".
@@ -513,7 +517,7 @@ function NewVersionReady() {
     if (decided.current) return;
     decided.current = true;
     if (unsaved) reportPreloadError();
-    else if (!isOffline() && claimReload()) load(loadFreshApp);
+    else if (!isOffline() && claimOncePerBuild(VERSION_LOAD_KEY)) load(loadFreshApp);
   }, [unsaved, load]);
   // While the too-old screen stands over this one it does that work: a second one here would say everything twice.
   const covered = useScreenStands();

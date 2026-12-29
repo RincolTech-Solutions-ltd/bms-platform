@@ -110,6 +110,10 @@ describe.each([
       kinds.push(route.request().resourceType());
       return route.abort();
     });
+    const told: { file: string }[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/v1/app/lost-file')) told.push(request.postDataJSON() as { file: string });
+    });
     await page.goto(`${shop.origin}/staff`);
     const words = page.getByText(NOT_LOADED);
     await words.waitFor({ timeout: 30_000 });
@@ -122,6 +126,12 @@ describe.each([
     await expect.poll(() => kinds.length, { timeout: 20_000 }).toBeGreaterThan(before + 1);
     await free.waitFor({ timeout: 30_000 });
     expect(await words.isVisible()).toBe(true);
+    // The server is told once of each file, with the two builds, however often it is asked for (#1672). More than one file of Home is lost here.
+    const build = expect.stringMatching(/^[0-9a-f]{16}$/) as string;
+    console.log(`${name}, always lost: told of ${told.map(({ file }) => file.replace('/assets/', '')).join(', ')}`);
+    expect(told.length).toBeGreaterThan(0);
+    expect(new Set(told.map(({ file }) => file)).size).toBe(told.length);
+    for (const report of told) expect(report).toEqual({ file: expect.stringMatching(HOME) as string, status: 0, page: build, server: build, worker: false });
     expect(loads()).toBe(1);
     expect(await lied()).toBe(false);
     await context.unroute(HOME);
@@ -140,8 +150,8 @@ describe.each([
     await page.goto(`${shop.origin}/staff`);
     await home(page);
     console.log(`${name}, spoilt copy: ${loads()} page loads, served ${served.said()}`);
-    // Each file once spoilt and once anew. This WebKit keeps nothing that a fetch() brought, not even for a year (seen with a file of one line), so
-    // after its page load it asks once more. From then on both have the good copy.
+    // Each file once spoilt and once anew. In WebKit once more after the page load: that is what was seen, and why is not known. It may keep nothing
+    // that a fetch() brought, or ask again on a reload. From then on both have the good copy.
     const asks = name === 'WebKit' ? 3 : 2;
     expect(served.each().length).toBeGreaterThan(0);
     for (const n of served.each()) expect(n).toBe(asks);
