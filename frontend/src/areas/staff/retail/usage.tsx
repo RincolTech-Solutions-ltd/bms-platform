@@ -26,7 +26,7 @@ import { chosenPack } from './units-state';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { newItemsOf } from '../../../offline/catalogue';
 import { useOutbox } from '../../../offline/offline-context';
-import { ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
+import { RECEIPT_KEPT, ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 
 // Usage and damage (FR-RET-07): items taken out of stock for use in the shop or because they are
@@ -135,6 +135,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
       setReceipt(null);
       if (!isKept(u)) sendReceiptPhotoAfter('usage', u.id, receipt, sayPhoto);
       if (isKept(u)) {
+        if (receipt) sayPhoto(RECEIPT_KEPT);
         discard();
         return;
       }

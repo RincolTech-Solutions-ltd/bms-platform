@@ -102,11 +102,11 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   const withReceipt = async () => {
     photoNote.current = null;
     let id = replaces?.receipt_document_id;
-    if (receipt && !entries.offlineMode) {
-      if (sentReceipt.current?.file !== receipt) {
+    if (receipt) {
+      if (!entries.offlineMode && sentReceipt.current?.file !== receipt) {
         sentReceipt.current = await bounded((signal) => retail.sendExpenseReceiptPhoto(receipt, signal)).then((r) => ({ file: receipt, id: r.photo_id }), () => null);
       }
-      if (sentReceipt.current?.id) id = sentReceipt.current.id;
+      if (sentReceipt.current?.file === receipt && sentReceipt.current.id) id = sentReceipt.current.id;
       else photoNote.current = RECEIPT_LATER_NOTE;
     }
     return id ? { ...plan.request, receipt_document_id: id } : plan.request;
@@ -121,7 +121,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       // The lead's decision on the second review of #846: an expense kept on the phone never carries its photo (the server's
       // key covers the expense without it, so the copy sent later is the same expense); the photo is added from the record.
       const { receipt_document_id: photoId, ...kept } = request;
-      keptPhoto.current = photoId != null;
+      keptPhoto.current = receipt !== null || photoId != null;
       return replaces?.id ? retail.replaceExpense(replaces.id, request, key) : entries.save(
         { kind: 'expense', body: kept, key, branchId, detail, amountMinor: request.amount_minor, fix: { to: RECORD_EXPENSE, draftName: name, draft } },
         () => retail.createExpense(request, key),

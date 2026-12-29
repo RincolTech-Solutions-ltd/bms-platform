@@ -68,8 +68,12 @@ const paidOn = (item: OutboxItem): unknown => item.entry?.body.paid_on ?? (item.
 /** The same for a delivery, which sends no day for today, nor when it is made offline: "today" and "yesterday" are two entries (issue #1604). */
 const purchasedOn = (item: OutboxItem): unknown => item.entry?.body.purchased_on ?? (item.entry?.fix?.draft as { purchasedOn?: unknown } | undefined)?.purchasedOn;
 
-/** Two entries that are one. The days and the offline block may stand in one of them alone (entries.ts). */
+/**
+ * Two entries that are one. The days and the offline block may stand in one of them alone (entries.ts). The day a delivery or a repayment is for
+ * is compared also when neither sends it: one made for yesterday, yesterday, and one made for today are two (issue #1605).
+ */
 function sameEntry(a: OutboxItem, b: OutboxItem): boolean {
+  if (purchasedOn(a) !== purchasedOn(b) || (a.entry?.kind === 'repayment' && paidOn(a) !== paidOn(b))) return false;
   const mine = a.entry?.body ?? {};
   const theirs = b.entry?.body ?? {};
   const same = (field: string) => field === 'offline' || (field === 'paid_on' && paidOn(a) === paidOn(b)) || (field === 'purchased_on' && purchasedOn(a) === purchasedOn(b)) || JSON.stringify(mine[field]) === JSON.stringify(theirs[field])
