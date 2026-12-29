@@ -37,14 +37,14 @@ reached was passing. A second try costs the full time again, and every test we a
 
 ## Consequences
 
-**Better:** the check takes about a third of the time, a slow runner is far from the limit (now 30 minutes for each part), and a red
-part can be re-run alone. Six halves say at once what is red, where one job stopped at its first red step.
+**Better:** the first run in parts took 8 and a half minutes, the longest part 8, where one job took 32. A slow runner is far from the
+limit (now 30 minutes for each part), and a red part can be re-run alone. Six halves say at once what is red, where one job stopped at its first red step.
 
 **Found on the way:** `bar-wait.webkit.layout.test.ts` (issue #1506) was never added to the list in the workflow, so CI had not run it.
 Finding the files by name runs its 8 tests.
 
-**Worse:** the setup and the build are done more than once, so one run uses more runner minutes in all, and it takes 7 runners where
-it took 1. When several pull requests run at once some parts wait for a runner.
+**Worse:** the setup and the build are done more than once, so one run uses about 42 runner minutes in all where it used 32, and 6
+runners at once where it used 1. When several pull requests run at once some parts wait for a runner.
 
 **Watch for:**
 
