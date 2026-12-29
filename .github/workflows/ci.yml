@@ -203,8 +203,8 @@ jobs:
   frontend:
     name: Frontend (types, tests, build)
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
-    # 27 minutes on a busy machine before the browser tests of #1519, 31 with them.
-    timeout-minutes: 45
+    # 27 minutes on a busy machine before the browser tests of #1519, 31 with them; stopped at 45 with those of #1670. Splitting it is #1678.
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: frontend

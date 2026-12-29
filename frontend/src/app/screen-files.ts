@@ -83,8 +83,14 @@ interface ScreenFiles {
 const filesOf = new Map<string, ScreenFiles>();
 /** Files the server gave whole since they went missing. */
 const here = new Set<string>();
+/** What each of those scripts imports, by itself and before it can run. */
+const needs = new Map<string, string[]>();
+/** Files being asked for, by whichever screen: another one that needs the same file waits for that answer. */
+const coming = new Map<string, ReturnType<typeof fetchFresh>>();
 
 const links = () => (typeof document === 'undefined' ? [] : [...document.getElementsByTagName('link')]);
+/** The scripts the page itself names: they run already, so none of them is what is missing. */
+const running = new Set(typeof document === 'undefined' ? [] : [...document.scripts].map((script) => script.getAttribute('src')).concat(links().map((link) => link.getAttribute('href'))));
 
 /** Runs a screen's import and notes its files: its own script from the import itself, what that needs from the links Vite adds for it. */
 async function openOnce<T>(load: () => Promise<T>, files: ScreenFiles): Promise<T> {
@@ -128,27 +134,35 @@ function styleAgain(lost: HTMLLinkElement): Promise<boolean> {
   });
 }
 
-/** Fetches what is not known to be here and returns the files that did not come. A server in trouble is asked for no more in this round. */
-async function fetchAgain({ all }: ScreenFiles, limit: Limit): Promise<LostFile[]> {
+/**
+ * Fetches what is not known to be here and returns the files that did not come. A server in trouble is asked for no more in this round. `deep`:
+ * also everything the scripts import, all the way down, and not only what was named for this screen.
+ */
+async function fetchAgain({ all }: ScreenFiles, limit: Limit, deep: boolean): Promise<LostFile[]> {
   const lost: LostFile[] = [];
-  const queue = [...all].filter((path) => !here.has(path));
+  const queue = [...all];
   let trouble = false;
   const next = async () => {
     for (let path = queue.shift(); path && !trouble && !limit.over; path = queue.shift()) {
-      const { status, text } = await fetchFresh(path);
-      if (status !== 200) {
-        lost.push({ path, status });
-        trouble ||= IN_TROUBLE.includes(status);
-        continue;
+      if (!here.has(path)) {
+        const answer = coming.get(path) ?? fetchFresh(path);
+        coming.set(path, answer);
+        const { status, text } = await answer;
+        coming.delete(path);
+        if (status !== 200) {
+          lost.push({ path, status });
+          trouble ||= IN_TROUBLE.includes(status);
+          continue;
+        }
+        here.add(path);
+        lostScripts.delete(path);
+        needs.set(path, [...text.matchAll(/(?:from|import)\s*["']\.\/([^"']+\.js)["']/g)].map(([, name]) => `/assets/${name}`));
       }
-      here.add(path);
-      lostScripts.delete(path);
       // A file it shares with a screen opened before was named for that one only: it is one of these when this script asks for it.
-      for (const [, name] of text.matchAll(/(?:from|import)\s*["']\.\/([^"']+\.js)["']/g)) {
-        const shared = `/assets/${name}`;
-        if (!lostScripts.has(shared) || all.has(shared)) continue;
+      for (const shared of needs.get(path) ?? []) {
+        if (all.has(shared) || running.has(shared) || !(deep || lostScripts.has(shared))) continue;
         all.add(shared);
-        if (!here.has(shared)) queue.push(shared);
+        queue.push(shared);
       }
     }
   };
@@ -248,6 +262,8 @@ function mayLoadPage(): boolean {
 
 /** The page load that has begun, for every screen whose files it is for: a screen and the layout around it are asked for together. */
 let leaving: Promise<void> | null = null;
+/** The tries of whole screens that still ask for files: the page does not load by itself under them. */
+const tries = new Set<Promise<void>>();
 
 /** `taps`: how often the person asked for this screen; `tapped`: this try is one of them. `cause`: what the browser said first. */
 async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: boolean, taps: number, tapped: boolean, cause: unknown): Promise<T> {
@@ -258,12 +274,17 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
   }
   let file: LostFile | null = null;
   let gone = 0;
+  let deep = false;
   let remembered = false;
+  const pauses = tapped ? [0, ...AGAIN_MS.slice(1)] : [...AGAIN_MS];
   const limit = limitTry();
+  let asked = () => {};
+  const mine = new Promise<void>((done) => (asked = done)).then(() => void tries.delete(mine));
+  if (whole) tries.add(mine);
   try {
-    for (const pause of AGAIN_MS) {
-      await limit.within(wait(tapped && pause === AGAIN_MS[0] ? 0 : pause + Math.random() * APART_MS));
-      const lost = await limit.within(fetchAgain(files, limit));
+    for (let pause = pauses.shift(); pause !== undefined; pause = pauses.shift()) {
+      if (pause > 0) await limit.within(wait(pause + Math.random() * APART_MS));
+      const lost = await limit.within(fetchAgain(files, limit, deep));
       file = lost.find(({ status }) => status === 404) ?? lost[0] ?? null;
       // Asked for once more a second later before it is taken for gone: while a release is under way one server may not have it yet.
       if (file?.status === 404 && ++gone > 1) break;
@@ -275,21 +296,34 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
       } catch (error) {
         if (!isFileError(error)) throw error;
         cause = error;
-        // Every file is here, so this browser goes by what it remembers of the one that failed.
-        remembered = files.all.size > 0 && !file;
-        if (remembered) break;
+        if (files.all.size === 0 || file) continue;
+        // Every file named for it is here. The one that failed may be a file it shares with another screen, spoilt and so without an error of
+        // its own, and a page load would only meet the same copy again: so everything it imports is asked for first.
+        if (!deep) {
+          deep = true;
+          pauses.unshift(0);
+          continue;
+        }
+        // Now every file is here, so this browser goes by what it remembers of the one that failed.
+        remembered = true;
+        break;
       }
     }
+    asked();
+    // The page loads by itself only once: not before the other screens have their files too.
+    const others = () => [...tries].filter((other) => other !== mine);
+    while (remembered && whole && !tapped && others().length > 0) await limit.within(Promise.race(others()));
   } catch (error) {
     if (error !== STOPPED) throw error;
   } finally {
+    asked();
     limit.end();
   }
   const offline = limit.over === 'offline';
   const missing = [...files.all].find((path) => !here.has(path));
   if (!file && missing) file = { path: missing, status: 0 };
   const update = await newVersion(gone > 1, offline || isOffline());
-  if (remembered && !update && whole) {
+  if (remembered && !update && !offline && whole) {
     if (!leaving && (tapped || mayLoadPage())) {
       leaving = wait(LEAVE_MS).then(() => void (leaving = null));
       location.reload();

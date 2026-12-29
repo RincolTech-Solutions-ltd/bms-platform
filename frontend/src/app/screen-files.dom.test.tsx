@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Component, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 // Issue #1670: a screen file that does not arrive is asked for again, past every cache, before anybody hears of it; "a new version" is said only
@@ -343,4 +344,104 @@ it('a fault of the screen itself is told at once and is no missing file', async 
   await show(error);
   expect(screen.getByText('This screen could not open.')).toBeTruthy();
   expect(asked).toEqual([]);
+});
+
+/** Two screens that share one file, spoilt in the browser's own cache: named for the frame only, and without an error of its own. */
+function sharing() {
+  const HOME = '/assets/home-2.js';
+  const SHARED = '/assets/shared-1.js';
+  const importsShared = () => new Response('import{a}from"./shared-1.js";export{a as Route}', { headers: { 'Content-Type': 'text/javascript' } });
+  let healed = false;
+  server[FILE] = importsShared;
+  server[HOME] = importsShared;
+  server[SHARED] = () => {
+    healed = true;
+    return whole();
+  };
+  // Both browsers remember for as long as the page lives that the import failed.
+  const frame = importing(() => false);
+  frame.mockImplementationOnce(() => {
+    const link = Object.assign(document.createElement('link'), { rel: 'modulepreload' });
+    link.setAttribute('href', SHARED);
+    document.head.append(link);
+    return Promise.reject(new SyntaxError('Unexpected end of script'));
+  });
+  const home = importing(() => false);
+  home.toString = () => '()=>pre(()=>import("./home-2.js"),deps([0,2]))';
+  return { frame, home, SHARED, healed: () => healed, times: () => files().filter(([path]) => path === SHARED).length };
+}
+
+it('two screens share one spoilt file: it is fetched anew once, before the page loads by itself for either', async () => {
+  const { frame, home, SHARED, healed, times } = sharing();
+  // The shared file comes slowly, and the first screen has nothing else to wait for.
+  const answers = globalThis.fetch;
+  vi.stubGlobal('fetch', async (path: string, init?: RequestInit) => {
+    if (path === SHARED) await new Promise((done) => setTimeout(done, 2_000));
+    return answers(path, init);
+  });
+  reload.mockImplementation(() => expect(healed()).toBe(true));
+  const { openScreen } = await import('./screen-files');
+  void openScreen(frame).catch(() => null);
+  void openScreen(home).catch(() => null);
+  await pass(1_500);
+  expect(reload).not.toHaveBeenCalled();
+  await pass(8_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(times()).toBe(1);
+});
+
+it('the page does not load by itself while another screen still asks for a file, and does once that one has given up', async () => {
+  const OTHER = '/assets/other-1.js';
+  server[FILE] = whole;
+  server[OTHER] = lost;
+  const other = importing(() => false);
+  other.toString = () => '()=>pre(()=>import("./other-1.js"),deps([3]))';
+  const { openScreen } = await import('./screen-files');
+  void openScreen(other).catch(() => null);
+  void openScreen(importing(() => false)).catch(() => null);
+  await pass(4_000);
+  expect(reload).not.toHaveBeenCalled();
+  await pass(1_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('the page has already loaded by itself once: one tap on Try again fetches the shared spoilt file and loads the page', async () => {
+  const { home, healed, times } = sharing();
+  sessionStorage.setItem('bms.filePageLoad', OWN);
+  const answers = globalThis.fetch;
+  // The bad copy is still there when the person taps: the file did not come before.
+  let lineBack = false;
+  vi.stubGlobal('fetch', (path: string, init?: RequestInit) => (path.endsWith('shared-1.js') && !lineBack ? Promise.reject(new TypeError('Load failed')) : answers(path, init)));
+  const { error } = await open(home);
+  expect(error).toMatchObject({ update: false, file: { path: '/assets/shared-1.js', status: 0 } });
+  expect(reload).not.toHaveBeenCalled();
+  await show(error);
+  lineBack = true;
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(1_000);
+  expect(healed()).toBe(true);
+  expect(times()).toBe(1);
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('another version is there: the page loads it by itself, also when React draws the screen after an error twice', async () => {
+  server['/app-build.json'] = () => Response.json({ build: NEXT });
+  const { error } = await open(importing(() => false));
+  const { RouteError } = await import('./stale-app');
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  // As the router shows it: the screen throws while it is drawn, and the boundary around it draws RouteError.
+  class Boundary extends Component<{ children: ReactNode }> {
+    state = { failed: false };
+    static getDerivedStateFromError = () => ({ failed: true });
+    render() {
+      return this.state.failed ? <RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} /> : this.props.children;
+    }
+  }
+  const Screen = () => {
+    throw error;
+  };
+  render(<Boundary><Screen /></Boundary>);
+  expect(screen.queryByRole('button', { name: 'Load the page again' })).toBeNull();
+  await pass(10_000);
+  expect(reload).toHaveBeenCalledTimes(1);
 });
