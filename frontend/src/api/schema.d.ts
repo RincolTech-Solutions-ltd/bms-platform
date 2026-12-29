@@ -11015,6 +11015,8 @@ export interface components {
              */
             approval_id: string;
             currency?: string;
+            /** @description Absent while the request waits. Only on an entry sent again after its first answer was forgotten (ADR-249): how the request ended, rejected, cancelled, expired or stale */
+            status?: string;
         };
         ArrearsBucket: {
             /** Format: int64 */
@@ -25712,6 +25714,8 @@ export interface components {
             /** Format: date */
             occurred_on?: string;
             reason?: string;
+            /** @description True on an entry sent again after its first answer was forgotten (ADR-249) and undone since; absent otherwise */
+            undone?: boolean;
         };
         RetailUsageRequest: {
             /**

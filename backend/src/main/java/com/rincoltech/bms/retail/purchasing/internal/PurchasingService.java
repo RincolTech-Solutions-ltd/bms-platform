@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.purchasing.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Kept;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
@@ -243,12 +244,16 @@ class PurchasingService implements QuickAddPurchase {
         // request without its offline block, so an online request whose answer was lost, sent again from the phone with
         // when it was made, is still the same purchase.
         // Issue #821: the stored answer carries no worth, so a replay shows it only to whoever may read profit.
-        return shown(idempotency.once(
+        return shown(idempotency.onceForGood(
                 idempotencyKey,
                 "POST",
                 PATH,
                 r.forKey(),
                 Purchase.class,
+                Kept.record(
+                        Purchase::id,
+                        id -> withReceiptPhotos(List.of(repo.find(id).orElseThrow()))
+                                .getFirst()),
                 () -> recorded(r).made()));
     }
 

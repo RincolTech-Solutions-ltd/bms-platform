@@ -2,6 +2,7 @@ package com.rincoltech.bms.core.operations;
 
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -29,6 +30,42 @@ public interface Idempotency {
 
     <T> Outcome<T> once(
             String key, String method, String path, Object request, Class<T> responseType, Supplier<T> work);
+
+    /**
+     * As {@link #once}, for a route whose entries a phone keeps and may send again after any time (issue #1740, ADR-249). In
+     * the transaction of the work one row is kept for good: the key, the person, the route, what was sent (its numbers, days,
+     * ids and choices, no other text) and the record the work made. A key sent again after its stored answer was purged (7
+     * days) is answered with that record as it is now, voided or changed since included, and nothing is written. Another
+     * person's key is {@link #OTHER_USER}; another route's, or another entry's, is {@link #KEY_REUSED}. A key with no row is a
+     * new request, judged as before.
+     *
+     * <p>What was sent is compared field by field, by name, so a release may add a field to a request or take one away (but
+     * see {@code SentFacts.LEFT_OUT}). It may
+     * not fill in, before this call, a field a phone left out, nor read an old field under a new name: an entry a phone still
+     * holds would then be taken for another one and refused.
+     */
+    <T> Outcome<T> onceForGood(
+            String key,
+            String method,
+            String path,
+            Object request,
+            Class<T> responseType,
+            Kept<T> kept,
+            Supplier<T> work);
+
+    /**
+     * How the record of an answer is found again: what is kept of the answer, and the answer read from it later.
+     */
+    record Kept<T>(Function<T, Entry> of, Function<Entry, T> now) {
+
+        /** The usual route: it makes one record, read again by its id. */
+        public static <T> Kept<T> record(Function<T, UUID> id, Function<UUID, T> now) {
+            return new Kept<>(t -> new Entry(id.apply(t), null), e -> now.apply(e.recordId()));
+        }
+    }
+
+    /** The record an entry became; {@code detail} is JSON, for a route that makes many records and has no id of its own. */
+    record Entry(UUID recordId, String detail) {}
 
     /**
      * For a job or a provider's callback, with no signed-in person (ADR-026 decision 5): the key is held under

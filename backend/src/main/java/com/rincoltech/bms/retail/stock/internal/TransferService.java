@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.stock.internal;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Kept;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
@@ -142,8 +143,16 @@ class TransferService implements ModuleSettingsChangeGuard {
         // was
         // lost is sent again from the phone with when it was made, and is still the same move.
         TransferRequest resolved = withNewItems(r);
-        return idempotency.once(
-                idempotencyKey, "POST", PATH, resolved.forKey(), Transfer.class, () -> record(resolved));
+        return idempotency.onceForGood(
+                idempotencyKey,
+                "POST",
+                PATH,
+                resolved.forKey(),
+                Transfer.class,
+                Kept.record(
+                        Transfer::id,
+                        id -> visible(repo.find(id, false).orElseThrow().transfer())),
+                () -> record(resolved));
     }
 
     /**

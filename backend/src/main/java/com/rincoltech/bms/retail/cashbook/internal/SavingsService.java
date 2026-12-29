@@ -5,6 +5,7 @@ import static com.rincoltech.bms.retail.cashbook.internal.CashbookSupport.mayPro
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Kept;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
@@ -311,7 +312,14 @@ class SavingsService {
             setting.requireOnForSalesStaff();
         }
         // The key covers the request without its offline block (ADR-067 decision 13).
-        return idempotency.once(key, "POST", path, r.forKey(), Savings.class, () -> record(caller, setting, r));
+        return idempotency.onceForGood(
+                key,
+                "POST",
+                path,
+                r.forKey(),
+                Savings.class,
+                Kept.record(Savings::id, id -> view(repo.savings(id, false).orElseThrow(), setting)),
+                () -> record(caller, setting, r));
     }
 
     /** The sales staff routes (issue #799). */

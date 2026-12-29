@@ -7,6 +7,7 @@ import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.documents.Documents;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Kept;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -152,7 +153,29 @@ class ExpenseService {
         // before anything else, so the key, the checks and the audit are all of the party it became.
         ExpenseRequest r = withParty(sent, refs.resolved(NewRecordRefs.Kind.CASH_PARTY, sent.partyId()));
         // The key covers the request without its offline block (ADR-067 decision 13).
-        return idempotency.once(key, "POST", PATH, r.forKey(), ExpenseOutcome.class, () -> recordOrAsk(r));
+        return idempotency.onceForGood(
+                key,
+                "POST",
+                PATH,
+                r.forKey(),
+                ExpenseOutcome.class,
+                Kept.record(
+                        o -> o.expense() != null
+                                ? o.expense().id()
+                                : o.waiting().approvalId(),
+                        this::asItIsNow),
+                () -> recordOrAsk(r));
+    }
+
+    /**
+     * Issue #1740 (ADR-249): the answer of an expense sent again after its first answer was purged: the expense, or the one
+     * its approval made; while it was not approved, the request, which says how it ended.
+     */
+    private ExpenseOutcome asItIsNow(UUID expenseOrApproval) {
+        Approvals.Asked asked = approvals.asked(expenseOrApproval).orElse(null);
+        return repo.expense(asked == null ? expenseOrApproval : asked.subjectId(), false)
+                .map(e -> new ExpenseOutcome(viewWithPhoto(e), null))
+                .orElseGet(() -> new ExpenseOutcome(null, asked.waiting()));
     }
 
     /** The request naming {@code partyId} (the party a temporary id became, issue #1055). */

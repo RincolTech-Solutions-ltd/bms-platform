@@ -1073,6 +1073,17 @@ refused; rows stored before V136 may hold one key under two people. V136 builds 
 `lock_timeout`, not `CONCURRENTLY`, which would wait on Flyway's own lock for good. Behaviour in chapter 7
 section 7.8.
 
+### `recorded_entries` (RLS, append only)
+
+What a key of the phone's entries became, kept for good (issue #1740, ADR-249, V203): `tenant_id`, `key varchar(100)`,
+`principal_id uuid` (the person), `method`, `path`, `sent jsonb NOT NULL` (the numbers, days, ids and choices of the request, no typed
+text, so that another entry under the key is told from the same one; for a key V203 copied, the same of its first answer, under
+`answered`, `with_reason` and `items`), `record_id uuid` (the record made; no foreign key, as the table depends on the
+route), `detail jsonb` (only for a list of items: the lines it skipped, or every line of a list V203 copied),
+`recorded_at timestamptz`. PK `(tenant_id, key)`; a row has
+a `record_id` or a `detail`. `bms_app` SELECT and INSERT; `reject_mutation` refuses a change. Written by `Idempotency.onceForGood` in
+the transaction of the record, under the key's lock. V203 copies the keys then held in `idempotency_keys`.
+
 ### `outbox_events` (RLS)
 
 (std, no `version`) `event_type text NOT NULL` (for example `notification.send`,

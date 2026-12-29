@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.cashbook.internal;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Kept;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.kernel.ApiException;
@@ -95,7 +96,9 @@ class AdvanceService {
                 sent.offline(),
                 sent.clientRef());
         // The key covers the request without its offline block (ADR-067 decision 13, issue #1055).
-        return idempotency.once(key, "POST", PATH, r.forKey(), Advance.class, () -> {
+        Kept<Advance> kept =
+                Kept.record(Advance::id, id -> view(repo.advance(id, false).orElseThrow(), null));
+        return idempotency.onceForGood(key, "POST", PATH, r.forKey(), Advance.class, kept, () -> {
             // Issue #1055 (ADR-154): an advance kept on the phone under a temporary id is made once under it; the same
             // id
             // under another key answers the advance already made, so a repayment kept after it never names two.
@@ -339,13 +342,14 @@ class AdvanceService {
         // Issue #1055 (ADR-154): a repayment kept on the phone of an advance kept there too names the advance by its
         // temporary id, resolved before anything else; the phone sends it after the advance.
         UUID advanceId = refs.resolved(NewRecordRefs.Kind.ADVANCE, sentId);
-        return idempotency.once(
+        return idempotency.onceForGood(
                 key,
                 "POST",
                 PATH + "/" + advanceId + "/repayments",
                 // The key covers the request without its offline block (ADR-067 decision 13, issue #1055).
                 r.forKey(),
                 Repayment.class,
+                Kept.record(Repayment::id, id -> view(repo.repayment(id, false).orElseThrow(), null)),
                 () -> doRepay(advanceId, r));
     }
 

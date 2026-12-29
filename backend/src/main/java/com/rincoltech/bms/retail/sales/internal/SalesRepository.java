@@ -821,19 +821,27 @@ class SalesRepository {
                                              JOIN retail_account_payments r ON r.id = a.receipt_id
                                             WHERE a.sale_payment_id = p.id AND r.status = 'reversed')
                          ORDER BY paid_on, created_at, id
-                        """)
-                .param(saleId)
-                .query((rs, n) -> new Payment(
-                        rs.getObject("id", UUID.class),
-                        rs.getObject("sale_id", UUID.class),
-                        rs.getLong("amount_minor"),
-                        rs.getString("currency"),
-                        rs.getString("method"),
-                        rs.getDate("paid_on").toLocalDate(),
-                        rs.getObject("journal_entry_id", UUID.class),
-                        instant(rs, "created_at"),
-                        rs.getObject("created_by", UUID.class)))
-                .list();
+                        """).param(saleId).query(SalesRepository::paymentRow).list();
+    }
+
+    Optional<Payment> payment(UUID id) {
+        return jdbc.sql("""
+                        SELECT id, sale_id, amount_minor, currency, method, paid_on, journal_entry_id, created_at, created_by
+                          FROM retail_sale_payments WHERE id = ?
+                        """).param(id).query(SalesRepository::paymentRow).optional();
+    }
+
+    private static Payment paymentRow(ResultSet rs, int row) throws SQLException {
+        return new Payment(
+                rs.getObject("id", UUID.class),
+                rs.getObject("sale_id", UUID.class),
+                rs.getLong("amount_minor"),
+                rs.getString("currency"),
+                rs.getString("method"),
+                rs.getDate("paid_on").toLocalDate(),
+                rs.getObject("journal_entry_id", UUID.class),
+                instant(rs, "created_at"),
+                rs.getObject("created_by", UUID.class));
     }
 
     // ---- Customers -----------------------------------------------------------------------

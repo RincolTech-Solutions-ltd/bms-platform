@@ -10,6 +10,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.dao.DataAccessException;
@@ -18,6 +19,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -63,18 +65,78 @@ class JdbcIdempotency implements Idempotency {
     @Transactional(propagation = Propagation.MANDATORY)
     public <T> Outcome<T> once(
             String key, String method, String path, Object request, Class<T> responseType, Supplier<T> work) {
-        return run(CurrentPrincipal.require().userId(), key, method, path, request, responseType, work);
+        return run(CurrentPrincipal.require().userId(), key, method, path, request, responseType, null, work);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public <T> Outcome<T> onceAsJob(
             String job, String key, String method, String path, Object request, Class<T> type, Supplier<T> work) {
-        return run(Idempotency.jobPrincipal(job), key, method, path, request, type, work);
+        return run(Idempotency.jobPrincipal(job), key, method, path, request, type, null, work);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public <T> Outcome<T> onceForGood(
+            String key, String method, String path, Object request, Class<T> type, Kept<T> kept, Supplier<T> work) {
+        return run(CurrentPrincipal.require().userId(), key, method, path, request, type, kept, work);
+    }
+
+    /** A row of recorded_entries: who sent the key, to which route, what it said ({@link SentFacts}) and what it became. */
+    private record Recorded(UUID principal, String route, String sent, Entry entry) {}
+
+    /**
+     * What a key became, for good (ADR-249). Read and written only under the lock of the key ({@link #LOCK_SQL}), so the
+     * insert after the work never meets another one and adds no wait to the lock order of ADR-120 decision 8.
+     */
+    private Optional<Recorded> recorded(String key) {
+        return jdbc.sql("""
+                        SELECT principal_id, method || ' ' || path AS route, sent::text AS sent, record_id,
+                               detail::text AS detail
+                          FROM recorded_entries
+                         WHERE tenant_id = current_setting('app.tenant_id')::uuid AND key = ?
+                        """)
+                .param(key)
+                .query((rs, n) -> new Recorded(
+                        rs.getObject("principal_id", UUID.class),
+                        rs.getString("route"),
+                        rs.getString("sent"),
+                        new Entry(rs.getObject("record_id", UUID.class), rs.getString("detail"))))
+                .optional();
+    }
+
+    private void keep(UUID principal, String key, String method, String path, JsonNode sent, Entry entry) {
+        jdbc.sql("""
+                        INSERT INTO recorded_entries (tenant_id, key, principal_id, method, path, sent, record_id, detail)
+                        VALUES (current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, CAST(? AS jsonb), ?, CAST(? AS jsonb))
+                        """)
+                .params(key, principal, method, path, mapper.writeValueAsString(sent), entry.recordId(), entry.detail())
+                .update();
+    }
+
+    private static ApiException otherUser() {
+        // Neither the other person's answer nor whether their request matched this one is told.
+        return ApiException.rule(
+                Idempotency.OTHER_USER,
+                "Someone else in this business already used this Idempotency-Key. Nothing was saved; send the"
+                        + " request again with a new key.");
+    }
+
+    private static ApiException keyReused() {
+        return ApiException.rule(Idempotency.KEY_REUSED, "This Idempotency-Key was used for a different request.");
+    }
+
+    // JUSTIFICATION-A3: issue #1740 adds what a key became for good to the one protocol method; its steps stay in order
+    // here.
     private <T> Outcome<T> run(
-            UUID principal, String key, String method, String path, Object request, Class<T> type, Supplier<T> work) {
+            UUID principal,
+            String key,
+            String method,
+            String path,
+            Object request,
+            Class<T> type,
+            Kept<T> kept,
+            Supplier<T> work) {
         if (key == null || key.isBlank()) {
             throw ApiException.rule(
                     "idempotency_key_missing",
@@ -84,7 +146,8 @@ class JdbcIdempotency implements Idempotency {
             throw ApiException.validation(
                     List.of(new FieldProblem("Idempotency-Key", "invalid", "The key must be 8 to 100 characters.")));
         }
-        String canonical = method + " " + path + "\n" + mapper.writeValueAsString(request);
+        String sent = mapper.writeValueAsString(request);
+        String canonical = method + " " + path + "\n" + sent;
         String hash = requestHash(keys, canonical);
         jdbc.sql("SET LOCAL lock_timeout = '5s'").update();
         int inserted;
@@ -103,11 +166,20 @@ class JdbcIdempotency implements Idempotency {
                     .optional()
                     .orElse(null);
             if (Boolean.FALSE.equals(mine)) {
-                // Neither the other person's answer nor whether their request matched this one is told.
-                throw ApiException.rule(
-                        Idempotency.OTHER_USER,
-                        "Someone else in this business already used this Idempotency-Key. Nothing was saved; send the"
-                                + " request again with a new key.");
+                throw otherUser();
+            }
+            Recorded before = mine == null && kept != null ? recorded(key).orElse(null) : null;
+            if (before != null) {
+                // The stored answer was purged: the record itself answers, and nothing is written (ADR-249).
+                // Compared is what was sent, never the record, which may have been changed or voided since.
+                if (!before.principal().equals(principal)) {
+                    throw otherUser();
+                }
+                if (!before.route().equals(method + " " + path)
+                        || !SentFacts.same(mapper.readTree(before.sent()), mapper.readTree(sent))) {
+                    throw keyReused();
+                }
+                return new Outcome<>(kept.now().apply(before.entry()), true);
             }
             inserted = jdbc.sql("""
                             INSERT INTO idempotency_keys (tenant_id, principal_id, key, method, path, request_hash, status)
@@ -133,8 +205,7 @@ class JdbcIdempotency implements Idempotency {
                     .query((rs, n) -> new Stored(rs.getString(1), rs.getString(2)))
                     .single();
             if (!sameRequest(keys, stored.requestHash(), canonical)) {
-                throw ApiException.rule(
-                        Idempotency.KEY_REUSED, "This Idempotency-Key was used for a different request.");
+                throw keyReused();
             }
             return new Outcome<>(mapper.readValue(stored.body(), type), true);
         }
@@ -144,6 +215,15 @@ class JdbcIdempotency implements Idempotency {
                                response_body = CAST(? AS jsonb)
                          WHERE tenant_id = current_setting('app.tenant_id')::uuid AND principal_id = ? AND key = ?
                         """).params(mapper.writeValueAsString(body), principal, key).update();
+        if (kept != null) {
+            keep(
+                    principal,
+                    key,
+                    method,
+                    path,
+                    SentFacts.of(mapper.readTree(sent)),
+                    kept.of().apply(body));
+        }
         return new Outcome<>(body, false);
     }
 
