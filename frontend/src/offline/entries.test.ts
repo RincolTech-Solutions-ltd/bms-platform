@@ -260,15 +260,16 @@ describe('an entry sent again after more than 7 days is recorded once (issue #17
   const root = join(process.cwd(), '..');
   const adr = readFileSync(join(root, 'docs/adr/ADR-249-an-entry-of-the-phone-is-recorded-once-however-late-it-is-sent-again.md'), 'utf8');
   const serverTest = readFileSync(join(root, 'backend/src/test/java/com/rincoltech/bms/retail/RetailEntrySentAgainLateIT.java'), 'utf8');
-  const rows = [...adr.matchAll(/^ *\| `([a-z-]+)` \| (`\/api[^|]*) \| (yes|no) \|(.*)\|$/gm)].map((m) => ({
-    kind: m[1], routes: [...m[2].matchAll(/`([^`]+)`/g)].map((r) => r[1]), kept: m[3] === 'yes', why: m[4].trim(),
+  const rows = [...adr.matchAll(/^ *\| `([a-z-]+)` \| (`\/api[^|]*) \| (yes|no) \|(.*)\|$/gm)].map(([, kind = '', routes = '', kept, why = '']) => ({
+    kind, routes: [...routes.matchAll(/`([^`]+)`/g)].map(([, route = '']) => route), kept: kept === 'yes', why: why.trim(),
   }));
 
   it('says for every kind the phone keeps how the server knows it again', () => {
     // A new kind without a row in the table of ADR-249 stops here: choose whether its route calls Idempotency.onceForGood.
     expect(rows.map((r) => r.kind).sort()).toEqual(['sale', ...Object.keys(ENTRY_PATHS)].sort());
     for (const r of rows.filter((x) => x.kind !== 'sale')) {
-      expect(r.routes[0].startsWith(ENTRY_PATHS[r.kind as EntryKind].split('?')[0]), r.kind).toBe(true);
+      const usual = ENTRY_PATHS[r.kind as EntryKind].replace(/\?.*/, '');
+      expect(r.routes.length > 0 && r.routes.every((route) => route.startsWith(usual)), r.kind).toBe(true);
     }
   });
 
