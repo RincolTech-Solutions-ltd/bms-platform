@@ -42,8 +42,14 @@ const BMS_PACK_PARALLEL = 3;
 const BMS_SILENCE_MS = 10000;
 /** A file that got only silence is asked for this many times in all, whatever failed between, before the line counts as dead and the saving ends, to start again later. */
 const BMS_SILENCES = 6;
-/** So many requests refused by the server, or failed at once, with no good answer between them end a saving, to start again later (issue #1705). */
+/**
+ * So many requests refused by the server, or failed at once, with no good answer between them, and a saving stops asking for its list (issue #1705).
+ * More than the packs and BMS_SAVE_PARALLEL together, so that by then some file has had both its tries.
+ */
 const BMS_REFUSALS = 20;
+/** Then one file is asked for after each of these pauses, so many times: 30 seconds in all, for a server that is only being restarted. */
+const BMS_AWAY_MS = 3000;
+const BMS_AWAY_ASKS = 10;
 /** These answers say that this one file is not there, and nothing of the server. */
 const BMS_GONE = [404, 410];
 /** A pack is taken when it costs at most this many times the data of the files the phone misses from it. */
@@ -228,14 +234,14 @@ async function bmsPut(cache, path, response, room) {
 /**
  * Saves every file `cache` misses and returns how many could not be saved: a copy from another build's cache, else from the packs, else
  * by itself, tried twice, `most` at a time (0: only the copies). A phone with no room left stops asking for more, since what comes could not be
- * kept, and so does one whose server only refuses (BMS_REFUSALS). `room` as in bmsPut.
+ * kept. One whose server only refuses (BMS_REFUSALS) waits, asks for one file now and then, and goes on with the rest once that came, or ends.
+ * `room` as in bmsPut.
  */
 async function bmsSaveInto(cache, files, packs, room, most = BMS_SAVE_PARALLEL) {
   const held = await bmsHeld(cache);
   let full = false;
   // In a row: one good answer sets it back.
   let refused = 0;
-  const over = () => full || refused >= BMS_REFUSALS;
   const ask = async (path, cached, options) => {
     try {
       const response = await bmsWhole(path, cached, options);
@@ -281,7 +287,7 @@ async function bmsSaveInto(cache, files, packs, room, most = BMS_SAVE_PARALLEL) 
     return parts.length > 0 && size <= BMS_PACK_WORTH * parts.reduce((sum, file) => sum + file.size + BMS_HEADERS, 0);
   });
   await bmsEach(wanted, BMS_PACK_PARALLEL, async ([name, , from, count]) => {
-    if (over()) return;
+    if (full || refused >= BMS_REFUSALS) return;
     try {
       const decoder = new TextDecoder();
       let pack = '';
@@ -304,26 +310,62 @@ async function bmsSaveInto(cache, files, packs, room, most = BMS_SAVE_PARALLEL) 
   });
 
   let dead = false;
-  await bmsEach(missing(), most, async (file) => {
-    let silences = 0;
-    // The first time what the browser itself keeps will do (its name holds its content's hash); then only the server's answer.
-    for (const cached of ['default', 'reload']) {
-      for (let again = true; again; ) {
-        if (over() || dead) return;
-        again = false;
-        try {
-          const response = await ask(file.path, cached);
-          if (response && (await checked(file, response))) return;
-        } catch (e) {
-          // Silence says nothing about the file, so it uses up neither try: the line may come back.
-          if (!e || e.name !== 'AbortError') continue;
-          silences += 1;
-          again = silences < BMS_SILENCES;
-          dead = dead || !again;
-        }
+  let away = false;
+  let cameBack = false;
+  let looking = null;
+  /** One question at a time for all, until a file came; `away` when none did. */
+  const lookForServer = async () => {
+    for (let asks = 0; asks < BMS_AWAY_ASKS && !full; asks++) {
+      // Not the same on every phone.
+      await bmsPause(BMS_AWAY_MS * (0.8 + Math.random() * 0.4));
+      const left = missing();
+      if (left.length === 0) return;
+      // Another file each time, since one may be gone for good.
+      const file = left[asks % left.length];
+      try {
+        const response = await bmsWhole(file.path, 'reload');
+        if (!response || !(await checked(file, response))) continue;
+        refused = 0;
+        cameBack = true;
+        return;
+      } catch (e) {
+        // Its silence took as long as three more pauses.
+        if (e && e.name === 'AbortError') asks += 3;
       }
     }
-  });
+    away = true;
+  };
+  const over = async () => {
+    if (refused >= BMS_REFUSALS && !full && !dead && !away) {
+      looking = looking || lookForServer().finally(() => (looking = null));
+      await looking;
+    }
+    return full || dead || away;
+  };
+  // Once more for the files that were refused while the server was away. Each round but the first follows a file that came, so it ends.
+  do {
+    cameBack = false;
+    await bmsEach(missing(), most, async (file) => {
+      let silences = 0;
+      // The first time what the browser itself keeps will do (its name holds its content's hash); then only the server's answer.
+      for (const cached of ['default', 'reload']) {
+        for (let again = true; again; ) {
+          if ((await over()) || held.has(file.path)) return;
+          again = false;
+          try {
+            const response = await ask(file.path, cached);
+            if (response && (await checked(file, response))) return;
+          } catch (e) {
+            // Silence says nothing about the file, so it uses up neither try: the line may come back.
+            if (!e || e.name !== 'AbortError') continue;
+            silences += 1;
+            again = silences < BMS_SILENCES;
+            dead = dead || !again;
+          }
+        }
+      }
+    });
+  } while (cameBack && !full && !dead && !away && missing().length > 0);
   return missing().length;
 }
 

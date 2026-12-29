@@ -74,8 +74,8 @@ Three ways were weighed:
    file with its source in the console's folder was left out, so an update called itself whole and no staff screen could open before the network
    had brought that file. A worker's shell and files live in a cache of its own
    build, `bms-assets-<build>`: its `index.html` and `offline-files.json` (the page checked to be of that build) and every file the
-   list names, copied from another build's cache when unchanged, else fetched (twice at most, and no more once 20 requests in a row
-   were refused or failed, ADR-088 decision 14), never the single-page fallback
+   list names, copied from another build's cache when unchanged, else fetched (twice at most, and after 20 failed requests in a row
+   one file now and then until the server is back, for some 30 seconds, ADR-088 decision 14), never the single-page fallback
    standing in for a missing file (an HTML answer for anything but a page is refused).
 2. **An update never takes over half saved.** `frontend/public/offline-sw.js` saves its build's files during its own install
    (before workbox's precache step ends the install): when a worker is already active, an install that could not save its shell

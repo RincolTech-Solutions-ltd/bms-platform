@@ -409,24 +409,43 @@ describe('an update that cannot be whole leaves the build on the phone in charge
     return { ...made, required: [...made.required, ...more.map(([name]) => name)], texts: { ...made.texts, ...Object.fromEntries(more) } };
   };
 
-  it('a server that only gives errors: the saving ends after about twenty of them, and the next one fetches only the rest (issue #1705)', async () => {
+  /** The server is in trouble from the 50th file on, for so long; Infinity: for good. */
+  const troubled = (server: ReturnType<typeof phone>['server'], ms: number) => {
+    let good = 0;
+    let since = 0;
+    server.fault = (path) => {
+      if (!path.startsWith('/assets/') || (!path.includes('/offline-pack-') && good++ < 50)) return undefined;
+      if (!path.includes('/offline-pack-')) since ||= Date.now();
+      return !since || Date.now() - since < ms / FASTER ? reply('503 Service Unavailable', 'text/plain', 503) : undefined;
+    };
+  };
+
+  it('a server that only gives errors: the saving asks for about forty files more, ends, and the next one fetches only the rest (issue #1705)', async () => {
     const { deploy, install, server, files, assets } = phone();
     const open = await deploy(FIRST);
     const next = big(NEXT, 300);
     server.served = NEXT;
     assets();
-    // Some files come, then the server is in trouble.
-    let good = 0;
-    server.fault = (path) => (path.startsWith('/assets/') && (path.includes('/offline-pack-') || good++ >= 50) ? reply('503 Service Unavailable', 'text/plain', 503) : undefined);
+    troubled(server, Number.POSITIVE_INFINITY);
     await expect(install(NEXT, next)).rejects.toThrow('could not be saved');
     const kept = files(NEXT).length;
     expect(kept).toBeGreaterThan(30);
-    // Those kept, the twenty, and the ones on their way beside the last.
-    expect(assets().length).toBeLessThan(kept + 20 + 12 + 5);
+    // Those kept, the packs, the twenty, the ones on their way beside the last, and ten looks whether the server is back.
+    expect(assets().length).toBeLessThanOrEqual(kept + 2 + 20 + 11 + 10);
     expect(await open('http://shop/staff')).toContain(FIRST);
     server.fault = (path) => (path.includes('/offline-pack-') ? reply('404', 'text/plain', 404) : undefined);
     await install(NEXT, next);
     expect(assets().filter((path) => !path.includes('/offline-pack-'))).toHaveLength(304 - kept);
+  });
+
+  it.each([1_000, 5_000, 10_000, 20_000])('a server away for %i ms: the same saving waits, goes on and is whole, with few requests meanwhile (issue #1705)', async (ms) => {
+    const { deploy, server, files, assets } = phone();
+    await deploy(FIRST);
+    assets();
+    troubled(server, ms);
+    expect(await (await deploy(NEXT, big(NEXT, 300)))('http://shop/staff')).toContain(NEXT);
+    expect(files(NEXT)).toHaveLength(304);
+    expect(assets().length).toBeLessThanOrEqual(304 + 2 + 20 + 11 + 10);
   });
 
   it('errors with good answers between them do not end the saving (issue #1705)', async () => {
