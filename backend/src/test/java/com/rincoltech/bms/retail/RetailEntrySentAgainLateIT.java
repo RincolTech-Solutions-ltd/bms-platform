@@ -154,10 +154,10 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
         assertThat(r.getStatusCode().is2xxSuccessful()).as("%s", r.getBody()).isTrue();
     }
 
-    /** The id of the record an answer names: a sale payment's answer holds it one level down. */
+    /** The id of the record an answer names: a sale payment's answer holds it one level down, a Quick add names its item. */
     static String recordOf(JsonNode answer) {
         JsonNode named = answer.has("payment") ? answer.get("payment") : answer;
-        return named.path("id").asString();
+        return named.path(named.has("id") ? "id" : "product_id").asString();
     }
 
     /** Sends the entry, lets 7 days pass and sends it again: the same record, said to be answered again, nothing written. */
@@ -262,6 +262,34 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
                         "offline",
                         offline(EIGHT_DAYS)));
         softly.assertAll();
+    }
+
+    /** The temporary id of a new item stops the item from being made twice; its opening stock needs the entry's own id. */
+    @Test
+    void theStockOfAQuickAddIsAddedOnceHoweverLateItIsSentAgain() {
+        SoftAssertions softly = new SoftAssertions();
+        onceHoweverLate(
+                softly,
+                "/quick-add",
+                body(
+                        "description",
+                        "Test Item 1740",
+                        "cost_minor",
+                        600,
+                        "sell_minor",
+                        1_000,
+                        "qty",
+                        "5",
+                        "branch_id",
+                        hq,
+                        "client_ref",
+                        UUID.randomUUID().toString(),
+                        "offline",
+                        offline(EIGHT_DAYS)));
+        softly.assertAll();
+        assertThat(count(
+                        "SELECT count(*) FROM retail_stock_balances WHERE tenant_id = ? AND qty = 5", t.tenantId()))
+                .isEqualTo(1);
     }
 
     @Test
@@ -494,6 +522,11 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
 
     // ------------------------------------------------------------------------------- the stock count
 
+    /** An item with no stock of anybody else's, which would refuse a count made before it (409 stock_changed_since_count). */
+    UUID uncounted() {
+        return cb.api.product("LATE-2", 600, 1_000);
+    }
+
     Map<String, Object> countOf(UUID item, String qty, Duration ago) {
         return body(
                 "branch_id",
@@ -510,16 +543,18 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
 
     @Test
     void aStockCountIsRecordedOnceHoweverLateItIsSentAgain() {
+        UUID counted = uncounted();
         SoftAssertions softly = new SoftAssertions();
-        onceHoweverLate(softly, "/stocktakes", countOf(product, "90", EIGHT_DAYS));
+        onceHoweverLate(softly, "/stocktakes", countOf(counted, "90", EIGHT_DAYS));
         softly.assertAll();
     }
 
     /** What the counter recorded after the count was saved stays: the count sent again never sets the stock back. */
     @Test
     void aStockCountSentAgainLateNeverUndoesWhatItsCounterRecordedSince() {
+        UUID counted = uncounted();
         String key = CashbookTestSupport.key();
-        Map<String, Object> count = countOf(product, "90", EIGHT_DAYS);
+        Map<String, Object> count = countOf(counted, "90", EIGHT_DAYS);
         ok(post("/stocktakes", count, key));
         ok(post(
                 "/usage",
@@ -531,14 +566,14 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
                         "reason",
                         "Test damage",
                         "lines",
-                        List.of(Map.of("product_id", product, "qty", "4"))),
+                        List.of(Map.of("product_id", counted, "qty", "4"))),
                 CashbookTestSupport.key()));
-        assertThat(balance(product)).isEqualByComparingTo("86");
+        assertThat(balance(counted)).isEqualByComparingTo("86");
         sevenDaysPass();
 
         ResponseEntity<JsonNode> again = post("/stocktakes", count, key);
 
-        assertThat(balance(product)).as("after %s", again.getBody()).isEqualByComparingTo("86");
+        assertThat(balance(counted)).as("after %s", again.getBody()).isEqualByComparingTo("86");
         assertThat(again.getStatusCode()).as("%s", again.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(rows("retail_stocktakes")).isEqualTo(1);
     }
@@ -546,10 +581,11 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
     /** A count that waits for the owner is there once, so its difference is applied once. */
     @Test
     void aStockCountThatWaitsForTheOwnerWaitsOnceAndIsAppliedOnce() {
+        UUID counted = uncounted();
         RetailTestSupport counter = new RetailTestSupport(http, t);
         String mayCount = "retail.stocktake.count,retail.stock.read";
         String key = CashbookTestSupport.key();
-        Map<String, Object> count = countOf(product, "90", Duration.ZERO);
+        Map<String, Object> count = countOf(counted, "90", Duration.ZERO);
         ResponseEntity<JsonNode> first = counter.postKeyed("/stocktakes", count, mayCount, hq.toString(), key);
         ok(first);
         assertThat(first.getBody().get("status").asString()).isEqualTo("waiting");
@@ -562,14 +598,14 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
         for (UUID id : waiting) {
             approvals.add(HttpStatus.valueOf(post(
                             "/stocktakes/" + id + "/commit",
-                            Map.of("acknowledged", List.of(product)),
+                            Map.of("acknowledged", List.of(counted)),
                             CashbookTestSupport.key())
                     .getStatusCode()
                     .value()));
         }
         SoftAssertions softly = new SoftAssertions();
         softly.assertThat(waiting).as("counts waiting for the owner").hasSize(1);
-        softly.assertThat(balance(product)).as("approved: %s", approvals).isEqualByComparingTo("90");
+        softly.assertThat(balance(counted)).as("approved: %s", approvals).isEqualByComparingTo("90");
         softly.assertAll();
     }
 }
