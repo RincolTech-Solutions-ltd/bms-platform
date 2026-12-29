@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import com.rincoltech.bms.testsupport.HeldLocks;
 import java.sql.Connection;
 import java.sql.Statement;
 import java.time.Clock;
@@ -17,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -722,7 +724,7 @@ class RetailCustomerAccountsIT extends IntegrationTest {
             try (Connection holder = TestDatabase.ownerDataSource().getConnection()) {
                 holder.setAutoCommit(false);
                 try (Statement st = holder.createStatement()) {
-                    st.execute("SELECT 1 FROM retail_customers WHERE id = '" + c + "' FOR UPDATE");
+                    st.execute("SELECT 1 FROM retail_customers WHERE id = '" + c + "' FOR NO KEY UPDATE");
                 }
                 Future<ResponseEntity<JsonNode>> blocked =
                         pool.submit(() -> creditSale(hq, c, "10", "2026-01-05", null, null, CLERK));
@@ -758,6 +760,30 @@ class RetailCustomerAccountsIT extends IntegrationTest {
             }
         } finally {
             pool.shutdownNow();
+        }
+    }
+
+    /**
+     * Issue #1720: a cash sale naming the buyer holds the stock and then checks that the buyer exists, while a credit sale to
+     * the same buyer holds the buyer's row and waits for that stock. Neither may stop the other.
+     */
+    @Test
+    void aCashSaleNamingTheBuyerIsNotStoppedByACreditSaleThatWaitsForItsStock() throws Exception {
+        UUID c = buyer("Test Buyer 11", 1_500L, null);
+        try (Connection cashSale = TestDatabase.ownerDataSource().getConnection()) {
+            cashSale.setAutoCommit(false);
+            HeldLocks.run(
+                    cashSale,
+                    "SELECT 1 FROM retail_stock_balances WHERE branch_id = ? AND product_id = ? FOR UPDATE",
+                    hq,
+                    product);
+            CompletableFuture<ResponseEntity<JsonNode>> credit = HeldLocks.sentAndWaitingFor(
+                    cashSale, () -> creditSale(hq, c, "10", "2026-01-05", null, null, CLERK));
+            // What the foreign key of retail_sales takes when the cash sale is written.
+            HeldLocks.run(cashSale, "SELECT 1 FROM retail_customers WHERE id = ? FOR KEY SHARE", c);
+            cashSale.commit();
+            ResponseEntity<JsonNode> sold = credit.get(20, TimeUnit.SECONDS);
+            assertThat(sold.getStatusCode()).as("%s", sold.getBody()).isEqualTo(HttpStatus.CREATED);
         }
     }
 
