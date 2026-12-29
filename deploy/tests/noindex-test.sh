@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Test for issues #1620 and #1645: every address of the app stays out of search results. Every answer of every host, the platform
+# Test for issues #1620, #1645 and #1665: every address of the app stays out of search results. Every answer of every host, the platform
 # host too (ADR-164 as amended), carries X-Robots-Tag: noindex, nofollow exactly once (the sign-in page, the app shell on an unknown
 # path, a receipt file that the api marked itself, errors), and /robots.txt is a real text file that forbids no path. The security
-# headers are on every answer once, the proxy's own 502 and 503 included. Needs Docker and nothing else: a small api stand-in, web from the real frontend/Caddyfile and robots.txt, and
+# headers are on every answer once, the proxy's own 413, 502 and 503 included. Needs Docker and nothing else: a small api stand-in, web from the real frontend/Caddyfile and robots.txt, and
 # a proxy on each real Caddyfile (the production one without its DNS-01 TLS, whose module only the release image has).
 # Run: bash deploy/tests/noindex-test.sh
 set -uo pipefail
@@ -43,6 +43,10 @@ cat > "$WORK/api/Caddyfile" <<'EOF'
 		header Content-Type text/html
 		respond "<!doctype html><title>Receipt link expired</title>" 404
 	}
+	# Reads the whole body before it answers, as the api does with an upload.
+	handle /api/v1/upload {
+		respond "{http.request.body}" 200
+	}
 	# A container that took the request and then went away: the proxy's bare 502.
 	handle /api/v1/reset {
 		abort
@@ -56,6 +60,9 @@ cat > "$WORK/api/Caddyfile" <<'EOF'
 	}
 }
 EOF
+# Bodies just under and just over the 6 MB of both Caddyfiles.
+head -c 5900000 /dev/zero > "$WORK/fits"
+head -c 6100000 /dev/zero > "$WORK/too-big"
 chmod -R a+rX "$WORK"
 
 run() {
@@ -75,6 +82,11 @@ done
 # get <proxy> <host> <path> [method]: status line, headers and body as the visitor gets them.
 get() {
     docker run --rm --network "$ID" curlimages/curl:8.10.1 -s -i --max-time 45 -X "${4:-GET}" -H "Host: $2" "http://$ID-$1:8080$3" 2>&1 | tr -d '\r'
+}
+# upload <proxy> <file>: the same for a POST of that file, without the body that comes back.
+upload() {
+    docker run --rm --network "$ID" -v "$WORK/$2:/body:ro" curlimages/curl:8.10.1 -s -S -D - -o /dev/null --max-time 45 -H "Host: $SHOP" \
+        -H 'Expect:' -H 'Content-Type: application/octet-stream' --data-binary @/body "http://$ID-$1:8080/api/v1/upload" 2>&1 | tr -d '\r'
 }
 # expect <name> <answer> <status> [pattern that must be there...]: out of search and with the security headers, each once.
 expect() {
@@ -119,6 +131,11 @@ for proxy in tunnel edge; do
     reset="$(get "$proxy" "$SHOP" /api/v1/reset POST)"
     expect "$proxy: so is the bare 502 of a request that was cut off" "$reset" 502
     grep -qiE '^bms-not-delivered:|app_updating' <<< "$reset" && fail "$proxy: a request that was cut off says it was not delivered"
+    # An upload over the limit: the proxy's own 413, which no container answered and nobody may read as an update on its way.
+    expect "$proxy: an upload under the limit goes through" "$(upload "$proxy" fits)" 200
+    large="$(upload "$proxy" too-big)"
+    expect "$proxy: so is the 413 of an upload that is too large" "$large" 413
+    grep -qiE '^bms-not-delivered:|^content-type: application/problem' <<< "$large" && fail "$proxy: an upload that is too large says the app is updating"
 done
 
 # The proxy's own error, while no web container answers (502 or 503, by how it is gone; the proxy tries for 30 seconds first).
