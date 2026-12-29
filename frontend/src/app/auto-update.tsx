@@ -493,10 +493,9 @@ export const updater = createUpdater({
   // A preload-error notice already up falls back to this one (review of #1031): without it, a worker taking over while a
   // screen could not open (something unsaved) would never be announced at all, since nothing else revisits that state.
   // The too-old screen that had given up, or waits for the internet, goes on instead (#1687): the browser may start a saving of its own that
-  // ends well after the page's did not, and then the new version is in charge while its button still asks for a tap. Never with something
-  // unsaved on the page: then the button stays, since only the person may give that up.
+  // ends well after the page's did not, and then the new version is in charge while its button still asks for a tap.
   notify: () => {
-    if (shown.kind === 'forced' && shown.state !== 'updating') return hasUnsavedWork() ? undefined : getNewApp();
+    goOn();
     if (!screenStands()) show({ kind: 'notice' });
   },
   forget: () => shown.kind === 'notice' && show({ kind: 'none' }),
@@ -592,8 +591,20 @@ const SLEPT_MS = 60_000;
  */
 export async function workerTookOver(): Promise<void> {
   const own = pageBuild();
-  if (own && (await buildInCharge()) === own) updater.sameBuild();
-  else updater.workerChanged();
+  if (own && (await buildInCharge()) === own) return updater.sameBuild();
+  updater.workerChanged();
+  // One that was ready before the too-old screen came is not told of again.
+  goOn();
+}
+
+/**
+ * The too-old screen that had given up goes on when a new version is in charge (#1687). Never with anything on the page that a page load could
+ * lose, in a form that registers itself or not, nor with a save or a new session on its way: the button stays, and a tap decides.
+ */
+function goOn(): void {
+  if (shown.kind !== 'forced' || shown.state === 'updating') return;
+  if (hasUnsavedWork() || pageHasWork() || isTyping() || updater.writing > 0 || busy()) return;
+  getNewApp();
 }
 
 async function lookForTakeover(): Promise<void> {

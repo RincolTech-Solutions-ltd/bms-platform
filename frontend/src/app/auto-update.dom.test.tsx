@@ -533,6 +533,48 @@ describe('the update screen never hangs', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['typed text in a form that does not register', 'a save on its way'])('the button stands, the new version takes over, and there is %s: nothing loads by itself (#1687)', async (what) => {
+    const mod = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<><form><input aria-label="Name" /></form><mod.AutoUpdateLayer /></>);
+    running.push(mod.startAutoUpdate());
+    if (what === 'a save on its way') mod.updater.writeStarted();
+    else {
+      const field = screen.getByLabelText('Name');
+      field.focus();
+      fireEvent.input(field, { target: { value: 'Test Item 01' } });
+      field.blur();
+    }
+    await act(async () => mod.forceUpdate(async () => 'waiting', () => true));
+    await act(async () => {
+      mod.updater.activity();
+      await mod.workerTookOver();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('a version was ready before the too-old screen came: a later one that takes over under the button is heard as well (#1687)', async () => {
+    const mod = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<mod.AutoUpdateLayer />);
+    await act(async () => {
+      mod.updater.activity();
+      await mod.workerTookOver();
+    });
+    expect(screen.getByText(/A new version is ready/)).toBeTruthy();
+    await act(async () => mod.forceUpdate(async () => 'waiting', () => true));
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    await act(async () => {
+      await mod.workerTookOver();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('the same with something unsaved on the page: nothing loads by itself, the button stays (#1687)', async () => {
     const mod = await import('./auto-update');
     const { setUnsavedWork } = await import('./unsaved-work');

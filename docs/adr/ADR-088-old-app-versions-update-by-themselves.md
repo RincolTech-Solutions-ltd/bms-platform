@@ -372,20 +372,24 @@ commit time as well.
     - **Reproduced in both browsers: the internet was away for a moment while the new version was saved, and the saving failed once it was back.** The
       files asked for in that moment were lost, so the screen ended in "The app could not finish updating" and a button, where it had promised to go on by
       itself. On the too-old screen a saving that failed is now started once more by itself, whether or not the page noticed that the internet was
-      away: a moment of a few milliseconds is not always noticed. After a saving during which it did notice that, it starts again too. Three starts
-      in all, each after a wait of half a second to three seconds, not the same on every phone, so that many phones that come back together do not all
+      away: a moment of a few milliseconds is not always noticed. After a saving during which it did notice that, it starts again too. Three more
+      starts at most, so four savings in all, each new one after a wait of half a second to three seconds, not the same on every phone, so that many phones that come back together do not all
       ask at the same moment; then the button comes. What was saved is kept, so each go fetches only the rest. With the internet away by the
       app's own word at the end, the screen says so and waits.
     - **Reproduced in WebKit: the new version was in charge and the button still showed.** The app's own check when the internet is back may start a
       saving too. In a trace that one took over 17 ms after the first had failed, while the page waited for nobody, so the page's own next try found nothing
       new and showed the button for good. The page now looks at who is in charge, besides listening for it. Should the new version take over
-      after the button came, the screen goes on by itself as well, never with something unsaved on the page: then the button stays. A failed CI run had ended on
+      after the button came, the screen goes on by itself as well, also when another version was ready before that screen came. Never
+      with anything on the page that could be lost, typed in a form that registers itself or not, nor with a save on its way: then the button stays. A failed CI run had ended on
       the same state in both browsers: the new version saved whole and the old page on its button.
     - **Load the page again does not cut a saving short, nor wait for ever.** When an update answered that the phone is offline and the server answers
       all the same (decision 11), the page loads as it is. While a new version is being saved it first waits for that to end, for 45 seconds at most: in one
-      traced WebKit run an installing worker stood still and never finished, and the page must load all the same. The person sees the update screen from the
-      tap on, with no word of no internet. 45 seconds is what every other wait for a new version gets (`UPDATE_LIMIT_MS`): a phone on mobile data needs far
+      traced WebKit run an installing worker stood still and never finished, and the page must load all the same. After the tap the button shows
+      that it is busy while the server is asked; then the update screen stands, with no word of no internet. 45 seconds is what every other wait for a new version gets (`UPDATE_LIMIT_MS`): a phone on mobile data needs far
       more than a few seconds, and with a shorter limit each tap would cut the saving off again.
+    - **A worker that stands still in its install (seen in WebKit, not explained).** On the too-old screen the person sees "Updating the app" and, after 3
+      minutes with nothing new saved, the button. The same worker is still there, so each tap can wait 3 minutes more. Closing the app fully and opening
+      it again is the way out: the browser then ends that worker. Read from the code, not tried on a phone.
     - **Seen in every run: the update went on 6 to 11 seconds after the internet was back.** At the browser's `online` event the app's own word still
       said offline, so only the next look, every 10 seconds, went on. The server is now asked at that event.
     - **The failed run itself: explained by that last point as far as can be known.** Its own steps, on the code before this, end on
