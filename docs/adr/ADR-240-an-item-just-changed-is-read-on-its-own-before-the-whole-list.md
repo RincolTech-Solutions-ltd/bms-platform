@@ -5,6 +5,9 @@
 Issue #1603. Builds on ADR-067 (the items copy for selling offline), ADR-116 (the figures kept for reading offline), ADR-136 (the phone's
 item picker) and ADR-235 (what is low and out). No migration, no new route, no new permission.
 
+**Amended by issue #1618 (29 Dec 2026):** the item search and the pictures of Sell say Reading again too (decision 5), and the totals of Stores and
+shops wait for a new filter as well (decision 6).
+
 ## Context
 
 After adding stock on slow internet, a shop owner with a long list of items waited long for the quantity to change. The server had recorded
@@ -34,10 +37,14 @@ There was a second fault. A list on its way for the first time was not stopped b
    by the phone's clock. A small read of an item that was saved again meanwhile is dropped for the later one.
 5. **A row never passes an old number off as new.** From the save until its new figures are here it says Reading again under the quantity.
    If the small read fails it goes on saying so until the whole list is in. More than 20 items in one save are not all read one by one: the
-   others wait for the list with that word.
+   others wait for the list with that word. So does an item left out by the 30 small reads of decision 2. The item search says it too, on Sell
+   and on every form that shows how many there are, after the quantity and in place of Out or Low; a picture on Sell says it in place of Out of
+   stock or Only N left (issue #1618).
 6. **One quiet line says that the rest is being read:** "Reading the rest of the list again." The counts of Low and Out show no number while
    a row is newer than the list they come from (ADR-235), and the totals of Stores and shops are not shown until the whole list
    is in, also when that read fails or waits for the internet: one line then says that they come with it.
+   After a change of the search or of the filter they are not shown until that list is in, as the rows still there are those of the last one
+   (issue #1618).
 7. **A list keeps its own time.** One new row does not make the others newer, so the list stays marked to be read again, and a copy
    saved on the phone is still called a saved copy. The mark stays when the screen is left before the whole list is in.
 8. **In the items copy only the quantity is changed.** Its prices are all of one time, `prices_as_of`, which goes with an offline sale and

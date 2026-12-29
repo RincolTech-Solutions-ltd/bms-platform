@@ -4,9 +4,12 @@ import { retail, type Product } from '../../../api/retail';
 import { useAddressText } from '../../../app/back';
 import { Segmented } from '../../../app/ui/Segmented';
 import { Sheet } from '../../../app/ui/Sheet';
+import { itemsScope, useReadingAgain } from '../../../offline/item-figures';
 import { useOffline } from '../../../offline/offline-context';
+import { READING_AGAIN } from './item-lines';
 import { shownPhoto, usePhotoUrl } from './item-photo';
 import { searchPriceWords, useSearchPrices, type SearchPrice } from './sale-search-prices';
+import { stockWarning } from './sale-state';
 import { ALL_ITEMS_KEY, ITEMS_FRESH_MS, StockWarning, money } from './ui';
 import { Amounts } from '../../../components/Amounts';
 
@@ -150,14 +153,15 @@ function cardPrice(card: PictureCard, inSale: (SearchPrice | undefined)[]): stri
   return `${priced.some((p) => p.minor !== lowest.minor) ? 'from ' : ''}${searchPriceWords(lowest)}`;
 }
 
-function CardButton({ card, onTap }: { card: PictureCard; onTap: () => void }) {
+function CardButton({ card, again, onTap }: { card: PictureCard; /** Items whose quantity is the one from before a save (issue #1618). */ again: ReadonlySet<string>; onTap: () => void }) {
+  const only = card.items.length === 1 ? card.items[0] : undefined;
   const price = cardPrice(card, useSearchPrices(card.items));
   return (
     <button type="button" className="pic-card" onClick={onTap} aria-label={`${card.name}, ${price ?? 'no price'}${card.key.startsWith('family:') ? ', choose size and colour' : ''}`}>
       <CardPhoto photoId={card.photoId} label={card.name} />
       <span className="pic-card-name">{card.name}</span>
       {price !== null && <span className="pic-card-price"><Amounts>{price}</Amounts></span>}
-      {card.items.length === 1 && card.items[0] && <StockWarning product={card.items[0]} />}
+      {only && (again.has(only.id ?? '') ? stockWarning(only) !== null && <span className="hint">{READING_AGAIN}</span> : <StockWarning product={only} />)}
     </button>
   );
 }
@@ -177,6 +181,7 @@ export function PictureGrid({ branchId, onAdd }: { branchId: string; onAdd: (p: 
     retry: 1,
   });
   const items = copy ?? whole.data;
+  const again = useReadingAgain(itemsScope(branchId));
   const readAt = copy !== undefined ? offline?.catalogue?.pricesAsOf : whole.dataUpdatedAt ? new Date(whole.dataUpdatedAt).toISOString() : undefined;
   const cards = useMemo(() => cardsOf(items ?? []), [items]);
   const [shown, setShown] = useState(CARDS_AT_ONCE);
@@ -196,7 +201,7 @@ export function PictureGrid({ branchId, onAdd }: { branchId: string; onAdd: (p: 
       <ul className="pic-grid">
         {cards.slice(0, shown).map((card) => (
           <li key={card.key}>
-            <CardButton card={card} onTap={() => tap(card)} />
+            <CardButton card={card} again={again} onTap={() => tap(card)} />
           </li>
         ))}
       </ul>

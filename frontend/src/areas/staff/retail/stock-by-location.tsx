@@ -175,8 +175,10 @@ export function StockByLocationPage() {
     queryFn: ({ signal }) => retail.stockByLocation({ query, negativeOnly, signal }),
     placeholderData: keepPreviousData,
   });
-  // The totals are of the whole list, so they wait for it rather than contradict a row just changed (issue #1603).
-  const behind = useListBehind(queryKey);
+  // The totals are of the whole list, so they wait for it rather than contradict a row just changed (issue #1603). After a new filter the rows
+  // are still those of the last one, some of them newer than its totals, so the totals wait for the filtered list too (issue #1618).
+  const listBehind = useListBehind(queryKey);
+  const behind = listBehind || report.isPlaceholderData;
   const finding = report.isPlaceholderData || report.isFetching;
   return (
     <Gate screen="stockByLocation" title="Stores and shops">
