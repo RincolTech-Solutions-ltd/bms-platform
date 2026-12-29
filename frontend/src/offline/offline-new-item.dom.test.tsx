@@ -64,6 +64,7 @@ const { ProductPicker } = await import('../areas/staff/retail/ui');
 const { OFFLINE_BEFORE } = await import('../areas/staff/retail/new-item-here');
 const { OfflineProvider } = await import('./offline-context');
 const { testOffline } = await import('./test-kit');
+const { markDropped } = await import('../api/client');
 const { setAccessToken } = await import('../auth/session');
 
 const admin = mockMe('admin');
@@ -135,6 +136,37 @@ afterEach(() => {
 });
 
 describe('an item added with no network (#1055)', () => {
+  // Issue #1739: no photo is kept on the phone, so it is never dropped without a word; the words stay under the button, as the line's
+  // own toast takes the place of the one before it. Sell offers a photo only online, where it keeps no new item on the phone.
+  it.each([
+    { on: 'Buy stock', how: 'the network drops as it is saved', chosen: true, goes: false },
+    { on: 'Buy stock', how: 'the network went after the photo was chosen', chosen: true, goes: true },
+    { on: 'Buy stock', how: 'no photo was chosen', chosen: false, goes: false },
+    { on: 'Count stock', how: 'the network drops as it is saved', chosen: true, goes: false },
+  ])('$on: says that the photo of a new item kept on the phone stayed behind: $how', async ({ on, chosen, goes }) => {
+    online.mockImplementation(() => Promise.reject(markDropped(new TypeError('Failed to fetch'))));
+    const offline = testOffline(admin, { online: true, catalogue });
+    if (!offline) throw new Error('an administrator works offline');
+    mount(on === 'Count stock' ? <StocktakePage /> : <RestockForm />, offline);
+    fireEvent.click(await screen.findByRole('button', { name: 'Not in the list? Add it here' }));
+    await within(form()).findByRole('option', { name: 'piece' });
+    await chooseCategory(field(/^Category/), 'Test Soaps');
+    fireEvent.change(field(/^Description/), { target: { value: 'Test Offline Soap' } });
+    fireEvent.change(field(/^Single unit/), { target: { value: 'u1' } });
+    fireEvent.change(field(/^Buying price/), { target: { value: '1000' } });
+    fireEvent.change(field(/^Selling price/), { target: { value: '1500' } });
+    const many = within(form()).queryByLabelText(/^(Quantity bought|How many)/);
+    if (many) fireEvent.change(many, { target: { value: '3' } });
+    const picker = form().querySelector('input[type="file"]') as HTMLInputElement;
+    if (chosen) fireEvent.change(picker, { target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'soap.png', { type: 'image/png' })] } });
+    if (goes) act(() => offline.connectivity.set(false));
+    fireEvent.click(within(form()).getByRole('button', { name: 'Save the item' }));
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Add a new item' })).toBeNull());
+    expect(offline.engine.snapshot().items.map((i) => i.entry?.kind)).toEqual(['item']);
+    const words = 'The photo was not kept on this phone. Add it on Items once the item is sent.';
+    expect(screen.queryAllByRole('alert').filter((a) => a.textContent?.includes(words))).toHaveLength(chosen ? 1 : 0);
+  });
+
   it('Sell: keeps the new item on the phone, sells it at once, and sends the item and then the sale once each', async () => {
     const api = server();
     const offline = testOffline(admin, { online: false, catalogue, deps: { send: api.send } });

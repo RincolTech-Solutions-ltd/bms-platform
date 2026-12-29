@@ -26,7 +26,7 @@ import { chosenPack } from './units-state';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { newItemsOf } from '../../../offline/catalogue';
 import { useOutbox } from '../../../offline/offline-context';
-import { RECEIPT_KEPT, ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
+import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, ReceiptPhotoChoice, receiptRowValue, sendReceiptPhotoAfter } from './receipt-photo';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 
 // Usage and damage (FR-RET-07): items taken out of stock for use in the shop or because they are
@@ -118,6 +118,8 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
   const [receipt, setReceipt] = useState<File | null>(null);
   const [photoRefused, setPhotoRefused] = useState(false);
   const sayPhoto = useSayDone();
+  // Issue #1739: said on the panel of the entry kept on the phone too, which stays when the toast has gone.
+  const [photoLeft, setPhotoLeft] = useState(false);
   const save = useMutation({
     mutationFn: async () => {
       // ADR-122: where the phone was, read as it saves; kept with the entry when it waits on the phone.
@@ -135,6 +137,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
       setReceipt(null);
       if (!isKept(u)) sendReceiptPhotoAfter('usage', u.id, receipt, sayPhoto);
       if (isKept(u)) {
+        setPhotoLeft(receipt !== null);
         if (receipt) sayPhoto(RECEIPT_KEPT);
         discard();
         return;
@@ -148,7 +151,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
   const reasonsAsked = useChangeReasons();
   const valid = lines.length > 0 && reasonGiven(reasonsAsked, reason.trim() !== '') && lines.every((l) => usageQtyProblem(l.qty) === null);
 
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} note={photoLeft ? RECEIPT_KEPT_NOTE : null} />;
   return (
     <form className="sale-form" onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(); }}>
       {entries.offlineMode && <OfflineFormNote what="usage or damage record" />}
@@ -182,7 +185,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
       </div>
 
       <FoldedRows label="More about this record">
-        <FoldedRow label="Receipt photo" forced={photoRefused} value={entries.offlineMode ? 'Needs the internet' : receipt ? 'Added' : 'None'}>
+        <FoldedRow label="Receipt photo" forced={photoRefused} value={receiptRowValue(receipt, entries.offlineMode)}>
           <ReceiptPhotoChoice id="usage-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
         </FoldedRow>
         {(lines.length > 0 || reason !== '') && (

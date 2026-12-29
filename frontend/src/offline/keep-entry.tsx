@@ -251,7 +251,7 @@ export function SentNotRead({ minor }: { minor: number }) {
 }
 
 /** In place of a form whose entry was kept on the phone: what was kept, its state as it changes, and a new entry. */
-export function KeptOnPhone({ item, onNew, newLabel = 'Record another', onDone }: { item: OutboxItem; onNew: () => void; newLabel?: string; onDone?: () => void }) {
+export function KeptOnPhone({ item, onNew, newLabel = 'Record another', onDone, note }: { item: OutboxItem; onNew: () => void; newLabel?: string; onDone?: () => void; /** What did not go with the entry, such as its photo (issue #1739): it stays here after the toast has gone. */ note?: string | null }) {
   const outbox = useOutbox();
   const now = outbox.items.find((i) => i.id === item.id) ?? item;
   return (
@@ -262,6 +262,7 @@ export function KeptOnPhone({ item, onNew, newLabel = 'Record another', onDone }
         <Amounts>{now.totalMinor > 0 ? `, ${money(now.totalMinor)}` : ''}</Amounts>
       </p>
       <EntryState item={now} />
+      {note && now.state !== 'discarded' && <p className="alert alert-warning" data-testid="kept-photo-note">{note}</p>}
       {/* A form on its own page (issue #1142, review of #1143): Done goes back to the list and is the main button. */}
       {onDone ? (
         <div className="stack">
