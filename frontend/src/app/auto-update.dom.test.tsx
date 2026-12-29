@@ -84,7 +84,9 @@ describe('the app is too old for the server (426 app_too_old)', () => {
     const { AutoUpdateLayer, forceUpdate } = await import('./auto-update');
     const load = vi.fn(async () => 'reloaded' as const);
     render(<AutoUpdateLayer />);
+    // The server is asked first (issue #1715), and does not answer here.
     act(() => forceUpdate(load, () => true));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 0))));
     expect(screen.getByRole('alertdialog').textContent).toContain('No internet. The update goes on when the internet is back.');
     expect(load).not.toHaveBeenCalled();
     setOnline(true);

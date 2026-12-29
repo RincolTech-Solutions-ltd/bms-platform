@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { Toast } from '../areas/staff/retail/toast';
-import { claimReload, LEAVE_MS, lineWorks, loadFreshApp, loadOnTap, loadSaved, OFFLINE_MESSAGE, reloadClaimState, UNSAVED_WORDS, useUnsavedWarning, type Loaded } from './stale-app';
+import { claimReload, LEAVE_MS, lineWorks, loadFreshApp, loadOnTap, loadSaved, OFFLINE_MESSAGE, reloadClaimState, serverAnswers, UNSAVED_WORDS, useUnsavedWarning, type Loaded } from './stale-app';
 import { pageHasWork, watchPageWork } from './page-work';
 import { pageHoldsWork } from './screen-files';
 import { hasUnsavedWork } from './unsaved-work';
@@ -513,7 +513,7 @@ export const updater = createUpdater({
  * The too-old screen's load (#1578): a reload while the new worker still waits would land in the same old app, refused again, so past
  * the limit it offers the button instead, and the new app goes on saving meanwhile.
  */
-const loadPastOld = () => loadFreshApp(undefined, undefined, false, true);
+const loadPastOld = (phoneWrong: boolean) => loadFreshApp(undefined, undefined, phoneWrong, true);
 /** The same on a tap, which asks the server before it believes a phone that says it is offline (issue #1696). */
 const tryPastOld = () => getNewApp(() => loadOnTap(undefined, true), !isOnline());
 
@@ -522,32 +522,54 @@ const tryPastOld = () => getNewApp(() => loadOnTap(undefined, true), !isOnline()
  * loads as #543's "Load the page again" does: it waits up to 45 s for the new worker, then reloads. A new worker still not in charge by
  * then gets the button instead of a reload into the same old app (#1578).
  */
-export function forceUpdate(load: () => Promise<Loaded> = loadPastOld, claim: () => boolean = () => claimReload()): void {
+export function forceUpdate(load?: (phoneWrong: boolean) => Promise<Loaded>, claim?: () => boolean): void {
   if (shown.kind === 'forced' && shown.state === 'updating') return;
-  if (!isOnline()) return show({ kind: 'forced', state: 'offline' });
-  // Reloaded less than a minute ago and still too old: the person gets the button rather than a loop.
-  if (!claim()) return show({ kind: 'forced', state: 'stuck' });
-  getNewApp(load);
+  if (isOnline()) return beginUpdate(false, load, claim);
+  if (shown.kind !== 'forced') show({ kind: 'forced', state: 'updating', online: true });
+  void onceServerAnswers(() => beginUpdate(true, load, claim));
 }
 
-function getNewApp(load: () => Promise<Loaded> = loadPastOld, online = false): void {
+function beginUpdate(phoneWrong: boolean, load?: (phoneWrong: boolean) => Promise<Loaded>, claim: () => boolean = () => claimReload()): void {
+  // Reloaded less than a minute ago and still too old: the person gets the button rather than a loop.
+  if (!claim()) return show({ kind: 'forced', state: 'stuck' });
+  getNewApp(load, phoneWrong);
+}
+
+let askingServer = false;
+/**
+ * The too-old screen on a phone that says it is offline (issue #1715): a phone can say so wrongly, the server has just answered it with the refusal,
+ * and this screen has no button while it waits for the internet. So the server is asked, for 3 seconds at most, and `go` runs when it answers.
+ */
+async function onceServerAnswers(go: () => void): Promise<void> {
+  if (askingServer) return;
+  askingServer = true;
+  const mine = shown;
+  const answers = await serverAnswers(true);
+  askingServer = false;
+  if (shown !== mine) return;
+  if (answers) go();
+  else if (mine.kind === 'forced' && mine.state === 'updating') show({ kind: 'forced', state: 'offline' });
+}
+
+function getNewApp(load: (phoneWrong: boolean) => Promise<Loaded> = loadPastOld, online = false): void {
   show({ kind: 'forced', state: 'updating', online });
   const mine = shown;
   const stuck = () => shown === mine && show({ kind: 'forced', state: 'stuck' });
   // A load that fails, a new app still not in charge, or a page that never went offers the button rather than leaving "Updating the app"
   // on screen for ever.
-  void load().then((r) => {
+  void load(online).then((r) => {
     if (r === 'offline') show({ kind: 'forced', state: 'offline', begun: true });
     else if (r === 'waiting') stuck();
     else setTimeout(stuck, LEAVE_MS);
   }, stuck);
 }
 
-/** The network is back under the too-old screen: what was begun goes on, else it starts as at the 426. */
+/** Looks whether the network is back under the too-old screen, or was there all along: what was begun goes on, else it starts as at the 426. */
 function backOnline(): void {
-  if (shown.kind !== 'forced' || shown.state !== 'offline' || !isOnline()) return;
-  if (shown.begun) getNewApp();
-  else forceUpdate();
+  if (shown.kind !== 'forced' || shown.state !== 'offline') return;
+  const start = shown.begun ? (phoneWrong: boolean) => getNewApp(undefined, phoneWrong) : beginUpdate;
+  if (isOnline()) start(false);
+  else void onceServerAnswers(() => start(true));
 }
 
 /**

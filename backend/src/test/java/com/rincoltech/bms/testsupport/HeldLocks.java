@@ -29,10 +29,26 @@ public final class HeldLocks {
     /** The request, sent and waiting for a lock that {@code holder} has. */
     public static <T> CompletableFuture<T> sentAndWaitingFor(Connection holder, Supplier<T> request)
             throws SQLException, InterruptedException {
+        return sentAndWaiting(
+                holder, request, "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY (pg_blocking_pids(pid))");
+    }
+
+    /** The request, sent and waiting for a lock of another request that itself waits for {@code holder}. */
+    public static <T> CompletableFuture<T> sentAndWaitingBehind(Connection holder, Supplier<T> request)
+            throws SQLException, InterruptedException {
+        return sentAndWaiting(
+                holder,
+                request,
+                "SELECT count(*) FROM pg_stat_activity a, unnest(pg_blocking_pids(a.pid)) AS ahead(pid)"
+                        + " WHERE ? = ANY (pg_blocking_pids(ahead.pid))");
+    }
+
+    private static <T> CompletableFuture<T> sentAndWaiting(Connection holder, Supplier<T> request, String waiting)
+            throws SQLException, InterruptedException {
         int pid = pid(holder);
         CompletableFuture<T> sent = CompletableFuture.supplyAsync(request);
         Instant giveUp = Instant.now().plus(Duration.ofSeconds(20));
-        while (!waitsFor(pid)) {
+        while (TestDatabase.owner().sql(waiting).param(pid).query(Long.class).single() == 0) {
             assertThat(sent)
                     .as("the request ended without waiting for the lock")
                     .isNotDone();
@@ -48,14 +64,5 @@ public final class HeldLocks {
             rs.next();
             return rs.getInt(1);
         }
-    }
-
-    private static boolean waitsFor(int holder) {
-        return TestDatabase.owner()
-                        .sql("SELECT count(*) FROM pg_stat_activity WHERE ? = ANY (pg_blocking_pids(pid))")
-                        .param(holder)
-                        .query(Long.class)
-                        .single()
-                > 0;
     }
 }
