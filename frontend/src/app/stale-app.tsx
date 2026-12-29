@@ -1,6 +1,6 @@
 import { createLazyRoute, useRouter, type ErrorComponentProps } from '@tanstack/react-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { PRELOAD_OFFLINE_HINT, reportPreloadError, useScreenStands } from './auto-update';
+import { coverWhileSaving, PRELOAD_OFFLINE_HINT, reportPreloadError, useScreenStands } from './auto-update';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
 import { otherBuildSaved } from '../offline/readiness';
@@ -277,20 +277,30 @@ const saysOffline = () => typeof navigator !== 'undefined' && navigator.onLine =
  * leaves a new worker waiting when the old one was busy as it installed (#1519), so the worker is asked to take over
  * (`BMS_TAKE_OVER`, public/offline-sw.js): a waiting one at once, an installing one as soon as it is installed, and again
  * every TAKE_OVER_EVERY_MS until `limitMs`. Without that ask "Load the page again" waited out the limit and reloaded into the
- * old app, which the server refused again (#1578). `found` hears of a new worker that has not taken over yet. True when it took over.
+ * old app, which the server refused again (#1578). `found` hears of a new worker that has not taken over yet. Says how it ended: a worker
+ * took `over`, there was `none`, or its install `failed`, `away` when the internet was away meanwhile.
  */
-async function updateWorker(checkMs: number, limitMs: number, found: (next: ServiceWorker) => void = () => undefined): Promise<boolean> {
+async function updateWorker(checkMs: number, limitMs: number, found: (next: ServiceWorker) => void): Promise<'over' | 'none' | 'failed' | 'away'> {
   const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
-  if (!sw) return false;
+  if (!sw) return 'none';
   const regs = await sw.getRegistrations();
   await Promise.race([Promise.all(regs.map((r) => r.update().catch(() => undefined))), wait(checkMs)]);
   const reg = regs.find((r) => r.installing ?? r.waiting);
   const next = reg?.installing ?? reg?.waiting;
-  if (!reg || !next) return false;
+  if (!reg || !next) return 'none';
   found(next);
+  // Failed before anybody could listen: nothing would tell of it any more.
+  if (next.state === 'redundant') return 'failed';
   let asking: ReturnType<typeof setInterval> | undefined;
+  let tookOver = false;
+  let away = false;
+  // The browser tells of the shortest moment; a server out of reach is only known by the app's own word.
+  const gone = () => void (away = true);
+  const page = typeof window === 'undefined' ? undefined : window;
+  page?.addEventListener('offline', gone);
+  const looking = setInterval(() => isOffline() && gone(), LOOK_EVERY_MS);
   try {
-    return await new Promise<boolean>((resolve) => {
+    tookOver = await new Promise<boolean>((resolve) => {
       sw.addEventListener('controllerchange', () => resolve(true), { once: true });
       const takeOver = () => {
         if (asking !== undefined) return;
@@ -311,8 +321,40 @@ async function updateWorker(checkMs: number, limitMs: number, found: (next: Serv
     });
   } finally {
     clearInterval(asking);
+    clearInterval(looking);
+    page?.removeEventListener('offline', gone);
+  }
+  return tookOver ? 'over' : away ? 'away' : 'failed';
+}
+
+/**
+ * The same, true when a new worker took over. With `again` an install that failed is asked for once more (issue #1687), and again after one during
+ * which the internet was away, MOST_AGAIN times in all: files asked for in such a moment are lost and the install then fails when it is back, while
+ * the too-old screen promises to go on by itself. What was saved is kept, so each go fetches only the rest. The first asks for no proof that the
+ * internet was away, since a page does not hear of every short moment.
+ */
+async function updateUntilOver(checkMs: number, limitMs: number, found: (next: ServiceWorker) => void, again: boolean): Promise<boolean> {
+  // The app's own check when the internet is back may start a saving too, and that one can take over while nobody waits for it: seen in WebKit,
+  // 17 ms after the first had failed. So who is in charge is looked at, not only listened for.
+  const inCharge = () => (typeof navigator === 'undefined' ? undefined : navigator.serviceWorker?.controller);
+  const before = inCharge();
+  for (let times = 0; ; times++) {
+    const end = await updateWorker(checkMs, limitMs, found);
+    if (end === 'over' || inCharge() !== before) return true;
+    if (!again || isOffline() || times === MOST_AGAIN || !(end === 'away' || (end === 'failed' && times === 0))) return false;
+    await wait(AGAIN_MS + Math.random() * AGAIN_SPREAD_MS);
+    if (inCharge() !== before) return true;
   }
 }
+
+/** How often a saving that failed is started again by itself before the button comes. */
+const MOST_AGAIN = 3;
+/** The wait before that, not the same on every phone: many come back together when a line does, and would ask at the same moment. */
+const AGAIN_MS = 500;
+const AGAIN_SPREAD_MS = 2_500;
+
+/** How often a wait for a new worker looks whether the server is out of reach by the app's own word. */
+const LOOK_EVERY_MS = 1_000;
 
 /** How often a new worker that has not taken over yet is asked again (#1519: a busy old worker lets an ask go by). */
 const TAKE_OVER_EVERY_MS = 1_000;
@@ -358,10 +400,10 @@ export async function loadFreshApp(
   let behind = false;
   let inCharge = false;
   let found: ServiceWorker | undefined;
-  const updated = updateWorker(Math.min(CHECK_LIMIT_MS, limitMs), limitMs, (next) => {
+  const updated = updateUntilOver(Math.min(CHECK_LIMIT_MS, limitMs), limitMs, (next) => {
     behind = true;
     found = next;
-  }).then(
+  }, stayIfOld).then(
     (tookOver) => {
       behind = false;
       inCharge = tookOver;
@@ -384,8 +426,8 @@ export async function loadFreshApp(
   // The browser's own word only: a server slow to answer a health check is no reason to hold back the reload.
   if (!inCharge && saysOffline()) return 'offline';
   // #1578: a reload now would land in the old app, which the server refuses again; the caller says so and offers the button,
-  // while the new app goes on saving in the background.
-  if (found && !inCharge && stayIfOld) return 'waiting';
+  // while the new app goes on saving in the background. With the internet away again by the app's own word it goes on when that is back.
+  if (found && !inCharge && stayIfOld) return isOffline() ? 'offline' : 'waiting';
   // Whoever asked, and whichever app comes: the next page starts nothing by itself for a minute, it offers the button.
   countFromNow();
   reload();
@@ -411,10 +453,30 @@ async function loadPage(tapped = true, update: () => Promise<Loaded> = loadOnTap
   else if ((await update()) === 'offline') {
     // The phone counts as offline, now or all along: the page loads as it is when the server answers all the same.
     if (!(await works())) return false;
+    const uncover = await savingEnds();
     location.reload();
+    await wait(LEAVE_MS);
+    uncover();
+    return true;
   }
   await wait(LEAVE_MS);
   return true;
+}
+
+/**
+ * Waits while a new version is being saved, which a page load now could cut off (issue #1687), under the update screen, so a tap shows at once that
+ * something happens. UPDATE_LIMIT_MS at most: a worker can stand still in its install and never finish, and the page must load all the same.
+ * What it returns takes the screen away.
+ */
+async function savingEnds(): Promise<() => void> {
+  const until = Date.now() + UPDATE_LIMIT_MS;
+  const saving = async () => (await navigator.serviceWorker?.getRegistrations?.().catch(() => []))?.some((reg) => reg.installing);
+  let uncover = () => undefined as void;
+  for (let first = true; Date.now() < until && (await Promise.race([saving(), wait(LOOK_EVERY_MS)])); first = false) {
+    if (first) uncover = coverWhileSaving();
+    await wait(LOOK_EVERY_MS);
+  }
+  return uncover;
 }
 
 /** The words for a screen whose files did not arrive although the internet is there: nothing is known but that. */

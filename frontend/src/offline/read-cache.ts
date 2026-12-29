@@ -1,6 +1,6 @@
 import { hydrate, onlineManager, type DehydratedState, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { droppedConnection, type Me } from '../api/client';
-import { businessToday, businessZone, daysBefore } from '../api/retail';
+import { businessToday, businessZone, daysBefore, showDayMonth } from '../api/business-day';
 import type { Connectivity } from './connectivity';
 import type { OfflineStore } from './store';
 
@@ -506,8 +506,7 @@ function browserEvents(setOnline: (online: boolean) => void): (() => void) | und
 
 /** "today at 14:05", or "2 Nov at 14:05" for an earlier day, in the business's time zone. */
 export function figuresTime(at: number, now: number, zone: string = businessZone()): string {
-  const day = (t: number, year = false) =>
-    new Intl.DateTimeFormat('en-GB', { timeZone: zone, day: 'numeric', month: 'short', ...(year && { year: 'numeric' }) }).format(new Date(t));
+  const day = (t: number) => businessToday(new Date(t), zone);
   const time = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(at));
-  return `${day(at, true) === day(now, true) ? 'today' : day(at)} at ${time}`;
+  return `${day(at) === day(now) ? 'today' : showDayMonth(day(at))} at ${time}`;
 }

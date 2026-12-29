@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { businessZone } from '../../../api/retail';
+import { showWhen } from '../../../api/business-day';
 import { advisor, type AdvisorSettings, type AdvisorSettingsChange } from '../../../api/advisor';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -18,12 +18,6 @@ import { SettingRow } from '../../../app/ui/SettingRow';
 // switches it on, and only possible when the platform has named the business. Saved under the version that was read. When the
 // notice changes after a business accepted an earlier one (issue #1364, ADR-210), the page shows the new one to accept; the
 // assistant stays on meanwhile, and the page says so.
-
-function When({ iso }: { iso: string | null }) {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return <>{Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: businessZone() })}</>;
-}
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
@@ -49,7 +43,7 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
       {!saved.allowed && <p role="note" className="alert alert-info">The AI assistant is an add-on to your plan. The platform has not opened it for your business yet. Ask the platform operator to switch it on.</p>}
       {saved.allowed && !saved.provider_configured && <p role="note" className="alert alert-info">No provider is set up on the platform, so the automatic summary is shown.</p>}
       {saved.enabled && saved.acknowledged_at && !changed && (
-        <p className="hint">{acceptedAnother(saved) ? 'An earlier notice' : 'The notice'} was accepted on <When iso={saved.acknowledged_at} />.</p>
+        <p className="hint">{acceptedAnother(saved) ? 'An earlier notice' : 'The notice'} was accepted on {showWhen(saved.acknowledged_at)}.</p>
       )}
       {saved.enabled && !changed && (
         <NoticeText notice={saved.acknowledgement} />
@@ -65,7 +59,7 @@ export function AssistantSwitch({ saved, canManage, busy, error, onChange }: {
         >
           <p role="note" className="alert alert-info">
             <span>
-              {modulesChanged(saved) ? 'This notice is for the parts of BMS your business uses now.' : 'This notice is new.'} Your business accepted an earlier one{saved.acknowledged_at && <> on <When iso={saved.acknowledged_at} /></>}
+              {modulesChanged(saved) ? 'This notice is for the parts of BMS your business uses now.' : 'This notice is new.'} Your business accepted an earlier one{saved.acknowledged_at && <> on {showWhen(saved.acknowledged_at)}</>}
               {firstNotice(saved.acknowledged_text_version) ? ', which did not say everything that is sent' : ''}.
               {' '}The assistant is still on. {canManage ? 'Read the new notice and accept it, or switch the assistant off.' : 'A business administrator has to read it and accept it.'}
             </span>

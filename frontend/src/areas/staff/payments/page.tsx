@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { businessZone } from '../../../api/retail';
+import { showWhen } from '../../../api/business-day';
 import { type MerchantAccount, payments } from '../../../api/payments';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -17,12 +17,6 @@ import { useSayDone } from '../retail/toast';
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
-function When({ iso }: { iso: string | null }) {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return <>{Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: businessZone() })}</>;
-}
-
 export function AccountStatus({ account }: { account: MerchantAccount }) {
   const badge = account.status === 'verified' ? 'badge badge-success' : account.status === 'failed' ? 'badge badge-danger' : 'badge';
   return (
@@ -37,7 +31,7 @@ export function AccountStatus({ account }: { account: MerchantAccount }) {
       </p>
       {account.last_checked_at && (
         <p className="hint">
-          Last tested <When iso={account.last_checked_at} />.
+          Last tested {showWhen(account.last_checked_at)}.
         </p>
       )}
       {account.status === 'failed' && account.failure_reason && <p className="hint">{failureWords(account.failure_reason)}</p>}

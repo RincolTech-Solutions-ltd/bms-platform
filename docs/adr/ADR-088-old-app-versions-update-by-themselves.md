@@ -42,6 +42,8 @@ version" is said only when there is one. It replaces decision 4's rule that a fa
 **Amended by issue #1672 (29 Dec 2026, the product owner):** decisions 12 and 13 below are added: the server's log hears of a screen file that did not
 arrive, and the update screen and its cover show the business's own icon.
 
+**Amended by issue #1687 (29 Dec 2026):** decision 14 below is added: an update goes on after failed answers and after a line that went dead.
+
 **Amended by issue #1677 (29 Dec 2026):** decision 11 says what stands before Try again loads a page with something unsaved, what is said when this browser does
 not read a page, that a tap asks the server before the phone's word that it is offline is believed, and that the tunnel's own errors count as a server in trouble.
 
@@ -248,8 +250,8 @@ commit time as well.
    - **What changed in the wait,** each because the words above would not be true without it. (a) The 45 s limit starts over as long as the
      screen saw more files saved during it: a reload at that moment cut off a download that was getting there. While the new worker is still
      saving it also goes on with nothing new to see, since files land only when a whole pack has come: 3 minutes with no new file and 9 minutes in all
-     at most, enough for three packs together at about 23 kbps and for the whole app at about 18 kbps. A file that never answers has no other limit, so
-     the wait must have one. Then the too-old screen offers Try again and the others load the page again, as before; what is saved stays. (b) With the browser offline and the new worker not in charge, nothing reloads at the end of the wait; the page says it is offline and
+     at most, enough for three packs together at about 23 kbps and for the whole app at about 18 kbps. The wait has these limits whatever
+     the worker does; since #1687 a file that never answers has one of its own (decision 14). Then the too-old screen offers Try again and the others load the page again, as before; what is saved stays. (b) With the browser offline and the new worker not in charge, nothing reloads at the end of the wait; the page says it is offline and
      goes on when the network is back, on the too-old screen without a second claim of the one reload a minute. (c) The too-old screen also
      looks each ten seconds whether it is still offline, since a server that did not answer for a while brings no online event. (d) The too-old
      screen never loads the page again while a new worker was found and is not in charge, also when its install failed: the wait can now be
@@ -355,6 +357,45 @@ commit time as well.
     - **It does not change on a screen that stands.** Where the phone keeps none (a first visit, no logo, a cleared storage) it is the app's icon as before, to the end.
       A kept one that cannot be drawn gives way to the app's icon too.
     - A data address, since the content security policy already allows `data:` pictures and nothing else may be fetched at that moment.
+
+14. **An update goes on after failed answers and after a line that went dead (added by #1687).** A browser test stood on "Updating the app" for 90
+    seconds after the internet was back. What was found, and how it is known:
+    - **Reproduced: failed answers stop an update in Chrome for good.** While a worker installs, Chromium runs three of its requests at a time, and an
+      answer keeps its place until its body is read or let go of. The worker dropped failed answers unread. After three of them, a 502 or 503 from the
+      gateway, it asked for nothing any more, with the internet there all along, while the page itself loaded as usual. A bare page and worker outside
+      this app, in a browser started without any test tool, do the same.
+      WebKit, the browser of every iPhone, went on after them. The worker now lets go of every answer it does not use.
+    - **Reproduced: three requests on a dead line stop it too, in Chromium and in WebKit.** Packs were given up after 10 seconds of silence; the files fetched one by one and the
+      page's own file never were. They are now, all by one rule: a request is given up when nothing at all has come for 10 seconds, for it or for any
+      other file being saved. So a slow line is not cut off, nor is a file that waits its turn behind a slow one. A file that got only silence is asked for
+      again without using up its two tries; after six silences for one file, whatever failed between them, the line counts as dead and the install ends, to go on at the next one.
+    - **Reproduced in both browsers: the internet was away for a moment while the new version was saved, and the saving failed once it was back.** The
+      files asked for in that moment were lost, so the screen ended in "The app could not finish updating" and a button, where it had promised to go on by
+      itself. On the too-old screen a saving that failed is now started once more by itself, whether or not the page noticed that the internet was
+      away: a moment of a few milliseconds is not always noticed. After a saving during which it did notice that, it starts again too. Three more
+      starts at most, so four savings in all, each new one after a wait of half a second to three seconds, not the same on every phone, so that many phones that come back together do not all
+      ask at the same moment; then the button comes. What was saved is kept, so each go fetches only the rest. With the internet away by the
+      app's own word at the end, the screen says so and waits.
+    - **Reproduced in WebKit: the new version was in charge and the button still showed.** The app's own check when the internet is back may start a
+      saving too. In a trace that one took over 17 ms after the first had failed, while the page waited for nobody, so the page's own next try found nothing
+      new and showed the button for good. The page now looks at who is in charge, besides listening for it. Should the new version take over
+      after the button came, the screen goes on by itself as well, also when another version was ready before that screen came. Never
+      with anything on the page that could be lost, typed in a form that registers itself or not, nor with a save on its way: then the button stays. A failed CI run had ended on
+      the same state in both browsers: the new version saved whole and the old page on its button.
+    - **Load the page again does not cut a saving short, nor wait for ever.** When an update answered that the phone is offline and the server answers
+      all the same (decision 11), the page loads as it is. While a new version is being saved it first waits for that to end, for 45 seconds at most: in one
+      traced WebKit run an installing worker stood still and never finished, and the page must load all the same. After the tap the button shows
+      that it is busy while the server is asked; then the update screen stands, with no word of no internet. 45 seconds is what every other wait for a new version gets (`UPDATE_LIMIT_MS`): a phone on mobile data needs far
+      more than a few seconds, and with a shorter limit each tap would cut the saving off again.
+    - **A worker that stands still in its install (seen in WebKit, not explained).** On the too-old screen the person sees "Updating the app" and, after 3
+      minutes with nothing new saved, the button. The same worker is still there, so each tap can wait 3 minutes more. Closing the app fully and opening
+      it again is the way out: the browser then ends that worker. Read from the code, not tried on a phone.
+    - **Seen in every run: the update went on 6 to 11 seconds after the internet was back.** At the browser's `online` event the app's own word still
+      said offline, so only the next look, every 10 seconds, went on. The server is now asked at that event.
+    - **The failed run itself: explained by that last point as far as can be known.** Its own steps, on the code before this, end on
+      that button and wait the same 90 seconds when the internet comes back about when the packs are given up, 10 seconds into the saving: 9.7 seconds
+      failed in Chromium only, as in the run, 10.04 and 10.3 seconds in both. At the other moments tried they pass. The log of the run has no state of the
+      page, so that its moment was this one is not proven. The test now says what the page, the workers and the server were doing when it runs out of time.
 
 ## Consequences
 

@@ -3,7 +3,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { type ReceiptStatusFilter, type UnallocatedReceipt, receipts } from '../../../api/payments';
-import { businessToday, businessZone } from '../../../api/retail';
+import { businessToday, businessZone, showWhen } from '../../../api/business-day';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { NoAccess } from '../../../app/ui/EmptyState';
@@ -31,12 +31,6 @@ import { Amounts } from '../../../components/Amounts';
 // never part of the answer.
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
-
-function when(iso: string | undefined): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: businessZone() });
-}
 
 type Action = 'allocate' | 'refund';
 
@@ -142,7 +136,7 @@ function Row({ receipt, canAsk, action, setAction, onAsked }: { receipt: Unalloc
   return (
     <li className="rt-card stack" data-testid="receipt">
       <h3>
-        <Amounts>{money(receipt.amount_minor, receipt.currency)}</Amounts> <span className="hint">paid {when(receipt.paid_at)}</span>
+        <Amounts>{money(receipt.amount_minor, receipt.currency)}</Amounts> <span className="hint">paid {showWhen(receipt.paid_at)}</span>
       </h3>
       <p>{refusalWords(receipt.refusal_code)}.</p>
       <dl className="facts">

@@ -3,7 +3,7 @@ import { Toast } from '../areas/staff/retail/toast';
 import { claimReload, LEAVE_MS, loadFreshApp, loadOnTap, reloadClaimState, reloadOnce } from './stale-app';
 import { pageHasWork, watchPageWork } from './page-work';
 import { hasUnsavedWork } from './unsaved-work';
-import { appKnownOffline } from '../offline/connectivity';
+import { appKnownOffline, askConnection } from '../offline/connectivity';
 import { buildInCharge, pageBuild, replacedByWorker } from '../offline/readiness';
 import { coverGone, coverStays } from './update-cover';
 import { clearRoomTry } from './update-progress';
@@ -359,8 +359,8 @@ type Shown =
   | { kind: 'none' }
   | { kind: 'notice'; hint?: string }
   | { kind: 'updating' }
-  /** Load the page again was tapped on the notice of a screen's missing file: the new app is on its way (#1594). */
-  | { kind: 'getting' }
+  /** Load the page again was tapped: the new app is on its way (#1594). `online`: the server answers, whatever the browser says (#1687). */
+  | { kind: 'getting'; online?: boolean }
   /** `begun`: this page was already getting the new app when the network went, so it goes on without a new claim. */
   | { kind: 'forced'; state: 'updating' | 'offline' | 'stuck'; begun?: boolean }
   | { kind: 'preload-error'; hint?: string; busy?: boolean };
@@ -492,7 +492,12 @@ export const updater = createUpdater({
   now: () => Date.now(),
   // A preload-error notice already up falls back to this one (review of #1031): without it, a worker taking over while a
   // screen could not open (something unsaved) would never be announced at all, since nothing else revisits that state.
-  notify: () => !screenStands() && show({ kind: 'notice' }),
+  // The too-old screen that had given up, or waits for the internet, goes on instead (#1687): the browser may start a saving of its own that
+  // ends well after the page's did not, and then the new version is in charge while its button still asks for a tap.
+  notify: () => {
+    goOn();
+    if (!screenStands()) show({ kind: 'notice' });
+  },
   forget: () => shown.kind === 'notice' && show({ kind: 'none' }),
   armIdleTimer: (fn, ms) => {
     if (idleHandle !== undefined) clearTimeout(idleHandle);
@@ -586,8 +591,20 @@ const SLEPT_MS = 60_000;
  */
 export async function workerTookOver(): Promise<void> {
   const own = pageBuild();
-  if (own && (await buildInCharge()) === own) updater.sameBuild();
-  else updater.workerChanged();
+  if (own && (await buildInCharge()) === own) return updater.sameBuild();
+  updater.workerChanged();
+  // One that was ready before the too-old screen came is not told of again.
+  goOn();
+}
+
+/**
+ * The too-old screen that had given up goes on when a new version is in charge (#1687). Never with anything on the page that a page load could
+ * lose, in a form that registers itself or not, nor with a save or a new session on its way: the button stays, and a tap decides.
+ */
+function goOn(): void {
+  if (shown.kind !== 'forced' || shown.state === 'updating') return;
+  if (hasUnsavedWork() || pageHasWork() || isTyping() || updater.writing > 0 || busy()) return;
+  getNewApp();
 }
 
 async function lookForTakeover(): Promise<void> {
@@ -645,7 +662,8 @@ export function startAutoUpdate(renewing: () => boolean = () => false): () => vo
   window.addEventListener('online', () => {
     updater.check();
     updater.trySoon();
-    backOnline();
+    // The app's own word still says offline at this moment; its ping is answered well before the next tick (issue #1687).
+    void askConnection().then(backOnline);
   }, { signal });
   const onActivity = (event: Event) => {
     // A second tap on the notice itself is no work to protect: it must not call off the update it asks for (#1425).
@@ -674,6 +692,15 @@ function loadAgain(): void {
   // Every saved file is looked at first, a moment on a slow phone: the button says it is working.
   show({ kind: 'preload-error', busy: true });
   void loadOnTap().then((r) => r === 'offline' && flashHint('preload-error', PRELOAD_OFFLINE_HINT));
+}
+
+/** The update screen while a tap waits for a new version to be saved (#1687), unless it stands already; what comes back takes it away. */
+export function coverWhileSaving(): () => void {
+  if (screenStands()) return () => undefined;
+  const before = shown;
+  show({ kind: 'getting', online: true });
+  const mine = shown;
+  return () => void (shown === mine && show(before));
 }
 
 /** The new app under the update screen (#1594), then the notice again should the page not go: something on the page is unsaved. */
@@ -723,7 +750,7 @@ export function AutoUpdateLayer() {
       />
     );
   }
-  if (now.kind === 'getting') return <UpdatingScreen />;
+  if (now.kind === 'getting') return <UpdatingScreen online={now.online} />;
   if (now.kind !== 'forced') return null;
   return <UpdatingScreen state={now.state === 'stuck' ? 'failed' : now.state === 'offline' ? 'offline' : 'getting'} onTry={() => getNewApp()} />;
 }
