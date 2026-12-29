@@ -87,8 +87,11 @@ their work on the phone.
    - *One key is one entry (issue #1558).* The outbox never writes over an entry. When another entry of the same form is on the
      phone under the same key (the form was opened again while its first request was on its way), the form says that this one was not
      saved, names the earlier one, and keeps what was typed under a new key. The same entry saved again stays one entry. This holds
-     for every form that saves through `useEntrySave`. A repayment and a delivery send no day for today, so their day is then read from
-     the form's draft (`paidOn`, `purchasedOn`): only the day changed is another entry, in either direction (issue #1604), also when neither of the two sends its day (issue #1605).
+     for every form that saves through `useEntrySave`. No form sends a day for today, and most send none with no internet,
+     so the day is then read from the form's draft (`dayOf`): only the day changed is another entry, in either direction (issue #1604), also when
+     neither of the two sends its day (issue #1605). It holds for an expense, savings, a withdrawal, a banking, an advance, a repayment, a stock move
+     and a delivery (issue #1737). A changed day is always refused in those words, also when the first save never left the phone: the phone does not
+     guess which of the two days is right. What was typed can be saved again on purpose, as one more entry.
    - *A form throws its key away only when nothing sent under it can have been recorded (issue #1571).* Clear and Cancel start
      a new entry under a new key, so after a 5xx, a lost answer or a key still being worked on the same entry typed again
      would be recorded twice. The form then says that it may already be saved and to send it again. Clear asks first, as Sell
