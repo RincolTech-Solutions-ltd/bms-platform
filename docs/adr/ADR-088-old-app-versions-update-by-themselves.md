@@ -49,6 +49,9 @@ arrive, and the update screen and its cover show the business's own icon.
 **Amended by issue #1677 (29 Dec 2026):** decision 11 says what stands before Try again loads a page with something unsaved, what is said when this browser does
 not read a page, that a tap asks the server before the phone's word that it is offline is believed, and that the tunnel's own errors count as a server in trouble.
 
+**Amended by issues #1695 and #1696 (29 Dec 2026):** the words about unsaved work stand before every button of a screen that did not open, and a tap that gets
+a new version asks the server too before it believes that the phone is offline (decision 11).
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -326,7 +329,9 @@ commit time as well.
     - **Said before anything is lost (added by #1677).** When only a page load is left and something on the page is unsaved, Try again does not load it: it says
       "The app must load again to open this page. Anything you have not saved may be lost." with Load the page again, which does. For a second after
       the words appear a tap does nothing, and a key held down counts once, so a double tap cannot load the page before they are read. The words go when the work
-      has been saved. It says the same when a part of an open screen did not come.
+      has been saved. It says the same when a part of an open screen did not come, and since #1695 Load the page again does so on "This screen could not open.", on its
+      notice (decision 4) and on the screen that is not saved on the phone. The work is looked for once more just before the page goes, since the server is asked first and somebody
+      can type meanwhile: then the words come and the page stays.
     - **A page this browser does not read (added by #1677).** Every file is here and the browser says that it cannot read the script. The page loads again once as
       above, since the copy may have been bad; when the same screen of the same build fails the same way on the new page, it says "This page does not open in this
       browser. Try again. If it still does not open, update the browser." It does not say that the browser is too old: half a file that keeps coming looks
@@ -334,7 +339,9 @@ commit time as well.
       goes when the screen opens. Two files that do not belong together (a missing export) are a `SyntaxError` too, and are not taken for this.
     - **A phone that says wrongly that it is offline (added by #1677).** On a tap `/healthz` is asked, for 3 seconds at most, before that is believed. By itself the
       app still goes by the phone's word. With no internet, Load the page again on "This screen could not open." says "You are offline. Try
-      again when you are back online.", where it was busy for 15 seconds and then said nothing.
+      again when you are back online.", where it was busy for 15 seconds and then said nothing. Since #1696 the same holds for every tap that gets a new
+      version: Load the page again on "A new version of the app is ready." and on the notice over unsaved work, Update now, and Try again on the update screen.
+      Update now on a phone that is offline says "You are offline. The app will update when you are back online.", where it said that it would start in a moment.
     - **Nothing else is touched.** No sale, draft, sign-in or worker registration is removed.
     - The camera of the barcode scanner loads the same way but never loads the page again: the sale behind it stays.
     - A file that neither arrives nor fails is still waited for while the server answers (ADR-150 decision 7): a big screen on 2G is slow, not missing.

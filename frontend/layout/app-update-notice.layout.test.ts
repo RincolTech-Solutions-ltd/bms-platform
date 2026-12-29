@@ -20,6 +20,8 @@ afterAll(async () => {
 const CASES = [
   { name: 'a new version is ready', query: 'notice', words: 'A new version is ready. It starts when you are not busy.', button: 'Update now' },
   { name: 'this screen could not open', query: 'preload-error', words: 'This screen could not open.', button: 'Load the page again' },
+  // The longest words of a notice, after the first tap (issue #1695).
+  { name: 'unsaved work may be lost', query: 'unsaved', words: 'The app must load again to open this page. Anything you have not saved may be lost.', button: 'Load the page again', tap: true },
 ];
 
 for (const width of [360, 412]) {
@@ -28,9 +30,13 @@ for (const width of [360, 412]) {
       for (const c of CASES) {
         it(`${c.name}: wraps inside the phone, no sideways scroll, a 48px button`, async () => {
           const page = await browser.newPage({ viewport: { width, height: 700 }, hasTouch: true, isMobile: true });
+          // What the tap says depends on the internet; that of the machine that runs this has no say in it.
+          await page.addInitScript(() => Object.defineProperty(navigator, 'onLine', { get: () => true }));
           const button = page.getByRole('button', { name: c.button });
           await openLayout(page, `layout/app-update-notice.html?case=${c.query}&font=${font}`, button);
           await settle(button);
+          if (c.tap) await button.click();
+          await page.getByText(c.words).waitFor();
           expect(await page.getByText(c.words).count(), 'the words show once').toBe(1);
           const pill = page.locator('.toast').first();
           const fits = await pill.evaluate((el) => {
@@ -41,6 +47,16 @@ for (const width of [360, 412]) {
           expect(fits.right).toBeLessThanOrEqual(width);
           expect(fits.scroll).toBeLessThanOrEqual(fits.client + 1);
           const box = await button.boundingBox();
+          // The button's words stand on one line, and never beside words squeezed into a narrow column (issue #1695).
+          const lines = await button.evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+          });
+          expect(lines, 'lines of the button').toBe(1);
+          const words = await pill.locator('.toast-words').boundingBox();
+          expect(words && words.width, 'width of the words').toBeGreaterThanOrEqual(175.5);
+          if (words && box && c.tap) expect(words.y + words.height, 'the button is under the words').toBeLessThanOrEqual(box.y + 12);
           expect(box && box.height >= 48 && box.x >= 0 && box.x + box.width <= width, JSON.stringify(box)).toBe(true);
           expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
           await page.close();
