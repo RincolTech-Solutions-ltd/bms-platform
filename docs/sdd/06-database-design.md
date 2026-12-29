@@ -2228,8 +2228,8 @@ position is rebuilt from the schedule and the allocation rows dated by the value
 they belong to. Written by the insights job `lending.insights-snapshot` until the arrears job of
 increment 6 takes it over, and put right by `lending.insights-rewrite` (`V196`, ADR-223, with the
 grant `UPDATE`). The statement runs with `enable_nestloop` and `jit` off, set for it alone (issue #1664), because a new lender has no
-statistics yet. The correction names the nights to take away by lists of nights and loans, so that the primary key finds them (issue
-#1684).
+statistics yet. The correction names the nights to take away by lists of nights and loans, so that the primary key finds them, and
+each run is planned for its own (`plan_cache_mode`, issue #1684).
 
 ### `lending_snapshot_marks` and `lending_snapshot_rewrites` (RLS)
 
