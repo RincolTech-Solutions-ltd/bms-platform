@@ -139,7 +139,9 @@ back to what opened it.
     back to "Loading" as soon as what was blocking it clears, so a later, different block starts its silence anew
     (`usePatientLabel`, `frontend/src/areas/staff/route.tsx`).
 15. Toasts are dark and neutral, at the bottom (at the top instead while the bottom place would cover the field being typed
-    in, such as the quantity box an "Added ..., type how many" toast asks for, and the top would not, issue #1203), with an icon, for 4 seconds (8 with an Undo; the owner's ask in issue #824), with at most one action. An error is never
+    in, such as the quantity box an "Added ..., type how many" toast asks for, and the top would not, issue #1203), with an icon, for 4 seconds (8 with an Undo; the owner's ask in issue #824), with at most one action.
+    Beside a message of more than 20 letters the words keep at least 176 px; where the button does not fit beside that, it stands on a line of its own under them,
+    at the end, and its own words never wrap (issue #1695). An error is never
     a blocking dialog. Sign-in and the invitation page say an error in an error toast as well as in their error line (issue
     #122); the line stays on the page and is the one read out, so that toast is silent and carries no button. The toast shows
     only while the line does, so the next attempt and the step after it never keep an old error, and a second failure
@@ -325,7 +327,7 @@ back to what opened it.
     new one it stands, with its bar and its words, until a screen is there: never an empty page after it (issue #1622). Where the
     person has to wait for the new version it is `UpdatingScreen` (issue #1594), the same cover with a bar and the share in words, and no
     screen writes a waiting line of its own: the share is counted from what is saved, never guessed, never goes back and never says 100%;
-    not known, the bar moves without a number; each trouble has its plain words (a full phone is told to free space, never to check its internet), and only a failure has a button, Try again. Anything
+    not known, the bar moves without a number; each trouble has its plain words (a full phone is told to free space, never to check its internet; when Try again brought nothing more for a minute, to close the app fully and open it again), and only a failure has a button, Try again. Anything
     typed, chosen or attached on the page and not saved or left (`page-work.ts`) leaves only the notice and Update now, whether or not
     the form registered it. Each piece of work holds for itself (issue #1651): a form that registers and stays on the page after its
     save or Cancel gives `useUnsavedWork` what its fields hold, so they are let go with it. Otherwise the update never applies at a move between screens, only when the tab is hidden or shown again,

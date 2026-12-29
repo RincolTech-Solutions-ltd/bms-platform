@@ -139,6 +139,23 @@ many items are added by extending Import items (#146) and its check, not by a se
    (ADR-120 decision 8), so an import that waited past midnight is dated the new day; a list kept on the phone offline keeps the
    day the phone made it. A sale waits 5 seconds at most and is then answered 409 `transaction_conflict`, not a 500 (issue
    #1710): nothing of it is saved, and the till keeps it and sends it again (ADR-067 decision 4).
+8. **One entry for the whole import, posted last** (29 Dec 2026, issue #1710). Every row had an entry of its own, and the first one
+   took the next journal number, which every sale of the business needs, and held it until the whole import was saved. Now the
+   movements of all items are written first, then one entry: debit inventory, credit opening balance equity.
+   - An import adds stock at one shop on one day against one pair of accounts, so it is one entry. If an import ever holds more
+     than one of these, it needs an entry for each, never a mix.
+   - The amount is the sum of the items' values, each rounded by itself as before, so the books have the same total for each
+     account, shop and day. An import worth nothing posts no entry.
+   - The entry names the import (the first 8 characters of its id) and its number of items. The items, with quantity and unit
+     cost, are the stock movements with the same source id. A movement has no link to an entry, as before.
+   - The items, the stock and the entry are saved together or not at all.
+   - An import bought (Paid with) already was one purchase with one entry, posted after its stock. It stays so.
+   - Imports made before this keep an entry for each item. Nothing is rewritten.
+   - Not taken: an entry for each item, written together at the end. The ledger would need a way to post many entries at once, and
+     the number would be held longer the longer the list. To go back to an entry for each item, `QuickAddService.addOpenings` keeps
+     the value of each row and posts one entry for each after the last movement, each with a key of its own. Imports made in between
+     keep their one entry, and no total changes.
+   - A sale of an item on the list still waits for the import (point 7).
 
 **Better:** twenty items are one screen and one tap, typed or pasted, online or offline, through the one import and the one
 opening stock path.
