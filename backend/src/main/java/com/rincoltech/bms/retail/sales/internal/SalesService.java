@@ -420,12 +420,27 @@ class SalesService {
     /**
      * How a line of a customer order was priced when the order was taken (issue #385): {@code source} is the order line's price
      * source (null without price lists), {@code overriddenBy} who changed the price then (the person who took the order), when
-     * the source is override.
+     * the source is override. {@code onOrder}: made from a stored line of an order, never from what a caller sent; a corrected
+     * sale (issue #1010) has {@code kept} instead, how its line was priced.
      */
-    record Agreement(String source, UUID overriddenBy, LinePricing kept) {
+    record Agreement(String source, UUID overriddenBy, LinePricing kept, boolean onOrder) {
 
+        /** A line of an order, as stored. */
         Agreement(String source, UUID overriddenBy) {
-            this(source, overriddenBy, null);
+            this(source, overriddenBy, null, true);
+        }
+
+        /** A line of a sale being corrected, whose price stays. */
+        Agreement(String source, UUID overriddenBy, LinePricing kept) {
+            this(source, overriddenBy, kept, false);
+        }
+
+        /**
+         * Whether the line needs no price in a strict list (issue #1656): it was agreed on an order. A price of 0 that nobody
+         * typed means not priced yet, so it is no agreement and the line is refused as a new one is.
+         */
+        boolean needsNoListPrice(Long price) {
+            return onOrder && price != null && (price > 0 || "override".equals(source));
         }
     }
 
@@ -906,7 +921,7 @@ class SalesService {
                 Decision d = devicePrice
                         ? pricing.decideOffline(list, sold, saleDate, l.unitPriceMinor())
                         : pricing.decide(list, sold, saleDate);
-                if (d.refused() && !devicePrice) {
+                if (d.refused() && !devicePrice && !(agreed && agreement.needsNoListPrice(l.unitPriceMinor()))) {
                     throw ApiException.rule(
                             "no_price_in_list",
                             "The price list " + list.name() + " has no price for " + p.description() + " on line "
@@ -923,8 +938,12 @@ class SalesService {
                     source = "override";
                     reason = blankToNull(l.priceOverrideReason());
                     overriddenBy = agreement.overriddenBy();
-                } else if (agreed && l.unitPriceMinor() != null && l.unitPriceMinor() != d.priceMinor()) {
-                    // The price agreed on the order, which today's list would price otherwise: kept, not a new change.
+                } else if (agreed
+                        && l.unitPriceMinor() != null
+                        && (d.refused() || l.unitPriceMinor() != d.priceMinor())) {
+                    // The price agreed on the order, which today's list would price otherwise or has no price for: it
+                    // is
+                    // kept, and is not a new change.
                     price = l.unitPriceMinor();
                     source = "order_agreed";
                     reason = blankToNull(l.priceOverrideReason());
