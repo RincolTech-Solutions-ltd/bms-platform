@@ -245,9 +245,11 @@ switch of section 8.4, with neither `BACKUP_ENCRYPTION_KEY` nor the R2 settings 
    live data is under 64 MB. `BMS_REHEARSAL_DB_MEMORY_MB` (exported, or in `.env`) sets a bigger cap; one below what
    the live size needs is refused (exit 3, "raise BMS_REHEARSAL_DB_MEMORY_MB or unset it"), never put on a disk.
    The live dump is bounded by the size too: 5 minutes and 2 seconds a MB of live data, an hour at most.
-   On staging it starts nothing unless `bms.slice` has that cap and the API's 448 MB free below `MemoryHigh` (in use
-   counted as `memory.current` less inactive page cache), 800 MB for a small database, and 448 MB again before the API
-   container; the refusal says how much it found and needed: wait until no heavy job runs. On production it starts
+   On staging it starts nothing unless `bms.slice` has that cap, the API's 448 MB and 128 MB for the live stack free below
+   `MemoryHigh`, 928 MB for a small database, and 448 MB and the 128 MB again before the API container. In use is
+   `memory.current` less the file cache, which the kernel can drop (ADR-250). The refusal says how much it found and
+   needed: wait until no heavy job runs. With the figures of 30 Dec 2026 it refuses on a quiet host once the live database
+   passes about 330 to 360 MB; waiting does not help then, see ADR-250 for the choices. On production it starts
    nothing unless the host has that much and 256 MB more available (`MemAvailable`).
 4. Starts the throwaway PostgreSQL (`bms-rehearsal-db-<pid>`, that cap with no swap, 1 CPU, inside `bms.slice` on
    staging) as the remote offline drill keeps its own (section 8.5): its data and WAL on a tmpfs inside the cap
@@ -734,7 +736,7 @@ exit trap, or `monitor.sh` by the same expiry label, running or exited) releases
 runs, a rehearsal refuses, and the puller logs `an offline restore drill (bms-offline-drill-<n>) is on this host;
 deploying on a later run` once per drill and deploys the release on the first run after it. Then it checks that the slice has the container's whole memory free below its
 `MemoryHigh` and that its own oom count (`memory.events.local`) is readable (read the same way, the slice's folder
-`/sys/fs/cgroup/bms.slice` mounted read only, counted as the rehearsal counts it), and asks the slice again just before
+`/sys/fs/cgroup/bms.slice` mounted read only, in use counted as `memory.current` less inactive file cache only, stricter than the rehearsal), and asks the slice again just before
 the database starts. Production takes no lock: it has no slice. It downloads the newest
 backup into a mode-0700 temp dir on the Mac and tells its format from its first bytes. For an age file it
 compares the fingerprint of the Keychain key's public half with the `recipient=` of the host's last good check in

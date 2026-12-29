@@ -70,9 +70,132 @@ const BMS_BACK_TRIES = 15;
 const BMS_WHICH_MS = 1500;
 /** A file the page asks for that did not come, or came broken, is asked for again after these. */
 const BMS_AGAIN_MS = [300, 1000];
+/** What is saved on the phone is waited for this long; then the network is asked too, for a storage that hangs never answers (issue #1747). */
+const BMS_KEPT_MS = 3000;
+/** How much longer the storage has once the server gave nothing good: then there is nothing better to wait for. As long may the line be silent. */
+const BMS_LATE_MS = 30000;
+/** The end of every wait for both, so no page stays without an answer while the storage says nothing. A big file on the slowest line takes less. */
+const BMS_END_MS = 180000;
+/** How long the worker stands aside once a page said that files do not come through it, and how long it looks for what it holds. */
+const BMS_ASIDE_MS = 600000;
+const BMS_ASIDE_LOOK_MS = 1000;
 const BMS_NOT_PAGES = [/^\/api\//, /^\/healthz/, /^\/readyz/, /^\/version/, /^\/robots\.txt$/];
 
 const bmsPause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** What `work` finds on the phone; undefined when it fails or `ms` pass. It goes on, so it can be asked again. */
+function bmsInTime(work, ms = BMS_KEPT_MS) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    work.then((found) => resolve(found), () => resolve()).then(() => clearTimeout(timer));
+  });
+}
+
+/** What starts the wait over for each file on its way now, and what does so for all of them: something came. */
+const bmsWaits = new Set();
+const bmsHeard = () => bmsWaits.forEach((again) => again());
+
+/**
+ * The whole body of an answer, read from a copy. It throws when the body breaks off, or when nothing at all came for `phone.silence`, for it or for any
+ * file beside it: on a slow line one body waits for the other (bmsWhole). Once the phone has `nothing` better to give, only the browser ends it.
+ */
+async function bmsRead(response, phone) {
+  const copy = response.clone();
+  if (!copy.body) return new Uint8Array();
+  const reader = copy.body.getReader();
+  const pieces = [];
+  let timer = 0;
+  let giveUp;
+  const silence = new Promise((_, no) => (giveUp = no));
+  silence.catch(() => {});
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => (phone.nothing ? wait() : giveUp(new TypeError('the line is silent'))), phone.silence);
+  };
+  bmsWaits.add(wait);
+  wait();
+  try {
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), silence]);
+      bmsHeard();
+      if (done) break;
+      pieces.push(value);
+    }
+  } catch (e) {
+    // Both, or the request goes on beside the next one.
+    reader.cancel().catch(() => {});
+    bmsDrop(response);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    bmsWaits.delete(wait);
+  }
+  const whole = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
+  let at = 0;
+  for (const piece of pieces) {
+    whole.set(piece, at);
+    at += piece.length;
+  }
+  return whole;
+}
+
+/**
+ * The first good answer of the two: what `looking` finds on the phone, and what the server gives, which `ask` asks only after BMS_KEPT_MS, or at once
+ * and before the phone's own when that is not wanted (`fresh`). An answer that is not `good`, is not whole, or does not come never goes before a saved
+ * file that may still be found: it waits for the storage. Once the phone has `nothing` to give, the server's answer is taken whatever it is and however
+ * long it takes, and one that was bad before that is asked for once more: nothing better can come, so nobody gives up here.
+ * Gives `kept`, or the server's `response`, or the `error`; `cleared`: the phone said that it holds nothing.
+ */
+async function bmsFirstGood(looking, ask, good, fresh = false) {
+  const phone = { nothing: false, silence: BMS_LATE_MS };
+  const found = looking.then(
+    (kept) => {
+      phone.nothing = !kept;
+      // Here, though the server's own copy is wanted first (`fresh`): a silent line need not hold it back for long. The waits on their way begin anew.
+      if (kept) {
+        phone.silence = BMS_SILENCE_MS;
+        bmsHeard();
+      }
+      return { kept, cleared: !kept };
+    },
+    () => {
+      phone.nothing = true;
+      return {};
+    },
+  );
+  const asked = () => ask(phone).then((response) => ({ response }), (error) => ({ error }));
+  const early = fresh ? undefined : await bmsInTime(found);
+  if (early) return early.kept ? early : { ...(await asked()), ...early };
+  const answer = asked();
+  let judged = false;
+  const server = answer
+    .then(async (came) => {
+      try {
+        return { ...came, isGood: Boolean(came.response) && (await good(came.response, phone)) };
+      } catch (error) {
+        return { error, isGood: false };
+      }
+    })
+    .finally(() => (judged = true));
+  const fromPhone = found.then(async (had) => {
+    if (had.kept && !fresh) return had;
+    const before = judged || !fresh;
+    const came = await server;
+    if (came.isGood) return came;
+    if (had.kept) return had;
+    if (!before) return { ...came, ...had };
+    bmsDrop(came.response);
+    return { ...(await asked()), ...had };
+  });
+  const unlessPhone = (end) => (phone.nothing ? fromPhone : end);
+  const first = await Promise.race([
+    fromPhone,
+    server.then((came) => (came.isGood ? came : bmsPause(BMS_LATE_MS).then(() => unlessPhone(came)))),
+    bmsPause(BMS_END_MS).then(() => unlessPhone({ error: new TypeError('no answer in time') })),
+  ]);
+  if (first.kept || !first.response) answer.then(({ response }) => bmsDrop(response));
+  return first;
+}
 
 /** Every file a staff screen needs, the shell's first, each with its checksum and gzipped size (BMS_FILES.checks has this order). */
 const BMS_NEEDED = [...BMS_FILES.shell, ...BMS_FILES.required].map((name, i) => ({ path: `/${name}`, sum: BMS_FILES.checks[i][0], size: BMS_FILES.checks[i][1] }));
@@ -96,11 +219,12 @@ function bmsFetch(request, ms, options) {
     let late = false;
     const timer = setTimeout(() => {
       late = true;
-      reject(new TypeError('no answer in time'));
+      reject(Object.assign(new TypeError('no answer in time'), { late }));
     }, ms);
     fetch(request, options).then(
       (response) => {
         clearTimeout(timer);
+        bmsHeard();
         if (late) bmsDrop(response);
         resolve(response);
       },
@@ -119,9 +243,6 @@ function bmsKeepable(response, path) {
   return !(type.includes('text/html') && !path.endsWith('.html'));
 }
 
-/** What starts the wait over for each file on its way now. */
-const bmsWaits = new Set();
-
 /**
  * A file with its whole body here, or null when the answer is not worth keeping. It rejects when the request fails or the server refuses it, with an AbortError when it
  * was given up: a request on a dead line may never end by itself, and three of them would stop an install in Chrome (bmsDrop, issue #1687).
@@ -135,12 +256,11 @@ async function bmsWhole(path, cache, { each, ms } = {}) {
     clearTimeout(timer);
     timer = setTimeout(() => giveUp.abort(), ms || BMS_SILENCE_MS);
   };
-  const heard = () => bmsWaits.forEach((again) => again());
   if (!ms) bmsWaits.add(wait);
   wait();
   try {
     const response = await fetch(path, { cache, signal: giveUp.signal });
-    heard();
+    bmsHeard();
     if (!bmsKeepable(response, path)) {
       bmsDrop(response);
       if (!response.ok && !BMS_GONE.includes(response.status)) throw new TypeError(`refused: ${response.status}`);
@@ -150,7 +270,7 @@ async function bmsWhole(path, cache, { each, ms } = {}) {
     const reader = response.body.getReader();
     for (;;) {
       const { done, value } = await reader.read();
-      heard();
+      bmsHeard();
       if (done) return whole;
       if (each) each(value);
     }
@@ -536,10 +656,33 @@ function bmsWhen(iso, zone) {
   }
 }
 
-/** The worker's own page when neither the saved shell nor the network can open the app: plain words, no script. */
-async function bmsOfflinePage(url, serverDown = false) {
-  const title = serverDown ? 'BMS cannot be reached right now' : 'No internet';
-  const saved = await bmsSaved();
+/** Whether our own server answers now, for the words of the worker's own page. */
+async function bmsServerAnswers() {
+  const answer = await bmsInTime(fetch('/healthz', { cache: 'no-store' }));
+  bmsDrop(answer);
+  return bmsKeepable(answer, '/healthz');
+}
+
+/**
+ * The worker's own page when neither the saved shell nor the network can open the app: plain words, no script. It says only what is known (#1750):
+ * that there is no internet when the phone says so, that the internet works when the server has just answered, and that the phone cleared the
+ * app's files when its storage said that it holds none (`cleared`). Nothing happens on it by itself, so it never says to wait for it.
+ */
+async function bmsOfflinePage(url, { serverDown = false, cleared = false, silent = false } = {}) {
+  const offline = Boolean(self.navigator && self.navigator.onLine === false);
+  const [saved, works] = await Promise.all([bmsInTime(bmsSaved()), !serverDown && !offline && !silent && bmsServerAnswers()]);
+  const gone = cleared && (serverDown || offline);
+  const title = serverDown ? 'BMS cannot be reached right now' : offline ? 'No internet' : 'The app did not open';
+  const words = gone
+    ? `The app's own files are not on this phone right now (the phone cleared them), so it cannot open until ${serverDown ? 'BMS answers again' : 'the internet is back'}. Nothing you saved is lost.`
+    : works
+      ? 'This page did not open, but the internet works. Tap Try again.'
+      : serverDown
+        ? 'The app did not open. Wait a few minutes, then tap Open again.'
+        : offline
+          ? 'The app did not open. Turn on mobile data or Wi-Fi, then tap Open again.'
+          : 'Tap Open again.'; // The title says the rest.
+  const todo = `${serverDown ? 'Wait a few minutes, then tap Try again.' : 'Turn on mobile data or Wi-Fi, then tap Try again.'} The app then saves itself on this phone again for the next time.`;
   const lines = [];
   if (saved && saved.profile) {
     const me = saved.profile;
@@ -557,7 +700,9 @@ async function bmsOfflinePage(url, serverDown = false) {
   const savedPart =
     lines.length > 0
       ? `<h2>Saved on this phone</h2><ul>${lines.map((l) => `<li>${l}</li>`).join('')}</ul>`
-      : '<p>Nothing of yours is saved on this phone yet.</p>';
+      : saved === undefined
+        ? '' // The storage did not say.
+        : '<p>Nothing of yours is saved on this phone yet.</p>';
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
@@ -573,10 +718,10 @@ a.button { display: inline-block; margin-top: 16px; padding: 12px 20px; border-r
 </style></head>
 <body><main>
 <h1>${title}</h1>
-<p>The app's own files are not on this phone right now (the phone cleared them), so it cannot open until ${serverDown ? 'BMS answers again' : 'the internet is back'}. Nothing you saved is lost.</p>
+<p>${words}</p>
 ${savedPart}
-<p>${serverDown ? 'Wait a few minutes, then tap Try again.' : 'Turn on mobile data or Wi-Fi, then tap Try again.'} The app then saves itself on this phone again for the next time.</p>
-<a class="button" href="${bmsEscape(url)}">Try again</a>
+${gone ? `<p>${todo}</p>` : ''}
+<a class="button" href="${bmsEscape(url)}">${gone || works ? 'Try again' : 'Open again'}</a>
 </main></body></html>`;
   return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
@@ -646,39 +791,46 @@ function bmsSaveTheRest() {
 }
 
 async function bmsNavigate(event) {
-  try {
-    const shell = await (await caches.open(BMS_OWN)).match('/index.html');
-    if (shell) return shell;
-  } catch (e) {
-    // The cache could not be read; the network or the worker's own page answers instead.
-  }
-  try {
-    const page = await bmsFetch(event.request, BMS_NAVIGATION_MS);
-    // The phone cleared the caches: this start, with the network, saves the app again.
-    if (bmsKeepable(page, '/index.html')) event.waitUntil(bmsSaveForOffline(true));
-    // A gateway's error page while the server is down (ADR-222) opens nothing: the worker's own page says what is saved.
-    if (page.status >= 502) {
-      bmsDrop(page);
-      return bmsOfflinePage(event.request.url, true);
+  const looking = caches.open(BMS_OWN).then((own) => own.match('/index.html'));
+  // Whole, and with the mark that vite.config.ts writes into the page of every build: a page of somebody else's, as from a network with a sign-in
+  // page of its own, never goes before the saved one.
+  const isOurs = async (page, phone) => bmsKeepable(page, '/index.html') && new TextDecoder().decode(await bmsRead(page, phone)).includes('<meta name="bms-build" content="');
+  const { kept, cleared, response, error } = await bmsFirstGood(looking, () => bmsFetch(event.request, BMS_NAVIGATION_MS), isOurs);
+  if (kept) return kept;
+  // A line that was silent all this time is not asked whether the server answers.
+  if (error) return bmsOfflinePage(event.request.url, { cleared, silent: error.late });
+  if (bmsKeepable(response, '/index.html')) {
+    try {
+      await bmsRead(response, { nothing: true, silence: BMS_LATE_MS });
+    } catch (e) {
+      return bmsOfflinePage(event.request.url, { cleared });
     }
-    return page;
-  } catch (e) {
-    return bmsOfflinePage(event.request.url);
+    // The phone cleared the caches: this start, with the network, saves the app again.
+    event.waitUntil(bmsSaveForOffline(true));
   }
+  // A gateway's error page while the server is down (ADR-222) opens nothing: the worker's own page says what is saved.
+  if (response.status >= 502) {
+    bmsDrop(response);
+    return bmsOfflinePage(event.request.url, { serverDown: true, cleared });
+  }
+  return response;
 }
 
 /**
  * A file from the server, asked for again when it does not come or comes broken (issue #1670), past the browser's own cache, whose bad copy would
  * else be answered every time: a page whose module failed once may never ask again. A 404 is an answer. `fresh`: past that cache at once, and
- * once, since the page itself asks again.
+ * once, since the page itself asks again. `phone`: as in bmsRead.
  */
-async function bmsFromServer(request, file, fresh) {
+async function bmsFromServer(request, file, fresh, phone) {
   for (let tried = 0; ; tried++) {
     const last = fresh || tried === BMS_AGAIN_MS.length || (self.navigator && self.navigator.onLine === false);
     try {
       const response = await fetch(request, fresh || tried > 0 ? { cache: 'reload' } : {});
-      if (last || response.status === 404 || !file.path.startsWith('/assets/')) return response;
-      if (bmsKeepable(response, file.path) && (await bmsIsFile(file, await response.clone().arrayBuffer()))) return response;
+      bmsHeard();
+      if (response.status === 404 || !file.path.startsWith('/assets/')) return response;
+      // Read whole the last time too: one that stops half way is an error then, and not a page that waits for ever.
+      if (bmsKeepable(response, file.path) && ((await bmsIsFile(file, await bmsRead(response, phone))) || last)) return response;
+      if (last) return response;
       bmsDrop(response);
     } catch (e) {
       if (last) throw e;
@@ -695,27 +847,16 @@ async function bmsAsset(request) {
   const path = new URL(request.url).pathname;
   const fresh = Boolean(request.headers && request.headers.get('Bms-Fresh'));
   let own = null;
-  let kept;
-  try {
+  const looking = (async () => {
     own = await caches.open(BMS_OWN);
     const ways = { ignoreSearch: true, ignoreVary: true };
-    kept = (await own.match(request, ways)) || (await caches.match(request, ways));
-    if (kept && !fresh) return kept;
-  } catch (e) {
-    // Fall through to the network.
-  }
+    return (await own.match(request, ways)) || caches.match(request, ways);
+  })();
   const file = BMS_NEEDED.find((needed) => needed.path === path) || { path };
-  let response;
-  try {
-    response = await bmsFromServer(request, file, fresh);
-  } catch (e) {
-    if (kept) return kept;
-    throw e;
-  }
-  if (kept && !bmsKeepable(response, path)) {
-    bmsDrop(response);
-    return kept;
-  }
+  const good = async (answer, phone) => bmsKeepable(answer, path) && bmsIsFile(file, await bmsRead(answer, phone));
+  const { kept, response, error } = await bmsFirstGood(looking, (phone) => bmsFromServer(request, file, fresh, phone), good, fresh);
+  if (kept) return kept;
+  if (error) throw error;
   if (own && path.startsWith('/assets/') && bmsKeepable(response, path)) {
     const copy = response.clone();
     // A file staff screens need is kept only when it is the one the build made; a later save counts what is here as saved.
@@ -741,10 +882,26 @@ async function bmsConfig(request) {
       .catch(() => {});
     return response;
   } catch (e) {
-    const kept = await caches.match(BMS_CONFIG, { cacheName: BMS_STATUS }).catch(() => undefined);
+    const kept = await bmsInTime(caches.match(BMS_CONFIG, { cacheName: BMS_STATUS }), BMS_LATE_MS);
     if (kept) return kept;
     throw e;
   }
+}
+
+let bmsAsideUntil = 0;
+/** What this worker goes on answering while it stands aside. */
+let bmsAnswers = new Set();
+
+/**
+ * Files did not come through this worker although the server answers (issue #1747): for a while, or until it is started anew, the browser gets
+ * them itself. The worker still answers what it holds, so a start without the internet opens as before, but not `lost`, which the page asked for in vain.
+ * With a storage that hangs it holds nothing. The registration, with its push notices, and all that is saved stay.
+ */
+async function bmsStandAside(lost) {
+  const held = (await bmsInTime(caches.open(BMS_OWN).then(bmsHeld), BMS_ASIDE_LOOK_MS)) || new Set();
+  for (const path of Array.isArray(lost) ? lost : []) held.delete(path);
+  bmsAnswers = held;
+  bmsAsideUntil = Date.now() + BMS_ASIDE_MS;
 }
 
 self.addEventListener('fetch', (event) => {
@@ -752,6 +909,9 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (Date.now() < bmsAsideUntil && !(self.navigator && self.navigator.onLine === false)) {
+    if (!bmsAnswers.has(request.mode === 'navigate' ? '/index.html' : url.pathname + url.search)) return;
+  }
   if (request.mode === 'navigate') {
     if (BMS_NOT_PAGES.some((pattern) => pattern.test(url.pathname))) return;
     event.respondWith(bmsNavigate(event));
@@ -774,6 +934,9 @@ self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'BMS_SAVE_THE_REST') event.waitUntil(bmsSaveTheRest());
   // Installed while the worker before it was busy, Chrome may leave this one waiting for minutes (issue #1519): the page asks again.
   if (event.data && event.data.type === 'BMS_TAKE_OVER') event.waitUntil(self.skipWaiting());
+  if (event.data && event.data.type === 'BMS_STEP_ASIDE') {
+    event.waitUntil(bmsStandAside(event.data.files).then(() => event.ports[0] && event.ports[0].postMessage(BMS_BUILD)));
+  }
   // The page asks before it says a new version is ready (issue #1541): another worker of the build it already shows is none.
   if (event.data && event.data.type === 'BMS_WHICH_BUILD' && event.ports[0]) event.ports[0].postMessage(BMS_BUILD);
 });

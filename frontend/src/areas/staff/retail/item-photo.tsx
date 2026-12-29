@@ -11,6 +11,9 @@ import { Hint } from '../../../app/ui/Hint';
 /** The largest file the server takes; checked here first so a phone photo that is too big is refused in words at once. */
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
+/** Review of #1058: a photo chosen before the network dropped is never kept on the phone, and that is said. */
+export const PHOTO_NOT_KEPT = 'The photo was not kept on this phone. Add it on Items once the item is sent.';
+
 export const PHOTO_TYPES = 'image/png,image/jpeg,image/webp';
 
 /** Why a chosen file cannot be a photo, in plain words, or null when it can be sent. */

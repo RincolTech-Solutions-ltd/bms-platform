@@ -14,7 +14,7 @@ import { AdvanceForm, RepaymentForm } from '../areas/staff/retail/advances';
 import { BankingForm } from '../areas/staff/retail/banking';
 import { loadDraft, saveDraft } from '../areas/staff/retail/idempotency';
 import { RestockForm, buildPurchase, type RestockLine } from '../areas/staff/retail/restock';
-import { RECEIPT_KEPT, RECEIPT_LATER } from '../areas/staff/retail/receipt-photo';
+import { RECEIPT_KEPT } from '../areas/staff/retail/receipt-photo';
 import { DoneToast } from '../areas/staff/retail/toast';
 import { TransferForm } from '../areas/staff/retail/transfer';
 import { WithdrawalForm } from '../areas/staff/retail/withdrawals';
@@ -198,6 +198,34 @@ describe('an unsure entry of an earlier day, sent again with no internet', () =>
     expect(second.mock.calls[0]?.[1]).toBe(kept.key);
   });
 
+  // Issue #1605: the first was for yesterday and sent no day, as it was made that day. Changed to today it sends none either.
+  it.each([
+    { what: 'a delivery', kind: 'purchase' as EntryKind, form: FORMS.find((f) => f.form === 'a delivery')!, day: 'purchasedOn', path: undefined },
+    { what: 'a repayment', kind: 'repayment' as EntryKind, form: FORMS.find((f) => f.form === 'a repayment')!, day: 'date', path: '/api/v1/retail/advances/a1/repayments' },
+  ])('$what still on the phone from yesterday, changed to today, is another entry: it is said, and nothing typed is lost', async ({ kind, form, day, path }) => {
+    const key = `key-new-day-${kind}`;
+    const lost = () => Promise.reject(markDropped(new TypeError('Failed to fetch')));
+    let sent: Record<string, unknown> = {};
+    Object.assign(retail, { createPurchase: (b: Record<string, unknown>) => { sent = b; return lost(); }, createRepayment: (_id: string, b: Record<string, unknown>) => { sent = b; return lost(); } });
+    const changed = { ...form.draft, [day]: today, dateReason: undefined };
+    saveDraft(sessionStorage, form.name, { key, draft: changed });
+    const phone = newPhone();
+    vi.spyOn(phone.engine, 'sync').mockResolvedValue(undefined as never);
+    show(phone, form.node());
+    await screen.findByRole('button', { name: form.save });
+    await waitFor(() => expect(screen.getByRole('button', { name: form.save }).getAttribute('data-not-ready')).not.toBe('true'));
+    // What the phone holds since yesterday: the same but for the day in its form.
+    const body = kind === 'purchase'
+      ? buildPurchase({ supplierId: 's1', method: 'cash', lines: form.draft.lines as RestockLine[] })
+      : { branch_id: branch, amount_minor: 400, method: 'cash' };
+    await phone.engine.queue(offlineEntry({ kind, body: { ...body }, ...(path ? { path } : {}), key, branchId: branch, branchName: 'Test Shop', scope: phone.scope, now: new Date(), lost: true, fix: { to: '/staff/retail/restock', draftName: form.name, draft: form.draft } }));
+    press(form.save);
+    await screen.findByText(/^Not saved\. This form already saved another entry on this phone/);
+    expect(screen.queryByTestId('kept-on-phone')).toBeNull();
+    expect(sent).toEqual({});
+    expect(loadDraft<Record<string, unknown> | null>(sessionStorage, form.name, null).draft?.[day]).toBe(today);
+  });
+
   it('a delivery changed since goes without its day, and the form says it is then recorded for today', async () => {
     firstSaved = false;
     const form = FORMS.find((f) => f.form === 'a delivery')!;
@@ -227,26 +255,40 @@ describe('an unsure entry of an earlier day, sent again with no internet', () =>
       await screen.findByTestId('maybe-saved');
       act(() => phone.connectivity.set(false));
       await screen.findByTestId('restock-receipt-offline');
+      expect(screen.getByRole('button', { name: 'Receipt photo Chosen, needs the internet' })).toBeTruthy();
       press(form.save);
     }
     await screen.findByTestId('kept-on-phone');
+    // Issue #1739: on the panel that stays, not only in the short toast.
+    expect(screen.getByTestId('kept-photo-note').textContent).toBe('The photo was not kept on this phone. Add the photo from the record once it is sent.');
     await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toBe(RECEIPT_KEPT));
   });
 
-  it('a delivery saved online after a moment without network says that the photo chosen before did not go', async () => {
-    Object.assign(retail, { createPurchase: async () => ({ id: 'x1', purchase_no: 'PUR-1' }) });
+  // Issue #1605: the form holds the photo while the network is away, so it still goes. An edited delivery that had a photo gets the new one,
+  // not the old one with words that send the person to a record where none can be added.
+  it.each([
+    { what: 'a delivery', replaces: undefined },
+    { what: 'an edited delivery that had a photo', replaces: { id: 'old1', purchase_no: 'PUR-0', has_receipt_photo: true } },
+  ])('$what saved online after a moment without network takes the photo chosen before with it', async ({ what, replaces }) => {
+    const photos = vi.fn(async (..._a: unknown[]) => ({}));
+    const old = vi.fn(async () => new Blob());
+    const made = async () => ({ id: 'x1', purchase_no: 'PUR-1' });
+    Object.assign(retail, { createPurchase: made, replacePurchase: made, addReceiptPhoto: photos, receiptPhoto: old });
     const form = FORMS.find((f) => f.form === 'a delivery')!;
-    saveDraft(sessionStorage, form.name, { key: 'key-photo-moment', draft: form.draft });
+    saveDraft(sessionStorage, form.name, { key: `key-photo-moment-${what}`, draft: form.draft });
     const phone = newPhone();
-    show(phone, <>{form.node()}<DoneToast /></>);
+    const picture = new File([new Uint8Array([137, 80, 78, 71])], 'receipt.png', { type: 'image/png' });
+    show(phone, <RestockForm replaces={replaces as never} />);
     fireEvent.click(await screen.findByRole('button', { name: /^Receipt photo/ }));
-    fireEvent.change(screen.getByLabelText('Add receipt photo'), { target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'receipt.png', { type: 'image/png' })] } });
+    fireEvent.change(screen.getByLabelText('Add receipt photo'), { target: { files: [picture] } });
     act(() => phone.connectivity.set(false));
     await screen.findByTestId('restock-receipt-offline');
     act(() => phone.connectivity.set(true));
-    await screen.findByLabelText('Add receipt photo');
-    press(form.save);
-    await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toBe(RECEIPT_LATER));
+    await screen.findByLabelText('Change receipt photo');
+    fireEvent.click(document.querySelector('button[type="submit"]') as HTMLButtonElement);
+    await waitFor(() => expect(photos).toHaveBeenCalledTimes(1));
+    expect(photos.mock.calls[0]?.slice(0, 3)).toEqual(['delivery', 'x1', picture]);
+    expect(old).not.toHaveBeenCalled();
   });
 
   it('with no reason in it, says before it is sent that the server will date it today', async () => {

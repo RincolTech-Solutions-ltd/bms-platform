@@ -13,11 +13,11 @@ import { useStaff } from '../context';
 import { monthLabel, voidOffered } from './cash-state';
 import { cashExport, DateField, Saved, VoidRow, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { CashRecords, useCashDays } from './cash-records';
-import { keepSent, sentForms } from '../../../api/sent-keys';
+import { keepSent, sentAs, sentForms } from '../../../api/sent-keys';
 import { UnsureEntry } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, canSeeProfit, holds, savesAsSalesStaff } from './permissions';
-import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts } from './savings-state';
+import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts, type SavingsPlan } from './savings-state';
 import { dayName } from './sales-days-state';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
@@ -105,20 +105,25 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   const explained = s ? explainSuggestion(s, day, businessToday()) : null;
   const plan = s ? planSavings({ branchId, date: day, sent: entry.sent, suggestion: s, amount: draft.amount, reason, canOverwrite, today: businessToday() }) : null;
 
+  // Sent again while it may be recorded, it goes as it first went (issue #1737): the token of today's figures holds the minute they were read,
+  // so after a reload it is another one for the same savings. An amount left for the suggestion is that suggestion: another one is other savings.
+  const went = { ...draft, date: day, ...(draft.amount.trim() === '' ? { suggested: s?.suggested_minor } : {}) };
+  const body = sentAs<SavingsPlan['request']>(key, went) ?? plan?.request;
+
   /** How often the figures changed under Save savings: the new amount is read before the same button saves it. */
   const [looks, setLooks] = useState(0);
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
     mutationFn: () => {
-      if (!plan) throw new Error('The suggestion has not loaded');
-      keepSent(key, day, plan.request);
+      if (!body) throw new Error('The suggestion has not loaded');
+      keepSent(key, went, body);
       return entries.save(
         {
-          kind: 'savings', path: salesStaff ? '/api/v1/retail/savings/sales-staff' : undefined, body: plan.request, key, branchId,
+          kind: 'savings', path: salesStaff ? '/api/v1/retail/savings/sales-staff' : undefined, body, key, branchId,
           ...(entry.earlier ? { detail: `for ${showDate(entry.day)}` } : {}),
-          amountMinor: plan.request.amount_minor, fix: { to: ADD_SAVINGS, draftName: name, draft },
+          amountMinor: body.amount_minor, fix: { to: ADD_SAVINGS, draftName: name, draft },
         },
-        () => retail.createSavings(plan.request, key, { salesStaff }),
+        () => retail.createSavings(body, key, { salesStaff }),
       );
     },
     meta: { success: (saved: Savings) => (saved?.amount_minor != null ? `Savings of ${money(saved.amount_minor)} saved` : 'Savings for the day saved'), what: 'The savings for the day', key },
@@ -148,7 +153,8 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
 
   // Issue #1576: the days sent under this key that may be recorded. A day takes one savings only, so once the day it went for is recorded
   // nothing is unsure; a record of another day says nothing of it.
-  const sentFor = sentForms(key) as string[];
+  // A form that went out before this version of the app kept the day alone.
+  const sentFor = [...new Set((sentForms(key) as (string | { date: string })[]).map((f) => (typeof f === 'string' ? f : f.date)))];
   const settled = s?.existing_id != null && sentFor.length > 0 && sentFor.every((d) => d === day);
   const elsewhere = sentFor.filter((d) => d !== day);
   const blocked = !s || !plan || plan.problem !== null || s.existing_id != null || entry.reasonMissing || save.isPending;

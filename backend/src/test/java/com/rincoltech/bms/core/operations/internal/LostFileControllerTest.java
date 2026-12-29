@@ -50,6 +50,25 @@ class LostFileControllerTest {
                                 + " server_build=fedcba9876543210 worker=yes browser=iphone-safari-26");
     }
 
+    static final String MORE =
+            GOOD.replace("}", ",\"lost\":1,\"of\":82,\"took\":7,\"said\":null,\"around\":\"failed\"}");
+
+    /** Issue #1747. */
+    @Test
+    void howManyFilesAndTheWayRoundTheWorkerAreInTheLine(CapturedOutput out) throws IOException {
+        assertThat(send(MORE)).isEqualTo(204);
+        assertThat(out.getOut()).contains("browser=iphone-safari-26 lost=1 of=82 took=7 said=unknown around=failed");
+        assertThat(send(GOOD)).isEqualTo(204);
+        assertThat(out.getOut()).contains("lost=unknown of=unknown took=unknown said=unknown around=unknown");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"82,-1", "82,1.5", "7,1000000", "82,'\"made-up\"'", "'\"failed\"','\"made-up\"'"})
+    void soIsAWrongOneOfThose(String good, String wrong, CapturedOutput out) throws IOException {
+        assertThat(send(MORE.replace(":" + good, ":" + wrong))).isEqualTo(400);
+        assertThat(out.getAll()).doesNotContain("made-up").doesNotContain("screen file lost");
+    }
+
     @Test
     void whatTheAppDoesNotKnowIsUnknown(CapturedOutput out) throws IOException {
         assertThat(send("{\"file\":\"\",\"status\":200,\"page\":\"\",\"server\":\"\",\"worker\":false}"))

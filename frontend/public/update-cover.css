@@ -230,7 +230,7 @@
 :root[data-update-now~='slow'] #update-cover [data-when='slow'],
 :root[data-update-now~='offline'] #update-cover [data-when='offline'],
 :root[data-update-now~='failed'] #update-cover [data-when='failed'],
-:root[data-update-now~='again'] #update-cover button {
+:root[data-update-now~='again'] #update-cover button[data-when='failed'] {
   display: block;
 }
 

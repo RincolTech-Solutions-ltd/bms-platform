@@ -1,4 +1,5 @@
-import { pageBuild, replacedByWorker, buildOf } from '../offline/readiness';
+import { somethingUnanswered } from '../api/sent-keys';
+import { pageBuild, replacedByWorker, buildOf, inCharge, reviveWorker, stepAside } from '../offline/readiness';
 import { pageHasWork } from './page-work';
 import { claimReload, fileWithin, isOffline, isStaleAppError, LEAVE_MS, lineWorks, SCREEN_FILE_MS, serverAnswers } from './stale-app';
 import { hasUnsavedWork } from './unsaved-work';
@@ -23,6 +24,10 @@ const inTrouble = (status: number) => (status >= 502 && status <= 504) || (statu
 const AT_A_TIME = 6;
 /** How long one file may take to begin, and then to end. */
 const FILE_MS = 30_000;
+/** A screen not here after this long has its worker asked whether it lives: on a slow line it says so at once. */
+const WORKER_LOOK_MS = 5_000;
+/** How long the screen may still take to come once a new worker is there. */
+const AFTER_NEW_MS = 1_000;
 /** How long the server may take to say which build it serves. */
 const BUILD_MS = 5_000;
 /** Asks the worker for the server's copy instead of its own (public/offline-sw.js). */
@@ -32,10 +37,11 @@ const PAGE_LOAD_KEY = 'bms.filePageLoad';
 /** The build and the screen the page was last loaded again for because the browser could not read a script that was here. */
 const UNREAD_KEY = 'bms.unreadScreen';
 
-/** A file that did not arrive: its path, when known, and what the server answered; 0 when nothing came. */
+/** A file that did not arrive: its path, when known, and what the server answered; 0 when nothing came. `took`: after how many ms that was known. */
 export interface LostFile {
   path: string;
   status: number;
+  took?: number;
 }
 
 /** A screen's files did not arrive, asked for again and again. */
@@ -53,10 +59,16 @@ export class ScreenFileLost extends Error {
     readonly offline = false,
     /** What stands in the way when it is no lost file: the page has to load again and holds unsaved work, or the browser says it cannot read the screen. */
     readonly why: 'unsaved' | 'not read' | null = null,
+    /** The server answered when the try ended, so the words do not blame the internet (issue #1747). */
+    readonly serverThere = false,
   ) {
     super('A file of this screen did not arrive', { cause });
   }
 }
+
+/** The worker that the browser asked for this screen was dead (issue #1747). A new one is there, but WebKit never ends what waited for the old
+ * one, so the import hangs for as long as the page lives and only a page load opens the screen. */
+class WorkerWasDead extends Error {}
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -143,7 +155,12 @@ export const isFileError = (error: unknown) => isStaleAppError(error) || error i
  * Fetches a file from the server past the browser's own cache: its status, 0 when it did not come whole. In Chromium the new copy replaces a bad one
  * there; in the WebKit we test with, the good copy is kept only after the page load.
  */
-async function fetchFresh(path: string): Promise<{ status: number; text: string }> {
+async function fetchFresh(path: string): Promise<{ status: number; text: string; took: number }> {
+  const from = Date.now();
+  const answer = await fetchOnce(path);
+  return { ...answer, took: Date.now() - from };
+}
+async function fetchOnce(path: string): Promise<{ status: number; text: string }> {
   try {
     const answer = await fileWithin(fetch(path, { cache: 'reload', headers: { [FRESH]: '1' } }), FILE_MS);
     // The page itself in its place, as from a sign-in page of a network: the file did not come, and nobody said that it is gone.
@@ -178,10 +195,10 @@ async function fetchAgain({ all }: ScreenFiles, limit: Limit, deep: boolean): Pr
       if (!here.has(path)) {
         const answer = coming.get(path) ?? fetchFresh(path);
         coming.set(path, answer);
-        const { status, text } = await answer;
+        const { status, text, took } = await answer;
         if (coming.get(path) === answer) coming.delete(path);
         if (status !== 200) {
-          lost.push({ path, status });
+          lost.push({ path, status, took });
           trouble ||= inTrouble(status);
           continue;
         }
@@ -298,8 +315,18 @@ export function claimOncePerBuild(key: string): boolean {
 /** Whether a page load could lose something: what a form registered, or anything typed or chosen on the page. */
 export const pageHoldsWork = () => hasUnsavedWork() || pageHasWork();
 
-/** Whether the page may load again by itself for a file that is here and still does not run: nothing on it to lose, and once for each build. */
-const mayLoadPage = () => !pageHoldsWork() && claimOncePerBuild(PAGE_LOAD_KEY);
+/** Whether the page may load again by itself for a file that is here and still does not run: nothing on it to lose, no save without an answer, and once for each build. */
+const mayLoadPage = () => !pageHoldsWork() && !somethingUnanswered() && claimOncePerBuild(PAGE_LOAD_KEY);
+
+/** The way round the worker in one try (issue #1747): how long it took to answer that it stands aside, null when it did not, and whether what was lost came then. */
+interface Around {
+  said: number | null;
+  helped: boolean;
+}
+async function goAround(lost: LostFile[]): Promise<Around> {
+  const from = Date.now();
+  return { said: (await stepAside(lost.map(({ path }) => path))) ? Date.now() - from : null, helped: false };
+}
 
 /** What this page told the server already. */
 const told = new Set<string>();
@@ -308,17 +335,22 @@ const told = new Set<string>();
  * Tells the server once that a file was not to be had (issue #1672, ADR-088 decision 12), for its log: without it nobody knows what a phone
  * met. No business, no person and no words of ours: the browser's own header says which one it is. `status` 200: the file is here and does not run.
  */
-async function tell(file: string, status: number): Promise<void> {
-  const what = `${file} ${status}`;
+async function tell(file: LostFile, lost: number, of: number, around: Around | null): Promise<void> {
+  const what = `${file.path} ${file.status} ${around?.helped ?? ''}`;
   if (told.has(what)) return;
   told.add(what);
   const page = pageBuild();
   const report = {
-    file,
-    status,
+    file: file.path,
+    status: file.status,
     page: /^[0-9a-f]{16}$/.test(page) ? page : '',
     server: await servedBuild(),
     worker: Boolean(navigator.serviceWorker?.controller),
+    lost,
+    of,
+    took: file.took ?? null,
+    said: around?.said ?? null,
+    around: around === null ? 'no' : around.helped ? 'helped' : 'failed',
   };
   await fetch('/api/v1/app/lost-file', {
     method: 'POST',
@@ -354,6 +386,9 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
   let gone = 0;
   let deep = false;
   let remembered = false;
+  let around: Around | null = null;
+  /** What was lost when the worker was asked to stand aside. */
+  let before: { file: LostFile; lost: number } | null = null;
   const pauses = tapped ? [0, ...AGAIN_MS.slice(1)] : [...AGAIN_MS];
   // A phone can say wrongly that it is offline: on a tap the server has the last word.
   const trusted = tapped && isOffline() && (await lineWorks());
@@ -366,11 +401,28 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
       if (pause > 0) await limit.within(wait(pause + Math.random() * APART_MS));
       const lost = await limit.within(fetchAgain(files, limit, deep));
       file = lost.find(({ status }) => status === 404) ?? lost[0] ?? null;
+      if (around && before && !around.helped && here.has(before.file.path)) {
+        around.helped = true;
+        void tell(before.file, before.lost, files.all.size, around);
+      }
+      // Nothing came of it although the server answers: the worker in between is asked to stand aside, and the file is asked for once more.
+      if (file?.status === 0 && !around && navigator.serviceWorker?.controller && (await limit.within(serverAnswers(trusted)))) {
+        before = { file, lost: lost.length };
+        around = await limit.within(goAround(lost));
+        pauses.unshift(0);
+        continue;
+      }
       // Asked for once more a second later before it is taken for gone: while a release is under way one server may not have it yet.
       if (file?.status === 404 && ++gone > 1) break;
       // The import says best what the screen needs, so it is asked whatever else is missing. Not without its own script, nor without its looks:
       // Vite would open it bare.
       if ((files.own && !here.has(files.own)) || lost.some(({ path }) => path.endsWith('.css'))) continue;
+      // An import that hangs is not joined again.
+      if (cause instanceof WorkerWasDead) {
+        if (file) continue;
+        remembered = true;
+        break;
+      }
       try {
         return await limit.within(openOnce(load, files));
       } catch (error) {
@@ -415,7 +467,10 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
     else if (leaving || tapped || mayLoadPage()) await leave(files, cause);
   }
   // A file that a newer version replaced is no trouble, and with no internet there is nobody to tell.
-  if (!update && !cutOff) void tell(file?.path ?? '', file?.status ?? (remembered ? 200 : 0));
+  if (!update && !cutOff && !around?.helped) {
+    void tell(file ?? { path: '', status: remembered ? 200 : 0 }, [...files.all].filter((path) => !here.has(path)).length, files.all.size, around);
+  }
+  const serverThere = !update && !cutOff && (await serverAnswers(trusted));
   const again = async (byHand: boolean, agreed = false): Promise<T> => {
     // The person was told what the page load can cost and taps for it: nothing is asked for first.
     if (byHand && why === 'unsaved' && (await lineWorks())) {
@@ -425,8 +480,27 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
     }
     return openAgain(load, files, whole, byHand ? taps + 1 : taps, byHand, cause);
   };
-  const lost = new ScreenFileLost(update, file, again, cause, offline, why);
+  const lost = new ScreenFileLost(update, file, again, cause, offline, why, serverThere);
   throw lost;
+}
+
+/** `opening`, or a WorkerWasDead rejection when it neither comes nor fails because the worker is dead, which has a new one by then. */
+function unlessDead<T>(opening: Promise<T>): Promise<T> {
+  const asked = inCharge();
+  return new Promise((resolve, reject) => {
+    let ended = false;
+    const look = setTimeout(async () => {
+      if (!(await reviveWorker(asked))) return;
+      await wait(AFTER_NEW_MS);
+      if (!ended) reject(new WorkerWasDead('The worker answered nothing'));
+    }, WORKER_LOOK_MS);
+    const end = () => {
+      ended = true;
+      clearTimeout(look);
+    };
+    opening.then(end, end);
+    opening.then(resolve, reject);
+  });
 }
 
 /**
@@ -438,9 +512,9 @@ export async function openScreen<T>(load: () => Promise<T>, whole = true): Promi
   const files = filesOf.get(name) ?? { own: '', all: new Set<string>() };
   filesOf.set(name, files);
   try {
-    return await openOnce(load, files);
+    return await unlessDead(openOnce(load, files));
   } catch (error) {
-    if (!isFileError(error)) throw error;
+    if (!isFileError(error) && !(error instanceof WorkerWasDead)) throw error;
     return openAgain(load, files, whole, 0, false, error);
   }
 }

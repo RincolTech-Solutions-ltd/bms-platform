@@ -120,7 +120,6 @@ it('a file that comes after the screen that stands in was shown has opened nothi
 
 it('a load that did not happen, since something was typed while the server was asked, is not counted', async () => {
   await begins();
-  const typed = async (on: boolean) => (await import('./unsaved-work')).setUnsavedWork('a form', on);
   let answer: (r: Response) => void = () => undefined;
   const usual = globalThis.fetch;
   vi.stubGlobal('fetch', (path: string) => (path === '/app-build.json' ? new Promise<Response>((done) => (answer = done)) : usual(path)));
@@ -144,4 +143,80 @@ it('a browser that keeps nothing: page loads cannot be counted, so the button fr
   expect(says()).toBe(BUTTON);
   await answersAgain();
   expect(reload).not.toHaveBeenCalled();
+});
+
+const BACK = 'The internet is back. Tap Load the page again.Load the page again';
+const UNSAVED = 'The app must load again to open this page. Anything you have not saved may be lost.Load the page again';
+const typed = async (on: boolean) => (await import('./unsaved-work')).setUnsavedWork('a form', on);
+const tap = async () => {
+  fireEvent.click(screen.getByRole('button', { name: 'Load the page again' }));
+  await pass(1_100);
+};
+
+it('something unsaved is on the page as the internet comes back: it says to tap, and no longer that it opens by itself; the taps open it', async () => {
+  await begins();
+  await typed(true);
+  answers = true;
+  window.dispatchEvent(new Event('online'));
+  await pass(0);
+  expect(says()).toBe(BACK);
+  await pass(61_000);
+  expect(reload).not.toHaveBeenCalled();
+  await tap();
+  expect(says()).toBe(UNSAVED);
+  await tap();
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it.each(['the browser says so', 'the server is silent'])('and it goes again (%s): the first words come back; the work is saved, the internet too: it opens by itself', async (how) => {
+  await begins();
+  await typed(true);
+  answers = true;
+  await pass(31_000);
+  expect(says()).toBe(BACK);
+  answers = false;
+  if (how === 'the browser says so') window.dispatchEvent(new Event('offline'));
+  else await pass(35_000);
+  await pass(0);
+  expect(says()).toBe(WAITS);
+  await typed(false);
+  await answersAgain();
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+// Every limit on what the app does by itself is about just that: the minute between two loads, one for each build, one for each screen. None may add
+// up with the others to a screen that nobody gets out of.
+it.each([
+  ['the screen that is not saved', undefined, false],
+  ['the screen that is not saved', undefined, true],
+  ['a file that is lost', 'Failed to fetch dynamically imported module', false],
+  ['a file that is lost', 'Failed to fetch dynamically imported module', true],
+  ['another fault', 'a fault', false],
+  ['another fault', 'a fault', true],
+])('every limit is used up at once, %s (%s), something unsaved: %s: a few taps load the page', async (_what, fault, unsaved) => {
+  await begins();
+  await answersAgain();
+  expect(reload).toHaveBeenCalledTimes(1);
+  for (const key of ['bms.staleReloadAt', 'bms.newVersionLoad', 'bms.filePageLoad']) sessionStorage.setItem(key, key === 'bms.staleReloadAt' ? String(Date.now()) : `${OWN} ${NEXT}`);
+  await begins();
+  answers = true;
+  await typed(unsaved);
+  if (fault) {
+    cleanup();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { RouteError } = await import('./stale-app');
+    render(<RouteError {...({ error: new Error(fault) } as unknown as Parameters<typeof RouteError>[0])} />);
+    await pass(0);
+  }
+  let taps = 0;
+  while (reload.mock.calls.length < 2 && taps < 4) {
+    const button = screen.getByRole('button');
+    expect(button.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(button);
+    taps += 1;
+    await pass(5_000);
+  }
+  expect(reload).toHaveBeenCalledTimes(2);
+  expect(taps).toBeLessThanOrEqual(2);
+  await typed(false);
 });

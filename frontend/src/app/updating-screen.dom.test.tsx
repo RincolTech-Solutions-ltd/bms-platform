@@ -79,6 +79,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  sessionStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window.navigator, 'serviceWorker');
@@ -140,6 +141,18 @@ describe('the update screen', () => {
     render(<OpeningCover whole />);
     expect(screen.getByRole('status').querySelector('img')?.getAttribute('src')).toBe('/icon.svg');
     localStorage.removeItem('bms.businessIcon');
+  });
+
+  it('the cover before the page loads again blames no internet, and offers Open again after ten seconds (#1747)', async () => {
+    render(<OpeningCover whole />);
+    await pass(9);
+    expect(screen.queryByRole('button')).toBeNull();
+    await pass(2);
+    expect(screen.getByText('This is taking longer than usual. Keep waiting, or tap Open again.')).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Open again' }) as HTMLButtonElement;
+    fireEvent.click(button);
+    // Pressed once: it can take some seconds to find out whether the worker lives.
+    expect(button.disabled).toBe(true);
   });
 
   it('has the icon, the words, a bar without a number until something is known, the real share, and Opening at the end', async () => {
@@ -215,13 +228,13 @@ describe('the update screen', () => {
     save(NEW, 3);
     render(<UpdatingScreen />);
     await pass(8);
-    expect(screen.queryAllByText(/Slow internet/)).toHaveLength(0);
+    expect(screen.queryAllByText(/taking a while/)).toHaveLength(0);
     await pass(5);
-    expect(said()).toBe('Slow internet. Keep the app open, it goes on from here.');
+    expect(said()).toBe('This part is taking a while. Keep the app open, it goes on from here.');
     expect(share()).toBe('30');
     save(NEW, 5);
     await pass(2);
-    expect(screen.queryAllByText(/Slow internet/)).toHaveLength(0);
+    expect(screen.queryAllByText(/taking a while/)).toHaveLength(0);
     expect(share()).toBe('50');
   });
 
@@ -267,9 +280,9 @@ describe('the update screen', () => {
 
   it.each([
     ['QuotaExceededError', null, 'The phone is full. Delete some photos or apps, then try again. What is already saved stays on the phone.'],
-    ['SecurityError', null, 'What is already saved stays on the phone. Check your internet, then try again.'],
-    ['', null, 'What is already saved stays on the phone. Check your internet, then try again.'],
-    ['QuotaExceededError', 'a worker still saving', 'What is already saved stays on the phone. Check your internet, then try again.'],
+    ['SecurityError', null, 'What is already saved stays on the phone. Try again.'],
+    ['', null, 'What is already saved stays on the phone. Try again.'],
+    ['QuotaExceededError', 'a worker still saving', 'What is already saved stays on the phone. Try again.'],
   ])('failed, and the storage answers a try with "%s" (%s): the words that help', async (refusal, saving, words) => {
     installing = saving ? newWorker(NEW) : null;
     const put = vi.fn(async () => {
@@ -282,6 +295,174 @@ describe('the update screen', () => {
     expect(said()).toBe(words);
     expect(put).toHaveBeenCalledTimes(saving ? 0 : 1);
     expect(gone.mock.calls).toEqual(saving ? [] : [['bms-room-probe']]);
+  });
+
+  const CHECK = 'What is already saved stays on the phone. Try again.';
+  const CLOSE_BROWSER = 'Close the browser fully, then open it again to finish the update.';
+  const button = () => screen.queryByRole('button', { name: 'Try again' });
+  /** The screen as its callers draw it, at its button with four files saved, and Try again pressed: the load begins once more. */
+  const triedAgain = async () => {
+    begin(NEW);
+    save(NEW, 4);
+    const onTry = vi.fn(() => view.rerender(<UpdatingScreen state="getting" onTry={onTry} />));
+    const view = render(<UpdatingScreen state="failed" onTry={onTry} />);
+    await pass(1);
+    expect(said()).toBe(CHECK);
+    fireEvent.click(button()!);
+    expect(onTry).toHaveBeenCalledTimes(1);
+    return { onTry, fails: () => view.rerender(<UpdatingScreen state="failed" onTry={onTry} />) };
+  };
+
+  it.each([
+    ['the installed app', true, 'Close the app fully, then open it again to finish the update.'],
+    ['a browser tab', false, CLOSE_BROWSER],
+  ])('a minute after Try again with nothing saved (%s): it says to close it fully, and Try again is there (#1717)', async (_where, installed, words) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: installed && query === '(display-mode: standalone)' }));
+    const { onTry, fails } = await triedAgain();
+    await pass(58);
+    expect(button()).toBeNull();
+    expect(said()).toBe('This part is taking a while. Keep the app open, it goes on from here.');
+    await pass(5);
+    expect(said()).toBe(words);
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(document.activeElement).toBe(button());
+    // The load that is still running fails at last: the same words.
+    fails();
+    await pass(1);
+    expect(said()).toBe(words);
+    fireEvent.click(button()!);
+    expect(onTry).toHaveBeenCalledTimes(2);
+    expect(button()).toBeNull();
+  });
+
+  it('the first try never says it, however long nothing is saved: its button comes when the load gives up', async () => {
+    begin(NEW);
+    save(NEW, 4);
+    render(<UpdatingScreen />);
+    await pass(100);
+    expect(said()).toContain('taking a while');
+    expect(button()).toBeNull();
+  });
+
+  it('a file 50 seconds after Try again: the minute begins again', async () => {
+    await triedAgain();
+    await pass(50);
+    save(NEW, 5);
+    await pass(55);
+    expect(button()).toBeNull();
+    expect(share()).toBe('50');
+    await pass(10);
+    expect(said()).toBe(CLOSE_BROWSER);
+  });
+
+  it('a file while the words stand: they go, the bar goes on, and they come only after another silent minute', async () => {
+    const { fails } = await triedAgain();
+    await pass(63);
+    expect(said()).toBe(CLOSE_BROWSER);
+    save(NEW, 6);
+    await pass(2);
+    expect(button()).toBeNull();
+    expect(share()).toBe('60');
+    expect(document.body.textContent).not.toContain('Close the browser');
+    fails();
+    await pass(1);
+    expect(said()).toBe(CHECK);
+  });
+
+  it('Try again under those words, with the load still running: the bar for another minute, no second load, and the same words should it fail', async () => {
+    const { onTry, fails } = await triedAgain();
+    await pass(63);
+    fireEvent.click(button()!);
+    await pass(5);
+    expect(button()).toBeNull();
+    expect(onTry).toHaveBeenCalledTimes(1);
+    fails();
+    await pass(1);
+    expect(said()).toBe(CLOSE_BROWSER);
+  });
+
+  it('files that arrive once the load has given up take the words away too, and another silent minute brings them back', async () => {
+    const { fails } = await triedAgain();
+    await pass(63);
+    fails();
+    await pass(1);
+    expect(said()).toBe(CLOSE_BROWSER);
+    save(NEW, 7);
+    await pass(2);
+    expect(said()).toBe(CHECK);
+    expect(button()).toBeTruthy();
+    await pass(62);
+    expect(said()).toBe(CLOSE_BROWSER);
+  });
+
+  it('the new worker goes while the words stand: so do they', async () => {
+    const { fails } = await triedAgain();
+    await pass(63);
+    expect(said()).toBe(CLOSE_BROWSER);
+    installing = null;
+    await pass(2);
+    expect(document.body.textContent).not.toContain('Close the browser');
+    expect(button()).toBeNull();
+    fails();
+    await pass(1);
+    expect(said()).toBe(CHECK);
+  });
+
+  it.each([
+    ['the installed app', true, 'Something you typed is not saved. It will be lost if you close the app.', 'Close the app fully, then open it again to finish the update.'],
+    ['a browser tab', false, 'Something you typed is not saved. It will be lost if you close the browser.', CLOSE_BROWSER],
+  ])('a draft in progress, which a page load keeps and a full close does not (%s): that is said first', async (_where, installed, lost, close) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: installed && query === '(display-mode: standalone)' }));
+    const { loadDraft, saveDraft } = await import('../areas/staff/retail/idempotency');
+    saveDraft(sessionStorage, 'sale:1', { key: 'k', draft: { items: 10 } });
+    sessionStorage.setItem('retail-draft-busy:sale:1', '1');
+    await triedAgain();
+    await pass(63);
+    expect([...document.querySelectorAll('.update-note')].map((p) => p.textContent)).toEqual([lost, close]);
+    expect(said()).toBe(`${lost} ${close}`);
+    expect(document.activeElement).toBe(button());
+    // Saying it takes nothing away.
+    expect(loadDraft(sessionStorage, 'sale:1', null).draft).toEqual({ items: 10 });
+    sessionStorage.removeItem('retail-draft-busy:sale:1');
+    await pass(1);
+    expect(said()).toBe(close);
+  });
+
+  it('a save with no answer yet: never to close the app, which would forget its key; once it is answered, the words come', async () => {
+    const { markSent } = await import('../api/sent-keys');
+    await markSent('key-1', async () => ({ response: new Response('', { status: 503 }) }));
+    sessionStorage.setItem('retail-draft-busy:payment:1', '1');
+    const { fails } = await triedAgain();
+    await pass(70);
+    expect(said()).toBe('This part is taking a while. Keep the app open, it goes on from here.');
+    expect(button()).toBeNull();
+    fails();
+    await pass(2);
+    expect(said()).toBe(CHECK);
+    expect(button()).toBeTruthy();
+    // The same payment sent again is answered.
+    await markSent('key-1', async () => ({ response: new Response('', { status: 200 }) }));
+    sessionStorage.removeItem('retail-draft-busy:payment:1');
+    await pass(2);
+    expect(said()).toBe(CLOSE_BROWSER);
+  });
+
+  it('no internet after Try again: that is said, and not to close the app', async () => {
+    await triedAgain();
+    act(() => setOnline(false));
+    await pass(70);
+    expect(said()).toContain('No internet');
+    expect(button()).toBeNull();
+  });
+
+  it('no new worker left, its install failed: closing would change nothing, so it is not said', async () => {
+    const { fails } = await triedAgain();
+    installing = null;
+    await pass(70);
+    expect(button()).toBeNull();
+    fails();
+    await pass(1);
+    expect(said()).toBe(CHECK);
   });
 
   it('closes a sheet the browser would draw over it, so the button can be tapped', () => {

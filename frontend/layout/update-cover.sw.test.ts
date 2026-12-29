@@ -159,7 +159,7 @@ describe.each([
     expect(await page.evaluate(() => [...document.styleSheets].some((sheet) => sheet.href?.includes('/assets/')))).toBe(false);
     // Nor does the app draw itself bare meanwhile: WebKit runs its script before that stylesheet is here.
     expect(await page.locator('#root').textContent()).toBe('');
-    await said(page, 'Slow internet. Keep the app open, it goes on from here.');
+    await said(page, 'This is taking longer than usual. Keep waiting, or tap Open again.');
     shop.slow = () => 0;
     await figures(page);
     await calm(page);
@@ -216,9 +216,10 @@ describe.each([
     const { context, page: first } = await newPhone(browser);
     await firstOnlineVisit(first, shop);
     await first.close();
+    const page = await context.newPage();
+    // Only now, with no wait before the test puts its fault in: the browser looks for a new worker by itself, also as a tab opens.
     shop.root = DIST_NEXT;
     shop.tooOld = 1;
-    const page = await context.newPage();
     const opened = () => page.goto(`${shop.origin}${LINK}`, { waitUntil: 'commit' });
     const end = async () => {
       await context.close();

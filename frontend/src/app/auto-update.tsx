@@ -538,9 +538,10 @@ function beginUpdate(phoneWrong: boolean, load?: (phoneWrong: boolean) => Promis
 let askingServer = false;
 /**
  * The too-old screen on a phone that says it is offline (issue #1715): a phone can say so wrongly, the server has just answered it with the refusal,
- * and this screen has no button while it waits for the internet. So the server is asked, for 3 seconds at most, and `go` runs when it answers.
+ * and this screen has no button while it waits for the internet. So the server is asked, for 3 seconds at most, and `go` runs when it answers, else
+ * `silent`, or the screen says that there is no internet.
  */
-async function onceServerAnswers(go: () => void): Promise<void> {
+async function onceServerAnswers(go: () => void, silent?: () => void): Promise<void> {
   if (askingServer) return;
   askingServer = true;
   const mine = shown;
@@ -548,6 +549,7 @@ async function onceServerAnswers(go: () => void): Promise<void> {
   askingServer = false;
   if (shown !== mine) return;
   if (answers) go();
+  else if (silent) silent();
   else if (mine.kind === 'forced' && mine.state === 'updating') show({ kind: 'forced', state: 'offline' });
 }
 
@@ -628,15 +630,24 @@ export async function workerTookOver(): Promise<void> {
 /**
  * The too-old screen that had given up goes on when a new version is in charge (#1687). Never with anything on the page that a page load could
  * lose, in a form that registers itself or not, nor with a save or a new session on its way: the button stays, and a tap decides.
+ * This is for after the button came. "The update goes on when the internet is back" is a promise that `backOnline` keeps whatever is on the page, as
+ * the too-old screen itself does when it comes: the server refuses this app, so nothing on it can be saved. Text in a form with no draft is lost (ADR-088).
  */
 function goOn(): void {
   if (shown.kind !== 'forced' || shown.state === 'updating') return;
-  if (hasUnsavedWork() || pageHasWork() || isTyping() || updater.writing > 0 || busy()) return;
-  getNewApp();
+  const go = (phoneWrong: boolean) => {
+    if (hasUnsavedWork() || pageHasWork() || isTyping() || updater.writing > 0 || busy()) return;
+    getNewApp(undefined, phoneWrong);
+  };
+  if (isOnline()) go(false);
+  else void onceServerAnswers(() => go(true), () => go(false));
 }
 
 async function lookForTakeover(): Promise<void> {
-  if (!updater.ready && (await replacedByWorker())) updater.workerChanged();
+  if (!(await replacedByWorker())) return;
+  // Ready before, and the browser told of no takeover since: the too-old screen may still show its button (issue #1709).
+  if (updater.ready) goOn();
+  else updater.workerChanged();
 }
 
 /** Wires the updater to the browser: the checks, the idle clock and the tab's visibility. No router wiring any more (#1031): a

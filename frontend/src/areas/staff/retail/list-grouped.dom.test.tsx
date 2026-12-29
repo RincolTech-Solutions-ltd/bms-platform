@@ -167,6 +167,17 @@ describe('what the grouped stock is worth (issue #1397, FR-RET-143)', () => {
     expect(document.body.textContent).not.toMatch(/at cost|at price/);
   });
 
+  // Issue #1731: a search or a filter keeps the last groups, dimmed, as every list does; their total is another sum and waits.
+  it('dims the groups of the last search and takes their total away until the new ones are in', async () => {
+    await grouped();
+    stockSummary.mockImplementation(() => new Promise(() => undefined));
+    fireEvent.change(screen.getAllByRole('searchbox')[0] as HTMLElement, { target: { value: 'cable' } });
+    await waitFor(() => expect(stockSummary).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'cable' })));
+    expect(screen.getByRole('list', { name: 'Categories' }).closest('[aria-busy="true"]')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('999,999,999');
+    expect((await head(/^Test Category Cables/)).textContent).toContain('10,000');
+  });
+
   it('names what the totals cover at every level, and a closed shop only where it is left out', async () => {
     await grouped();
     expect(screen.getByText('Not counted: 1 closed shop with stock.')).toBeTruthy();

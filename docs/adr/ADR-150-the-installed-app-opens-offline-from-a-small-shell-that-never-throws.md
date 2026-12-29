@@ -93,7 +93,7 @@ Three ways were weighed:
 4. **A page is always answered, never thrown.** `navigateFallback` is off, so workbox registers no `NavigationRoute`;
    `offline-sw.js` answers every same-origin navigation outside `/api/`, `/healthz`, `/readyz` and `/version` (and so the
    manifest's `start_url` `/staff?start=main` and every deep route): the build's own `index.html`,
-   else the network within 6 seconds (ADR-146's read deadline), else its own plain page, "No internet", built in the
+   else the network within 6 seconds (ADR-146's read deadline), else its own plain page, "No internet" when that is known (ADR-088 decision 15), built in the
    worker with no script. That page reads IndexedDB `bms-offline` (never creating it: an open that would upgrade is aborted) and
    says who is signed in, the shop, when the items and prices were saved and how many sales wait to send, with a Try again link.
    `/app-config.json` (ADR-018) is network first with a 4 second deadline and a kept copy, so the host's area is known offline.

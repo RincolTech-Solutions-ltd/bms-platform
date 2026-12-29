@@ -113,7 +113,7 @@ Not an alert: a line in the API's log, for when somebody says that a page does n
 docker compose --project-name bms -f /opt/bms/compose.yml logs --since 24h api | grep 'screen file lost'
 ```
 
-`screen file lost: file=/assets/home-Ab12.js status=network page_build=0123456789abcdef server_build=0123456789abcdef worker=yes browser=iphone-safari-26`
+`screen file lost: file=/assets/home-Ab12.js status=network page_build=0123456789abcdef server_build=0123456789abcdef worker=yes browser=iphone-safari-26 lost=1 of=82 took=4 said=2 around=failed`
 
 | Part | How to read it |
 |---|---|
@@ -121,6 +121,10 @@ docker compose --project-name bms -f /opt/bms/compose.yml logs --since 24h api |
 | `status` | `network`: nothing came, or it broke off. `404`: the server does not have it. `502`, `503` or `504`: the proxy could not reach the web container. `520` to `530`: Cloudflare got no good answer through the tunnel. `200`: every file came and the browser still did not run them: it is too old for the app, or the file that comes is only half or was changed on the way. Fetch it from outside and compare it when several phones report the same one |
 | `page_build`, `server_build` | The build of the page that is open, and the one `/app-build.json` names. The same: the newest build has the trouble. `unknown` for the server: it did not answer that either |
 | `worker` | Whether the app's service worker was in charge of the page |
+| `lost`, `of` | How many of the files the page asked for did not come (issue #1747). `lost=1` of many, and the same file every time: something on the phone refuses that name, most likely an ad or tracking blocker |
+| `took` | After how many milliseconds the page knew that the file did not come. A few: refused on the phone itself, by a blocker or a stuck worker (see `around`). Thousands: a bad line |
+| `said` | How many milliseconds the worker took to answer that it stands aside. `unknown`: it was not asked, or did not answer |
+| `around` | Whether going round the worker helped: `helped` (the worker was the trouble), `failed` (it was not), `no` (not tried) |
 | `browser` | The device, the browser and its main version. `iphone-other` is the app opened from the home screen, or a browser inside another app |
 
 One line comes from one page that gave up after asking several times, so one line is one phone with a bad line. Many lines for one file: ask for that

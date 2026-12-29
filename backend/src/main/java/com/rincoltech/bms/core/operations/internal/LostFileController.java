@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -58,6 +59,10 @@ class LostFileController {
 
     private static final Pattern FILE = Pattern.compile("/assets/[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}\\.(?:js|css)");
     private static final Pattern BUILD = Pattern.compile("[0-9a-f]{16}");
+
+    private static final Pattern AROUND = Pattern.compile("no|helped|failed");
+    /** No count of files and no time in milliseconds is longer than this. */
+    private static final int MOST = 999_999;
 
     private static final Map<String, Pattern> BROWSERS = browsers();
 
@@ -111,8 +116,23 @@ class LostFileController {
             return null;
         }
         String answer = code != 0 ? String.valueOf(code) : "unknown".equals(file) ? "unknown" : "network";
+        // The rest came with issue #1747: an app from before it sends none of them.
+        StringBuilder more = new StringBuilder();
+        for (String field : List.of("lost", "of", "took", "said")) {
+            JsonNode count = report.path(field);
+            boolean known = !count.isMissingNode() && !count.isNull();
+            if (known && (!count.isInt() || count.asInt() < 0 || count.asInt() > MOST)) {
+                return null;
+            }
+            more.append(' ').append(field).append('=').append(known ? count.asString() : "unknown");
+        }
+        String around = report.has("around") ? text(report, "around", AROUND) : "unknown";
+        if (around == null) {
+            return null;
+        }
         return "file=" + file + " status=" + answer + " page_build=" + page + " server_build=" + server + " worker="
-                + (worker.asBoolean() ? "yes" : "no") + " browser=" + browser(userAgent);
+                + (worker.asBoolean() ? "yes" : "no") + " browser=" + browser(userAgent) + more
+                + " around=" + around;
     }
 
     /** The field when it has its shape, {@code unknown} when the app says that it does not know, else null. */

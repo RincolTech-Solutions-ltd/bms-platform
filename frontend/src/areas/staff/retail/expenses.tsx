@@ -41,7 +41,7 @@ import { AddByName, EmptyChoice, showsEmptyChoice, type AddInline, type ChoiceAd
 import { BranchLink, addOn } from './screen-link';
 import type { Kept } from '../../../offline/entries';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
-import { RECEIPT_KEPT, RECEIPT_LATER_NOTE, ReceiptPhoto, ReceiptPhotoChoice, bounded, withPhotoNote } from './receipt-photo';
+import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, RECEIPT_LATER_NOTE, ReceiptPhoto, ReceiptPhotoChoice, bounded, withPhotoNote } from './receipt-photo';
 import { Amounts } from '../../../components/Amounts';
 
 // Company expenses (FR-RET-24): shop, date, category, then an item of that category, an optional
@@ -102,11 +102,11 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   const withReceipt = async () => {
     photoNote.current = null;
     let id = replaces?.receipt_document_id;
-    if (receipt && !entries.offlineMode) {
-      if (sentReceipt.current?.file !== receipt) {
+    if (receipt) {
+      if (!entries.offlineMode && sentReceipt.current?.file !== receipt) {
         sentReceipt.current = await bounded((signal) => retail.sendExpenseReceiptPhoto(receipt, signal)).then((r) => ({ file: receipt, id: r.photo_id }), () => null);
       }
-      if (sentReceipt.current?.id) id = sentReceipt.current.id;
+      if (sentReceipt.current?.file === receipt && sentReceipt.current.id) id = sentReceipt.current.id;
       else photoNote.current = RECEIPT_LATER_NOTE;
     }
     return id ? { ...plan.request, receipt_document_id: id } : plan.request;
@@ -121,7 +121,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       // The lead's decision on the second review of #846: an expense kept on the phone never carries its photo (the server's
       // key covers the expense without it, so the copy sent later is the same expense); the photo is added from the record.
       const { receipt_document_id: photoId, ...kept } = request;
-      keptPhoto.current = photoId != null;
+      keptPhoto.current = receipt !== null || photoId != null;
       return replaces?.id ? retail.replaceExpense(replaces.id, request, key) : entries.save(
         { kind: 'expense', body: kept, key, branchId, detail, amountMinor: request.amount_minor, fix: { to: RECORD_EXPENSE, draftName: name, draft } },
         () => retail.createExpense(request, key),
@@ -167,7 +167,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
   const editOffline = replaces !== undefined && entries.offlineMode;
   const blocked = plan.problem !== null || save.isPending || editOffline || needsNetwork;
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} note={keptPhoto.current ? RECEIPT_KEPT_NOTE : null} />;
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="expense" />}

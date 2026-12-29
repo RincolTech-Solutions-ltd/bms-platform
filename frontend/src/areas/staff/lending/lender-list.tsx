@@ -1,3 +1,4 @@
+import { onlineManager } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
@@ -6,6 +7,7 @@ import { SearchBox } from '../../../app/ui/SearchBox';
 import type { LiveSearch } from '../../../app/ui/useLiveSearch';
 import { ALL_BRANCHES, branchLabel } from '../../../auth/branch';
 import { useIsPhone } from '../../../components/side-menu';
+import { NOT_HERE } from '../../../offline/saved-report';
 import { useStaff } from '../context';
 import { allOf, placesWord } from '../covers-words';
 import { AddLink } from '../retail/screen-link';
@@ -27,10 +29,11 @@ function useWhere(): string {
 
 /**
  * What a list may show while its next answer loads: the last answer, but only of the same branch (`at` is the branch's place in the
- * query's key). Another branch never shows the last one's rows or total under its own name, as on My stock.
+ * query's key). Another branch never shows the last one's rows or total under its own name, as on My stock. With no internet the next
+ * answer does not come, so nothing is kept and the list says so (ListLoading, issue #1731).
  */
 export const sameBranch = (branch: string | null, at: number) =>
-  <T,>(last: T | undefined, asked: { queryKey: readonly unknown[] } | undefined): T | undefined => (asked?.queryKey[at] === branch ? last : undefined);
+  <T,>(last: T | undefined, asked: { queryKey: readonly unknown[] } | undefined): T | undefined => (asked?.queryKey[at] === branch && onlineManager.isOnline() ? last : undefined);
 
 /**
  * The rows of every page read so far, each once. A record that moved while someone was paging (a loan just paid) comes again on a
@@ -46,7 +49,7 @@ export function joined<T extends { id?: string }>(pages: readonly { items?: T[] 
 export function ListLoading({ read, what }: { read: { isPending: boolean; fetchStatus: string }; what: string }) {
   if (!read.isPending) return null;
   return read.fetchStatus === 'paused'
-    ? <p className="empty-state" role="status">This list is not on this phone. It shows when you are online.</p>
+    ? <p className="empty-state" role="status">{NOT_HERE}</p>
     : <p className="loading">Loading {what}</p>;
 }
 

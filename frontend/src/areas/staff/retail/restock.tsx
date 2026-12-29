@@ -44,7 +44,7 @@ import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave, 
 import { keptWords } from '../../../offline/entries';
 import { asOfWords, useSavedStock, type SavedStock } from '../../../offline/saved-stock';
 import { useKeptRecords } from '../../../offline/offline-context';
-import { RECEIPT_KEPT, RECEIPT_LATER, ReceiptPhotoChoice, bounded, sendReceiptPhotoAfter } from './receipt-photo';
+import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, RECEIPT_LATER, ReceiptPhotoChoice, bounded, receiptRowValue, sendReceiptPhotoAfter } from './receipt-photo';
 import { useChangeReasons } from './change-reasons';
 import { PricesToCheckNote } from './prices-to-check';
 import { Amounts } from '../../../components/Amounts';
@@ -329,6 +329,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   edited?: Purchase;
 }) {
   const sayDone = useSayDone();
+  // Issue #1739: said on the panel of the delivery kept on the phone too, which stays when the toast has gone.
+  const [photoLeft, setPhotoLeft] = useState(false);
   const { me, branch } = useStaff();
   const phone = useIsPhone();
   const canProfit = useProfitAccess();
@@ -382,12 +384,6 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   // Issue #819: the optional receipt photo goes after the delivery is saved and said, never holding the form, and never with one
   // kept on the phone; it is cleared on every save, so it never goes with the next delivery.
   const [receipt, setReceipt] = useState<File | null>(null);
-  // Issue #1604: a photo chosen before the network went stays behind, and the save says to add it later.
-  const photoLeft = useRef(false);
-  const chooseReceipt = (file: File | null) => {
-    photoLeft.current = file === null && entries.offlineMode && (receipt !== null || photoLeft.current);
-    setReceipt(file);
-  };
   const [photoRefused, setPhotoRefused] = useState(false);
   // Issue #1045: Save was pressed, so a missing supplier says so under its field; never before, as the items come first.
   const [tried, setTried] = useState(false);
@@ -449,19 +445,16 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         else void bounded((signal) => retail.receiptPhoto('delivery', old.id ?? '', signal)).then((b) => sendReceiptPhotoAfter('delivery', result.saved.id, new File([b], 'receipt', { type: b.type }), sayDone), () => sayDone(RECEIPT_LATER));
       }
       entry.saved();
-      const photoStays = receipt !== null || photoLeft.current;
-      photoLeft.current = false;
       if (isKept(result)) {
         // As an expense says it (ADR-124): no photo is kept on the phone, so it is added from the record.
-        if (photoStays) sayDone(RECEIPT_KEPT);
+        setPhotoLeft(receipt !== null);
+        if (receipt) sayDone(RECEIPT_KEPT);
         discard();
         return;
       }
       const { saved, context } = result;
       finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      // The network went for a moment and took the photo off the form: said here too, though the delivery was saved online.
-      if (photoStays && !receipt) sayDone(RECEIPT_LATER);
       onSaved?.(saved, context);
     },
     onError: (e) => { if (replaces && listIsStale(e)) void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
@@ -559,7 +552,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const editOffline = (replaces !== undefined || fromEdit) && entries.offlineMode;
 
   // Issue #1045 (review of #1046): a delivery kept on the phone, or the next one after it, starts with no message about the supplier.
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { setTried(false); setLeftLines(new Set()); entries.another(); }} newLabel="Record another delivery" />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { setTried(false); setLeftLines(new Set()); entries.another(); }} newLabel="Record another delivery" note={photoLeft ? RECEIPT_KEPT_NOTE : null} />;
   // Issue #812: a delivery kept on the phone is dated when it was made, so no date is asked offline.
   const boughtOn = !entries.offlineMode && <DateField id="bought-on" label="Bought on" entry={dated} value={dated.day} reason={draft.dateReason} onChange={setPurchasedOn} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />;
   // Issue #1407: on a phone the first box is the first item, and the day, today already, stands with how it was paid. A purchase
@@ -763,11 +756,11 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       )}
       {/* Issue #1508: what a purchase may need is one row each, as on Sell; the Supplier stays last, right before Save (issue #1045). */}
       <FoldedRows label="More about this purchase">
-        <FoldedRow label="Receipt photo" forced={photoRefused} value={entries.offlineMode ? 'Needs the internet' : receipt ? 'Added' : 'None'}>
-          <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={chooseReceipt} onRefused={setPhotoRefused} />
+        <FoldedRow label="Receipt photo" forced={photoRefused} value={receiptRowValue(receipt, entries.offlineMode)}>
+          <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
         </FoldedRow>
         {lines.length > 0 && (
-          <ClearForm row save={save} formKey={key} note={dayNote(body, purchasedOn, today, entries.offlineMode, 'purchased_on')} onClear={() => { discard(); setReceipt(null); photoLeft.current = false; setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); }}>Clear this purchase</ClearForm>
+          <ClearForm row save={save} formKey={key} note={dayNote(body, purchasedOn, today, entries.offlineMode, 'purchased_on')} onClear={() => { discard(); setReceipt(null); setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); }}>Clear this purchase</ClearForm>
         )}
       </FoldedRows>
       <div data-tour="restock-supplier">

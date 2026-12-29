@@ -14,7 +14,7 @@ statements of one three-line sale for pgbench.
 scripts/db-bench/run.sh up                 # postgres:17-alpine; pass another image to compare
 scripts/db-bench/run.sh migrate 22         # V1 to V22; omit the number for every migration
 scripts/db-bench/run.sh seed 25            # about 7 minutes and 3.6 GB on a cloud machine
-scripts/db-bench/run.sh profile pi         # the staging limits: 176 MB, one CPU, 48 MB buffers
+scripts/db-bench/run.sh profile pi         # the staging limits: 320 MB, one CPU, 48 MB buffers
 scripts/db-bench/run.sh measure before-pi  # results/before-pi.md and one .plan file per query
 scripts/db-bench/run.sh apply backend/src/main/resources/db/migration/V26__database_optimisation.sql
 QUERIES="queries queries-after" scripts/db-bench/run.sh measure after-pi

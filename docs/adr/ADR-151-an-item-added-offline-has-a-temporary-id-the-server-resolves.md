@@ -44,6 +44,7 @@ and its id is the server's. Three ways were weighed:
    the full screen picker of ADR-136) add every new item still on the phone, under its temporary id, in every branch. One the
    server took stays until a refresh brings the real item. The new item goes on the screen's line at once, so it is sold or
    bought before the phone is back online. A photo is not kept on the phone; it is added on Items once the item is sent.
+   When one had been chosen before the network dropped, Add it here says so under its button, in the words of Quick add (issue #1739).
 3. **Made once.** `POST /retail/products` takes `client_ref`, takes a transaction advisory lock on it, and keeps one row in
    `retail_new_item_refs` (the temporary id and the item it became) in the transaction that makes the item. The same
    `client_ref` sent again (a lost answer, a reload, a second tab) answers 200 with the item already made and

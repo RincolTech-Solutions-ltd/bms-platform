@@ -184,18 +184,25 @@ export function offlineFiles(): Plugin {
 // builds dist-next with BMS_BUILD_SALT=next, so every script and style is a new file, as after a real deploy. Unset, nothing changes.
 const SALT = process.env.BMS_BUILD_SALT ? `-${process.env.BMS_BUILD_SALT}` : '';
 
+/** Words by which ad and tracking blockers know a file. */
+const BLOCKED_WORDS = /analytic|advert|banner|beacon|metric|pixel|popup|promo|sponsor|telemetry|track|(^|[-_.])ads?([-_.]|$)/i;
+
+/**
+ * The name of a script in the build: its own, or `part` where a blocker could take it for tracking (issue #1747). A phone that refuses one file by
+ * its address refuses every screen that imports it, before the service worker is asked, and no saved copy helps.
+ */
+export const scriptName = (name: string): string => (BLOCKED_WORDS.test(name) ? 'part' : name);
+
 export default defineConfig({
-  ...(SALT && {
-    build: {
-      rollupOptions: {
-        output: {
-          entryFileNames: `assets/[name]-[hash]${SALT}.js`,
-          chunkFileNames: `assets/[name]-[hash]${SALT}.js`,
-          assetFileNames: `assets/[name]-[hash]${SALT}[extname]`,
-        },
+  build: {
+    rollupOptions: {
+      output: {
+        entryFileNames: `assets/[name]-[hash]${SALT}.js`,
+        chunkFileNames: ({ name }) => `assets/${scriptName(name)}-[hash]${SALT}.js`,
+        assetFileNames: ({ names }) => `assets/${BLOCKED_WORDS.test(names[0] ?? '') ? 'part' : '[name]'}-[hash]${SALT}[extname]`,
       },
     },
-  }),
+  },
   plugins: [
     react(),
     helpCorpus(),

@@ -36,7 +36,7 @@ import { showDate } from './transfers';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
-import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave } from '../../../offline/keep-entry';
+import { KeptOnPhone, NotSaved, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave } from '../../../offline/keep-entry';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { keptWords, type Kept } from '../../../offline/entries';
 import { keptEntries, notInRead, sumOf } from '../../../offline/kept-money';
@@ -96,7 +96,7 @@ interface AdvanceDraft { date: string; dateReason?: string; partyId: string; tak
 export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Advance) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<AdvanceDraft>(`advance:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), partyId: '', takenById: '', principal: '', purpose: '' });
+  const { key, draft, setDraft, putBack, finish, discard, name } = usePersistedDraft<AdvanceDraft>(`advance:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), partyId: '', takenById: '', principal: '', purpose: '' });
   const parties = useCashParties();
   const today = useBusinessToday();
   const minor = amountOrNull(draft.principal);
@@ -120,6 +120,13 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
   const body = again ?? built;
   const ref = draft.clientRef ?? key;
   const offline = useOffline();
+  // A refused advance fixed here (ADR-154) stayed in the outbox while it was fixed, so a repayment kept after it kept
+  // waiting; the fixed one, under the same temporary id, now takes its place.
+  const fixed = (by: string) => {
+    for (const old of offline?.engine.snapshot().items ?? []) {
+      if (old.entry?.kind === 'advance' && old.state === 'failed' && old.id !== by && old.entry.body.client_ref === ref) void offline?.engine.takeBack(old.id);
+    }
+  };
   // success-screen: the Saved panel replaces the form
   const save = useMutation({
     meta: { success: (saved: Advance | Kept) => {
@@ -136,12 +143,14 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       },
       () => retail.createAdvance(body, key),
     ),
+    onError: (error) => {
+      if (!(error instanceof NotSaved)) return;
+      // Issue #1737: the advance put back by Fix is on the phone, so it has its place; what is typed now is one more, under an id of its own.
+      fixed(error.earlier.id);
+      putBack((d) => ({ ...d, clientRef: undefined }));
+    },
     onSuccess: (saved) => {
-      // A refused advance fixed here (ADR-154) stayed in the outbox while it was fixed, so a repayment kept after it kept
-      // waiting; the fixed one, under the same temporary id, now takes its place.
-      for (const old of offline?.engine.snapshot().items ?? []) {
-        if (old.entry?.kind === 'advance' && old.state === 'failed' && old.id !== key && old.entry.body.client_ref === ref) void offline?.engine.takeBack(old.id);
-      }
+      fixed(key);
       if (isKept(saved)) {
         discard();
         return;

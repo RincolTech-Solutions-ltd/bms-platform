@@ -128,7 +128,7 @@ class RetailImportWithStockIT extends IntegrationTest {
         assertThat(stockAt(br2, productNamed("Test Bar Soap"))).isEqualByComparingTo("10");
         assertThat(stockAt(hq, productNamed("Test Soda 300ml"))).isEqualByComparingTo("0");
         assertThat(stockAt(br2, productNamed("Test Candle"))).isEqualByComparingTo("0");
-        // One opening entry per row with a quantity, through Quick add's opening stock.
+        // One opening movement per row with a quantity, through Quick add's opening stock.
         assertThat(openings()).isEqualTo(2);
     }
 
@@ -473,6 +473,189 @@ class RetailImportWithStockIT extends IntegrationTest {
         assertThat(two).allSatisfy(item -> assertThat(stockAt(hq, item)).isEqualByComparingTo("13"));
     }
 
+    /**
+     * Issue #1710: one entry for the whole list, posted at its end: of the same shop and day, naming the import and how many items
+     * it holds, so the items are found by its movements.
+     */
+    @Test
+    void anImportIsOneEntryThatNamesItAndItsItems() {
+        assertThat(apply(PARTS, br2).getStatusCode()).isEqualTo(HttpStatus.OK);
+        UUID importId = TestDatabase.owner()
+                .sql(
+                        "SELECT DISTINCT source_id FROM retail_stock_movements WHERE tenant_id = ? AND note = 'Import items'")
+                .param(t.tenantId())
+                .query(UUID.class)
+                .single();
+        assertThat(TestDatabase.owner()
+                        .sql(
+                                "SELECT reference || ' | ' || memo FROM journal_entries WHERE tenant_id = ? AND source_id = ?")
+                        .params(t.tenantId(), importId)
+                        .query(String.class)
+                        .list())
+                .containsExactly("Import items " + importId.toString().substring(0, 8)
+                        + " | Opening stock from Import items, 3 items");
+    }
+
+    /**
+     * Issue #1710: the books of a list by account, shop and day, the same with one entry for the list as with one for each item,
+     * to the shilling: the amount of each item is rounded by itself, 0.5 at 333 is 167 (twice) and 1.25 at 1,001 is 1,251. The
+     * rounded sum would be 1,584.
+     */
+    @Test
+    void theBooksOfAnImportAreTheSumOfItsItemsEachRounded() {
+        assertThat(apply(PARTS, br2).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(booksOf("retail.quick_add"))
+                .containsExactly(
+                        "inventory " + br2 + " " + LocalDate.now(ZONE) + " 1585",
+                        "opening_balance_equity " + br2 + " " + LocalDate.now(ZONE) + " -1585");
+        assertThat(openings()).isEqualTo(3);
+    }
+
+    /**
+     * Issue #1710: Import items has no undo, so a wrong quantity is put right by a count of that item. The count posts its own entry
+     * for that item alone, and the import's one entry stays as it is.
+     */
+    @Test
+    void aWrongQuantityOfAnImportIsPutRightByACountOfThatItem() {
+        assertThat(apply(PARTS, br2).getStatusCode()).isEqualTo(HttpStatus.OK);
+        api.stockUp(br2, productNamed("Test Part A"), "0");
+        assertThat(booksOf("retail.quick_add")).contains("inventory " + br2 + " " + LocalDate.now(ZONE) + " 1585");
+        assertThat(scalar(
+                        "SELECT sum(l.debit - l.credit) FROM journal_lines l JOIN gl_accounts a ON a.id = l.account_id"
+                                + " WHERE l.tenant_id = ? AND a.system_key = 'inventory'",
+                        t.tenantId()))
+                .isEqualTo(1_585 - 167);
+        assertThat(stockAt(br2, productNamed("Test Part B"))).isEqualByComparingTo("0.5");
+    }
+
+    /** Issue #1710: the entry is posted last; when it is refused, as in a closed month, nothing of the list is left. */
+    @Test
+    void anImportWhoseEntryIsRefusedLeavesNothing() {
+        LocalDate today = LocalDate.now(ZONE);
+        TestDatabase.owner()
+                .sql("INSERT INTO gl_periods (id, tenant_id, year, month, status) VALUES (?, ?, ?, ?, 'closed')")
+                .params(UUID.randomUUID(), t.tenantId(), today.getYear(), today.getMonthValue())
+                .update();
+        ResponseEntity<JsonNode> refused = apply(PARTS, hq);
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("period_closed");
+        assertThat(products()).isZero();
+        for (String table : List.of("retail_stock_movements", "retail_stock_balances", "journal_entries")) {
+            assertThat(scalar("SELECT count(*) FROM " + table + " WHERE tenant_id = ?", t.tenantId()))
+                    .as(table)
+                    .isZero();
+        }
+    }
+
+    /** Issue #1710: a list bought is one entry too, of its purchase, and a void of that purchase takes it out of the books and the stock. */
+    @Test
+    void aListBoughtIsOneEntryAndItsPurchaseCanBeVoided() {
+        Map<String, Object> list = body(PARTS, br2);
+        list.put("paid_from", "cash");
+        assertThat(apply(list, ADMIN, UUID.randomUUID().toString()).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(booksOf("retail.quick_add")).isEmpty();
+        assertThat(entriesOf("retail.purchase")).isEqualTo(1);
+        assertThat(booksOf("retail.purchase")).contains("inventory " + br2 + " " + LocalDate.now(ZONE) + " 1585");
+
+        UUID purchase = TestDatabase.owner()
+                .sql("SELECT id FROM retail_purchases WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .query(UUID.class)
+                .single();
+        ResponseEntity<JsonNode> voided = api.postKeyed(
+                "/purchases/" + purchase + "/void",
+                Map.of("reason", "Test typed twice"),
+                ADMIN,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(voided.getStatusCode().is2xxSuccessful())
+                .as("%s", voided.getBody())
+                .isTrue();
+        assertThat(booksOf("retail.purchase"))
+                .allSatisfy(line -> assertThat(line).endsWith(" 0"));
+        assertThat(stockAt(br2, productNamed("Test Part A"))).isEqualByComparingTo("0");
+    }
+
+    /**
+     * Issue #1710: an import in the middle of its list, one item added and the next still to come, holds nothing that a sale or an
+     * order of other items needs. Both are saved while the import goes on. It held the numbering of the journal from its first item.
+     */
+    @Test
+    void aSaleAndAnOrderOfOtherItemsAreSavedWhileAnImportIsGoingOn() throws Exception {
+        List<UUID> two = twoInStock("LONG");
+        UUID sold = api.product("LONG-SOLD", 1_000, 1_500);
+        api.stockUp(hq, sold, "10");
+        try (Connection holder = TestDatabase.ownerDataSource().getConnection()) {
+            holder.setAutoCommit(false);
+            // The second item itself, not its stock: the import passes its locks and stops at that item's movement.
+            HeldLocks.run(holder, "SELECT 1 FROM retail_products WHERE id = ? FOR UPDATE", two.getLast());
+            CompletableFuture<ResponseEntity<JsonNode>> going =
+                    HeldLocks.sentAndWaitingFor(holder, () -> apply(threeMoreOf(two), hq));
+
+            ResponseEntity<JsonNode> sale = api.sell(hq, "cash", sold, "1");
+            assertThat(sale.getStatusCode()).as("%s", sale.getBody()).isEqualTo(HttpStatus.CREATED);
+            ResponseEntity<JsonNode> order = api.postKeyed(
+                    "/orders",
+                    Map.of(
+                            "branch_id",
+                            hq,
+                            "source",
+                            "phone",
+                            "customer_name",
+                            "Test Customer 01",
+                            "customer_phone",
+                            "+256700000011",
+                            "delivery_place",
+                            "Test Place, Plot 1",
+                            "delivery_date",
+                            LocalDate.now(ZONE).toString(),
+                            "delivery_fee_minor",
+                            0,
+                            "lines",
+                            List.of(Map.of("product_id", sold, "qty", "2"))),
+                    ADMIN + ",retail.order.manage",
+                    "*",
+                    UUID.randomUUID().toString());
+            assertThat(order.getStatusCode()).as("%s", order.getBody()).isEqualTo(HttpStatus.CREATED);
+            assertThat(going).as("the import is still going on").isNotDone();
+
+            holder.commit();
+            ResponseEntity<JsonNode> done = going.get(20, TimeUnit.SECONDS);
+            assertThat(done.getStatusCode()).as("%s", done.getBody()).isEqualTo(HttpStatus.OK);
+        }
+        assertThat(two).allSatisfy(item -> assertThat(stockAt(hq, item)).isEqualByComparingTo("13"));
+        assertThat(stockAt(hq, sold)).isEqualByComparingTo("9");
+    }
+
+    static final String PARTS = HEADER
+            + "\nTest Part A,Test Parts,Kilo,0.5,333,400\nTest Part B,Test Parts,Kilo,0.5,333,400"
+            + "\nTest Part C,Test Parts,Kilo,1.25,1001,1200\n";
+
+    /** What the entries of this source put on each account, shop and day: debit less credit. */
+    List<String> booksOf(String sourceType) {
+        return TestDatabase.owner()
+                .sql("""
+                        SELECT a.system_key || ' ' || e.branch_id || ' ' || e.entry_date || ' ' || sum(l.debit - l.credit)
+                          FROM journal_entries e
+                          JOIN journal_lines l ON l.tenant_id = e.tenant_id AND l.entry_id = e.id
+                          JOIN gl_accounts a ON a.tenant_id = l.tenant_id AND a.id = l.account_id
+                         WHERE e.tenant_id = ? AND e.source_type = ?
+                         GROUP BY a.system_key, e.branch_id, e.entry_date
+                         ORDER BY 1
+                        """)
+                .params(t.tenantId(), sourceType)
+                .query(String.class)
+                .list();
+    }
+
+    long entriesOf(String sourceType) {
+        return scalar(
+                "SELECT count(*) FROM journal_entries WHERE tenant_id = ? AND source_type = ?",
+                t.tenantId(),
+                sourceType);
+    }
+
     static final String STOCK_LOCK = "SELECT 1 FROM retail_stock_balances WHERE product_id = ? FOR UPDATE";
 
     /** Two items with 10 at the head office, in the order of their ids. */
@@ -487,10 +670,7 @@ class RetailImportWithStockIT extends IntegrationTest {
     /** Imports 3 more of each item, in this order, while a sale holds the stock of {@code held} and then takes {@code next}. */
     void addedWhileASaleHolds(UUID held, List<UUID> items, String next, UUID ofNext) throws Exception {
         List<String> codes = items.stream().map(this::codeOf).toList();
-        String csv = "description,category,unit,qty,sell_price,stock_only\n"
-                + codes.stream()
-                        .map(c -> "Test Product %s,Test Category %s,u-%s,3,,yes\n".formatted(c, c, c.toLowerCase()))
-                        .collect(Collectors.joining());
+        String csv = threeMoreOf(items);
         try (Connection sale = TestDatabase.ownerDataSource().getConnection()) {
             sale.setAutoCommit(false);
             HeldLocks.run(sale, STOCK_LOCK, held);
@@ -506,6 +686,14 @@ class RetailImportWithStockIT extends IntegrationTest {
                 assertThat(rows.get(i).get("message").asString()).contains(codes.get(i));
             }
         }
+    }
+
+    String threeMoreOf(List<UUID> items) {
+        return "description,category,unit,qty,sell_price,stock_only\n"
+                + items.stream()
+                        .map(this::codeOf)
+                        .map(c -> "Test Product %s,Test Category %s,u-%s,3,,yes\n".formatted(c, c, c.toLowerCase()))
+                        .collect(Collectors.joining());
     }
 
     String codeOf(UUID product) {
