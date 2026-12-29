@@ -1,6 +1,6 @@
 import { pageBuild, replacedByWorker, buildOf } from '../offline/readiness';
 import { pageHasWork } from './page-work';
-import { claimReload, fileWithin, isOffline, isStaleAppError, LEAVE_MS, SCREEN_FILE_MS, serverAnswers } from './stale-app';
+import { claimReload, fileWithin, isOffline, isStaleAppError, LEAVE_MS, lineWorks, SCREEN_FILE_MS, serverAnswers } from './stale-app';
 import { hasUnsavedWork } from './unsaved-work';
 
 // A screen's own file that does not arrive is asked for again (issue #1670, ADR-088 decision 11). Until then every such file was taken for one
@@ -17,8 +17,8 @@ const APART_MS = 200;
 const QUIET_LOOKS = 4;
 /** How often a try looks whether the internet has gone. */
 const LOOK_MS = 500;
-/** Answers of a server in trouble: nothing more is asked of it until the next pause is over. */
-const IN_TROUBLE = [502, 503, 504];
+/** Answers of a server in trouble, or of the tunnel in front of it (520 to 530): nothing more is asked of it until the next pause is over. */
+const inTrouble = (status: number) => (status >= 502 && status <= 504) || (status >= 520 && status <= 530);
 /** Files at a time: a line that lost one of sixty asked for at once is not asked for sixty again. */
 const AT_A_TIME = 6;
 /** How long one file may take to begin, and then to end. */
@@ -29,6 +29,8 @@ const BUILD_MS = 5_000;
 const FRESH = 'Bms-Fresh';
 /** The build that loaded the page by itself for a file that did not arrive: once for each build in a tab, so never round and round. */
 const PAGE_LOAD_KEY = 'bms.filePageLoad';
+/** The build and the screen the page was last loaded again for because the browser could not read a script that was here. */
+const UNREAD_KEY = 'bms.unreadScreen';
 
 /** A file that did not arrive: its path, when known, and what the server answered; 0 when nothing came. */
 export interface LostFile {
@@ -48,6 +50,8 @@ export class ScreenFileLost extends Error {
     cause?: unknown,
     /** The try ended because the server could not be reached. */
     readonly offline = false,
+    /** What stands in the way when it is no lost file: the page has to load again and holds unsaved work, or the browser says it cannot read the screen. */
+    readonly why: 'unsaved' | 'not read' | null = null,
   ) {
     super('A file of this screen did not arrive', { cause });
   }
@@ -92,6 +96,27 @@ const links = () => (typeof document === 'undefined' ? [] : [...document.getElem
 /** The scripts the page itself names: they run already, so none of them is what is missing. */
 const running = new Set(typeof document === 'undefined' ? [] : [...document.scripts].map((script) => script.getAttribute('src')).concat(links().map((link) => link.getAttribute('href'))));
 
+const EMPTY = 'An empty screen file';
+/**
+ * Whether the browser said that it cannot read a script, as one too old for it does, and as any does with half a file. Not when a script asks
+ * another for something it does not have: those are two files that do not belong together ("import not found" in an old Firefox).
+ */
+const cannotRead = (error: unknown) => error instanceof SyntaxError && error.message !== EMPTY && !/export|binding|import not found/i.test(error.message);
+const unreadMark = ({ own }: ScreenFiles) => `${pageBuild()} ${own}`;
+/** The mark kept for the next page; given one, or null, it is kept or taken away. Null where the browser keeps nothing. */
+function unread(mark?: string | null): string | null {
+  try {
+    if (mark) window.sessionStorage.setItem(UNREAD_KEY, mark);
+    else if (mark === null) window.sessionStorage.removeItem(UNREAD_KEY);
+    return window.sessionStorage.getItem(UNREAD_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** The mark this page began with. Read once: one that this page sets itself says nothing until a page load has really happened. */
+const cameWith = unread();
+
 /** Runs a screen's import and notes its files: its own script from the import itself, what that needs from the links Vite adds for it. */
 async function openOnce<T>(load: () => Promise<T>, files: ScreenFiles): Promise<T> {
   const before = new Set(links());
@@ -104,7 +129,9 @@ async function openOnce<T>(load: () => Promise<T>, files: ScreenFiles): Promise<
   }
   const module = await opening;
   // An empty file is a script like any other to the browser, with nothing in it.
-  if (typeof module === 'object' && module !== null && Object.keys(module).length === 0) throw new SyntaxError('An empty screen file');
+  if (typeof module === 'object' && module !== null && Object.keys(module).length === 0) throw new SyntaxError(EMPTY);
+  const mark = unread();
+  if (mark && mark === unreadMark(files)) unread(null);
   return module;
 }
 
@@ -154,7 +181,7 @@ async function fetchAgain({ all }: ScreenFiles, limit: Limit, deep: boolean): Pr
         if (coming.get(path) === answer) coming.delete(path);
         if (status !== 200) {
           lost.push({ path, status });
-          trouble ||= IN_TROUBLE.includes(status);
+          trouble ||= inTrouble(status);
           continue;
         }
         here.add(path);
@@ -188,9 +215,9 @@ const STOPPED = Symbol('stopped');
 
 /**
  * The rule of a screen's first loading (screenFile, stale-app.tsx) for asking again: over as soon as the phone is known to be offline, or when the
- * server does not answer after SCREEN_FILE_MS; and, since here somebody looks at a busy button, after QUIET_LOOKS of them with no file come.
+ * server does not answer after SCREEN_FILE_MS (`trusted`: it has just answered although the phone counts as offline, so only it is asked); and, since here somebody looks at a busy button, after QUIET_LOOKS of them with no file come.
  */
-function limitTry(): Limit {
+function limitTry(trusted: boolean): Limit {
   let stop: (reason: symbol) => void = () => {};
   const stopped = new Promise<never>((_, reject) => (stop = reject));
   stopped.catch(() => null);
@@ -210,17 +237,17 @@ function limitTry(): Limit {
     stop(STOPPED);
   };
   const ask = async () => {
-    const answers = await serverAnswers();
+    const answers = await serverAnswers(trusted);
     if (!answers) return give('offline');
     quiet = here.size > count ? 0 : quiet + 1;
     count = here.size;
     if (quiet >= QUIET_LOOKS) give('late');
     else if (!done) asking = setTimeout(() => void ask(), SCREEN_FILE_MS);
   };
-  const looking = setInterval(() => isOffline() && give('offline'), LOOK_MS);
+  const looking = setInterval(() => !trusted && isOffline() && give('offline'), LOOK_MS);
   asking = setTimeout(() => void ask(), SCREEN_FILE_MS);
   const limit: Limit = { over: null, within: (work) => Promise.race([work, stopped]), end };
-  if (isOffline()) give('offline');
+  if (!trusted && isOffline()) give('offline');
   return limit;
 }
 
@@ -267,8 +294,11 @@ export function claimOncePerBuild(key: string): boolean {
   }
 }
 
+/** Whether a page load could lose something: what a form registered, or anything typed or chosen on the page. */
+export const pageHoldsWork = () => hasUnsavedWork() || pageHasWork();
+
 /** Whether the page may load again by itself for a file that is here and still does not run: nothing on it to lose, and once for each build. */
-const mayLoadPage = () => !hasUnsavedWork() && !pageHasWork() && claimOncePerBuild(PAGE_LOAD_KEY);
+const mayLoadPage = () => !pageHoldsWork() && claimOncePerBuild(PAGE_LOAD_KEY);
 
 /** What this page told the server already. */
 const told = new Set<string>();
@@ -300,6 +330,15 @@ async function tell(file: string, status: number): Promise<void> {
 
 /** The page load that has begun, for every screen whose files it is for: a screen and the layout around it are asked for together. */
 let leaving: Promise<void> | null = null;
+/** Loads the page again, so that the browser forgets which file failed; fulfilled when it is still here after a while. */
+function leave(files: ScreenFiles, cause: unknown): Promise<void> {
+  if (!leaving) {
+    leaving = wait(LEAVE_MS).then(() => void (leaving = null));
+    if (files.own && cannotRead(cause)) unread(unreadMark(files));
+    location.reload();
+  }
+  return leaving;
+}
 /** The tries of whole screens that still ask for files: the page does not load by itself under them. */
 const tries = new Set<Promise<void>>();
 
@@ -315,7 +354,9 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
   let deep = false;
   let remembered = false;
   const pauses = tapped ? [0, ...AGAIN_MS.slice(1)] : [...AGAIN_MS];
-  const limit = limitTry();
+  // A phone can say wrongly that it is offline: on a tap the server has the last word.
+  const trusted = tapped && isOffline() && (await lineWorks());
+  const limit = limitTry(trusted);
   let asked = () => {};
   const mine = new Promise<void>((done) => (asked = done)).then(() => void tries.delete(mine));
   if (whole) tries.add(mine);
@@ -362,17 +403,28 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
   const offline = limit.over === 'offline';
   const missing = [...files.all].find((path) => !here.has(path));
   if (!file && missing) file = { path: missing, status: 0 };
-  const update = await newVersion(gone > 1, offline || isOffline());
+  const cutOff = offline || (!trusted && isOffline());
+  const update = await newVersion(gone > 1, cutOff);
+  let why: ScreenFileLost['why'] = null;
   if (remembered && !update && !offline && whole) {
-    if (!leaving && (tapped || mayLoadPage())) {
-      leaving = wait(LEAVE_MS).then(() => void (leaving = null));
-      location.reload();
-    }
-    await leaving;
+    if (tapped && pageHoldsWork()) why = 'unsaved';
+    // Read anew from the server and by a page that began anew, and still not to be read. Most likely the browser is too old, but half a file that
+    // keeps coming looks the same, so the words do not claim it.
+    else if (!tapped && files.own && cannotRead(cause) && cameWith === unreadMark(files)) why = 'not read';
+    else if (leaving || tapped || mayLoadPage()) await leave(files, cause);
   }
   // A file that a newer version replaced is no trouble, and with no internet there is nobody to tell.
-  if (!update && !offline && !isOffline()) void tell(file?.path ?? '', file?.status ?? (remembered ? 200 : 0));
-  throw new ScreenFileLost(update, file, (byHand) => openAgain(load, files, whole, byHand ? taps + 1 : taps, byHand, cause), cause, offline);
+  if (!update && !cutOff) void tell(file?.path ?? '', file?.status ?? (remembered ? 200 : 0));
+  const again = async (byHand: boolean): Promise<T> => {
+    // The person was told what the page load can cost and taps for it: nothing is asked for first.
+    if (byHand && why === 'unsaved' && (await lineWorks())) {
+      await leave(files, cause);
+      throw lost;
+    }
+    return openAgain(load, files, whole, byHand ? taps + 1 : taps, byHand, cause);
+  };
+  const lost = new ScreenFileLost(update, file, again, cause, offline, why);
+  throw lost;
 }
 
 /**

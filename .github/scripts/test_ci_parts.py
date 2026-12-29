@@ -3,7 +3,8 @@
 verify)" and "Frontend (types, tests, build)", which are collecting jobs: they only read the results of the parts they `need`. A
 part missing from `needs` could be red without anybody seeing it, and a part that runs fewer tests stays green. So this fails when a
 job is in no `needs`, when a part's matrix is anything but its halves, when the commands of a frontend part or their conditions are
-not exactly those listed here, when a Vitest setting leaves files out, and when a frontend test file belongs to no suite. The
+not exactly those listed here or run in a shell of their own, when a Vitest setting leaves files out or one more settings file is
+there, and when a frontend test file belongs to no suite. The
 commands of the backend shards are not compared (test_it_shards.py checks their split). The workflow is read as text, by its
 indentation, because a runner need not have a YAML library."""
 import json
@@ -145,6 +146,8 @@ def part_faults(all_jobs: dict[str, str]) -> list[str]:
         strategy = f"    strategy:\n      fail-fast: false\n      matrix:\n        shard: [{halves}]\n    defaults:\n"
         if strategy not in job:
             faults.append(f"{name} does not run exactly the shards its name promises")
+        if name in COMMANDS and re.search(r"^ *(?:- )?shell:", job, re.M):
+            faults.append(f"{name} names a shell of its own, which can go on after a failed command")
         if script(steps(job)[1]) != "python3 .github/scripts/prose_only.py" or condition(steps(job)[1]):
             faults.append(f"{name} does not begin with the prose-only step")
     for name, expected in COMMANDS.items():
@@ -172,14 +175,25 @@ def settings_faults(file: str, text: str) -> list[str]:
         if LAYOUT_EXCLUDE not in text:
             faults.append(f"{file} leaves out other files than the WebKit ones")
         text = text.replace(LAYOUT_EXCLUDE, "")
-    return faults + [f"{file} sets {w}" for w in ("exclude", "passWithNoTests", "testNamePattern") if re.search(rf"\b{w}\b", text)]
+    if len(re.findall(r"\binclude\b", text)) != 1:
+        faults.append(f"{file} names the files to look for more than once")
+    return faults + [f"{file} sets {w}" for w in ("exclude", "passWithNoTests", "projects", "testNamePattern") if re.search(rf"\b{w}\b", text)]
 
 
-def test_files(frontend: pathlib.Path) -> list[str]:
+def files_named(frontend: pathlib.Path, pattern: str) -> list[str]:
     built = ("node_modules", "dist", "dist-next")
     tops = [top for top in frontend.iterdir() if top.name not in built]
     files = [f for top in tops for f in ([top] if top.is_file() else top.rglob("*"))]
-    return [f.relative_to(frontend).as_posix() for f in files if re.search(r"\.(test|spec)\.[cm]?[jt]sx?$", f.name)]
+    return [f.relative_to(frontend).as_posix() for f in files if re.search(pattern, f.name)]
+
+
+def test_files(frontend: pathlib.Path) -> list[str]:
+    return files_named(frontend, r"\.(test|spec)\.[cm]?[jt]sx?$")
+
+
+def settings_files(frontend: pathlib.Path) -> list[str]:
+    """Vitest prefers a vitest.config.* to the vite.config.* beside it, so one more file can replace what is read here."""
+    return files_named(frontend, r"(^|\.)vite(st)?\.(config|workspace)\.\w+$")
 
 
 def suites_of(file: str) -> list[str]:
@@ -262,11 +276,16 @@ class CiPartsTest(unittest.TestCase):
             ("the job forgiven", "frontend-layout", "    timeout-minutes: 30\n", "    timeout-minutes: 30\n    continue-on-error: true\n"),
             ("only echoed", "frontend-unit", "run: npm run lint", "run: echo npm run lint"),
             ("no test is fine", "frontend-app", "layout/sw.vitest.config.ts", "layout/sw.vitest.config.ts --passWithNoTests"),
+            ("a shell of its own", "frontend-unit", f"{unit}\n", f"{unit}\n        shell: bash {{0}}\n"),
+            ("a shell for all steps", "frontend-layout", "      run:\n", "      run:\n        shell: bash {0}\n"),
             ("a build without videos", "frontend-app", videos, ""),
         ]:
             with self.subTest(name):
                 self.assertIn(old, self.jobs[job])
                 self.assertNotEqual(part_faults(self.jobs | {job: self.jobs[job].replace(old, new)}), [])
+
+    def test_the_workflow_sets_no_defaults_for_every_job(self) -> None:
+        self.assertNotRegex(self.text, r"(?m)^defaults:", "a shell set there would hold for the parts too")
 
     def test_the_npm_scripts_run_whole_suites(self) -> None:
         scripts = json.loads((FRONTEND / "package.json").read_text(encoding="utf-8"))["scripts"]
@@ -280,12 +299,23 @@ class CiPartsTest(unittest.TestCase):
                 for new in (
                     f"{include}\n    exclude: ['**/help/**'],",
                     f"{include}\n    passWithNoTests: true,",
+                    f"{include}\n    include: ['src/help/**/*.test.ts'],",
+                    f"{include}\n    projects: ['src/help'],",
                     include.replace("/**/", "/help/**/"),
                 ):
                     self.assertNotEqual(settings_faults(file, text.replace(include, new)), [], new)
         text = (FRONTEND / "layout/vitest.config.ts").read_text(encoding="utf-8")
         wider = text.replace("'layout/**/*.webkit.layout.test.ts']", "'layout/**/*.webkit.layout.test.ts', 'layout/a*']")
         self.assertNotEqual(settings_faults("layout/vitest.config.ts", wider), [])
+
+    def test_there_is_no_other_vitest_settings_file(self) -> None:
+        self.assertEqual(sorted(settings_files(FRONTEND)), sorted(VITEST_INCLUDES))
+        others = ["vitest.config.ts", "vitest.config.mjs", "vitest.workspace.json", "layout/x.vitest.config.ts"]
+        with tempfile.TemporaryDirectory() as tmp:
+            (pathlib.Path(tmp) / "layout").mkdir()
+            for other in others:
+                (pathlib.Path(tmp) / other).touch()
+            self.assertEqual(sorted(settings_files(pathlib.Path(tmp))), sorted(others))
 
     def test_every_frontend_test_file_is_in_exactly_one_suite(self) -> None:
         found = dict.fromkeys(SUITES, 0)

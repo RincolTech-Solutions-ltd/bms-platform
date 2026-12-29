@@ -359,8 +359,8 @@ type Shown =
   | { kind: 'none' }
   | { kind: 'notice'; hint?: string }
   | { kind: 'updating' }
-  /** Load the page again was tapped on the notice of a screen's missing file: the new app is on its way (#1594). */
-  | { kind: 'getting' }
+  /** Load the page again was tapped: the new app is on its way (#1594). `online`: the server answers, whatever the browser says (#1687). */
+  | { kind: 'getting'; online?: boolean }
   /** `begun`: this page was already getting the new app when the network went, so it goes on without a new claim. */
   | { kind: 'forced'; state: 'updating' | 'offline' | 'stuck'; begun?: boolean }
   | { kind: 'preload-error'; hint?: string; busy?: boolean };
@@ -683,6 +683,15 @@ function loadAgain(): void {
   void loadOnTap().then((r) => r === 'offline' && flashHint('preload-error', PRELOAD_OFFLINE_HINT));
 }
 
+/** The update screen while a tap waits for a new version to be saved (#1687), unless it stands already; what comes back takes it away. */
+export function coverWhileSaving(): () => void {
+  if (screenStands()) return () => undefined;
+  const before = shown;
+  show({ kind: 'getting', online: true });
+  const mine = shown;
+  return () => void (shown === mine && show(before));
+}
+
 /** The new app under the update screen (#1594), then the notice again should the page not go: something on the page is unsaved. */
 function getNow(): void {
   show({ kind: 'getting' });
@@ -730,7 +739,7 @@ export function AutoUpdateLayer() {
       />
     );
   }
-  if (now.kind === 'getting') return <UpdatingScreen />;
+  if (now.kind === 'getting') return <UpdatingScreen online={now.online} />;
   if (now.kind !== 'forced') return null;
   return <UpdatingScreen state={now.state === 'stuck' ? 'failed' : now.state === 'offline' ? 'offline' : 'getting'} onTry={() => getNewApp()} />;
 }
