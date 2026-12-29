@@ -41,13 +41,17 @@ check() {
     if "$@"; then ok "$what"; else fail "$what"; fi
 }
 
-# A slice with room: 1500 MB high, 700 MB used of which 100 MB is page cache, so 800 + 100 = 900 MB free. The fake live
-# database is 40 MB, so the rehearsal needs 192 + 64 + 96 (the least data room) + 448 = 800 MB.
+# A slice with room: 1500 MB high, 600 MB used of which 100 MB is inactive file cache, so 900 + 100 = 1000 MB free. The fake
+# live database is 40 MB, so the rehearsal needs 192 + 64 + 96 (the least data room) + 448 = 800 MB, and 128 MB more for the
+# live stack. HIGH_MB, INACTIVE_MB, ACTIVE_MB and SHMEM_MB change it; file is all three, as in the kernel's memory.stat.
 slice() {
+    local inactive="${INACTIVE_MB:-100}" active="${ACTIVE_MB:-0}" shmem="${SHMEM_MB:-0}"
     mkdir -p "$1"
-    echo $(( 1500 * 1048576 )) > "$1/memory.high"
-    echo $(( ${2:-700} * 1048576 )) > "$1/memory.current"
-    printf 'anon 1\ninactive_file %s\n' $(( 100 * 1048576 )) > "$1/memory.stat"
+    echo $(( ${HIGH_MB:-1500} * 1048576 )) > "$1/memory.high"
+    echo $(( ${2:-600} * 1048576 )) > "$1/memory.current"
+    printf 'anon 1\nfile %s\nshmem %s\ninactive_file %s\nactive_file %s\nslab_reclaimable %s\n' \
+        $(( (inactive + active + shmem) * 1048576 )) $(( shmem * 1048576 )) $(( inactive * 1048576 )) \
+        $(( active * 1048576 )) $(( 90 * 1048576 )) > "$1/memory.stat"
 }
 
 # rehearse <name> [args...]: a new fake host, then the script with the arguments (default: --rehearse-import RUN).
@@ -55,7 +59,7 @@ rehearse() {
     local name="$1"
     shift
     fake_host "$WORK/$name"
-    slice "$WORK/$name/slice" "${USED_MB:-700}"
+    slice "$WORK/$name/slice" "${USED_MB:-600}"
     export BMS_REHEARSAL_SLICE_DIR="$WORK/$name/slice"
     # The production host's memory: 4000 MB available unless a test says otherwise.
     printf 'MemTotal: 4000000 kB\nMemAvailable: %s kB\n' "${AVAILABLE_KB:-4096000}" > "$WORK/$name/meminfo"
@@ -138,6 +142,9 @@ check "the API container is capped at 448 MB and 1 CPU inside bms.slice, on the 
     grep -Eq '^run --rm --name bms-rehearsal-api-[0-9]+ --cgroup-parent bms\.slice --memory 448m --memory-swap 448m --cpus 1\.0 --network bms-rehearsal-net-[0-9]+ ' "$FAKE/calls.log"
 check "the migrate container is capped the same way" \
     grep -Eq '^run --rm --name bms-rehearsal-migrate-[0-9]+ --cgroup-parent bms\.slice --memory 448m --memory-swap 448m --cpus 1\.0 ' "$FAKE/calls.log"
+# If the slice still fills up, the kernel ends the rehearsal and never the live database or API (ADR-250).
+check "every container of the rehearsal is the kernel's first choice when memory runs out" \
+    eval '[[ "$(grep -Ec "^run .*--name bms-rehearsal-(db|migrate|api)-[0-9]+ .*--oom-score-adj 1000 " "$FAKE/calls.log")" == 3 ]]'
 check "the network is internal: no route out of it, and the live database is not on it" \
     grep -Eq '^network create --internal bms-rehearsal-net-[0-9]+$' "$FAKE/calls.log"
 # Review of #890, Lead on point 3: the provider hosts the startup guards pin are kept, so this network is what keeps the
@@ -216,11 +223,36 @@ FAKE_RUN_ROW="${FAKE_TENANT}|ready|t|import_retail" rehearse command-run
 check "a run of the import-retail command is refused (3)" eval '[[ "$STATUS" == 3 ]] && nothing_started'
 FAKE_RUN_ROW="" rehearse no-run
 check "a run that is not on the live database is refused (3)" eval '[[ "$STATUS" == 3 ]] && nothing_started'
+# The room itself (issue #1600, ADR-250): 800 MB and 128 MB for the live stack is 928; 1500 - 672 + 100 is 928 too.
+USED_MB=672 rehearse room-at-the-edge
+check "on staging, a slice with exactly the rehearsal's memory and 128 MB for the live stack is enough" \
+    eval '[[ "$STATUS" == 0 ]] && said "bms.slice has 928 MB free"'
+USED_MB=673 rehearse room-below-the-edge
+check "... and 1 MB less is refused (3) before any container starts" \
+    eval '[[ "$STATUS" == 3 ]] && said "has 927 MB free .* needs 800 MB and 128 MB more" && nothing_started && nothing_restored'
+USED_MB=1100 INACTIVE_MB=128 ACTIVE_MB=400 rehearse full-of-cache
+check "a slice filled by the live database's file cache, most of it active, has room: the kernel can drop it" \
+    eval '[[ "$STATUS" == 0 ]] && said "bms.slice has 928 MB free"'
+USED_MB=1100 INACTIVE_MB=128 SHMEM_MB=400 rehearse full-of-shmem
+check "the same use as shared memory, which cannot be dropped, is refused (3)" \
+    eval '[[ "$STATUS" == 3 ]] && said "has 528 MB free" && nothing_started && nothing_restored'
+# The staging Pi on 30 Dec 2026: 2000 MB high, 884 used, 238 and 23 of it file cache, a live database of 211 MB.
+HIGH_MB=2000 USED_MB=884 INACTIVE_MB=238 ACTIVE_MB=23 FAKE_LIVE_DB_MB=211 rehearse the-pi
+check "the staging Pi as measured has room for its database of 211 MB" eval '[[ "$STATUS" == 0 ]] && said "needs 1020 MB"'
+HIGH_MB=2000 USED_MB=884 INACTIVE_MB=238 ACTIVE_MB=23 FAKE_LIVE_DB_MB=363 rehearse the-pi-at-its-limit
+check "... and would have for one of 363 MB" eval '[[ "$STATUS" == 0 ]] && said "bms.slice has 1377 MB free"'
+HIGH_MB=2000 USED_MB=884 INACTIVE_MB=238 ACTIVE_MB=23 FAKE_LIVE_DB_MB=364 rehearse the-pi-past-its-limit
+check "... and not for one of 364 MB (3)" eval '[[ "$STATUS" == 3 ]] && nothing_started && nothing_restored'
+FAKE_SLICE_USED_LATER_MB=1025 rehearse grown-before-commit
+check "a slice that filled up during the copy stops the rehearsal before the API starts: 575 MB free, 448 and 128 needed" \
+    eval '[[ "$STATUS" == 3 ]] && said "has 575 MB free .* needs 448 MB and 128 MB more" && no_commit && no_live_write && all_removed'
+FAKE_SLICE_USED_LATER_MB=1024 rehearse just-room-before-commit
+check "... and 576 MB is enough" eval '[[ "$STATUS" == 0 ]]'
 USED_MB=1000 rehearse no-room
 check "on staging, a slice with less than 800 MB free is refused (3) before any container starts" \
     eval '[[ "$STATUS" == 3 ]] && said "needs 800 MB" && nothing_started && nothing_restored'
 FAKE_LIVE_DB_MB=200 rehearse big-live
-check "a bigger live database needs a bigger throwaway: 200 MB live needs 1004 MB, refused (3) in a slice with 900" \
+check "a bigger live database needs a bigger throwaway: 200 MB live needs 1004 MB, refused (3) in a slice with 1000" \
     eval '[[ "$STATUS" == 3 ]] && said "needs 1004 MB" && nothing_started && nothing_restored'
 FAKE_LIVE_DB_MB=500 BMS_REHEARSAL_DB_MEMORY_MB=512 rehearse too-small
 check "a BMS_REHEARSAL_DB_MEMORY_MB whose tmpfs cannot hold the live data is refused (3), never put on a disk" \

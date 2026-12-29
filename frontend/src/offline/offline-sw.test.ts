@@ -298,30 +298,73 @@ describe('a worker or a storage that does not answer (issue #1747)', () => {
     expect(await open(HOME, 'cors')).toBe(`home ${FIRST}`);
   });
 
-  // Each lookup asks the storage twice, so a file is found after twice `each`.
   const hangs = () => new Promise<Response>(() => undefined);
-  const broken = () => reply('export {', 'text/javascript');
-  it.each<[string, number, () => Response | Promise<Response>]>([
-    ['3.4 s, and a line on which nothing answers', 1_700, hangs],
-    ['3.4 s, and the server down behind its gateway', 1_700, () => reply('<title>Error 1033</title>', 'text/html', 530)],
-    ['3.4 s, and a gateway that gave up', 1_700, () => reply('502', 'text/plain', 502)],
-    ['3.4 s, and a server in trouble', 1_700, () => reply('500', 'text/plain', 500)],
-    ['3.4 s, and a file that comes broken', 1_700, broken],
-    ['3.4 s, and requests that fail', 1_700, () => Promise.reject(new TypeError('Load failed'))],
-    ['8 s, and requests that fail', 4_000, () => Promise.reject(new TypeError('Load failed'))],
-    ['8 s, and a server in trouble', 4_000, () => reply('500', 'text/plain', 500)],
-  ])('a storage that takes %s: the saved page, file and configuration are the answer (review of #1751)', async (_words, each, fault) => {
-    const { deploy, storage, server } = phone();
+  /** An answer whose body comes in pieces this far apart, and then ends, breaks off or stops. */
+  const inPieces = (text: string, type: string, apart: number, end: 'whole' | 'breaks off' | 'stops') => {
+    const pieces = text.match(/[^]{1,4}/g)!.slice(0, end === 'whole' ? undefined : 2);
+    return basic(new Response(new ReadableStream<Uint8Array>({
+      pull: async (to) => {
+        await new Promise((done) => setTimeout(done, apart / FASTER));
+        const piece = pieces.shift();
+        if (piece !== undefined) return to.enqueue(new TextEncoder().encode(piece));
+        if (end === 'whole') to.close();
+        else if (end === 'breaks off') to.error(new TypeError('Load failed'));
+        else await hangs();
+      },
+    }, { highWaterMark: 0 }), { headers: { 'Content-Type': type } }));
+  };
+  /** What the server would give, for the page of any address or a file. */
+  const whole = (path: string): [string, string] => (path.startsWith('/assets/') ? [`${path.slice(8, 12)} ${FIRST}`, 'text/javascript'] : [`${page(FIRST)} from the server`, 'text/html']);
+  const signIn = () => reply('<title>Hotel Wi-Fi</title>', 'text/html');
+  /** Every way in which the network fails. */
+  const FAILS: Record<string, (path: string) => Response | Promise<Response>> = {
+    'requests are refused': () => Promise.reject(new TypeError('Load failed')),
+    'nothing answers': hangs,
+    'the headers take 20 s': (path) => new Promise((done) => setTimeout(() => done(reply(...whole(path))), 20_000 / FASTER)),
+    'the body takes 20 s and more': (path) => inPieces(...whole(path), 5_000, 'whole'),
+    'the body breaks off': (path) => inPieces(...whole(path), 0, 'breaks off'),
+    'the body stops': (path) => inPieces(...whole(path), 0, 'stops'),
+    'a file comes broken': (path) => (path.startsWith('/assets/') ? reply('export {', 'text/javascript') : hangs()),
+    'the page of another network comes': signIn,
+    'it sends to a sign-in page': (path) => (path.startsWith('/assets/') ? Object.defineProperty(signIn(), 'redirected', { value: true }) : Object.defineProperties(new Response(null), { type: { value: 'opaqueredirect' }, status: { value: 0 }, ok: { value: false } })),
+    'the server says 404': () => reply('404', 'text/plain', 404),
+    'the server says 500': () => reply('500', 'text/plain', 500),
+    'the gateway gave up (502)': () => reply('502', 'text/plain', 502),
+    'the server is down behind its gateway (530)': () => reply('<title>Error 1033</title>', 'text/html', 530),
+  };
+  describe.each([3_400, 8_000])('a storage that takes %i ms (reviews of #1751)', (ms) => {
+    it.each(Object.entries(FAILS))('%s: the saved page, file and configuration are the answer', async (what, fault) => {
+      const { deploy, storage, server } = phone();
+      const open = await deploy(FIRST);
+      await open(`http://shop${CONFIG}`, 'cors');
+      // Each lookup asks the storage twice.
+      storage.ms = ms / 2;
+      server.fault = fault;
+      const shown = await open('http://shop/staff');
+      expect(shown).toContain(FIRST);
+      expect(shown).not.toContain('from the server');
+      expect(await open(HOME, 'cors')).toBe(`home ${FIRST}`);
+      // As before #1747 the configuration of the server goes first when its headers are good; only its loss is made good here.
+      if (!what.startsWith('the body') && what !== 'a file comes broken') expect(await open(`http://shop${CONFIG}`, 'cors')).toContain('platformHost');
+      // The page asks for the server's own copy: a bad one is not better than the saved one either. One that never comes is the page's to give up.
+      if (what !== 'nothing answers') expect(await open(HOME, 'cors', { 'Bms-Fresh': '1' })).toBe(`home ${FIRST}`);
+    });
+  });
+
+  it('nothing is saved, and the phone says so: what the server gives is taken whatever it is, a slow body too', async () => {
+    const { deploy, kept, server } = phone();
     const open = await deploy(FIRST);
-    await open(`http://shop${CONFIG}`, 'cors');
-    storage.ms = each;
-    // A page that comes broken is no case of its own: nothing says so of a page.
-    server.fault = (path) => (fault === broken && path === '/staff' ? hangs() : fault());
-    expect(await open('http://shop/staff')).toContain(FIRST);
-    expect(await open(HOME, 'cors')).toBe(`home ${FIRST}`);
-    if (fault !== broken) expect(await open(`http://shop${CONFIG}`, 'cors')).toContain('platformHost');
-    // The page asks for the server's own copy: a bad one is not better than the saved one either.
-    if (fault !== hangs) expect(await open(HOME, 'cors', { 'Bms-Fresh': '1' })).toBe(`home ${FIRST}`);
+    kept.get(`bms-assets-${FIRST}`)!.clear();
+    server.fault = FAILS['the body takes 20 s and more']!;
+    expect(await open('http://shop/staff')).toContain('from the server');
+    server.fault = signIn;
+    expect(await open('http://shop/staff')).toContain('Hotel');
+    // Not one that is not whole: an end, and not a page that waits for ever.
+    for (const how of ['the body breaks off', 'the body stops']) {
+      server.fault = FAILS[how]!;
+      expect(await open('http://shop/staff'), how).toContain('<h1>BMS</h1>');
+      await expect(open(HOME, 'cors'), how).rejects.toThrow('the answer broke off');
+    }
   });
 
   it('a storage that takes 8 s with no internet, and the phone knows it: the app opens (review of #1751)', async () => {
@@ -349,8 +392,31 @@ describe('a worker or a storage that does not answer (issue #1747)', () => {
     const open = await deploy(FIRST);
     storage.ms = null;
     server.fault = hangs;
-    expect(await open('http://shop/staff')).toContain('No internet');
+    expect(await open('http://shop/staff')).toContain('This is taking longer than usual.');
     await expect(open(HOME, 'cors')).rejects.toThrow('no answer in time');
+  });
+
+  // The storage says that it holds nothing, or says nothing; and what is known of the internet.
+  const cleared = "The app's own files are not on this phone right now (the phone cleared them)";
+  it.each([
+    [true, 'no internet, and the phone knows', ['<h1>No internet</h1>', cleared, 'Turn on mobile data', '>Try again<']],
+    [false, 'no internet, and the phone knows', ['<h1>No internet</h1>', 'This is taking longer than usual. Keep waiting, or tap Open again.', '>Open again<']],
+    [true, 'the page does not come, and the server answers', ['<h1>BMS</h1>', 'This page did not open, but the internet works. Tap Try again.', '>Try again<']],
+    [false, 'the page does not come, and the server answers', ['<h1>BMS</h1>', 'This page did not open, but the internet works. Tap Try again.', '>Try again<']],
+    [true, 'nothing comes', ['<h1>BMS</h1>', 'This is taking longer than usual. Keep waiting, or tap Open again.', '>Open again<']],
+    [false, 'nothing comes', ['<h1>BMS</h1>', 'This is taking longer than usual. Keep waiting, or tap Open again.', '>Open again<']],
+    [true, 'the gateway answers for the server', ['<h1>BMS cannot be reached right now</h1>', cleared, 'Wait a few minutes', '>Try again<']],
+    [false, 'the gateway answers for the server', ['<h1>BMS cannot be reached right now</h1>', 'This is taking longer than usual. Keep waiting, or tap Open again.', '>Open again<']],
+  ])("the worker's own page says only what is known (cleared: %s; %s)", async (empty, line, words) => {
+    const { deploy, kept, storage, server } = phone();
+    const open = await deploy(FIRST);
+    if (empty) kept.get(`bms-assets-${FIRST}`)!.clear();
+    else storage.ms = null;
+    server.away = line === 'no internet, and the phone knows';
+    server.fault = (path) => (line.startsWith('the gateway') ? reply('502', 'text/plain', 502) : path === '/healthz' && line.endsWith('the server answers') ? reply('{}', 'application/json') : Promise.reject(new TypeError('Load failed')));
+    const shown = await open('http://shop/staff');
+    for (const word of words) expect(shown).toContain(word);
+    for (const word of ['No internet', cleared, 'the internet works', 'Turn on mobile data', 'taking longer']) if (!words.some((said) => said.includes(word))) expect(shown).not.toContain(word);
   });
 
   it('the page of the worker itself waits no longer than 3 seconds for what the person saved, and does not call it nothing', async () => {

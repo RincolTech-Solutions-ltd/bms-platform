@@ -91,12 +91,14 @@ tried at once).
 The database dropped the connection. The old release keeps serving. See whether PostgreSQL ran out of its own memory limit:
 
 ```bash
-sudo journalctl -k --since "-1 hour" | grep "Memory cgroup out of memory"
+sudo journalctl -k --since "-1 hour" | grep -E "memory: usage|oom-kill:|Memory cgroup out of memory"
 docker stats --no-stream bms-postgres-1
 ```
 
-A line naming `postgres` with `constraint=CONSTRAINT_MEMCG` just above it and `limit` at the container's own figure means it did
-(first seen 27 Dec 2026 at 176 MB, issue #1598); a kill at the slice's own limit is not helped by the steps below. If `bms.slice` has room (`cat
+A kill prints three lines: `memory: usage <n>kB, limit <n>kB`, then `oom-kill:constraint=CONSTRAINT_MEMCG`, then the process
+that was killed. The constraint is the same for the container's cap and for the slice's; only the `limit` figure tells them
+apart. `postgres` killed with `limit` at the container's own cap (327680kB for 320 MB) means PostgreSQL ran out of its own memory
+(first seen 27 Dec 2026 at 176 MB, issue #1598); at the slice's 2150400kB the slice was full, and the steps below do not help. If `bms.slice` has room (`cat
 /sys/fs/cgroup/bms.slice/memory.current` against `memory.high`), raise it without a restart, then put the same figure in
 `compose.pi-staging.yml`, or the next recreation of the container brings the old one back:
 
@@ -298,7 +300,8 @@ Caddyfiles. Lines to know:
   `bms.slice` below its `MemoryHigh`, had less than the api's own memory limit plus 64 MB free, so
   the api restarted as before. Caddy holds requests for up to 30 seconds and the app says it is
   updating. On the Pi this is not expected since the slice was raised to 1500/1600 MB (decision
-  D37) and then to 2000/2100 MB (D275, 16 Nov 2026): at about 790 MB in use it has about 1.2 GB free below `MemoryHigh`,
+  D37) and then to 2000/2100 MB (D275, 16 Nov 2026): with about 880 MB in the slice, 240 MB of it inactive
+  file cache (30 Dec 2026), it has about 1.35 GB free below `MemoryHigh` as this check counts it,
   and a normal deploy runs two `api` containers for the length of the switch. If this line appears,
   check `cat /sys/fs/cgroup/bms.slice/memory.current` and what grew in the slice.
   `BMS_ROLL_MIN_FREE_MB` in `.env` can replace the api's limit with a measured start-up peak plus a
