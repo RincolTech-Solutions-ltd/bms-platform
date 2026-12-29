@@ -490,3 +490,47 @@ it('another version is there: the page loads it by itself, also when React draws
   await pass(10_000);
   expect(reload).toHaveBeenCalledTimes(1);
 });
+
+it('the page comes back as the same build while the server goes on naming another: the button, and no load by itself a second time', async () => {
+  server['/app-build.json'] = () => Response.json({ build: NEXT });
+  // The one load for a file that did not run is used up: that keeps no update back.
+  sessionStorage.setItem('bms.filePageLoad', OWN);
+  await show((await open(importing(() => false))).error);
+  await pass(10_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+  cleanup();
+  await pass(120_000);
+  vi.resetModules();
+  await show((await open(importing(() => false))).error);
+  await pass(10_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Load the page again' }));
+  await pass(10_000);
+  expect(reload).toHaveBeenCalledTimes(2);
+});
+
+it('a request that hangs when its try is over is not waited for by the next one', async () => {
+  let hangs = true;
+  const answers = globalThis.fetch;
+  vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
+    // The line is gone and the browser does not know: nothing answers and nothing fails.
+    if (hangs) return new Promise<Response>(() => {});
+    return answers(path, init);
+  });
+  let here = false;
+  server['/healthz'] = () => new Response('{}');
+  server[FILE] = () => {
+    here = true;
+    return whole();
+  };
+  const { openScreen, ScreenFileLost } = await import('./screen-files');
+  let error: unknown;
+  void openScreen(importing(() => here)).catch((e: unknown) => (error = e));
+  for (let i = 0; i < 60 && !error; i++) await pass(500);
+  expect(error).toBeInstanceOf(ScreenFileLost);
+  hangs = false;
+  let screenHere: unknown;
+  void (error as InstanceType<typeof ScreenFileLost>).again(true).then((value) => (screenHere = value));
+  await pass(500);
+  expect(screenHere).toEqual({ Route: 'the screen' });
+});

@@ -150,8 +150,8 @@ describe.each([
     await page.goto(`${shop.origin}/staff`);
     await home(page);
     console.log(`${name}, spoilt copy: ${loads()} page loads, served ${served.said()}`);
-    // Each file once spoilt and once anew. This WebKit keeps nothing that a fetch() brought, not even for a year (seen with a file of one line), so
-    // after its page load it asks once more. From then on both have the good copy.
+    // Each file once spoilt and once anew. In WebKit once more after the page load: that is what was seen, and why is not known. It may keep nothing
+    // that a fetch() brought, or ask again on a reload. From then on both have the good copy.
     const asks = name === 'WebKit' ? 3 : 2;
     expect(served.each().length).toBeGreaterThan(0);
     for (const n of served.each()) expect(n).toBe(asks);

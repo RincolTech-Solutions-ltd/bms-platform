@@ -286,7 +286,7 @@ commit time as well.
     remembers a module that failed for as long as the page lives, and a worker that misses the file and passes on a failed request.
     - **Again, quietly** (`frontend/src/app/screen-files.ts`, through which every screen of the router loads, and the camera). After 0.3, 1 and 3 seconds, and up to 0.2 seconds more so that
       phones do not all come back at once, the files of that screen
-      are fetched past the browser's cache (`cache: 'reload'`), which puts the new copy in the place of a bad one, six at a time, and then the
+      are fetched past the browser's cache (`cache: 'reload'`), six at a time (in Chromium this replaces the bad copy; in the WebKit we test with, the good copy is kept only after the page load), and then the
       screen is imported again. No browser says for certain which file failed, so all files of the screen are asked for: its own, read from the text of the
       import, and those Vite fetches ahead for it or its script asks for. When all of these are here and the import still fails, everything its scripts import is asked for
       too, all the way down: Vite names a file that two screens share for the first one only, and a spoilt copy of it, unlike a lost one, gives no error
@@ -307,7 +307,8 @@ commit time as well.
     - **A new version is said only when there is one** (`newVersion`): the worker in charge has a newer build, or `/app-build.json` names another build than
       the page's. When the server does not answer that, a new worker of another build that waits, or a file answered 404 twice, a second apart. A page of HTML in the place of a script is a file that did not
       come, not one that is gone. A file gone from the very build the server names is no
-      new version. The page then loads that version by itself, once a minute at most. Until #1670 it did not when the router showed this: the one load of the minute
+      new version. The page then loads that version by itself, once a minute at most and once for each build in a tab, with a mark of its own: a page that comes back as
+      the same build, while the server goes on naming another, offers the button. Until #1670 it did not when the router showed this: the one load of the minute
       was claimed while the screen was being drawn, and React draws the screen after an error twice and throws the first one away, so the load was used up and
       never made, and "A new version of the app is ready." stood there with its button. It is claimed once the screen stands. The API's `Bms-Build` is not used here: during a release it can be new while the web server still sends the old page (decision 5).
     - **Else true words.** "This page did not load. Check your internet, then try again." with Try again, which does all of the above once more, and loads the page again only when every file has come and

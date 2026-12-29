@@ -111,7 +111,10 @@ async function openOnce<T>(load: () => Promise<T>, files: ScreenFiles): Promise<
 /** Whether `error` is a file that did not arrive or arrived broken, and not a fault of the screen itself. */
 export const isFileError = (error: unknown) => isStaleAppError(error) || error instanceof SyntaxError;
 
-/** Fetches a file from the server past the browser's own cache, which then holds the new copy: its status, 0 when it did not come whole. */
+/**
+ * Fetches a file from the server past the browser's own cache: its status, 0 when it did not come whole. In Chromium the new copy replaces a bad one
+ * there; in the WebKit we test with, the good copy is kept only after the page load.
+ */
 async function fetchFresh(path: string): Promise<{ status: number; text: string }> {
   try {
     const answer = await fileWithin(fetch(path, { cache: 'reload', headers: { [FRESH]: '1' } }), FILE_MS);
@@ -148,7 +151,7 @@ async function fetchAgain({ all }: ScreenFiles, limit: Limit, deep: boolean): Pr
         const answer = coming.get(path) ?? fetchFresh(path);
         coming.set(path, answer);
         const { status, text } = await answer;
-        coming.delete(path);
+        if (coming.get(path) === answer) coming.delete(path);
         if (status !== 200) {
           lost.push({ path, status });
           trouble ||= IN_TROUBLE.includes(status);
@@ -247,18 +250,20 @@ export async function newVersion(gone = false, offline = isOffline()): Promise<b
   return Boolean(waiting) && (await buildOf(waiting)) !== own;
 }
 
-/** Whether the page may load again by itself for a file that is here and still does not run: nothing on it to lose, and once for each build. */
-function mayLoadPage(): boolean {
-  if (hasUnsavedWork() || pageHasWork()) return false;
+/** Claims the one page load of the minute, and only once for each build of the page in a tab: `key` holds the build that has had it. */
+export function claimOncePerBuild(key: string): boolean {
   try {
     const build = pageBuild() || 'none';
-    if (window.sessionStorage.getItem(PAGE_LOAD_KEY) === build || !claimReload()) return false;
-    window.sessionStorage.setItem(PAGE_LOAD_KEY, build);
-    return window.sessionStorage.getItem(PAGE_LOAD_KEY) === build;
+    if (window.sessionStorage.getItem(key) === build || !claimReload()) return false;
+    window.sessionStorage.setItem(key, build);
+    return window.sessionStorage.getItem(key) === build;
   } catch {
     return false;
   }
 }
+
+/** Whether the page may load again by itself for a file that is here and still does not run: nothing on it to lose, and once for each build. */
+const mayLoadPage = () => !hasUnsavedWork() && !pageHasWork() && claimOncePerBuild(PAGE_LOAD_KEY);
 
 /** What this page told the server already. */
 const told = new Set<string>();
@@ -346,6 +351,8 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
   } finally {
     asked();
     limit.end();
+    // One that still hangs is not waited for by the next try, which asks anew: the line may be back by then.
+    for (const path of files.all) coming.delete(path);
   }
   const offline = limit.over === 'offline';
   const missing = [...files.all].find((path) => !here.has(path));
