@@ -9,7 +9,7 @@ import { ListRow } from '../../../app/ui/ListRow';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { RetailError, retail, type Product, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
 import { droppedConnection } from '../../../api/client';
-import { BUSY_CODES, retailMessage } from '../../../api/retail-errors';
+import { clashOf, retailMessage } from '../../../api/retail-errors';
 import { getAccessToken, refreshFailedOffline } from '../../../auth/session';
 import { mayKeepOnPhone, offlineProblem, offlineSale } from '../../../offline/catalogue';
 import { NoAnswer, SALE_ANSWER_MS, answerWithin } from '../../../offline/connectivity';
@@ -387,7 +387,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         // Issue #1347: a 401 is refreshed and the sale sent once more inside the client, under the same key, so the race covers
         // both; a refused refresh comes back here as the 401's RetailError.
         // Issue #1710: a server busy with other work saved nothing and refused nothing, so the sale is kept and sent like one with no answer.
-        const busy = e instanceof RetailError && BUSY_CODES.includes(e.code ?? '');
+        const busy = clashOf(e) === 'busy';
         if (!(e instanceof NoAnswer || e instanceof TypeError || droppedConnection(e) || busy)) {
           await answered();
           throw e;
@@ -631,16 +631,18 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
             throw stale() ? new StaleCount() : new Error('big drop');
           }
           sending.add(draftId);
+          let unsure = false;
           try {
             // No press to try again here: a commit whose answer was lost is sent once more on the same draft.
             await commitMade(draftId).catch((e: unknown) => {
               if (refused(e)) throw e;
+              unsure = clashOf(e) !== 'busy';
               return commitMade(draftId);
             });
           } catch (e) {
             // Only a refusal is discarded. A commit whose answer is still lost may have landed: its draft stays kept, and is
-            // discarded when Sell next opens online unless it was committed.
-            if (refused(e)) discardCount(draftId);
+            // discarded when Sell next opens online unless it was committed. A server busy both times saved nothing (issue #1735).
+            if (refused(e) || (clashOf(e) === 'busy' && !unsure)) discardCount(draftId);
             else lost = true;
             throw e;
           } finally {
@@ -1180,8 +1182,8 @@ function keepCount(id: string, kept: boolean) {
   }
 }
 
-/** A clear refusal from the server, which a second try would only meet again (a timeout or too many requests is not one). */
-const refused = (e: unknown): e is RetailError => e instanceof RetailError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429;
+/** A clear refusal from the server, which a second try would only meet again (a timeout, too many requests or a busy server, issue #1735, is not one). */
+const refused = (e: unknown): e is RetailError => e instanceof RetailError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429 && clashOf(e) !== 'busy';
 
 /** Issue #656: commits a count Sell made; one the server already took (409 stocktake_committed, its first answer lost) stands. */
 async function commitMade(id: string, acknowledged?: string[]) {
@@ -1191,8 +1193,11 @@ async function commitMade(id: string, acknowledged?: string[]) {
   });
 }
 
+/** 409: a count that is no longer a draft, so there is nothing left to discard. */
+const NO_DRAFT = ['stocktake_committed', 'stocktake_waiting'];
+
 /**
- * Issue #656: ends a draft Sell made; one already committed or discarded, or not found, is forgotten too. `onDone` is told once
+ * Issue #656: ends a draft Sell made; one already committed, or not found, is forgotten too. A busy server ended nothing, so it stays kept (issue #1735). `onDone` is told once
  * the server answers, so the list of counts not saved is read again (review of #729).
  */
 function discardCount(id: string, onDone?: () => void) {
@@ -1200,7 +1205,7 @@ function discardCount(id: string, onDone?: () => void) {
   retail.discardStocktake(id).then(
     () => keepCount(id, false),
     (e: unknown) => {
-      if (e instanceof RetailError && (e.status === 404 || e.status === 409)) keepCount(id, false);
+      if (e instanceof RetailError && (e.status === 404 || NO_DRAFT.includes(e.code ?? ''))) keepCount(id, false);
     },
   ).finally(onDone);
 }

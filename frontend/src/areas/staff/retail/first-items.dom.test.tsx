@@ -630,6 +630,21 @@ describe('a Sell search that finds nothing', () => {
     expect(discardStocktake).not.toHaveBeenCalled();
   });
 
+  it('keeps the count of a line for a second press when the server was busy, since nothing was saved (issue #1735)', async () => {
+    holdsTen();
+    createProduct.mockResolvedValue(made);
+    createStocktake.mockResolvedValue(draftOf('10.000'));
+    commitStocktake.mockRejectedValueOnce(new RetailError('Busy', 409, 'transaction_conflict', { detail: 'Send the same request again.' })).mockResolvedValue({});
+    open(<RecordSale />, owner);
+    await fill('4');
+    tickAndCommit(await screen.findByTestId('sale-count-drop-p9'));
+    expect(await screen.findByText('The count of Test duvet cover is not saved. Try again.')).toBeTruthy();
+    expect(discardStocktake).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByTestId('sale-count-drop-p9')).getByRole('button', { name: 'Save the count' }));
+    expect(await screen.findByRole('button', { name: 'Remove Test duvet cover' })).toBeTruthy();
+    expect(createStocktake).toHaveBeenCalledTimes(1);
+  });
+
   it('shows the server words of a refusal and stops asking, since a second press never passes (issue #656)', async () => {
     holdsTen();
     createProduct.mockResolvedValue(made);
@@ -794,6 +809,49 @@ describe('a Sell search that finds nothing', () => {
     expect(createStocktake).toHaveBeenCalledTimes(1);
     expect(discardStocktake).not.toHaveBeenCalled();
     expect(screen.queryByText(/its count is not/)).toBeNull();
+  });
+
+  // Issue #1735: a busy server saved nothing, so the same commit goes once more by itself; busy again, the count is surely not in.
+  it('sends the commit of a new item once more when the server was busy', async () => {
+    createProduct.mockResolvedValue(made);
+    createStocktake.mockResolvedValue(draftOf('0.000'));
+    commitStocktake.mockRejectedValueOnce(new RetailError('Busy', 409, 'transaction_conflict')).mockResolvedValue({});
+    open(<RecordSale />, owner);
+    await fill('4');
+    expect(await screen.findByRole('button', { name: 'Remove Test duvet cover' })).toBeTruthy();
+    expect(commitStocktake.mock.calls).toEqual([['s1'], ['s1']]);
+    expect(discardStocktake).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { first: 'busy', error: new RetailError('Busy', 409, 'transaction_conflict'), words: 'Test duvet cover is saved, but its count is not. Count it on Count stock, then sell it.', discards: 1 },
+    // The first may still be working there: that may be what the second waited for.
+    { first: 'lost', error: new Error('timed out'), words: 'The count of Test duvet cover may not be saved. Check it on Count stock before you sell it.', discards: 0 },
+  ])('says what became of the count of a new item when the first commit was $first and the second met a busy server', async ({ error, words, discards }) => {
+    createProduct.mockResolvedValue(made);
+    createStocktake.mockResolvedValue(draftOf('0.000'));
+    commitStocktake.mockRejectedValueOnce(error).mockRejectedValue(new RetailError('Busy', 409, 'transaction_conflict'));
+    open(<RecordSale />, owner);
+    await fill('4');
+    expect(await screen.findByText(words)).toBeTruthy();
+    expect(commitStocktake).toHaveBeenCalledTimes(2);
+    expect(discardStocktake).toHaveBeenCalledTimes(discards);
+  });
+
+  it.each([
+    { code: 'transaction_conflict', kept: ['s1'] },
+    { code: 'stocktake_committed', kept: [] },
+    { code: 'stocktake_waiting', kept: [] },
+  ])('goes on keeping a count it could not discard only while it is still a draft: $code', async ({ code, kept }) => {
+    createProduct.mockResolvedValue(made);
+    createStocktake.mockResolvedValue(draftOf('0.000'));
+    commitStocktake.mockRejectedValue(new RetailError('Stock moved', 409, 'stock_moved_since_count'));
+    discardStocktake.mockRejectedValue(new RetailError('No', 409, code));
+    open(<RecordSale />, owner);
+    await fill('4');
+    await waitFor(() => expect(discardStocktake).toHaveBeenCalledWith('s1'));
+    await waitFor(() => expect(JSON.parse(sessionStorage.getItem('sale-held-counts') ?? '[]')).toEqual(kept));
+    discardStocktake.mockResolvedValue({});
   });
 
   it('never discards the count of a new item whose commit is still lost after its second try, and says it may not be in (issue #656)', async () => {
