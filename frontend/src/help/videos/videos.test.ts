@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { DEMO_SHOP, NEW_SHOP, UNNAMED_SHOP, demoShopSeed } from '../../api/retail-mock-demo-shop';
 import { offlineFiles } from '../../../vite.config';
 import { ARTICLES } from '../corpus';
-import { files } from '../../../scripts/help-videos.mjs';
+import { files, inRounds } from '../../../scripts/help-videos.mjs';
 import { inWords, totalInWords } from '../../api/retail-documents-mock';
 import { DARK, OVERLAY, RED, TEST_PAUSE, TOP_HEAVY } from './driver.mjs';
 import { CLOTHES_SHOP } from '../../api/retail-mock-clothes-shop';
@@ -95,6 +95,20 @@ describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
     expect(names).toContain(`record-a-sale-${manifest['record-a-sale'].version}.mp4`);
     expect(new Set(names).size).toBe(Object.keys(manifest).length * 3);
     for (const f of files(manifest)) expect(f.sha256, f.asset).toBe(manifest[f.id as keyof typeof manifest].sha256[f.kind as 'mp4' | 'jpg' | 'vtt']);
+  });
+
+  it('tries a file that did not arrive 3 times in all, and still fails for one that never does (issue #1685)', async () => {
+    const tries: string[] = [];
+    const count = (asset: string) => tries.filter((t) => t === asset).length;
+    const problems = await inRounds(['good', 'late', 'broken off', 'damaged', 'not there'].map((asset) => ({ asset })), async ({ asset }) => {
+      tries.push(asset);
+      if (asset === 'late' && count(asset) < 3) return { text: 'late: 503', again: true };
+      if (asset === 'broken off') throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
+      if (asset === 'damaged') return { text: 'damaged: SHA-256', again: true };
+      return asset === 'not there' ? { text: 'not there: 404' } : undefined;
+    }, [0, 0]);
+    expect(['good', 'late', 'broken off', 'damaged', 'not there'].map(count)).toEqual([1, 3, 3, 3, 1]);
+    expect(problems).toEqual(['not there: 404', 'broken off: ECONNRESET', 'damaged: SHA-256']);
   });
 
   it('keeps no video, poster or captions file in git (issue #1105)', () => {

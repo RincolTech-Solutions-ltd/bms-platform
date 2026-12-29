@@ -32,7 +32,8 @@ vi.mock('../../../api/retail', async (original) => {
     ...real,
     retail: {
       ...real.retail, usageSummary: (q: unknown) => summary(q), usageHistory: (q: unknown) => history(q),
-      listProducts: () => Promise.resolve([{ id: 'p1', code: 'BU-01', description: 'Test bulb' }]),
+      // Answers after the select for it is on the page, as a server does.
+      listProducts: () => new Promise((answer) => { setTimeout(() => answer([{ id: 'p1', code: 'BU-01', description: 'Test bulb' }]), 50); }),
     },
   };
 });
@@ -174,7 +175,9 @@ describe('Past usage and damage grouped (issue #816)', () => {
     localStorage.setItem(`bms.listChain.usage.${admin.user_id}`, JSON.stringify(['branch', 'month', 'category']));
     render(show(admin));
     fireEvent.change(screen.getByLabelText('Item (start of a word in its name, or its code)'), { target: { value: 'bulb' } });
-    fireEvent.change(await screen.findByLabelText('Choose the item'), { target: { value: 'p1' } });
+    // The select is there before the items found are, and choosing one it does not hold yet chooses nothing (issue #1682).
+    await screen.findByRole('option', { name: 'Test bulb (BU-01)' });
+    fireEvent.change(screen.getByLabelText('Choose the item'), { target: { value: 'p1' } });
     fireEvent.click(screen.getByRole('radio', { name: 'Grouped' }));
     const shopA = await head(/^Test Branch A/);
     // Only the bulb counts once the search chose it: 2 in October and 1 in September at head office.

@@ -3,8 +3,9 @@
 // hash the manifest already carries. Assets are only ever added, so an older build still finds its files.
 //
 //   node scripts/help-videos.mjs fetch      writes public/help-videos/<article>.{mp4,jpg,vtt} for every manifest entry, from the
-//                                           release, and checks each file's SHA-256 against the manifest. The web image runs it
-//                                           before `npm run build`, so Caddy serves /help-videos/* from the image as before.
+//                                           release, and checks each file's SHA-256 against the manifest. A file that did not
+//                                           arrive whole is tried 3 times in all. The web image runs it before
+//                                           `npm run build`, so Caddy serves /help-videos/* from the image as before.
 //   node scripts/help-videos.mjs publish    uploads the files the recorder just wrote (public/help-videos) that the release does
 //                                           not hold yet. Needs GITHUB_TOKEN (or GH_TOKEN) with contents: write.
 //
@@ -30,31 +31,51 @@ export function files(entries) {
   );
 }
 
+const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
+
+/**
+ * Tries every file, then only those that failed again after each pause (issue #1685): one lost download is not a fault, and with GitHub
+ * away the pauses are waited once for all files, not for each. `tryOne` answers nothing for a file that is there, or its problem and
+ * whether another try can help; a request that breaks off can. Returns the problems that stayed.
+ */
+export async function inRounds(list, tryOne, pauses = [5000, 20000]) {
+  const problems = [];
+  let left = list;
+  for (let round = 0; left.length > 0; round++) {
+    const again = [];
+    for (const f of left) {
+      const problem = await tryOne(f).catch((e) => ({ text: `${f.asset}: ${e.cause?.code ?? e.message}`, again: true }));
+      if (!problem) continue;
+      if (problem.again && round < pauses.length) again.push(f);
+      else problems.push(problem.text);
+    }
+    if (again.length > 0) {
+      console.warn(`[help-videos] ${again.length} file(s) did not arrive, trying again in ${pauses[round] / 1000} s: ${again.slice(0, 5).map((f) => f.asset).join(', ')}`);
+      await sleep(pauses[round]);
+    }
+    left = again;
+  }
+  return problems;
+}
+
 async function fetchAll() {
   mkdirSync(OUT, { recursive: true });
-  const problems = [];
   let fetched = 0;
-  for (const f of files(manifest())) {
-    if (!f.sha256) {
-      problems.push(`${f.local}: the manifest has no SHA-256 for it; re-record it`);
-      continue;
-    }
+  const problems = await inRounds(files(manifest()), async (f) => {
+    if (!f.sha256) return { text: `${f.local}: the manifest has no SHA-256 for it; re-record it` };
     const target = new URL(f.local, OUT);
-    if (existsSync(target) && sha256(readFileSync(target)) === f.sha256) continue;
+    if (existsSync(target) && sha256(readFileSync(target)) === f.sha256) return undefined;
     const url = `https://github.com/${REPO}/releases/download/${TAG}/${f.asset}`;
     const res = await fetch(url);
-    if (!res.ok) {
-      problems.push(`${f.asset}: ${res.status} from ${url}; publish it (node scripts/help-videos.mjs publish)`);
-      continue;
-    }
+    // The release does not hold it: that does not change by asking again.
+    if (res.status === 404) return { text: `${f.asset}: 404 from ${url}; publish it (node scripts/help-videos.mjs publish)` };
+    if (!res.ok) return { text: `${f.asset}: ${res.status} from ${url}`, again: true };
     const bytes = Buffer.from(await res.arrayBuffer());
-    if (sha256(bytes) !== f.sha256) {
-      problems.push(`${f.asset}: SHA-256 ${sha256(bytes)}, the manifest says ${f.sha256}`);
-      continue;
-    }
+    if (sha256(bytes) !== f.sha256) return { text: `${f.asset}: SHA-256 ${sha256(bytes)}, the manifest says ${f.sha256}`, again: true };
     writeFileSync(target, bytes);
     fetched++;
-  }
+    return undefined;
+  });
   if (problems.length > 0) throw new Error(`help videos not fetched:\n- ${problems.join('\n- ')}`);
   console.log(`[help-videos] ${files(manifest()).length} files in public/help-videos, ${fetched} fetched from ${REPO} release ${TAG}`);
 }
