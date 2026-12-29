@@ -14,7 +14,7 @@ vi.hoisted(() => vi.stubEnv('VITE_RETAIL_MOCK', '1'));
 
 const { router: appRouter } = await import('./router');
 const { createUpdater } = await import('./auto-update');
-const { followPages, pageHasWork, pageSaved, watchPageWork } = await import('./page-work');
+const { followPages, followSaves, pageHasWork, watchPageWork } = await import('./page-work');
 const { hasUnsavedWork } = await import('./unsaved-work');
 
 let ends: (() => void)[] = [];
@@ -42,7 +42,7 @@ function app(path: string, px: number) {
   wide(px);
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: [path] }) });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  ends = [watchPageWork(), followPages(router.history), client.getMutationCache().subscribe((e) => { if (e.type === 'updated' && e.action.type === 'success') pageSaved(); })];
+  ends = [watchPageWork(), followPages(router.history), followSaves(client.getMutationCache())];
   render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
   const reload = vi.fn();
   let now = 0;

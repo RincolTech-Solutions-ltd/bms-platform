@@ -3,7 +3,8 @@
 # host too (ADR-164 as amended), carries X-Robots-Tag: noindex, nofollow exactly once (the sign-in page, the app shell on an unknown
 # path, a receipt file that the api marked itself, errors), and /robots.txt is a real text file that forbids no path. The security
 # headers are on every answer once, the proxy's own 413, 502 and 503 included. Needs Docker and nothing else: a small api
-# stand-in, web from the real frontend/Caddyfile and robots.txt, and a proxy on each real Caddyfile (the production one without its DNS-01 TLS, whose module only the release image has).
+# stand-in, web from the real frontend/Caddyfile and robots.txt, and a proxy on each real Caddyfile (the production one without
+# its DNS-01 TLS, whose module only the release image has).
 # Run: bash deploy/tests/noindex-test.sh
 set -uo pipefail
 

@@ -143,13 +143,14 @@ describe('the business date guard', () => {
   // Known limits (issue #1674): it reads the text where the formatter is called, so a language that comes in a variable, in an array
   // or from a function is not found.
   const FORMATTER_LANGUAGE = /(?:\.toLocale(?:Date|Time)?String|\.(?:DateTime|Number)Format)\(\s*(?:undefined\b|\[\s*\]|\)|['"]default['"]|(?:window\.)?navigator\.)/;
-  const inBrowserWords = (text: string) => FORMATTER_LANGUAGE.test(text.replace(COMMENTS, ''));
+  const inBrowserWords = (text: string) => FORMATTER_LANGUAGE.test(text.replace(STRINGS, (s) => (s.startsWith('/') ? '' : s)));
   it("finds no date or number formatted with the browser's language where the formatter is called", () => {
     const found = sources(SRC).filter((path) => inBrowserWords(readFileSync(path, 'utf8'))).map((path) => relative(SRC, path));
     expect(found).toEqual([]);
     for (const code of [
       'd.toLocaleString(undefined, { timeZone: zone })', 'd.toLocaleDateString()', 'new Intl.DateTimeFormat(undefined, {', 'new Intl.NumberFormat()',
       'Intl.NumberFormat(undefined).format(n)', "n.toLocaleString('default')", 'd.toLocaleString(navigator.language)', 'new Intl.DateTimeFormat(navigator.languages, {',
+      "const a = 'https://x.y'; d.toLocaleString()", "const a = '/*'; d.toLocaleString(); // */",
     ]) expect(inBrowserWords(code), code).toBe(true);
     for (const code of ["d.toLocaleString('en-GB', { timeZone: zone })", '// never d.toLocaleString()', '/* new Intl.NumberFormat() */']) expect(inBrowserWords(code), code).toBe(false);
   });

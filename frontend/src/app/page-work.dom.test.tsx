@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
+import { QueryClient } from '@tanstack/react-query';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { followPages, pageHasWork, pageSaved, pageSending, watchPageWork } from './page-work';
+import { followPages, followSaves, pageHasWork, pageSaved, pageSending, watchPageWork } from './page-work';
 import { DateField } from './ui/DateField';
 import { HowPaid, MONEY_WAYS } from './ui/HowPaid';
 import { PeriodButton } from './ui/ReportHead';
@@ -321,6 +322,26 @@ describe('work on the page', () => {
     const role = {};
     pageSending(role);
     pageSaved(role);
+    expect(pageHasWork()).toBe(false);
+  });
+
+  it('a real save is tied to its form as it is sent, and lets go when it goes through (issue #1675)', async () => {
+    const client = new QueryClient();
+    ends.push(followSaves(client.getMutationCache()));
+    render(<><form><input aria-label="Name" /><button type="button">Add</button></form><form><input aria-label="Phone" /><button type="button">Call</button></form></>);
+    typeIn('Name', 'Test');
+    typeIn('Phone', '0700');
+    fireEvent.click(screen.getByText('Add'));
+    let answer = () => undefined as void;
+    const save = client.getMutationCache().build(client, { mutationFn: () => new Promise<void>((done) => { answer = done; }) }).execute(undefined);
+    await vi.waitFor(() => expect(client.isMutating()).toBe(1));
+    fireEvent.click(screen.getByText('Call'));
+    typeIn('Phone', '');
+    typeIn('Name', '');
+    await act(async () => { answer(); await save; });
+    expect(pageHasWork(), 'the phone emptied in the other form').toBe(true);
+    fireEvent.click(screen.getByText('Call'));
+    await act(async () => { await client.getMutationCache().build(client, { mutationFn: async () => undefined }).execute(undefined); });
     expect(pageHasWork()).toBe(false);
   });
 

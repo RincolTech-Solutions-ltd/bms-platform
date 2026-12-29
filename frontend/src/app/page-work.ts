@@ -1,3 +1,4 @@
+import type { MutationCache } from '@tanstack/react-query';
 import { formOf, onUnsavedWorkChange, setInHand, workOf } from './unsaved-work';
 
 // Work on the page that no form told about (issue #1519, ADR-088 decision 7). Most money forms register what they hold
@@ -83,6 +84,15 @@ export function pageSaved(save?: object): void {
     const form = formOf(el);
     if (!el.isConnected || (empty(el) && !(from && form && form !== from))) edited.delete(el);
   }
+}
+
+/** Hears of every save of the app, as it is sent and as it goes through; returns the end of it. */
+export function followSaves(saves: MutationCache): () => void {
+  return saves.subscribe((event) => {
+    if (event.type !== 'updated') return;
+    if (event.action.type === 'pending') pageSending(event.mutation);
+    if (event.action.type === 'success') pageSaved(event.mutation);
+  });
 }
 
 interface History {

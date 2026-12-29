@@ -182,7 +182,8 @@ commit time as well.
      and so does the rest of its form; a piece that gives none, such as a link shown once, has no fields. A save sent from one form
      releases nothing of another form, also when the form that sent it is gone before the answer and when it was sent with Enter
      (#1665). The form is noted when the save is sent, so a tap elsewhere before the answer changes nothing, and a search sent
-     with Enter is no save (#1675). A save sent by a button that stands in no form cannot be told apart, so it releases what is
+     with Enter is no save (#1675). That holds for one request: a second one, started when the first went through, counts as sent from
+     the form pressed last by then. A search form's own button still counts as the button of a form. A save sent by a button that stands in no form cannot be told apart, so it releases what is
      empty again anywhere on the page. In doubt a field keeps its hold until the address changes: the update waits, nothing is lost.
    - **A return no event tells of.** A page restored by the Back button (`pageshow`) counts as come back to. A page whose own clock stood
      still for a minute or more while it was in sight does not: it may have been behind the phone's camera or photo picker with a form

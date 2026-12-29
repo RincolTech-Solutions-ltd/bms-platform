@@ -14,6 +14,7 @@ words: cost price, buying price, selling price, price list, prices, item price, 
 2. Type the start of a word in the name, the code or the barcode in the search box. The list gets shorter as you type.
 3. Tap an item to open it. You can see its stock in each shop and every movement there.
 4. To see all your shops together, choose **All shops** at the top. The list then shows the total, and a tap on an item shows how many each shop has.
+
 > To see what the stock cost in total, open **Stock value** in the menu, under Stock. It is there for people who see buying prices.
 
 > Prices are for one single unit, such as one piece. The buying price is the average you paid. Administrators see it, and anyone who was given **Can see buying prices** on the Staff page. The selling price is the same in every shop, but a carton or a customer on a price list can have a price of its own.
