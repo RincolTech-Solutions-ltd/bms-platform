@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { retail, type Product } from '../../../api/retail';
+import { useStockKnown } from '../../../offline/item-figures';
 import { copyReadAt } from '../../../offline/catalogue';
 import { useOffline } from '../../../offline/offline-context';
 import { useBackCloses } from '../../../app/back';
@@ -148,6 +149,7 @@ export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = fal
   }, []);
 
   const taking = useRef(onFound);
+  const known = useStockKnown(branchId);
   const found = (product: Product, unitId?: string, readAt?: number) => {
     const refused = taking.current(product, unitId, readAt);
     feedback(!refused);
@@ -196,7 +198,7 @@ export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = fal
       const hit = error instanceof TypeError ? findByBarcodeIn(all, code) : null;
       if (hit) {
         const { [READ_AT]: at, ...product } = hit.product as Dated;
-        found(product, hit.unitId, at);
+        found(known(product), hit.unitId, at);
       }
       else {
         feedback(false);

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -147,6 +147,27 @@ describe('Past usage and damage grouped (issue #816)', () => {
     expect(year.textContent).toContain('UGX 5,250');
     expect(screen.queryAllByRole('button', { name: /^Test Branch/ })).toHaveLength(0);
     expect(summary.mock.calls[0]?.[0]).toMatchObject({ level: 'year', chain: ['year', 'month', 'day', 'category', 'item'], branchId: a });
+  });
+
+  it('takes the groups of the last days away while others load, and with no internet says so (issue #1731)', async () => {
+    arrange(true);
+    const settled = () => waitFor(() => expect((window.history.state as { overlay?: number } | null)?.overlay).toBeUndefined());
+    render(show(admin));
+    fireEvent.click(screen.getByRole('radio', { name: 'Grouped' }));
+    await head(/^Test Branch A/);
+    summary.mockImplementation(() => new Promise(() => undefined));
+    takeDays('This month');
+    expect(await screen.findByText('Loading')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/UGX/);
+    await settled();
+    onlineManager.setOnline(false);
+    try {
+      takeDays('Today');
+      expect(await screen.findByText('This list is not on this phone. It shows when you are online.')).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/UGX/);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   // Issue #1139: a custom period at the top limits the years, months and days, and their totals are for it alone.

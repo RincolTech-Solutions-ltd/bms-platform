@@ -51,8 +51,8 @@ const shops = [group('s1', 'Test Shop One', most), group('s2', 'Another shop wit
 
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 const filter = { query: '', categoryId: '', negativeOnly: false, level: '', includeClosed: false, includeInactive: false };
-const level = (name: 'category' | 'branch', chosen: Record<string, string>, items: StockSummaryGroup[]) => {
-  const levels = one ? ['category'] : chain;
+const level = (name: 'category' | 'branch', chosen: Record<string, string>, items: StockSummaryGroup[], order = chain) => {
+  const levels = one ? ['category'] : order;
   const page: StockSummary = { group_by: name, levels, currency: 'UGX', items, total, closed_branches: chosen.branchId ? 0 : 1, inactive_items: 2, has_more: false };
   client.setQueryData(['retail', 'stock', 'summary', name, levels, filter, chosen], { pages: [page], pageParams: [undefined] });
 };
@@ -61,6 +61,8 @@ level('category', { branchId: 's2' }, categories);
 level('branch', {}, shops);
 level('branch', { categoryId: 'c0' }, shops);
 level('branch', { categoryId: 'c1' }, shops);
+// By shop, chosen on the page: an order of its own, so an answer of its own. No row of the order before stands in for it (issue #1731).
+level('branch', {}, shops, ['branch', 'category']);
 client.setQueryData(['retail', 'categories'], []);
 client.setQueryData(ASK_STATUS_KEY, { enabled: false, revision: 'layout' });
 client.setQueryData(['app-config'], { tenantHostPattern: '{slug}.0.0.1', platformHost: 'localhost' });

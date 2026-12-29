@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -8,6 +8,7 @@ import { mockMe } from '../../../api/retail-mock';
 import type { CancellationsReport, FeesReport, Order, OrderBoard, OrderPage } from '../../../api/retail-orders';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
+import { takeDays } from '../../../app/ui/days-kit';
 
 // Issue #933, rule 3 of docs/ui/ux-rules.md. Orders (ticket 4): while a delivery is being recorded, New order is a plain button,
 // so Save: delivered and paid is the one primary, and one delivery is recorded at a time. Delivery fees and cancellations
@@ -31,6 +32,8 @@ const order = (n: number): Order =>
 
 let fees: FeesReport;
 let cancelled: CancellationsReport;
+/** The two reports do not answer any more. */
+let waiting = false;
 const deliver = vi.fn();
 
 vi.mock('../../../api/retail-orders', async (original) => {
@@ -42,8 +45,8 @@ vi.mock('../../../api/retail-orders', async (original) => {
       board: () => Promise.resolve(as<OrderBoard>({ ordered: 0, packed: 0, out_for_delivery: 2, due_today: 0, overdue: 0, delivered_today: 0 })),
       list: () => Promise.resolve(as<OrderPage>({ items: [order(1), order(2)] })),
       deliver: (...a: unknown[]) => deliver(...a),
-      fees: () => Promise.resolve(fees),
-      cancellations: () => Promise.resolve(cancelled),
+      fees: () => (waiting ? new Promise(() => undefined) : Promise.resolve(fees)),
+      cancellations: () => (waiting ? new Promise(() => undefined) : Promise.resolve(cancelled)),
     },
   };
 });
@@ -67,6 +70,8 @@ const card = (n: number) => screen.getByTestId(`order-${order(n).id ?? ''}`);
 const deliveredOn = (n: number) => within(card(n)).getByRole('button', { name: 'Delivered' });
 
 beforeEach(() => {
+  localStorage.clear();
+  waiting = false;
   fees = as<FeesReport>({ orders: 0, items_minor: 0, fees_minor: 0, rows: [] });
   cancelled = as<CancellationsReport>({ orders: 0, items_minor: 0, by_source: [], items: [] });
 });
@@ -152,5 +157,49 @@ describe('Delivery fees and cancellations says to choose other days when empty (
     show(<OrdersReportPage />);
     expect(await screen.findByRole('table')).toBeTruthy();
     expect(screen.queryByText(/No orders delivered/)).toBeNull();
+  });
+});
+
+describe('Delivery fees and cancellations under a new choice (issue #1731)', () => {
+  const OFFLINE = 'You are offline. This report opens when you are back online.';
+  const drawn = async () => {
+    fees = as<FeesReport>({ orders: 7, items_minor: 10000, fees_minor: 2000, rows: [{ key: '2026-11-10', label: '2026-11-10', orders: 1, items_minor: 10000, fees_minor: 2000 }] });
+    cancelled = as<CancellationsReport>({ orders: 3, items_minor: 45000, by_source: [], items: [] });
+    show(<OrdersReportPage />);
+    await screen.findByRole('table');
+    await screen.findByText('UGX 45,000');
+  };
+  const bySource = () => fireEvent.change(screen.getByLabelText('Group by'), { target: { value: 'source' } });
+
+  it('keeps the totals of the same orders under another way to group, never the old rows under the new heading', async () => {
+    await drawn();
+    waiting = true;
+    bySource();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Delivery fees' })).getByText('Loading')).toBeTruthy();
+    expect(screen.getByText('Orders delivered').parentElement?.textContent).toContain('7');
+  });
+
+  it('takes every figure of the last days away while others load', async () => {
+    await drawn();
+    waiting = true;
+    takeDays('Today');
+    await waitFor(() => expect(document.body.textContent).not.toMatch(/UGX/));
+    expect(screen.getByText('Loading')).toBeTruthy();
+  });
+
+  it('says it needs the internet, with none', async () => {
+    await drawn();
+    onlineManager.setOnline(false);
+    try {
+      bySource();
+      expect(screen.queryByRole('table')).toBeNull();
+      expect(screen.getAllByText(OFFLINE)).toHaveLength(1);
+      takeDays('Today');
+      await waitFor(() => expect(document.body.textContent).not.toMatch(/UGX/));
+      expect(screen.getAllByText(OFFLINE)).toHaveLength(1);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });

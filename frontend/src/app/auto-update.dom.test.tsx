@@ -963,6 +963,90 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
       setUnsavedWork('test-route-error-offline', false);
     }
   });
+
+  // Issue #1709: a form that never registered is seen by the page itself.
+  const typeInPlainForm = () => {
+    render(<form aria-label="Plain"><input aria-label="Name" /></form>);
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Test Item 01' } });
+  };
+  const comeBackOnline = () =>
+    act(async () => {
+      setOnline(true);
+      window.dispatchEvent(new Event('online'));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+  it('a screen that is not saved on the phone never loads by itself over text typed in a form that does not register (#1709)', async () => {
+    const { ScreenNotSaved } = await import('./stale-app');
+    const { startAutoUpdate } = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"build":"00000000000000b2"}')));
+    running.push(startAutoUpdate());
+    typeInPlainForm();
+    render(<ScreenNotSaved />);
+    await comeBackOnline();
+    expect(reload).not.toHaveBeenCalled();
+    screen.getByLabelText('Name').remove();
+    await comeBackOnline();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a new version never loads by itself over text typed in a form that does not register: the shared notice stands (#1709)', async () => {
+    const { RouteError } = await import('./stale-app');
+    const { AutoUpdateLayer, startAutoUpdate } = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    running.push(startAutoUpdate());
+    typeInPlainForm();
+    const error = await lostToUpdate();
+    await act(async () => {
+      render(<><AutoUpdateLayer /><RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} /></>);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(screen.getAllByText('This screen could not open.')).toHaveLength(1);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('typed after a new version waited for the internet: its return loads nothing, the button stays (#1709)', async () => {
+    const { RouteError } = await import('./stale-app');
+    const { startAutoUpdate } = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    running.push(startAutoUpdate());
+    setOnline(false);
+    render(<RouteError {...({ error: await lostToUpdate() } as unknown as Parameters<typeof RouteError>[0])} />);
+    typeInPlainForm();
+    const { OFFLINE_MESSAGE, UNSAVED_WORDS } = await import('./stale-app');
+    expect(screen.getByRole('alert').textContent).toContain(OFFLINE_MESSAGE);
+    await comeBackOnline();
+    expect(screen.getByRole('alert').textContent).toContain('A new version of the app is ready.');
+    expect(reload).not.toHaveBeenCalled();
+    const tap = () =>
+      act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Load the page again' }));
+        await new Promise((r) => setTimeout(r, 20));
+      });
+    await tap();
+    expect(screen.getByRole('alert').textContent).toContain(UNSAVED_WORDS);
+    // The second tap of a double one comes too soon to have read them.
+    await tap();
+    expect(reload).not.toHaveBeenCalled();
+    const later = performance.now() + 1_100;
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
+    reload.mockImplementationOnce(() => {
+      throw new Error('the page did not go');
+    });
+    await tap();
+    clock.mockRestore();
+    expect(reload).toHaveBeenCalledTimes(1);
+    // It could not finish: one tap on Try again loads, with nothing said where nobody can see it.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
 });
 
 // #1519: what an iPhone does that no visibilitychange tells, the worker that took over unannounced, and the cover over the change.
@@ -1216,6 +1300,33 @@ describe('opened or come back to, with a service worker (#1519)', () => {
     act(() => listeners.message?.forEach((fn) => fn({ data: { type: 'BMS_OFFLINE_SAVED' } })));
     await pass(mod.COVER_LEAD_MS + 100);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('ready already, and nobody tells of the takeover under the button of the too-old screen: the next look goes on (#1709)', async () => {
+    const mod = await start();
+    act(() => {
+      mod.updater.activity();
+      mod.updater.workerChanged();
+    });
+    expect(screen.getByText(mod.NOTICE_WORDS)).toBeTruthy();
+    await act(async () => mod.forceUpdate(async () => 'waiting', () => true));
+    const look = () =>
+      act(async () => {
+        listeners.message?.forEach((tell) => tell({ data: { type: 'BMS_OFFLINE_SAVED' } }));
+        await vi.advanceTimersByTimeAsync(100);
+      });
+    await look();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    mark = { build: NEW, previous: OLD };
+    // With text on the page the button stays.
+    render(<form aria-label="Plain"><input aria-label="Name" /></form>);
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Test Item 01' } });
+    await look();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    screen.getByLabelText('Name').remove();
+    await look();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
   });
 
   it('a browser that never answers when asked for a new version holds nothing up: a worker that comes is taken, and the next return asks again', async () => {
