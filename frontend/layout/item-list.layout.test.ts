@@ -12,12 +12,15 @@ import { openLayout } from './open';
 //    (CDP Performance.getMetrics) from just before the key to two animation frames after it, so the rows that the key made are
 //    styled and laid out inside the number. Paint and compositing are NOT in it: headless CI paints in software, several times
 //    slower than a phone's GPU, so a paint time there says nothing about a phone.
+//  - the counters count the time the page's own thread really worked (setTimeDomain threadTicks), not the clock (issue #1694). By the clock
+//    a key also held the moments in which a busy machine ran something else: the other test files of the same job, or a neighbour.
+//  - the phone is SLOWDOWN times slower than the machine, so a key's work is multiplied by it. Chromium's own slowing
+//    (Emulation.setCPUThrottlingRate) is not used for the keys: it holds the thread for 3 times the CLOCK time that went by, so a pause of the
+//    machine came back three times over, now as work of the page. That is how one PR after another failed at 101 to 133ms on 29 Dec 2026.
 //  - the word is typed PASSES times from an empty box (16 keys), and the MEDIAN pass (chosen by its second-worst key, the same number gateKeys gates) is the one gated, by
-//    gateKeys: the second-worst key of the 16 must be under the limit (so one outlier key is allowed) and the worst key under 2.5 times
-//    the limit (a freeze guard). The limit is UNSLOWED_MS with the CPU at full speed and SLOWED_MS with the CPU slowed 4 times
-//    (Emulation.setCPUThrottlingRate 4, a stand-in for a cheap Android phone, not a real one). On 3 Dec 2026 one key of 103.5ms among
-//    fifteen between 3 and 68ms failed main on a busy CI machine, so the single worst key alone is no longer the gate. A change that
-//    makes every key dearer, or two of three passes dearer, still fails.
+//    gateKeys: the second-worst key of the 16 must be under KEY_MS on the phone (so one outlier key is allowed) and the worst key under 2.5 times
+//    that (a freeze guard). A change that makes every key dearer, or two of three passes dearer, still fails, and one test makes the
+//    list slower on purpose, once in script and once in layout only, to see that it does.
 //  - both paths are timed: the query cache path (screens with no offline copy) and the offline copy path of the sale screen
 //    (?copy=1: an OfflineProvider holds the 5,000 items, the picker sorts and folds them itself when it mounts).
 //  - the mount of the page with the offline copy (the sort and the folding of 5,000 items) is timed too, slowed 4 times, on MOUNTS fresh pages:
@@ -35,9 +38,8 @@ afterAll(async () => {
 });
 
 const HEIGHT = 400;
-/** The worst key's work (script, style, layout) with the CPU at full speed, and slowed 4 times: measured on this suite, with headroom. */
-const UNSLOWED_MS = 100;
-const SLOWED_MS = 100;
+/** A key's work (script, style, layout) on the phone: what the person who types may have to wait for. */
+const KEY_MS = 100;
 /** The mount of the page with the offline copy of 5,000 items, CPU slowed 4 times. Issue #1166 (its last comment): one mount of
  *  1065.6ms failed #1162, which did not touch the picker, so the mount is timed on MOUNTS fresh pages. The median of them then
  *  failed three pull requests in one night on a busy runner, none of which touched the picker (550, 1055 and 1005ms on #1400): two
@@ -63,21 +65,24 @@ async function counters(cdp: CDPSession): Promise<Record<string, number>> {
   return Object.fromEntries(metrics.map((m) => [m.name, m.value]));
 }
 
-/**
- * Types `word` one key at a time, the box starting empty. For each key: the work the page did from just before it to two animation
- * frames after it (script, style recalculation and layout, so the new rows are styled and laid out), and the frame time to the
- * second animation frame, paint included, which is only reported.
- */
-async function keyWork(page: Page, word: string, slowdown: number): Promise<{ work: number[]; frame: number[] }> {
+interface Pass {
+  /** For each key, on a phone SLOWDOWN times slower: script, style and layout; and of that style and layout alone. */
+  work: number[];
+  drawing: number[];
+  /** For each key, on this machine by the clock, paint included: only reported. */
+  frame: number[];
+}
+
+/** Types `word` one key at a time, the box starting empty, and measures each from just before it to two animation frames after it. */
+async function keyWork(page: Page, word: string): Promise<Pass> {
   const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.setTimeDomain', { timeDomain: 'threadTicks' });
   await cdp.send('Performance.enable');
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: slowdown });
-  const work: number[] = [];
-  const frame: number[] = [];
+  const pass: Pass = { work: [], drawing: [], frame: [] };
   try {
     for (let n = 1; n <= word.length; n++) {
       const before = await counters(cdp);
-      frame.push(
+      pass.frame.push(
         await page.evaluate((text) => new Promise<number>((done) => {
           const input = document.querySelector('.ip-box input') as HTMLInputElement;
           const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set as (v: string) => void;
@@ -88,42 +93,43 @@ async function keyWork(page: Page, word: string, slowdown: number): Promise<{ wo
         }), word.slice(0, n)),
       );
       const after = await counters(cdp);
-      work.push((['ScriptDuration', 'RecalcStyleDuration', 'LayoutDuration'] as const).reduce((sum, k) => sum + ((after[k] ?? 0) - (before[k] ?? 0)), 0) * 1000);
+      const spent = (names: string[]) => names.reduce((sum, k) => sum + ((after[k] ?? 0) - (before[k] ?? 0)), 0) * 1000 * SLOWDOWN;
+      const drawing = spent(['RecalcStyleDuration', 'LayoutDuration']);
+      pass.drawing.push(drawing);
+      pass.work.push(drawing + spent(['ScriptDuration']));
     }
   } finally {
-    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
     await cdp.detach();
   }
-  return { work, frame };
+  return pass;
 }
 
 /** `keyWork` of the whole word PASSES times from an empty box: the median pass by its second-worst key (the number gateKeys gates), and the worst key of every pass. */
-async function medianPass(page: Page, word: string, slowdown: number): Promise<{ work: number[]; frame: number[]; worsts: number[] }> {
-  const passes: { work: number[]; frame: number[] }[] = [];
+async function medianPass(page: Page, word: string): Promise<Pass & { worsts: number[] }> {
+  const passes: Pass[] = [];
   for (let i = 0; i < PASSES; i++) {
     await page.getByRole('combobox').fill('');
     await frames(page);
-    passes.push(await keyWork(page, word, slowdown));
+    passes.push(await keyWork(page, word));
   }
-  const worst = (t: { work: number[] }) => Math.max(...t.work);
-  const second = (t: { work: number[] }) => [...t.work].sort((a, b) => a - b)[t.work.length - 2] as number;
-  const median = [...passes].sort((a, b) => second(a) - second(b))[Math.floor(passes.length / 2)] as { work: number[]; frame: number[] };
-  return { ...median, worsts: passes.map(worst) };
+  const second = (t: Pass) => [...t.work].sort((a, b) => a - b)[t.work.length - 2] as number;
+  const median = [...passes].sort((a, b) => second(a) - second(b))[Math.floor(passes.length / 2)] as Pass;
+  return { ...median, worsts: passes.map((t) => Math.max(...t.work)) };
 }
 
-/** What gateKeys asserts, exactly, for the 16 keys of "bulb filler 4999": the second-worst key is under `limit` (one outlier is allowed,
- *  a shared CI machine pauses on its own) and the worst key is under 2.5 times `limit` (a freeze). All the key times are in the message. */
+/** What gateKeys asserts, exactly, for the 16 keys of "bulb filler 4999": the second-worst key is under KEY_MS (one outlier is allowed,
+ *  the browser tidies its memory now and then) and the worst key is under 2.5 times that (a freeze). All the key times are in the message. */
 const KEYS = 16;
-function gateKeys(work: number[], limit: number): void {
+function gateKeys(work: number[]): void {
   expect(work.length, 'the gate is written for the 16 keys of the typed word').toBe(KEYS);
   const sorted = [...work].sort((a, b) => a - b);
   const all = work.map((t) => t.toFixed(1)).join(' ');
-  expect(sorted[KEYS - 2] as number, `second-worst key: ${all}`).toBeLessThan(limit);
-  expect(sorted[KEYS - 1] as number, `worst key: ${all}`).toBeLessThan(limit * 2.5);
+  expect(sorted[KEYS - 2] as number, `second-worst key: ${all}`).toBeLessThan(KEY_MS);
+  expect(sorted[KEYS - 1] as number, `worst key: ${all}`).toBeLessThan(KEY_MS * 2.5);
 }
 
-const report = (what: string, t: { work: number[]; frame: number[]; worsts: number[] }, slowdown: number) =>
-  console.log(`${what}, CPU ${slowdown}x: worst key of each of ${PASSES} passes ${t.worsts.map((x) => x.toFixed(1)).join(' ')}ms; median pass: worst key work ${Math.max(...t.work).toFixed(1)}ms (script+style+layout), worst frame to 2nd rAF ${Math.max(...t.frame).toFixed(1)}ms (paint in, not gated); work per key ${t.work.map((x) => x.toFixed(0)).join(' ')}`);
+const report = (what: string, t: Pass & { worsts: number[] }) =>
+  console.log(`${what}, a phone ${SLOWDOWN}x slower: worst key of each of ${PASSES} passes ${t.worsts.map((x) => x.toFixed(1)).join(' ')}ms; median pass: worst key work ${Math.max(...t.work).toFixed(1)}ms (script+style+layout), of which style+layout at most ${Math.max(...t.drawing).toFixed(1)}ms; worst frame to 2nd rAF on this machine ${Math.max(...t.frame).toFixed(1)}ms (paint in, not gated); work per key ${t.work.map((x) => x.toFixed(0)).join(' ')}`);
 
 async function opened(width: number, keyboardOverTallViewport = false, copy = false, slowBeforeLoad = 1, offline = false): Promise<Page> {
   const page = await browser.newPage({ viewport: { width, height: keyboardOverTallViewport ? 800 : HEIGHT }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
@@ -179,14 +185,11 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
     await page.close();
   });
 
-  it('filters on each key in under 100ms of script, style and layout with 5,000 items, and under the same with the CPU slowed 4 times, in any word order, and Add still works', async () => {
+  it('filters on each key in under 100ms of script, style and layout on a phone 4 times slower, with 5,000 items, in any word order, and Add still works', async () => {
     const page = await opened(width);
-    const full = await medianPass(page, 'bulb filler 4999', 1);
-    report(`query cache ${width}px`, full, 1);
-    gateKeys(full.work, UNSLOWED_MS);
-    const slow = await medianPass(page, 'bulb filler 4999', SLOWDOWN);
-    report(`query cache ${width}px`, slow, SLOWDOWN);
-    gateKeys(slow.work, SLOWED_MS);
+    const typed = await medianPass(page, 'bulb filler 4999');
+    report(`query cache ${width}px`, typed);
+    gateKeys(typed.work);
     expect(await page.getByRole('option').count()).toBe(1);
     expect(await page.getByRole('option').first().getAttribute('aria-setsize')).toBe('1');
     expect(await page.getByRole('option').first().innerText()).toContain('Filler bulb 4999');
@@ -197,7 +200,7 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
     await page.close();
   });
 
-  it('on the sale screen\'s offline copy of 5,000 items: mounts in time (best of 3, or of 6 when close), lists them, and filters on each key under the same two gates', async () => {
+  it('on the sale screen\'s offline copy of 5,000 items: mounts in time (best of 3, or of 6 when close), lists them, and filters on each key under the same gate', async () => {
     const mounts: number[] = [];
     for (let i = 0; i < MOUNTS || (i < 2 * MOUNTS && Math.min(...mounts) > CLOSE_MS); i++) {
       const slowPage = await opened(width, false, true, SLOWDOWN);
@@ -215,12 +218,9 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
     const page = await opened(width, false, true);
     console.log(`offline copy ${width}px: mount of the page, full speed: ${(await page.evaluate(() => (window as unknown as { mountMs: number }).mountMs)).toFixed(0)}ms`);
     expect(await page.getByRole('option').first().getAttribute('aria-setsize')).toBe('5000');
-    const full = await medianPass(page, 'bulb filler 4999', 1);
-    report(`offline copy ${width}px`, full, 1);
-    gateKeys(full.work, UNSLOWED_MS);
-    const slow = await medianPass(page, 'bulb filler 4999', SLOWDOWN);
-    report(`offline copy ${width}px`, slow, SLOWDOWN);
-    gateKeys(slow.work, SLOWED_MS);
+    const typed = await medianPass(page, 'bulb filler 4999');
+    report(`offline copy ${width}px`, typed);
+    gateKeys(typed.work);
     expect(await page.getByRole('option').count()).toBe(1);
     expect(await page.getByRole('option').first().innerText()).toContain('Filler bulb 4999');
     await page.close();
@@ -248,6 +248,36 @@ describe.each([360, 412])('Item picker with the whole list at %ipx wide, keyboar
     await page.getByRole('combobox').fill('');
     await frames(page);
     expect(await page.getByRole('option').count()).toBeGreaterThanOrEqual(5);
+    await page.close();
+  });
+});
+
+// Issue #1694: the gate above is only worth something if it still fails when the list really gets slower.
+describe('the gate of the keys, with a list made slower on purpose', () => {
+  it('fails when each key runs 60ms more script', async () => {
+    const page = await opened(360);
+    await page.evaluate(() => document.addEventListener('input', () => {
+      for (const end = performance.now() + 60; performance.now() < end; );
+    }, true));
+    const slower = await medianPass(page, 'bulb filler 4999');
+    report('60ms more script', slower);
+    expect(() => gateKeys(slower.work)).toThrow(/second-worst key/);
+    await page.close();
+  });
+
+  it('fails when each key only gives more to lay out, with next to no script', async () => {
+    const page = await opened(360);
+    await page.evaluate(() => {
+      const more = document.createElement('div');
+      more.innerHTML = '<p>one more row to lay out</p>'.repeat(40_000);
+      document.body.append(more);
+      let wide = false;
+      document.addEventListener('input', () => (more.style.width = (wide = !wide) ? '90px' : '91px'), true);
+    });
+    const slower = await medianPass(page, 'bulb filler 4999');
+    report('more to lay out', slower);
+    expect(() => gateKeys(slower.work)).toThrow(/second-worst key/);
+    expect(() => gateKeys(slower.drawing), 'style and layout alone are over the gate').toThrow(/second-worst key/);
     await page.close();
   });
 });
