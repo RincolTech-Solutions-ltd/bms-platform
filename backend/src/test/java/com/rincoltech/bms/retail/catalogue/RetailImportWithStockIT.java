@@ -563,8 +563,12 @@ class RetailImportWithStockIT extends IntegrationTest {
                 .param(t.tenantId())
                 .query(UUID.class)
                 .single();
-        ResponseEntity<JsonNode> voided =
-                api.post("/purchases/" + purchase + "/void", Map.of("reason", "Test typed twice"), ADMIN);
+        ResponseEntity<JsonNode> voided = api.postKeyed(
+                "/purchases/" + purchase + "/void",
+                Map.of("reason", "Test typed twice"),
+                ADMIN,
+                "*",
+                UUID.randomUUID().toString());
         assertThat(voided.getStatusCode().is2xxSuccessful())
                 .as("%s", voided.getBody())
                 .isTrue();
