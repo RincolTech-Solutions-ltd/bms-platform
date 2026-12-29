@@ -1381,7 +1381,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   its own shared, never-aborted request, so a late rotation can still store its token and a second caller shares the one
   rotation; a start-up on a connection that never answers (`navigator.onLine` true, nothing comes back, as the pilot shop's owner's
   Chrome tab showed) still falls back to the saved profile and the offline banner within seconds instead of an endless Loading.
-  `usePatientLabel` in `areas/staff/route.tsx` turns the loading screen's own label patient past 8 seconds ("No internet.
+  `usePatientLabel` in `areas/staff/route.tsx` turns the loading screen's own label patient 8 seconds after the app was opened, or later after
+  6 seconds of silence (no read sent and no headers received, `onLineMoved`), at most 8 seconds behind the loader (#1587) ("No internet.
   Opening what is saved on this phone."), covering the whole gate (the session restore, `useActiveBranch`'s stock read and
   `useMainEntry`'s own routing alike); past it `usePatientFallbackProfile` and `storedOrDefaultBranch` (`branch-picker.tsx`) go
   on with the saved profile and the stored branch rather than only relabel the loader, for the case a refresh that itself

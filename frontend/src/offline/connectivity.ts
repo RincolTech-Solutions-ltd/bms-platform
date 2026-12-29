@@ -117,6 +117,20 @@ export function noteRequestAnswered(): void {
   live?.hit();
 }
 
+/** Who waits on a silent line: told whenever a read goes out or the server's headers come (issue #1587). */
+const waiting = new Set<() => void>();
+
+/** Tells `silence` of every sign of life between this app and the server, until the returned function is called. */
+export function onLineMoved(silence: () => void): () => void {
+  waiting.add(silence);
+  return () => void waiting.delete(silence);
+}
+
+/** A read went out, first or again, or the headers of an answer came: the line is not silent. */
+export function noteLineMoved(): void {
+  waiting.forEach((silence) => silence());
+}
+
 /** Try again on a list with no internet (issue #1584): the server is pinged now, not at the next half minute, so a connection that
  * came back is seen at once. Nothing to ask while no Connectivity has started. */
 export async function askConnection(): Promise<void> {

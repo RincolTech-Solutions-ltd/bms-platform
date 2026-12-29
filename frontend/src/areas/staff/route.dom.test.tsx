@@ -9,6 +9,7 @@ import { mockMe } from '../../api/retail-mock';
 import { router as appRouter } from '../../app/router';
 import { saveBranch } from '../../auth/branch';
 import { endMainEntry, markLogoutPending, openMainAddress, setAccessToken } from '../../auth/session';
+import { noteLineMoved } from '../../offline/connectivity';
 import { storedOrDefaultBranch } from './branch-picker';
 import { PATIENT_LOADING_MS, PATIENT_SIGNING_OUT_LABEL, usePatientFallbackProfile, usePatientLabel, useSessionRestore } from './route';
 
@@ -18,6 +19,16 @@ import { PATIENT_LOADING_MS, PATIENT_SIGNING_OUT_LABEL, usePatientFallbackProfil
 // boundary); the real gate (StaffLayout, route.tsx) and the fixture that drives it in a real browser
 // (offline-start.layout.test.ts) both call these same two hooks, so this proves the piece a Playwright wait cannot
 // without spending real seconds on it.
+
+// Node's Request takes no address without a host, which the real client uses; it keeps the class it finds when it is made, so before the imports.
+vi.hoisted(() => {
+  const Base = globalThis.Request;
+  globalThis.Request = class extends Base {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      super(typeof input === 'string' ? new URL(input, 'http://shop.test') : input, init);
+    }
+  };
+});
 
 const saved = vi.hoisted(() => ({ profile: null as Me | null }));
 vi.mock('../../offline/offline-context', async (original) => ({
@@ -42,8 +53,8 @@ function fakeTimers(openFor = 0): void {
   vi.spyOn(performance, 'now').mockReturnValue(openFor);
 }
 
-function Harness({ blocked, have, answered = '' }: { blocked: boolean; have: boolean; answered?: string }) {
-  const { label, patient } = usePatientLabel(blocked, answered);
+function Harness({ blocked, have }: { blocked: boolean; have: boolean }) {
+  const { label, patient } = usePatientLabel(blocked);
   const fallback = usePatientFallbackProfile(patient, have);
   return <div data-testid="state">{JSON.stringify({ label, patient, fallback: fallback?.user_id ?? null })}</div>;
 }
@@ -88,10 +99,10 @@ describe('the patient backstop goes on with what is saved, not only a new label 
 
   it('a slow line that answers keeps the whole wait, however long the app took to start', async () => {
     fakeTimers(5_000);
-    const { rerender } = render(<Harness blocked have={false} answered="" />);
-    for (const answered of ['refresh', 'profile']) {
+    render(<Harness blocked have={false} />);
+    for (let i = 0; i < 2; i++) {
       await act(() => vi.advanceTimersByTimeAsync(2_600));
-      rerender(<Harness blocked have={false} answered={answered} />);
+      act(() => noteLineMoved());
     }
     await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS - 5_200 - 1));
     expect(state().patient).toBe(false);
@@ -264,6 +275,49 @@ describe('the real StaffLayout gate gets past opening too, not only profileNow a
     );
     expect(await screen.findByText(PATIENT_SIGNING_OUT_LABEL, {}, { timeout: 10_000 })).toBeTruthy();
   }, 15_000);
+});
+
+// The real shell, the real client and the real timers: only the network is the test's own. The app has been open for five seconds already, so
+// six seconds of silence would open what is saved.
+describe('a slow line that does answer opens the live profile, never the saved one (issue #1587)', () => {
+  const A = '00000000-0000-4000-8000-0000000000a1';
+  const person = (full_name: string) => ({
+    user_id: A, full_name, kind: 'staff', permissions: [], modules: ['lending'], branches: [], tours: { 'tours-off': { status: 'dismissed', version: 1 } },
+  } as unknown as Me);
+  const after = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+  const headers = { 'Content-Type': 'application/json', 'Bms-Build': 'x' };
+  const live = JSON.stringify(person('Test Seller Live'));
+
+  it.each([
+    ['its headers come after 3 s and its body after 7', () => after(3_000).then(() => new Response(new ReadableStream({
+      start: (body) => void after(4_000).then(() => {
+        body.enqueue(new TextEncoder().encode(live));
+        body.close();
+      }),
+    }), { headers }))],
+    ['the first try is lost at once and the second is answered after 5.5 s', (tried: number) => (tried === 1
+      ? Promise.reject(new TypeError('Failed to fetch'))
+      : after(5_500).then(() => new Response(live, { headers })))],
+  ])('%s', async (_, answer) => {
+    const now = performance.now.bind(performance);
+    vi.spyOn(performance, 'now').mockImplementation(() => now() + 5_000);
+    saved.profile = person('Test Seller Saved');
+    let tried = 0;
+    vi.stubGlobal('fetch', vi.fn((asked: RequestInfo | URL) => {
+      const url = asked instanceof Request ? asked.url : String(asked);
+      if (url.includes('/auth/refresh')) return Promise.resolve(new Response(JSON.stringify({ access_token: tokenFor(A) }), { headers }));
+      return url.endsWith('/api/v1/me') ? answer(++tried) : new Promise(() => undefined);
+    }));
+    const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/more'] }) });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: 1 } } })}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const menu = await screen.findByRole('button', { name: /^Menu for / }, { timeout: 12_000 });
+    expect(menu.getAttribute('aria-label')).toContain('Test Seller Live');
+    expect(tried).toBeGreaterThan(0);
+  }, 20_000);
 });
 
 describe('a renewed sign-in keeps the page (issue #1537)', () => {
