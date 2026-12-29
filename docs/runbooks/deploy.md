@@ -137,6 +137,27 @@ It should be rare, because a normal run downloads nothing (issue #1499, ADR-226)
   The next CI run on `main` downloads everything once and saves a new copy. Until then an image build downloads everything too.
 - **Space.** One copy is about 135 MB, of the 10 GB GitHub keeps for the repository. A copy nobody read for 7 days is deleted by itself.
 
+### The Frontend check is red or slow
+
+"Frontend (types, tests, build)" runs nothing itself: it reads the results of six parts (issue #1678, ADR-248). Open the red part:
+
+| Part | Holds | The same on a laptop, in `frontend/` |
+|---|---|---|
+| Frontend unit tests 1 and 2 of 2 | The unit tests; in 2 also the typed API client and the types | `npm test -- --shard=1/2`, `npm run gen:api`, `npm run lint` |
+| Frontend layout checks 1 and 2 of 2 | The layout checks in Chromium | `npm run test:layout -- --shard=1/2` |
+| Frontend WebKit, build and offline checks 1 and 2 of 2 | The layout checks in WebKit, the build, the offline checks | the commands of `frontend-app` in `ci.yml` |
+
+- **Re-run only what failed:** `gh run rerun <run id> --failed`. The parts that passed keep their result, and the required check
+  runs again after them.
+- **"a frontend part did not pass (... cancelled ...)"**: a newer push cancelled the run, or a part reached its limit of 30 minutes. A
+  part takes well under 15. Look for a test that hangs before you re-run it.
+- **"a frontend part did not pass (... skipped ...)"**: a part did not start at all. That is a fault in `ci.yml`, never a pass.
+- **A part has grown past 15 minutes:** raise its number of parts in `ci.yml`: the `shard` list, the `/2` of its commands and the
+  "of 2" of its name. `python3 .github/scripts/test_ci_parts.py` says what was forgotten. Never change the name of the required
+  check: branch protection waits for that exact name.
+- **A new test file** needs nothing here when it ends like the others: `*.test.ts(x)` in `src/`, and `*.layout.test.ts`,
+  `*.webkit.layout.test.ts` or `*.sw.test.ts` in `layout/`. Any other place turns "Workflows, scripts and compose files" red.
+
 ### Detected resolved migration not applied to database: N
 
 Flyway runs with outOfOrder off. A migration whose version is below one the database already has (V178
