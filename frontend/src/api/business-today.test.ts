@@ -56,6 +56,7 @@ describe('businessToday', () => {
 // bracket in a template literal with `${...}`, or in a string that a quote mark in JSX text or a regex literal threw off,
 // since those are read as code.
 const SRC = fileURLToPath(new URL('../', import.meta.url));
+const WORKER = fileURLToPath(new URL('../../public/offline-sw.js', import.meta.url));
 const ALLOW = /business-day-ok:[ \t]*(?!\*\/)\S/;
 const DEVICE_DAY = [
   /\.get(?:FullYear|Month|Date|Day)\(\)/g,
@@ -157,8 +158,21 @@ describe('the business date guard', () => {
 
   // Issue #1683: the browser's British words say "Sept" where the reports say "Sep": showDate, showDayMonth and showWhen write the month.
   it("finds no short month in the browser's words", () => {
-    const found = sources(SRC).filter((path) => /\bdateStyle\b|month: 'short'/.test(readFileSync(path, 'utf8'))).map((path) => relative(SRC, path));
+    const said = /\bdateStyle\b|\bmonth\s*:[^,}\n]*['"`]short['"`]/;
+    const found = [...sources(SRC), WORKER].filter((path) => said.test(readFileSync(path, 'utf8'))).map((path) => relative(SRC, path));
     expect(found).toEqual([]);
+    for (const code of ["{ month: 'short' }", '{ month: "short" }', "{ month:'short' }", "{ month:  'short' }", "{ month: x ? 'short' : 'long' }", "{ dateStyle: 'medium' }"]) expect(said.test(code), code).toBe(true);
+    for (const code of ["{ month: 'long' }", "{ weekday: 'short' }", "{ month: 'numeric', weekday: 'short' }"]) expect(said.test(code), code).toBe(false);
+  });
+
+  it("the offline page of the worker writes the month as the app does, on the business's clock (issue #1699)", () => {
+    const code = /const BMS_MONTHS[\s\S]+?\n}\n/.exec(readFileSync(WORKER, 'utf8'))![0];
+    const bmsWhen = new Function(`${code} return bmsWhen;`)() as (iso: string, zone?: string) => string;
+    const at = '2026-09-05T21:05:00Z';
+    expect(bmsWhen(at)).toBe('6 Sep, 00:05');
+    expect(bmsWhen(at, 'America/New_York')).toBe('5 Sep, 17:05');
+    expect(bmsWhen(at, 'Not/AZone')).toBe('6 Sep, 00:05');
+    expect(bmsWhen('soon')).toBe('');
   });
 
   it('writes September as the reports do', () => {

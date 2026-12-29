@@ -18,7 +18,7 @@ import java.util.Locale;
  */
 final class ProfitExplainer {
 
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
     /** The figures behind the sentences: the period, the one before, and the category whose profit moved most. */
     record Facts(

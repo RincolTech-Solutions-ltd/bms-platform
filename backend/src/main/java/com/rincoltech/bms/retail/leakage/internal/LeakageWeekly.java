@@ -44,7 +44,7 @@ class LeakageWeekly {
     static final String TEMPLATE = "retail.leakage_weekly";
     static final String ADMINS = "core.settings.manage";
 
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
     private final LeakageService service;
     private final LeakageRepository repo;

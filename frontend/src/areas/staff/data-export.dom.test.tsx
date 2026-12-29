@@ -295,6 +295,8 @@ describe('the last weekly copy (ADR-187)', () => {
     expect(failed('smtp_timeout')).toBe('not sent: the email server did not answer in time');
     expect(failed('smtp_rejected_550')).toBe('not sent: the email server refused it');
     expect(failed('email_failed')).toBe('not sent: the email could not be sent');
+    // A date that cannot be read is left out (issue #1699).
+    expect(weeklyResultText({ week_of: '2026-12-14', status: 'emailed', reason: null, attached: true, finished_at: 'soon' })).toBe('sent');
     expect(
       weeklyResultText(
         { week_of: '2026-12-14', status: 'emailed', reason: null, attached: false, finished_at: '2026-12-13T23:40:55Z' },
