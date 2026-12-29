@@ -110,9 +110,9 @@ describe.each([
       kinds.push(route.request().resourceType());
       return route.abort();
     });
-    const told: unknown[] = [];
+    const told: { file: string }[] = [];
     page.on('request', (request) => {
-      if (request.url().endsWith('/api/v1/app/lost-file')) told.push(request.postDataJSON());
+      if (request.url().endsWith('/api/v1/app/lost-file')) told.push(request.postDataJSON() as { file: string });
     });
     await page.goto(`${shop.origin}/staff`);
     const words = page.getByText(NOT_LOADED);
@@ -126,9 +126,12 @@ describe.each([
     await expect.poll(() => kinds.length, { timeout: 20_000 }).toBeGreaterThan(before + 1);
     await free.waitFor({ timeout: 30_000 });
     expect(await words.isVisible()).toBe(true);
-    // The server is told once, with the file and the two builds (#1672).
+    // The server is told once of each file, with the two builds, however often it is asked for (#1672). More than one file of Home is lost here.
     const build = expect.stringMatching(/^[0-9a-f]{16}$/) as string;
-    expect(told).toEqual([{ file: expect.stringMatching(HOME) as string, status: 0, page: build, server: build, worker: false }]);
+    console.log(`${name}, always lost: told of ${told.map(({ file }) => file.replace('/assets/', '')).join(', ')}`);
+    expect(told.length).toBeGreaterThan(0);
+    expect(new Set(told.map(({ file }) => file)).size).toBe(told.length);
+    for (const report of told) expect(report).toEqual({ file: expect.stringMatching(HOME) as string, status: 0, page: build, server: build, worker: false });
     expect(loads()).toBe(1);
     expect(await lied()).toBe(false);
     await context.unroute(HOME);
