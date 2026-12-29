@@ -1,0 +1,575 @@
+package com.rincoltech.bms.retail;
+
+import static com.rincoltech.bms.retail.cashbook.CashbookTestSupport.ALL;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rincoltech.bms.IntegrationTest;
+import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
+import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.assertj.core.api.SoftAssertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * An entry of the phone that was sent, got no answer and is sent again after its Idempotency-Key was purged (issue #1740).
+ * Each kind of entry is recorded, its key is forgotten as the nightly job does after 7 days, and the same request is sent
+ * again: it is answered with the entry already recorded and nothing is written a second time. Fabricated names and amounts.
+ */
+class RetailEntrySentAgainLateIT extends IntegrationTest {
+
+    /** A seller with the till, at the head office only, without the owner's right to an entry older than 7 days. */
+    static final String SELLER = RetailTestSupport.SALES + "," + CashbookTestSupport.CASHBOOK_SALES;
+
+    @Autowired
+    TestRestTemplate http;
+
+    TestDatabase.Fixture t;
+    CashbookTestSupport cb;
+    UUID hq;
+    UUID product;
+    UUID[] expenseItem;
+
+    @BeforeEach
+    void setUp() {
+        t = TestDatabase.tenant("sent-again-late", false, true);
+        cb = new CashbookTestSupport(http, t);
+        hq = t.headOffice();
+        product = cb.api.product("LATE-1", 600, 1_000);
+        cb.api.importedBalance(hq, product, "100");
+        expenseItem = cb.categoryWithItem("Test Transport", "Test Fuel", false);
+    }
+
+    static Map<String, Object> body(Object... pairs) {
+        Map<String, Object> b = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            b.put((String) pairs[i], pairs[i + 1]);
+        }
+        return b;
+    }
+
+    /** The offline block of an entry made {@code ago} before now, the phone last online an hour before that. */
+    static Map<String, Object> offline(Duration ago) {
+        Instant at = Instant.now().minus(ago);
+        return Map.of(
+                "occurred_at",
+                at.toString(),
+                "online_as_of",
+                at.minus(Duration.ofHours(1)).toString());
+    }
+
+    static final Duration EIGHT_DAYS = Duration.ofDays(8);
+
+    Map<String, Object> expense(Duration ago) {
+        return body(
+                "branch_id",
+                hq,
+                "category_id",
+                expenseItem[0],
+                "item_id",
+                expenseItem[1],
+                "amount_minor",
+                2_000,
+                "offline",
+                offline(ago));
+    }
+
+    long count(String sql, Object... params) {
+        return TestDatabase.owner().sql(sql).params(params).query(Long.class).single();
+    }
+
+    long rows(String table) {
+        return count("SELECT count(*) FROM " + table + " WHERE tenant_id = ?", t.tenantId());
+    }
+
+    /** Every record, movement and ledger entry this class can write, by table: equal before and after a second send. */
+    Map<String, Long> written() {
+        Map<String, Long> all = new LinkedHashMap<>();
+        for (String table : List.of(
+                "retail_expenses",
+                "retail_cash_bankings",
+                "retail_cash_withdrawals",
+                "retail_usage_reports",
+                "retail_transfers",
+                "retail_purchases",
+                "retail_daily_savings",
+                "retail_sale_payments",
+                "retail_account_payments",
+                "retail_advances",
+                "retail_advance_repayments",
+                "retail_price_history",
+                "retail_products",
+                "retail_stocktakes",
+                "retail_stock_movements",
+                "journal_entries",
+                "approval_requests")) {
+            all.put(table, rows(table));
+        }
+        return all;
+    }
+
+    BigDecimal balance(UUID productId) {
+        return TestDatabase.owner()
+                .sql("SELECT qty FROM retail_stock_balances WHERE tenant_id = ? AND branch_id = ? AND product_id = ?")
+                .params(t.tenantId(), hq, productId)
+                .query(BigDecimal.class)
+                .single();
+    }
+
+    /** What the nightly job does to a key past its 7 days (CoreJobs, core.idempotency-key-purge). */
+    void sevenDaysPass() {
+        TestDatabase.owner()
+                .sql("UPDATE idempotency_keys SET expires_at = now() - interval '1 second' WHERE tenant_id = ?")
+                .param(t.tenantId())
+                .update();
+        TestDatabase.owner()
+                .sql("DELETE FROM idempotency_keys WHERE tenant_id = ? AND expires_at < now()")
+                .param(t.tenantId())
+                .update();
+    }
+
+    ResponseEntity<JsonNode> post(String path, Object body, String key) {
+        return cb.api.postKeyed(path, body, ALL, "*", key);
+    }
+
+    static void ok(ResponseEntity<JsonNode> r) {
+        assertThat(r.getStatusCode().is2xxSuccessful()).as("%s", r.getBody()).isTrue();
+    }
+
+    /** The id of the record an answer names: a sale payment's answer holds it one level down. */
+    static String recordOf(JsonNode answer) {
+        JsonNode named = answer.has("payment") ? answer.get("payment") : answer;
+        return named.path("id").asString();
+    }
+
+    /** Sends the entry, lets 7 days pass and sends it again: the same record, said to be answered again, nothing written. */
+    void onceHoweverLate(SoftAssertions softly, String path, Map<String, Object> body, Map<String, String> headers) {
+        Map<String, String> with = new LinkedHashMap<>(headers);
+        with.put("Idempotency-Key", CashbookTestSupport.key());
+        ResponseEntity<JsonNode> first = cb.api.call(HttpMethod.POST, path, body, ALL, "*", with);
+        ok(first);
+        Map<String, Long> before = written();
+        sevenDaysPass();
+
+        ResponseEntity<JsonNode> again = cb.api.call(HttpMethod.POST, path, body, ALL, "*", with);
+
+        softly.assertThat(again.getStatusCode())
+                .as("%s sent again: %s", path, again.getBody())
+                .isEqualTo(first.getStatusCode());
+        softly.assertThat(again.getHeaders().getFirst("Idempotent-Replayed"))
+                .as("%s sent again", path)
+                .isEqualTo("true");
+        softly.assertThat(recordOf(again.getBody()))
+                .as("%s: the record of the second answer", path)
+                .isEqualTo(recordOf(first.getBody()));
+        softly.assertThat(written()).as("%s: rows written", path).isEqualTo(before);
+    }
+
+    void onceHoweverLate(SoftAssertions softly, String path, Map<String, Object> body) {
+        onceHoweverLate(softly, path, body, Map.of());
+    }
+
+    @Test
+    void anEntryOfTheTillOrTheStoreIsRecordedOnceHoweverLateItIsSentAgain() {
+        SoftAssertions softly = new SoftAssertions();
+        onceHoweverLate(softly, "/expenses", expense(EIGHT_DAYS));
+        onceHoweverLate(
+                softly,
+                "/bankings",
+                body(
+                        "branch_id",
+                        hq,
+                        "amount_minor",
+                        3_000,
+                        "reference",
+                        "Test slip 01",
+                        "offline",
+                        offline(EIGHT_DAYS)));
+        onceHoweverLate(
+                softly,
+                "/withdrawals",
+                body(
+                        "branch_id",
+                        hq,
+                        "amount_minor",
+                        1_000,
+                        "purpose",
+                        "Test purpose",
+                        "offline",
+                        offline(EIGHT_DAYS)));
+        onceHoweverLate(
+                softly,
+                "/usage",
+                body(
+                        "branch_id",
+                        hq,
+                        "kind",
+                        "damaged",
+                        "reason",
+                        "Test damage",
+                        "lines",
+                        List.of(Map.of("product_id", product, "qty", "1")),
+                        "offline",
+                        offline(EIGHT_DAYS)));
+        onceHoweverLate(
+                softly,
+                "/transfers",
+                body(
+                        "from_branch_id",
+                        hq,
+                        "to_branch_id",
+                        t.secondBranch(),
+                        "lines",
+                        List.of(Map.of("product_id", product, "qty", "2")),
+                        "offline",
+                        offline(EIGHT_DAYS)));
+        onceHoweverLate(
+                softly,
+                "/purchases",
+                body(
+                        "purchased_on",
+                        LocalDate.now(BusinessClock.DEFAULT_ZONE).toString(),
+                        "payment_method",
+                        "cash",
+                        "lines",
+                        List.of(body(
+                                "product_id",
+                                product,
+                                "cost_minor",
+                                600,
+                                "sell_minor",
+                                1_000,
+                                "qty_by_branch",
+                                List.of(Map.of("branch_id", hq, "qty", "3")))),
+                        "offline",
+                        offline(EIGHT_DAYS)));
+        softly.assertAll();
+    }
+
+    @Test
+    void savingsAreRecordedOnceHoweverLateTheyAreSentAgain() {
+        Map<String, Object> offline = offline(EIGHT_DAYS);
+        LocalDate day =
+                LocalDate.ofInstant(Instant.parse((String) offline.get("occurred_at")), BusinessClock.DEFAULT_ZONE);
+        ok(cb.sale(hq, "cash", product, "10", day));
+        JsonNode suggestion = cb.get("/savings/suggestion?branch_id=" + hq + "&date=" + day, ALL)
+                .getBody();
+        SoftAssertions softly = new SoftAssertions();
+        onceHoweverLate(
+                softly,
+                "/savings",
+                body(
+                        "branch_id",
+                        hq,
+                        "suggestion_token",
+                        suggestion.get("suggestion_token").asString(),
+                        "offline",
+                        offline));
+        softly.assertAll();
+    }
+
+    @Test
+    void aPaymentAPriceAndAnAdvanceAreRecordedOnceHoweverLateTheyAreSentAgain() {
+        String settings = "core.settings.manage";
+        String etag =
+                cb.api.get("/settings/capabilities", settings).getHeaders().getETag();
+        ok(cb.api.call(
+                HttpMethod.PUT,
+                "/settings/capabilities",
+                Map.of("customer_accounts", true),
+                settings,
+                "*",
+                Map.of("If-Match", etag)));
+        UUID buyer = RetailTestSupport.id(cb.api.post("/customers", Map.of("name", "Test Buyer 1740"), ALL));
+        String soldOn = LocalDate.now(BusinessClock.DEFAULT_ZONE).minusDays(10).toString();
+        // Enough stays owed after the first payment for a second one, so only the entry's own id can stop it.
+        ResponseEntity<JsonNode> sale = post(
+                "/sales",
+                body(
+                        "branch_id",
+                        hq,
+                        "sale_date",
+                        soldOn,
+                        "payment_method",
+                        "credit",
+                        "customer_id",
+                        buyer,
+                        "lines",
+                        List.of(Map.of("product_id", product, "qty", "9"))),
+                CashbookTestSupport.key());
+        ok(sale);
+        SoftAssertions softly = new SoftAssertions();
+        onceHoweverLate(
+                softly,
+                "/sales/" + RetailTestSupport.id(sale) + "/payments",
+                body("amount_minor", 1_000, "method", "cash", "offline", offline(EIGHT_DAYS)));
+        Map<String, Object> onAccount =
+                body("branch_id", hq, "amount_minor", 1_500, "method", "mobile_money", "offline", offline(EIGHT_DAYS));
+        onceHoweverLate(softly, "/customers/" + buyer + "/payments", onAccount);
+        ResponseEntity<JsonNode> receipt =
+                post("/customers/" + buyer + "/payments", onAccount, CashbookTestSupport.key());
+        ok(receipt);
+        onceHoweverLate(
+                softly,
+                "/customers/" + buyer + "/payments/" + RetailTestSupport.id(receipt) + "/reverse",
+                body("reason", "Entered by mistake"));
+
+        String version = cb.api.get("/products/" + product, ALL).getHeaders().getETag();
+        onceHoweverLate(
+                softly,
+                "/products/" + product + "/prices",
+                body("sell_minor", 1_200, "reason", "Test new price"),
+                Map.of("If-Match", version));
+
+        UUID borrower = cb.party("Test Borrower 1740", "owner");
+        Map<String, Object> advance = body(
+                "branch_id",
+                hq,
+                "party_id",
+                borrower,
+                "principal_minor",
+                50_000,
+                "offline",
+                offline(Duration.ofDays(9)));
+        onceHoweverLate(softly, "/advances", advance);
+        ResponseEntity<JsonNode> given = post("/advances", advance, CashbookTestSupport.key());
+        ok(given);
+        onceHoweverLate(
+                softly,
+                "/advances/" + RetailTestSupport.id(given) + "/repayments",
+                body("branch_id", hq, "amount_minor", 20_000, "method", "cash", "offline", offline(EIGHT_DAYS)));
+        softly.assertAll();
+    }
+
+    /** The list adds stock to an item already listed, adds a new item and skips a third row, whose stock must stay in sight. */
+    @Test
+    void aListOfItemsAddsItsStockOnceAndStillSaysWhichRowWasSkipped() {
+        String first = "description,category,unit,qty,cost_price,sell_price\n"
+                + "Test Listed Rice,Test Food,Piece,5,4000,5000\nTest Listed Soap,Test Food,Piece,5,2000,2500\n";
+        ok(post("/products/import?dry_run=false", Map.of("csv", first, "branch_id", hq), CashbookTestSupport.key()));
+        String list = "description,category,unit,qty,cost_price,sell_price,stock_only\n"
+                + "Test Listed Rice,Test Food,Piece,8,,,yes\nTest Listed Cup,Test Home,Piece,3,500,800,\n"
+                + "Test Listed Soap,Test Food,Piece,24,2000,2500,\n";
+        String key = CashbookTestSupport.key();
+        Map<String, Object> body = Map.of("csv", list, "branch_id", hq);
+        ResponseEntity<JsonNode> sent = post("/products/import?dry_run=false", body, key);
+        ok(sent);
+        assertThat(outcomes(sent)).containsExactly("stock", "added", "skipped");
+        Map<String, Long> before = written();
+        sevenDaysPass();
+
+        ResponseEntity<JsonNode> again = post("/products/import?dry_run=false", body, key);
+
+        SoftAssertions softly = new SoftAssertions();
+        softly.assertThat(again.getStatusCode()).as("%s", again.getBody()).isEqualTo(HttpStatus.OK);
+        softly.assertThat(again.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
+        softly.assertThat(outcomes(again)).containsExactly("stock", "added", "skipped");
+        softly.assertThat(written()).isEqualTo(before);
+        softly.assertAll();
+    }
+
+    static List<String> outcomes(ResponseEntity<JsonNode> r) {
+        List<String> all = new ArrayList<>();
+        r.getBody().path("rows").forEach(row -> all.add(row.get("outcome").asString()));
+        return all;
+    }
+
+    /** What a seller recorded the same day is answered 8 days later too, though a new entry of that age is the owner's only. */
+    @Test
+    void aSellersEntryRecordedInTimeIsAnsweredAfterSevenDaysToo() {
+        String key = CashbookTestSupport.key();
+        ResponseEntity<JsonNode> first =
+                cb.api.postKeyed("/expenses", expense(Duration.ofMinutes(1)), SELLER, hq.toString(), key);
+        ok(first);
+        sevenDaysPass();
+        ResponseEntity<JsonNode> again = cb.api.postKeyed("/expenses", expense(EIGHT_DAYS), SELLER, hq.toString(), key);
+        ok(again);
+        assertThat(RetailTestSupport.id(again)).isEqualTo(RetailTestSupport.id(first));
+        assertThat(rows("retail_expenses")).isEqualTo(1);
+    }
+
+    /** An entry that never reached the server is judged as before: the owner's is recorded on its own day, a seller's refused. */
+    @Test
+    void anEntryThatNeverReachedTheServerIsJudgedAsBefore() {
+        ResponseEntity<JsonNode> sellers =
+                cb.api.postKeyed("/expenses", expense(EIGHT_DAYS), SELLER, hq.toString(), CashbookTestSupport.key());
+        assertThat(sellers.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(rows("retail_expenses")).isZero();
+        ResponseEntity<JsonNode> owners = post("/expenses", expense(Duration.ofDays(20)), CashbookTestSupport.key());
+        ok(owners);
+        assertThat(owners.getHeaders().getFirst("Idempotent-Replayed")).isNull();
+        assertThat(rows("retail_expenses")).isEqualTo(1);
+    }
+
+    @Test
+    void anEntryVoidedSinceIsAnsweredAsVoidedAndNotRecordedAgain() {
+        String key = CashbookTestSupport.key();
+        Map<String, Object> entry = expense(EIGHT_DAYS);
+        UUID id = RetailTestSupport.id(post("/expenses", entry, key));
+        ok(cb.voidIt("/expenses/" + id, "Test mistake", ALL));
+        sevenDaysPass();
+
+        ResponseEntity<JsonNode> again = post("/expenses", entry, key);
+
+        ok(again);
+        assertThat(rows("retail_expenses")).isEqualTo(1);
+        assertThat(RetailTestSupport.id(again)).isEqualTo(id);
+        assertThat(again.getBody().get("voided").asBoolean()).isTrue();
+    }
+
+    @Test
+    void theKeyOfSomeoneElsesEntryStaysRefusedAfterSevenDays() {
+        String key = CashbookTestSupport.key();
+        Map<String, Object> entry = expense(EIGHT_DAYS);
+        ok(post("/expenses", entry, key));
+        sevenDaysPass();
+
+        ResponseEntity<JsonNode> theirs = new RetailTestSupport(http, t).postKeyed("/expenses", entry, ALL, "*", key);
+
+        assertThat(rows("retail_expenses")).isEqualTo(1);
+        assertThat(theirs.getStatusCode()).as("%s", theirs.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(theirs.getBody().get("code").asString()).isEqualTo("idempotency_key_other_user");
+    }
+
+    /** An expense that waits for approval is asked for once; approved since, the answer is the expense it became. */
+    @Test
+    void anExpenseThatWaitsForApprovalIsAskedForOnceHoweverLateItIsSentAgain() {
+        TestDatabase.owner()
+                .sql("INSERT INTO tenant_settings (id, tenant_id) VALUES (?, ?) ON CONFLICT (tenant_id) DO NOTHING")
+                .params(UUID.randomUUID(), t.tenantId())
+                .update();
+        TestDatabase.owner().sql("""
+                        UPDATE tenant_settings SET settings = settings
+                               || jsonb_build_object('approval_switches', jsonb_build_object('retail_expense', true))
+                               || jsonb_build_object('approval_thresholds_minor', jsonb_build_object('retail_expense', 1000))
+                         WHERE tenant_id = ?
+                        """).param(t.tenantId()).update();
+        String key = CashbookTestSupport.key();
+        Map<String, Object> entry = expense(EIGHT_DAYS);
+        ResponseEntity<JsonNode> asked = post("/expenses", entry, key);
+        assertThat(asked.getStatusCode()).as("%s", asked.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        String approval = asked.getBody().get("approval_id").asString();
+        sevenDaysPass();
+
+        ResponseEntity<JsonNode> again = post("/expenses", entry, key);
+        assertThat(again.getStatusCode()).as("%s", again.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(rows("approval_requests")).as("approvals asked for").isEqualTo(1);
+        assertThat(again.getBody().get("approval_id").asString()).isEqualTo(approval);
+
+        ResponseEntity<JsonNode> approved = http.exchange(
+                "/api/v1/approvals/" + approval + "/approve",
+                HttpMethod.POST,
+                new HttpEntity<>(
+                        Map.of("note", "Checked"),
+                        new RetailTestSupport(http, t)
+                                .headers("core.settings.manage,core.approvals.read", "*", Map.of())),
+                JsonNode.class);
+        ok(approved);
+        sevenDaysPass();
+        ResponseEntity<JsonNode> after = post("/expenses", entry, key);
+        assertThat(after.getStatusCode()).as("%s", after.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(after.getBody().get("id").asString())
+                .isEqualTo(approved.getBody().get("subject_id").asString());
+        assertThat(rows("retail_expenses")).isEqualTo(1);
+        assertThat(rows("approval_requests")).isEqualTo(1);
+    }
+
+    // ------------------------------------------------------------------------------- the stock count
+
+    Map<String, Object> countOf(UUID item, String qty, Duration ago) {
+        return body(
+                "branch_id",
+                hq,
+                "lines",
+                List.of(Map.of("product_id", item, "counted_qty", qty)),
+                "commit",
+                true,
+                "acknowledged",
+                List.of(item),
+                "offline",
+                offline(ago));
+    }
+
+    @Test
+    void aStockCountIsRecordedOnceHoweverLateItIsSentAgain() {
+        SoftAssertions softly = new SoftAssertions();
+        onceHoweverLate(softly, "/stocktakes", countOf(product, "90", EIGHT_DAYS));
+        softly.assertAll();
+    }
+
+    /** What the counter recorded after the count was saved stays: the count sent again never sets the stock back. */
+    @Test
+    void aStockCountSentAgainLateNeverUndoesWhatItsCounterRecordedSince() {
+        String key = CashbookTestSupport.key();
+        Map<String, Object> count = countOf(product, "90", EIGHT_DAYS);
+        ok(post("/stocktakes", count, key));
+        ok(post(
+                "/usage",
+                body(
+                        "branch_id",
+                        hq,
+                        "kind",
+                        "damaged",
+                        "reason",
+                        "Test damage",
+                        "lines",
+                        List.of(Map.of("product_id", product, "qty", "4"))),
+                CashbookTestSupport.key()));
+        assertThat(balance(product)).isEqualByComparingTo("86");
+        sevenDaysPass();
+
+        ResponseEntity<JsonNode> again = post("/stocktakes", count, key);
+
+        assertThat(balance(product)).as("after %s", again.getBody()).isEqualByComparingTo("86");
+        assertThat(again.getStatusCode()).as("%s", again.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(rows("retail_stocktakes")).isEqualTo(1);
+    }
+
+    /** A count that waits for the owner is there once, so its difference is applied once. */
+    @Test
+    void aStockCountThatWaitsForTheOwnerWaitsOnceAndIsAppliedOnce() {
+        RetailTestSupport counter = new RetailTestSupport(http, t);
+        String mayCount = "retail.stocktake.count,retail.stock.read";
+        String key = CashbookTestSupport.key();
+        Map<String, Object> count = countOf(product, "90", Duration.ZERO);
+        ResponseEntity<JsonNode> first = counter.postKeyed("/stocktakes", count, mayCount, hq.toString(), key);
+        ok(first);
+        assertThat(first.getBody().get("status").asString()).isEqualTo("waiting");
+        sevenDaysPass();
+        ResponseEntity<JsonNode> again = counter.postKeyed("/stocktakes", count, mayCount, hq.toString(), key);
+        ok(again);
+
+        Set<UUID> waiting = new LinkedHashSet<>(List.of(RetailTestSupport.id(first), RetailTestSupport.id(again)));
+        List<HttpStatus> approvals = new ArrayList<>();
+        for (UUID id : waiting) {
+            approvals.add(HttpStatus.valueOf(post(
+                            "/stocktakes/" + id + "/commit",
+                            Map.of("acknowledged", List.of(product)),
+                            CashbookTestSupport.key())
+                    .getStatusCode()
+                    .value()));
+        }
+        SoftAssertions softly = new SoftAssertions();
+        softly.assertThat(waiting).as("counts waiting for the owner").hasSize(1);
+        softly.assertThat(balance(product)).as("approved: %s", approvals).isEqualByComparingTo("90");
+        softly.assertAll();
+    }
+}
