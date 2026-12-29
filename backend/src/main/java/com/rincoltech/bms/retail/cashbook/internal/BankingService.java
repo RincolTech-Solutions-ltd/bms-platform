@@ -7,9 +7,9 @@ import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.Branches;
-import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
+import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
 import com.rincoltech.bms.kernel.Principal;
@@ -58,7 +58,6 @@ class BankingService {
     private final Idempotency idempotency;
     private final RetailBranchContext branchContext;
     private final Branches branches;
-    private final CurrentTenant tenant;
     private final AuditLog audit;
 
     BankingService(
@@ -69,7 +68,6 @@ class BankingService {
             Idempotency idempotency,
             RetailBranchContext branchContext,
             Branches branches,
-            CurrentTenant tenant,
             AuditLog audit) {
         this.repo = repo;
         this.support = support;
@@ -78,7 +76,6 @@ class BankingService {
         this.idempotency = idempotency;
         this.branchContext = branchContext;
         this.branches = branches;
-        this.tenant = tenant;
         this.audit = audit;
     }
 
@@ -132,14 +129,16 @@ class BankingService {
     private Banking recordBanking(BankingRequest r) {
         UUID branch = branchContext.resolve(CashbookSupport.BANKING_RECORD, r.branchId());
         branchContext.requireSells(branch, "branch_id");
-        CashbookSupport.Dated dated =
-                support.entryDate(r.businessDate(), "business_date", r.dateReason(), branch, r.offline());
-        LocalDate date = dated.date();
         // The day's lock, so an entry for this day by someone without the owner's permission sees this banking
-        // (ADR-137).
-        repo.lockBranchDay(branch, date);
-        Instant bankedAt = support.entryTime(r.bankedAt(), r.offline(), branch);
-        if (bankedAt.atZone(tenant.profile().timezone()).toLocalDate().isAfter(support.today())) {
+        // (ADR-137), and only then the clock, once for the whole save (issue #1637).
+        support.possibleDays(r.offline() == null ? r.businessDate() : null, r.offline(), false)
+                .forEach(day -> repo.lockBranchDay(branch, day));
+        BusinessClock.Reading now = support.read();
+        CashbookSupport.Dated dated =
+                support.entryDate(r.businessDate(), "business_date", r.dateReason(), branch, r.offline(), now);
+        LocalDate date = dated.date();
+        Instant bankedAt = support.entryTime(r.bankedAt(), r.offline(), branch, now);
+        if (support.dayOf(bankedAt).isAfter(now.today())) {
             throw ApiException.validation(
                     List.of(new FieldProblem("banked_at", "future_date", "A date cannot be in the future.")));
         }
@@ -147,14 +146,14 @@ class BankingService {
         // An entry kept offline was timed by the phone, judged in entryTime (ADR-067 decision 13), not chosen by the
         // person.
         if (r.offline() == null) {
-            dated = support.withTime(dated, bankedAt, "banked_at", r.dateReason(), branch);
+            dated = support.withTime(dated, bankedAt, "banked_at", r.dateReason(), branch, now);
         }
         long amount = r.amountMinor();
         boolean profit = mayProfit(branch);
         // The snapshot: what the screen showed, computed here and never taken from the client.
         long expected = figures.day(branch, date).expectedToBank();
         List<String> warnings = new ArrayList<>();
-        if (amount > figures.cashOnHand(branch, support.today())) {
+        if (amount > figures.cashOnHand(branch, now.today())) {
             warnings.add("cash_below_banked");
         }
         UUID id = UUID.randomUUID();
@@ -177,7 +176,7 @@ class BankingService {
         after.put("business_date", date.toString());
         after.put("amount_minor", amount);
         audit.record(AuditLog.Entry.created("retail.banking.created", "retail.banking", id, branch, after));
-        support.auditBackdate(dated, "retail.banking", id, branch);
+        support.auditBackdate(dated, "retail.banking", id, branch, now);
         Day d = figures.day(branch, date);
         BankingRow row = repo.banking(id, false).orElseThrow();
         return view(row, profit, d.bankedNet() - d.expectedToBank(), flag(d), warnings);
@@ -248,13 +247,14 @@ class BankingService {
                 throw CashbookSupport.historicalRecord();
             }
             String reason = support.reason(r);
-            Instant at = support.now();
             // The day lock first, then the bank's (the expense path's order). Issue #1134 (ADR-167 decision 10): money
             // banked and then withdrawn or spent from the bank cannot be taken back, so a void that would leave the
             // bank below zero on any day from the one its reversal is dated (ADR-166) to today is refused, under the
             // bank's lock (issue #1138).
             repo.lockBranchDay(row.branchId(), row.businessDate());
             repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
+            // After the locks: a void that waited past midnight is one of the new day (issue #1637).
+            Instant at = support.now();
             if (figures.voidWouldOverdraw(
                     CashPostings.PaidFrom.BANK,
                     row.branchId(),
@@ -321,25 +321,26 @@ class BankingService {
     private Withdrawal recordWithdrawal(WithdrawalRequest r) {
         UUID branch = withdrawalBranch(r.branchId());
         branchContext.requireSells(branch, "branch_id");
+        // Issue #1134: the bank lock an expense from the bank and a banking void take, so the warning reads a settled
+        // balance, and only then the clock, once for the whole save (issue #1637).
+        repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
+        BusinessClock.Reading now = support.read();
         CashbookSupport.Dated dated =
-                support.entryDate(r.businessDate(), "business_date", r.dateReason(), branch, r.offline());
+                support.entryDate(r.businessDate(), "business_date", r.dateReason(), branch, r.offline(), now);
         LocalDate date = dated.date();
-        Instant at = support.entryTime(r.withdrawnAt(), r.offline(), branch);
-        if (at.atZone(tenant.profile().timezone()).toLocalDate().isAfter(support.today())) {
+        Instant at = support.entryTime(r.withdrawnAt(), r.offline(), branch, now);
+        if (support.dayOf(at).isAfter(now.today())) {
             throw ApiException.validation(
                     List.of(new FieldProblem("withdrawn_at", "future_date", "A date cannot be in the future.")));
         }
         // An entry kept offline was timed by the phone, judged in entryTime (ADR-067 decision 13), not chosen by the
         // person.
         if (r.offline() == null) {
-            dated = support.withTime(dated, at, "withdrawn_at", r.dateReason(), branch);
+            dated = support.withTime(dated, at, "withdrawn_at", r.dateReason(), branch, now);
         }
         long amount = r.amountMinor();
-        // Issue #1134: the bank lock an expense from the bank and a banking void take, so the warning reads a settled
-        // balance.
-        repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
         List<String> warnings = new ArrayList<>();
-        if (figures.bankBalance(branch, support.today()) - amount < 0) {
+        if (figures.bankBalance(branch, now.today()) - amount < 0) {
             warnings.add("bank_balance_negative");
         }
         UUID id = UUID.randomUUID();
@@ -355,7 +356,7 @@ class BankingService {
                 id,
                 branch,
                 Map.of("business_date", date.toString(), "amount_minor", amount)));
-        support.auditBackdate(dated, "retail.withdrawal", id, branch);
+        support.auditBackdate(dated, "retail.withdrawal", id, branch, now);
         return view(repo.withdrawal(id, false).orElseThrow(), warnings);
     }
 
@@ -417,12 +418,13 @@ class BankingService {
                 throw CashbookSupport.historicalRecord();
             }
             String reason = support.reason(r);
-            Instant at = support.now();
             // The day lock first, then the bank's (the expense path's order, so the two never wait on each other);
             // issue #1134: a withdrawal void puts money back into the bank, under the lock an expense from the bank
             // takes.
             repo.lockBranchDay(row.branchId(), row.businessDate());
             repo.lockSource(CashPostings.PaidFrom.BANK.value(), null);
+            // After the locks: a void that waited past midnight is one of the new day (issue #1637).
+            Instant at = support.now();
             LocalDate reversedOn = support.reverseVoid(
                     row.journalEntryId(),
                     row.branchId(),

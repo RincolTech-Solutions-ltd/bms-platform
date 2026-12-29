@@ -335,6 +335,21 @@ the step "Light or dark"). The same three choices are the **Appearance** radio g
   that suits the theme, and the light-text one has no plate. The style page (`/style`) has a Theme switch at the top, so
   every section can be checked in both themes.
 
+### The BMS icon (issue #1702, ADR-066)
+
+![The BMS icon: the Rincol mark and BMS on a black circle, on Rincol blue, with a thin black frame](../../frontend/public/icons/icon-192.png)
+
+The default icon of the app: the Rincol mark with BMS in one black circle (`#050707`) on Rincol blue (`#00AEEF`), with a thin black frame. It is the same in light and dark.
+
+- **Where:** the tab, the home screen, notifications, the install page and the update screen, only for a business with no logo and on a host that is no business. A business's own logo is never
+  replaced by it, except on a notification, which has shown the BMS icon for every business since ADR-050, and where the logo cannot be drawn.
+- **One drawing:** `frontend/scripts/app-icon/bms-icon.svg`. Change it there and run `node scripts/app-icons.mjs`; never draw, recolour or crop a size by hand.
+- **Letters are shapes.** No `<text>`: a phone without the font would draw another one.
+- **By shape:** `icon.svg`, 192 and 512 have their own round corners; `apple-touch-icon.png` fills its square, since an iPhone rounds it and draws see-through corners black; the maskable ones
+  have no frame and keep the circle inside the middle 80 percent.
+- **At 32px and less** only the R of the mark on the circle (`icon-32.png`). Never the whole icon under 40px: BMS cannot be read there.
+- **Not a logo on a page.** The footer keeps the Rincol Tech logo in two words, and the menu a business's own logo or its initials.
+
 Token pairs (light, dark). Every text role is 4.5:1 or more on its surface in both themes; edges, the focus colour and the tenant accent 3:1.
 `src/app/ui/tokens.test.ts` proves each pair.
 

@@ -9,6 +9,7 @@ import { mockMe } from '../../api/retail-mock';
 import { router as appRouter } from '../../app/router';
 import { saveBranch } from '../../auth/branch';
 import { endMainEntry, markLogoutPending, openMainAddress, setAccessToken } from '../../auth/session';
+import { noteLineMoved } from '../../offline/connectivity';
 import { storedOrDefaultBranch } from './branch-picker';
 import { PATIENT_LOADING_MS, PATIENT_SIGNING_OUT_LABEL, usePatientFallbackProfile, usePatientLabel, useSessionRestore } from './route';
 
@@ -19,6 +20,16 @@ import { PATIENT_LOADING_MS, PATIENT_SIGNING_OUT_LABEL, usePatientFallbackProfil
 // (offline-start.layout.test.ts) both call these same two hooks, so this proves the piece a Playwright wait cannot
 // without spending real seconds on it.
 
+// Node's Request takes no address without a host, which the real client uses; it keeps the class it finds when it is made, so before the imports.
+vi.hoisted(() => {
+  const Base = globalThis.Request;
+  globalThis.Request = class extends Base {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      super(typeof input === 'string' ? new URL(input, 'http://shop.test') : input, init);
+    }
+  };
+});
+
 const saved = vi.hoisted(() => ({ profile: null as Me | null }));
 vi.mock('../../offline/offline-context', async (original) => ({
   ...(await original<typeof import('../../offline/offline-context')>()),
@@ -27,14 +38,20 @@ vi.mock('../../offline/offline-context', async (original) => ({
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks(); // Before the real timers: the spy on the faked clock goes back first.
   vi.useRealTimers();
-  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   saved.profile = null;
   window.localStorage.clear();
   endMainEntry();
   setAccessToken(null);
 });
+
+/** Fake timers, with the app opened this long before the loader first showed. */
+function fakeTimers(openFor = 0): void {
+  vi.useFakeTimers();
+  vi.spyOn(performance, 'now').mockReturnValue(openFor);
+}
 
 function Harness({ blocked, have }: { blocked: boolean; have: boolean }) {
   const { label, patient } = usePatientLabel(blocked);
@@ -52,7 +69,7 @@ function tokenFor(userId: string): string {
 
 describe('the patient backstop goes on with what is saved, not only a new label (issue #1032)', () => {
   it('asks for the saved profile only once patient, and only while there still is none', async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     saved.profile = mockMe('sales');
     render(<Harness blocked have={false} />);
     expect(state()).toMatchObject({ label: 'Loading', patient: false, fallback: null });
@@ -64,8 +81,37 @@ describe('the patient backstop goes on with what is saved, not only a new label 
     expect(state().fallback).toBe(saved.profile.user_id);
   });
 
+  it.each([
+    [0, 8_000],
+    [1_700, 6_300],
+    [2_000, 6_000],
+    // A phone that needed longer to start still gives one request its whole time.
+    [5_000, 6_000],
+  ])('counts from opening the app (issue #1587): open for %i ms already and nothing answered, it goes on after %i ms', async (openFor, wait) => {
+    fakeTimers(openFor);
+    saved.profile = mockMe('sales');
+    render(<Harness blocked have={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(wait - 1));
+    expect(state().patient).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(state().fallback).toBe(saved.profile.user_id);
+  });
+
+  it('a slow line that answers keeps the whole wait, however long the app took to start', async () => {
+    fakeTimers(5_000);
+    render(<Harness blocked have={false} />);
+    for (let i = 0; i < 2; i++) {
+      await act(() => vi.advanceTimersByTimeAsync(2_600));
+      act(() => noteLineMoved());
+    }
+    await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS - 5_200 - 1));
+    expect(state().patient).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(state().patient).toBe(true);
+  });
+
   it('never asks once a real profile already arrived', async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     saved.profile = mockMe('sales');
     render(<Harness blocked have={true} />);
     await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
@@ -73,7 +119,7 @@ describe('the patient backstop goes on with what is saved, not only a new label 
   });
 
   it('clears back to "Loading" and drops the fallback the moment blocked clears', async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     saved.profile = mockMe('sales');
     const { rerender } = render(<Harness blocked have={false} />);
     await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
@@ -83,7 +129,7 @@ describe('the patient backstop goes on with what is saved, not only a new label 
   });
 
   it('has nothing to go on with when this device never saved one: the fallback stays null', async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     saved.profile = null;
     render(<Harness blocked have={false} />);
     await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
@@ -94,7 +140,7 @@ describe('the patient backstop goes on with what is saved, not only a new label 
   // live token for someone else, that same data still offered to its own person, and a profile revived mid an
   // offline sign-out); none has a smaller home than this describe block's own fallback tests above.
   it("never offers a different person's saved profile under a live token for someone else", async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     setAccessToken(tokenFor('00000000-0000-4000-8000-00000000000b'));
     saved.profile = { ...mockMe('sales'), user_id: '00000000-0000-4000-8000-00000000000a' };
     render(<Harness blocked have={false} />);
@@ -103,7 +149,7 @@ describe('the patient backstop goes on with what is saved, not only a new label 
   });
 
   it("still offers the saved profile once it is the live token's own person", async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     setAccessToken(tokenFor('00000000-0000-4000-8000-00000000000a'));
     saved.profile = { ...mockMe('sales'), user_id: '00000000-0000-4000-8000-00000000000a' };
     render(<Harness blocked have={false} />);
@@ -112,7 +158,7 @@ describe('the patient backstop goes on with what is saved, not only a new label 
   });
 
   it('never offers a saved profile while an offline sign-out is still ending its session', async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     markLogoutPending();
     saved.profile = mockMe('sales');
     render(<Harness blocked have={false} />);
@@ -124,7 +170,7 @@ describe('the patient backstop goes on with what is saved, not only a new label 
   // at any time, including between renders; the check must run fresh on every render, not only once some effect
   // next happens to catch up, or a render on the stale fallback under the new token would still go out.
   it("re-checks on every render with no asynchronous lag, dropping a fallback that is no longer that person's", async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     saved.profile = { ...mockMe('sales'), user_id: '00000000-0000-4000-8000-00000000000a' };
     const { rerender } = render(<Harness blocked have={false} />);
     await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
@@ -229,6 +275,49 @@ describe('the real StaffLayout gate gets past opening too, not only profileNow a
     );
     expect(await screen.findByText(PATIENT_SIGNING_OUT_LABEL, {}, { timeout: 10_000 })).toBeTruthy();
   }, 15_000);
+});
+
+// The real shell, the real client and the real timers: only the network is the test's own. The app has been open for five seconds already, so
+// six seconds of silence would open what is saved.
+describe('a slow line that does answer opens the live profile, never the saved one (issue #1587)', () => {
+  const A = '00000000-0000-4000-8000-0000000000a1';
+  const person = (full_name: string) => ({
+    user_id: A, full_name, kind: 'staff', permissions: [], modules: ['lending'], branches: [], tours: { 'tours-off': { status: 'dismissed', version: 1 } },
+  } as unknown as Me);
+  const after = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+  const headers = { 'Content-Type': 'application/json', 'Bms-Build': 'x' };
+  const live = JSON.stringify(person('Test Seller Live'));
+
+  it.each([
+    ['its headers come after 3 s and its body after 7', () => after(3_000).then(() => new Response(new ReadableStream({
+      start: (body) => void after(4_000).then(() => {
+        body.enqueue(new TextEncoder().encode(live));
+        body.close();
+      }),
+    }), { headers }))],
+    ['the first try is lost at once and the second is answered after 5.5 s', (tried: number) => (tried === 1
+      ? Promise.reject(new TypeError('Failed to fetch'))
+      : after(5_500).then(() => new Response(live, { headers })))],
+  ])('%s', async (_, answer) => {
+    const now = performance.now.bind(performance);
+    vi.spyOn(performance, 'now').mockImplementation(() => now() + 5_000);
+    saved.profile = person('Test Seller Saved');
+    let tried = 0;
+    vi.stubGlobal('fetch', vi.fn((asked: RequestInfo | URL) => {
+      const url = asked instanceof Request ? asked.url : String(asked);
+      if (url.includes('/auth/refresh')) return Promise.resolve(new Response(JSON.stringify({ access_token: tokenFor(A) }), { headers }));
+      return url.endsWith('/api/v1/me') ? answer(++tried) : new Promise(() => undefined);
+    }));
+    const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/more'] }) });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: 1 } } })}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const menu = await screen.findByRole('button', { name: /^Menu for / }, { timeout: 12_000 });
+    expect(menu.getAttribute('aria-label')).toContain('Test Seller Live');
+    expect(tried).toBeGreaterThan(0);
+  }, 20_000);
 });
 
 describe('a renewed sign-in keeps the page (issue #1537)', () => {

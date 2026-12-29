@@ -238,6 +238,23 @@ class RetailAverageCostIT extends IntegrationTest {
         assertThat(account("inventory", hq)).isEqualTo(valuation(hq));
     }
 
+    /**
+     * Issue #1637: a purchase makes the stock row of an item new to a shop before it sets the item's new cost, and the first
+     * average is still that new cost: 5, not the 7 a unit that 0.3 of it at 2 altogether comes to.
+     */
+    @Test
+    void anItemNewToAShopStartsAtTheCostOfItsFirstPurchase() {
+        UUID ribbon = api.product("AVG-RIBBON", 1_000, 1_500);
+        restocked(hq, ribbon, null, "0.3", 5);
+        assertThat(average(hq, ribbon)).isEqualTo(5);
+        assertThat(stock(hq, ribbon)).isEqualTo("0.300");
+        assertThat(account("purchase_rounding", hq)).isZero();
+
+        // At a shop that has it already the next purchase averages in, as always.
+        restocked(hq, ribbon, null, "0.7", 1_000);
+        assertThat(average(hq, ribbon)).isEqualTo(702);
+    }
+
     /** ADR-079 decision 4: a transfer leaves the source at its average and that cost re-averages the destination. */
     @Test
     void aTransferCarriesItsCostToTheDestinationsAverage() {

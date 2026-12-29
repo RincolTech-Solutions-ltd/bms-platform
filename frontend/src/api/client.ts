@@ -1,7 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import { clientBuildHeader, forceUpdate, updater } from '../app/auto-update';
 import { getAccessToken, refreshFailedOffline, refreshSession, subjectOf, tenantHeaders } from '../auth/session';
-import { REQUEST_DEADLINE_MS, WRITE_DEADLINE_MS, noteRequestAnswered, noteRequestTimedOut, noteServerUnreachable } from '../offline/connectivity';
+import { REQUEST_DEADLINE_MS, WRITE_DEADLINE_MS, noteLineMoved, noteRequestAnswered, noteRequestTimedOut, noteServerUnreachable } from '../offline/connectivity';
 import { notOurServer } from '../offline/reach';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from './retail-errors';
 import { noteAnswered } from './saved-items';
@@ -282,6 +282,7 @@ function withDeadline(real: typeof fetch): typeof fetch {
     // A file (a photo, a receipt PDF, a CSV) is as slow as an upload on a weak link: it keeps the write's deadline and
     // never counts toward the banner, so one large picture on 2G never fails at 6 seconds nor says offline.
     const read = (method === 'GET' || method === 'HEAD') && !FILE_READ.test(path);
+    if (read) noteLineMoved();
     let timer!: ReturnType<typeof setTimeout>;
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(markDropped(new TypeError('The server did not answer in time.'))), read ? REQUEST_DEADLINE_MS : WRITE_DEADLINE_MS);
@@ -289,6 +290,7 @@ function withDeadline(real: typeof fetch): typeof fetch {
     try {
       const response = await Promise.race([real(input, init), deadline]);
       clearTimeout(timer);
+      if (!notOurServer(response)) noteLineMoved();
       if (response.headers.has('Bms-Build')) noteRequestAnswered();
       else if (notOurServer(response)) noteServerUnreachable();
       return response;
