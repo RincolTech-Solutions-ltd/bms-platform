@@ -177,7 +177,7 @@ class DataExportReport implements ReportDefinition {
     }
 
     /**
-     * A copy made with cost and profit is fetched only by someone who still sees buying prices in every branch (ADR-191);
+     * A copy made with cost and profit is fetched only by someone who may still see profit in every branch (ADR-191);
      * the weekly copy is the Owner's choice and is not checked again.
      */
     @Override
@@ -193,8 +193,8 @@ class DataExportReport implements ReportDefinition {
     }
 
     /**
-     * A copy with cost and profit is a different file from one without: a run queued before the requester could see buying
-     * prices is not handed back to them once they can, nor the other way round (ADR-191).
+     * A copy with cost and profit is a different file from one without: a run queued before the requester could see
+     * profit is not handed back to them once they can, nor the other way round (ADR-191).
      */
     @Override
     public Map<String, Object> dedupeScope(Prepared run) {
@@ -227,11 +227,11 @@ class DataExportReport implements ReportDefinition {
     static String costNote(boolean leftOut, boolean weekly) {
         if (leftOut) {
             return "Cost and profit are left out of this copy: they are only for people who may see"
-                    + " buying prices, and in the weekly email only when the Owner asks for them.";
+                    + " profit, and in the weekly email only when the Owner asks for them.";
         }
         return weekly
                 ? "Cost and profit are included: the Owner asked for them in the weekly copy."
-                : "Cost and profit are included: this copy was made for someone who may see buying prices.";
+                : "Cost and profit are included: this copy was made for someone who may see profit.";
     }
 
     @Override

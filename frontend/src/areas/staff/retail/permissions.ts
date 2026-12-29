@@ -648,10 +648,10 @@ export function homeGroupOf(screen: RetailScreen): RetailHomeGroupId | undefined
   return group === 'wholesale' ? undefined : group;
 }
 
-/** Issue #1161 (ADR-174): every item is added with its buying price, so only someone who sees buying prices adds items. */
+/** Issue #1161 (ADR-174): every item is added with its buying price, so only someone who may see profit adds items. */
 export const ADD_NEEDS_COST = 'Only someone who sees the profit can add items. Ask the owner.';
 
-/** Issue #1161: may make new items: the catalogue permission and the buying prices, as the server checks it. */
+/** Issue #1161: may make new items: the catalogue permission and the profit permission, as the server checks it. */
 export function mayAddItems(me: Pick<Me, 'permissions'>): boolean {
   return holds(me, 'retail.catalogue.manage') && holds(me, 'retail.profit.read');
 }

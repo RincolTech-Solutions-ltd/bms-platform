@@ -141,7 +141,7 @@ export const lastDayWords = (item: Pick<PriceListItem, 'valid_from' | 'valid_to'
 export const STATUS_LABEL: Record<string, string> = { scheduled: 'Starts later', current: 'In force', ended: 'Ended' };
 
 /**
- * Issue #1077: the words on a list's price for a caller who may read cost, or null when a sale from this list allows
+ * Issue #1077: the words on a list's price for a caller who may see profit, or null when a sale from this list allows
  * the price. The server judges it against the floor a sale priced from this list uses (the list's band set, else the
  * item's category's, else the general bands) and names that floor; with no band at all the rule is above cost.
  */

@@ -364,7 +364,7 @@ of the screens under it; the Catalogue home lists only those it may use (a sales
   `retail.price.edit`) takes a new selling price, a cost price only with `retail.profit.read`, and a required
   reason; it warns, without blocking, when the selling price is not above the cost the user can see, and the server
   accepts a price at or below cost (the price floor is enforced when a sale is made, `price_below_cost`, unless the
-  seller holds `retail.price.below_cost`), so the form only warns, and only when the user can see cost. Under the form, the **price
+  seller holds `retail.price.below_cost`), so the form only warns, and only when the user may see profit. Under the form, the **price
   history** of the item lists each change with the date and time in the business's time zone (`showWhen`,
   Africa/Kampala like `businessToday`), what changed, why, and the cost only when the server sent it. A new item
   asks for a selling price; its cost is asked only with `retail.profit.read` (else 0, and a restock sets it).
@@ -538,7 +538,7 @@ with every capability off the menu, the tiles and every screen are today's (`tra
   and the form (each item prefilled with what was sent; less than sent is allowed and says it is written off as a loss;
   more than sent is refused before the server is asked) with "Mark as received"; where they may act at the source it
   has "Take this back", which opens the reason. A user holding the permission at neither sees the summary, with Show
-  every item when more than two moved. Someone who reads every branch with cost also sees whether the books agree with the list.
+  every item when more than two moved. Someone who may see profit in every branch also sees whether the books agree with the list.
 - **Move stock** says "Send stock" while `transfer_receipt` is on and tells the user that the other branch counts it
   once they receive it. **Stock moves** shows "on its way", "received" or "received, some short" (less arrived than was
   sent), "taken back" (the source cancelled it) and keeps "cancelled" for a void; a received or completed move can be
@@ -646,7 +646,7 @@ With no network the lines say "Price not known", and Check the prices again asks
 
 Issues #1628 and #1625: the Change sheet of an item has the same row under the selling price, one line high and with no edge of its own, saved by the sheet's Save as a part of
 its own ("Saved. Wholesale price, UGX 900 for one piece."). A price too low is said under its field once the typing rests (300 ms): "Too low to sell at: the lowest
-price allowed is UGX 950.", or without the figure for someone who does not see costs. A unit priced only from 10 says "Under 10 pieces sell at the retail price; from 10
+price allowed is UGX 950.", or without the figure for someone who may not see profit. A unit priced only from 10 says "Under 10 pieces sell at the retail price; from 10
 the list has a price." Add many items has no such field: one line under the rows says to set them on each item's own page.
 
 Issue #1641: with no price to show the closed row says None only when it is known that the item has none. While the prices are being read, after a read that failed,
@@ -787,7 +787,7 @@ there is no new permission. The tiles Landed costs and Supplier credit notes sit
   the facts, the charges, a link to the payee's invoice and the allocation table: per line the received line, its share of the charges and, for
   `retail.profit.read`, the part added to the stock still on hand, the part counted against what is already sold or moved, and what happened to the
   cost of one (or why it did not change). The share and the basis are sent only with `retail.profit.read`; without it the page says amounts are shown
-  to people who can read costs and still shows the total. It voids with a reason; the server's refusals (paid invoice, stock moved, credit note
+  to people who may see profit and still shows the total. It voids with a reason; the server's refusals (paid invoice, stock moved, credit note
   standing) are shown in plain words.
 - **New landed cost** (`/landed-costs/new`, optionally `?receipt=` from a delivery): choose who is owed (a supplier row, the forwarder), their invoice
   number and dates, add charges (kind, optional description, amount) with a running total beside the invoice total as printed, choose how to spread
@@ -2222,7 +2222,7 @@ spreadsheet catalogue showed it, without the Switch button that moved them to th
   first and larger, then "Another shop: 1 piece", in the item's packs and pieces when it has a standard pack. A shop with none
   shows 0; a quantity below zero keeps its minus sign and adds "Below zero" in words. Quantities in tabular figures, no stripe.
 - **Everyone** who may see My stock at the shop in use sees it, a seller scoped to one shop included. Only the counts: the
-  buying price shows only to a reader of costs, for this shop, as before; the selling price as before.
+  buying price shows only to a person who may see buying prices, for this shop, as before; the selling price as before.
 - **The owner's switch** is on Retail settings: "Show other shops' stock to everyone", on by default. Off, the card is as before
   issue #807, with the "0 here" note and no Switch button.
 - The search, the filters, the category chips and their counts are those of the shop in use. The list comes in the same request

@@ -391,7 +391,7 @@ class StockHealthExport implements ScreenExport {
         out.note("Slow movers: sold over the last 90 days, or over fewer days for an item newer to the shop.");
         out.note("The damaged and used share of the screen is not in this file yet.");
         if (anyCost && costIn.size() < names.size()) {
-            out.note("Some figures are blank for the shops whose cost you may not see.");
+            out.note("Some figures are blank for the shops whose profit you may not see.");
         }
     }
 

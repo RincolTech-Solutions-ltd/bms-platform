@@ -193,7 +193,7 @@ class DataExportSheetsTest {
     // JUSTIFICATION-A3: item 11 of the review of #1250; the dedupe key had no test for the cost columns.
     /**
      * A run with cost and profit and one without are different files (ADR-191): the dedupe key differs, so a run queued
-     * before the requester could see buying prices is not handed back to them after. A run without costs keeps the key it
+     * before the requester could see profit is not handed back to them after. A run without costs keeps the key it
      * always had, so no other report's dedupe changes.
      */
     @Test
@@ -217,7 +217,7 @@ class DataExportSheetsTest {
     @Test
     void theCostNoteSaysTheWeeklyCopyHasThemBecauseTheOwnerAskedNotBecauseOfWhoReadsIt() {
         assertThat(DataExportReport.costNote(false, true)).contains("the Owner asked for them in the weekly copy");
-        assertThat(DataExportReport.costNote(false, false)).contains("made for someone who may see buying prices");
+        assertThat(DataExportReport.costNote(false, false)).contains("made for someone who may see profit");
         assertThat(DataExportReport.costNote(true, true))
                 .startsWith("Cost and profit are left out of this copy")
                 .contains("the Owner asks")

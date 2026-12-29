@@ -238,8 +238,8 @@ describe('the landed costs pages', () => {
     Object.assign(retail, { getLandedCost: async () => bare });
     mount('/landed-costs/$landedCostId', LandedCostPage, `/staff/retail/landed-costs/${made.id}`);
     const view = await screen.findByTestId('landed-cost', undefined, wait);
-    // The share of each line is for people who can read costs; the total of the charges is not.
-    expect(view.textContent).toContain('Amounts are shown to people who can read costs');
+    // The share of each line is for people who may see profit; the total of the charges is not.
+    expect(view.textContent).toContain('Amounts are shown to people who may see profit');
     expect(view.textContent).not.toContain('Share of the charges');
     expect(view.textContent).not.toContain('Added to the stock you still have');
     expect(view.textContent).toContain('Total of the charges: UGX 10,000');

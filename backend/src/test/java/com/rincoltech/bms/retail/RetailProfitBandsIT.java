@@ -188,7 +188,7 @@ class RetailProfitBandsIT extends IntegrationTest {
     // ---- the live check: yes or no only, no cost, same shape for every permission -----------
 
     /**
-     * Issue #1064 amends the shape: every caller is told which rule applied, and only a caller who may read cost
+     * Issue #1064 amends the shape: every caller is told which rule applied, and only a caller who may see profit
      * (retail.profit.read) is also told the lowest price allowed, which is the cost plus the band.
      */
     @Test

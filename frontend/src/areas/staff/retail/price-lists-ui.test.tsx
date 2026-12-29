@@ -179,7 +179,7 @@ describe('a price in a list', () => {
     expect(html).toContain('aria-label="End the price of Test pen in piece"');
   });
 
-  it('shows the warning for a price not above cost only to someone who may read cost', () => {
+  it('shows the warning for a price not above cost only to someone who may see profit', () => {
     expect(row(item, true)).toContain('Not above cost');
     expect(row(item, false)).not.toContain('Not above cost');
   });

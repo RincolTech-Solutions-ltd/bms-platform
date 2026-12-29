@@ -125,7 +125,7 @@ class ReportsService {
         return principal.may(PROFIT_READ, branch) || (principal.may(COST_READ, branch) && sellPriceVisible(principal));
     }
 
-    /** ADR-055: a storekeeper sees no selling price; whoever sells, oversees selling, sets prices or reads cost does. */
+    /** ADR-055: a storekeeper sees no selling price; whoever sells, oversees selling, sets prices or sees profit does. */
     static boolean sellPriceVisible(Principal principal) {
         return principal.hasPermission("retail.sale.create")
                 || principal.hasPermission("retail.price.edit")

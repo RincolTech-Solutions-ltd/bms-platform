@@ -52,7 +52,7 @@ describe('Let the app make the codes', () => {
 });
 
 // Review of #1163, must-fix 1 (ADR-174): a file makes every new item with its buying price, so the note no longer calls
-// the column optional for someone who sees buying prices.
+// the column optional for someone who may see profit.
 describe('The file note', () => {
   it('names the buying price as a column every new item needs', () => {
     render(

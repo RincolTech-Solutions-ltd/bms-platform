@@ -62,8 +62,8 @@ describe('catalogue permission gating', () => {
     expect(labels).toEqual(['Quick add', 'Items', 'Categories', 'Units', 'Barcode labels']);
   });
 
-  // Issue #1161 (ADR-174): only someone who sees buying prices adds items, so Quick add is not offered without them.
-  it('offers no Quick add to a catalogue manager who may not see buying prices', () => {
+  // Issue #1161 (ADR-174): only someone who may see profit adds items, so Quick add is not offered without it.
+  it('offers no Quick add to a catalogue manager who may not see profit', () => {
     const labels = catalogueLinksFor({ permissions: ['retail.catalogue.manage', 'retail.stock.read'] }).map((l) => l.label);
     expect(labels).toEqual(['Items', 'Categories', 'Units', 'Barcode labels']);
   });
@@ -327,7 +327,7 @@ describe('importing items from a file', () => {
     expect(NOT_UTF8).toContain('does not look like UTF-8');
   });
 
-  it('refuses the cost column to a session that may not see costs', async () => {
+  it('refuses the cost column to a session that may not see profit', async () => {
     setMockProfitAccess(false);
     const api = createMockRetail();
     await expect(api.importProducts(csv.replace('sell price', 'sell price,cost price'), true)).rejects.toMatchObject({ code: 'cost_not_allowed' });

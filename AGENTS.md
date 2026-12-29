@@ -2417,7 +2417,8 @@ and delete it later: a commit is permanent.
   a margin or a value at the selling price gives the profit away. Frontend: `useCostAccess` and `canSeeCost` show a buying price.
   **`cost_minor` in an answer never means the reader may see profit**: a check or hint that compares a price with cost asks `canSeeProfit`
   (`lineHint` and `draftProblem` take it as an argument), and a form that would fill in the last price paid reads the item through
-  `forForm(item, me)`. The offline copy loses its costs when the right is gone (`withoutHiddenCosts`). Tests: `RetailBuyingPricesIT`,
+  `forForm(item, me)`. The offline copy loses its costs when the right is gone (`withoutHiddenCosts`). In words and comments, "may see buying prices" is only
+  for the places of that table; everywhere else say "may see profit" (issue #1666). Tests: `RetailBuyingPricesIT`,
   `buying-prices.dom.test.tsx`, `offline-sale.dom.test.tsx`, `offline-context.dom.test.tsx`.
 
 - **Built (a refresh whose reply was lost no longer signs the person out, issue #1489, ADR-014 amendment):** migration `V198`
@@ -2891,7 +2892,7 @@ Accepted (this list is the ADR index):
   shops, items and buyers as codes, no name, phone, date or typed text; a line passes only with amounts and percentages sent and
   no other name, blame or advice
 
-- ADR-174 Every item comes in bought (Accepted, #1161, pilot owner): only someone who sees buying prices adds items (403
+- ADR-174 Every item comes in bought (Accepted, #1161, pilot owner): only someone who may see profit adds items (403
   `add_item_needs_buying_prices` on every path that makes one), a buying price on every add (422 `cost_required` on Quick add, Add
   many, Add an item and sizes; only a Quick add or a list a phone kept with an older build, whose `offline` block has no `"rules": 2`, is taken without one), Quick add in the owner's order with one box per shop (`shops`, one request, one key, each shop checked, a bought split
   is one purchase paid from each shop's own till), How is it paid? (Cash, Mobile money, On credit with `supplier_id`, Stock I had before
@@ -3059,7 +3060,7 @@ Accepted (this list is the ADR index):
   expenses belong to a shop, not an item), today's stock per item and shop; scoped and refused as the sales analysis (ADR-055),
   money other than sales and the quantities bought in and used or spoilt only for `retail.profit.read`; totals over every item
   carry money only; Shops as columns on Sales analysis, Each item in each shop on Business evaluation, Less damage and use on
-  Margins, Show value on My stock, All branches for a reader of costs; numbered 197 since 196 may go to #1243
+  Margins, Show value on My stock, All branches for a person who may see buying prices; numbered 197 since 196 may go to #1243
 - ADR-200 The Money tab opens with four shortcut buttons (Accepted, #1276, parity gap 2; builds on ADR-086 and ADR-169): Bank
   cash, Save, Expense and Advance as big tiles at the top of `/staff/money`, each opening its entry page and shown only to who
   may record it (the entry page's own `canUse`); PWA only; the Owner choosing the phone tabs is left for later

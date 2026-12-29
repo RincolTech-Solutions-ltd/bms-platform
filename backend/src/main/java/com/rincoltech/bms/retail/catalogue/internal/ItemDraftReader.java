@@ -21,7 +21,7 @@ import tools.jackson.databind.ObjectMapper;
  * gives the same rows: names are trimmed and cut to the import's lengths, a category or unit the shop has is written the
  * shop's way (ignoring case and a plural s), a price becomes minor units of the shop's currency, a pack is kept only with a
  * unit other than the item's and a size of at least 1, the same name in the same unit is kept once, and the buying price is
- * dropped for a caller who may not see buying prices. Nothing here decides what is added: the rows fill the import's
+ * dropped for a caller who may not see profit. Nothing here decides what is added: the rows fill the import's
  * check, which keeps its own rules.
  */
 final class ItemDraftReader implements SetupDrafts.Reader<List<ItemDraftReader.Row>> {

@@ -633,7 +633,7 @@ function ProductFields({ product, live = product, edit, category: fixed, onSaved
 }
 
 /**
- * The price form's warning, only when the caller can see cost. The server accepts such a price (the rule is
+ * The price form's warning, only when the caller may see profit. The server accepts such a price (the rule is
  * enforced on a sale, `price_below_cost`, unless the seller holds retail.price.below_cost), so this only warns.
  */
 export function belowCostHint(sellMinor: number | null, costMinor: number | null): string | null {
@@ -1057,7 +1057,7 @@ export function ProductList({ onEdit, onPrice, onAdd, added }: { onEdit: (id: st
         {mayAddItems(me) && <button type="button" onClick={onAdd} data-tour="product-add">Add an item</button>}
         {mayAddItems(me) && <SizesLinks />}
       </p>
-      {/* Issue #1161 (ADR-174): only someone who sees buying prices adds items; anyone else is told so, once. */}
+      {/* Issue #1161 (ADR-174): only someone who may see profit adds items; anyone else is told so, once. */}
       {!mayAddItems(me) && <p className="hint" data-testid="items-needs-cost">{ADD_NEEDS_COST}</p>}
       <NextSteps at="items" steps={[
         { label: 'Count stock', screen: 'stocktake', to: '/staff/retail/stocktake' },

@@ -341,7 +341,7 @@ describe('Add many items', () => {
     await waitFor(() => expect(document.activeElement?.id).toBe('am-name-6'));
   });
 
-  it('tells someone who may not see buying prices that only such a person adds items (issue #1161)', () => {
+  it('tells someone who may not see profit who adds items (issue #1161)', () => {
     open(withoutProfit());
     expect(screen.getByTestId('am-needs-cost').textContent).toBe('Only someone who sees the profit can add items. Ask the owner.');
     expect(screen.queryByRole('button', { name: 'Save the list' })).toBeNull();

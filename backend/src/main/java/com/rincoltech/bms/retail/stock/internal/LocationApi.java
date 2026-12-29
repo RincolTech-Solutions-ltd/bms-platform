@@ -181,7 +181,7 @@ final class LocationApi {
             @Schema(
                     description =
                             "Tenant-wide net of inter-branch clearing over retail transfer entries only (account 1190 is shared"
-                                    + " with lending); present for a caller who reads every branch with cost")
+                                    + " with lending); present for a caller who may see profit in every branch")
             Long clearingMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)

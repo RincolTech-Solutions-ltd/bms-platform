@@ -44,6 +44,15 @@ class ScreenExportsSlice3cIT extends ScreenExportsItSupport {
     static final String TWO = "Test Branch Two";
     static final LocalDate TODAY = LocalDate.of(2026, 10, 8);
 
+    /** The two notes of a Stock value file with something left out, one for each right (issue #1666). */
+    static final String BUYING_BLANK =
+            "The buying price and the stock at buying price are blank for the shops whose buying prices you may not see,"
+                    + " and in every total that counts them.";
+
+    static final String PROFIT_BLANK =
+            "The stock at selling price and the profit are blank for the shops whose profit you may not see,"
+                    + " and in every total that counts them.";
+
     record Biz(TestDatabase.Fixture t, RetailTestSupport api, UUID product, UUID still) {}
 
     /**
@@ -172,7 +181,7 @@ class ScreenExportsSlice3cIT extends ScreenExportsItSupport {
         // Given at one shop: the other shop is blank, and no total gives it away.
         scopes = "retail.cost.read=" + b.t().headOffice();
         XlsxReader one = workbook(b.t(), UUID.randomUUID(), costs, key, Map.of());
-        assertThat(text(one, true)).contains("Some figures are blank for the shops whose cost you may not see.");
+        assertThat(text(one, true)).contains(BUYING_BLANK).doesNotContain("rofit");
         XlsxReader.Sheet oneShops = ScreenExportsSlice2IT.sheet(one, "Stock value by shop");
         String atCost = columnOf(oneShops, "At buying price (UGX)");
         assertThat(figure(oneShops, "Head Office", "At buying price (UGX)")).isEqualByComparingTo("6800");
@@ -202,6 +211,8 @@ class ScreenExportsSlice3cIT extends ScreenExportsItSupport {
         UUID person = UUID.randomUUID();
         JsonNode file = made(b.t(), person, both, key, Map.of());
         XlsxReader book = workbook(b.t(), person, both, file);
+        // Every buying price is there, so the file says only that the profit is missing (issue #1666).
+        assertThat(text(book, true)).contains(PROFIT_BLANK).doesNotContain(BUYING_BLANK);
         XlsxReader.Sheet shops = ScreenExportsSlice2IT.sheet(book, "Stock value by shop");
         assertThat(figure(shops, "Head Office", "At buying price (UGX)")).isEqualByComparingTo("6800");
         assertThat(figure(shops, TWO, "At buying price (UGX)")).isEqualByComparingTo("6800");
@@ -307,7 +318,7 @@ class ScreenExportsSlice3cIT extends ScreenExportsItSupport {
         scopes = PROFIT + "=" + b.t().headOffice();
         XlsxReader mixed = workbook(b.t(), UUID.randomUUID(), full, key, Map.of());
         assertThat(text(mixed, true))
-                .contains("Some figures are blank for the shops whose cost you may not see.")
+                .contains(BUYING_BLANK, PROFIT_BLANK)
                 .doesNotContain("Total (UGX)");
         XlsxReader.Sheet mixedShops = ScreenExportsSlice2IT.sheet(mixed, "Stock value by shop");
         String atCost = columnOf(mixedShops, "At buying price (UGX)");

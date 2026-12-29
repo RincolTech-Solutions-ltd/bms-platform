@@ -145,7 +145,7 @@ export function LocationList({ report }: { report: StockByLocation }) {
   );
 }
 
-/** Value at cost by role, on the way and combined: present only for a user who may read cost in every branch. */
+/** Value at cost by role, on the way and combined: present only for a user who may see profit in every branch. */
 export function LocationTotals({ report }: { report: StockByLocation }) {
   const t = report.totals;
   if (!t || t.combined_value_minor === undefined) return null;

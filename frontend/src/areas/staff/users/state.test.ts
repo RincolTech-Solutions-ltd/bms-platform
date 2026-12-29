@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { planLimitWords } from '../../../api/users';
 import {
-  COSTS, COSTS_HINTS, EVERY_BRANCH, costsFit, whoCanDoWhat, canActOn, hasOwner, mayChangeAdministrators, offeredChoices, ownershipTargets, assignmentFor, assignmentsFor, branchUnavailable, purchasingOffered, roleRows, canManageUsers, canResetSignIn, contactLine, resetProofProblem, emptyInvite, hasProblems, inviteBody, inviteProblems, matchesSearch, roleChoice, roleChoices, roleLines, showUsers, whatsappLink,
+  COSTS, COSTS_HINTS, COSTS_SHOPS_HINT, EVERY_BRANCH, costsFit, whoCanDoWhat, canActOn, hasOwner, mayChangeAdministrators, offeredChoices, ownershipTargets, assignmentFor, assignmentsFor, branchUnavailable, purchasingOffered, roleRows, canManageUsers, canResetSignIn, contactLine, resetProofProblem, emptyInvite, hasProblems, inviteBody, inviteProblems, matchesSearch, roleChoice, roleChoices, roleLines, showUsers, whatsappLink,
 } from './state';
 
 // The rules of the Users screen (issue #319), with fabricated people and numbers only.
@@ -174,6 +174,11 @@ describe('who can do what', () => {
     }
     expect(costsFit(['retail_storekeeper', 'retail_sales'])).toBe(true);
     expect(purchasingOffered(COSTS, [{ key: COSTS }], 'retail_till')).toBe(false);
+  });
+
+  it('says one short sentence beside the shops of the buying prices (issue #1666)', () => {
+    expect(COSTS_SHOPS_HINT.length).toBeLessThanOrEqual(90);
+    expect(COSTS_SHOPS_HINT.match(/\./g)).toHaveLength(1);
   });
 
   it('says plainly what seeing buying prices shows, hides, and leaves to be worked out', () => {

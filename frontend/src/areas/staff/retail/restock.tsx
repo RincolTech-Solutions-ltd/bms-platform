@@ -121,7 +121,7 @@ export function restockLineProblem(l: RestockLine): string | null {
 /** Issue #1613: said on the line while its wholesale prices cannot be saved; the row says why. */
 const CHECK_WHOLESALE = 'Check the wholesale prices.';
 
-/** Issue #1508: what one of the unit last cost ("Last paid UGX 3,000"), under it in Bought by; nothing for whoever may not read buying prices. */
+/** Issue #1508: what one of the unit last cost ("Last paid UGX 3,000"), under it in Bought by; nothing for whoever may not see profit (`forForm`, ADR-247). */
 function lastPaid(p: Product, factor?: string): string | undefined {
   if (p.cost_minor === undefined) return undefined;
   return `Last paid ${money(factor === undefined ? p.cost_minor : packPriceMinor(p.cost_minor, factor))}`;

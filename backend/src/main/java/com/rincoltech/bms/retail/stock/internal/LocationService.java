@@ -256,8 +256,8 @@ class LocationService {
     /**
      * The open dispatches the caller can see (their source or destination is a branch they read),
      * the longest wait first. The value is the sum of those transfers' dispatch cost, built from the
-     * transfers and never from the clearing account, which lending shares. A caller who reads every
-     * branch with cost also gets the net of the retail transfer entries in clearing and whether it
+     * transfers and never from the clearing account, which lending shares. A caller who may see
+     * profit in every branch also gets the net of the retail transfer entries in clearing and whether it
      * equals every open dispatch.
      */
     @Transactional(readOnly = true)

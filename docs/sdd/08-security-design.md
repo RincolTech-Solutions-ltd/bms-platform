@@ -657,7 +657,7 @@ Notes:
   and used or spoilt (restock and damage figures, as the damage share), come only with `retail.profit.read` in every branch
   covered, its stock quantities only with `retail.stock.read` there, and the stock values need both; each statement reads the
   bound tenant's rows by name as well as by row-level security. My stock's Show value (the worth of each shop's stock at the
-  selling price) is offered and drawn only for a reader of costs, since a seller receives prices to sell but the stock's worth
+  selling price) is drawn only for a reader of profit (a person with buying prices alone sees there what the stock cost, ADR-247), since a seller receives prices to sell but the stock's worth
   is the owner's figure (ADR-055). Prices and stock (issue #1384, FR-RET-142) reads the same two stock routes and adds none: the
   buying price is a column only when the answer carries `cost_minor`, so a seller has no column, tip or below-cost warning, and
   the screen is offered only with `retail.stock.read` and a permission that shows selling prices, never to a storekeeper. The item page
@@ -694,7 +694,7 @@ Notes:
   corrects a counted quantity, and reports usage and damage, each at its own branches only (the scope rules of
   `retail.stock.transfer` above: the source for a send, a void and a cancel, the destination for a receipt). It holds no
   sale, price, purchase, cash book, payable, document or profit permission, so it cannot sell, set a price, touch money or
-  see a cost: every cost field is already absent without `retail.profit.read`, and so, since ADR-055, is the value of the
+  see a cost: every cost field is already absent without `retail.profit.read` (`retail.cost.read` shows nothing to a person who sees no selling price, ADR-247), and so, since ADR-055, is the value of the
   stock at the selling price (`expected_sales_minor` of the valuation, `value_minor` of the stock summary, the dead stock
   `value_at_price_minor` of stock health), which is the owner's figure. The owner decided on 21 October 2026 that a storekeeper sees no
   selling prices: `sell_minor` is in an item, stock, stock by location or valuation response only for a caller holding
@@ -860,7 +860,7 @@ Notes:
   is refused as on Items, and adding it anyway still needs `core.settings.manage` and a reason. Paying for the goods from the branch's cash
   or mobile money (`paid_from`, issue #646) also needs `retail.purchase.create` at that branch, Buy stock's own permission, checked before
   anything is made (403 `permission_denied`).
-- Only someone who sees buying prices adds items (issue #1161, ADR-174, owner decision of 16 Dec 2026). No permission is added
+- Only someone who may see profit adds items (issue #1161, ADR-174, owner decision of 16 Dec 2026). No permission is added
   and no role changes: making a new item (`POST /retail/products`, `/retail/quick-add`, `/retail/product-families`, and a row of
   `/retail/products/import` that makes an item) now needs `retail.profit.read` as well as `retail.catalogue.manage`, checked in the
   catalogue service (403 `add_item_needs_buying_prices`). The default roles agree already: `retail.catalogue.manage` is granted by

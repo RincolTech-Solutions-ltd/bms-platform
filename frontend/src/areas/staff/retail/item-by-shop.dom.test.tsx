@@ -11,7 +11,7 @@ import { StaffContext } from '../context';
 // Shops as columns (issue #1275, ADR-197): each item a row, each shop a column and the Total last, every figure or one; a
 // figure the server left out (no retail.profit.read) is never shown; a total over every item has money only and the net
 // profit of ADR-194; the phone card opens its shops; Margins shows Less damage and use; My stock, All branches, says what each
-// shop's stock is worth with Show value, to a reader of costs only. Every name, id and figure is invented.
+// shop's stock is worth with Show value, only to a person who may see buying prices. Every name, id and figure is invented.
 
 vi.mock('@tanstack/react-router', async (original) => {
   const real = await original<typeof import('@tanstack/react-router')>();

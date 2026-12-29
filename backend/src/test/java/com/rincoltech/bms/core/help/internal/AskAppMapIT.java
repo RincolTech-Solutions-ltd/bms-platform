@@ -62,7 +62,7 @@ class AskAppMapIT extends IntegrationTest {
     static final AtomicInteger NEXT = new AtomicInteger();
 
     static {
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 13; i++) {
             ON.add(TestDatabase.tenant("askmap", true, true));
         }
     }
@@ -377,6 +377,24 @@ class AskAppMapIT extends IntegrationTest {
         JsonNode a = ask(admin, "What is this for?", "/staff/retail/valuation");
         assertThat(a.get("source").asString()).isEqualTo("app_map");
         assertThat(paths(a)).first().isEqualTo("/staff/retail/valuation");
+    }
+
+    /** Issue #1666 (ADR-247): Stock value for a sales person who was given buying prices, never a page of profit, and no figure. */
+    @Test
+    void frHlp24_stockValueIsSuggestedToAPersonWithBuyingPricesAndNoProfit() {
+        Api.Role sells = new Api.Role("retail_sales", t.headOffice());
+        String seller = AskBmsIT.signIn(t, api, "map-seller", sells);
+        String costs =
+                AskBmsIT.signIn(t, api, "map-costs", sells, new Api.Role("retail_costs", t.headOffice()));
+        JsonNode a = ask(costs, "What is this for?", "/staff/retail/valuation");
+        assertThat(a.get("source").asString()).isEqualTo("app_map");
+        assertThat(paths(a)).first().isEqualTo("/staff/retail/valuation");
+        assertThat(a.get("answer").isNull()).as("links only, no sentence").isTrue();
+        assertThat(paths(ask(seller, "What is this for?", "/staff/retail/valuation")))
+                .doesNotContain("/staff/retail/valuation");
+        for (String page : List.of("/staff/retail/margins", "/staff/retail/evaluation", "/staff/retail/profit")) {
+            assertThat(paths(ask(costs, "What is this for?", page))).as(page).doesNotContain(page);
+        }
     }
 
     // ---- help gaps

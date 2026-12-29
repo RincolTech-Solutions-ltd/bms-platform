@@ -16881,7 +16881,7 @@ export interface components {
             product_id?: string;
             /**
              * Format: int64
-             * @description Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
+             * @description Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
              */
             sell_minor?: number;
             standard_pack?: components["schemas"]["RetailStandardPack"];
@@ -19017,12 +19017,12 @@ export interface components {
             buy?: components["schemas"]["RetailEntryUsage"];
             /**
              * Format: int64
-             * @description The price per base unit of the last sale, what was charged (line total over quantity, rounded half up). Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
+             * @description The price per base unit of the last sale, what was charged (line total over quantity, rounded half up). Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
              */
             last_sell_minor?: number;
             /**
              * Format: date
-             * @description The day of that sale. Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
+             * @description The day of that sale. Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
              */
             last_sold_on?: string;
             /**
@@ -20386,7 +20386,7 @@ export interface components {
             product_id?: string;
             /**
              * Format: int64
-             * @description Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
+             * @description Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
              */
             sell_minor?: number;
             /** @description The sum of the balances of each role present in the report */
@@ -21790,7 +21790,7 @@ export interface components {
             reserved_qty?: string;
             /**
              * Format: int64
-             * @description Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
+             * @description Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
              */
             sell_minor?: number;
             /**
@@ -24468,7 +24468,7 @@ export interface components {
             reserved_qty?: string;
             /**
              * Format: int64
-             * @description Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
+             * @description Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
              */
             sell_minor?: number;
             /** @description Issue #807 (ADR-119): the quantity in every active shop of the business, this shop first and marked here, a shop with none at 0; quantities only, whatever the caller's branch scope. Absent while the owner has switched other shops' stock off or fewer than two shops would be listed */
@@ -25567,7 +25567,7 @@ export interface components {
         RetailTransfersInFlight: {
             /**
              * Format: int64
-             * @description Tenant-wide net of inter-branch clearing over retail transfer entries only (account 1190 is shared with lending); present for a caller who reads every branch with cost
+             * @description Tenant-wide net of inter-branch clearing over retail transfer entries only (account 1190 is shared with lending); present for a caller who may see profit in every branch
              */
             clearing_minor?: number;
             currency?: string;
@@ -25986,7 +25986,7 @@ export interface components {
             qty?: string;
             /**
              * Format: int64
-             * @description Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
+             * @description Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)
              */
             sell_minor?: number;
             unit?: string;

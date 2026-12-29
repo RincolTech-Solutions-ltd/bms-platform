@@ -11,6 +11,10 @@ slice A, takes no migration).
 Amended by issue #1384: a screen that any one of several permissions opens names them in `needs_any`, and the server asks for one of
 them, so the map is no longer stricter than the app for such a screen.
 
+Amended by issue #1666: an entry of `needs_any` may be two permissions written `a + b`, when only both together open the screen. Stock
+value opens with the profit, or with buying prices on top of a permission that shows selling prices (ADR-247), so a person with buying
+prices and no profit is now pointed to it. The map holds names and words of screens, never a figure.
+
 ## Context
 
 On a live business (18 Dec 2026) Ask BMS was asked "How do I download my app data to excel". The articles matched on "app" and

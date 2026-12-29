@@ -13697,7 +13697,7 @@
             "type" : "string"
           },
           "sell_minor" : {
-            "description" : "Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
+            "description" : "Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -17414,12 +17414,12 @@
             "$ref" : "#/components/schemas/RetailEntryUsage"
           },
           "last_sell_minor" : {
-            "description" : "The price per base unit of the last sale, what was charged (line total over quantity, rounded half up). Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
+            "description" : "The price per base unit of the last sale, what was charged (line total over quantity, rounded half up). Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
             "format" : "int64",
             "type" : "integer"
           },
           "last_sold_on" : {
-            "description" : "The day of that sale. Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
+            "description" : "The day of that sale. Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
             "format" : "date",
             "type" : "string"
           },
@@ -19973,7 +19973,7 @@
             "type" : "string"
           },
           "sell_minor" : {
-            "description" : "Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
+            "description" : "Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -22645,7 +22645,7 @@
             "type" : "string"
           },
           "sell_minor" : {
-            "description" : "Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
+            "description" : "Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -27647,7 +27647,7 @@
             "type" : "string"
           },
           "sell_minor" : {
-            "description" : "Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
+            "description" : "Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
             "format" : "int64",
             "type" : "integer"
           },
@@ -29773,7 +29773,7 @@
       "RetailTransfersInFlight" : {
         "properties" : {
           "clearing_minor" : {
-            "description" : "Tenant-wide net of inter-branch clearing over retail transfer entries only (account 1190 is shared with lending); present for a caller who reads every branch with cost",
+            "description" : "Tenant-wide net of inter-branch clearing over retail transfer entries only (account 1190 is shared with lending); present for a caller who may see profit in every branch",
             "format" : "int64",
             "type" : "integer"
           },
@@ -30479,7 +30479,7 @@
             "type" : "string"
           },
           "sell_minor" : {
-            "description" : "Present only to whoever sells, oversees selling, sets prices or reads cost (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
+            "description" : "Present only to whoever sells, oversees selling, sets prices or sees the profit (retail.sale.create, retail.sale.all_sellers, retail.price.edit or retail.profit.read): the storekeeper sees no prices (ADR-055)",
             "format" : "int64",
             "type" : "integer"
           },

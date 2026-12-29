@@ -59,8 +59,8 @@ class ItemByShopRepository {
 
     /**
      * The cells of the {@code limit} items with the largest sales, and the total of every shop over every item. Ties go to the
-     * larger stock at cost for a reader of costs and stock ({@code profit} and {@code stock}), else to the larger quantity in
-     * stock for a reader of stock, then by code. Deliveries and usage are read only with {@code profit}, stock only with
+     * larger stock at cost for a reader of profit and stock ({@code profit} and {@code stock}), else to the larger quantity
+     * in stock for a reader of stock, then by code. Deliveries and usage are read only with {@code profit}, stock only with
      * {@code stock}, so an item never shows, nor counts, by a figure the user may not see (ADR-055). A delivery counts on its
      * day unless a void dated by {@code to} reversed it, as in the damage share
      * (ADR-127); an undone usage or damage entry counts nowhere (issue #818). Stock values leave out a balance at or below zero.
@@ -138,8 +138,8 @@ class ItemByShopRepository {
         parts.add("merged AS (SELECT branch_id, product_id,"
                 + " coalesce(sold.qty, 0) AS sold_qty, coalesce(sold.sales, 0) AS sales, coalesce(sold.cost, 0) AS cost,"
                 + boughtCols + stockCols + joins + ")");
-        // Ties go to the larger stock at cost only for a reader of costs and stock, otherwise to the larger quantity in
-        // stock for a reader of stock, then by code, so cost never orders the rows of someone who may not see it
+        // Ties go to the larger stock at cost only for a reader of profit and stock, otherwise to the larger quantity
+        // in stock for a reader of stock, then by code, so cost never orders the rows of someone who may not see it
         // (ADR-055).
         String tie = profit && stock ? " sum(at_cost) DESC," : stock ? " sum(stock_qty) DESC," : "";
         return jdbc.sql("WITH " + String.join(", ", parts) + ","

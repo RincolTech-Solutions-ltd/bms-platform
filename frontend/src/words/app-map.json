@@ -348,6 +348,7 @@
         "retail.cashbook.read",
         "retail.catalogue.manage",
         "retail.controls.read",
+        "retail.cost.read",
         "retail.credit.manage",
         "retail.customer.manage",
         "retail.document.issue",
@@ -1482,6 +1483,7 @@
         "retail.cashbook.read",
         "retail.catalogue.manage",
         "retail.controls.read",
+        "retail.cost.read",
         "retail.credit.manage",
         "retail.customer.manage",
         "retail.document.issue",
@@ -1739,8 +1741,13 @@
         "cost"
       ],
       "needs": [
-        "retail.profit.read",
         "retail.stock.read"
+      ],
+      "needs_any": [
+        "retail.cost.read + retail.price.edit",
+        "retail.cost.read + retail.sale.all_sellers",
+        "retail.cost.read + retail.sale.create",
+        "retail.profit.read"
       ],
       "modules": [
         "retail"

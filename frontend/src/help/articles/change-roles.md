@@ -15,7 +15,7 @@ A person's role decides what they can see and do, and the ticked shops and store
 3. Tap **Save the roles**. They keep the same sign-in; no new link is needed.
    ![Tap Save the roles](change-roles-3.webp)
 
-> To let a sales person or a supervisor see buying prices without your profit, tap **Add another role**, choose **Can see buying prices** and tick their shops. They then see the buying price of each item, its price history, and what the stock cost. They cannot change anything with it.
+> A sales person or a supervisor can see buying prices without your profit. For a person already on the staff list, tap **Change roles**, tap **Add another role**, choose **Can see buying prices**, tick the shop and tap **Save the roles**. They then see the buying price of each item, its price history, and what the stock cost. They cannot change anything with it.
 
 > A person who sees both the buying and the selling prices can work out the profit on an item or on your stock. BMS hides the profit figures and reports, not that sum. The last price paid for an item, and its price history, are one for the whole business, whichever shops you tick.
 

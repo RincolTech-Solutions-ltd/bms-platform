@@ -353,7 +353,7 @@ describe('a daily form with no network', () => {
   });
 
   // JUSTIFICATION-A3: the review of #1163 asks that an add refused for its buying price offers Fix or Discard; one test of each.
-  it('asks the buying price in Fix of a Quick add kept with none, and offers only Discard when its maker may not see buying prices (issue #1161)', async () => {
+  it('asks the buying price in Fix of a Quick add kept with none, and offers only Discard when its maker may not see profit (issue #1161)', async () => {
     const { EntryState } = await import('./entry-state');
     const { offlineEntry } = await import('./entries');
     const offline = testOffline(admin, { online: false });

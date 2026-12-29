@@ -86,7 +86,7 @@ export function csvCell(value: string): string {
 const line = (cells: string[]) => cells.map(csvCell).join(',');
 
 /**
- * The item import file of the drafted items: the buying price column only for someone who may see buying prices (the import
+ * The item import file of the drafted items: the buying price column only for someone who may see profit (the import
  * refuses it otherwise), and the pack columns only when an item has a pack (they need the pack capability).
  */
 export function itemsCsv(rows: ItemEdit[], withCost: boolean): string {

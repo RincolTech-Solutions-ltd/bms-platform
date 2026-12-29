@@ -181,7 +181,7 @@ class PriceListRepository {
                 .single();
     }
 
-    /** The cost flag is computed here and removed by the service for a caller who may not read cost. */
+    /** The cost flag is computed here and removed by the service for a caller who may not see profit. */
     record ItemRow(Item item, String sortKey) {}
 
     private static ItemRow itemRow(ResultSet rs, LocalDate today) throws SQLException {

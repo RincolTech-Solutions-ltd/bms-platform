@@ -29,7 +29,7 @@ import tools.jackson.databind.JsonNode;
  */
 class RetailPricesToCheckIT extends IntegrationTest {
 
-    /** A price editor who may not read cost: the list is cost figures, so not for them (ADR-171 decision 3). */
+    /** A price editor who may not see profit: the list is cost figures, so not for them (ADR-171 decision 3). */
     static final String PRICES_ONLY = "retail.price.edit,retail.catalogue.manage";
 
     /** A cost reader who may not change prices. */

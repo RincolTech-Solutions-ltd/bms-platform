@@ -31,7 +31,7 @@ class RetailCostVisibilityIT extends IntegrationTest {
     /** The auditor's audit permissions, and no retail permission at all. */
     static final String AUDITOR = "core.audit.read,core.audit.export";
 
-    /** A custom role that may edit prices but not read cost. */
+    /** A custom role that may edit prices but not see profit. */
     static final String PRICER = "retail.price.edit,retail.stock.read";
 
     @Autowired
@@ -164,7 +164,7 @@ class RetailCostVisibilityIT extends IntegrationTest {
         ResponseEntity<JsonNode> admin =
                 api.editPrices(cheap, Map.of("cost_minor", 400, "sell_minor", 900, "reason", "Test same"), ADMIN);
         assertThat(admin.getBody().get("code").asString())
-                .as("a caller who reads cost still gets price_unchanged")
+                .as("a caller who sees profit still gets price_unchanged")
                 .isEqualTo("price_unchanged");
     }
 

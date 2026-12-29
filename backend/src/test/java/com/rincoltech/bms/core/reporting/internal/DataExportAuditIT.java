@@ -30,7 +30,7 @@ import tools.jackson.databind.JsonNode;
  * The fixes of the forensic audit of a shop's "Download my data" workbook (issue #1246, ADR-191), reconciled on a shop made
  * up for the test: the opening balances plus every stock movement give each stock balance; each sale's total is the sum of
  * its lines; a voided restock is marked void; an imported sale and an imported cash book row say who did them from the
- * import record, with no made-up midnight time; cost and profit are in a copy made for someone who sees buying prices and
+ * import record, with no made-up midnight time; cost and profit are in a copy made for someone who may see profit and
  * in no other, and in the weekly email only when the Owner ticked it. FR-RPT-14, FR-RPT-15. Every name and figure is
  * fabricated; the clock is the movable one of {@link TestReports} (Thursday 8 October 2026).
  */
@@ -786,7 +786,7 @@ class DataExportAuditIT extends ReportsItSupport {
 
     /**
      * A file is reused while nothing changed (ADR-188), but only with the same cost scope (ADR-191): someone who now sees
-     * buying prices gets a new build with cost and profit, not their earlier copy without them.
+     * profit gets a new build with cost and profit, not their earlier copy without them.
      */
     @Test
     void anEarlierCopyWithoutCostIsNotReusedOnceThePersonSeesBuyingPrices() throws Exception {

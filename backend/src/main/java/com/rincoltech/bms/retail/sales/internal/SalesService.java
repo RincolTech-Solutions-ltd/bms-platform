@@ -107,8 +107,8 @@ class SalesService {
     static final String SALE = "retail.sale";
     static final String SALE_VOID = "retail.sale_void";
     static final String SALE_CREATE = "retail.sale.create";
-    /** Who may read cost, and so be told the lowest price a minimum profit band allows (issue #1064). */
-    static final String COST_READ = "retail.profit.read";
+    /** Who may see profit, and so be told the lowest price a minimum profit band allows (issue #1064). */
+    static final String PROFIT_READ = "retail.profit.read";
 
     static final String PATH = "/api/v1/retail/sales";
     static final int DEFAULT_LIMIT = 50;
@@ -1044,7 +1044,7 @@ class SalesService {
         // which a sales caller cannot read. The prices of a customer order were held to the floor when it was
         // taken; a cost that rose since does not block its delivery (issue #385). Issue #1064: the floor is that of
         // the set the line resolves to (the price list's set when the line is priced from that list, else the item's
-        // category's, else the general bands), and the lowest price allowed is named only to a caller who may read cost
+        // category's, else the general bands), and the lowest price allowed is named only to a reader of profit
         // (retail.profit.read). A line on a list sale that falls back to the item's own selling price is not priced
         // from the list, so the list's set does not apply to it (the decision of 12 Dec 2026 on #1067).
         if (!principal.may("retail.price.below_cost", branch)) {
@@ -1068,7 +1068,7 @@ class SalesService {
                 } else if (below) {
                     throw ApiException.rule(
                             "price_below_cost",
-                            floorRefusal(l, floorPerPiece, principal.may(COST_READ, branch), currency));
+                            floorRefusal(l, floorPerPiece, principal.may(PROFIT_READ, branch), currency));
                 }
             }
         }
@@ -1178,7 +1178,7 @@ class SalesService {
     /**
      * Issue #1064: the words of a refused line. With no band the old words stand (the price must be above cost); with
      * a band, never "above the buying price", which is not the rule: the lowest price allowed in the unit sold to a
-     * caller who may read cost, otherwise only that the price is below the owner's minimum profit, since the floor
+     * caller who may see profit, otherwise only that the price is below the owner's minimum profit, since the floor
      * less the band is the cost.
      */
     private static String floorRefusal(NewLine l, Long floorPerPiece, boolean mayCost, String currency) {
@@ -1392,7 +1392,7 @@ class SalesService {
      * Issue #1022, ADR-020 decision 5 as amended: the Sell screen's live yes or no check, debounced about every
      * 300ms while a price is typed. Answers whether the line clears the floor and which rule applied; never the cost
      * or the profit table, so a seller and a holder of {@code retail.price.below_cost} read the same answer and the
-     * screen decides what to do with it. Issue #1064: a caller who may read cost is also told the lowest price
+     * screen decides what to do with it. Issue #1064: a caller who may see profit is also told the lowest price
      * allowed when a band refuses the price, so the screen can say it. Rate limited
      * (429 {@code rate_limited}); needs only {@code retail.sale.create} at the branch.
      */
@@ -1462,9 +1462,9 @@ class SalesService {
                     ? null
                     : lowestUnitPrice(r.qty(), Quantities.value(unit.baseQty(), floorPerPiece));
         }
-        // The lowest price allowed only to a caller who may read cost, and only when the price fails: it is the cost
+        // The lowest price allowed only to a caller who may see profit, and only when the price fails: it is the cost
         // plus the band, so anyone who knows the band could work the cost out from it.
-        boolean name = !ok && lowest != null && CurrentPrincipal.require().may(COST_READ, branch);
+        boolean name = !ok && lowest != null && CurrentPrincipal.require().may(PROFIT_READ, branch);
         return new PriceFloorCheckResult(
                 ok, floorPerPiece == null ? "above_cost" : "minimum_profit", name ? lowest : null);
     }

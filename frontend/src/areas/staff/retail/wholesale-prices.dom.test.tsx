@@ -124,7 +124,7 @@ describe('Quick add', () => {
     expect(await shop.listPriceLists()).toEqual([]);
   });
 
-  it('warns whoever sees costs of a price that is not above the cost, and still saves it', async () => {
+  it('warns whoever may see profit of a price that is not above the cost, and still saves it', async () => {
     open(<QuickAddForm />);
     await openRow();
     item('Test Cable 03');
