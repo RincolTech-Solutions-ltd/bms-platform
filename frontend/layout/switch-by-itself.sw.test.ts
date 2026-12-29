@@ -18,6 +18,17 @@ const running = (page: Page, build: string, timeout = SWITCH_MS) =>
   page.waitForFunction((b) => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') === b, build, { timeout });
 const figures = (page: Page) => page.getByText(SAVED_SALES).first().waitFor({ timeout: 30_000 });
 const build = (page: Page) => page.evaluate(() => document.querySelector('meta[name="bms-build"]')?.getAttribute('content'));
+/** The first figures and the build that shows them, read in one step inside the page: asked for one after the other, the switch can come between. */
+const firstFigures = (page: Page) =>
+  page.evaluate((said) => new Promise<string | null>((resolve, reject) => {
+    const until = performance.now() + 30_000;
+    const look = () => {
+      if (document.body?.innerText.includes(said)) resolve(document.querySelector('meta[name="bms-build"]')?.getAttribute('content') ?? null);
+      else if (performance.now() > until) reject(new Error(`no ${said} on the page in 30 s`));
+      else setTimeout(look, 20);
+    };
+    look();
+  }), SAVED_SALES);
 const countLoads = (page: Page, seen: string[]) => page.on('domcontentloaded', () => void seen.push(page.url()));
 
 /** What the page saw, kept across its reloads: the browser's own events, and at each what the app had to go by. Printed when a wait fails. */
@@ -77,14 +88,14 @@ async function step<T>(what: string, page: Page, shop: Shop, since: number, run:
   }
 }
 
-async function open(context: BrowserContext, shop: Shop): Promise<{ page: Page; loads: string[]; ms: number }> {
+async function open(context: BrowserContext, shop: Shop): Promise<{ page: Page; loads: string[]; ms: number; shown: string | null }> {
   const page = await context.newPage();
   const loads: string[] = [];
   countLoads(page, loads);
   const from = Date.now();
   await page.goto(`${shop.origin}${LINK}`, { waitUntil: 'commit' });
-  await figures(page);
-  return { page, loads, ms: Date.now() - from };
+  const shown = await firstFigures(page);
+  return { page, loads, ms: Date.now() - from, shown };
 }
 
 /** The app goes behind another one, or comes back after `hours`. */
@@ -135,8 +146,8 @@ describe.each([
 
     for (const [what, root, to] of [['the release', DIST_NEXT, builds.next], ['the release taken back', DIST, builds.old]] as const) {
       shop.root = root;
-      const { page, loads, ms } = await open(context, shop);
-      expect(await build(page), 'the first figures are the saved version, at once').not.toBe(to);
+      const { page, loads, ms, shown } = await open(context, shop);
+      expect(shown, 'the first figures are the saved version, at once').toBe(to === builds.next ? builds.old : builds.next);
       const from = Date.now();
       await running(page, to);
       await figures(page);

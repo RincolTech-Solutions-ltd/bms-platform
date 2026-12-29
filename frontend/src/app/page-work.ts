@@ -15,7 +15,7 @@ import { formOf, onUnsavedWorkChange, setInHand, workOf } from './unsaved-work';
 const edited = new Set<Element>();
 /** What was last pressed on the page itself, so a sheet's choices are known to be for the form it was opened from. */
 let pressed: Element | null = null;
-/** The form of the last button pressed, on the page or in a sheet: the one a save that goes through was sent from. */
+/** The form last sent, or whose button was last pressed, on the page or in a sheet: the one a save that goes through was sent from. */
 let sentFrom: Element | null = null;
 /** The field in the person's hand, and the one let go in that same moment: the browser may still send a last event for it. */
 let hand: Element | null = null;
@@ -68,9 +68,9 @@ export function pageHasWork(): boolean {
   return edited.size > 0;
 }
 
-/** A save of the person's went through. One sent from a form says nothing of the fields of another form. */
+/** A save of the person's went through. One sent from a form says nothing of the fields of another form, also when it is gone by now. */
 export function pageSaved(): void {
-  const from = sentFrom?.isConnected ? sentFrom : null;
+  const from = sentFrom;
   for (const el of edited) {
     const form = formOf(el);
     if (!el.isConnected || (empty(el) && !(from && form && form !== from))) edited.delete(el);
@@ -112,6 +112,10 @@ export function watchPageWork(): () => void {
     const button = event.target.closest('button, input[type="submit"]');
     if (button) sentFrom = formOf(button);
   };
+  // Enter in a field sends a form with no button pressed, also one that has none.
+  const sent = (event: Event) => {
+    if (event.target instanceof Element) sentFrom = formOf(event.target);
+  };
   const stop = onUnsavedWorkChange((ended) => {
     if (ended === null) return;
     for (const el of edited) if (workOf(el) === ended) edited.delete(el);
@@ -120,11 +124,13 @@ export function watchPageWork(): () => void {
   document.addEventListener('input', typed, true);
   document.addEventListener('change', typed, true);
   document.addEventListener('click', chosen, true);
+  document.addEventListener('submit', sent, true);
   return () => {
     stop();
     forget();
     document.removeEventListener('input', typed, true);
     document.removeEventListener('change', typed, true);
     document.removeEventListener('click', chosen, true);
+    document.removeEventListener('submit', sent, true);
   };
 }

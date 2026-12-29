@@ -184,7 +184,9 @@ commit time as well.
      registered piece that is saved, cancelled or taken off the page releases its own fields only, once, and the page is free when no
      claim is left. A field belongs to the piece whose own values change with it (`typed`, the second value of `useUnsavedWork`),
      and so does the rest of its form; a piece that gives none, such as a link shown once, has no fields. A save sent from one form
-     releases nothing of another form. In doubt a field keeps its hold until the address changes: the update waits, nothing is lost.
+     releases nothing of another form, also when the form that sent it is gone before the answer and when it was sent with Enter
+     (#1665). A save sent by a button that stands in no form cannot be told apart, so it releases what is empty again anywhere on
+     the page. In doubt a field keeps its hold until the address changes: the update waits, nothing is lost.
    - **A return no event tells of.** A page restored by the Back button (`pageshow`) counts as come back to. A page whose own clock stood
      still for a minute or more while it was in sight does not: it may have been behind the phone's camera or photo picker with a form
      open. It asks for a new version, and one that is ready waits for the next moment.

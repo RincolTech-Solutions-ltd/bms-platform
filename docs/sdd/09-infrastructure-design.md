@@ -125,8 +125,8 @@ other names are not served by BMS. Staging's records are proxied CNAMEs to its t
 **Token.** `CLOUDFLARE_API_TOKEN` is a Cloudflare API token scoped to `Zone.DNS:Edit` on the zone
 only, stored in the production host's `.env` only. It cannot read or change anything else.
 
-**Routing and headers** (`security_headers` in `deploy/caddy/upstreams.caddy`, on every answer and on the proxy's own 502, 503 and
-504): HSTS for one year, `nosniff`,
+**Routing and headers** (`security_headers` in `deploy/caddy/upstreams.caddy`, on every answer of a route and on the proxy's own 413, 502,
+503 and 504): HSTS for one year, `nosniff`,
 `Referrer-Policy: same-origin`, a restrictive `Permissions-Policy`, and a Content Security
 Policy of `default-src 'self'` with no inline scripts (chapter 8 section 8.8). Request bodies
 are capped at 6 MB (5 MB uploads plus framing). HTTP/3 is enabled on UDP 443.
