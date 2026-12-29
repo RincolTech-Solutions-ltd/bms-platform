@@ -8,6 +8,7 @@ Accepted (issue #819, asked for by the business owner on 3 November 2026, as the
 
 **Amended by issue #1605 (29 Dec 2026):** a sale and a usage entry kept on the phone say that the photo stayed behind, the open form holds the photo while the
 network is away, and a reload forgets it (decision 7).
+**Amended by issue #1739 (29 Dec 2026):** the words also stand on the panel or receipt that stays, and the folded row says that a photo was chosen (decision 7).
 
 ## Context
 
@@ -75,6 +76,8 @@ yes. A second storage or a second image check would be one more thing to keep sa
    keeps its receipt. A sale, a delivery and a usage entry kept on the phone after a photo was chosen for them say so in the same words as an
    expense (issues #1604 and #1605), also when the network went before the entry was sent again. While the network is away the open form
    holds the photo chosen: when the network comes back before the save, the photo goes with the entry (issue #1605).
+   What stays after the toast, the panel of the kept entry or the sale's provisional receipt, says "The photo was not kept on this phone. Add
+   the photo from the record once it is sent." until a manager discards the entry; the folded row says "Chosen, needs the internet" while the network is away and a photo is chosen (issue #1739).
    **A reload forgets it.** The photo is in memory only, and no form remembers that one was chosen. The app never loads itself again over a
    chosen photo (ADR-088 decision 7), and after any other reload the form says "Receipt photo: None" before Save, so the person can choose it
    again (issue #1605).

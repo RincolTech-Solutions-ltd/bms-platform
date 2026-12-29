@@ -19,7 +19,7 @@ import { ExistsPanel, SimilarPanel, existingOf, type ExistingItem } from './cata
 import { NameHintsPanel, useNameHints } from './name-hints';
 import { parseCount, parseQty } from './maths';
 import { CategoryPicker } from './category-picker';
-import { PhotoChoice, sendNewPhoto } from './item-photo';
+import { PHOTO_NOT_KEPT, PhotoChoice, sendNewPhoto } from './item-photo';
 import { UnitPicker } from './unit-picker';
 import { ScreenToast } from './toast';
 import { Problem, money } from './ui';
@@ -208,8 +208,9 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
     qty: '0',
     version: 1,
   });
-  const added = async (product: Product, own: boolean) => {
-    onClose(await onAdded({ product, qty: qtyLabel === undefined ? '' : qty.trim(), cost: askCost ? cost.trim() : '', ...(own ? { sell: sell.trim() } : {}) }));
+  const added = async (product: Product, own: boolean, left?: string) => {
+    const said = await onAdded({ product, qty: qtyLabel === undefined ? '' : qty.trim(), cost: askCost ? cost.trim() : '', ...(own ? { sell: sell.trim() } : {}) });
+    onClose([said, left].filter(Boolean).join(' '));
   };
   const save = useMutation({
     meta: { what: `The new item ${description.trim()}` },
@@ -231,7 +232,8 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
         : await send();
       if (isKept(answer)) {
         screenToast?.(keptWords(answer.kept), 'info');
-        await added(shownNew(), true);
+        // Issue #1739: the photo stays behind, said under the button once the form closes: the line's own toast takes the place of the one above.
+        await added(shownNew(), true, photo ? PHOTO_NOT_KEPT : undefined);
         return;
       }
       const product = answer;

@@ -21,7 +21,7 @@ import { useStaff } from '../context';
 import { CategoryPicker } from './category-picker';
 import { ExistsPanel, existingOf, type ExistingItem } from './catalogue-names';
 import { newIdempotencyKey } from './idempotency';
-import { PhotoChoice, sendNewPhoto } from './item-photo';
+import { PHOTO_NOT_KEPT, PhotoChoice, sendNewPhoto } from './item-photo';
 import { parseCount, qtyString, showQty } from './maths';
 import { PacksTurnOn } from './catalogue-packs';
 import { NewItemPackages, forSmallest, newPackageRow, oneOf, packErrorOf, packageAsUnit, packsToSend, rowPieces, rowProblem, type PackageRow } from './new-item-packs';
@@ -55,8 +55,7 @@ export const QUICK_ADD_OFFLINE_BEFORE = 'You are offline. Quick add needs the in
 export const quickAddOffline = (button = 'Add') => `You are offline. Quick add needs the internet. Connect, then tap ${button} again.`;
 /** Issue #1055, last slice (ADR-153); issue #1161: what is kept on the phone offline, said before anything is typed. */
 export const QUICK_ADD_KEPT = 'You are offline. Stock you had before using the app, at one shop, is kept on this phone; the item can be sold at once. It is sent when the phone is back online. Paying for stock, several shops, packages and a photo need the internet.';
-/** Review of #1058: a photo chosen before the network dropped is never kept on the phone, and that is said. */
-export const PHOTO_NOT_KEPT = 'The photo was not kept on this phone. Add it on Items once the item is sent.';
+export { PHOTO_NOT_KEPT };
 /** Said at Add when an offline Quick add has what only the internet can do. */
 export const QUICK_ADD_EXTRAS_OFFLINE = 'Paying for stock, several shops, packages and a photo need the internet. Choose Stock I had before using the app at one shop, with no packages or photo, to keep the item on this phone now, or add it when the phone is back online.';
 /** Issue #1153 (ADR-181): the category left alone is General, said under the field. */
