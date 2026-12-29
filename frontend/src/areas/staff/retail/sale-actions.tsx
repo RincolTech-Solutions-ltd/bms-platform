@@ -143,7 +143,7 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
   return (
     <>
     {entries.offlineMode && <OfflineFormNote what="payment" />}
-    {!send.isPending && !settled && <MaybeSaved className="btn-ghost" onClear={() => { discard(); send.reset(); }}>This is a new payment</MaybeSaved>}
+    {!send.isPending && !settled && <MaybeSaved className="btn-ghost" sentKey={key} error={send.error} onClear={() => { discard(); send.reset(); }}>This is a new payment</MaybeSaved>}
     <PayFormView
       sale={sale}
       today={today}
@@ -367,7 +367,7 @@ export function WriteOffSaleAction({ sale }: { sale: Sale }) {
   const settled = mayForget(send.error, key);
   return (
     <>
-    {!send.isPending && !settled && <MaybeSaved className="btn-ghost" onClear={() => { discard(); send.reset(); }} />}
+    {!send.isPending && !settled && <MaybeSaved className="btn-ghost" sentKey={key} error={send.error} onClear={() => { discard(); send.reset(); }} />}
     <WriteOffFormView
       owed={writeOffAmount(sale)}
       fee={sale.delivery_fee_owed_minor ?? 0}

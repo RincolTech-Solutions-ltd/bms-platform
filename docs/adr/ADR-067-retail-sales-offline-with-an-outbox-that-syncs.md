@@ -214,6 +214,7 @@ left, the branch, the period, the person's roles.
    new sign-in on the device aborts any pending sign-out call still running and clears the note, and a call that began
    before a sign-in never touches the note after it. Where the note cannot be kept, sign-out with no network is refused: "Connect to the
    internet to sign out."
+   Since issue #1734 (ADR-249) a form's save without an answer is asked about in the same dialog, never in a second one.
 10. **Status in the header.** A dot in the staff bar on every staff screen: green online, grey offline, amber while syncing,
     with the state in words beside it (Online, Offline, Syncing; never colour alone) and "3 waiting to sync" ("3 waiting" on a
     narrow screen) when the outbox is not empty and "1 failed" when one is failed. Tapping it opens a sheet

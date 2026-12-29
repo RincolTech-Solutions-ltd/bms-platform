@@ -57,7 +57,7 @@ a new version asks the server too before it believes that the phone is offline (
 
 **Amended by issue #1715 (29 Dec 2026):** the too-old screen, which comes up by itself, asks the server too (decisions 3 and 11).
 
-**Amended by issue #1717 (29 Dec 2026):** when Try again brings nothing more for a minute, the update screen says to close the app fully and open it again (decision 14).
+**Amended by issue #1717 (29 Dec 2026):** when Try again brings nothing more for a minute, the update screen says to close the app fully and open it again (decision 14). Since issue #1734 (ADR-249) a full close loses no draft and no key, and the screen asks every open tab.
 
 ## Context
 
@@ -427,10 +427,12 @@ commit time as well.
       is there with it. The 3 minutes before the first button stay; 3 more after the tap were too long, since a person left in the dark gives up.
       The load goes on underneath: any file saved takes the words away and starts the 60 seconds again, and an update that does go on takes the screen away as before.
       It looks each second, also once the load has given up. With no new worker left its install failed, and with the internet gone the screen says that: closing the app would help with neither.
-      - **What a full close would lose is kept from it.** Drafts of the money forms, their idempotency keys and the marks of saves with no answer (`idempotency.ts`,
-        `sent-keys.ts`) are in `sessionStorage`: a page load keeps them, closing the app or the browser does not. So while a save has no answer yet the screen never says to
-        close the app, and its usual words and Try again stay: typed again under a new key, the payment could be recorded twice. With a draft in progress it says first
-        "Something you typed is not saved. It will be lost if you close the app." (in a tab, "the browser"). Keeping these where a full close leaves them is #1734, not built here.
+      - **What a full close would lose is kept from it.** Drafts of the money forms, their idempotency keys and the marks of saves with no answer outlive a full
+        close since #1734 (ADR-249). While a save has no answer yet, in this tab or in another that is open, the screen still never says to close the app, and its usual
+        words and Try again stay. Only when a draft could not be kept (a browser with no locks, a full phone) does it say first
+        "Something you typed is not saved. It will be lost if you close the app." (in a tab, "the browser").
+      - **Try again is remembered as long as the page.** The screen can close for the words about unsaved work (#1709) and a new one open at the next tap: the 60 seconds
+        count there too.
       - Nobody is told to clear data or to delete the app: entries that wait to be sent are kept there, and a full close leaves them alone.
       - **What is known.** In a WebKit test build, older than today's Safari, the browser ended the worker in the middle of its saving and went on
         saying "installing". Asking for an update, registering again, loading the page again and a new tab did not free it. Ending the browser fully did, in the one

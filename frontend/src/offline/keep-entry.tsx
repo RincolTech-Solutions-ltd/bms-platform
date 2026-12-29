@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react';
 import { droppedConnection } from '../api/client';
 import { APP_UPDATING } from '../api/retail-errors';
-import { keyMayBeRecorded, refusedStatus } from '../api/sent-keys';
+import { keyMayBeRecorded, refusedStatus, SENT_EARLIER, SENT_EARLIER_WORDS, sentTooLongAgo } from '../api/sent-keys';
 import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
 import { DATE_FIELDS, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
@@ -93,6 +93,8 @@ export function useEntrySave(): EntrySave {
       // So may it when an earlier try from the form is unsure (issue #1576), with or without the internet now: it goes with the body it first
       // had, its chosen day in it, or the server would call it another entry, or date it the day it was sent again.
       const tried = keyMayBeRecorded(spec.key);
+      // Too old to be sent again it does not go to the outbox either (issue #1734), which would send it all the same.
+      if (tried && !offline.connectivity.online() && sentTooLongAgo(spec.key)) throw Object.assign(new Error(SENT_EARLIER_WORDS), { code: SENT_EARLIER });
       const make = (lost = tried || offline.connectivity.online()) => offlineEntry({
         ...spec, branchName: branchName(spec.branchId), scope: offline.scope, now: madeAt, onlineAsOf: spec.onlineAsOf ?? lastOnline(offline.catalogue?.pricesAsOf), lost,
       });

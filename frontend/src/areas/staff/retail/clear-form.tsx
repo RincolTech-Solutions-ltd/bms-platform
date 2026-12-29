@@ -2,11 +2,16 @@ import { useState } from 'react';
 import { Answers } from '../../../app/ui/ActionBar';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { ListRow } from '../../../app/ui/ListRow';
+import { SENT_EARLIER, SENT_EARLIER_WORDS, sentTooLongAgo } from '../../../api/sent-keys';
 import { mayForget } from '../../../offline/keep-entry';
 
 /** What a money form says while what was sent may be recorded (issue #1571), and the way to a new entry, which asks first as Sell does. */
-export function MaybeSaved({ onClear, row = false, className, reused = false, note, children = 'Start again' }: {
+export function MaybeSaved({ onClear, sentKey, error, row = false, className, reused = false, note, children = 'Start again' }: {
   onClear: () => void;
+  /** The key it went out under: too old to be sent again, it is only to be checked (issue #1734). */
+  sentKey: string;
+  /** What the form shows of the last try, so nothing is said twice. */
+  error?: unknown;
   row?: boolean;
   className?: string;
   /** The server said the first entry under the key was saved and this one was not: the form's error says it, so here only the way on. */
@@ -16,9 +21,11 @@ export function MaybeSaved({ onClear, row = false, className, reused = false, no
   children?: string;
 }) {
   const [asking, setAsking] = useState(false);
+  const old = sentTooLongAgo(sentKey);
+  const said = reused || (old && (error as { code?: string } | null | undefined)?.code === SENT_EARLIER);
   return (
     <div className="stack" data-testid="maybe-saved">
-      {!reused && <p className="hint" role="status">This may already be saved. Send it again to check: it is never saved twice.{note && ` ${note}`}</p>}
+      {!said && <p className="hint" role="status">{old ? SENT_EARLIER_WORDS : <>This may already be saved. Send it again to check: it is never saved twice.{note && ` ${note}`}</>}</p>}
       {asking ? (
         <div role="alert" className="alert alert-warning" data-testid="confirm-clear">
           <p>{reused ? 'The first one is saved. If you enter the same one again, it is recorded twice. Clear this and start a new one?' : 'Look first whether it was saved. If it was, and you enter it again, it is recorded twice. Clear it and start a new one?'}</p>
@@ -78,7 +85,7 @@ export function ClearForm({ save, formKey, onClear, row = false, className, note
   if (save.isPending) return null;
   // The first entry is there, so the same one typed again would be recorded twice: it asks here too.
   const reused = wasReused(save.error);
-  if (reused || !mayForget(save.error, formKey)) return <MaybeSaved row={row} className={className} onClear={onClear} reused={reused} note={note}>{children}</MaybeSaved>;
+  if (reused || !mayForget(save.error, formKey)) return <MaybeSaved row={row} className={className} sentKey={formKey} error={save.error} onClear={onClear} reused={reused} note={note}>{children}</MaybeSaved>;
   if (row) return <ListRow title={children} tone="danger" chevron={false} onClick={onClear} />;
   return <button type="button" className={className} onClick={onClear}>{children}</button>;
 }

@@ -229,7 +229,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
     <>
       {entries.offlineMode && <OfflineFormNote what="payment" />}
       {!pay.isPending && (draft.tried !== undefined || !mayForget(pay.error, key)) && (
-        <MaybeSaved className="btn-ghost" onClear={() => { discard(); pay.reset(); }}>This is a new payment</MaybeSaved>
+        <MaybeSaved className="btn-ghost" sentKey={key} error={pay.error} onClear={() => { discard(); pay.reset(); }}>This is a new payment</MaybeSaved>
       )}
       <PaymentPanel
         form={form} open={mine} branches={branches} today={today} busy={pay.isPending} error={payFailureWords(pay.error, false)} shopOf={shopOf}

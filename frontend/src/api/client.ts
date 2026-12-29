@@ -6,6 +6,7 @@ import { notOurServer } from '../offline/reach';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from './retail-errors';
 import { noteAnswered } from './saved-items';
 import { markSent, tryWasLost } from './sent-keys';
+import { hearServerTime } from './server-time';
 import type { components, paths } from './schema';
 
 // The typed API client. `schema.d.ts` is generated from docs/api/openapi.json (the committed
@@ -291,6 +292,7 @@ function withDeadline(real: typeof fetch): typeof fetch {
       const response = await Promise.race([real(input, init), deadline]);
       clearTimeout(timer);
       if (!notOurServer(response)) noteLineMoved();
+      if (response.headers.has('Bms-Build')) hearServerTime(response.headers.get('Date'));
       if (response.headers.has('Bms-Build')) noteRequestAnswered();
       else if (notOurServer(response)) noteServerUnreachable();
       return response;

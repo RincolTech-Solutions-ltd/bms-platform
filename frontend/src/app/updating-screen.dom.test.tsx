@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { savedOf } from '../offline/readiness';
 import { NOTHING_YET, progressAfter, savedSoFar } from './update-progress';
 import { Sheet } from './ui/Sheet';
-import { OpeningCover, UpdatingScreen } from './updating-screen';
+import { forgetTry, OpeningCover, UpdatingScreen } from './updating-screen';
 
 // The update screen (issue #1594): its share is what the phone's caches really hold of the new build, as public/offline-sw.js writes them.
 // Builds and files are invented.
@@ -58,6 +58,7 @@ const share = () => bar().getAttribute('aria-valuenow');
 const said = () => screen.getByRole('status').textContent;
 
 beforeEach(() => {
+  forgetTry();
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
   failing = false;
   kept = new Map([['bms-offline-status', new Map<string, unknown>([['/__bms-offline-active', { build: OLD }]])]]);
@@ -330,6 +331,41 @@ describe('the update screen', () => {
     await pass(100);
     expect(said()).toContain('Slow internet');
     expect(button()).toBeNull();
+  });
+
+  it('the screen closes for words about unsaved work and a new one opens at the next tap: Try again is remembered (review of #1729)', async () => {
+    await triedAgain();
+    cleanup();
+    render(<UpdatingScreen />);
+    await pass(63);
+    expect(said()).toBe(CLOSE_BROWSER);
+    expect(button()).toBeTruthy();
+  });
+
+  it('the load failed and the internet is gone: to check the internet, never to close the app', async () => {
+    const { fails } = await triedAgain();
+    act(() => setOnline(false));
+    fails();
+    await pass(70);
+    expect(said()).toBe(CHECK);
+    act(() => setOnline(true));
+    await pass(1);
+    expect(said()).toBe(CLOSE_BROWSER);
+  });
+
+  it('a save that begins while the screen still looks for the new worker: not to close the app', async () => {
+    const { markSent } = await import('../api/sent-keys');
+    await triedAgain();
+    await pass(58);
+    const regs = await navigator.serviceWorker.getRegistrations();
+    const looked = vi.spyOn(navigator.serviceWorker, 'getRegistrations').mockImplementation(async () => {
+      await markSent('key-late', async () => ({ response: new Response('', { status: 503 }) }));
+      return regs;
+    });
+    await pass(10);
+    expect(looked).toHaveBeenCalled();
+    expect(document.body.textContent).not.toContain('Close the browser');
+    await markSent('key-late', async () => ({ response: new Response('', { status: 200 }) }));
   });
 
   it('a file 50 seconds after Try again: the minute begins again', async () => {

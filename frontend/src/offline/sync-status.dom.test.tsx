@@ -6,7 +6,7 @@ import type { Me } from '../api/client';
 import { mockMe } from '../api/retail-mock';
 import { OfflineProvider, isAdmin } from './offline-context';
 import { provisionalNumber, type OutboxItem } from './outbox';
-import { SignOutWarning, waitingSentence } from './sign-out-warning';
+import { NO_ANSWER_TITLE, NO_ANSWER_WORDS, SignOutWarning, waitingSentence } from './sign-out-warning';
 import { OthersWaitingNote, SyncStatus, discardReady, dotState, openWaiting, ownSaleRule, statusWords } from './sync-status';
 import { testOffline } from './test-kit';
 
@@ -233,6 +233,36 @@ describe('signing out with sales waiting', () => {
     expect(await offline.store.profile(offline.scope)).toBeNull();
     expect(await offline.store.outbox(offline.scope)).toHaveLength(3);
     expect(waitingSentence(1)).toBe('1 sale is waiting to sync.');
+  });
+});
+
+describe('signing out with a save that has no answer (issue #1734)', () => {
+  const asked = (offline: ReturnType<typeof testOffline>, onSignOut: () => void) => show(offline, <SignOutWarning ask={1} noAnswer onSignOut={onSignOut} />);
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name, hidden: true }));
+
+  it('asks, with nothing to sync, also of a person who does not sell', () => {
+    const onSignOut = vi.fn();
+    asked(null, onSignOut);
+    expect(screen.getByTestId('sign-out-warning').hasAttribute('open')).toBe(true);
+    expect(screen.getByRole('heading', { hidden: true }).textContent).toBe('A save has no answer yet');
+    expect(screen.getByText('It may be recorded already. If you sign out, it stays on this phone for you to check.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sync now', hidden: true })).toBeNull();
+    press('Stay signed in');
+    expect(onSignOut).not.toHaveBeenCalled();
+    expect(screen.getByTestId('sign-out-warning').hasAttribute('open')).toBe(false);
+    press('Sign out');
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('is one dialog with the sales that wait', async () => {
+    const offline = testOffline(seller, { online: false });
+    if (!offline) throw new Error('a seller sells offline');
+    await withItems(offline, [item('a', 1)]);
+    asked(offline, vi.fn());
+    expect(document.querySelectorAll('dialog')).toHaveLength(1);
+    expect(screen.getByText(/1 sale is waiting to sync\./)).toBeTruthy();
+    expect(screen.getByTestId('sign-out-warning').textContent).toContain(`${NO_ANSWER_TITLE}. ${NO_ANSWER_WORDS}`);
+    expect(screen.getByRole('button', { name: 'Keep them and sign out', hidden: true })).toBeTruthy();
   });
 });
 

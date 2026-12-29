@@ -1,0 +1,21 @@
+import { webkit, type Browser } from 'playwright';
+import { afterAll, beforeAll, describe, it } from 'vitest';
+import { checkOneTabTakesIt, checkReloadKeepsIt, checkSignOut } from './tab-work-checks';
+
+// The checks of tab-work.layout.test.ts in Playwright's WebKit: the locks and the storage are the browser's own, and an
+// iPhone's browsers are all WebKit. Only LAYOUT_WEBKIT=1 lets this file into a run (layout/vitest.config.ts), as CI does.
+
+let browser: Browser;
+
+describe('what a closed tab leaves in WebKit (#1734)', () => {
+  beforeAll(async () => {
+    browser = await webkit.launch();
+  });
+  afterAll(async () => {
+    await browser?.close();
+  });
+
+  it('of several tabs that open at once, one takes it', () => checkOneTabTakesIt(browser, {}));
+  it('a page load keeps it', () => checkReloadKeepsIt(browser, {}));
+  it('after a sign-out it is there for the same person alone', () => checkSignOut(browser, {}));
+});

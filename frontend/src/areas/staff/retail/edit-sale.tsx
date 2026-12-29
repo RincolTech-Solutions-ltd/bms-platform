@@ -173,7 +173,7 @@ export function EditSaleAction({ sale }: { sale: Sale }) {
   const settled = mayForget(send.error, key);
   return (
     <>
-    {!send.isPending && !settled && <MaybeSaved className="btn-ghost" onClear={() => { discard(); send.reset(); }} />}
+    {!send.isPending && !settled && <MaybeSaved className="btn-ghost" sentKey={key} error={send.error} onClear={() => { discard(); send.reset(); }} />}
     <EditSaleFormView
       sale={sale}
       form={draft}

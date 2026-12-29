@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { businessToday } from '../../../api/retail';
-import { keyMayBeRecorded } from '../../../api/sent-keys';
+import { forgetKey, keyMayBeRecorded } from '../../../api/sent-keys';
+import { sentFromDraft, tabWork } from '../../../app/tab-work';
 import { useUnsavedWork } from '../../../app/unsaved-work';
 
 /** A fresh key for one attempt at a money-moving write (chapter 7 section 7.8). */
@@ -13,7 +14,7 @@ export function newIdempotencyKey(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** Where a form's draft and its key are kept: this tab only, surviving a reload (#77). */
+/** Where a form's draft and its key are kept: in this tab, surviving a reload (#77), and beside it on the phone for the person's next tab (#1734). */
 export interface DraftStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -22,7 +23,7 @@ export interface DraftStore {
 
 function tabStore(): DraftStore | null {
   try {
-    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+    return typeof sessionStorage === 'undefined' ? null : tabWork;
   } catch {
     return null;
   }
@@ -272,6 +273,8 @@ export function usePersistedDraft<T>(
     dropDraft(store, name);
   }, [store, name]);
   const discard = useCallback(() => {
+    // The person gave it up, after a question where it may be recorded: nothing waits for its answer any more.
+    [current.current.key, ...sentFromDraft(name)].forEach(forgetKey);
     done.current = false;
     setFinished(false);
     setMended(false);

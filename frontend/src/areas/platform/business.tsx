@@ -591,7 +591,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
             </div>
 
             {open.kind === 'payment' && payment && maybeRecorded && !busy && (
-              <MaybeSaved className="btn-ghost" onClear={() => { newPayment(); setError(null); setOpen({ kind: 'payment', reviewing: false }); }}>This is a new payment</MaybeSaved>
+              <MaybeSaved className="btn-ghost" sentKey={paymentKey} onClear={() => { newPayment(); setError(null); setOpen({ kind: 'payment', reviewing: false }); }}>This is a new payment</MaybeSaved>
             )}
             {open.kind === 'payment' && payment && !open.reviewing && (
               <PaymentFormView
