@@ -249,9 +249,47 @@ function NotOpen({ danger = false, words, label, busy, onTap }: { danger?: boole
   );
 }
 
+/** The screens the page was loaded for by itself while its stand-in stood (issue #1607), kept in the tab until they open. */
+const ALONE_KEY = 'bms.notSavedLoad';
+const ALONE_KEPT = 20;
+/** The screens of this page that have a stand-in, by the text of their import: another build's have other names. */
+const standIns = new Set<string>();
+const namesNow = () => (standIns.size > 0 ? [...standIns] : ['']);
+
+/** What is kept; null where the browser keeps nothing, so that page loads cannot be counted. Given a list, that is kept instead. */
+function loadedAlone(now?: string[]): string[] | null {
+  try {
+    const kept = now ?? (JSON.parse(window.sessionStorage.getItem(ALONE_KEY) ?? '[]') as string[]);
+    window.sessionStorage.setItem(ALONE_KEY, JSON.stringify(kept.slice(-ALONE_KEPT)));
+    return kept;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether the stand-in may still load the page by itself: once for each screen, until it opens. */
+function mayLoadAlone(): boolean {
+  const had = loadedAlone();
+  return had !== null && namesNow().some((name) => !had.includes(name));
+}
+
+/** Counts that load; what it returns takes it back, for a load that did not happen. */
+function countLoadAlone(): () => void {
+  const had = loadedAlone() ?? [];
+  loadedAlone([...had, ...namesNow().filter((name) => !had.includes(name))]);
+  return () => void loadedAlone(had);
+}
+
+/** A screen has opened: it may load the page by itself again. */
+function screenOpened(name: string): void {
+  const had = loadedAlone();
+  if (had?.includes(name)) loadedAlone(had.filter((other) => other !== name));
+}
+
 /**
  * A screen that only a page load can open. With something unsaved on the page a tap says first what that can cost. With `whenBack` it also loads by
- * itself once the server answers again (the browser's online event, or a check every 30 seconds), never over unsaved work.
+ * itself once the server answers again (the browser's online event, or a check every 30 seconds), never over unsaved work, and once only until the screen
+ * has opened: a server that answers now and then would else load the page again and again (issue #1607). After that the button is left.
  * Never a reload offline, which would show the browser's own page. The update screen shows only when there is another version (#1670).
  */
 function PageMustLoad({ words, danger, whenBack = false }: { words: string; danger?: boolean; whenBack?: boolean }) {
@@ -259,6 +297,7 @@ function PageMustLoad({ words, danger, whenBack = false }: { words: string; dang
   const [busy, setBusy] = useState(false);
   const [offline, setOffline] = useState(false);
   const { asks, say, tooSoon } = useUnsavedWarning();
+  const [alone, setAlone] = useState(() => whenBack && mayLoadAlone());
   useEffect(() => {
     if (!offline) return;
     const back = () => setOffline(false);
@@ -267,29 +306,39 @@ function PageMustLoad({ words, danger, whenBack = false }: { words: string; dang
   }, [offline]);
   const load = useCallback(
     async (tapped: boolean) => {
-      if (!tapped && hasUnsavedWork()) return;
+      if (!tapped && hasUnsavedWork()) return undefined;
       // Only a tap can agree to lose something.
       const holds = tapped && pageHoldsWork();
-      if (holds && tooSoon()) return;
+      if (holds && tooSoon()) return undefined;
       setBusy(true);
+      let loaded: Awaited<ReturnType<typeof loadPage>> | undefined;
       if (holds && !asks) {
         // Offline with nothing saved to open instead, nothing loads and nothing can be lost.
         const loads = (await lineWorks()) || (await otherBuildSaved());
         say(loads);
         setOffline(!loads);
       } else {
-        const loaded = await loadPage(tapped, holds, (reload) => get(tapped, reload));
+        loaded = await loadPage(tapped, holds, (reload) => get(tapped, reload));
         say(tapped && loaded === 'kept');
         setOffline(loaded === 'offline');
       }
       setBusy(false);
+      return loaded;
     },
     [get, asks, say, tooSoon],
   );
   // Not while it loads already; it looks again should the network go before the new version is here.
-  useWhenBack(whenBack && !getting && !busy, useCallback(() => void load(false), [load]));
+  const loadAlone = useCallback(async () => {
+    if (pageHoldsWork()) return;
+    if (!mayLoadAlone()) return setAlone(false);
+    const takeBack = countLoadAlone();
+    if ((await load(false)) !== 'gone') takeBack();
+  }, [load]);
+  useWhenBack(alone && !getting && !busy, useCallback(() => void loadAlone(), [loadAlone]));
   if (getting) return <UpdatingScreen {...getting} onTry={() => void get(true)} />;
-  const said = offline && !whenBack ? `${words} ${PRELOAD_OFFLINE_HINT}` : words;
+  // The words of the screen that is not saved promise that it opens by itself.
+  const why = !whenBack || alone ? words : offline ? 'This page did not load.' : NOT_LOADED_WORDS;
+  const said = offline && !alone ? `${why} ${PRELOAD_OFFLINE_HINT}` : why;
   return <NotOpen danger={danger} words={asks ? UNSAVED_WORDS : said} label={LOAD_AGAIN} busy={busy} onTap={() => void load(true)} />;
 }
 
@@ -311,11 +360,14 @@ const NOT_SAVED_MODULE: unknown = new Proxy({}, { get: (_target, key) => (key ==
  */
 export function screenFile<T>(load: () => Promise<T>, ms: number = SCREEN_FILE_MS, answers: () => Promise<boolean> = () => serverAnswers()): Promise<T> {
   const loading = openScreen(load);
+  const name = String(load);
   return new Promise<T>((resolve, reject) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     loading.then(
       (value) => {
+        // One that comes once the stand-in is shown has opened nothing.
+        if (!settled) screenOpened(name);
         settled = true;
         clearTimeout(timer);
         resolve(value);
@@ -335,6 +387,7 @@ export function screenFile<T>(load: () => Promise<T>, ms: number = SCREEN_FILE_M
         return;
       }
       settled = true;
+      standIns.add(name);
       resolve(NOT_SAVED_MODULE as T);
     };
     timer = setTimeout(() => void check(), ms);

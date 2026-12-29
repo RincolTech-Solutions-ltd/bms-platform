@@ -54,6 +54,8 @@ a new version asks the server too before it believes that the phone is offline (
 
 **Amended by issue #1715 (29 Dec 2026):** the too-old screen, which comes up by itself, asks the server too (decisions 3 and 11).
 
+**Amended by issue #1607 (29 Dec 2026):** the screen that is not saved on the phone loads the page by itself once, until it opens (decision 11).
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -329,6 +331,13 @@ commit time as well.
     - **Else true words.** "This page did not load. Check your internet, then try again." with Try again, which does all of the above once more, and loads the page again only when every file has come and
       the browser still goes by the failure it remembers. The first tap keeps the files that have come, the second asks for all of them anew. The worker saves what it misses of its build meanwhile. With no internet: "No internet, and this screen is not saved on this
       phone yet. It opens when the internet is back.", and it does so by itself.
+    - **Once by itself, until the screen opens (added by #1607).** The issue was about an old page whose missing file took over a minute to fail: the page loaded by itself each time the minute between two
+      loads had run out. #1670 and #1672 ended that, with the one load for each build above. The screen that is not saved on the phone had no such count: with a server that answers now and then, silent while
+      the file is waited for and there at the next look, the page loaded again about every minute for as long as that lasted. Now it loads by itself once for each screen, kept in the
+      tab by the name of its file (`bms.notSavedLoad`), so another build begins anew. When the page comes back without that screen it says "This page did not load. Check your
+      internet, then try again." with Load the page again, and nothing more by itself. The count goes when the screen opens. A file that comes after the screen that stands in for it was shown has
+      opened nothing and does not count, and a load that did not happen (no internet after all, something typed) is not counted. A browser that keeps nothing gets the button from the start,
+      since loads that cannot be counted are never made by themselves (as with the one load a minute).
     - **Said before anything is lost (added by #1677).** When only a page load is left and something on the page is unsaved, Try again does not load it: it says
       "The app must load again to open this page. Anything you have not saved may be lost." with Load the page again, which does. For a second after
       the words appear a tap does nothing, and a key held down counts once, so a double tap cannot load the page before they are read. The words go when the work
