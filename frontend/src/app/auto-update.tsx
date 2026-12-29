@@ -600,6 +600,8 @@ export async function workerTookOver(): Promise<void> {
 /**
  * The too-old screen that had given up goes on when a new version is in charge (#1687). Never with anything on the page that a page load could
  * lose, in a form that registers itself or not, nor with a save or a new session on its way: the button stays, and a tap decides.
+ * This is for after the button came. "The update goes on when the internet is back" is a promise that `backOnline` keeps whatever is on the page, as
+ * the too-old screen itself does when it comes: the server refuses this app, so nothing on it can be saved. Text in a form with no draft is lost (ADR-088).
  */
 function goOn(): void {
   if (shown.kind !== 'forced' || shown.state === 'updating') return;
@@ -608,7 +610,10 @@ function goOn(): void {
 }
 
 async function lookForTakeover(): Promise<void> {
-  if (!updater.ready && (await replacedByWorker())) updater.workerChanged();
+  if (!(await replacedByWorker())) return;
+  // Ready before, and the browser told of no takeover since: the too-old screen may still show its button (issue #1709).
+  if (updater.ready) goOn();
+  else updater.workerChanged();
 }
 
 /** Wires the updater to the browser: the checks, the idle clock and the tab's visibility. No router wiring any more (#1031): a

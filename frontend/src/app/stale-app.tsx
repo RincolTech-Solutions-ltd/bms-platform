@@ -1,7 +1,6 @@
 import { createLazyRoute, useRouter, type ErrorComponentProps } from '@tanstack/react-router';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { coverWhileSaving, PRELOAD_OFFLINE_HINT, reportPreloadError, useScreenStands } from './auto-update';
-import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline } from '../offline/connectivity';
 import { otherBuildSaved } from '../offline/readiness';
 import { coverStays } from './update-cover';
@@ -201,7 +200,7 @@ export function ScreenNotSaved() {
   const [busy, setBusy] = useState(false);
   const load = useCallback(
     async (tapped: boolean) => {
-      if (!tapped && hasUnsavedWork()) return;
+      if (!tapped && pageHoldsWork()) return;
       setBusy(true);
       await loadPage(tapped, () => get(tapped ? loadOnTap : loadFreshApp));
       setBusy(false);
@@ -606,7 +605,7 @@ function NewVersionReady() {
   // Frozen at the first render, like offline and reloading below (review of #1031): read live, clearing the cart while
   // this screen is up would flip it from rendering nothing to drawing its own alert over the still-shown notice, duplicating
   // it (rule 32).
-  const [unsaved] = useState(hasUnsavedWork);
+  const [unsaved] = useState(pageHoldsWork);
   const [offline, setOffline] = useState(isOffline);
   // While the new app downloads the page must not be reloaded again, so the update screen shows instead of the button.
   const [getting, get] = useFreshApp();
@@ -628,8 +627,9 @@ function NewVersionReady() {
   // offline message was promising in the first place.
   useEffect(() => {
     if (!offline || unsaved || getting || covered) return;
-    const back = () => load(loadFreshApp);
-    window.addEventListener('online', back, { once: true });
+    // Typed since: the button stays, and the next time the internet is back it looks again.
+    const back = () => !pageHoldsWork() && load(loadFreshApp);
+    window.addEventListener('online', back);
     return () => window.removeEventListener('online', back);
   }, [offline, unsaved, getting, covered, load]);
   if (unsaved) return null;

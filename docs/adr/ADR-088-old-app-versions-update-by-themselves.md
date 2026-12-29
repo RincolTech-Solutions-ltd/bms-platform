@@ -42,6 +42,9 @@ version" is said only when there is one. It replaces decision 4's rule that a fa
 **Amended by issue #1672 (29 Dec 2026, the product owner):** decisions 12 and 13 below are added: the server's log hears of a screen file that did not
 arrive, and the update screen and its cover show the business's own icon.
 
+**Amended by issue #1709 (29 Dec 2026):** decision 14 no longer claims to explain the failed run, says that text typed in any form holds a page load back, and
+names the one case where such text is lost.
+
 **Amended by issue #1687 (29 Dec 2026):** decision 14 below is added: an update goes on after failed answers and after a line that went dead.
 
 **Amended by issue #1677 (29 Dec 2026):** decision 11 says what stands before Try again loads a page with something unsaved, what is said when this browser does
@@ -392,10 +395,23 @@ commit time as well.
       it again is the way out: the browser then ends that worker. Read from the code, not tried on a phone.
     - **Seen in every run: the update went on 6 to 11 seconds after the internet was back.** At the browser's `online` event the app's own word still
       said offline, so only the next look, every 10 seconds, went on. The server is now asked at that event.
-    - **The failed run itself: explained by that last point as far as can be known.** Its own steps, on the code before this, end on
-      that button and wait the same 90 seconds when the internet comes back about when the packs are given up, 10 seconds into the saving: 9.7 seconds
-      failed in Chromium only, as in the run, 10.04 and 10.3 seconds in both. At the other moments tried they pass. The log of the run has no state of the
-      page, so that its moment was this one is not proven. The test now says what the page, the workers and the server were doing when it runs out of time.
+    - **The failed run itself: not explained (corrected by #1709).** This point first named a line that came back about 10 seconds into the saving.
+      That stops the code before this on the same button (9.7 seconds in Chromium only, 10.04 and 10.3 seconds in both), and is repaired, but it is another
+      case: the failed run took 94 seconds with 90 of them the last wait, so there the line was back within about a second. The test failed once more with the same timing,
+      in Chromium, on a branch without this decision. The line cut in the first second and back 5 milliseconds to 1 second later passed every time,
+      on the code before (13 times) and on this one (13 times). When files are asked for one
+      by one during such a cut and never answered, the code before stops, in both browsers; this one goes on in most runs, but in WebKit it still ended on the button in 2 of 14
+      (its own issue, not explained yet).
+      Whether the failed run was that is not known: neither log has the state of the page. The test now prints the words
+      of the cover, the build of the page and the state of its workers when it runs out of time.
+    - **Text in a form that does not register holds a page load too (added by #1709).** Two screens that load a new version by themselves, the one that is not saved
+      on the phone and the one whose files a newer version replaced, looked only at forms that register their work. They now
+      look at the page as well (decision 7).
+    - **One case where typed text is lost, by choice (#1709).** When the too-old screen says "The update goes on when the internet is back", the page loads
+      once it is back, whatever is on it, as it does when that screen first comes (decision 3). Forms that keep a draft bring it back; text typed in a form that does not register is lost. The server refuses
+      this app by then, so it could not be saved from this page, and the screen has promised to go on. Only after the button came does typed text hold the load back.
+    - **A takeover that the browser does not tell of (added by #1709).** With a version ready before, the too-old screen's button stayed until a tap. The page
+      looks who is in charge when it is shown again and when a worker says that its build is saved; that look now makes the screen go on too.
 
 ## Consequences
 
