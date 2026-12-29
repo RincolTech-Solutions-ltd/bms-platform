@@ -16,7 +16,7 @@ public interface ImportedStock {
 
     /**
      * Checks, before anything is made, that the caller may add stock at the branch ({@code retail.stocktake.commit} there; a
-     * store or shop that keeps goods), and the day the stock is dated: today, or for a list kept on the phone offline the day
+     * store or shop that keeps goods), and for a list kept on the phone offline the day its stock is dated, the day
      * it was made, judged as every entry kept offline is (ADR-067 decision 13). Writes nothing.
      *
      * @param branchId the branch asked for, or null for the caller's one branch
@@ -55,6 +55,9 @@ public interface ImportedStock {
     /** The purchase recorded and what it cost. */
     record Paid(String purchaseNo, long totalMinor) {}
 
-    /** The branch the stock goes to and the day it is dated. */
+    /**
+     * The branch the stock goes to and the day it is dated: the day a list kept on the phone offline was made, or null for
+     * today, read once the stock is locked (issue #1710).
+     */
     record Opening(UUID branchId, LocalDate day) {}
 }

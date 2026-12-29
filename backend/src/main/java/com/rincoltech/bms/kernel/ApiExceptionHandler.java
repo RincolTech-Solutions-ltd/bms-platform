@@ -2,6 +2,7 @@ package com.rincoltech.bms.kernel;
 
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,6 +24,8 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  */
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
+
+    private static final Set<String> RETRYABLE = Set.of("40P01", "40001", "55P03");
 
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
@@ -78,9 +81,9 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> handleUnexpected(Exception e) {
         if (isRetryable(e)) {
-            // PostgreSQL chose this transaction as a deadlock victim or a serialisation loser. Nothing
-            // was committed, the idempotency key rolled back with it, so the same request is safe to
-            // send again (chapter 7 section 7.8).
+            // PostgreSQL chose this transaction as a deadlock victim or a serialisation loser, or its wait for a lock
+            // ran out (issue #1710). Nothing was committed, the idempotency key rolled back with it, so the same
+            // request is safe to send again (chapter 7 section 7.8).
             log.warn("Transaction aborted by the database, client told to retry");
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .header(HttpHeaders.RETRY_AFTER, "1")
@@ -88,7 +91,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
                             HttpStatus.CONFLICT,
                             "transaction_conflict",
                             "Try again",
-                            "Another request changed the same records at the same moment and nothing was saved."
+                            "Another request was working on the same records at the same moment and nothing was saved."
                                     + " Send the same request again."));
         }
         log.error("Unhandled exception", e);
@@ -131,12 +134,15 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(status).headers(headers).body(problem);
     }
 
-    /** SQLSTATE {@code 40P01} (deadlock detected) or {@code 40001} (serialization failure) anywhere in the causes. */
+    /**
+     * SQLSTATE {@code 40P01} (deadlock detected), {@code 40001} (serialization failure) or {@code 55P03} (the wait for a lock
+     * ran out, 5 seconds in a request with an Idempotency-Key) anywhere in the causes.
+     */
     static boolean isRetryable(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
             if (t instanceof SQLException sql) {
                 for (SQLException next = sql; next != null; next = next.getNextException()) {
-                    if ("40P01".equals(next.getSQLState()) || "40001".equals(next.getSQLState())) {
+                    if (next.getSQLState() != null && RETRYABLE.contains(next.getSQLState())) {
                         return true;
                     }
                 }
