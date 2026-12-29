@@ -699,7 +699,8 @@ function NewVersionReady() {
     return () => window.removeEventListener('online', back);
   }, [offline, unsaved, getting, covered, load]);
   if (unsaved) return null;
-  if (getting) return <UpdatingScreen {...getting} onTry={() => void load(true)} />;
+  // Not `load`, whose words about unsaved work this screen would hide: they were said before it came.
+  if (getting) return <UpdatingScreen {...getting} onTry={() => void get(true)} />;
   const words = asks ? UNSAVED_WORDS : offline ? OFFLINE_MESSAGE : 'A new version of the app is ready.';
   return <NotOpen words={words} label={LOAD_AGAIN} busy={busy} onTap={() => void load(true)} />;
 }

@@ -1034,9 +1034,18 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
     expect(reload).not.toHaveBeenCalled();
     const later = performance.now() + 1_100;
     const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
+    reload.mockImplementationOnce(() => {
+      throw new Error('the page did not go');
+    });
     await tap();
     clock.mockRestore();
     expect(reload).toHaveBeenCalledTimes(1);
+    // It could not finish: one tap on Try again loads, with nothing said where nobody can see it.
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 });
 
