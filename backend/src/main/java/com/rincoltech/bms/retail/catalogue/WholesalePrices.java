@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -120,6 +121,7 @@ public interface WholesalePrices {
     /**
      * Sets or takes off each price, from now on. Called after the item's cost is as this save leaves it. {@code madeAt} is when
      * a save kept on a phone with no network was made, null for any other: a price decided after that stays as it is.
+     * {@code today} is the day the caller's whole save counts as (issue #1637).
      */
-    Saved save(Target target, List<ItemPrices> items, Instant madeAt);
+    Saved save(Target target, List<ItemPrices> items, LocalDate today, Instant madeAt);
 }

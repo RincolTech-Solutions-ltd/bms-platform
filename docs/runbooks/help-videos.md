@@ -53,8 +53,8 @@ has the same house style, the one the owner approved on 17 Dec 2026, and that st
   rolling release `help-videos` of this repository, named `<article>-<version>.<kind>`. `frontend/scripts/help-videos.mjs`
   publishes them (`npm run help:videos:publish`, `make help-videos-publish`) and fetches them (`npm run help:videos:fetch`,
   `make help-videos-fetch`), checking each against the manifest's SHA-256. A file that did not arrive whole is tried 3 times in all, with a
-  pause of 5 and then 20 seconds. One request may take 60 seconds and all files together 10 minutes; after that nothing more is
-  asked for. A file that keeps failing, was not reached or is not on the release (404) is named, and the build stops. Files that did
+  pause of 5 and then 20 seconds. One request may take 60 seconds and all files together 10 minutes, which for all 195 files takes a line
+  of about 3.6 Mbit/s; after that nothing more is asked for. A file that keeps failing, was not reached or is not on the release (404) is named, and the build stops. Files that did
   arrive are kept, so on a slow line run it again. The web image's
   Dockerfile and CI's unit test and build parts fetch them, so Caddy serves `/help-videos/*` from the image as before.
 
