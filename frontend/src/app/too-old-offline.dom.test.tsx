@@ -209,3 +209,27 @@ it('one question at a time: a refusal, the ten second look and the browser\'s ow
   await pass(100);
   expect(reload).toHaveBeenCalledTimes(1);
 });
+
+it('an answer that comes once the update has begun changes nothing: "Updating the app" stays', async () => {
+  healthz = noLine;
+  await refused();
+  await pass(100);
+  let answer: (r: Response) => void = () => undefined;
+  healthz = () => new Promise<Response>((done) => (answer = done));
+  const before = asked;
+  await pass(10_000);
+  expect(asked).toBe(before + 1);
+  const late = answer;
+  // The line is back meanwhile, and a load begins that does not end.
+  phoneSays(true);
+  const { forceUpdate } = await import('./auto-update');
+  const load = vi.fn(() => new Promise<never>(() => undefined));
+  act(() => forceUpdate(load, () => true));
+  expect(load).toHaveBeenCalledTimes(1);
+  late(works());
+  await pass(100);
+  expect(words()).toContain('Updating the app');
+  expect(words()).not.toContain('No internet');
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(reload).not.toHaveBeenCalled();
+});

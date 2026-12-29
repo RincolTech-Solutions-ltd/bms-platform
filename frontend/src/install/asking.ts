@@ -1,4 +1,5 @@
 import { businessToday, daysBefore } from '../api/retail';
+import { draftInTab } from '../app/draft-in-tab';
 import { hasUnsavedWork } from '../app/unsaved-work';
 import { LAYOUT_HOME } from '../areas/staff/layout-choice';
 import { appKnownOffline } from '../offline/connectivity';
@@ -54,15 +55,6 @@ export function rememberAsked(now: Date = new Date()): boolean {
 
 /** Home of either layout, exactly: a record, a list or a form under it is not Home. */
 export const isHome = (pathname: string): boolean => Object.values(LAYOUT_HOME).includes(pathname.replace(/\/+$/, '') as '/staff');
-
-/** A form of this tab holds typed changes, though it is not on the screen (areas/staff/retail/idempotency.ts keeps the mark). */
-function draftInTab(): boolean {
-  try {
-    return Object.keys(sessionStorage).some((key) => key.startsWith('retail-draft-busy:') && sessionStorage.getItem(key) === '1');
-  } catch {
-    return false;
-  }
-}
 
 /** A sheet or dialog open over the page. The phone's side menu stays in the page as a dialog while it is closed, inside a hidden part. */
 const dialogOpen = (): boolean =>
