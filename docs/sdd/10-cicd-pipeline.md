@@ -116,13 +116,14 @@ host's runner takes it.
 **The frontend runs as six parts (issue #1678, ADR-248).** One job took 32 minutes on a good runner and over its limit of 45 on a
 slow one. Three jobs, each a matrix of two halves, now run at the same time: `frontend-unit` (the unit tests, after fetching the help
 videos; the second half also checks the typed API client and the types), `frontend-layout` (the layout checks in Chromium) and
-`frontend-app` (the layout checks in WebKit, `npm run build`, `check-help-precache.mjs` and the offline checks, for which each half
+`frontend-app` (the layout checks in WebKit, the help videos, `npm run build`, `check-help-precache.mjs` and the offline checks, for which each half
 makes its own two builds). Vitest's `--shard=N/2` deals the test files out by a hash of their path, so a new file lands in one half
 by itself. A half has as many Vitest workers as the whole suite had, so a test that measures time has no more neighbours than before.
 Each part has a limit of 30 minutes and the prose-only step. The required check keeps its name: the job `frontend` needs the parts,
 runs `if: always()` and fails unless every result is `success`; failed, cancelled and skipped are red. `test_ci_parts.py` runs in the
-Delivery job, also on a prose change: it fails when a job is missing from the `needs` of its collecting job, frontend or backend,
-when a named half does not run, or when a frontend test file belongs to no part. Locally, `npm test` and `npm run test:layout` still
+Delivery job, also on a prose change: it fails when a job is missing from the `needs` of its collecting job or a part's matrix is not
+exactly its halves, frontend or backend, when a frontend part's commands or conditions are not exactly those it lists, when a Vitest
+settings file leaves files out, or when a frontend test file belongs to no suite. Locally, `npm test` and `npm run test:layout` still
 run a whole suite. Runbook: `docs/runbooks/deploy.md`, "The Frontend check is red or slow".
 
 **Maven files (ADR-226, issue #1499).** The four shards and the api image build start from one saved copy of the Maven repository in

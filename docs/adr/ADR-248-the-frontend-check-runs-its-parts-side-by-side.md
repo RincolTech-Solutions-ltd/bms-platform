@@ -19,7 +19,7 @@ reached was passing. A second try costs the full time again, and every test we a
    |---|---|
    | `frontend-unit` | Half of the unit tests, after fetching the help videos. The second half also checks the typed API client and the types. |
    | `frontend-layout` | Half of the layout checks in Chromium. |
-   | `frontend-app` | Half of the layout checks in WebKit, the build with the check of its list of offline files, and half of the offline checks. |
+   | `frontend-app` | Half of the layout checks in WebKit, the help videos, the build with the check of its list of offline files, and half of the offline checks. |
 
 2. **Vitest's own `--shard` makes the halves.** It sorts the test files by a hash of their path and cuts the list, so each file is in
    one half, the same one on every run, and a new file needs no change of the workflow. The WebKit files are now found by their name
@@ -32,8 +32,12 @@ reached was passing. A second try costs the full time again, and every test we a
 5. **Each half of `frontend-app` builds the app itself.** The build takes about a minute. Handing it over would use artifact storage,
    which is limited, and make one half wait for another job.
 6. **A test guards the split**: `.github/scripts/test_ci_parts.py`, in the check "Workflows, scripts and compose files", also on a prose
-   change. It fails when a job is not in the `needs` of its collecting job (the backend's too), when a half that is named does not run,
-   when a part can be skipped or forgiven, when a check of the old job is gone, and when a frontend test file is in no part.
+   change. It fails when a job is not in the `needs` of its collecting job and when a part's matrix is not exactly its halves (the
+   backend's too). For the frontend it also holds the exact commands and conditions of each part, the npm scripts behind them and the
+   files each Vitest settings file looks for, and it fails when a test file belongs to no suite. It does not read what a test does: one
+   marked as skipped in its own file is for the review to see.
+7. **The videos are fetched before the build in `frontend-app` too**, as the web image does. `check-help-precache.mjs` makes sure that no
+   video is saved for offline, which proves nothing about a build that holds none, so it now fails on such a build.
 
 ## Consequences
 
@@ -49,7 +53,8 @@ runners at once where it used 1. When several pull requests run at once some par
 **Watch for:**
 
 - A half is cut by the number of files, not by their time, so one half is longer than the other. When one passes 15 minutes, raise
-  the number of parts: `shard: [1, 2, 3]`, the `/2` of its commands and the "of 2" of its name. The test says when one is forgotten.
+  the number of parts: `shard: [1, 2, 3]`, the `/2` of its commands, the "of 2" of its name, and the same in `test_ci_parts.py`.
+- A change of a frontend command in `ci.yml` needs the same change in `test_ci_parts.py`. That is meant: it is the second look.
 - One file cannot be cut. The longest layout file takes over 5 minutes alone; split it before adding much to it.
 - On self-hosted runners (`CI_RUNS_ON` not set) several parts can share one machine, and point 4 no longer holds there.
 

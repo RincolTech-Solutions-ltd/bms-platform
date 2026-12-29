@@ -153,8 +153,10 @@ It should be rare, because a normal run downloads nothing (issue #1499, ADR-226)
   part takes well under 15. Look for a test that hangs before you re-run it.
 - **"a frontend part did not pass (... skipped ...)"**: a part did not start at all. That is a fault in `ci.yml`, never a pass.
 - **A part has grown past 15 minutes:** raise its number of parts in `ci.yml`: the `shard` list, the `/2` of its commands and the
-  "of 2" of its name. `python3 .github/scripts/test_ci_parts.py` says what was forgotten. Never change the name of the required
+  "of 2" of its name, and its commands in `.github/scripts/test_ci_parts.py`, which fails while the two differ. Never change the name of the required
   check: branch protection waits for that exact name.
+- **"the build holds no help video"**: `check-help-precache.mjs` needs the videos in the build. On a laptop run
+  `npm run help:videos:fetch` before `npm run build`.
 - **A new test file** needs nothing here when it ends like the others: `*.test.ts(x)` in `src/`, and `*.layout.test.ts`,
   `*.webkit.layout.test.ts` or `*.sw.test.ts` in `layout/`. Any other place turns "Workflows, scripts and compose files" red.
 

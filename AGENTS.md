@@ -922,7 +922,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (the frontend check in parts, issue #1678, ADR-248):** CI only. `frontend-unit`, `frontend-layout` and `frontend-app` in `ci.yml`,
   two halves each; the job `frontend` keeps the required name and only collects. A new test file is picked up by its name:
   `*.test.ts(x)` in `src/`, `*.layout.test.ts`, `*.webkit.layout.test.ts` or `*.sw.test.ts` in `layout/`; `.github/scripts/test_ci_parts.py`
-  refuses any other place, and a new job of `ci.yml` that no collecting job needs. Runbook `docs/runbooks/deploy.md`, "The Frontend check is red or slow".
+  refuses any other place, a new job of `ci.yml` that no collecting job needs, and a frontend command that differs from its own list, so
+  change both. `check-help-precache.mjs` needs `npm run help:videos:fetch` before the build. Runbook `docs/runbooks/deploy.md`, "The Frontend check is red or slow".
 - **Built (the staging Pi restarts itself, issue #1483, ADR-225):** host side only, staging only. `deploy/pi-watchdog/`:
   `pi-net-watchdog.sh` (a service on the Pi) restarts the host after 5 minutes without a 200 from the public `/version` page, not in
   the first 10 minutes of uptime, not before an hour of uptime after its own restart (for the whole boot, by a mark with the boot id; every boot when
@@ -3131,7 +3132,7 @@ Accepted (this list is the ADR index):
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
 - ADR-248 The frontend check runs its parts side by side (Accepted, #1678; as ADR-006 amended does for the backend): six parts by Vitest's
-  `--shard`, the required check only collects; `test_ci_parts.py` fails on a part nobody waits for or a test file in no part.
+  `--shard`, the required check only collects; `test_ci_parts.py` fails on a part nobody waits for, a changed frontend command or a test file in no suite.
 - ADR-247 A person can see buying prices without profit (Accepted, #1652; amends ADR-055 and ADR-020 decision 10): `retail.cost.read`, the
   role `retail_costs` per shop, read only; the places that show a cost to it are listed, everything else keeps `retail.profit.read`.
 - ADR-246 A package with no price of its own in a price list follows the price of the single unit (Accepted, #1621; amends ADR-033 and 243): that

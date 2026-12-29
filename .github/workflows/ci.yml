@@ -205,8 +205,8 @@ jobs:
   # tests, the layout checks in Chromium, and what needs WebKit or the built app, each in two halves. Vitest's own --shard deals the
   # test files out by a hash of their path, so a new test file lands in one half by itself and none is in both. A half has a runner
   # of its own and as many Vitest workers as the whole suite had, so a test that measures time has no more neighbours than before.
-  # The job "frontend" below collects the results under the name branch protection requires. .github/scripts/test_ci_parts.py checks
-  # all of this: a part the collecting job does not wait for, or a test file no part runs, turns the Delivery check red.
+  # The job "frontend" below collects the results under the name branch protection requires. .github/scripts/test_ci_parts.py holds
+  # the exact commands of these three jobs: a change here needs the same change there, or the Delivery check turns red.
   frontend-unit:
     name: Frontend unit tests ${{ matrix.shard }} of 2
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
@@ -236,7 +236,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
         if: steps.scope.outputs.run == 'true'
-      # The types go with the second half, the shorter one.
+      # One half is enough for the typed API client and the types.
       - name: Typed API client matches the committed contract
         if: steps.scope.outputs.run == 'true' && matrix.shard == 2
         run: |
@@ -339,6 +339,10 @@ jobs:
         run: |
           npx playwright install webkit
           LAYOUT_WEBKIT=1 npx vitest run --reporter=verbose --config layout/vitest.config.ts --shard=${{ matrix.shard }}/2 .webkit.layout.test.ts
+      # Fetched before the build, as the web image does, so check-help-precache.mjs has videos to look for in the offline lists.
+      - name: Help videos from the release
+        if: steps.scope.outputs.run == 'true'
+        run: npm run help:videos:fetch
       - run: npm run build
         if: steps.scope.outputs.run == 'true'
       - name: The service worker precaches the help articles and pictures (issue #598)
