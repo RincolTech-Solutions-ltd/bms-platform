@@ -7,6 +7,8 @@ import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
+import com.rincoltech.bms.testsupport.Api;
+import com.rincoltech.bms.testsupport.Api.Role;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -31,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -126,6 +129,12 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
                 "retail_advance_repayments",
                 "retail_price_history",
                 "retail_products",
+                "retail_sales",
+                "retail_categories",
+                "retail_units",
+                "retail_cash_parties",
+                "retail_suppliers",
+                "retail_customers",
                 "retail_stocktakes",
                 "retail_stock_movements",
                 "journal_entries",
@@ -190,6 +199,10 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
     /** What the nightly job does to a key past its 7 days (CoreJobs, core.idempotency-key-purge). */
     void sevenDaysPass() {
         theMigrationKeepsTheSame();
+        forgetKeys();
+    }
+
+    void forgetKeys() {
         TestDatabase.owner()
                 .sql("UPDATE idempotency_keys SET expires_at = now() - interval '1 second' WHERE tenant_id = ?")
                 .param(t.tenantId())
@@ -373,6 +386,70 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
                         "offline",
                         offline));
         softly.assertAll();
+    }
+
+    /** The owner lets salespeople record savings (ADR-115). */
+    void salespeopleSaveWithTheAmount() {
+        UUID owner = Api.staff(t, Api.email("late-owner"), new Role("tenant_admin", null));
+        TestDatabase.owner()
+                .sql("UPDATE users SET is_owner = true WHERE id = ?")
+                .param(owner)
+                .update();
+        HttpHeaders h = cb.api.headers("core.settings.manage,core.settings.read", "*", Map.of());
+        h.set("X-Dev-User-Id", owner.toString());
+        int version = http.exchange("/api/v1/settings", HttpMethod.GET, new HttpEntity<>(h), JsonNode.class)
+                .getBody()
+                .get("version")
+                .asInt();
+        h.add("If-Match", "\"" + version + "\"");
+        ResponseEntity<JsonNode> r = http.exchange(
+                "/api/v1/settings",
+                HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("salespeople_see_savings_amount", true), h),
+                JsonNode.class);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+    }
+
+    /** The sales staff route has a path of its own, so its own row; what the seller reads back is what a seller may read. */
+    @Test
+    void savingsOfTheSalesStaffAreRecordedOnceHoweverLateTheyAreSentAgain() {
+        salespeopleSaveWithTheAmount();
+        Map<String, Object> offline = offline(Duration.ZERO);
+        LocalDate day =
+                LocalDate.ofInstant(Instant.parse((String) offline.get("occurred_at")), BusinessClock.DEFAULT_ZONE);
+        ok(cb.sale(hq, "cash", product, "10", day));
+        String seller = RetailTestSupport.SALES;
+        RetailTestSupport phone = new RetailTestSupport(http, t);
+        ResponseEntity<JsonNode> suggestion = phone.call(
+                HttpMethod.GET,
+                "/savings/sales-staff/suggestion?branch_id=" + hq + "&date=" + day,
+                null,
+                seller,
+                hq.toString(),
+                Map.of());
+        ok(suggestion);
+        Map<String, Object> savings = body(
+                "branch_id",
+                hq,
+                "suggestion_token",
+                suggestion.getBody().get("suggestion_token").asString(),
+                "offline",
+                offline);
+        String key = CashbookTestSupport.key();
+        ResponseEntity<JsonNode> first =
+                phone.postKeyed("/savings/sales-staff", savings, seller, hq.toString(), key);
+        ok(first);
+        Map<String, Long> before = written();
+        sevenDaysPass();
+
+        ResponseEntity<JsonNode> again =
+                phone.postKeyed("/savings/sales-staff", savings, seller, hq.toString(), key);
+
+        assertThat(again.getStatusCode()).as("%s", again.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(again.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
+        // Nothing more than the first answer showed: a seller never reads the profit.
+        assertThat(again.getBody()).isEqualTo(first.getBody());
+        assertThat(written()).isEqualTo(before);
     }
 
     @Test
@@ -624,6 +701,64 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
                 .isEqualTo(approved.getBody().get("subject_id").asString());
         assertThat(rows("retail_expenses")).isEqualTo(1);
         assertThat(rows("approval_requests")).isEqualTo(1);
+    }
+
+    /** The kinds that rest on an id of their own (the table of ADR-249): a sale, and a record made under a temporary id. */
+    @Test
+    void aSaleAndARecordWithATemporaryIdAreThereOnceWithNothingKeptOfTheirKey() {
+        UUID category = cb.api.category("Test Shelf 1740");
+        UUID unit = cb.api.unit("u-1740");
+        Map<String, Map<String, Object>> sent = new LinkedHashMap<>();
+        Map<String, Object> sale = body(
+                "branch_id",
+                hq,
+                "payment_method",
+                "cash",
+                "lines",
+                List.of(Map.of("product_id", product, "qty", "2")),
+                "client_sale_id",
+                UUID.randomUUID());
+        sent.put("/sales", sale);
+        sent.put(
+                "/products",
+                body(
+                        "description",
+                        "Test Lamp 1740",
+                        "category_id",
+                        category,
+                        "unit_id",
+                        unit,
+                        "cost_minor",
+                        600,
+                        "sell_minor",
+                        1_000));
+        sent.put("/categories", body("name", "Test Ropes 1740"));
+        sent.put("/units", body("name", "u-1740-coil"));
+        sent.put("/cash-parties", body("name", "Test Porter 1740", "kind", "other"));
+        sent.put("/suppliers", body("name", "Test Depot 1740"));
+        sent.put("/customers", body("name", "Test Client 1740"));
+        SoftAssertions softly = new SoftAssertions();
+        long kept = rows("recorded_entries");
+        sent.forEach((path, body) -> {
+            if (body != sale) {
+                body.put("client_ref", UUID.randomUUID());
+            }
+            String key = CashbookTestSupport.key();
+            ResponseEntity<JsonNode> first = post(path, body, key);
+            ok(first);
+            Map<String, Long> before = written();
+            forgetKeys();
+            ResponseEntity<JsonNode> again = post(path, body, key);
+            softly.assertThat(again.getStatusCode().is2xxSuccessful())
+                    .as("%s sent again: %s", path, again.getBody())
+                    .isTrue();
+            softly.assertThat(again.getBody().path("id").asString())
+                    .as("%s: the record of the second answer", path)
+                    .isEqualTo(first.getBody().path("id").asString());
+            softly.assertThat(written()).as("%s: rows written", path).isEqualTo(before);
+        });
+        softly.assertThat(rows("recorded_entries")).isEqualTo(kept);
+        softly.assertAll();
     }
 
     // ------------------------------------------------------------------------------- the stock count

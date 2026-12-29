@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { lastOnline, rememberOnline } from './connectivity';
-import { ENTRY_PATHS, isKept, lostBody, offlineBody, offlineEntry, sentWords } from './entries';
+import { ENTRY_PATHS, UNDATED_KINDS, isKept, lostBody, offlineBody, offlineEntry, sentWords } from './entries';
 import { entryStateWords, serverHasWords } from './entry-state';
-import { GAVE_UP_CODE, MAX_SERVER_TRIES, classifyEntry, failedCount, provisionalNumber, sentEntries, waiting, waitingWords, type OutboxItem } from './outbox';
+import { GAVE_UP_CODE, MAX_SERVER_TRIES, RECORD_KINDS, classifyEntry, failedCount, provisionalNumber, sentEntries, waiting, waitingWords, type EntryKind, type OutboxItem } from './outbox';
 import { memoryStore } from './store';
 import { SyncEngine, type Answer } from './sync-engine';
 import { statusWords } from './sync-status';
@@ -251,5 +253,40 @@ describe('the entries of the second slice of issue #1055', () => {
     // Only a price change is told about a price (review of #1057): another kind keeps the server's own words.
     const other = classifyEntry(409, { code: 'version_conflict', detail: 'The resource changed since it was read.' }, 'advance');
     expect(other.kind === 'refused' && other.message).toBe('The resource changed since it was read.');
+  });
+});
+
+describe('an entry sent again after more than 7 days is recorded once (issue #1740, ADR-249)', () => {
+  const root = join(process.cwd(), '..');
+  const adr = readFileSync(join(root, 'docs/adr/ADR-249-an-entry-of-the-phone-is-recorded-once-however-late-it-is-sent-again.md'), 'utf8');
+  const serverTest = readFileSync(join(root, 'backend/src/test/java/com/rincoltech/bms/retail/RetailEntrySentAgainLateIT.java'), 'utf8');
+  const rows = [...adr.matchAll(/^ *\| `([a-z-]+)` \| (`\/api[^|]*) \| (yes|no) \|(.*)\|$/gm)].map((m) => ({
+    kind: m[1], routes: [...m[2].matchAll(/`([^`]+)`/g)].map((r) => r[1]), kept: m[3] === 'yes', why: m[4].trim(),
+  }));
+
+  it('says for every kind the phone keeps how the server knows it again', () => {
+    // A new kind without a row in the table of ADR-249 stops here: choose whether its route calls Idempotency.onceForGood.
+    expect(rows.map((r) => r.kind).sort()).toEqual(['sale', ...Object.keys(ENTRY_PATHS)].sort());
+    for (const r of rows.filter((x) => x.kind !== 'sale')) {
+      expect(r.routes[0].startsWith(ENTRY_PATHS[r.kind as EntryKind].split('?')[0]), r.kind).toBe(true);
+    }
+  });
+
+  it('rests on a temporary id only for a record that moves no money and no stock, as Quick add does', () => {
+    for (const r of rows.filter((x) => !x.kept)) {
+      expect(r.why, r.kind).not.toBe('');
+      if (r.kind === 'sale') continue;
+      expect(RECORD_KINDS, r.kind).toContain(r.kind);
+      expect(UNDATED_KINDS, r.kind).toContain(r.kind);
+    }
+  });
+
+  it('sends every one of them again to the real server after its key is gone', () => {
+    for (const r of rows) {
+      for (const route of r.routes) {
+        // "/sales/{id}/payments" is written there as "/sales/" + id + "/payments".
+        for (const part of route.replace('/api/v1/retail', '').split('{id}')) expect(serverTest, `${r.kind}: ${route}`).toContain(part);
+      }
+    }
   });
 });

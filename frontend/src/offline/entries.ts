@@ -84,7 +84,7 @@ const CHOSEN_DAY_FIELDS = ['business_date', 'date_reason'];
  */
 // Issue #1055, last slice (ADR-153): a new record has no day either. Quick add is an entry of a day (review of #1058): its
 // opening stock is dated the day it was made, from its offline block, and offline it never takes money from the till.
-const UNDATED_KINDS: EntryKind[] = ['item', 'price', 'payment-reversal', 'category', 'unit', 'party', 'supplier', 'customer'];
+export const UNDATED_KINDS: EntryKind[] = ['item', 'price', 'payment-reversal', 'category', 'unit', 'party', 'supplier', 'customer'];
 
 /**
  * Issue #1161 (ADR-174), review of #1163: the client rules version this build writes in every offline block. A build that

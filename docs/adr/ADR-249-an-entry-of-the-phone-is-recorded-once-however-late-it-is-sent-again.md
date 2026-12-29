@@ -26,6 +26,37 @@ counted then, although the counter had recorded usage since.
    withdrawals, deliveries, stock moves, usage, stock counts, sale payments, account payments and their reversals, price changes,
    advances, repayments, Quick add, and a list of items. They call `Idempotency.onceForGood`. A new route the phone may keep calls it
    too. A Quick add keeps its item's id and is answered with the item as it is now, with no quantity, as nothing is added.
+   Every kind the phone's outbox keeps (`EntryKind` and `ENTRY_PATHS`), and whether its id is kept in `recorded_entries`:
+
+   | Kind | Route | Kept | Why not |
+   |---|---|---|---|
+   | `sale` | `/api/v1/retail/sales` | no | its `client_sale_id` is on the sale for good, unique in the business |
+   | `expense` | `/api/v1/retail/expenses` | yes | |
+   | `savings` | `/api/v1/retail/savings`, `/api/v1/retail/savings/sales-staff` | yes | |
+   | `banking` | `/api/v1/retail/bankings` | yes | |
+   | `withdrawal` | `/api/v1/retail/withdrawals` | yes | |
+   | `purchase` | `/api/v1/retail/purchases` | yes | |
+   | `transfer` | `/api/v1/retail/transfers` | yes | |
+   | `usage` | `/api/v1/retail/usage` | yes | |
+   | `stocktake` | `/api/v1/retail/stocktakes` | yes | |
+   | `items` | `/api/v1/retail/products/import` | yes | |
+   | `sale-payment` | `/api/v1/retail/sales/{id}/payments` | yes | |
+   | `account-payment` | `/api/v1/retail/customers/{id}/payments` | yes | |
+   | `payment-reversal` | `/api/v1/retail/customers/{id}/payments/{id}/reverse` | yes | |
+   | `price` | `/api/v1/retail/products/{id}/prices` | yes | |
+   | `advance` | `/api/v1/retail/advances` | yes | |
+   | `repayment` | `/api/v1/retail/advances/{id}/repayments` | yes | |
+   | `quick-add` | `/api/v1/retail/quick-add` | yes | |
+   | `item` | `/api/v1/retail/products` | no | its temporary id is kept for good in `retail_new_item_refs` and the item made first answers |
+   | `category` | `/api/v1/retail/categories` | no | its temporary id is kept for good in `retail_new_record_refs` |
+   | `unit` | `/api/v1/retail/units` | no | as a category |
+   | `party` | `/api/v1/retail/cash-parties` | no | as a category; a name already there answers with the party it names |
+   | `supplier` | `/api/v1/retail/suppliers` | no | as a category |
+   | `customer` | `/api/v1/retail/customers` | no | as a category |
+
+   A record alone may rest on its temporary id. An entry that also moves money or stock may not, which is how Quick add was
+   missed. A test of the phone (`entries.test.ts`) reads this table: a new kind without a row fails, and so does a "no" for a kind
+   that has a day.
 3. **Sent again after 7 days, the record answers as it is now**, with `Idempotent-Replayed: true`, and nothing is written. Within the
    7 days the stored answer is replayed as before. A record voided, undone or reversed since is answered with that state, and the
    phone says "It was recorded before and has been voided since." It is never shown as refused. An expense that waited for approval is

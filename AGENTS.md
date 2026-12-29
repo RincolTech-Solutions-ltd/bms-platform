@@ -2420,7 +2420,8 @@ and delete it later: a commit is permanent.
   `package-follows-piece.test.ts`.
 
 - **Built (an entry of the phone is recorded once however late it is sent again, issue #1740, ADR-249):** migration `V203` (`recorded_entries`: what a
-  key became, for good; append only). **A new route whose entries the phone keeps calls `Idempotency.onceForGood`, not `once`**, with how its record is
+  key became, for good; append only). **A new route whose entries the phone keeps calls `Idempotency.onceForGood`, not `once`, and has a row in
+  the table of ADR-249 (`entries.test.ts` fails without one)**, with how its record is
   read again, and is added to `RetailEntrySentAgainLateIT`. On the phone `sinceRecorded` in `outbox.ts` reads what became of the entry since.
 
 - **Built (buying prices without profit, issue #1652, ADR-247, FR-RET-151):** migration `V202` (permission `retail.cost.read`, role `retail_costs`, a tick on
