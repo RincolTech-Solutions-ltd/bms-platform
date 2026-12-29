@@ -64,6 +64,8 @@ asked, months ago, that the app set the date, and that only the owner may put an
    - An item new to a shop gets its stock row while the purchase takes its locks, in the same shop and item order as the others,
      so every wait for stock is before the reading and a purchase and a sale of the same items cannot wait for each other. Its
      average cost still starts at the cost of that purchase (ADR-079). A purchase that is refused leaves no row.
+   - The Edit of a purchase locks the items and the stock rows of the old and the new purchase as one set in that order, before the
+     void (issue #1698). The old set first and then the new one is out of order, and a sale of an item of each could deadlock with it.
    - Not covered: advances and their repayments, stock moves, usage, stock counts and Quick add's own stock still read the clock
      more than once or before a lock. The ledger's own locks are taken when the entry is posted, after its day is fixed.
    - Times that are not the entry's day are still read where they are written: the time on a stock movement or an audit row, and

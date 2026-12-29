@@ -48,7 +48,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -422,14 +421,14 @@ class PurchasingService implements QuickAddPurchase {
      * the business at a time) and only then reads the clock, so a purchase that waited past midnight is one of the new day. An
      * item new to a shop gets its stock row here, in its turn: left for later, it would be waited for after the rows that come
      * behind it, and a sale of the same items could then wait for this purchase and this purchase for the sale. An item or a
-     * shop the business does not have locks nothing; {@link #recorded} refuses it.
+     * shop the business does not have locks nothing; {@link #recorded} refuses it. {@code replaced}: what the purchase that an
+     * edit voids added, else empty; its items and its stock are locked with the new ones as one set (issue #1698), since the old
+     * set and then the new one is out of order, and a sale of an item of each could wait for the edit and the edit for the sale.
      */
-    private Held lockAndRead(PurchaseRequest r) {
-        r.lines().stream()
-                .map(PurchaseLineRequest::productId)
-                .distinct()
-                .sorted()
-                .forEach(catalogue::lock);
+    private Held lockAndRead(PurchaseRequest r, List<Recorded> replaced) {
+        lockItems(Stream.concat(
+                r.lines().stream().map(PurchaseLineRequest::productId),
+                replaced.stream().map(Recorded::productId)));
         String purchaseNo = "RP%08d".formatted(sequences.next("retail_purchase_no"));
         Map<UUID, Set<UUID>> balances = new TreeMap<>();
         for (PurchaseLineRequest l : r.lines()) {
@@ -437,13 +436,29 @@ class PurchasingService implements QuickAddPurchase {
                     .forEach(b -> balances.computeIfAbsent(b.branchId(), k -> new TreeSet<>())
                             .add(l.productId()));
         }
+        Map<UUID, Set<UUID>> newAt = lockStock(balances, replaced);
+        return new Held(purchaseNo, newAt, clock.read(tenant.profile().timezone()));
+    }
+
+    /** The items' own rows, in id order. */
+    private void lockItems(Stream<UUID> items) {
+        items.distinct().sorted().forEach(catalogue::lock);
+    }
+
+    /**
+     * The stock rows of {@code balances} (shop, then items) and of {@code moved} as one set, in shop and item order, as a sale
+     * and a transfer lock them. Answers the rows it had to make, by shop.
+     */
+    private Map<UUID, Set<UUID>> lockStock(Map<UUID, Set<UUID>> balances, List<Recorded> moved) {
+        moved.forEach(m -> balances.computeIfAbsent(m.branchId(), k -> new TreeSet<>())
+                .add(m.productId()));
         Map<UUID, Set<UUID>> newAt = new TreeMap<>();
         balances.forEach((branch, items) -> items.forEach(item -> {
             if (stock.lockOrStart(branch, item)) {
                 newAt.computeIfAbsent(branch, k -> new TreeSet<>()).add(item);
             }
         }));
-        return new Held(purchaseNo, newAt, clock.read(tenant.profile().timezone()));
+        return newAt;
     }
 
     /**
@@ -573,7 +588,7 @@ class PurchasingService implements QuickAddPurchase {
             }
         }
         WholesalePrices.Target priceList = openWholesale(r);
-        Held taken = held == null ? lockAndRead(r) : held;
+        Held taken = held == null ? lockAndRead(r, List.of()) : held;
         PurchaseRequest dated = dated(r, taken.now(), problems);
         if (!problems.isEmpty()) {
             throw ApiException.validation(problems);
@@ -689,7 +704,7 @@ class PurchasingService implements QuickAddPurchase {
             NewLine line = lines.get(i);
             repo.insertLine(id, line);
             catalogue.applyPurchasePrices(line.productId(), line.costMinor(), line.sellMinor(), id);
-            // Under the product lock taken above and before any balance row (ADR-079 lock order).
+            // Under the locks of the item and its stock, both taken in lockAndRead.
             if (fromNowOn.contains(line.id())
                     && !catalogue.useBuyingSize(line.productId(), line.unitId(), line.unitFactor(), PURCHASE, id)) {
                 sizesKept.put(line.id(), PurchaseLines.sizeKeptNote(line.unitFactor()));
@@ -960,8 +975,13 @@ class PurchasingService implements QuickAddPurchase {
                 PATH + "/" + id + "/void",
                 r,
                 Purchase.class,
-                () -> voidNow(
-                        voidable(id, r, Set.of()), clock.today(tenant.profile().timezone()))));
+                () -> {
+                    Voidable purchase = voidable(id, r);
+                    lockItems(purchase.moved().stream().map(Recorded::productId));
+                    lockStock(new TreeMap<>(), purchase.moved());
+                    requireStillInStock(purchase);
+                    return voidNow(purchase, clock.today(tenant.profile().timezone()));
+                }));
     }
 
     /** The reason an edited restock is voided with (issue #830). */
@@ -978,12 +998,10 @@ class PurchasingService implements QuickAddPurchase {
         return shown(idempotency.once(idempotencyKey, "POST", PATH + "/" + id + "/replace", r, Purchase.class, () -> {
             // Issue #1613: the price list before the items the void locks, the order every price list write takes.
             openWholesale(r);
-            Voidable replaced = voidable(
-                    id,
-                    new VoidPurchaseRequest(EDIT_REASON),
-                    r.lines().stream().map(PurchaseLineRequest::productId).toList());
+            Voidable replaced = voidable(id, new VoidPurchaseRequest(EDIT_REASON));
             // One day for the void and the new purchase: every lock of both first (issue #1637).
-            Held held = lockAndRead(r);
+            Held held = lockAndRead(r, replaced.moved());
+            requireStillInStock(replaced);
             Purchase old = voidNow(replaced, held.now().today());
             String link = "Replaces " + old.purchaseNo() + ", edited";
             String typed = blankToNull(r.note());
@@ -1053,14 +1071,14 @@ class PurchasingService implements QuickAddPurchase {
                 .getFirst();
     }
 
-    /** A restock that may be voided, with every lock the void needs held. */
+    /** A restock that may be voided, once its items and stock are locked and {@link #requireStillInStock} has passed. */
     private record Voidable(Purchase seen, List<Recorded> moved, String reason) {}
 
     /**
-     * The checks and the locks of {@link #voidNow}, which the caller dates after them (issue #1637). {@code alsoItems}: the
-     * items of the purchase that replaces it, locked with its own in one order.
+     * The checks of {@link #voidNow}, under the locks of the restock and its supplier. The caller then locks the items and the
+     * stock, an edit those of both restocks as one set (issue #1698), and dates the void after them (issue #1637).
      */
-    private Voidable voidable(UUID id, VoidPurchaseRequest request, Collection<UUID> alsoItems) {
+    private Voidable voidable(UUID id, VoidPurchaseRequest request) {
         Principal principal = CurrentPrincipal.require();
         String reason = reasons.need(request.reason(), MIN_REASON, ChangeReasons.Fixed.VOIDED, "reason");
         Purchase seen = repo.find(id).orElseThrow(ApiException::notFound);
@@ -1103,17 +1121,18 @@ class PurchasingService implements QuickAddPurchase {
                     "A payment to the supplier has been recorded against this purchase. Reverse that payment first, then"
                             + " void the purchase.");
         }
-        Stream.concat(moved.stream().map(Recorded::productId), alsoItems.stream())
-                .distinct()
-                .sorted()
-                .forEach(catalogue::lock);
+        return new Voidable(seen, moved, reason);
+    }
+
+    /** Refuses the void when a shop no longer has what the restock added there. Called with those stock rows locked. */
+    private void requireStillInStock(Voidable purchase) {
         Map<UUID, Map<UUID, BigDecimal>> added = new TreeMap<>();
-        for (Recorded m : moved) {
+        for (Recorded m : purchase.moved()) {
             added.computeIfAbsent(m.branchId(), k -> new TreeMap<>()).merge(m.productId(), m.qty(), BigDecimal::add);
         }
         for (Map.Entry<UUID, Map<UUID, BigDecimal>> branch : added.entrySet()) {
             for (Map.Entry<UUID, BigDecimal> product : branch.getValue().entrySet()) {
-                BigDecimal onHand = stock.lock(branch.getKey(), product.getKey());
+                BigDecimal onHand = stock.balance(branch.getKey(), product.getKey());
                 if (onHand.compareTo(product.getValue()) < 0) {
                     ProductSnapshot p = catalogue.find(product.getKey()).orElseThrow();
                     throw ApiException.rule(
@@ -1125,7 +1144,6 @@ class PurchasingService implements QuickAddPurchase {
                 }
             }
         }
-        return new Voidable(seen, moved, reason);
     }
 
     private static String plain(BigDecimal qty) {

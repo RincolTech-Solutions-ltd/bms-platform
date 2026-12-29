@@ -344,6 +344,40 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
         }
     }
 
+    /**
+     * Issue #1698: a purchase of the second item is edited to one of the first while a sale of both holds the first and goes on to
+     * the second. The edit waits for the first row and holds neither; when it locked the stock of the old purchase before that of
+     * the new one, each waited for the other.
+     */
+    @Test
+    void anEditWaitsInTurnForTheStockOfBothPurchases() throws Exception {
+        List<UUID> two = Stream.of(cb.api.product("BOTH-1", 1_000, 1_500), cb.api.product("BOTH-2", 1_000, 1_500))
+                .sorted()
+                .toList();
+        two.forEach(item -> cb.api.stockUp(hq, item, "10"));
+        UUID old = RetailTestSupport.id(cb.post("/purchases", deliveryOf(List.of(two.getLast())), NO_BACKDATE));
+        String lock = "SELECT 1 FROM retail_stock_balances WHERE product_id = ? FOR UPDATE";
+        try (Connection sale = TestDatabase.ownerDataSource().getConnection()) {
+            sale.setAutoCommit(false);
+            run(sale, lock, two.getFirst());
+            CompletableFuture<ResponseEntity<JsonNode>> sent = sentAndWaitingFor(
+                    pid(sale), "/purchases/" + old + "/replace", deliveryOf(List.of(two.getFirst())));
+            run(sale, lock, two.getLast());
+            sale.commit();
+            created(sent.get(20, TimeUnit.SECONDS));
+        }
+        assertThat(onHand(two.getFirst())).isEqualTo("11.000");
+        assertThat(onHand(two.getLast())).isEqualTo("10.000");
+    }
+
+    String onHand(UUID item) {
+        return TestDatabase.owner()
+                .sql("SELECT qty::text FROM retail_stock_balances WHERE branch_id = ? AND product_id = ?")
+                .params(hq, item)
+                .query(String.class)
+                .single();
+    }
+
     @Test
     void theVoidOfAPurchaseThatWaitedOverMidnightIsOfTheNewDay() {
         UUID bought = RetailTestSupport.id(cb.post("/purchases", delivery(), NO_BACKDATE));
