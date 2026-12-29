@@ -36,7 +36,7 @@ resolves the business from the host on every request and already serves the logo
 3. **The BMS icons stay the fallback.** A business with no logo gets its name and colour with the BMS icons the web container already
    serves under `/icons/`; a host that is no business (the platform host, an unknown name) gets the old BMS manifest, never a 404, and
    each icon route answers 302 to the BMS icon of the same name, as it does when storage cannot give the logo and when the stored logo
-   cannot be drawn (never a 500; that failure is logged once and kept for the logo and colour). The manifest and the five icon paths,
+   cannot be drawn (never a 500; that failure is logged once and kept for the logo and colour). The manifest and the icon paths (five, six since decision 7),
    compared exactly, are the only paths the tenant filter lets through without a business; every other branding route still answers 404 `unknown_tenant` there.
 4. **The page links the API's manifest and icon.** `index.html` links `/api/v1/branding/app/manifest.webmanifest` and
    `/api/v1/branding/app/apple-touch-icon.png`; vite-plugin-pwa runs with `manifest: false`, so the build writes and injects no manifest of
@@ -44,8 +44,8 @@ resolves the business from the host on every request and already serves the logo
    nothing under `/api/` is precached or cached at run time (ADR-009), and the navigation fallback refuses `/api/`. iOS takes the home
    screen name from `apple-mobile-web-app-title`, not from the manifest, so `index.html` keeps that tag (`BMS`) and the shell sets it at
    run time to the business's short name, the same cut as the manifest's (`fixtures/app-short-names.json` holds the cases both test).
-   The browser tab and address bar icon is the same logo: `index.html` links `/api/v1/branding/app/icon-192.png` as its only
-   `rel="icon"` (owner request of 22 Oct 2026), so a business with a logo sees it in the tab too, and every other host gets the BMS icon
+   The browser tab and address bar icon is the same logo: `index.html` links `/api/v1/branding/app/icon-192.png` as its
+   `rel="icon"` (owner request of 22 Oct 2026; decision 7 adds a 32px one), so a business with a logo sees it in the tab too, and every other host gets the BMS icon
    through the same 302 fallback. The shell adds `?v=` from the logo address and colour to that link, so a new logo is a new tab icon
    address (Safari keeps favicons long).
 5. **Under `/api/v1/branding/`.** The routes sit with the other public branding routes, so the edge proxy already sends them to the
@@ -65,6 +65,16 @@ resolves the business from the host on every request and already serves the logo
    When the business's version later differs, a one-time card says the app has a new icon.
    It gives the business's address and the same steps. Done stores the new version, so that version never shows the card again.
    It never shows on Android, on a desktop or in a browser tab. A device whose storage cannot be read shows nothing.
+
+7. **The BMS icon is the Rincol mark with BMS in its circle** (added 29 December 2026, issue #1702, the owner's choice of four samples). It
+   replaces the plain "BMS" square wherever decision 3 falls back to it, on the update screen of a business with no logo and on a notification. A business with
+   its own logo sees no change. Every size comes from one drawing, `frontend/scripts/app-icon/bms-icon.svg`, by `node scripts/app-icons.mjs`; BMS is drawn as shapes, not as text.
+   - The maskable icon has no frame, which a round mask would cut, and its circle is inside the 80 percent every mask keeps.
+   - There is a sixth icon, `icon-32.png`, for the browser tab, beside `icon-192.png`: for BMS the R of the mark alone, since its lines and words cannot be read that small; for a business its logo, drawn as the others.
+   - The static files keep their names and are revalidated (`no-cache`), and the service worker's list holds a hash of each one it keeps, so the app shows the new one after its next update.
+     The manifest of a business with no logo names them with `?v=2`, raised with each new drawing, so its icon addresses change and a phone can see that the installed icon did.
+   - An installed app with the BMS icon keeps the old picture on the home screen until the phone takes the new one: Android when its browser next checks the manifest (decision 6), an iPhone
+     only when the app is removed and added again. The card of issue #453 is for a business's own logo and does not show for this.
 
 ## Consequences
 
@@ -87,7 +97,7 @@ resolves the business from the host on every request and already serves the logo
 
 - A logo with a white background on a white theme colour, or a very wide logo, makes a small icon; the business can change the colour
   or upload a squarer logo.
-- The in-memory icon cache is per instance and holds the icons of at most 1000 businesses (five icons each at most, the current logo and
+- The in-memory icon cache is per instance and holds the icons of at most 1000 businesses (six icons each at most, the current logo and
   colour only); past that it renders again after an eviction, which is cheap but not free.
 - If a member area is installed later with its own identity, it needs its own manifest `id` and start page; this decision covers the
   staff app.

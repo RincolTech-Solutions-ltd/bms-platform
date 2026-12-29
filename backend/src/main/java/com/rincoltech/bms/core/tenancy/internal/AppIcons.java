@@ -36,6 +36,8 @@ final class AppIcons {
 
     /** The icons the manifest and the page name; the file name is also the static BMS icon's under {@code /icons/}. */
     enum Variant {
+        /** For the browser tab: the BMS icon has a simpler drawing at this size (issue #1702). */
+        ICON_32("icon-32.png", 32, false),
         ICON_192("icon-192.png", 192, false),
         ICON_512("icon-512.png", 512, false),
         MASKABLE_192("icon-maskable-192.png", 192, true),
@@ -123,7 +125,7 @@ final class AppIcons {
 
     /**
      * The icons of at most {@value #CACHE_BUSINESSES} businesses, least recently used out. One entry per
-     * business holds at most the five variants of its current version (together well under 1 MB), so
+     * business holds at most the six variants of its current version (together well under 1 MB), so
      * the cache grows with the number of businesses whose icons are asked for, never with their changes.
      */
     static final int CACHE_BUSINESSES = 1000;

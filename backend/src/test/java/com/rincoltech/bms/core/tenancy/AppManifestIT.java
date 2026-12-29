@@ -164,6 +164,7 @@ class AppManifestIT extends IntegrationTest {
 
         // Each icon is a PNG of its size, the corners the theme colour, cacheable by its ETag.
         Map<String, Integer> sizes = Map.of(
+                "icon-32.png", 32,
                 "icon-192.png", 192,
                 "icon-512.png", 512,
                 "icon-maskable-192.png", 192,
@@ -213,7 +214,7 @@ class AppManifestIT extends IntegrationTest {
     void aBusinessWithNoLogoAndAHostWithNoBusinessGetTheBmsIcons() throws Exception {
         JsonNode m = get(MANIFEST, t.slug(), JsonNode.class).getBody();
         assertThat(m.get("name").asString()).isNotBlank();
-        assertThat(srcs(m)).contains("/icons/icon-192.png", "/icons/icon-maskable-512.png");
+        assertThat(srcs(m)).contains("/icons/icon-192.png?v=2", "/icons/icon-maskable-512.png?v=2");
         assertThat(m.get("theme_color").asString()).isEqualTo("#0077B6");
 
         // The platform host (localhost here) and an unknown slug: the BMS manifest, never a 404.
@@ -222,7 +223,7 @@ class AppManifestIT extends IntegrationTest {
             assertThat(platform.getStatusCode()).isEqualTo(HttpStatus.OK);
             assertThat(platform.getBody().get("name").asString()).isEqualTo("BMS");
             assertThat(platform.getBody().get("short_name").asString()).isEqualTo("BMS");
-            assertThat(srcs(platform.getBody())).contains("/icons/icon-512.png", "/icon.svg");
+            assertThat(srcs(platform.getBody())).contains("/icons/icon-512.png?v=2", "/icon.svg?v=2");
         }
 
         // The icons redirect to the BMS icon of the same name (a plain client, so the redirect is seen, not followed).
@@ -363,6 +364,7 @@ class AppManifestIT extends IntegrationTest {
         HttpClient client = HttpClient.newHttpClient();
         for (int round = 0; round < 2; round++) {
             for (String file : List.of(
+                    "icon-32.png",
                     "icon-192.png",
                     "icon-512.png",
                     "icon-maskable-192.png",
@@ -379,7 +381,7 @@ class AppManifestIT extends IntegrationTest {
         }
     }
 
-    /** Only the manifest and the five icon names answer without a business; nothing else under the prefix does. */
+    /** Only the manifest and the six icon names answer without a business; nothing else under the prefix does. */
     @Test
     void onlyTheExactManifestAndIconPathsAnswerWithoutABusiness() {
         assertThat(get("/api/v1/branding/app/manifest.webmanifest", "no-such-business", JsonNode.class)
@@ -403,6 +405,6 @@ class AppManifestIT extends IntegrationTest {
         TestDatabase.Fixture other = TestDatabase.tenant("app-icon-b", true);
         JsonNode theirs = get(MANIFEST, other.slug(), JsonNode.class).getBody();
         assertThat(theirs.get("name").asString()).isNotEqualTo("Fabricated Shop A");
-        assertThat(srcs(theirs)).allMatch(s -> s.startsWith("/icons/") || s.equals("/icon.svg"));
+        assertThat(srcs(theirs)).allMatch(s -> s.startsWith("/icons/") || s.startsWith("/icon.svg?"));
     }
 }
