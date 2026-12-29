@@ -66,9 +66,11 @@ asked, months ago, that the app set the date, and that only the owner may put an
      average cost still starts at the cost of that purchase (ADR-079). A purchase that is refused leaves no row.
    - The Edit of a purchase locks the items and the stock rows of the old and the new purchase as one set in that order, before the
      void (issue #1698). The old set first and then the new one is out of order, and a sale of an item of each could deadlock with it.
-   - The Edit of a sale takes its locks in the order of every sale: the buyer, the stock, the sale number, and then the journal's
-     numbering, which its void needs first (issue #1716). The number of the corrected sale is therefore taken before the void; with
-     it after, an edit and any other sale of the business could each wait for the other. A refused edit uses up no number, since the
+   - The Edit of a sale takes its locks in the order of every sale: the buyer, the sale it edits, the stock, the sale number, and
+     then the journal's numbering, which its void needs first (issue #1716). The number of the corrected sale is therefore taken
+     before the void; with it after, an edit and any other sale of the business could each wait for the other. The buyer (a credit
+     sale's, while customer accounts are on) comes before the sale because a payment on account and its reversal lock the buyer and
+     then the buyer's sales (issue #1723). The edit reads the sale once to learn its buyer, and again with the locks held. A refused edit uses up no number, since the
      number is given back with the rest of the transaction. A sale's own dates stay as decision 7 says.
    - The import of a business's old records takes stock in the order of its rows, and sale or purchase numbers row by row, in one
      transaction a file or batch. It stays so: it starts only before the business sells (`TENANT_TRADING`, SDD 13.14), when nobody

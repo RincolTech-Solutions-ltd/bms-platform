@@ -787,6 +787,76 @@ class RetailCustomerAccountsIT extends IntegrationTest {
         }
     }
 
+    /**
+     * Issue #1723: a payment on account holds the buyer's row and still waits for one of the buyer's sales, while another
+     * sale of the same buyer is edited. The edit waits for the buyer before it holds any sale, so both are saved.
+     */
+    @Test
+    void anEditOfACreditSaleAndAPaymentOnAccountOfTheBuyerDoNotStopEachOther() throws Exception {
+        UUID c = buyer("Test Buyer 12", null, null);
+        UUID older = RetailTestSupport.id(creditSale(hq, c, "10", "2026-01-05", null, null, CLERK));
+        UUID edited = RetailTestSupport.id(creditSale(hq, c, "10", "2026-01-06", null, null, CLERK));
+        try (Connection holder = holding(older)) {
+            CompletableFuture<ResponseEntity<JsonNode>> payment =
+                    HeldLocks.sentAndWaitingFor(holder, () -> pay(c, hq, 1_000));
+            CompletableFuture<ResponseEntity<JsonNode>> edit =
+                    HeldLocks.sentAndWaitingBehind(holder, () -> editTo(edited, "8"));
+            holder.commit();
+            assertCreated(payment);
+            assertCreated(edit);
+        }
+        assertThat(sale(older).get("paid_minor").asLong()).isEqualTo(1_000);
+        assertThat(sale(edited).get("status").asString()).isEqualTo("voided");
+        assertThat(balance(c, ADMIN, "*").get("balance_minor").asLong()).isEqualTo(800);
+    }
+
+    /**
+     * Issue #1723, the other pair: the reversal of a payment holds the buyer's row and still waits for one of the sales it
+     * paid. The edit of another of them waits for the reversal, so it finds the sale owing again and goes through.
+     */
+    @Test
+    void anEditOfACreditSaleWaitsForTheReversalOfThePaymentThatPaidIt() throws Exception {
+        UUID c = buyer("Test Buyer 13", null, null);
+        UUID older = RetailTestSupport.id(creditSale(hq, c, "10", "2026-01-05", null, null, CLERK));
+        UUID edited = RetailTestSupport.id(creditSale(hq, c, "10", "2026-01-06", null, null, CLERK));
+        UUID receipt = RetailTestSupport.id(pay(c, hq, 1_500));
+        try (Connection holder = holding(older)) {
+            CompletableFuture<ResponseEntity<JsonNode>> reversal =
+                    HeldLocks.sentAndWaitingFor(holder, () -> reverse(c, receipt, "Paid by mistake", MANAGER));
+            CompletableFuture<ResponseEntity<JsonNode>> edit =
+                    HeldLocks.sentAndWaitingBehind(holder, () -> editTo(edited, "8"));
+            holder.commit();
+            ResponseEntity<JsonNode> reversed = reversal.get(20, TimeUnit.SECONDS);
+            assertThat(reversed.getStatusCode()).as("%s", reversed.getBody()).isEqualTo(HttpStatus.OK);
+            assertCreated(edit);
+        }
+        assertThat(sale(older).get("paid_minor").asLong()).isZero();
+        assertThat(sale(edited).get("status").asString()).isEqualTo("voided");
+        assertThat(balance(c, ADMIN, "*").get("balance_minor").asLong()).isEqualTo(1_800);
+    }
+
+    /** A connection that holds the row of a sale until it commits. */
+    private static Connection holding(UUID sale) throws Exception {
+        Connection holder = TestDatabase.ownerDataSource().getConnection();
+        holder.setAutoCommit(false);
+        HeldLocks.run(holder, "SELECT 1 FROM retail_sales WHERE id = ? FOR UPDATE", sale);
+        return holder;
+    }
+
+    private ResponseEntity<JsonNode> editTo(UUID sale, String qty) {
+        return api.postKeyed(
+                "/sales/" + sale + "/edit",
+                Map.of("reason", "Counted again", "lines", List.of(Map.of("line_no", 1, "qty", qty))),
+                MANAGER,
+                "*",
+                UUID.randomUUID().toString());
+    }
+
+    private static void assertCreated(CompletableFuture<ResponseEntity<JsonNode>> sent) throws Exception {
+        ResponseEntity<JsonNode> r = sent.get(20, TimeUnit.SECONDS);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+    }
+
     @Test
     void theAccountShowsExposureOnlyToACallerWhoseScopeCoversEveryBranch() {
         UUID c = buyer("Test Buyer 11", 5_000L, null);

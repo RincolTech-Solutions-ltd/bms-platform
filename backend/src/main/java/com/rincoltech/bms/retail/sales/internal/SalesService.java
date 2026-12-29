@@ -1781,9 +1781,14 @@ class SalesService {
 
     private Sale editNow(UUID id, EditRequest r) {
         Principal principal = CurrentPrincipal.require();
-        Header h = repo.find(id, true)
-                .filter(x -> principal.may("retail.sale.void", x.sale().branchId()))
-                .orElseThrow(ApiException::notFound);
+        // Issue #1723: the buyer of a credit sale is locked before the sale, as a payment on account and its reversal
+        // do, and before any stock balance, as a sale does (spec 5.2). The sale is read first only to learn its buyer,
+        // which the database never lets change; everything else is read and checked again below, under the locks.
+        Sale seen = editable(id, false, principal).sale();
+        if (seen.paymentMethod().equals("credit") && seen.customerId() != null && accounts.on()) {
+            accounts.lockForSale(seen.customerId());
+        }
+        Header h = editable(id, true, principal);
         Sale s = h.sale();
         if (!principal.may("retail.sale.create", s.branchId())) {
             throw new ApiException(
@@ -1861,13 +1866,9 @@ class SalesService {
                     "Nothing is different from the sale as it is. Change a price,"
                             + " a quantity or the way it was paid.");
         }
-        // The buyer's row is locked before any stock balance, as a sale does (spec 5.2).
-        if (credit && s.customerId() != null && accounts.on()) {
-            accounts.lockForSale(s.customerId());
-        }
-        // Issue #1716: then the stock and the sale number, before the void, whose entries take the journal's numbering.
-        // That is the order of every sale. With the number after the void, an edit and any other sale could each wait
-        // for the other.
+        // Issue #1716: the stock and the sale number are taken now, before the void, whose entries take the journal's
+        // numbering. That is the order of every sale. With the number after the void, an edit and any other sale could
+        // each wait for the other.
         lockStock(s.branchId(), requests);
         String saleNo = nextSaleNo();
         voidNow(h, editVoidReason(reason), principal.userId());
@@ -1902,6 +1903,13 @@ class SalesService {
         now.put("reason", reason);
         audit.record(new AuditLog.Entry("retail.sale.edited", SALE, made.id(), s.branchId(), was, now));
         return withReceiptPhotos(List.of(made)).getFirst();
+    }
+
+    /** The sale to edit, or 404 when there is none in a branch where the caller may void sales. */
+    private Header editable(UUID id, boolean lock, Principal principal) {
+        return repo.find(id, lock)
+                .filter(x -> principal.may("retail.sale.void", x.sale().branchId()))
+                .orElseThrow(ApiException::notFound);
     }
 
     private static Map<String, Object> editLineAudit(int lineNo, UUID productId, BigDecimal qty, long unitPriceMinor) {
