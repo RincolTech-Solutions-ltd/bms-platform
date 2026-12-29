@@ -28,6 +28,7 @@
 #   FAKE_NO_LIVE_DB=1       docker compose finds no running postgres service;
 #   FAKE_PS_FAIL=1          docker ps cannot reach the engine (issue #951);
 #   FAKE_LIVE_DB_MB=<n>     the live database's size in MB (default 40);
+#   FAKE_SLICE_USED_LATER_MB=<n>  what bms.slice uses once the live database is copied (memory.current);
 #   FAKE_DUMP_FAIL=1        the rehearsal's pg_dump of the live database fails part way;
 #   FAKE_DATA_DIRECTORY=<p> the throwaway database's data directory (default its tmpfs, /var/lib/postgresql/data);
 #   FAKE_DATA_FS=<type>     the file system mounted there (default tmpfs);
@@ -251,6 +252,7 @@ case "$1" in
                 [[ -n "${FAKE_DUMP_FAIL:-}" ]] && { echo "pg_dump: error: fabricated failure part way" >&2; exit 1; }
                 exit 0 ;;
             pg_restore*)
+                [[ -z "${FAKE_SLICE_USED_LATER_MB:-}" ]] || echo $(( FAKE_SLICE_USED_LATER_MB * 1048576 )) > "$BMS_REHEARSAL_SLICE_DIR/memory.current"
                 if [[ "$container" == bms-rehearsal-db-* ]]; then
                     # A stream long enough for the rehearsal to lower the live dump's priority and ask for the pid
                     # again (its second query), as a real one is, and then to say so.

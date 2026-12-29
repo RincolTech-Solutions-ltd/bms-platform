@@ -106,12 +106,12 @@ cmd_profile() {
     require_ours
     case "${1:?pi or vm}" in
     pi)
-        # deploy/compose.pi-staging.yml: 176 MB container, one CPU.
+        # deploy/compose.pi-staging.yml: 320 MB container, one CPU (176 MB until 27 Dec 2026; the results in the repo are from then).
         psql_as postgres -c "ALTER SYSTEM SET shared_buffers = '48MB'" -c "ALTER SYSTEM SET effective_cache_size = '128MB'" \
             -c "ALTER SYSTEM SET work_mem = '2MB'" -c "ALTER SYSTEM SET maintenance_work_mem = '32MB'" \
             -c "ALTER SYSTEM SET max_connections = 20" -c "ALTER SYSTEM SET wal_buffers = '4MB'" >/dev/null
         docker stop "$NAME" >/dev/null
-        docker update --memory 176m --memory-swap 176m --cpus 1 "$NAME" >/dev/null
+        docker update --memory 320m --memory-swap 320m --cpus 1 "$NAME" >/dev/null
         ;;
     vm)
         # deploy/compose.yml: 1280 MB container on a 4 GB VM.

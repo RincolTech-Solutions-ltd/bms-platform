@@ -10,12 +10,13 @@ Before=slices.target
 [Slice]
 MemoryAccounting=yes
 # Raised from 860M/900M on 24 Oct 2026 (owner decision D37) so a deploy can start the new api beside the
-# old one (ADR-083, #496): the api peaks at about 380 MB and the stack used 790 MB of the old cap. The host
-# also caps user.slice (the CI runner) at 5500M, so 1600M here still leaves the host its headroom.
+# old one (ADR-083, #496): the api peaks at about 380 MB and the stack used 790 MB of the old cap.
 # Raised again to 2000M/2100M on 16 Nov 2026 (owner decision D275): an import rehearsal now starts from a
-# streamed dump of the live database into a memory-only database (ADR-129 decision 5, #954) and needs about
-# 920 MB beside the live stack. The host has 7.8 GB; with user.slice at 5500M the two caps total 7.6 GB,
-# which are ceilings, not reservations.
+# streamed dump of the live database into a memory-only database (ADR-129 decision 5, #954) and needs
+# 704 MB and one and a half times the live data beside the live stack: 1020 MB at the 211 MB of 30 Dec 2026.
+# Measured that day: about 880 MB in the slice, 260 MB of it file cache, with PostgreSQL at 320 MB (#1598).
+# Do not raise it further without counting the neighbours: the host has 7.8 GB, and the limits of its other
+# workloads and this one already add up to more than that (ADR-250).
 MemoryHigh=2000M
 MemoryMax=2100M
 MemorySwapMax=0

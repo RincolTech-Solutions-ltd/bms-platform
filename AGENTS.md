@@ -3141,8 +3141,11 @@ Accepted (this list is the ADR index):
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
+- ADR-250 An import rehearsal counts file cache as free and leaves room for the live stack (Accepted, #1600; amends ADR-129 decision 5):
+  `rh_require_room` in `deploy/restore-drill.sh` asks its need and 128 MB more (`RH_LIVE_MB`); all its containers are the kernel's first choice.
 - ADR-249 An entry of the phone is recorded once, however late it is sent again (Accepted, #1740; amends ADR-067): its key and the record it
-  became are kept for good; after 7 days the record answers as it is now, by the key, the person and the route.
+  became are kept for good; after 7 days the record answers as it is now, by the key, the person, the
+  route and what was sent; another entry under the same key is refused.
 - ADR-248 The frontend check runs its parts side by side (Accepted, #1678; as ADR-006 amended does for the backend): six parts by Vitest's
   `--shard`, the required check only collects; `test_ci_parts.py` fails on a part nobody waits for, a changed frontend command or a test file in no suite.
 - ADR-247 A person can see buying prices without profit (Accepted, #1652; amends ADR-055 and ADR-020 decision 10): `retail.cost.read`, the

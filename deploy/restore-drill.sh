@@ -36,7 +36,7 @@
 #   2. holds its own lock and the puller's and deploy's locks to the end, so no deploy runs beside it; starts nothing
 #      from Saturday 21:30 to Sunday 07:00 (the weekly drill) or while a drill runs; ends, nothing stored, at its
 #      deadline, six hours after its start or Sunday 03:20 if sooner (a watchdog, rh_watchdog); and on staging goes on
-#      only while bms.slice has room for its two containers by their limits (RH_NEEDED_MB);
+#      only while bms.slice has room for its two containers by their limits (RH_NEEDED_MB) and RH_LIVE_MB for the live stack;
 #   3. sizes its throwaway PostgreSQL from the live database's size: the data and WAL on a tmpfs inside the container's
 #      memory cap, no swap, no log driver, so nothing it holds reaches a disk (amendment of ADR-129 decision 5, 16 Nov
 #      2026, issue #953); on staging the slice must have room for it and the API, on production the host;
@@ -60,7 +60,8 @@
 # Limits, inside bms.slice on staging (SDD chapter 9 section 9.13): the throwaway PostgreSQL RH_DB_SERVER_MB (192 MB)
 # for the server plus its tmpfs (RH_DB_WAL_MB of WAL and one and a half times the live database's size, at least
 # RH_DB_MIN_DATA_MB), 1 CPU, or BMS_REHEARSAL_DB_MEMORY_MB in all when set; the API 448 MB and 1 CPU with the staging
-# API's 224 MB heap. RH_NEEDED_MB is the two together.
+# API's 224 MB heap. RH_NEEDED_MB is the two together. All its containers run with --oom-score-adj 1000, so if the slice still
+# fills up the kernel ends the rehearsal and not the live database or API (ADR-250).
 # Exit status: 0 rehearsed and stored, 1 failed, 2 usage, 3 refused (the run, the target or the room).
 # JUSTIFICATION-A3: the rehearsal is a new mode placed above the drill so that the drill's own lines stay untouched.
 set -uo pipefail
@@ -72,6 +73,8 @@ RH_API_MB=448
 RH_DB_SERVER_MB=192
 RH_DB_WAL_MB=64
 RH_DB_MIN_DATA_MB=96
+# Left free in bms.slice for the live stack beside a rehearsal: what it can still grow by, and some page cache (ADR-250).
+RH_LIVE_MB=128
 RH_MAX_SECONDS=21600
 # The staging API's JVM (compose.pi-staging.yml) with its 224 MB heap, on which the big file test commits a batch of
 # 2,500 rows (SDD chapter 15 section 15.7), so a rehearsal holds the batches the live API holds.
@@ -268,20 +271,24 @@ rh_renice_live_dump() {
 }
 
 # On staging the slice must hold the throwaway database and API by their limits, beside the stack as it is now:
-# memory.high (else memory.max) less what the slice uses, page cache that can be dropped aside (as docker stats counts).
+# memory.high (else memory.max) less what the slice uses, its file cache aside. The kernel drops that cache, active or not,
+# before it ends a process, so it is room (ADR-250, issue #1600); memory that cannot be dropped with no swap stays counted
+# as used, shared memory included (PostgreSQL's buffers, a tmpfs), and so does kernel memory. The live stack grows while
+# the rehearsal runs and works badly with no cache at all, so RH_LIVE_MB more must be free. An unreadable memory.stat
+# counts no cache.
 # rh_require_room [MB]: before the first container, both (RH_NEEDED_MB); before the API, the API's own 448 MB, since the
 # throwaway database is then counted in what the slice uses.
 rh_require_room() {
-    local dir="${BMS_REHEARSAL_SLICE_DIR:-/sys/fs/cgroup/bms.slice}" need="${1:-$RH_NEEDED_MB}" limit current inactive free_mb
+    local dir="${BMS_REHEARSAL_SLICE_DIR:-/sys/fs/cgroup/bms.slice}" need="${1:-$RH_NEEDED_MB}" limit current cache free_mb
     limit="$(cat "$dir/memory.high" 2> /dev/null)"
     [[ "$limit" =~ ^[0-9]+$ ]] || limit="$(cat "$dir/memory.max" 2> /dev/null)"
     current="$(cat "$dir/memory.current" 2> /dev/null)"
-    inactive="$(awk '$1 == "inactive_file" { print $2 }' "$dir/memory.stat" 2> /dev/null)"
+    cache="$(awk '$1 == "active_file" || $1 == "inactive_file" { sum += $2 } END { printf "%d", sum }' "$dir/memory.stat" 2> /dev/null)"
     [[ "$limit" =~ ^[0-9]+$ && "$current" =~ ^[0-9]+$ ]] || rh_refuse "cannot read the memory of bms.slice at ${dir}"
-    free_mb=$(( (limit - current + ${inactive:-0}) / 1048576 ))
-    (( free_mb >= need )) \
-        || rh_refuse "bms.slice has ${free_mb} MB free under its limit and the rehearsal needs ${need} MB; wait until no heavy job runs"
-    rh_log "bms.slice has ${free_mb} MB free; the rehearsal needs ${need} MB of it"
+    free_mb=$(( (limit - current + ${cache:-0}) / 1048576 ))
+    (( free_mb >= need + RH_LIVE_MB )) \
+        || rh_refuse "bms.slice has ${free_mb} MB free under its limit, file cache counted as free, and the rehearsal needs ${need} MB and ${RH_LIVE_MB} MB more for the live stack; wait until no heavy job runs"
+    rh_log "bms.slice has ${free_mb} MB free, file cache counted as free; the rehearsal needs ${need} MB and ${RH_LIVE_MB} MB more for the live stack"
 }
 
 # Nothing else that needs the slice's room runs beside a rehearsal, for its whole length (review of #882, finding 1):
@@ -604,7 +611,7 @@ rehearse_import() {
     rh_require_env_target "$RH_TMP/migrate.env"
     rh_require_drill_clear
     rh_bg docker run --rm --name "$RH_MIGRATE" "${cgroup[@]}" --memory 448m --memory-swap 448m --cpus 1.0 \
-        --network "$RH_NET" --env-file "$RH_TMP/migrate.env" "$RH_IMAGE" migrate \
+        --network "$RH_NET" --oom-score-adj 1000 --env-file "$RH_TMP/migrate.env" "$RH_IMAGE" migrate \
         || rh_fail "the live API's migrations failed on the throwaway database"
     live_ver="$(rh_live "SELECT max(version::int) FROM flyway_schema_history WHERE success")"
     scratch_ver="$(rh_scratch "SELECT max(version::int) FROM flyway_schema_history WHERE success")"
@@ -675,7 +682,7 @@ rehearse_import() {
     old_ifs="$IFS"
     IFS=,
     rh_bg docker run --rm --name "$RH_API" "${cgroup[@]}" --memory 448m --memory-swap 448m --cpus 1.0 \
-        --network "$RH_NET" --env-file "$RH_TMP/api.env" "$RH_IMAGE" \
+        --network "$RH_NET" --oom-score-adj 1000 --env-file "$RH_TMP/api.env" "$RH_IMAGE" \
         rehearse-import --tenant "$RH_TENANT" --run "$RH_RUN" --backup "$RH_NAME" --timings "${timings[*]}"
     status=$?
     IFS="$old_ifs"
