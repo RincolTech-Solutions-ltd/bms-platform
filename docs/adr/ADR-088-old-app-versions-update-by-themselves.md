@@ -42,6 +42,8 @@ version" is said only when there is one. It replaces decision 4's rule that a fa
 **Amended by issue #1672 (29 Dec 2026, the product owner):** decisions 12 and 13 below are added: the server's log hears of a screen file that did not
 arrive, and the update screen and its cover show the business's own icon.
 
+**Amended by issue #1705 (29 Dec 2026):** decision 14 says when a saving ends because the server only gives errors.
+
 **Amended by issue #1687 (29 Dec 2026):** decision 14 below is added: an update goes on after failed answers and after a line that went dead.
 
 **Amended by issue #1677 (29 Dec 2026):** decision 11 says what stands before Try again loads a page with something unsaved, what is said when this browser does
@@ -369,6 +371,10 @@ commit time as well.
       page's own file never were. They are now, all by one rule: a request is given up when nothing at all has come for 10 seconds, for it or for any
       other file being saved. So a slow line is not cut off, nor is a file that waits its turn behind a slow one. A file that got only silence is asked for
       again without using up its two tries; after six silences for one file, whatever failed between them, the line counts as dead and the install ends, to go on at the next one.
+    - **A server that only gives errors is not asked for every file (added by #1705).** Each file that came back as an error was asked for twice, and the
+      saving went through the whole list: some 740 requests from one phone, to a server already in trouble. Now 20 failed requests in a row, a refusal or a line that fails at once, end the
+      saving. One good answer sets the count back. What is saved is kept, so the next start asks for the rest. A 404 does not count: it says that one file is gone,
+      not that the server is in trouble, and pictures gone for good must not keep a phone from the others. Silence does not count either, it has its own limit above.
     - **Reproduced in both browsers: the internet was away for a moment while the new version was saved, and the saving failed once it was back.** The
       files asked for in that moment were lost, so the screen ended in "The app could not finish updating" and a button, where it had promised to go on by
       itself. On the too-old screen a saving that failed is now started once more by itself, whether or not the page noticed that the internet was

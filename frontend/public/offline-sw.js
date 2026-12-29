@@ -42,6 +42,10 @@ const BMS_PACK_PARALLEL = 3;
 const BMS_SILENCE_MS = 10000;
 /** A file that got only silence is asked for this many times in all, whatever failed between, before the line counts as dead and the saving ends, to start again later. */
 const BMS_SILENCES = 6;
+/** So many requests refused by the server, or failed at once, with no good answer between them end a saving, to start again later (issue #1705). */
+const BMS_REFUSALS = 20;
+/** These answers say that this one file is not there, and nothing of the server. */
+const BMS_GONE = [404, 410];
 /** A pack is taken when it costs at most this many times the data of the files the phone misses from it. */
 const BMS_PACK_WORTH = 1.5;
 /** What a file fetched by itself costs besides its text: the headers of the question and the answer, compressed. */
@@ -111,7 +115,7 @@ function bmsKeepable(response, path) {
 const bmsWaits = new Set();
 
 /**
- * A file with its whole body here, or null when the answer is not worth keeping. It rejects when the request fails, with an AbortError when it
+ * A file with its whole body here, or null when the answer is not worth keeping. It rejects when the request fails or the server refuses it, with an AbortError when it
  * was given up: a request on a dead line may never end by itself, and three of them would stop an install in Chrome (bmsDrop, issue #1687).
  * Only silence ends it, never a slow line: whatever comes, for any file, starts every wait over, since the browser itself may hold a request
  * back until those before it are done. With `ms` the whole answer has that long and no more, whatever comes for other files. `each` takes the body piece by piece, for a big one that is not to be kept as it is.
@@ -131,6 +135,7 @@ async function bmsWhole(path, cache, { each, ms } = {}) {
     heard();
     if (!bmsKeepable(response, path)) {
       bmsDrop(response);
+      if (!response.ok && !BMS_GONE.includes(response.status)) throw new TypeError(`refused: ${response.status}`);
       return null;
     }
     const whole = each ? response : response.clone();
@@ -223,11 +228,24 @@ async function bmsPut(cache, path, response, room) {
 /**
  * Saves every file `cache` misses and returns how many could not be saved: a copy from another build's cache, else from the packs, else
  * by itself, tried twice, `most` at a time (0: only the copies). A phone with no room left stops asking for more, since what comes could not be
- * kept. `room` as in bmsPut.
+ * kept, and so does one whose server only refuses (BMS_REFUSALS). `room` as in bmsPut.
  */
 async function bmsSaveInto(cache, files, packs, room, most = BMS_SAVE_PARALLEL) {
   const held = await bmsHeld(cache);
   let full = false;
+  // In a row: one good answer sets it back.
+  let refused = 0;
+  const over = () => full || refused >= BMS_REFUSALS;
+  const ask = async (path, cached, options) => {
+    try {
+      const response = await bmsWhole(path, cached, options);
+      if (response) refused = 0;
+      return response;
+    } catch (e) {
+      if (!e || e.name !== 'AbortError') refused += 1;
+      throw e;
+    }
+  };
   const put = async (file, response) => {
     try {
       await bmsPut(cache, file.path, response, room);
@@ -263,12 +281,12 @@ async function bmsSaveInto(cache, files, packs, room, most = BMS_SAVE_PARALLEL) 
     return parts.length > 0 && size <= BMS_PACK_WORTH * parts.reduce((sum, file) => sum + file.size + BMS_HEADERS, 0);
   });
   await bmsEach(wanted, BMS_PACK_PARALLEL, async ([name, , from, count]) => {
-    if (full) return;
+    if (over()) return;
     try {
       const decoder = new TextDecoder();
       let pack = '';
       // Not kept by the browser as well: its files are what the phone keeps.
-      const came = await bmsWhole(`/${name}`, 'no-store', { each: (piece) => (pack += decoder.decode(piece, { stream: true })) });
+      const came = await ask(`/${name}`, 'no-store', { each: (piece) => (pack += decoder.decode(piece, { stream: true })) });
       if (!came) return;
       const texts = JSON.parse(pack + decoder.decode());
       const encoder = new TextEncoder();
@@ -291,10 +309,10 @@ async function bmsSaveInto(cache, files, packs, room, most = BMS_SAVE_PARALLEL) 
     // The first time what the browser itself keeps will do (its name holds its content's hash); then only the server's answer.
     for (const cached of ['default', 'reload']) {
       for (let again = true; again; ) {
-        if (full || dead) return;
+        if (over() || dead) return;
         again = false;
         try {
-          const response = await bmsWhole(file.path, cached);
+          const response = await ask(file.path, cached);
           if (response && (await checked(file, response))) return;
         } catch (e) {
           // Silence says nothing about the file, so it uses up neither try: the line may come back.
