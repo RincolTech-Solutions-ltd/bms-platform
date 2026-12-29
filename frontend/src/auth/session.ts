@@ -1,4 +1,4 @@
-import { REQUEST_DEADLINE_MS } from '../offline/connectivity';
+import { noteLineMoved, REQUEST_DEADLINE_MS } from '../offline/connectivity';
 import { notOurServer, ourRefusal } from '../offline/reach';
 import { EVENING_REPORT_PATH, eveningLinkPending } from './evening-link';
 import { forgetReturn, rememberReturn, takeReturn, type ReturnTo } from './return-to';
@@ -238,6 +238,7 @@ export function refreshSession(startup = false): Promise<boolean> {
         // Only our API's own refusal of the cookie ends a session (ADR-222). Any other failure (whoever answers in its place, a failure
         // of the server, "too many tries") says nothing about the session, so it reads as no answer.
         if (response.ok ? notOurServer(response) : !ourRefusal(response)) throw new TypeError('The server could not be reached.');
+        noteLineMoved();
         unreachable = false;
         if (!response.ok) {
           setAccessToken(null);

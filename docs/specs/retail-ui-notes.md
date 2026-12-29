@@ -1968,7 +1968,7 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   the screens a shop reads every day show the figures last loaded (below). Back online, the session is restored or the sign-in
   page shows. Since issue #1032 (ADR-146) start-up never waits more than 6 seconds on the network, whether the connection fails
   at once or simply never answers (the phone's own "connected" dot can be wrong): past that it opens on the last person and the
-  figures last loaded, same as an actual failure. The Loading screen itself turns patient but finite past 8 seconds: "No
+  figures last loaded, same as an actual failure. The Loading screen itself turns patient but finite 8 seconds after the app was opened, or later after 6 seconds of silence (issue #1587): "No
   internet. Opening what is saved on this phone."
 - **The installed app opened with the data off** (issue #1053, ADR-150, NFR-OFF-01, NFR-OFF-12): the app's own files come
   from the service worker, never from the network. The worker keeps only a small shell in its install (the page, the start

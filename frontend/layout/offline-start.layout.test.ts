@@ -1,4 +1,4 @@
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { Me } from '../src/api/client';
 import { mockMe } from '../src/api/retail-mock';
@@ -7,8 +7,8 @@ import { openLayout } from './open';
 // A cold start after one earlier online visit (issue #1032, ADR-146), in a real browser (layout/offline-start.html,
 // the app's own route tree, so the real staff shell and the real screens): (a) offline, every request rejecting at
 // once, and (b) a black hole, navigator.onLine staying true and every request left unanswered. Both must reach the
-// real Sell screen (/staff/retail/sale) and the real All sales screen (/staff/retail/sales) with its saved figures within
-// 10 seconds, and (b) must show the offline banner inside the same budget. The pilot shop owner's own case was (b): a Chrome tab
+// real Sell screen (/staff/retail/sale) within 10 seconds, and from there the real All sales screen (/staff/retail/sales) with its saved
+// figures within 3 seconds of opening it, and (b) must show the offline banner inside the same budget. The pilot shop owner's own case was (b): a Chrome tab
 // with mobile data off showing "connected" while nothing answers. Both then go back to Sell and record a cash sale
 // from the item the first online visit saved to this device, and the outbox holds it (brief item 3). Every id, name
 // and amount below is invented.
@@ -31,6 +31,8 @@ const branch = me.default_branch_id ?? '';
 const SAVED_SALES = '1032 sales';
 const TODAY = new Date().toISOString().slice(0, 10);
 const BUDGET_MS = 10_000;
+/** All sales opens from what is saved, with the app already there: its own limit from the tap, never what Sell left over (issue #1587). */
+const NEXT_SCREEN_MS = 3_000;
 
 /** How much of BUDGET_MS is left since `started`, for a chain of waits to share one overall deadline. Playwright reads
  * a timeout of 0 as "never", so at least 1ms once the budget is spent: an instant failure, never a hang. */
@@ -93,22 +95,36 @@ async function firstOnlineVisit(): Promise<Page> {
   return page;
 }
 
-/** A cold start from the page's own address (Sell), then All sales, both inside one 10 second budget. */
+/** Waits for `what`; when it does not come in time, the failure says what the page showed instead (issue #1587). */
+async function inTime(page: Page, what: Locator, ms: number, name: string): Promise<void> {
+  await what.waitFor({ timeout: ms }).catch(async (e: unknown) => {
+    const now = await page.evaluate(() => ({
+      openFor: Math.round(performance.now()),
+      online: navigator.onLine,
+      title: document.title,
+      text: (document.body.innerText || '(nothing on the page)').slice(0, 600),
+    })).catch((lost: unknown) => String(lost));
+    throw new Error(`${name} did not come within the ${ms} ms it had left. The page: ${JSON.stringify(now)}`, { cause: e });
+  });
+}
+
+/** A cold start from the page's own address: Sell inside the 10 seconds the person is promised, then All sales inside its own limit. */
 async function reopen(page: Page, what: string): Promise<() => number> {
   const started = Date.now();
   const left = budgetLeft(started);
   await page.reload();
-  await sellScreen(page).waitFor({ timeout: left() });
+  await inTime(page, sellScreen(page), left(), `${what}: the Sell screen`);
   console.log(`${what}: reached the real Sell screen in ${Date.now() - started}ms`);
+  const tapped = Date.now();
   await go(page, '/staff/retail/sales');
-  await savedSales(page).waitFor({ timeout: left() });
-  console.log(`${what}: reached the real All sales screen with its saved figures in ${Date.now() - started}ms`);
+  await inTime(page, savedSales(page), NEXT_SCREEN_MS, `${what}: the All sales screen`);
+  console.log(`${what}: reached the real All sales screen with its saved figures ${Date.now() - tapped}ms later`);
   expect(await page.evaluate(() => (window as unknown as { wentToSignIn?: boolean }).wentToSignIn)).toBeUndefined();
   return left;
 }
 
 describe('a cold start after one online visit (issue #1032)', () => {
-  it('offline, every request rejecting at once: reaches the real Sell and All sales screens within 10 seconds and records a cash sale', async () => {
+  it('offline, every request rejecting at once: reaches the real Sell screen within 10 seconds, then All sales, and records a cash sale', async () => {
     const page = await firstOnlineVisit();
     await page.addInitScript(() => Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false }));
     // Scoped to the backend only: the reload still loads the app's own files (there is no service worker here).
@@ -120,7 +136,7 @@ describe('a cold start after one online visit (issue #1032)', () => {
     await page.close();
   });
 
-  it('a black hole, navigator.onLine true and every request left unanswered: reaches the real Sell and All sales screens and the offline banner within 10 seconds, and records a cash sale', async () => {
+  it('a black hole, navigator.onLine true and every request left unanswered: reaches the real Sell screen and the offline banner within 10 seconds, All sales too, and records a cash sale', async () => {
     const page = await firstOnlineVisit();
     // No navigator.onLine override: the device still says it is connected, as the owner's phone did. The handlers never
     // fulfil, continue or abort, so every matching request stays pending for good: the black hole.
@@ -128,7 +144,7 @@ describe('a cold start after one online visit (issue #1032)', () => {
     await page.route('**/healthz', () => {});
     const started = Date.now();
     const left = await reopen(page, 'black hole reopen');
-    await page.locator('.offline-banner').waitFor({ timeout: left() });
+    await inTime(page, page.locator('.offline-banner'), left(), 'the offline banner');
     expect(await page.locator('.offline-banner').innerText()).toContain('You are offline');
     console.log(`black hole reopen: the offline banner showed at ${Date.now() - started}ms`);
     await go(page, '/staff/retail/sale');
@@ -136,11 +152,11 @@ describe('a cold start after one online visit (issue #1032)', () => {
     await page.close();
   });
 
-  it('the session refresh answering but every other request left unanswered: the patient backstop opens the real Sell and All sales screens on what is saved within 10 seconds', async () => {
+  it('the session refresh answering but every other request left unanswered: the patient backstop opens the real Sell screen on what is saved within 10 seconds, then All sales', async () => {
     const page = await firstOnlineVisit();
     // The one path the refresh's own deadline never reaches (ADR-146 decision 2): the cookie still rotates, so the app is
-    // not known offline, while the profile, the stock read and every screen's read hang. PATIENT_LOADING_MS (8 s) must
-    // open the saved profile and the stored branch, whatever is still not answering.
+    // not known offline, while the profile, the stock read and every screen's read hang. PATIENT_LOADING_MS (8 s, counted
+    // from opening the app, issue #1587) must open the saved profile and the stored branch, whatever is still not answering.
     await page.route('**/api/v1/**', () => {});
     await page.route('**/healthz', () => {});
     await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ json: { access_token: 'test-token-1032' } }));
@@ -156,7 +172,7 @@ describe('a cold start after one online visit (issue #1032)', () => {
     await page.route('**/healthz', () => {});
     const started = Date.now();
     await page.goto(`${inject('layoutBase')}layout/offline-start.html`);
-    await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor({ timeout: BUDGET_MS });
+    await inTime(page, page.getByRole('heading', { name: 'Sign in', exact: true }), BUDGET_MS, 'the sign-in page');
     console.log(`black hole, nothing saved: reached sign-in in ${Date.now() - started}ms`);
     await page.close();
   });

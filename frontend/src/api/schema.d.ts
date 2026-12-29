@@ -28592,7 +28592,7 @@ export interface operations {
                 "If-None-Match"?: string;
             };
             path: {
-                file: "icon-192.png" | "icon-512.png" | "icon-maskable-192.png" | "icon-maskable-512.png" | "apple-touch-icon.png";
+                file: "icon-32.png" | "icon-192.png" | "icon-512.png" | "icon-maskable-192.png" | "icon-maskable-512.png" | "apple-touch-icon.png";
             };
             cookie?: never;
         };

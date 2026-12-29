@@ -424,13 +424,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `branch-picker.dom.test.tsx`, `side-menu-shop.dom.test.tsx`, `frontend/src/app/branding.test.ts`.
 - **Built (the installed app uses the business's logo, issue #446, FR-TEN-08, ADR-066):** no migration, no permission. Public
   `GET /api/v1/branding/app/manifest.webmanifest` (the business of the host: `id` and `start_url` `/staff`, its display name, a 12
-  character `short_name` cut by grapheme clusters at a word boundary when one is 6 or more in, its theme colour) and `GET /api/v1/branding/app/{icon}` (`icon-192.png`, `icon-512.png`, the two maskable ones
+  character `short_name` cut by grapheme clusters at a word boundary when one is 6 or more in, its theme colour) and `GET /api/v1/branding/app/{icon}` (`icon-32.png` for the tab, `icon-192.png`, `icon-512.png`, the two maskable ones
   and the 180 px `apple-touch-icon.png`, drawn from the logo on the theme colour with Java2D in `core.tenancy` `AppIcons`, cached by logo,
   colour and size per business, rendered once under concurrent misses, a render failure logged once and served as the BMS icon); the BMS
   icons under `/icons/` where there is no logo or it cannot be drawn, and the BMS manifest on a host that is no business (the manifest
-  and the five icon paths are the exact paths `TenantResolutionFilter` lets through without a tenant). `index.html` links both; vite-plugin-pwa runs with
+  and the six icon paths are the exact paths `TenantResolutionFilter` lets through without a tenant). `index.html` links both; vite-plugin-pwa runs with
   `manifest: false`; the shell sets `apple-mobile-web-app-title` to the same short name. An iPhone keeps the icon it took at Add to Home
-  Screen. Tests: `AppManifestIT`, `AppManifestShortNameTest`, `app-manifest.test.ts`, `branding.test.ts`, `app-title.dom.test.tsx`.
+  Screen. The BMS icon in every size is made from `frontend/scripts/app-icon/bms-icon.svg` by `node scripts/app-icons.mjs` (issue #1702): never edit
+  `public/icon.svg` or `public/icons/` by hand, and raise `BMS_ICONS` in `AppManifestController` with a new drawing. Tests: `app-icons.test.ts`, `AppManifestIT`, `AppManifestShortNameTest`, `app-manifest.test.ts`, `branding.test.ts`, `app-title.dom.test.tsx`.
 - **Built (referral links and commission tracking, issue #464, FR-REF-01 to FR-REF-08, ADR-069):** migration `V88` (directly after
   shop logos `V85`, offline sales `V86` and barcodes `V87`, all merged): `referral_codes` (a code per business from a trigger on `tenants`, backfilled; letters of
   the slug and two characters without 0, 1, I or O), `tenant_referrals` and `referral_commission_lines` (forced RLS on the
@@ -1382,7 +1383,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   its own shared, never-aborted request, so a late rotation can still store its token and a second caller shares the one
   rotation; a start-up on a connection that never answers (`navigator.onLine` true, nothing comes back, as the pilot shop's owner's
   Chrome tab showed) still falls back to the saved profile and the offline banner within seconds instead of an endless Loading.
-  `usePatientLabel` in `areas/staff/route.tsx` turns the loading screen's own label patient past 8 seconds ("No internet.
+  `usePatientLabel` in `areas/staff/route.tsx` turns the loading screen's own label patient 8 seconds after the app was opened, or later after
+  6 seconds of silence (no read sent and no headers received, `onLineMoved`), at most 8 seconds behind the loader (#1587) ("No internet.
   Opening what is saved on this phone."), covering the whole gate (the session restore, `useActiveBranch`'s stock read and
   `useMainEntry`'s own routing alike); past it `usePatientFallbackProfile` and `storedOrDefaultBranch` (`branch-picker.tsx`) go
   on with the saved profile and the stored branch rather than only relabel the loader, for the case a refresh that itself
@@ -1402,8 +1404,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   30 second deadline and never counts toward the banner. Tests: `connectivity.test.ts`, `deadline.test.ts`, `session.test.ts`, `route.dom.test.tsx` (also mounts the literal
   `StaffLayout` through the real router with `opening` stuck on a main-address open), `layout/offline-start.layout.test.ts`
   (real browser, the app's own route tree, so the real `StaffLayout`, Sell and All sales screens): after one online visit,
-  offline and a black hole both reach Sell and All sales with its kept figures within 10 seconds, the black hole also showing
-  the offline banner inside that budget, and record a cash sale into the outbox (brief item 3); a refresh that answers while
+  offline and a black hole both reach Sell within 10 seconds, and All sales with its kept figures within 3 seconds of opening it,
+  the black hole also showing the offline banner inside the same budget, and record a cash sale into the outbox (brief item 3); a refresh that answers while
   the rest hangs opens through the 8 second backstop; a black hole with nothing saved reaches sign-in within 10 seconds.
 - **Built (every amount box groups as it is typed, issue #1021, ADR-141):** PWA only, no migration, no API change.
   `MoneyAmountInput` (`app/ui/MoneyInput.tsx`) is the bare grouped amount input behind `MoneyInput` (#520): it groups the
