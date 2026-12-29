@@ -52,9 +52,10 @@ class ImportedStockAdapter implements ImportedStock {
     public Opening check(UUID branchId, Instant occurredAt, Instant onlineAsOf) {
         UUID branch = branches.resolveStocking(QuickAddService.COUNT, branchId);
         OfflineEntry offline = occurredAt == null ? null : new OfflineEntry(occurredAt, onlineAsOf, null);
-        LocalDate day = OfflineEntry.day(
-                offline, entryDates.today(), clock.now(), tenant.profile().timezone(), List.of(branch));
-        return new Opening(branch, day);
+        // Issue #1710: today is read once the stock is locked (ADR-120 decision 8), so it is not decided here.
+        LocalDate made =
+                OfflineEntry.day(offline, null, clock.now(), tenant.profile().timezone(), List.of(branch));
+        return new Opening(branch, made);
     }
 
     @Override
