@@ -7,8 +7,10 @@ import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import com.rincoltech.bms.testsupport.HeldLocks;
 import com.rincoltech.bms.testsupport.KeyOwnership;
 import java.math.BigDecimal;
+import java.sql.Connection;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -17,6 +19,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -442,5 +448,71 @@ class RetailImportWithStockIT extends IntegrationTest {
                         t.tenantId(),
                         yesterday))
                 .isEqualTo(1);
+    }
+
+    /**
+     * Issue #1704: two items already in the list take stock while a sale of both holds the first and goes on to the second. The
+     * import waits for the first and holds neither, whatever the order of the file.
+     */
+    @Test
+    void anImportHoldsNoStockThatASaleOfTheSameItemsGoesOnTo() throws Exception {
+        List<UUID> two = twoInStock("TURN");
+        addedWhileASaleHolds(two.getFirst(), two.reversed(), STOCK_LOCK, two.getLast());
+        assertThat(two).allSatisfy(item -> assertThat(stockAt(hq, item)).isEqualByComparingTo("13"));
+    }
+
+    /** Issue #1704: nor does it hold the numbering of the journal, which the sale takes after its stock, while it waits for stock. */
+    @Test
+    void anImportThatWaitsForStockLeavesTheJournalFree() throws Exception {
+        List<UUID> two = twoInStock("BOOKS");
+        addedWhileASaleHolds(
+                two.getLast(),
+                two,
+                "SELECT 1 FROM tenant_sequences WHERE tenant_id = ? AND sequence_key = 'journal_no' FOR UPDATE",
+                t.tenantId());
+        assertThat(two).allSatisfy(item -> assertThat(stockAt(hq, item)).isEqualByComparingTo("13"));
+    }
+
+    static final String STOCK_LOCK = "SELECT 1 FROM retail_stock_balances WHERE product_id = ? FOR UPDATE";
+
+    /** Two items with 10 at the head office, in the order of their ids. */
+    List<UUID> twoInStock(String code) {
+        List<UUID> two = Stream.of(api.product(code + "-1", 1_000, 1_500), api.product(code + "-2", 1_000, 1_500))
+                .sorted()
+                .toList();
+        two.forEach(item -> api.stockUp(hq, item, "10"));
+        return two;
+    }
+
+    /** Imports 3 more of each item, in this order, while a sale holds the stock of {@code held} and then takes {@code next}. */
+    void addedWhileASaleHolds(UUID held, List<UUID> items, String next, UUID ofNext) throws Exception {
+        List<String> codes = items.stream().map(this::codeOf).toList();
+        String csv = "description,category,unit,qty,sell_price,stock_only\n"
+                + codes.stream()
+                        .map(c -> "Test Product %s,Test Category %s,u-%s,3,,yes\n".formatted(c, c, c.toLowerCase()))
+                        .collect(Collectors.joining());
+        try (Connection sale = TestDatabase.ownerDataSource().getConnection()) {
+            sale.setAutoCommit(false);
+            HeldLocks.run(sale, STOCK_LOCK, held);
+            CompletableFuture<ResponseEntity<JsonNode>> sent = HeldLocks.sentAndWaitingFor(sale, () -> apply(csv, hq));
+            HeldLocks.run(sale, next, ofNext);
+            sale.commit();
+            ResponseEntity<JsonNode> done = sent.get(20, TimeUnit.SECONDS);
+            assertThat(done.getStatusCode()).as("%s", done.getBody()).isEqualTo(HttpStatus.OK);
+            // The answer keeps the lines of the file, in its order.
+            JsonNode rows = done.getBody().get("rows");
+            for (int i = 0; i < codes.size(); i++) {
+                assertThat(rows.get(i).get("line").asInt()).isEqualTo(i + 2);
+                assertThat(rows.get(i).get("message").asString()).contains(codes.get(i));
+            }
+        }
+    }
+
+    String codeOf(UUID product) {
+        return TestDatabase.owner()
+                .sql("SELECT code FROM retail_products WHERE id = ?")
+                .param(product)
+                .query(String.class)
+                .single();
     }
 }
