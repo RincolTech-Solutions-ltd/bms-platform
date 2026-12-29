@@ -23,8 +23,11 @@ import { BRANCH_ROLES, branchesWhere, canSeeCost, canSeeProfit, canUse, capabili
 import { keptWords } from './orders-state';
 import { searchPriceWords, useSearchPrices } from './sale-search-prices';
 import { stockWarning } from './sale-state';
+import { READING_AGAIN } from './item-lines';
 import { icons } from '../../../components/icons';
 import { copyReadAt, newItemsOf, searchSaved, withAdded } from '../../../offline/catalogue';
+import { useCopyFollows } from '../../../offline/copy-follows';
+import { itemsScope, useReadingAgain, useStockKnown } from '../../../offline/item-figures';
 import { useCatalogue, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { useIsPhone } from '../../../components/side-menu';
 import { filterItems, otherNameMatched, warmItems } from '../../../app/ui/itemFilter';
@@ -370,8 +373,8 @@ export function AlsoCalled({ product: p, term }: { product: Product; term: strin
 }
 
 /** The full screen picker's row (issue #996): name and code, then the price, the stock and Out or Low; no photo and no verb. */
-export function PickerRow({ product: p, term, showPrice, showStock, warnStock, showCategory = false }: { product: Product; term: string; showPrice: boolean; showStock: boolean; warnStock: boolean; /** Count stock, whose sheet is walked shelf by shelf. */ showCategory?: boolean }) {
-  const words = (showStock || warnStock) && p.qty !== undefined ? stockWarning(p) : null;
+export function PickerRow({ product: p, term, showPrice, showStock, warnStock, again = false, showCategory = false }: { product: Product; term: string; showPrice: boolean; showStock: boolean; warnStock: boolean; /** Its quantity is the one from before a save (issue #1618). */ again?: boolean; /** Count stock, whose sheet is walked shelf by shelf. */ showCategory?: boolean }) {
+  const words = !again && (showStock || warnStock) && p.qty !== undefined ? stockWarning(p) : null;
   const inSale = useSearchPrices([p])[0];
   return (
     <span className="cb-text">
@@ -382,6 +385,7 @@ export function PickerRow({ product: p, term, showPrice, showStock, warnStock, s
         {showPrice && inSale !== undefined && <span className="num"><Amounts>{searchPriceWords(inSale)}</Amounts></span>}
         {showPrice && inSale === undefined && p.sell_minor !== undefined && <Money minor={p.sell_minor} />}
         {showStock && p.qty !== undefined && <span>{p.qty !== undefined && p.qty.startsWith('-') ? `${qtyWords(p.qty, p.unit)} (negative)` : qtyWords(p.qty ?? '0', p.unit)}</span>}
+        {again && showStock && p.qty !== undefined && <span>{READING_AGAIN}</span>}
         {words !== null && (
           <span className={`badge stock-warning ${words === 'Out of stock' ? 'badge-danger' : 'badge-warning'}`} data-testid="stock-warning">
             {words === 'Out of stock' ? 'Out' : 'Low'}
@@ -393,7 +397,7 @@ export function PickerRow({ product: p, term, showPrice, showStock, warnStock, s
 }
 
 /** The same facts as a row of the list under the box on a laptop: the photo, the name and code, then the price and the stock. */
-export function PickerOption({ product: p, term, showPrice, showStock, warnStock, verb }: { product: Product; term: string; showPrice: boolean; showStock: boolean; warnStock: boolean; verb: string }) {
+export function PickerOption({ product: p, term, showPrice, showStock, warnStock, again = false, verb }: { product: Product; term: string; showPrice: boolean; showStock: boolean; warnStock: boolean; again?: boolean; verb: string }) {
   const inSale = useSearchPrices([p])[0];
   const price = inSale !== undefined ? searchPriceWords(inSale, ' each') : p.sell_minor !== undefined ? `${money(p.sell_minor)} each` : null;
   const facts = [p.category, showPrice ? price : null].filter(Boolean).join(', ');
@@ -411,10 +415,11 @@ export function PickerOption({ product: p, term, showPrice, showStock, warnStock
               in stock here:{' '}
               {p.qty !== undefined && p.qty.startsWith('-') ? <span className="rt-flag">{qtyWords(p.qty, p.unit)} (negative)</span> : qtyWords(p.qty ?? '0', p.unit)}
               {keptWords(p.qty, p.reserved_qty) && <> ({keptWords(p.qty, p.reserved_qty)})</>}
+              {again && `. ${READING_AGAIN}`}
             </>
           )}
         </span>
-        {warnStock && <StockWarning product={p} />}
+        {warnStock && !again && <StockWarning product={p} />}
       </span>
       <span className="cb-verb" aria-hidden="true">{verb}</span>
     </>
@@ -525,17 +530,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
     staleTime: ITEMS_FRESH_MS,
     gcTime: ITEMS_KEPT_MS,
   });
-  // A sale, a stock change or an item change invalidates ['retail', 'products']; this entry, which only a screen with the copy keeps
-  // active, is refetched by that and then refreshes the copy through its own path (`refresh` of the offline context).
-  useQuery({
-    queryKey: ['retail', 'products', 'copy-follows', branchId ?? ''],
-    queryFn: async () => {
-      if (queryClient.getQueryData(['retail', 'products', 'copy-follows', branchId ?? '']) !== undefined) await offline?.refresh();
-      return Date.now();
-    },
-    enabled: fromCopy,
-    staleTime: Infinity,
-  });
+  useCopyFollows(branchId, fromCopy);
   // A list read whole from the server holds no item added on this phone yet: those show first (issue #1055).
   const wholeData = whole.data;
   const heldAll = useMemo(
@@ -570,6 +565,9 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   const saved = offline && !online && search.term !== '' && !local ? searchSaved(catalogue, branchId, search.term) : undefined;
   const results = local ? (missed && online && !confirm.isError ? confirmed : filtered) : search.term === '' ? undefined : saved ?? products.data;
   const resultsAt = saved || fromCopy ? copyReadAt(offline?.catalogue) : local ? whole.dataUpdatedAt : products.dataUpdatedAt;
+  // Issue #1618: an item of a long delivery may get no small read of its own, and shows the old number until its list is read.
+  const again = useReadingAgain(itemsScope(branchId));
+  const known = useStockKnown(branchId);
   const latest = useMemo(() => (live && !online ? latestReads(queryClient) : null), [live, online, queryClient, search.term]);
   return (
     <>
@@ -601,13 +599,13 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       error={local ? undefined : products.isError ? <Problem error={products.error} /> : undefined}
       optionKey={(p) => p.id ?? p.code ?? ''}
       // The time the answer was read from the server (a cached answer keeps its own), for a sale that may be kept on the phone (#769).
-      onPick={(p) => onAdd(p, (confirmed ? confirm.dataUpdatedAt : local ? readAt : products.dataUpdatedAt) || undefined)}
+      onPick={(p) => onAdd(known(p), (confirmed ? confirm.dataUpdatedAt : local ? readAt : products.dataUpdatedAt) || undefined)}
       fullScreen
       beside={scanBeside(scanBar)}
       renderOption={(p, compact) => {
         // The full screen picker (issue #996): a short plain row, the name and code, then the price, the stock and Out or Low.
-        if (compact) return <PickerRow product={p} term={search.term} showPrice={showPrice} showStock={showStock} warnStock={warnStock} />;
-        return <PickerOption product={p} term={search.term} showPrice={showPrice} showStock={showStock} warnStock={warnStock} verb={addLabel} />;
+        if (compact) return <PickerRow product={p} term={search.term} showPrice={showPrice} showStock={showStock} warnStock={warnStock} again={again.has(p.id ?? '')} />;
+        return <PickerOption product={p} term={search.term} showPrice={showPrice} showStock={showStock} warnStock={warnStock} again={again.has(p.id ?? '')} verb={addLabel} />;
       }}
     />
     {notFound && (nothing || held) && notFound(search.term, search.clear, setHeld)}
