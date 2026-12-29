@@ -46,6 +46,7 @@ setting baked into the image would reach production unchanged.
    staging-wide `noindex` or `X-Robots-Tag` is added.
    Amended by issue #1620: every other host now sends `X-Robots-Tag: noindex, nofollow` on every answer, from the edge proxy, and
    so does the platform host's `/api/*`, which holds no page to find. The platform host's own pages still carry no such header.
+   Superseded by the amendment of 29 December 2026 below: no host is listed.
 5. **Videos.** See it working shows the help videos of record a sale, buy stock and sell packs at their own price through the same
    `HelpVideo` block, under ADR-162's rules: poster only before a tap (the poster image loads with the page, the video does not),
    tap to play, `preload="none"`, never in the
@@ -67,3 +68,21 @@ icon and home-screen install are that business's, not Rincol Tech's. The owner's
 **Watch for:** if the demo host is ever taken down or moves, empty or change `BMS_DEMO_SHOP_URL` on staging and recreate the web
 container; no build is needed. A production `.env` that sets `BMS_DEMO_SHOP_URL` stops the deploy; empty it. A change to the page's
 words needs the owner's approval first, as D4 says.
+
+## Amendment, 29 December 2026: no address of the app is listed (issue #1645, amends decision 4)
+
+**Context.** Decision 4 let search engines list `/about` on the platform host because it was the only public address there was. The
+product now has a website of its own, `https://bms.rincoltech.com`, in a repository of its own, and that is the page to be found. Two
+addresses that say the same thing compete, and a visitor who finds the platform host lands on the operator's sign-in.
+
+**Decision.** The platform host answers as every business's host does: `X-Robots-Tag: noindex, nofollow` on every answer, from the
+edge proxy, with no host named in the rule, so no missing or empty setting can list one. `/about` says the same in its `robots` tag on
+every host. `/robots.txt` still forbids no path, because a crawler that may not fetch a page never sees the header. The proxy drops
+the header the API sets on a receipt file, so an answer carries it once.
+
+**Better:** one address to find. `noindex` only takes a page out of search results: `/about` and every other page stay open, as
+before, to anyone who has the link, so a page given to a partner or on a form keeps working.
+
+**Worse:** a page already listed leaves the results only when the search engine reads it again, which can take days or weeks.
+
+**Watch for:** if a page of the app should ever be found again, it belongs on the website, not on an app host.

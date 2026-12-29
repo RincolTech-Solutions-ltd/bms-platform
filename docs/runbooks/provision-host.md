@@ -40,8 +40,8 @@ authentication in `sshd_config`.
 
 In the Cloudflare zone `rincoltech.com` (DNS only, not proxied):
 
-- `A bms`, `A bms-callbacks` and, per tenant, `A <slug>-bms`, pointing to the VM's IPv4 (and
-  `AAAA` records if IPv6 is used). Do not point the apex or a wildcard of the company zone at the
+- `A bms-app`, `A bms-callbacks` and, per tenant, `A <slug>-bms`, pointing to the VM's IPv4 (and
+  `AAAA` records if IPv6 is used). Leave `bms` alone: it is the public website. Do not point the apex or a wildcard of the company zone at the
   VM.
 - An API token with **Zone.DNS:Edit on that zone only**, for Caddy's DNS-01 challenge (the
   wildcard certificate `*.rincoltech.com` cannot be issued any other way).
@@ -51,7 +51,7 @@ In the Cloudflare zone `rincoltech.com` (DNS only, not proxied):
 As `deploy`, copy `.env.example` from the repository to `/opt/bms/.env`, fill every value, then
 `chmod 600 /opt/bms/.env`. Generate each password and key with `openssl rand -base64 32`; they must
 differ per environment. Set `BMS_ENVIRONMENT=production`,
-`BMS_TENANT_HOST_PATTERN={slug}-bms.rincoltech.com`, `BMS_PLATFORM_HOST=bms.rincoltech.com`,
+`BMS_TENANT_HOST_PATTERN={slug}-bms.rincoltech.com`, `BMS_PLATFORM_HOST=bms-app.rincoltech.com`,
 `BMS_DNS_ZONE=rincoltech.com`, `BMS_CALLBACK_HOST=bms-callbacks.rincoltech.com`, `ACME_EMAIL`,
 `CLOUDFLARE_API_TOKEN`, the R2 values (a token scoped to the backup bucket), the documents bucket
 values `R2_DOCUMENTS_BUCKET`, `R2_DOCUMENTS_ACCESS_KEY_ID` and `R2_DOCUMENTS_SECRET_ACCESS_KEY` (a

@@ -356,8 +356,6 @@ services:
     restart: unless-stopped
     environment:
       BMS_DNS_ZONE: ${BMS_DNS_ZONE:?}
-      # Every other host answers X-Robots-Tag: noindex, nofollow (issue #1620).
-      BMS_PLATFORM_HOST: ${BMS_PLATFORM_HOST:?}
       BMS_CALLBACK_HOST: ${BMS_CALLBACK_HOST:?}
       ACME_EMAIL: ${ACME_EMAIL:?}
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?}

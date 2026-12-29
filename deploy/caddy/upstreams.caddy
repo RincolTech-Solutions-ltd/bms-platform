@@ -16,27 +16,36 @@
 	lb_try_duration 30s
 	lb_try_interval 250ms
 	fail_duration 2s
+	header_down -X-Robots-Tag
 	transport http {
 		dial_timeout 2s
 		keepalive off
 	}
 }
 
-# Search engines (issue #1620, ADR-164 decision 4). A business's own address must not be listed, so every answer of every host but
-# the platform host says so: pages, the app shell on an unknown path, receipt files behind a public link, and errors. A crawler
-# obeys the header on a PDF too, where no <meta> can be written. /robots.txt (frontend/public) keeps every path open to crawlers,
-# because one that may not fetch a page never sees this header. The platform host's own pages stay open to search, its API does not.
-# A header directive of its own, not a line in the security headers: that block removes Server, so Caddy applies it only when an
-# answer is written by the main route, and an error answered by handle_errors would go out without it.
-# Unset BMS_PLATFORM_HOST names no real host, so every host says noindex.
-(not_in_search) {
-	@notInSearch {
-		not {
-			host {$BMS_PLATFORM_HOST:platform.invalid}
-			not path /api/*
-		}
+# The security headers of every answer (chapter 8 section 8.8). The block removes Server and gives a policy only where the api set
+# none, so Caddy applies it when an answer is written, and only to an answer of the route it stands in: an error answered by
+# handle_errors needs the import again (issue #1645).
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+		?Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
 	}
-	header @notInSearch X-Robots-Tag "noindex, nofollow"
+}
+
+# Search engines (issues #1620 and #1645, ADR-164 decision 4 as amended). No address of the app is listed: the public website is a
+# site of its own. So every answer of every host says so, the platform host too: pages, the app shell on an unknown path, receipt
+# files behind a public link, and errors. A crawler obeys the header on a PDF too, where no <meta> can be written. /robots.txt
+# (frontend/public) keeps every path open to crawlers, because one that may not fetch a page never sees this header. No host is
+# named here, so no setting, missing or empty, can list one.
+# A directive of its own, set before the request is passed on, so it is on the proxy's own errors as well. `upstream` above drops
+# the header the api sets on its receipt files, or they would carry two.
+(not_in_search) {
+	header X-Robots-Tag "noindex, nofollow"
 }
 
 # Marks the 502, 503 or 504 that proves the request never reached an api or web container: the dial failed (refused,
@@ -47,6 +56,7 @@
 # Imported inside each site block of Caddyfile and Caddyfile.tunnel (ADR-083).
 (not_delivered) {
 	handle_errors 502 503 504 {
+		import security_headers
 		@not_delivered expression `{http.error.message}.matches("^(dial tcp|no upstreams available)")`
 		handle @not_delivered {
 			header Content-Type application/problem+json

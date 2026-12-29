@@ -18,7 +18,7 @@ certificate for `*.rincoltech.com` covers every one of them, including tenants c
 | Host | Staging | Production (later) | Serves | Tenant |
 |---|---|---|---|---|
 | Tenant host, `BMS_TENANT_HOST_PATTERN` | `{slug}-bms-staging.rincoltech.com` | `{slug}-bms.rincoltech.com` | Staff area, member area, tenant API | Resolved from the slug |
-| Platform host, `BMS_PLATFORM_HOST` | `bms-staging.rincoltech.com` | `bms.rincoltech.com` | Platform console and platform API (`/api/v1/platform/...`) | None; platform users only |
+| Platform host, `BMS_PLATFORM_HOST` | `bms-staging.rincoltech.com` | `bms-app.rincoltech.com` | Platform console and platform API (`/api/v1/platform/...`) | None; platform users only |
 | Callback host | `bms-staging-callbacks.rincoltech.com` | `bms-callbacks.rincoltech.com` | Gateway and aggregator callbacks only | Resolved from the callback payload (chapter 12) |
 
 In local development the pattern is `{slug}.localhost` (`http://demo.localhost:8000`) and the

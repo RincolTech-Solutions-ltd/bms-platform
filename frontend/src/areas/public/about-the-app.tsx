@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect } from 'react';
-import { classifyHost, loadHostConfig } from '../../app/hosts';
+import { loadHostConfig } from '../../app/hosts';
 import { HelpVideo } from '../staff/help/video';
 
 // The public page that explains the app (issue #1107, FR-TEN-14, ADR-164), for a business to share with people it tells about the
@@ -73,12 +73,11 @@ function useMeta(name: string, content: string | null) {
 }
 
 /**
- * Search engines may index the page on the platform host only. A business's own host (and a host not yet known) says noindex, so
- * the same page is never listed once per business (ADR-164 decision 4). Returns the demo shop link of the host configuration.
+ * Search engines list the page on no host: the public website is a site of its own (ADR-164 decision 4 as amended, issue #1645).
+ * The proxy says so in a header on every answer; the tag says it here too. Returns the demo shop link of the host configuration.
  */
 function useHostConfig(): string | null {
   const hosts = useQuery({ queryKey: ['app-config'], queryFn: loadHostConfig, staleTime: Infinity });
-  const platform = hosts.data !== undefined && classifyHost(window.location.hostname, hosts.data).kind === 'platform';
   useEffect(() => {
     const before = document.title;
     document.title = ABOUT_TITLE;
@@ -87,7 +86,7 @@ function useHostConfig(): string | null {
     };
   }, []);
   useMeta('description', ABOUT_DESCRIPTION);
-  useMeta('robots', platform ? 'index, follow' : 'noindex');
+  useMeta('robots', 'noindex, nofollow');
   return demoShopLink(hosts.data?.demoShopUrl);
 }
 

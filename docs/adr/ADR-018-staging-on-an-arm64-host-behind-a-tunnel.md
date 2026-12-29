@@ -61,7 +61,7 @@ build the architecture-independent parts natively and only assemble the runtime 
 | Environment | Platform console | Tenant | Provider callbacks |
 |---|---|---|---|
 | Staging | `bms-staging.rincoltech.com` | `{slug}-bms-staging.rincoltech.com`, for example `demo-bms-staging.rincoltech.com` | `bms-staging-callbacks.rincoltech.com` (when chapter 12 lands) |
-| Production (later) | `bms.rincoltech.com` | `{slug}-bms.rincoltech.com` | `bms-callbacks.rincoltech.com` |
+| Production (later) | `bms-app.rincoltech.com` (amended 29 December 2026) | `{slug}-bms.rincoltech.com` | `bms-callbacks.rincoltech.com` |
 
 - The API takes `BMS_TENANT_HOST_PATTERN` and `BMS_PLATFORM_HOST` and validates them at startup:
   exactly one `{slug}`, in the leftmost label, so the host is one label under the zone; valid DNS
@@ -286,7 +286,7 @@ timer (pull), never by any runner.
   (it logs why). Keep `org.opencontainers.image.version`, `revision` and `created` in `deploy.yml`.
 - A failed release stays failed on staging until someone looks: check `state/last_failed_tag`.
 - Production: when its VM is provisioned, set `BMS_TENANT_HOST_PATTERN={slug}-bms.rincoltech.com`,
-  `BMS_PLATFORM_HOST=bms.rincoltech.com` and `BMS_DNS_ZONE=rincoltech.com`; its Cloudflare token then
+  `BMS_PLATFORM_HOST=bms-app.rincoltech.com` and `BMS_DNS_ZONE=rincoltech.com`; its Cloudflare token then
   covers the company zone's DNS, so scope it to `Zone.DNS:Edit` on that zone only and keep it on
   the production host alone.
 
@@ -351,3 +351,12 @@ kernel killed one of its processes during a deploy: every connection was reset a
 2,000 MB since D275 and the stack uses about 860 MB of it, so the limit is now 320 MB, 880 MB for all containers. The PostgreSQL
 settings are unchanged; the extra memory is page cache, which spares the SD card. Changing the limit in Compose recreates the
 container once, a gap of some seconds. ADR-083's worst case by limits becomes 1360 MB, still under the slice.
+
+## Amendment, 29 December 2026: production's platform host is `bms-app.rincoltech.com` (issue #1645)
+
+This record planned `bms.rincoltech.com` as production's platform host. That name is now the product's public website, a site of its
+own. The planned platform host is therefore `bms-app.rincoltech.com`: still one label under the zone, so the wildcard certificate
+covers it, and no business can have it, because a business's host ends in `-bms`. Businesses (`{slug}-bms.rincoltech.com`) and
+callbacks (`bms-callbacks.rincoltech.com`) keep their names. It is a plan only: production is not provisioned, and this change makes
+no DNS record. The Terraform module no longer lists `bms`, so the first apply cannot add a second record beside the
+website's.

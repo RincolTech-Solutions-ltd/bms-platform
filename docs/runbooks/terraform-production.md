@@ -13,7 +13,7 @@ Nothing here has been run. Cost starts at apply, not before. Read the whole runb
 | Firewall | Hetzner firewall | Security group |
 | Both | 22 from `admin_cidrs` only; 80, 443 TCP and 443 UDP from anywhere; nothing else in; outbound open ||
 | Both | Cloud-init: `ops` (people, keys only, sudo), `bms` (service user, docker group), sshd without passwords or root, Docker, fail2ban, unattended upgrades, the `bms-pull`, `bms-monitor` and `bms-restore-drill` units installed, none enabled ||
-| Both | Cloudflare, existing account: A (and AAAA on Hetzner) records `bms`, `bms-callbacks`, `<slug>-bms`; R2 backup bucket with lock (daily 30 days, monthly 365) and lifecycle rules; R2 documents bucket; three host tokens limited to the VM's addresses if Cloudflare enforces the IP condition (the DNS-01 one reaches the whole zone, step 1.10) ||
+| Both | Cloudflare, existing account: A (and AAAA on Hetzner) records `bms-app`, `bms-callbacks`, `<slug>-bms`; R2 backup bucket with lock (daily 30 days, monthly 365) and lifecycle rules; R2 documents bucket; three host tokens limited to the VM's addresses if Cloudflare enforces the IP condition (the DNS-01 one reaches the whole zone, step 1.10) ||
 
 It does not create: the Terraform state bucket (step 3), `/opt/bms/.env` beyond the lines Terraform knows, `cosign.pub` on the
 host, the registry login, the external uptime monitor, or the promote command of ADR-063 decision 7.
@@ -159,14 +159,14 @@ Terraform state holds the host token values and the addresses, so it never goes 
 
 ## 4. Clear the host names first
 
-Cloudflare accepts several A records with the same name. If `bms`, `bms-callbacks` or a `<slug>-bms` record already exists, the
+Cloudflare accepts several A records with the same name. If `bms-app`, `bms-callbacks` or a `<slug>-bms` record already exists, the
 apply adds a second one beside it and visitors are sent to the old target and the new VM in turn, while the plan still looks
 clean (it only lists what it creates). So, before the first plan, list every name Terraform will manage, in the dashboard
 (DNS, Records, search each name) or with the Terraform token:
 
 ```sh
 ZONE_ID=<the rincoltech.com zone id from the dashboard>
-for h in bms bms-callbacks <each slug>-bms; do
+for h in bms-app bms-callbacks <each slug>-bms; do
   curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
     "https://api.cloudflare.com/client/v4/zones/$ZONE_ID/dns_records?name=$h.rincoltech.com" | jq -r '.result[] | "\(.type) \(.name) \(.id)"'
 done
@@ -175,7 +175,8 @@ done
 Each record found is either deleted (when nothing serves on it yet) or brought under Terraform with `terraform import
 'module.cloudflare.cloudflare_dns_record.a["<host>"]' '<zone id>/<record id>'` after `terraform init`, so the plan shows it
 being updated, not a second one being created. Do the same for the AAAA records on Hetzner. Staging's names
-(`bms-staging`, `<slug>-bms-staging`) are different names and are left alone.
+(`bms-staging`, `<slug>-bms-staging`) are different names and are left alone, and so is `bms`, the public website: never delete it
+or bring it under Terraform.
 
 ## 5. Plan and read it
 
@@ -261,7 +262,7 @@ ssh ops@<ipv4> "cd /opt/bms && sudo -u bms ./deploy.sh $T"
 `deploy.sh` resolves the api, web and proxy images to digests and refuses the release unless every cosign signature verifies
 against `/opt/bms/cosign.pub` (ADR-018 finding H2), before it starts anything. The first run creates the database volume, runs
 `postgres/initdb/01-roles.sh`, migrates and starts the stack; Caddy obtains the wildcard certificate with the DNS-01 token. Check:
-`curl -s https://bms.rincoltech.com/version` shows the commit, and `docker compose --project-name bms -f /opt/bms/compose.yml ps`
+`curl -s https://bms-app.rincoltech.com/version` shows the commit, and `docker compose --project-name bms -f /opt/bms/compose.yml ps`
 publishes no port but the proxy's.
 
 Every later release is the same `deploy.sh <tag>` by hand (`deploy.md`, "Manual deploy", as `bms`) until the promote command

@@ -199,18 +199,16 @@ describe('the public page that explains the app (FR-TEN-14)', () => {
     expect(ABOUT_DESCRIPTION).toBe(APPROVED.top[1]);
   });
 
-  it('says noindex on a business host once the host configuration has been read', async () => {
-    openOn('http://acme.localhost:3000/about');
-    net.config = { tenantHostPattern: '{slug}.localhost', platformHost: 'localhost' };
-    page();
-    await configRead();
-    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('noindex');
-  });
-
-  it('lets the platform host be indexed', async () => {
-    openOn('http://bms.localhost:3000/about');
+  it.each([
+    ['a business', 'http://acme-shop.localhost:3000/about'],
+    ['the platform', 'http://bms.localhost:3000/about'],
+  ])('says noindex on the host of %s, before and after the host configuration is read (issue #1645)', async (_, url) => {
+    openOn(url);
     net.config = { tenantHostPattern: '{slug}-shop.localhost', platformHost: 'bms.localhost' };
     page();
-    await vi.waitFor(() => expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('index, follow'));
+    const robots = () => document.head.querySelector('meta[name="robots"]')?.getAttribute('content');
+    expect(robots()).toBe('noindex, nofollow');
+    await configRead();
+    expect(robots()).toBe('noindex, nofollow');
   });
 });

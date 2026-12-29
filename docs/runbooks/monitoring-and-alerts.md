@@ -23,7 +23,7 @@ Who reads the chat and who is paged out of hours is in `docs/runbooks/support-an
 The provider is Hillary's choice; any free tier that does all of the following is enough:
 
 - HTTP checks every **1 minute** from at least two regions, alerting after **3 consecutive failures** (NFR-OBS-04):
-  - `https://bms.rincoltech.com/healthz`, expect status 200;
+  - `https://bms-app.rincoltech.com/healthz`, expect status 200;
   - `https://<pilot slug>-bms.rincoltech.com/`, expect status 200 (the tenant sign-in page).
   - Staging: the same two under `bms-staging.rincoltech.com` and `<slug>-bms-staging.rincoltech.com`, at a 5 minute interval if
     the free tier is short of checks.
