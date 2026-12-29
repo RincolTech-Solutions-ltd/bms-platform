@@ -133,6 +133,8 @@ describe('the update screen', () => {
     localStorage.removeItem('bms.businessIcon');
     rerender(<UpdatingScreen state="failed" />);
     expect(icon()).toBe(own);
+    fireEvent.error(screen.getByRole('alertdialog').querySelector('img')!);
+    expect(icon()).toBe('/icon.svg');
     cleanup();
     localStorage.setItem('bms.businessIcon', JSON.stringify({ of: 'logo-1', src: 'https://elsewhere.example/x.png' }));
     render(<OpeningCover whole />);

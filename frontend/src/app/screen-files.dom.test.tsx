@@ -509,6 +509,45 @@ it('the page comes back as the same build while the server goes on naming anothe
   expect(reload).toHaveBeenCalledTimes(2);
 });
 
+it('two builds that a server gives in turn load the page once each, and not every minute', async () => {
+  const { claimOncePerBuild } = await import('./screen-files');
+  const claims = (build: string) => {
+    document.head.innerHTML = `<meta name="bms-build" content="${build}">`;
+    vi.advanceTimersByTime(61_000);
+    return claimOncePerBuild('test-mark');
+  };
+  expect([OWN, NEXT, OWN, NEXT, OWN].map(claims)).toEqual([true, true, false, false, false]);
+  // The list stays small, whatever comes.
+  for (let i = 0; i < 20; i++) expect(claims(String(i).padStart(16, '0'))).toBe(true);
+  expect(sessionStorage.getItem('test-mark')!.split(' ')).toHaveLength(8);
+});
+
+it('an old request that ends late leaves the one asked for since alone: another screen still waits for that one', async () => {
+  let line = false;
+  vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
+    asked.push([path, init]);
+    return line && !path.startsWith('/assets/') ? Promise.resolve(new Response('{}')) : new Promise<Response>(() => {});
+  });
+  const { openScreen, ScreenFileLost } = await import('./screen-files');
+  let error: unknown;
+  void openScreen(importing(() => false)).catch((e: unknown) => (error = e));
+  let at = 0;
+  for (; at < 29_000 && !error; at += 500) await pass(500);
+  // Its try is over, and its request, which ends after 30 seconds, is not.
+  expect(error).toBeInstanceOf(ScreenFileLost);
+  expect(files()).toHaveLength(1);
+  line = true;
+  void (error as InstanceType<typeof ScreenFileLost>).again(true).catch(() => null);
+  await pass(0);
+  expect(files()).toHaveLength(2);
+  await pass(31_000 - at);
+  const other = importing(() => false);
+  other.toString = () => '()=>pre(()=>import("./home-1.js"),deps([7]))';
+  void openScreen(other).catch(() => null);
+  await pass(1_000);
+  expect(files()).toHaveLength(2);
+});
+
 it('a request that hangs when its try is over is not waited for by the next one', async () => {
   let hangs = true;
   const answers = globalThis.fetch;

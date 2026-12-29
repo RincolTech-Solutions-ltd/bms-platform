@@ -403,6 +403,7 @@ replaces this before a second API instance is added):
 | Any authenticated user | 600 requests per minute |
 | Report runs per user | 10 per minute |
 | Callbacks per provider | 50 per second |
+| Report of a screen file that did not arrive, `POST /app/lost-file` (ADR-088 decision 12) | 6 per minute per client address, an IPv6 client by its /64, and 60 per minute from all (429); counted by the minute in memory, not token buckets |
 | Sign-up: new applications per client address, an IPv6 client by its /64 (ADR-024) | 5 per hour (429) |
 | Sign-up: link reads (verify, status, reply) per client address | 30 per 10 minutes (429) |
 | Sign-up: confirmation emails per mailbox (database) | 3 per 24 hours (202, nothing sent) |

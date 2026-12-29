@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { updateIcon } from './business-icon';
+import { APP_ICON, updateIcon } from './business-icon';
 import { phoneIsFull, SLOW_AFTER, useUpdateProgress } from './update-progress';
 
 // The one screen of the app while it gets a new version (issue #1594, ADR-088 decision 9): the calm cover of #1519 with the bar and the
@@ -31,10 +31,11 @@ const watchNetwork = (changed: () => void) => {
   };
 };
 
-/** The business's own icon when the phone keeps it (#1672), from the first moment and to the last: it never changes on a screen that stands. */
+/** The business's own icon when the phone keeps it (#1672), from the first moment and to the last: it never changes on a screen that
+ * stands, unless it cannot be drawn: then the app's. */
 function UpdateIcon() {
-  const [src] = useState(updateIcon);
-  return <img src={src} alt="" width={72} height={72} />;
+  const [src, setSrc] = useState(updateIcon);
+  return <img src={src} alt="" width={72} height={72} onError={() => setSrc(APP_ICON)} />;
 }
 
 /**

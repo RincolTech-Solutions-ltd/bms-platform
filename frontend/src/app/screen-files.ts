@@ -250,13 +250,18 @@ export async function newVersion(gone = false, offline = isOffline()): Promise<b
   return Boolean(waiting) && (await buildOf(waiting)) !== own;
 }
 
-/** Claims the one page load of the minute, and only once for each build of the page in a tab: `key` holds the build that has had it. */
+/** Builds a tab remembers: more than one, or two that a server gives in turn would load the page every minute. */
+const BUILDS_KEPT = 8;
+
+/** Claims the one page load of the minute, and only once for each build of the page in a tab: `key` holds the builds that have had it. */
 export function claimOncePerBuild(key: string): boolean {
   try {
     const build = pageBuild() || 'none';
-    if (window.sessionStorage.getItem(key) === build || !claimReload()) return false;
-    window.sessionStorage.setItem(key, build);
-    return window.sessionStorage.getItem(key) === build;
+    const had = (window.sessionStorage.getItem(key) ?? '').split(' ').filter(Boolean);
+    if (had.includes(build) || !claimReload()) return false;
+    const now = [...had, build].slice(-BUILDS_KEPT).join(' ');
+    window.sessionStorage.setItem(key, now);
+    return window.sessionStorage.getItem(key) === now;
   } catch {
     return false;
   }

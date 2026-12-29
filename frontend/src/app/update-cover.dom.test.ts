@@ -84,6 +84,11 @@ describe('the cover over the change to a new version', () => {
     };
     localStorage.setItem('bms.businessIcon', JSON.stringify({ of: 'logo-1', src: own }));
     expect(await read()).toBe(own);
+    // One that cannot be drawn: the app's own, and no more tries should that fail too.
+    const icon = document.querySelector('img')!;
+    icon.dispatchEvent(new Event('error'));
+    expect(icon.getAttribute('src')).toBe('/icon.svg');
+    expect(icon.onerror).toBeNull();
     localStorage.setItem('bms.businessIcon', JSON.stringify({ of: 'logo-1', src: 'https://elsewhere.example/x.png' }));
     expect(await read()).toBe('/icon.svg');
     localStorage.removeItem('bms.businessIcon');

@@ -27,8 +27,12 @@ function kept(): { of: string; src: string } | null {
 /** What an update screen draws. */
 export const updateIcon = (): string => kept()?.src ?? APP_ICON;
 
+/** The version asked for last: a slow answer for one before it must not bring back a logo that was changed or taken away since. */
+let latest: string | null = null;
+
 /** Keeps the icon of the business whose logo has this `version`; null: this address has no logo, so none is kept. */
 export async function keepBusinessIcon(version: string | null): Promise<void> {
+  latest = version;
   try {
     if (version === null) return window.localStorage.removeItem(ICON_KEY);
     if (kept()?.of === version) return;
@@ -36,7 +40,7 @@ export async function keepBusinessIcon(version: string | null): Promise<void> {
     // Sent on to the app's own icon: the logo could not be drawn just now, so what is kept stays.
     if (!answer.ok || answer.redirected || !(answer.headers.get('Content-Type') ?? '').startsWith('image/png')) return;
     const bytes = new Uint8Array(await answer.arrayBuffer());
-    if (bytes.length === 0 || bytes.length > MAX_BYTES) return;
+    if (bytes.length === 0 || bytes.length > MAX_BYTES || latest !== version) return;
     const text = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
     window.localStorage.setItem(ICON_KEY, JSON.stringify({ of: version, src: PNG + btoa(text) }));
   } catch {

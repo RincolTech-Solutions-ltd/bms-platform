@@ -1,6 +1,7 @@
 package com.rincoltech.bms.core.operations.internal;
 
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.ClientAddresses;
 import com.rincoltech.bms.kernel.PublicEndpoint;
 import com.rincoltech.bms.kernel.RequestContext;
 import io.swagger.v3.oas.annotations.Hidden;
@@ -32,11 +33,14 @@ import tools.jackson.databind.ObjectMapper;
  * to read. Public by design, since the screen that is missing may be the sign-in page, so everything in it is untrusted:
  *
  * <ul>
- *   <li>At most {@link #PER_ADDRESS} a minute from one address and {@link #OVERALL} from all, counted before the body is read
- *       (429 past them), so a flood writes a bounded number of lines and holds a bounded number of addresses.
+ *   <li>At most {@link #PER_ADDRESS} a minute from one address, an IPv6 one by its /64, and {@link #OVERALL} from all,
+ *       counted before the body is read (429 past them), so a flood writes a bounded number of lines and holds a bounded
+ *       number of addresses.
  *   <li>Never more than {@link #MAX_BODY} bytes are read, and only as {@code application/json}, which a page of another site
  *       cannot send without asking first.
- *   <li>Each field must have the one shape it can have, else 400 and no line. No text of the sender's own reaches the log.
+ *   <li>Each field must have the one shape it can have, else 400 and no line. A sender can still choose the name of the
+ *       file: up to about 100 letters, digits, dots, dashes and underscores, never a space or a new line, so it cannot look
+ *       like another line of the log.
  *   <li>The browser is read from {@code User-Agent} and cut down to two fixed words and a number. The address, the business
  *       and the person are not logged, and the session cookie is not sent.
  * </ul>
@@ -157,7 +161,7 @@ class LostFileController {
             overall = 0;
             perAddress.clear();
         }
-        String key = address == null ? "unknown" : address;
+        String key = ClientAddresses.key(address);
         int already = perAddress.getOrDefault(key, 0);
         if (overall >= OVERALL || already >= PER_ADDRESS) {
             return false;

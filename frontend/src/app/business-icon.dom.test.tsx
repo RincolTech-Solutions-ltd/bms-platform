@@ -63,6 +63,21 @@ it('stays while the business is not known, and goes where there is no logo', asy
   expect(updateIcon()).toBe(APP_ICON);
 });
 
+it('a slow answer brings back no logo that was taken away or changed meanwhile', async () => {
+  let come = (_: Response) => {};
+  vi.stubGlobal('fetch', (path: string) => (path.includes('v%3D1') ? new Promise<Response>((done) => (come = done)) : Promise.resolve(image([1, 2, 3]))));
+  await open(logo('1'));
+  await open(brandOf({ display_name: 'Test Trading Co' }, null));
+  come(image());
+  await new Promise((r) => setTimeout(r, 20));
+  expect(updateIcon()).toBe(APP_ICON);
+  await open(logo('1'));
+  await open(logo('2'));
+  come(image());
+  await new Promise((r) => setTimeout(r, 20));
+  expect(updateIcon()).toBe(`data:image/png;base64,${btoa(String.fromCharCode(1, 2, 3))}`);
+});
+
 it.each([
   ['no network', () => { throw new TypeError('Load failed'); }],
   ['a refusal', () => new Response('', { status: 500 })],

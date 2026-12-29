@@ -3,11 +3,13 @@ package com.rincoltech.bms.core.operations.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.RequestContext;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -16,9 +18,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Issue #1672: a public address that writes one line of fixed shape to the log, and nothing the sender made up. */
+/** Issue #1672: a public address that writes one line of fixed shape to the log. */
 @ExtendWith(OutputCaptureExtension.class)
 class LostFileControllerTest {
 
@@ -96,6 +99,24 @@ class LostFileControllerTest {
             assertThat(send(GOOD)).isEqualTo(204);
         }
         assertThat(send(GOOD)).isEqualTo(429);
+    }
+
+    /** The same from a client address, as the filter in front of every request notes it. */
+    int sendFrom(String address) throws Exception {
+        var request = new MockHttpServletRequest();
+        request.setRemoteAddr(address);
+        var status = new AtomicInteger();
+        new RequestContext().doFilter(request, new MockHttpServletResponse(), (req, res) -> status.set(send(GOOD)));
+        return status.get();
+    }
+
+    @Test
+    void anIpv6ClientIsCountedByItsNetwork() throws Exception {
+        for (int i = 0; i < LostFileController.PER_ADDRESS; i++) {
+            assertThat(sendFrom("2001:db8:1:2::" + (i + 1))).isEqualTo(204);
+        }
+        assertThat(sendFrom("2001:db8:1:2:ffff:ffff:ffff:ffff")).isEqualTo(429);
+        assertThat(sendFrom("2001:db8:1:3::1")).isEqualTo(204);
     }
 
     @ParameterizedTest

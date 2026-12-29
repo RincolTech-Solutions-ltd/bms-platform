@@ -307,7 +307,7 @@ commit time as well.
     - **A new version is said only when there is one** (`newVersion`): the worker in charge has a newer build, or `/app-build.json` names another build than
       the page's. When the server does not answer that, a new worker of another build that waits, or a file answered 404 twice, a second apart. A page of HTML in the place of a script is a file that did not
       come, not one that is gone. A file gone from the very build the server names is no
-      new version. The page then loads that version by itself, once a minute at most and once for each build in a tab, with a mark of its own: a page that comes back as
+      new version. The page then loads that version by itself, once a minute at most and once for each build in a tab, with a mark of its own that holds the last eight builds, so that two builds in turn end too: a page that comes back as
       the same build, while the server goes on naming another, offers the button. Until #1670 it did not when the router showed this: the one load of the minute
       was claimed while the screen was being drawn, and React draws the screen after an error twice and throws the first one away, so the load was used up and
       never made, and "A new version of the app is ready." stood there with its button. It is claimed once the screen stands. The API's `Bms-Build` is not used here: during a release it can be new while the web server still sends the old page (decision 5).
@@ -323,18 +323,20 @@ commit time as well.
     once for each file and answer on a page: the file's path when it is known, the HTTP status or that nothing came, the build of the page, the build the server names, and
     whether a service worker is in charge. The API writes one line to its log (`docs/runbooks/monitoring-and-alerts.md` section 3.1).
     - **Public,** since the screen that is missing may be the sign-in page. So all of it is untrusted: 1 KB at most, JSON only, each field in its one
-      shape or the report is refused, and no text of the sender's reaches the log. The browser is read from `User-Agent` and cut down to fixed words with its main version.
+      shape or the report is refused. A sender can still choose the name of the file: up to about 100 characters of letters, digits, `.`, `_` and `-`, so whoever reads the log must not take it for a file that exists; it holds no space and no new line, so it cannot look like another line. The browser is read from `User-Agent` and cut down to fixed words with its main version.
       The line names no business, no person and no address, and the session cookie is not sent.
-    - **Bounded:** 6 a minute from one address and 60 a minute from all, in memory, for each running API. Past that a report is lost, which is right: sixty lines a minute already say that something is wrong.
+    - **Bounded:** 6 a minute from one address, an IPv6 one by its /64 (ADR-059), and 60 a minute from all, in memory, for each running API. Several networks together can still fill the 60 and so silence the others for that minute; what is lost is a line in the log. Past that a report is lost, which is right: sixty lines a minute already say that something is wrong.
     - **No table, no alert, no error tracker.** A line in the log answers the question that was open. A phone with no internet sends nothing, and nothing is kept to send later.
 
 13. **The update screen shows the business's own icon (added by #1672).** The update screen of decision 9 and the covers of decisions 7 and 10 showed the app's
     icon to a business whose phone has its own on the home screen (ADR-066). The cover is painted before the app is there, and with no internet too, so
     the icon must be on the phone. Once the branding is read, the app fetches the business's `icon-192.png` and keeps it as text in `localStorage`
-    (`bms.businessIcon`, `frontend/src/app/business-icon.ts`) with the version of the logo and colour it was drawn from; it is fetched again only when that changes.
+    (`bms.businessIcon`, `frontend/src/app/business-icon.ts`) with the version of the logo and colour it was drawn from; it is fetched again only when that changes, and an answer for a logo that was
+    changed or taken away while it was on its way is not kept.
     `public/theme-init.js` puts it on the cover as the page is read, before the first paint, and the update screen reads the same key.
     - **Never another business's.** The storage belongs to the web address and each business has its own. Where the address has no logo the kept one is removed.
     - **It does not change on a screen that stands.** Where the phone keeps none (a first visit, no logo, a cleared storage) it is the app's icon as before, to the end.
+      A kept one that cannot be drawn gives way to the app's icon too.
     - A data address, since the content security policy already allows `data:` pictures and nothing else may be fetched at that moment.
 
 ## Consequences

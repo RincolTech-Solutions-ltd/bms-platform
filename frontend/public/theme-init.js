@@ -74,6 +74,11 @@
         var icon = document.querySelector('#update-cover img');
         if (!icon) return;
         watch.disconnect();
+        // One that cannot be drawn gives way to the app's own.
+        icon.onerror = function () {
+          icon.onerror = null;
+          icon.src = '/icon.svg';
+        };
         icon.src = src;
       });
       watch.observe(root, { childList: true, subtree: true });
