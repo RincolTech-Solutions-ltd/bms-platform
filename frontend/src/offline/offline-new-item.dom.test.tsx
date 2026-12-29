@@ -61,7 +61,7 @@ const { RestockForm } = await import('../areas/staff/retail/restock');
 const { StocktakePage } = await import('../areas/staff/retail/stocktake');
 const { TransferForm } = await import('../areas/staff/retail/transfer');
 const { ProductPicker } = await import('../areas/staff/retail/ui');
-const { OFFLINE_BEFORE } = await import('../areas/staff/retail/new-item-here');
+const { NewItemHere, OFFLINE_BEFORE } = await import('../areas/staff/retail/new-item-here');
 const { OfflineProvider } = await import('./offline-context');
 const { testOffline } = await import('./test-kit');
 const { markDropped } = await import('../api/client');
@@ -165,6 +165,31 @@ describe('an item added with no network (#1055)', () => {
     expect(offline.engine.snapshot().items.map((i) => i.entry?.kind)).toEqual(['item']);
     const words = 'The photo was not kept on this phone. Add it on Items once the item is sent.';
     expect(screen.queryAllByRole('alert').filter((a) => a.textContent?.includes(words))).toHaveLength(chosen ? 1 : 0);
+  });
+
+  // Issue #1746: the count's own words and the words about the photo are said together, neither in place of the other.
+  it('Count stock: says both why the item is not on the count and that its photo stayed behind', async () => {
+    const offline = testOffline(admin, { online: true, catalogue });
+    if (!offline) throw new Error('an administrator works offline');
+    const said = 'Test Offline Soap is saved, but it is not on the count.';
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me: admin, branch }}>
+          <OfflineProvider value={offline}><NewItemHere id="count-new" counting keepsOffline askCost onAdded={() => said} /></OfflineProvider>
+        </StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Not in the list? Add it here' }));
+    await within(form()).findByRole('option', { name: 'piece' });
+    await chooseCategory(field(/^Category/), 'Test Soaps');
+    fireEvent.change(field(/^Description/), { target: { value: 'Test Offline Soap' } });
+    fireEvent.change(field(/^Single unit/), { target: { value: 'u1' } });
+    fireEvent.change(field(/^Buying price/), { target: { value: '1000' } });
+    fireEvent.change(field(/^Selling price/), { target: { value: '1500' } });
+    fireEvent.change(form().querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'soap.png', { type: 'image/png' })] } });
+    act(() => offline.connectivity.set(false));
+    fireEvent.click(within(form()).getByRole('button', { name: 'Save the item' }));
+    expect((await screen.findByTestId('count-new-note')).textContent).toBe(`${said} The photo was not kept on this phone. Add it on Items once the item is sent.`);
   });
 
   it('Sell: keeps the new item on the phone, sells it at once, and sends the item and then the sale once each', async () => {

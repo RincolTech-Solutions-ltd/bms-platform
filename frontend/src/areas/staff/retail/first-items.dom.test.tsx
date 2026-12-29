@@ -10,8 +10,8 @@ import { branchLabel } from '../../../auth/branch';
 import { StaffContext } from '../context';
 import { PICKER_LABEL } from '../../../test-utils/item-picker';
 import { chooseCategory } from '../../../test-utils/category-picker';
-import { OfflineProvider, type Offline } from '../../../offline/offline-context';
-import { testConnectivity } from '../../../offline/test-kit';
+import { OfflineProvider } from '../../../offline/offline-context';
+import { testConnectivity, testOffline } from '../../../offline/test-kit';
 
 // Issue #615: a new shop with no items opened Sell, searched, found nothing and had to ask how to add items. Now Sell and Home
 // start with a card that leads to adding them (or says to ask the owner), and a Sell search that finds nothing offers Add it
@@ -147,7 +147,6 @@ describe('the starting card of a shop with no items', () => {
 });
 
 // The engine's snapshot is one object until something changes, as SyncEngine's is (useSyncExternalStore needs it stable).
-const NO_ITEMS = { items: [], syncing: false, needsSignIn: false };
 
 describe('a Sell search that finds nothing', () => {
   const search = async (text: string) => {
@@ -475,7 +474,7 @@ describe('a Sell search that finds nothing', () => {
   it('offline, keeps the sale and the branch until the draft of a lost commit is committed or discarded (issue #656)', async () => {
     lostCommit();
     const network = testConnectivity(true);
-    const offline = { scope: 'test', connectivity: network, catalogue: null, engine: { subscribe: () => () => undefined, snapshot: () => NO_ITEMS } } as unknown as Offline;
+    const offline = testOffline(owner, { connectivity: network });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     // The staff area's branch switch, with the sale form made again for each branch as RecordSale does.
     function Shell() {
@@ -514,7 +513,7 @@ describe('a Sell search that finds nothing', () => {
   it('moves off a branch taken away while offline once the connection comes back and the hold lifts (issue #664)', async () => {
     lostCommit();
     const network = testConnectivity(true);
-    const offline = { scope: 'test', connectivity: network, catalogue: null, engine: { subscribe: () => () => undefined, snapshot: () => NO_ITEMS } } as unknown as Offline;
+    const offline = testOffline(owner, { connectivity: network });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     function Shell({ me }: { me: Me }) {
       const { branch } = useActiveBranch(me);
@@ -814,7 +813,7 @@ describe('a Sell search that finds nothing', () => {
   /** Sell inside the offline context, with a network the test turns off and on. */
   const openWithNetwork = () => {
     const network = testConnectivity(true);
-    const offline = { scope: 'test', connectivity: network, catalogue: null, engine: { subscribe: () => () => undefined, snapshot: () => NO_ITEMS } } as unknown as Offline;
+    const offline = testOffline(owner, { connectivity: network });
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <OfflineProvider value={offline}><StaffContext.Provider value={{ me: owner, branch: owner.branches?.[0]?.id ?? '', chooseBranch }}><SaleForm branchId={owner.branches?.[0]?.id ?? ''} /></StaffContext.Provider></OfflineProvider>

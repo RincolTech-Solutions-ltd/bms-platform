@@ -13,7 +13,7 @@ import { ScreenToast } from './toast';
 
 const CUSTOMERS = ['retail', 'customers'];
 
-export function CustomerPicker({ id, label, placeholder, customers, value, onChange, hint, quietWhenEmpty = false }: {
+export function CustomerPicker({ id, label, placeholder, customers, value, onChange, hint, quietWhenEmpty = false, onTyped }: {
   id: string;
   label: ReactNode;
   /** The empty first choice, such as "No customer". */
@@ -23,6 +23,8 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
   value: string;
   onChange: (customerId: string) => void;
   hint?: ReactNode;
+  /** The name typed in the open add sheet, empty once the person closes it: Sell keeps it when the network goes (issue #1746). */
+  onTyped?: (name: string) => void;
   /**
    * The customer is optional and a typed name is enough (an order, a quotation): with no customers the select offers only
    * "+ Add a customer", never the empty line, and with no way to add one the field is left out, as before #688. It is never
@@ -47,6 +49,7 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
       canAdd={canAdd}
       addOnlyWhenEmpty={quietWhenEmpty}
       hint={hint}
+      onClosed={() => onTyped?.('')}
       loading={customers.data === undefined}
       load={customers}
       empty="No customers yet."
@@ -60,6 +63,7 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
             name: 'Name of the new customer',
             send: 'Add customer',
             maxLength: 200,
+            onTyped,
             create: (name) => retail.createCustomer({ name }),
             onAdded: (c: Customer) => {
               queryClient.setQueryData<Customer[]>(CUSTOMERS, (was) => was && [...was.filter((x) => x.id !== c.id), c]);

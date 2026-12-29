@@ -83,6 +83,11 @@ and its id is the server's. Three ways were weighed:
    item can be added offline (Sell and Buy stock). The next slices of issue #1055 use decisions 1 to 7 for Quick add, Items,
    categories, beneficiaries, suppliers and customers in the shared add sheet, and then stock counts, price changes and
    advances; voids of old sales, approvals, user and role changes and closing a day stay online only and say so on the screen.
+9. **An open form outlives the network (issue #1746).** On Sell the online and the offline search take each other's place, and Add it
+   here stood inside each, so an open form went with everything typed when the network went or came back. It is now one form
+   outside both. Online it is sent with its temporary id too, so a save that gets no answer keeps the item on the phone. The
+   number held here is sent as a count at once, which needs the internet: offline it is not asked, and the form says so of a
+   number already typed. A customer's name typed in one state goes on in the field of the other.
 
 ## Consequences
 

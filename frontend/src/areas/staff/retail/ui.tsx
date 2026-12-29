@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { PlacedTitle, ReportToolsPlace } from '../../../app/ui/PeriodPicker';
 import { Link, useRouter } from '@tanstack/react-router';
-import { useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { TOAST_MS, useToast as useToastOf } from './toast';
 import { Highlight } from '../../../app/ui/SearchBox';
 import { ItemCombobox } from '../../../app/ui/ItemCombobox';
@@ -455,13 +455,16 @@ function withLatestPrices(p: Product, readAt: number, latest: Map<string, Read>)
   return { ...p, sell_minor, cost_minor, packs };
 }
 
+/** A search that found nothing: what was typed, and the way to empty the box. */
+export type NotFound = { term: string; clear: () => void };
+
 /**
  * Search the catalogue and add an item, each with what `branchId` holds (negative flagged). The
  * sale screen shows the price too; the stock move screen shows the source branch's stock. The matches
  * show only while something is typed and close once one is picked (ItemCombobox, issue #534): there is
  * no browsable list here, the Stock page has the whole list.
  */
-export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStock = true, warnStock = false, addLabel = 'Add', label = 'Find an item by name, code or category', notFound, newItems = false, scanBar, live = false }: {
+export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStock = true, warnStock = false, addLabel = 'Add', label = 'Find an item by name, code or category', onNotFound, offerWhenEmpty, newItems = false, scanBar, live = false }: {
   id: string;
   /**
    * Issue #1508: for a form that writes the price it was given back to the item (Buy stock). Online the item comes from the server, never
@@ -479,10 +482,12 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   /** Issue #815, the sale screen: Out of stock or Only N left on each match. */
   warnStock?: boolean;
   /**
-   * Drawn under the box once a search has found nothing, with what was typed (Sell's Add it here, issue #615). `hold` keeps it
-   * drawn while a form it opened is open, so a later search that finds something never wipes what was typed (review of #616).
+   * Told once a search has found nothing, with what was typed and the way to empty the box, and told null when that is no longer so
+   * or the picker goes. The screen draws what it offers (Sell's Add it here, issue #615), so it outlives this picker (issue #1746).
    */
-  notFound?: (term: string, clear: () => void, hold: (open: boolean) => void) => ReactNode;
+  onNotFound?: (missing: NotFound | null) => void;
+  /** The same offer inside the phone's full screen picker, which covers the page (issue #1746); see ItemCombobox. */
+  offerWhenEmpty?: (typed: string, close: () => void) => ReactNode;
   /** The box's label; a second picker on a screen has its own, so the two are told apart. */
   label?: string;
   /** Absent for a screen that is about an item and not a branch's stock (the price list editor), which also sets showStock false. */
@@ -565,8 +570,16 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
     staleTime: 0,
   });
   const confirmed = missed && online && !search.pending && !confirm.isFetching && confirm.data !== undefined && search.term !== '' ? confirm.data : undefined;
-  const nothing = notFound && (local ? missed && (!online || (confirmed !== undefined && confirmed.length === 0)) : search.term !== '' && !search.pending && products.data !== undefined && products.data.length === 0);
-  const [held, setHeld] = useState(false);
+  const nothing = onNotFound !== undefined && (local ? missed && (!online || (confirmed !== undefined && confirmed.length === 0)) : search.term !== '' && !search.pending && products.data !== undefined && products.data.length === 0);
+  // The latest functions are used, and only a change of the answer or of the term tells the screen.
+  const tell = useRef(onNotFound);
+  const empty = useRef(search.clear);
+  useLayoutEffect(() => { tell.current = onNotFound; empty.current = search.clear; });
+  useLayoutEffect(() => {
+    if (!nothing) return;
+    tell.current?.({ term: search.term, clear: () => empty.current() });
+    return () => tell.current?.(null);
+  }, [nothing, search.term]);
   const saved = offline && !online && search.term !== '' && !local ? searchSaved(catalogue, branchId, search.term) : undefined;
   const results = local ? (missed && online && !confirm.isError ? confirmed : filtered) : search.term === '' ? undefined : saved ?? products.data;
   const resultsAt = saved || fromCopy ? copyReadAt(offline?.catalogue) : local ? whole.dataUpdatedAt : products.dataUpdatedAt;
@@ -603,6 +616,8 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       // The time the answer was read from the server (a cached answer keeps its own), for a sale that may be kept on the phone (#769).
       onPick={(p) => onAdd(p, (confirmed ? confirm.dataUpdatedAt : local ? readAt : products.dataUpdatedAt) || undefined)}
       fullScreen
+      // Only once the server has been asked too, as the offer in the page.
+      offerWhenEmpty={nothing ? offerWhenEmpty : undefined}
       beside={scanBeside(scanBar)}
       renderOption={(p, compact) => {
         // The full screen picker (issue #996): a short plain row, the name and code, then the price, the stock and Out or Low.
@@ -610,7 +625,6 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
         return <PickerOption product={p} term={search.term} showPrice={showPrice} showStock={showStock} warnStock={warnStock} verb={addLabel} />;
       }}
     />
-    {notFound && (nothing || held) && notFound(search.term, search.clear, setHeld)}
     </>
   );
 }

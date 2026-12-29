@@ -5,6 +5,8 @@ import { useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Product, Sale } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
+import { pickChoice } from '../../../test-utils/item-picker';
+import type { OutboxItem } from '../../../offline/outbox';
 import { StaffContext } from '../context';
 
 // A photo of the paper receipt on a sale, a delivery, an expense and a usage entry (issue #819, ADR-124, FR-RET-89): one
@@ -42,6 +44,8 @@ const { UsageForm } = await import('./usage');
 const { SaleDetail } = await import('./sales');
 const { OfflineProvider } = await import('../../../offline/offline-context');
 const { testOffline } = await import('../../../offline/test-kit');
+const { KeptOnPhone } = await import('../../../offline/keep-entry');
+const { ProvisionalReceipt } = await import('../../../offline/offline-sale');
 const { businessToday } = await import('../../../api/retail');
 
 const admin = mockMe('admin');
@@ -63,7 +67,7 @@ afterEach(() => {
 });
 
 function mount(ui: ReactElement, online = true, phone = testOffline(admin, { online })) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['retail', 'expense-categories', true], [
     { id: 'c1', name: 'Test Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Test Fuel', requires_explanation: false, active: true, version: 1 }] },
   ]);
@@ -263,6 +267,55 @@ describe('a form with a receipt photo', () => {
     // Issue #1739: said on the panel too, which stays when the toast has gone, and not for the next entry, which has no photo.
     expect(screen.getByTestId('kept-photo-note').textContent).toBe(LATER);
     expect(calls.mock.calls.map((c) => c[0])).toEqual(drops ? ['createUsage'] : []);
+  });
+
+  // Issue #1746: the words belong to the entry whose photo stayed behind, and to no other.
+  it.each([{ what: 'a usage entry' }, { what: 'an expense' }])('says nothing of a photo for $what without one, also after one that had a photo', async ({ what }) => {
+    const usage = what === 'a usage entry';
+    const name = usage ? `retail-draft:usage:${uid}:${branch}` : `retail-draft:expense:${uid}:${branch}`;
+    const store = (key: string) => sessionStorage.setItem(name, JSON.stringify({ key, draft: usage
+      ? { kind: 'used', reason: `Test fitting ${key}`, lines: [{ product: cable, qty: '1' }] }
+      : { date: businessToday(), categoryId: 'c1', itemId: 'i1', partyId: '', amount: '7000', explanation: key, reason: '' } }));
+    const form = () => (usage ? <UsageForm branchId={branch} /> : <ExpenseForm branchId={branch} />);
+    const send = async () => {
+      fireEvent.click(document.querySelector('button[type="submit"]') as HTMLButtonElement);
+      return screen.findByTestId('kept-on-phone');
+    };
+    const { markDropped } = await import('../../../api/client');
+    calls.mockImplementation(() => Promise.reject(markDropped(new TypeError('Failed to fetch'))));
+    store('k-without');
+    mount(form(), false);
+    expect((await send()).textContent).not.toContain('photo');
+    cleanup();
+    // One with a photo, then the next from the same form without one.
+    store('k-with');
+    const phone = testOffline(admin, { online: true, catalogue: { pricesAsOf: new Date().toISOString(), products: { [branch]: [cable] }, customers: [] } });
+    mount(form(), true, phone);
+    if (usage) fireEvent.click(screen.getByRole('button', { name: /^Receipt photo/ }));
+    choose('Add receipt photo', photo());
+    act(() => phone?.connectivity.set(false));
+    expect((await send()).textContent).toContain(LATER);
+    fireEvent.click(screen.getByRole('button', { name: 'Record another' }));
+    if (usage) {
+      fireEvent.change(screen.getByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'cable' } });
+      fireEvent.click(await screen.findByRole('option', { name: /^Test Cable 1/ }));
+      fireEvent.change(document.querySelector('#usage-reason') as HTMLElement, { target: { value: 'Test next' } });
+    } else {
+      await pickChoice('Category', 'Test Transport');
+      await pickChoice('Item', 'Test Fuel');
+      fireEvent.change(screen.getByLabelText(/^Amount/), { target: { value: '900' } });
+    }
+    expect((await send()).textContent).not.toContain('photo');
+  });
+
+  it('says nothing of the photo of an entry or a sale that was discarded', () => {
+    const item = { id: 'x1', key: 'x1', state: 'discarded', lines: [], totalMinor: 0, provisionalNo: 'T-1', occurredAt: new Date().toISOString(), entry: { kind: 'usage', path: '/api/v1/retail/usage', body: {}, words: 'Test fitting' } } as unknown as OutboxItem;
+    const both = (state: string) => <><KeptOnPhone item={{ ...item, state } as OutboxItem} onNew={() => undefined} note={LATER} /><ProvisionalReceipt item={{ ...item, state } as OutboxItem} onNew={() => undefined} note={LATER} /></>;
+    mount(both('queued'));
+    expect(screen.getAllByTestId('kept-photo-note')).toHaveLength(2);
+    cleanup();
+    mount(both('discarded'));
+    expect(screen.queryByTestId('kept-photo-note')).toBeNull();
   });
 
   it('keeps an entry on the phone offline without any photo and says so', async () => {

@@ -52,6 +52,8 @@ export interface AddedItem {
   cost: string;
   /** Absent for an item already in the list the person chose instead: it keeps its own selling price. */
   sell?: string;
+  /** The new item is kept on this phone and not sent yet (issue #1055): the server has nothing of it to read. */
+  kept?: boolean;
 }
 
 /** The fetch never reached the server: no status and no problem body. */
@@ -77,7 +79,27 @@ export function ItemCodeLine({ id, category }: { id: string; category: Category 
   );
 }
 
-export function NewItemHere({ id, qtyLabel, qtyError, counting = false, askCost, description, ask = ASK_MANAGER, at, keepsOffline = false, onOpenChange, onAdded }: {
+/** Why this person may not add an item here now, or null when they may. */
+function useWhyNot(ask: string, keepsOffline: boolean): { test: string; words: string } | null {
+  const { me } = useStaff();
+  const offline = useOffline();
+  const online = useOnline();
+  const may = me.permissions ?? [];
+  if (!may.includes('retail.catalogue.manage')) return { test: 'ask', words: `Not in the list? ${ask}` };
+  // Issue #1161 (ADR-174): every item is added with its buying price, so only someone who may see profit adds one.
+  if (!may.includes('retail.profit.read')) return { test: 'ask', words: `Not in the list? ${ADD_NEEDS_COST}` };
+  // Issue #1055: a screen that cannot keep its work on the phone says so before anything is typed.
+  if (!online && !(keepsOffline && offline)) return { test: 'offline-before', words: OFFLINE_BEFORE };
+  return null;
+}
+
+/** The same offer inside the phone's full screen search (issue #1746): `onAdd` closes it and opens the form on the page. */
+export function AddMissingItem({ ask = ASK_MANAGER, keepsOffline = false, onAdd }: { ask?: string; keepsOffline?: boolean; onAdd: () => void }) {
+  const whyNot = useWhyNot(ask, keepsOffline);
+  return whyNot ? <p className="hint">{whyNot.words}</p> : <button type="button" className="btn-ghost" onClick={onAdd}>Not in the list? Add it here</button>;
+}
+
+export function NewItemHere({ id, qtyLabel, qtyError, qtyNotKept, counting = false, askCost, description, ask = ASK_MANAGER, at, keepsOffline = false, onHold, start, focusAfter, onAdded }: {
   id: string;
   /**
    * Issue #1055 (ADR-151): the screen keeps its own work on the phone offline (Sell, Buy stock), so a new item is kept there
@@ -88,6 +110,11 @@ export function NewItemHere({ id, qtyLabel, qtyError, counting = false, askCost,
   at?: AddsAt;
   /** What a missing or wrong quantity says, when the screen's words differ from buying or counting (Sell, issue #615). */
   qtyError?: string;
+  /**
+   * Issue #1746: the quantity needs the internet on this screen (Sell sends it as a count). Offline it is not asked, and these words
+   * say so of a quantity already typed, on the form and once more when the item is kept without it.
+   */
+  qtyNotKept?: string;
   /** What the Description starts with: on Sell, what was typed in the search. */
   description?: string;
   /** What someone who may not add items is told, after "Not in the list?". */
@@ -98,31 +125,33 @@ export function NewItemHere({ id, qtyLabel, qtyError, counting = false, askCost,
   counting?: boolean;
   /** The buying price is asked for: always on Buy stock; on Count stock only for someone who may see it. */
   askCost: boolean;
-  /** Told when the form opens and closes, so the screen keeps it drawn while it is open. */
-  onOpenChange?: (open: boolean) => void;
+  /** Told true while the form is open or its last words show, so the screen keeps it drawn that long. */
+  onHold?: (hold: boolean) => void;
+  /** Opens the form with this name, from the full screen search (issue #1746). A form already open keeps what was typed. */
+  start?: { name: string } | null;
+  /** What takes the cursor once the form has closed and its button is gone. */
+  focusAfter?: string;
   /** Puts the item on the screen's line; a returned text says why it could not, and shows under the button. */
   onAdded: (added: AddedItem) => string | void | Promise<string | void>;
 }) {
-  const { me } = useStaff();
   const offline = useOffline();
-  const online = useOnline();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(start != null);
   const [note, setNote] = useState<string | null>(null);
-  if (!(me.permissions ?? []).includes('retail.catalogue.manage')) {
-    return <p className="hint" data-testid={`${id}-ask`}>Not in the list? {ask}</p>;
-  }
-  // Issue #1161 (ADR-174): every item is added with its buying price, so only someone who may see profit adds one.
-  if (!(me.permissions ?? []).includes('retail.profit.read')) {
-    return <p className="hint" data-testid={`${id}-ask`}>Not in the list? {ADD_NEEDS_COST}</p>;
-  }
-  // Issue #1055: a screen that cannot keep its work on the phone says so before anything is typed.
-  if (!open && !online && !(keepsOffline && offline)) {
-    return <p className="hint" data-testid={`${id}-offline-before`}>{OFFLINE_BEFORE}</p>;
-  }
+  const whyNot = useWhyNot(ask, keepsOffline);
+  const hold = useRef(onHold);
+  hold.current = onHold;
+  useEffect(() => {
+    if (!start) return;
+    setNote(null);
+    setOpen(true);
+    hold.current?.(true);
+  }, [start]);
+  // An open form stays when the network goes: Save says what is needed.
+  if (whyNot && !(open && whyNot.test === 'offline-before')) return <p className="hint" data-testid={`${id}-${whyNot.test}`}>{whyNot.words}</p>;
   if (!open) {
     return (
       <>
-        <button type="button" id={`${id}-open`} className="btn-ghost" aria-expanded={false} onClick={() => { setNote(null); setOpen(true); onOpenChange?.(true); }}>
+        <button type="button" id={`${id}-open`} className="btn-ghost" aria-expanded={false} onClick={() => { setNote(null); setOpen(true); onHold?.(true); }}>
           Not in the list? Add it here
         </button>
         {note && <p role="alert" className="alert alert-warning" data-testid={`${id}-note`}>{note}</p>}
@@ -133,18 +162,23 @@ export function NewItemHere({ id, qtyLabel, qtyError, counting = false, askCost,
   const close = (refused?: string | void) => {
     setNote(refused || null);
     setOpen(false);
-    onOpenChange?.(false);
-    setTimeout(() => document.getElementById(`${id}-open`)?.focus());
+    onHold?.(Boolean(refused));
+    setTimeout(() => {
+      const button = document.getElementById(`${id}-open`);
+      if (button) button.focus();
+      else if (focusAfter && document.activeElement === document.body) document.getElementById(focusAfter)?.focus();
+    });
   };
-  return <NewItemForm id={id} qtyLabel={qtyLabel} qtyError={qtyError} counting={counting} askCost={askCost} initial={description} at={at} keeps={keepsOffline && offline !== null} onAdded={onAdded} onClose={close} />;
+  return <NewItemForm id={id} qtyLabel={qtyLabel} qtyError={qtyError} qtyNotKept={qtyNotKept} counting={counting} askCost={askCost} initial={start?.name ?? description} at={at} keeps={keepsOffline && offline !== null} onAdded={onAdded} onClose={close} />;
 }
 
-function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', at, keeps, onAdded, onClose }: {
+function NewItemForm({ id, qtyLabel, qtyError, qtyNotKept, counting, askCost, initial = '', at, keeps, onAdded, onClose }: {
   id: string;
   /** Issue #1055: the item may be kept on the phone (offline support, on a screen that keeps its own work there). */
   keeps: boolean;
   at?: AddsAt;
   qtyError?: string;
+  qtyNotKept?: string;
   initial?: string;
   qtyLabel?: string;
   counting: boolean;
@@ -187,7 +221,8 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
     ?? keptCategories.filter((c) => c.id === categoryId).map((c) => ({ id: c.id, name: c.name, active: true }))[0];
   const costMinor = askCost ? parseMinor(cost, RETAIL_CURRENCY) : 0;
   const sellMinor = parseMinor(sell, RETAIL_CURRENCY);
-  const qtyMilli = qtyLabel === undefined ? 0 : counting ? parseCount(qty) : parseQty(qty);
+  const qtyOff = qtyNotKept !== undefined && keeps && !online;
+  const qtyMilli = qtyLabel === undefined || qtyOff ? 0 : counting ? parseCount(qty) : parseQty(qty);
   const complete = categoryId !== '' && description.trim() !== '' && unitId !== '' && costMinor !== null && (!askCost || costMinor > 0) && sellMinor !== null && qtyMilli !== null;
   const nameKey = `${description.trim()}|${unitId}`;
   const canAddAnyway = (me.permissions ?? []).includes('core.settings.manage');
@@ -208,8 +243,8 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
     qty: '0',
     version: 1,
   });
-  const added = async (product: Product, own: boolean, left?: string) => {
-    const said = await onAdded({ product, qty: qtyLabel === undefined ? '' : qty.trim(), cost: askCost ? cost.trim() : '', ...(own ? { sell: sell.trim() } : {}) });
+  const added = async (product: Product, own: boolean, left?: string, kept = false) => {
+    const said = await onAdded({ product, qty: qtyLabel === undefined ? '' : qty.trim(), cost: askCost ? cost.trim() : '', ...(own ? { sell: sell.trim() } : {}), ...(kept ? { kept } : {}) });
     onClose([said, left].filter(Boolean).join(' '));
   };
   const save = useMutation({
@@ -233,7 +268,8 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
       if (isKept(answer)) {
         screenToast?.(keptWords(answer.kept), 'info');
         // Issue #1739: the photo stays behind, said under the button once the form closes: the line's own toast takes the place of the one above.
-        await added(shownNew(), true, photo ? PHOTO_NOT_KEPT : undefined);
+        const left = [qtyNotKept !== undefined && qty.trim() !== '' ? qtyNotKept : '', photo ? PHOTO_NOT_KEPT : ''].filter(Boolean).join(' ');
+        await added(shownNew(), true, left, true);
         return;
       }
       const product = answer;
@@ -384,7 +420,8 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
         hint={sellMinor !== null && costMinor !== null && costMinor > 0 && sellMinor <= costMinor ? `This is not above the buying price, ${money(costMinor)}.` : undefined}
         control={(props) => <MoneyAmountInput {...props} value={sell} onChange={setSell} autoComplete="off" />}
       />
-      {qtyLabel !== undefined && (
+      {qtyOff && qty.trim() !== '' && <p role="status" className="hint" data-testid={`${id}-qty-not-kept`}>{qtyNotKept}</p>}
+      {qtyLabel !== undefined && !qtyOff && (
         <Field
           id={`${id}-qty`}
           label={qtyLabel}
@@ -398,7 +435,7 @@ function NewItemForm({ id, qtyLabel, qtyError, counting, askCost, initial = '', 
         />
       )}
       {/* Issue #728: the shop the quantity is for, beside it; Change switches the shop in use, as the shop under the title does. */}
-      {qtyLabel !== undefined && at && <AddsTo id={`${id}-where`} lead={at.lead} value={at.value} places={at.places} onChoose={chooseBranch} />}
+      {qtyLabel !== undefined && !qtyOff && at && <AddsTo id={`${id}-where`} lead={at.lead} value={at.value} places={at.places} onChoose={chooseBranch} />}
       {/* A photo is not kept on the phone (issue #1055): offline it is added on Items once the item is sent. */}
       {online && <PhotoChoice id={`${id}-photo`} file={photo} onChange={setPhoto} />}
       {exists && (
