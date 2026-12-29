@@ -19,7 +19,8 @@ describe('the app manifest and icon of the business', () => {
 
   it('uses the business logo as the browser tab icon, and no static one', () => {
     expect(html).toContain('<link rel="icon" type="image/png" sizes="192x192" href="/api/v1/branding/app/icon-192.png" />');
-    expect(html.match(/rel="icon"/g)).toHaveLength(1);
+    expect(html).toContain('<link rel="icon" type="image/png" sizes="32x32" href="/api/v1/branding/app/icon-32.png" />');
+    expect(html.match(/rel="icon"/g)).toHaveLength(2);
     expect(html).not.toContain('href="/icon.svg"');
   });
 

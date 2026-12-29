@@ -35,7 +35,8 @@ const sleep = (ms) => new Promise((done) => { setTimeout(done, ms); });
 
 /**
  * How long, in milliseconds: one request with its body (the largest video, 7 MB, needs a line of 1 Mbit/s), the pauses between the
- * rounds, and all files together. The last one ends the step well inside the 30 minutes of a CI part, so that it says what is missing.
+ * rounds, and all files together (all 195 need about 3.6 Mbit/s to fit). The last one ends the step well inside the 30 minutes of a CI
+ * part, so that it says what is missing.
  */
 const LIMITS = { request: 60_000, pauses: [5_000, 20_000], all: 600_000 };
 

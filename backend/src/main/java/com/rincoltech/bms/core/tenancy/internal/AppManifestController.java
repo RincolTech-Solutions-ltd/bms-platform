@@ -52,6 +52,12 @@ class AppManifestController {
     /** The colour of the static manifest, for a business without a readable one. */
     static final String DEFAULT_THEME = "#0077B6";
 
+    /**
+     * Raised when the BMS icons are drawn anew (issue #1702), so the manifest of a business with no logo names new addresses and a
+     * phone that has the app installed sees that its icon changed.
+     */
+    static final String BMS_ICONS = "?v=2";
+
     static final int SHORT_NAME_MAX = 12;
 
     /** A cut at a word boundary is preferred when it keeps at least this many characters. */
@@ -124,6 +130,7 @@ class AppManifestController {
     ResponseEntity<byte[]> icon(
             @Schema(
                             allowableValues = {
+                                "icon-32.png",
                                 "icon-192.png",
                                 "icon-512.png",
                                 "icon-maskable-192.png",
@@ -193,11 +200,11 @@ class AppManifestController {
                     new Icon(BASE + "/icon-maskable-512.png" + v, "512x512", "image/png", "maskable"));
         } else {
             icons = List.of(
-                    new Icon("/icons/icon-192.png", "192x192", "image/png", "any"),
-                    new Icon("/icons/icon-512.png", "512x512", "image/png", "any"),
-                    new Icon("/icons/icon-maskable-192.png", "192x192", "image/png", "maskable"),
-                    new Icon("/icons/icon-maskable-512.png", "512x512", "image/png", "maskable"),
-                    new Icon("/icon.svg", "any", "image/svg+xml", "any"));
+                    new Icon("/icons/icon-192.png" + BMS_ICONS, "192x192", "image/png", "any"),
+                    new Icon("/icons/icon-512.png" + BMS_ICONS, "512x512", "image/png", "any"),
+                    new Icon("/icons/icon-maskable-192.png" + BMS_ICONS, "192x192", "image/png", "maskable"),
+                    new Icon("/icons/icon-maskable-512.png" + BMS_ICONS, "512x512", "image/png", "maskable"),
+                    new Icon("/icon.svg" + BMS_ICONS, "any", "image/svg+xml", "any"));
         }
         return new AppManifest(
                 "/staff",

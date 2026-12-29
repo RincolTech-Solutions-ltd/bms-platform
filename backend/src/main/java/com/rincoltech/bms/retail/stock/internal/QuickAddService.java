@@ -312,6 +312,7 @@ class QuickAddService {
                         prices,
                         List.of(new WholesalePrices.ItemPrices(
                                 "wholesale_prices", added.productId(), r.wholesalePrices())),
+                        clock.today(tenant.profile().timezone()),
                         r.offline() == null ? null : r.offline().madeAt(clock.now())));
     }
 

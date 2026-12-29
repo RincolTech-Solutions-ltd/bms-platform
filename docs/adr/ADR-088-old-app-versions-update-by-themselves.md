@@ -42,6 +42,9 @@ version" is said only when there is one. It replaces decision 4's rule that a fa
 **Amended by issue #1672 (29 Dec 2026, the product owner):** decisions 12 and 13 below are added: the server's log hears of a screen file that did not
 arrive, and the update screen and its cover show the business's own icon.
 
+**Amended by issue #1677 (29 Dec 2026):** decision 11 says what stands before Try again loads a page with something unsaved, what is said when this browser does
+not read a page, that a tap asks the server before the phone's word that it is offline is believed, and that the tunnel's own errors count as a server in trouble.
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -294,7 +297,7 @@ commit time as well.
       too, all the way down: Vite names a file that two screens share for the first one only, and a spoilt copy of it, unlike a lost one, gives no error
       that names it. Two screens that need the same file wait for one answer. Never one of another screen: a lost file that this screen can do without, such as
       the line on Home about what is new, must not keep it shut. For the same reason the import is asked after each round once the screen's own script and
-      looks are here, whatever else is missing. A stylesheet that failed is put into the page again, which Vite never does. After a 502, 503 or 504 the rest of the round is left out.
+      looks are here, whatever else is missing. A stylesheet that failed is put into the page again, which Vite never does. After a 502, 503 or 504, or one of the tunnel's own errors (520 to 530, #1677), the rest of the round is left out.
     - **A try ends.** The rule of the first loading holds for asking again too: when nothing has come after 15 seconds and `/healthz` does not answer
       either, or as soon as the phone is known to be offline, it stops and the offline words stand. With a server that answers, it stops after a minute with no file
       come. So the button is never busy for much longer than that unless files are arriving.
@@ -316,6 +319,18 @@ commit time as well.
     - **Else true words.** "This page did not load. Check your internet, then try again." with Try again, which does all of the above once more, and loads the page again only when every file has come and
       the browser still goes by the failure it remembers. The first tap keeps the files that have come, the second asks for all of them anew. The worker saves what it misses of its build meanwhile. With no internet: "No internet, and this screen is not saved on this
       phone yet. It opens when the internet is back.", and it does so by itself.
+    - **Said before anything is lost (added by #1677).** When only a page load is left and something on the page is unsaved, Try again does not load it: it says
+      "The app must load again to open this page. Anything you have not saved may be lost." with Load the page again, which does. For a second after
+      the words appear a tap does nothing, and a key held down counts once, so a double tap cannot load the page before they are read. The words go when the work
+      has been saved. It says the same when a part of an open screen did not come.
+    - **A page this browser does not read (added by #1677).** Every file is here and the browser says that it cannot read the script. The page loads again once as
+      above, since the copy may have been bad; when the same screen of the same build fails the same way on the new page, it says "This page does not open in this
+      browser. Try again. If it still does not open, update the browser." It does not say that the browser is too old: half a file that keeps coming looks
+      the same. The mark for it is in `sessionStorage` (`bms.unreadScreen`), is read once as a page begins, so a page load that never happened proves nothing, and
+      goes when the screen opens. Two files that do not belong together (a missing export) are a `SyntaxError` too, and are not taken for this.
+    - **A phone that says wrongly that it is offline (added by #1677).** On a tap `/healthz` is asked, for 3 seconds at most, before that is believed. By itself the
+      app still goes by the phone's word. With no internet, Load the page again on "This screen could not open." says "You are offline. Try
+      again when you are back online.", where it was busy for 15 seconds and then said nothing.
     - **Nothing else is touched.** No sale, draft, sign-in or worker registration is removed.
     - The camera of the barcode scanner loads the same way but never loads the page again: the sale behind it stays.
     - A file that neither arrives nor fails is still waited for while the server answers (ADR-150 decision 7): a big screen on 2G is slow, not missing.

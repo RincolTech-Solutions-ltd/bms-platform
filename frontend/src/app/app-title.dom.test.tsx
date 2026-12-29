@@ -27,15 +27,17 @@ describe('the iPhone home screen name', () => {
   });
 
   it('versions the tab icon by logo and colour, and keeps it plain without a logo', () => {
-    document.head.innerHTML = '<link rel="icon" href="/api/v1/branding/app/icon-192.png" />';
-    const href = () => document.querySelector('link[rel="icon"]')?.getAttribute('href');
+    const SMALL = '/api/v1/branding/app/icon-32.png';
+    const LARGE = '/api/v1/branding/app/icon-192.png';
+    document.head.innerHTML = `<link rel="icon" href="${SMALL}" /><link rel="icon" href="${LARGE}" />`;
+    const hrefs = () => [...document.querySelectorAll('link[rel="icon"]')].map((link) => link.getAttribute('href'));
     const shop = { display_name: 'Fabricated Trading Company', logo_url: '/api/v1/branding/logo?v=a1', theme_primary: '#112233' };
     const { rerender } = render(<Shell brand={brandOf(shop, null)}>x</Shell>);
-    const first = href();
+    const first = hrefs();
     rerender(<Shell brand={brandOf({ ...shop, logo_url: '/api/v1/branding/logo?v=b2' }, null)}>x</Shell>);
-    expect(first).toMatch(/icon-192\.png\?v=/);
-    expect(href()).not.toBe(first);
+    expect(first).toEqual([expect.stringMatching(/icon-32\.png\?v=/), expect.stringMatching(/icon-192\.png\?v=/)]);
+    hrefs().forEach((href, i) => expect(href).not.toBe(first[i]));
     rerender(<Shell brand={PLATFORM_BRAND}>x</Shell>);
-    expect(href()).toBe('/api/v1/branding/app/icon-192.png');
+    expect(hrefs()).toEqual([SMALL, LARGE]);
   });
 });

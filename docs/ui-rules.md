@@ -131,11 +131,11 @@ back to what opened it.
 
 ## Feedback
 
-14. A page load shows a skeleton, and nothing at all for under 1 second. A start-up still blocked by the network past 8
-    seconds turns patient but finite (issue #1032, ADR-146): the loading screen's label changes from "Loading" to plain
+14. A page load shows a skeleton, and nothing at all for under 1 second. A start-up still blocked by the network 8 seconds after the app was
+    opened, or later after 6 seconds with no sign of life from the server, turns patient but finite, never later than 8 seconds behind the loader (issues #1032 and #1587, ADR-146): the loading screen's label changes from "Loading" to plain
     words saying what it is doing, "No internet. Opening what is saved on this phone.", never an unbroken spinner, and the app then opens what is saved on this phone
     rather than wait any longer. It goes
-    back to "Loading" as soon as what was blocking it clears, so a later, different block starts patient again from zero
+    back to "Loading" as soon as what was blocking it clears, so a later, different block starts its silence anew
     (`usePatientLabel`, `frontend/src/areas/staff/route.tsx`).
 15. Toasts are dark and neutral, at the bottom (at the top instead while the bottom place would cover the field being typed
     in, such as the quantity box an "Added ..., type how many" toast asks for, and the top would not, issue #1203), with an icon, for 4 seconds (8 with an Undo; the owner's ask in issue #824), with at most one action. An error is never
