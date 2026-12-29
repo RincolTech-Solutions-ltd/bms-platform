@@ -2921,7 +2921,7 @@ and sale line insert takes `FOR KEY SHARE` on its product through the foreign ke
 UPDATE` product lock taken before the balance lock deadlocks with a sale, usage, void or stock-take
 that locks the balance before inserting (review F2). `FOR NO KEY UPDATE` still serialises restocks
 and price edits. As a backstop, a transaction PostgreSQL aborts as a deadlock victim (SQLSTATE
-`40P01`) or serialisation loser (`40001`) answers 409 `transaction_conflict` with `Retry-After`;
+`40P01`) or serialisation loser (`40001`), or whose wait for a lock ran out (`55P03`, issue #1710), answers 409 `transaction_conflict` with `Retry-After`;
 nothing was committed and the idempotency key rolled back, so the same request may be sent again. `retail_price_history.created_at` is the statement clock
 (`clock_timestamp()`), so two changes in one purchase keep their order.
 

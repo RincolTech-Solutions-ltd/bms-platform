@@ -16,7 +16,14 @@ export interface RetailProblem {
  */
 export const IDEMPOTENCY_UNSURE_CODES: readonly string[] = ['idempotency_in_progress', 'idempotency_key_reused'];
 
+/**
+ * 409: other work held what this save needed (a deadlock, or a wait that ran out, issue #1710). Nothing was saved, so the same request
+ * is safe to send again as it is.
+ */
+export const BUSY_CODES: readonly string[] = ['transaction_conflict', 'lock_timeout'];
+
 const BY_CODE: Record<string, string> = {
+  transaction_conflict: 'Other work was being saved at the same moment, so this was not saved. Try again.',
   insufficient_stock: 'There is not enough stock at this branch for one of the items. Lower the quantity, or buy stock first.',
   price_below_cost: "One of the prices is not above the item's buying price. Raise the price.",
   // Issue #1576: the server keeps a key only together with what it saved, so the first entry is there. Never "enter it again".

@@ -145,6 +145,8 @@ describe('an entry kept on the phone', () => {
   it('refuses a clash (409) instead of trying it again, and tries a key still in progress again', () => {
     expect(classifyEntry(409, { code: 'suggestion_changed', detail: 'The day changed. Look again.' })).toEqual({ kind: 'refused', code: 'suggestion_changed', message: 'The day changed. Look again.' });
     expect(classifyEntry(409, { code: 'idempotency_in_progress' }).kind).toBe('retry');
+    // Issue #1710: other work held what it needed and nothing was saved. No clash with the entry itself, so it goes again.
+    for (const code of ['transaction_conflict', 'lock_timeout']) expect(classifyEntry(409, { code, detail: 'Send the same request again.' })).toMatchObject({ kind: 'retry', answered: true, message: expect.stringMatching(/busy/) });
     expect(classifyEntry(503, {}).kind).toBe('retry');
   });
 

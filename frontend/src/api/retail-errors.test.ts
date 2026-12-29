@@ -9,6 +9,7 @@ describe('retail problem details in plain words', () => {
     ['idempotency_key_other_user', 422, /^(?!.*(enter it again|re-?enter|type it again)).*someone else.*Nothing was saved under your name/i],
     ['idempotency_in_progress', 409, /still being saved/i],
     ['idempotency_key_missing', 422, /reload/i],
+    ['transaction_conflict', 409, /not saved.*Try again/i],
     ['permission_denied', 403, /do not have permission/i],
     ['module_not_enabled', 404, /not switched on/i],
     ['branch_required', 422, /choose one branch/i],

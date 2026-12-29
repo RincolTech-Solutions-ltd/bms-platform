@@ -94,7 +94,12 @@ left, the branch, the period, the person's roles.
    `idempotency_in_progress` or `client_sale_in_progress` (an earlier request for the same sale has not finished) is
    always "try again later" with the same backoff, never a refusal, and does not count towards those 8 tries or 24 hours
    either (issue #769): the item is never marked failed, reported or offered to a manager to discard while its last answer
-   was in progress, since the earlier request may still record the sale. A 401 tries
+   was in progress, since the earlier request may still record the sale. A 409
+   `transaction_conflict` or `lock_timeout` (issue #1710: other work, such as a long import, held what the sale needed for longer
+   than it may wait) saved nothing, so it goes again under the same key and counts towards the 8 tries. When the sale form itself
+   gets that answer for a sale that may be kept on the phone, it does not show a refusal: the sale goes to this outbox under its own
+   key, as one with no answer does, and is sent once. Any other sale (on credit, or with no offline selling) stays in the form with "Try again", and
+   Save sends it under the same key. A 401 tries
    one session refresh; a refresh that got no answer is a try to do again later; a refused refresh stops the engine and the
    header asks the person to sign in. The engine goes on whenever a new access token arrives (a sign-in or any refresh). A 2xx removes the item and keeps the server's sale
    number for the receipt. Any other 4xx (a 409 that is not "in progress" included) is a refusal: the item is kept, marked failed with the server's words, reported to
@@ -288,7 +293,8 @@ left, the branch, the period, the person's roles.
     including the 202 of an expense that waits for an administrator (ADR-091), whose approval request carries the day the
     entry was made, so however late it is approved it stays on that day; the approval itself stays online only, as
     every maker-checker answer does. A 409 that is not a key still in progress (the savings suggestion changed, the day is
-    saved already) is a refusal, not a retry. (e) **Refused.** The entry stays on the phone with the server's words; it does
+    saved already) is a refusal, not a retry, except `transaction_conflict` and `lock_timeout` (issue #1710): the server was
+    busy with other work and saved nothing, so the entry goes again under its key like after a 5xx. (e) **Refused.** The entry stays on the phone with the server's words; it does
     not hold up the entries behind it and is never reported to a manager (the server has no record of it): its maker taps Fix
     (its form opens on it with a new key), Send again, or Discard (asked first). Fix and Discard are not offered when the
     server may hold the entry (it gave up after its tries, or was still recording it): a new key, or the entry discarded
