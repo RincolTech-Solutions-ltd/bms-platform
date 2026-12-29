@@ -314,6 +314,7 @@ class RetailBuyingPricesIT extends IntegrationTest {
                 "/purchases",
                 "/purchases/" + rows.purchase(),
                 "/purchase-orders",
+                "/purchase-orders/" + rows.purchaseOrder(),
                 "/goods-receipts",
                 "/purchases/summary?group_by=branch",
                 "/suppliers",
@@ -372,6 +373,7 @@ class RetailBuyingPricesIT extends IntegrationTest {
                     .as("the tick counts for %s", roles)
                     .isTrue();
             int read = 0;
+            List<String> differs = new ArrayList<>();
             for (String path : stay) {
                 ResponseEntity<JsonNode> after = get(path, token);
                 String what = roles + " " + path;
@@ -379,12 +381,13 @@ class RetailBuyingPricesIT extends IntegrationTest {
                         .as(what)
                         .isEqualTo(before.get(path).getStatusCode());
                 if (after.getStatusCode().is2xxSuccessful()) {
-                    assertThat(after.getBody())
-                            .as(what)
-                            .isEqualTo(before.get(path).getBody());
                     read++;
+                    if (!after.getBody().equals(before.get(path).getBody())) {
+                        differs.add(what + ": " + before.get(path).getBody() + " then " + after.getBody());
+                    }
                 }
             }
+            assertThat(differs).isEmpty();
             assertThat(read).as("the reads %s may open", roles).isGreaterThanOrEqualTo(5);
         }
         String ticked = ticked();
@@ -414,6 +417,7 @@ class RetailBuyingPricesIT extends IntegrationTest {
         assertThat(retail.get("/products/" + product, ticked).getBody().has("cost_minor"))
                 .as("the tick counts")
                 .isTrue();
+        List<String> differs = new ArrayList<>();
         for (String path : List.of(
                 "/products/" + product + "/units",
                 "/price-lists",
@@ -427,15 +431,21 @@ class RetailBuyingPricesIT extends IntegrationTest {
                 "/transfers/" + rows.transfer(),
                 "/usage/summary?group_by=branch,item",
                 "/purchases",
-                "/purchases/" + rows.purchase())) {
+                "/purchases/" + rows.purchase(),
+                "/purchase-orders",
+                "/purchase-orders/" + rows.purchaseOrder())) {
             ResponseEntity<JsonNode> before = retail.get(path, manages);
             allowed(before, path);
             assertThat(before.getBody().has("items")
                             && before.getBody().get("items").isEmpty())
                     .as("%s has rows", path)
                     .isFalse();
-            assertThat(retail.get(path, ticked).getBody()).as(path).isEqualTo(before.getBody());
+            JsonNode after = retail.get(path, ticked).getBody();
+            if (!before.getBody().equals(after)) {
+                differs.add(path + ": " + before.getBody() + " then " + after);
+            }
         }
+        assertThat(differs).isEmpty();
         Map<String, Object> ask = Map.of(
                 "branch_id",
                 t.headOffice(),
@@ -452,11 +462,12 @@ class RetailBuyingPricesIT extends IntegrationTest {
     static final String MANAGES = RetailTestSupport.ADMIN + ",retail.pricelist.manage,retail.pricelist.use,"
             + "retail.document.issue,retail.order.manage";
 
-    record Rows(UUID transfer, UUID order, UUID quotation, UUID purchase, UUID priceList, UUID buyer) {}
+    record Rows(
+            UUID transfer, UUID order, UUID quotation, UUID purchase, UUID purchaseOrder, UUID priceList, UUID buyer) {}
 
     /** One of each thing a list shows, so no list compared is empty: a pack and a list price both below the price paid. */
     Rows rows() {
-        for (String feature : List.of("price_lists", "documents")) {
+        for (String feature : List.of("units", "price_lists", "documents", "purchasing")) {
             String settings = "core.settings.manage," + RetailTestSupport.ADMIN;
             String etag =
                     retail.get("/settings/capabilities", settings).getHeaders().getETag();
@@ -492,6 +503,16 @@ class RetailBuyingPricesIT extends IntegrationTest {
                                 4_000,
                                 "qty_by_branch",
                                 List.of(Map.of("branch_id", t.headOffice(), "qty", "5"))))));
+        UUID supplier = made("/suppliers", Map.of("name", "Test Supplier 01"));
+        UUID purchaseOrder = made(
+                "/purchase-orders",
+                Map.of(
+                        "branch_id",
+                        t.headOffice(),
+                        "supplier_id",
+                        supplier,
+                        "lines",
+                        List.of(Map.of("product_id", product, "qty", "4", "cost_minor", 4_000))));
         UUID list = made("/price-lists", Map.of("name", "Test Wholesale", "strict", false));
         String piece = retail.get("/products/" + product, RetailTestSupport.ADMIN)
                 .getBody()
@@ -529,7 +550,7 @@ class RetailBuyingPricesIT extends IntegrationTest {
                         1_000,
                         "lines",
                         one));
-        return new Rows(transfer, order, quotation, purchase, list, buyer);
+        return new Rows(transfer, order, quotation, purchase, purchaseOrder, list, buyer);
     }
 
     UUID made(String path, Object body) {
