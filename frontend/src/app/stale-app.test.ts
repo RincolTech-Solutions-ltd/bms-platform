@@ -161,7 +161,7 @@ describe('loading the fresh app', () => {
     const waiting = worker('installed');
     reg.update = vi.fn(async () => void (reg.waiting = waiting));
     const reload = vi.fn();
-    const done = loadFreshApp(reload, 60_000, true, true);
+    const done = loadFreshApp(reload, 60_000, false, true);
     await vi.waitFor(() => expect(listening()).toBe(1));
     expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'BMS_TAKE_OVER' });
     expect(reload).not.toHaveBeenCalled();
@@ -176,7 +176,7 @@ describe('loading the fresh app', () => {
     const installing = worker('installing');
     reg.update = vi.fn(async () => void (reg.installing = installing));
     const reload = vi.fn();
-    const done = loadFreshApp(reload, 60_000, true, true);
+    const done = loadFreshApp(reload, 60_000, false, true);
     await vi.waitFor(() => expect(listening()).toBe(1));
     expect(installing.postMessage).not.toHaveBeenCalled();
     installing.become('installed');
@@ -191,7 +191,7 @@ describe('loading the fresh app', () => {
     const installing = worker('installing');
     reg.update = vi.fn(async () => void (reg.installing = installing));
     const reload = vi.fn();
-    const done = loadFreshApp(reload, 60_000, true, true);
+    const done = loadFreshApp(reload, 60_000, false, true);
     await vi.waitFor(() => expect(reg.update).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
     installing.become('redundant');
@@ -297,7 +297,7 @@ describe('loading the fresh app', () => {
     const waiting = worker('installed');
     reg.update = vi.fn(async () => void (reg.waiting = waiting));
     const reload = vi.fn();
-    const done = loadFreshApp(reload, 3_000, true, true);
+    const done = loadFreshApp(reload, 3_000, false, true);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(await done).toBe('waiting');
     expect(reload).not.toHaveBeenCalled();
