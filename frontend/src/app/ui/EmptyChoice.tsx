@@ -153,6 +153,8 @@ export interface AddInline<T> {
   create: (name: string) => Promise<T>;
   onAdded: (row: T) => void;
   maxLength?: number;
+  /** Told at each key what is typed, for a screen that must not lose it when the network goes (issue #1746). */
+  onTyped?: (name: string) => void;
 }
 
 export type ChoiceAdd<T> = AddInline<T> | { label: string; to: string } | { label: string; onClick: () => void };
@@ -196,6 +198,7 @@ export function AddByName<T>({ id, title, add, onCancel, keep }: {
   const setName = (value: string) => {
     setNameNow(value);
     keepAddName(keep, value);
+    add.onTyped?.(value);
   };
   const [showErrors, setShowErrors] = useState(false);
   const [busy, setBusy] = useState(false);

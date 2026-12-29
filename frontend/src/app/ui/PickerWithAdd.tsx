@@ -29,23 +29,27 @@ export interface Picked {
  * The add sheet of a picker. `form` draws the fields of the new record; it calls `done` with the record once it is saved (the
  * sheet closes and `onAdded` chooses it) or `cancel`. Render `sheet` next to the picker and call `open` from its add option.
  */
-export function useAddInPlace({ thing, form, onAdded, keep }: {
+export function useAddInPlace({ thing, form, onAdded, keep, onClosed }: {
   thing: string;
   /** The key the sheet's AddByName keeps its name under: a name kept there opens the sheet again (issue #1348). */
   keep?: string;
   form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
   onAdded: (row: Picked) => void;
+  /** The person closed the sheet or added the record; not told when the picker itself goes (issue #1746). */
+  onClosed?: () => void;
 }): { open: () => void; sheet: ReactNode } {
   // Opened again by a kept name only on the return from a sign-in (issue #1348, review of #1350).
   const [open, setOpen] = useState(() => keptAddNameToReopen(keep) !== null);
   const done = (row: Picked) => {
     setOpen(false);
+    onClosed?.();
     onAdded(row);
   };
   // Every way of closing the sheet forgets the kept name: Cancel, its X, Escape and the backdrop.
   const close = () => {
     forgetAddName(keep);
     setOpen(false);
+    onClosed?.();
   };
   // Left while the session is alive (a route change): forgotten too. Left because the session ended: kept for the sign-in.
   useEffect(() => () => {
@@ -66,7 +70,7 @@ export function useAddInPlace({ thing, form, onAdded, keep }: {
  * suppliers yet." and only "+ Add a supplier", or who to ask ("Ask the owner to add a supplier first."). A record added here is
  * named at once, before the screen's own list has read it again.
  */
-export function PickerWithAdd({ id, label, thing, things = `${thing}s`, options, value, onChange, placeholder, canAdd, form, keep, required = false, error = null, showError = false, hint, tip, addText, disabled = false, addOnlyWhenEmpty = false, loading = false, load, empty, ask }: {
+export function PickerWithAdd({ id, label, thing, things = `${thing}s`, options, value, onChange, placeholder, canAdd, form, keep, onClosed, required = false, error = null, showError = false, hint, tip, addText, disabled = false, addOnlyWhenEmpty = false, loading = false, load, empty, ask }: {
   id: string;
   label: ReactNode;
   /** A HelpTip after the label (issue #709). */
@@ -86,6 +90,8 @@ export function PickerWithAdd({ id, label, thing, things = `${thing}s`, options,
   form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
   /** Keeps the add sheet's typed name for this tab under this key (issue #1348); see useAddInPlace. */
   keep?: string;
+  /** See useAddInPlace. */
+  onClosed?: () => void;
   required?: boolean;
   error?: string | null;
   showError?: boolean;
@@ -109,7 +115,7 @@ export function PickerWithAdd({ id, label, thing, things = `${thing}s`, options,
   // On a laptop an arrow key on a closed select changes its value at once: arrowing past the last record must not open the add
   // sheet by accident (review of #691). The add opens from a click, a tap, or Enter in the open list.
   const arrowing = useRef(false);
-  const add = useAddInPlace({ thing, form, keep, onAdded: (row) => { setKept(row); onChange(row.value); } });
+  const add = useAddInPlace({ thing, form, keep, onClosed, onAdded: (row) => { setKept(row); onChange(row.value); } });
   const list = kept && !options.some((o) => o.value === kept.value) ? [...options, kept] : options;
   // `loading` is "never read here", and only then does a failed read matter: a list the phone holds, an empty one too, stays in use
   // (issue #1584). Until it is read there is no add, and what was added on this phone is offered beside the words saying why.

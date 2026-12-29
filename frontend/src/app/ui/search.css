@@ -186,6 +186,12 @@
   padding: var(--space-3);
   color: var(--color-text-muted);
 }
+/* What the full screen picker offers under "nothing found" (issue #1746), its words in line with those above it. */
+.cb-offer > .btn-ghost,
+.cb-offer > .hint {
+  margin: 0;
+  padding-inline: var(--space-3);
+}
 
 /*
  * The full screen item picker (issue #996, ItemCombobox with fullScreen, on a phone): a button that looks like the search box

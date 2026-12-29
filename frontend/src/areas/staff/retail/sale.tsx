@@ -29,7 +29,7 @@ import { answeredPrice, hasNoPrice, pricedLines, receiptNote } from './price-sta
 import { ReasonField, useChangeReasons } from './change-reasons';
 import { chosenPack, enteredPriceMinor, enteredQty, sellingPacks } from './units-state';
 import { EmptyState } from '../../../components/states';
-import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, money, useBranchRoles, useProfitAccess, useStockingBranch, buttonAmount } from './ui';
+import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, money, type NotFound, useBranchRoles, useProfitAccess, useStockingBranch, buttonAmount } from './ui';
 import { branchLabel } from '../../../auth/branch';
 import type { BranchRole } from '../../../api/retail';
 import { BRANCH_ROLES, CREDIT_OVERRIDE, CUSTOMER_ACCOUNTS, PRICELIST_MANAGE, PRICELIST_USE, PRICE_BELOW_COST, PRICE_LISTS, PRICE_OVERRIDE, UNITS, branchesWhere, canUse, capabilityOn, holds, holdsAt, needsOf, sellingBranches } from './permissions';
@@ -43,7 +43,7 @@ import { LinesTitle } from './entry-lines';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
 import { ScreenToast, addedMessage, useSayDone, useToast } from './toast';
-import { NewItemHere, type AddedItem } from './new-item-here';
+import { AddMissingItem, NewItemHere, type AddedItem } from './new-item-here';
 import { ActionBar, ActionWords, Answers } from '../../../app/ui/ActionBar';
 import { showDate } from './maths';
 import { Hint } from '../../../app/ui/Hint';
@@ -81,6 +81,10 @@ const METHODS: PaidWay<SalePayment>[] = [
 
 /** What someone who may not add items reads under a search that found nothing (issue #615). */
 export const ASK_OWNER_ITEM = 'Ask the owner to add it.';
+/** Issue #1746: a count is sent to the server at once, so a new item kept on the phone goes without it. */
+export const COUNT_NOT_KEPT = `The quantity was not kept. Once the item is sent, add it on ${WORDS.countStock}.`;
+/** The same on the open form, where nothing is saved yet: two short lines. */
+export const COUNT_NOT_KEPT_YET = ['The quantity will not be kept if you save now.', `Add it on ${WORDS.countStock} once the item is sent.`];
 /** Issue #1055: a credit sale is never kept on the phone, so one of a new item not sent yet waits for the item. */
 export const UNSENT_CREDIT = 'This sale has a new item added on this phone. Sell it on credit once the items are refreshed, in a few minutes; for now choose cash, mobile money or bank.';
 
@@ -217,6 +221,14 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     branchId, method: 'cash', customerId: '', newBuyerName: '', newBuyerContact: '', dueDate: '', lines: [],
   });
   const [addingBuyer, setAddingBuyer] = useState(draft.newBuyerName !== '');
+  // Issue #1746: a search that found nothing, and whether Add it here is open or still says something.
+  const [missing, setMissing] = useState<NotFound | null>(null);
+  const [newItemHeld, setNewItemHeld] = useState(false);
+  // On a phone the search covers the page, so the offer stands in it too: a tap closes the search and opens the form with what was typed.
+  const [startNew, setStartNew] = useState<{ name: string } | null>(null);
+  const offerInSearch = (typed: string, close: () => void) => (
+    <AddMissingItem ask={ASK_OWNER_ITEM} keepsOffline onAdd={() => { setStartNew({ name: typed }); close(); }} />
+  );
   // Issue #1055 (ADR-153): offline, a buyer typed here may be kept as a new customer on this phone, under a temporary id the
   // sale route resolves, and is listed with the customers saved on this phone until it is sent.
   const phoneCustomers = offline?.catalogue?.customers ?? [];
@@ -584,7 +596,12 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     drop(h.product.id);
     show(`${h.product.description ?? 'The item'} is saved. It is not on the sale: count it on ${WORDS.countStock}, then sell it.`, 'info');
   };
-  const addNew = async ({ product, qty, sell }: AddedItem, clear: () => void) => {
+  const addNew = async ({ product, qty, sell, kept }: AddedItem, clear?: () => void) => {
+    // Kept on this phone (issue #1055): the server has nothing of it to count or to read, so it goes on this sale as it is.
+    if (kept) {
+      clear?.();
+      return add(product, offline?.catalogue?.pricesAsOf);
+    }
     const made = sell !== undefined;
     const name = product.description ?? 'The item';
     const counted = made && mayCount ? parseQty(qty) : null;
@@ -646,7 +663,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     }
     // The card of a shop with no items, the search and the branches that hold stock all read again with the new item.
     for (const key of [['retail', 'catalogue'], ['retail', 'products'], ['retail', 'stocked-branches']]) void queryClient.invalidateQueries({ queryKey: key });
-    clear();
+    clear?.();
     if (!made) {
       // An item already in the list keeps its own stock (review of #616): with none here it stays off the sale, as a new one does,
       // so the sale is never refused for stock at Record sale. The search reads this branch's balance, 0 included.
@@ -721,6 +738,21 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   // A sale whose request got no answer may or may not be recorded: the form is locked, and kept to send later or sent again,
   // it is the same request under the same client sale id, recorded once either way (ADR-067 decision 5).
   const locked = offline !== null && draft.sent !== undefined;
+  // Issue #1746: the customer's fields are others offline than online, so a name typed in the one goes on in the other when the
+  // network goes or comes back. A name already chosen or typed there stays, and a sale already sent is never changed.
+  const typedCustomer = useRef('');
+  const wasOffline = useRef(offlineMode);
+  useEffect(() => {
+    if (wasOffline.current === offlineMode) return;
+    wasOffline.current = offlineMode;
+    const typed = typedCustomer.current.trim();
+    typedCustomer.current = '';
+    if (locked) return;
+    setDraft((d) => {
+      if (offlineMode) return typed === '' || d.customerId !== '' || d.newBuyerName !== '' ? d : { ...d, newBuyerName: typed };
+      return d.method === 'credit' || d.customerId !== '' || d.newBuyerName.trim() === '' || (d.cashName ?? '').trim() !== '' ? d : { ...d, cashName: d.newBuyerName, newBuyerName: '' };
+    });
+  }, [offlineMode, locked, setDraft]);
   // Issue #353: each line against the item's own sales, said before saving, never blocking. Offline, or for a request already
   // sent, nothing is read or asked. Only a price the seller typed is compared with the last one; the item's or a list's price is
   // the owner's own.
@@ -843,15 +875,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         {pickView === 'pictures' ? (
           <PictureGrid branchId={branchId} onAdd={(p, readAt) => add(p, offlineMode ? offline?.catalogue?.pricesAsOf : readAt)} />
         ) : offlineMode ? (
-          <>
-            <OfflineProductPicker branchId={branchId} onAdd={(p) => add(p, offline?.catalogue?.pricesAsOf)} />
-            {/* Issue #1055 (ADR-151): offline a new item is kept on the phone with a temporary id and goes on this sale at once. */}
-            <ScreenToast.Provider value={show}>
-              <NewItemHere id="sale-new" ask={ASK_OWNER_ITEM} askCost={profit} keepsOffline
-                at={{ value: branchId, places: (me.branches ?? []).filter((b) => b.id === branchId) }}
-                onAdded={({ product }) => add(product, offline?.catalogue?.pricesAsOf)} />
-            </ScreenToast.Provider>
-          </>
+          <OfflineProductPicker branchId={branchId} onAdd={(p) => add(p, offline?.catalogue?.pricesAsOf)} offerWhenEmpty={offerInSearch} />
         ) : (
           <ProductPicker
             id="sale-search"
@@ -861,15 +885,20 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
             showPrice
             warnStock
             onAdd={(p, readAt) => add(p, readAt ? new Date(readAt).toISOString() : undefined)}
-            notFound={(term, clear, hold) => (
-              <ScreenToast.Provider value={show}>
-                <NewItemHere id="sale-new" description={term} ask={ASK_OWNER_ITEM} askCost={profit} qtyLabel={mayCount ? 'How many you have here' : undefined}
-                  qtyError="Type how many you have here, more than 0." onOpenChange={hold} onAdded={(added) => addNew(added, clear)}
-                  at={{ value: branchId, places: (me.branches ?? []).filter((b) => b.id === branchId) }} />
-                <ScreenLink screen="quickAdd" to="/staff/retail/quick-add" search={{ name: term }}>Quick add "{term}" with its prices and stock</ScreenLink>
-              </ScreenToast.Provider>
-            )}
+            onNotFound={setMissing}
+            offerWhenEmpty={offerInSearch}
           />
+        )}
+        {/* Issue #1746: one form for online and offline, outside the pickers that take each other's place, so what was typed stays
+            when the network goes or comes back. Offline a new item is kept on the phone and goes on this sale at once (ADR-151). */}
+        {(newItemHeld || startNew !== null || missing !== null || (offlineMode && pickView !== 'pictures')) && (
+          <ScreenToast.Provider value={show}>
+            <NewItemHere id="sale-new" description={missing?.term} ask={ASK_OWNER_ITEM} askCost={profit} keepsOffline
+              qtyLabel={mayCount ? 'How many you have here' : undefined} qtyError="Type how many you have here, more than 0." qtyNotKept={{ open: COUNT_NOT_KEPT_YET, saved: COUNT_NOT_KEPT }}
+              start={startNew} focusAfter="sale-search-open" onHold={(hold, open) => { setNewItemHeld(hold); if (!open) setStartNew(null); }} onAdded={(added) => addNew(added, missing?.clear)}
+              at={{ value: branchId, places: (me.branches ?? []).filter((b) => b.id === branchId) }} />
+            {missing !== null && <ScreenLink screen="quickAdd" to="/staff/retail/quick-add" search={{ name: missing.term }}>Quick add "{missing.term}" with its prices and stock</ScreenLink>}
+          </ScreenToast.Provider>
         )}
         </SalePrices.Provider>
       </div>
@@ -995,19 +1024,21 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           </FoldedRow>
         )}
         {listsOn && draft.method !== 'credit' && (
-          <FoldedRow label="Customer" tour="sale-customer" disabled={locked} forced={customers.isError} value={draft.customerId ? buyerName : 'None'}>
+          // One key for the customer online and offline (issue #1746): an open row stays open when one takes the other's place.
+          <FoldedRow key="customer" label="Customer" tour="sale-customer" disabled={locked} forced={customers.isError} value={draft.customerId ? buyerName : 'None'}>
             <CustomerPicker id="price-customer" label="Customer (optional): sets the price list" placeholder="No customer"
-              customers={{ data: buyers, isError: customers.isError, refetch: customers.refetch }} value={draft.customerId} onChange={(customerId) => update({ customerId })} />
+              customers={{ data: buyers, isError: customers.isError, refetch: customers.refetch }} value={draft.customerId} onChange={(customerId) => update({ customerId })}
+              onTyped={(name) => { typedCustomer.current = name; }} />
           </FoldedRow>
         )}
         {/* Issue #760: a name for the receipt of a sale paid now. */}
         {!offlineMode && draft.method !== 'credit' && !(listsOn && draft.customerId) && (
-          <FoldedRow label="Name on the receipt" disabled={locked} value={(draft.cashName ?? '').trim() || (draft.cashPhone ?? '').trim() || 'None'}>
+          <FoldedRow key={listsOn ? 'receipt-name' : 'customer'} label="Name on the receipt" disabled={locked} value={(draft.cashName ?? '').trim() || (draft.cashPhone ?? '').trim() || 'None'}>
             {(close) => <CashCustomerName name={draft.cashName ?? ''} phone={draft.cashPhone ?? ''} onChange={update} onDone={close} />}
           </FoldedRow>
         )}
         {offlineMode && (
-          <FoldedRow label="Customer" disabled={locked} value={draft.customerId ? buyerName : draft.newBuyerName.trim() || (draft.cashName ?? '').trim() || 'None'}>
+          <FoldedRow key="customer" label="Customer" disabled={locked} value={draft.customerId ? buyerName : draft.newBuyerName.trim() || (draft.cashName ?? '').trim() || 'None'}>
             {(offlineCustomers.length > 0 || draft.customerId !== '') && (
             <>
             <label htmlFor="offline-customer">Customer saved on this phone</label>
@@ -1283,9 +1314,12 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
   const store =
     branchId !== null &&
     ((roles !== undefined && roles.some((r) => r.branch_id === branchId && !r.can_sell)) || (me.branches ?? []).some((b) => b.id === branchId && b.sells_goods === false));
-  // With branch roles on, the sale form waits for the roles, so it is never drawn at a store while they load.
+  // With branch roles on, the sale form waits for the roles, so it is not drawn at a store while they load. A form already drawn at
+  // this branch (opened with no internet, issue #1746) stays while they are read, with all that was typed; if they then say the
+  // branch is a store, its words take the form's place, and the server refuses a sale there meanwhile.
   const online = useOnline();
-  const waiting = online && capabilityOn(me, 'retail', BRANCH_ROLES) && (me.permissions ?? []).includes('retail.stock.read') && roles === undefined;
+  const [drawnAt, setDrawnAt] = useState<string | null>(null);
+  const waiting = online && drawnAt !== branchId && capabilityOn(me, 'retail', BRANCH_ROLES) && (me.permissions ?? []).includes('retail.stock.read') && roles === undefined;
   const [sale, setSale] = useState<Sale | null>(null);
   const [queued, setQueued] = useState<{ item: OutboxItem; photoLeft: boolean } | null>(null);
   const [received, setReceived] = useState<number>();
@@ -1296,6 +1330,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
   const noItems = useNoItemsYet();
   const [pickView, setPickView] = usePickView();
   const selling = branchId !== null && !waiting && !store && !queued && !sale;
+  useEffect(() => { if (selling) setDrawnAt(branchId); }, [selling, branchId]);
   // The receipt of the sale just made, with its number, stays until the cashier starts the next sale or leaves (#576, ADR-088).
   useUnsavedWork(sale !== null || queued !== null);
   return (

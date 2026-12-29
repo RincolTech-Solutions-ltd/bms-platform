@@ -264,6 +264,16 @@ describe('an unsure entry of an earlier day, sent again with no internet', () =>
     await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toBe(RECEIPT_KEPT));
   });
 
+  it('a delivery kept on the phone without a receipt photo says nothing of one (issue #1746)', async () => {
+    const form = FORMS.find((f) => f.form === 'a delivery')!;
+    saveDraft(sessionStorage, form.name, { key: 'key-no-photo', draft: form.draft });
+    const phone = newPhone();
+    phone.connectivity.set(false);
+    show(phone, form.node());
+    fireEvent.click(await screen.findByRole('button', { name: form.save }));
+    expect((await screen.findByTestId('kept-on-phone')).textContent).not.toContain('photo');
+  });
+
   // Issue #1605: the form holds the photo while the network is away, so it still goes. An edited delivery that had a photo gets the new one,
   // not the old one with words that send the person to a record where none can be added.
   it.each([

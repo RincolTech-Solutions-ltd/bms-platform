@@ -57,6 +57,11 @@ export interface ItemComboboxProps<T> {
   hint?: string;
   /** What no match says, in place of noMatch(term). */
   emptyText?: (term: string) => string;
+  /**
+   * The full screen picker: what is offered under "nothing found", given what was typed and the way to close the picker (issue #1746).
+   * It covers the page, so an offer drawn under the box in the page is never seen on a phone.
+   */
+  offerWhenEmpty?: (typed: string, close: () => void) => ReactNode;
   /** What the status line calls the matches; items unless the screen says otherwise. */
   noun?: Noun;
   /** On a phone, a tap on the box opens the full screen picker (issue #996). Every place an item is picked sets it. */
@@ -400,7 +405,7 @@ function ItemScreen<T>(props: ItemComboboxProps<T> & {
   );
 }
 
-function Box<T>({ id, label, search, results, fetching = false, error, optionKey, renderOption, onPick, optionDisabled, hint, emptyText, noun, local = false, listOnOpen = false, screen = false, onBack }: ItemComboboxProps<T> & {
+function Box<T>({ id, label, search, results, fetching = false, error, optionKey, renderOption, onPick, optionDisabled, hint, emptyText, offerWhenEmpty, noun, local = false, listOnOpen = false, screen = false, onBack }: ItemComboboxProps<T> & {
   /** Inside the full screen picker: the list fills the screen and a Back button stands before the box. */
   screen?: boolean;
   onBack?: () => void;
@@ -753,6 +758,7 @@ function Box<T>({ id, label, search, results, fetching = false, error, optionKey
             </ul>
             {error}
             {settled && shown.length === 0 && <p className="cb-empty">{empty ?? noMatch(whole ? search.text.trim() : search.term)}</p>}
+            {screen && settled && typed && shown.length === 0 && offerWhenEmpty && onBack && <div className="cb-offer">{offerWhenEmpty(search.text.trim(), onBack)}</div>}
             {!settled && !error && <p className="cb-empty">{whole ? `Loading ${(noun ?? ITEMS).many}` : 'Searching'}</p>}
           </div>
         )}
