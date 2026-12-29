@@ -486,8 +486,9 @@ describe('the update screen never hangs', () => {
     vi.useFakeTimers();
     let change = () => undefined as void;
     const next = { state: 'installing', addEventListener: (_: string, fn: () => void) => void (change = fn) };
-    const update = vi.fn(async () => undefined);
-    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { getRegistrations: async () => [{ update, installing: next }], addEventListener: vi.fn() } });
+    const reg = { installing: null as object | null, update: vi.fn(async () => void (reg.installing = next)) };
+    const { update } = reg;
+    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { getRegistrations: async () => [reg], addEventListener: vi.fn() } });
     let saved = 0;
     vi.doMock('./update-progress', async (real) => ({ ...(await real<object>()), savedSoFar: () => saved }));
     const { AutoUpdateLayer, forceUpdate } = await import('./auto-update');

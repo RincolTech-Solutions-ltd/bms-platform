@@ -223,6 +223,29 @@ describe('loading the fresh app', () => {
     expect(reg.update).toHaveBeenCalledTimes(2);
   });
 
+  it('the internet was away for a moment while a new version was saved, and that fails once it is back: it is asked for again (#1687)', async () => {
+    vi.useFakeTimers();
+    const { reg, takeOver } = phone();
+    const [first, next] = [worker('installing'), worker('installing')];
+    const found = [first, next];
+    reg.update = vi.fn(async () => void (reg.installing = found.shift() ?? null));
+    const reload = vi.fn();
+    const done = loadFreshApp(reload, 60_000, false, true);
+    await vi.advanceTimersByTimeAsync(5_000);
+    Object.assign(navigator, { onLine: false });
+    await vi.advanceTimersByTimeAsync(300);
+    Object.assign(navigator, { onLine: true });
+    await vi.advanceTimersByTimeAsync(300);
+    first.become('redundant');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reg.update).toHaveBeenCalledTimes(2);
+    takeOver();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await done).toBe('reloaded');
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it('on the too-old screen, a worker still waiting past the limit gets no reload into the old app, and is asked again meanwhile (#1578)', async () => {
     vi.useFakeTimers();
     const { reg } = phone();

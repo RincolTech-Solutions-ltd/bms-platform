@@ -42,8 +42,32 @@ const keepSeen = (context: BrowserContext) =>
 
 const seen = async (page: Page, build: string): Promise<Look[]> =>
   (JSON.parse((await page.evaluate((key) => sessionStorage.getItem(key), SEEN)) ?? '[]') as Look[]).filter((look) => look.build === build);
-const running = (page: Page, build: string) =>
-  page.waitForFunction((b) => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') === b, build, { timeout: 90_000 });
+/** What the page, its workers and the server were doing, for a wait that ran out (issue #1687): the time alone says nothing. */
+const stateOf = async (page: Page, shop: Shop) => {
+  const now = await Promise.race([
+    page.evaluate(async () => {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      const kept: Record<string, number> = {};
+      for (const name of await caches.keys()) kept[name] = (await (await caches.open(name)).keys()).length;
+      return {
+        build: document.querySelector('meta[name="bms-build"]')?.getAttribute('content'),
+        online: navigator.onLine,
+        cover: document.querySelector<HTMLElement>('.update-cover-on, #update-cover')?.innerText,
+        under: (document.getElementById('root')?.innerText || '(nothing)').slice(0, 100),
+        installing: reg?.installing?.state,
+        waiting: reg?.waiting?.state,
+        active: reg?.active?.state,
+        kept,
+      };
+    }),
+    new Promise<string>((done) => setTimeout(() => done('the page did not answer'), 5_000)),
+  ]).catch((e: unknown) => String(e));
+  return `The page: ${JSON.stringify(now)}. The last files asked of the server: ${shop.served.filter((path) => !path.startsWith('/api/')).slice(-15).join(' ')}`;
+};
+const running = (page: Page, build: string, shop: Shop, ms = 90_000) =>
+  page.waitForFunction((b) => document.querySelector('meta[name="bms-build"]')?.getAttribute('content') === b, build, { timeout: ms }).catch(async (e: unknown) => {
+    throw new Error(`the new version was not on the page within ${ms} ms. ${await stateOf(page, shop)}`, { cause: e });
+  });
 const said = (page: Page, words: string) => page.locator('#update-cover').getByText(words).waitFor({ state: 'visible', timeout: 30_000 });
 const figures = (page: Page) => page.getByText(SAVED_SALES).first().waitFor({ timeout: 45_000 });
 
@@ -88,7 +112,7 @@ describe.each([
     await page.goto(`${shop.origin}${LINK}`, { waitUntil: 'commit' });
     await page.getByRole('alertdialog', { name: 'Updating the app' }).waitFor({ timeout: 30_000 });
     shop.slow = (path) => (path === '/api/v1/auth/refresh' || path === '/api/v1/me' ? 1_700 : 0);
-    await running(page, next);
+    await running(page, next, shop);
     const since = shop.served.length;
     await figures(page);
     // But for the font of the page itself, whose name changes with every build only in this test, and the browser's own check of the worker.
@@ -127,7 +151,7 @@ describe.each([
       see('visible');
     });
     await page.locator('.update-cover-on').getByText('Opening the new version').waitFor({ timeout: 15_000 });
-    await running(page, next);
+    await running(page, next, shop);
     await said(page, 'Opening the new version');
     // The first paint, by the browser's own word, with the stylesheet still seconds away.
     const paint = await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint')[0]?.startTime, undefined, { timeout: 8_000 });
@@ -148,7 +172,7 @@ describe.each([
     shop.hang = (path) => /^\/assets\/index-.*\.js$/.test(path);
     // Refreshed by hand: another build than the last one comes, so the cover is there too.
     await page.reload({ waitUntil: 'commit' });
-    await running(page, next);
+    await running(page, next, shop);
     await said(page, 'Opening the new version');
     await context.setOffline(true);
     shop.cut();
@@ -179,10 +203,76 @@ describe.each([
     await screen.getByText('No internet. The update goes on when the internet is back.').first().waitFor({ timeout: 15_000 });
     shop.hang = () => false;
     await context.setOffline(false);
-    await running(page, next);
+    await running(page, next, shop);
     await figures(page);
     await calm(page);
     await context.close();
     await shop.stop();
+  });
+
+  // Issue #1687. While a worker installs Chrome runs three of its requests at a time, and one that is not over keeps its place.
+  const tooOld = async () => {
+    const shop = await openShop();
+    const { context, page: first } = await newPhone(browser);
+    await firstOnlineVisit(first, shop);
+    await first.close();
+    shop.root = DIST_NEXT;
+    shop.tooOld = 1;
+    const page = await context.newPage();
+    const opened = () => page.goto(`${shop.origin}${LINK}`, { waitUntil: 'commit' });
+    const end = async () => {
+      await context.close();
+      await shop.stop();
+    };
+    return { shop, context, page, opened, end };
+  };
+  /** A file of the new build by itself: what the new worker asks for when a pack did not come. */
+  const ofNext = (path: string) => path.startsWith('/assets/') && path.includes('-next.') && !path.includes('/offline-');
+
+  it('three failed answers while the new version is saved, with the internet there all along: it ends on the new version', async () => {
+    const { shop, page, opened, end } = await tooOld();
+    let failed = 0;
+    shop.trouble = (path) => (path.includes('/offline-pack-') && failed < 3 ? (failed++, 'lost') : null);
+    await opened();
+    await running(page, next, shop, 45_000);
+    expect(failed).toBe(3);
+    await figures(page);
+    await end();
+  });
+
+  it('three requests on a dead line that never answers: they are given up, and it ends on the new version', async () => {
+    const { shop, page, opened, end } = await tooOld();
+    let silent = 0;
+    // The packs come broken, so the files are asked for one by one.
+    shop.trouble = (path) => (path.includes('/offline-pack-') ? 'spoilt' : null);
+    shop.hang = (path) => ofNext(path) && silent < 3 && silent++ >= 0;
+    await opened();
+    await running(page, next, shop, 45_000);
+    expect(silent).toBe(3);
+    await figures(page);
+    await end();
+  });
+
+  it('files lost while the internet was away, and the saving fails just after it is back: it starts again by itself', async () => {
+    const { shop, context, page, opened, end } = await tooOld();
+    // One file fails for good in the first saving, whose last file comes only when the internet is back.
+    let gone = true;
+    let held: string | null = null;
+    let answer = false;
+    shop.trouble = (path) => (path.includes('/offline-pack-') ? 'spoilt' : gone && ofNext(path) && path.includes('/route-') ? 'lost' : null);
+    shop.slow = (path) => (gone && ofNext(path) && path !== held && held === null && !answer ? ((held = path), 14_000) : 0);
+    await opened();
+    const screen = page.getByRole('alertdialog', { name: 'Updating the app' });
+    await screen.waitFor({ timeout: 30_000 });
+    await expect.poll(() => held, { timeout: 15_000 }).not.toBeNull();
+    await page.waitForTimeout(3_000);
+    await context.setOffline(true);
+    await screen.getByText('No internet. The update goes on when the internet is back.').first().waitFor({ timeout: 15_000 });
+    gone = false;
+    answer = true;
+    await context.setOffline(false);
+    await running(page, next, shop, 60_000);
+    await figures(page);
+    await end();
   });
 });

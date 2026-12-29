@@ -279,8 +279,8 @@ const saysOffline = () => typeof navigator !== 'undefined' && navigator.onLine =
  * (`BMS_TAKE_OVER`, public/offline-sw.js): a waiting one at once, an installing one as soon as it is installed, and again
  * every TAKE_OVER_EVERY_MS until `limitMs`. Without that ask "Load the page again" waited out the limit and reloaded into the
  * old app, which the server refused again (#1578). `found` hears of a new worker that has not taken over yet. True when it took over.
- * A worker that was installing before this asked may have lost files while the internet was away (issue #1687): when that install fails it is
- * asked for once more, and only a failure of the one begun now counts.
+ * An install loses files while the internet is away, and may then fail only once it is back (issue #1687): one that was going on before this
+ * asked, or during which the internet was away, is asked for again when it fails, since the screen promises to go on by itself.
  */
 async function updateWorker(checkMs: number, limitMs: number, found: (next: ServiceWorker) => void = () => undefined): Promise<boolean> {
   const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
@@ -294,6 +294,8 @@ async function updateWorker(checkMs: number, limitMs: number, found: (next: Serv
   found(next);
   let asking: ReturnType<typeof setInterval> | undefined;
   let tookOver = false;
+  let away = before.includes(next);
+  const looking = setInterval(() => (away = away || isOffline()), LOOK_EVERY_MS);
   try {
     tookOver = await new Promise<boolean>((resolve) => {
       sw.addEventListener('controllerchange', () => resolve(true), { once: true });
@@ -316,9 +318,13 @@ async function updateWorker(checkMs: number, limitMs: number, found: (next: Serv
     });
   } finally {
     clearInterval(asking);
+    clearInterval(looking);
   }
-  return tookOver || (before.includes(next) && !isOffline() && updateWorker(checkMs, limitMs, found));
+  return tookOver || (away && !isOffline() && updateWorker(checkMs, limitMs, found));
 }
+
+/** How often a wait for a new worker looks whether the internet is there: the moment it is away can be short. */
+const LOOK_EVERY_MS = 100;
 
 /** How often a new worker that has not taken over yet is asked again (#1519: a busy old worker lets an ask go by). */
 const TAKE_OVER_EVERY_MS = 1_000;
