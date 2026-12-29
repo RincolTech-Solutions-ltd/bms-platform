@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import { Toast } from '../areas/staff/retail/toast';
-import { claimReload, LEAVE_MS, lineWorks, loadFreshApp, loadOnTap, loadSaved, OFFLINE_MESSAGE, reloadClaimState, reloadOnce, type Loaded } from './stale-app';
+import { claimReload, LEAVE_MS, lineWorks, loadFreshApp, loadOnTap, loadSaved, OFFLINE_MESSAGE, reloadClaimState, UNSAVED_WORDS, useUnsavedWarning, type Loaded } from './stale-app';
 import { pageHasWork, watchPageWork } from './page-work';
+import { pageHoldsWork } from './screen-files';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline, askConnection } from '../offline/connectivity';
-import { buildInCharge, pageBuild, replacedByWorker } from '../offline/readiness';
+import { buildInCharge, otherBuildSaved, pageBuild, replacedByWorker } from '../offline/readiness';
 import { coverGone, coverStays } from './update-cover';
 import { clearRoomTry } from './update-progress';
 import { OpeningCover, UpdatingScreen } from './updating-screen';
@@ -690,17 +691,26 @@ export function startAutoUpdate(renewing: () => boolean = () => false): () => vo
   };
 }
 
-/** The preload-error notice's button. Offline it goes to the build saved whole on the phone, when that is another one, else says why not. */
-async function loadAgain(): Promise<void> {
-  if (reloadOnce(undefined, undefined, () => getNow())) return;
-  if (isOnline()) return flashHint('preload-error', PRELOAD_RETRY_HINT);
+/**
+ * The preload-error notice's button. Offline it goes to the build saved whole on the phone, when that is another one, else says why not. With
+ * something unsaved on the page that the person has not `agreed` to lose, `warn` says so first (issue #1695), and only when the page can load.
+ */
+async function loadAgain(agreed: boolean, warn: () => void): Promise<void> {
+  const go = (load: () => void) => {
+    if (agreed || !pageHoldsWork()) return load();
+    clearTimeout(hintHandle);
+    show({ kind: 'preload-error' });
+    warn();
+  };
+  const update = (phoneWrong: boolean) => (claimReload() ? getNow(phoneWrong) : flashHint('preload-error', PRELOAD_RETRY_HINT));
+  if (isOnline()) return reloadClaimState() === 'free' ? go(() => update(false)) : update(false);
   // The server is asked, and offline every saved file looked at, a moment on a slow phone: the button says it is working.
   const mine = showAsking('preload-error');
   const works = await lineWorks();
   if (shown !== mine) return;
-  if (works && claimReload()) return getNow(true);
-  if (works) return flashHint('preload-error', PRELOAD_RETRY_HINT);
-  if ((await loadSaved()) === 'offline') flashHint('preload-error', PRELOAD_OFFLINE_HINT);
+  if (works) return reloadClaimState() === 'free' ? go(() => update(true)) : update(true);
+  if (!(await otherBuildSaved())) return flashHint('preload-error', PRELOAD_OFFLINE_HINT);
+  if (shown === mine) go(() => void loadSaved());
 }
 
 /** Update now on the notice. A phone that says it is offline is believed only once the server does not answer either (issue #1696). */
@@ -745,7 +755,7 @@ export function coverWhileSaving(): () => void {
 
 /** The new app under the update screen (#1594), then the notice again should the page not go: something on the page is unsaved. `phoneWrong`:
  * the server has just answered although the phone says it is offline. */
-function getNow(phoneWrong = false): void {
+function getNow(phoneWrong: boolean): void {
   show({ kind: 'getting', online: phoneWrong });
   const mine = shown;
   const back = () => shown === mine && show({ kind: 'preload-error' });
@@ -754,6 +764,16 @@ function getNow(phoneWrong = false): void {
     back();
     flashHint('preload-error', PRELOAD_OFFLINE_HINT);
   }, back);
+}
+
+/**
+ * The notice of a screen that could not open, over something unsaved. Its button still goes through the one-reload-a-minute claim (#543): reloads
+ * from several tabs at once stay rare. Rule 32: the same neutral info tone as the update notice, never a coloured dialog; this is routine.
+ */
+function CouldNotOpen({ hint, busy }: { hint?: string; busy?: boolean }) {
+  const { asks, say, tooSoon } = useUnsavedWarning();
+  const run = () => void (tooSoon() || loadAgain(asks, () => say(true)));
+  return <Toast message={hint ?? (asks ? UNSAVED_WORDS : PRELOAD_ERROR_WORDS)} tone="info" action={{ label: 'Load the page again', run, busy }} />;
 }
 
 /** The notice, the cover and the full screen of the update. Drawn once, beside the router. */
@@ -770,15 +790,7 @@ export function AutoUpdateLayer() {
     );
   }
   if (now.kind === 'preload-error') {
-    // The button still goes through the one-reload-a-minute claim (#543): reloads from several tabs at once stay rare.
-    // Rule 32: the same neutral info tone as the update notice, never a coloured dialog; this is routine, not a fault.
-    return (
-      <Toast
-        message={now.hint ?? PRELOAD_ERROR_WORDS}
-        tone="info"
-        action={{ label: 'Load the page again', run: () => void loadAgain(), busy: now.busy }}
-      />
-    );
+    return <CouldNotOpen hint={now.hint} busy={now.busy} />;
   }
   if (now.kind === 'getting') return <UpdatingScreen online={now.online} />;
   if (now.kind !== 'forced') return null;

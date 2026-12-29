@@ -86,10 +86,22 @@ it.each(BOTH)('%s: the work is saved after the warning, so the words go, and one
   expect(reload).toHaveBeenCalledTimes(1);
 });
 
-it.each(BOTH)('%s: a phone clock that is set back does not hold the button', async (which) => {
+/** A part of a screen whose file is lost: Try again, and then only a page load is left (FileLost). */
+async function showPart() {
+  const { RouteError } = await import('./stale-app');
+  const error = new TypeError('Importing a module script failed.');
+  render(<RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} />);
+}
+
+it.each([...BOTH, 'a part of a screen'])('%s: a phone clock that is set back does not hold the button', async (which) => {
   await cart(true);
-  await show(which);
-  await tap();
+  if (which === 'a part of a screen') {
+    await showPart();
+    await tap('Try again');
+  } else {
+    await show(which as Which);
+    await tap();
+  }
   await pass(1_100);
   vi.spyOn(Date, 'now').mockReturnValue(0);
   await tap();
@@ -100,9 +112,7 @@ it.each([...BOTH, 'a part of a screen'])('%s: something typed while the server i
   let answer: (r: Response) => void = () => undefined;
   server['/app-build.json'] = () => new Promise<Response>((done) => (answer = done));
   if (which === 'a part of a screen') {
-    const { RouteError } = await import('./stale-app');
-    const error = new TypeError('Importing a module script failed.');
-    render(<RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} />);
+    await showPart();
     await tap('Try again', 500);
   } else {
     await show(which as Which);
@@ -194,10 +204,11 @@ const PLACES = [
   ['the too-old screen', 'Try again', 'No internet. The update goes on when the internet is back.'],
 ] as const;
 
-it.each(PLACES)('%s: the phone says wrongly that it is offline, and the first tap loads the new version (#1696)', async (where, button) => {
+it.each(PLACES)('%s: the phone says wrongly that it is offline, and a tap loads the new version, over a cart the second one (#1696)', async (where, button) => {
   phoneSaysOffline();
   await waiting(where);
   await tap(button, 2_000);
+  if (where === 'the notice with a cart') await tap(button, 2_000);
   expect(reload).toHaveBeenCalledTimes(1);
   expect(document.body.textContent).not.toMatch(/offline|No internet/);
 });
@@ -228,7 +239,61 @@ it.each(PLACES.slice(1, 3))('%s: a second tap while the first one\'s words still
   await tap(button, 1_000);
   server['/healthz'] = () => new Promise<Response>((done) => setTimeout(() => done(new Response('{}')), 2_500));
   await tap(button, 5_000);
+  if (where === 'the notice with a cart') await tap(button, 5_000);
   expect(reload).toHaveBeenCalledTimes(1);
+});
+
+/** The notice of a screen that could not open, with a cart on the page and a newer version out. */
+const notice = () => document.querySelector('.toast')?.textContent;
+
+it('the notice with a cart: the tap says what the page load can cost, a second one at once does nothing, the next one loads (#1695)', async () => {
+  await waiting('the notice with a cart');
+  await tap();
+  expect(notice()).toBe(UNSAVED);
+  await tap(undefined, 900);
+  expect(reload).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(screen.getByRole('button'), { key: 'Enter', repeat: true })).toBe(false);
+  await pass(200);
+  await tap();
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('the notice with a cart: the cart is sold after the warning, so the words go, and one tap loads (#1695)', async () => {
+  await waiting('the notice with a cart');
+  await tap();
+  await cart(false);
+  await pass(400);
+  expect(notice()).toBe('This screen could not open.Load the page again');
+  await tap();
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('the notice with a cart, just after a reload: it says so, and warns of nothing that would not happen (#1695)', async () => {
+  await waiting('the notice with a cart');
+  (await import('./stale-app')).claimReload();
+  await tap();
+  expect(notice()).toContain('Just updated a moment ago.');
+  expect(reload).not.toHaveBeenCalled();
+});
+
+it('text in a form that does not register: no warning comes that nobody asked for, and nobody is said to have agreed (#1695)', async () => {
+  phoneSaysOffline();
+  const { startAutoUpdate } = await import('./auto-update');
+  const stop = startAutoUpdate();
+  const field = document.body.appendChild(document.createElement('input'));
+  field.value = 'half a name';
+  fireEvent.input(field);
+  expect((await import('./screen-files')).pageHoldsWork()).toBe(true);
+  await show('not saved');
+  Reflect.deleteProperty(window.navigator, 'onLine');
+  const seen: (string | null)[] = [];
+  for (let i = 0; i < 31; i++) {
+    await pass(1_000);
+    seen.push(screen.queryByRole('alert')?.textContent ?? null);
+  }
+  expect(seen).not.toContain(UNSAVED);
+  field.remove();
+  stop();
 });
 
 it('by itself the app still goes by the phone\'s word, and asks the server nothing (#1696)', async () => {

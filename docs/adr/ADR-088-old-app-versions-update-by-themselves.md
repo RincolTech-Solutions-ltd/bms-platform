@@ -327,8 +327,8 @@ commit time as well.
     - **Said before anything is lost (added by #1677).** When only a page load is left and something on the page is unsaved, Try again does not load it: it says
       "The app must load again to open this page. Anything you have not saved may be lost." with Load the page again, which does. For a second after
       the words appear a tap does nothing, and a key held down counts once, so a double tap cannot load the page before they are read. The words go when the work
-      has been saved. It says the same when a part of an open screen did not come, and since #1695 Load the page again does so on "This screen could not open." and on
-      the screen that is not saved on the phone. The work is looked for once more just before the page goes, since the server is asked first and somebody
+      has been saved. It says the same when a part of an open screen did not come, and since #1695 Load the page again does so on "This screen could not open.", on its
+      notice (decision 4) and on the screen that is not saved on the phone. The work is looked for once more just before the page goes, since the server is asked first and somebody
       can type meanwhile: then the words come and the page stays.
     - **A page this browser does not read (added by #1677).** Every file is here and the browser says that it cannot read the script. The page loads again once as
       above, since the copy may have been bad; when the same screen of the same build fails the same way on the new page, it says "This page does not open in this

@@ -20,6 +20,8 @@ afterAll(async () => {
 const CASES = [
   { name: 'a new version is ready', query: 'notice', words: 'A new version is ready. It starts when you are not busy.', button: 'Update now' },
   { name: 'this screen could not open', query: 'preload-error', words: 'This screen could not open.', button: 'Load the page again' },
+  // The longest words of a notice, after the first tap (issue #1695).
+  { name: 'unsaved work may be lost', query: 'unsaved', words: 'The app must load again to open this page. Anything you have not saved may be lost.', button: 'Load the page again', tap: true },
 ];
 
 for (const width of [360, 412]) {
@@ -31,6 +33,8 @@ for (const width of [360, 412]) {
           const button = page.getByRole('button', { name: c.button });
           await openLayout(page, `layout/app-update-notice.html?case=${c.query}&font=${font}`, button);
           await settle(button);
+          if (c.tap) await button.click();
+          await page.getByText(c.words).waitFor();
           expect(await page.getByText(c.words).count(), 'the words show once').toBe(1);
           const pill = page.locator('.toast').first();
           const fits = await pill.evaluate((el) => {

@@ -7,7 +7,7 @@ import { otherBuildSaved } from '../offline/readiness';
 import { coverStays } from './update-cover';
 import { savedSoFar } from './update-progress';
 import { claimOncePerBuild, newVersion, openScreen, pageHoldsWork, ScreenFileLost } from './screen-files';
-import { BusyButton } from './ui/BusyButton';
+import { BusyButton, onePress } from './ui/BusyButton';
 import { TRY_AGAIN, UpdatingScreen, type UpdatingState } from './updating-screen';
 
 // After a deploy the screens are split into new files with new names (ADR-009), and the old ones are gone.
@@ -223,7 +223,7 @@ const READ_MS = 1_000;
  * Said before a tap loads the page over unsaved work (issues #1677 and #1695): the first tap says it, the next one loads. The words go when
  * the work is saved meanwhile. By performance.now(), which nobody can set back: a phone's clock would hold the button until it had caught up.
  */
-function useUnsavedWarning() {
+export function useUnsavedWarning() {
   const [said, setSaid] = useState<number | null>(null);
   useEffect(() => {
     if (said === null) return;
@@ -242,8 +242,7 @@ function NotOpen({ danger = false, words, label, busy, onTap }: { danger?: boole
   return (
     <div role="alert" className={`alert ${danger ? 'alert-danger' : 'alert-info'}`}>
       <p>{words}</p>
-      {/* A key held down presses the button again and again: only the first one counts. */}
-      <BusyButton type="button" className="btn btn-primary" busy={busy} onKeyDown={(e) => e.repeat && e.key === 'Enter' && e.preventDefault()} onClick={onTap}>
+      <BusyButton type="button" className="btn btn-primary" busy={busy} onKeyDown={onePress} onClick={onTap}>
         {label}
       </BusyButton>
     </div>
@@ -268,8 +267,10 @@ function PageMustLoad({ words, danger, whenBack = false }: { words: string; dang
   }, [offline]);
   const load = useCallback(
     async (tapped: boolean) => {
-      const holds = pageHoldsWork();
-      if (tapped ? holds && tooSoon() : hasUnsavedWork()) return;
+      if (!tapped && hasUnsavedWork()) return;
+      // Only a tap can agree to lose something.
+      const holds = tapped && pageHoldsWork();
+      if (holds && tooSoon()) return;
       setBusy(true);
       if (holds && !asks) {
         // Offline with nothing saved to open instead, nothing loads and nothing can be lost.
@@ -497,13 +498,6 @@ export async function loadFreshApp(reload: Reload = reloadCovered, limitMs = UPD
   // Whoever asked, and whichever app comes: the next page starts nothing by itself for a minute, it offers the button.
   countFromNow();
   return reload() === false ? 'kept' : 'reloaded';
-}
-
-/** Reloads the page when a reload can be claimed; true when it reloads. */
-export function reloadOnce(now = Date.now(), storage: Storage | null = sessionStore(), reload: () => void = () => void loadFreshApp()): boolean {
-  if (isOffline() || !claimReload(now, storage)) return false;
-  reload();
-  return true;
 }
 
 /**

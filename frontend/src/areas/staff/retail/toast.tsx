@@ -3,7 +3,7 @@ import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useStat
 import { createPortal } from 'react-dom';
 import { icons } from '../../../components/icons';
 import { announceToSheet } from '../../../app/ui/announce';
-import { BusyButton } from '../../../app/ui/BusyButton';
+import { BusyButton, onePress } from '../../../app/ui/BusyButton';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from '../../../api/retail-errors';
 import { keyMayBeRecorded, refusedStatus } from '../../../api/sent-keys';
 import { onPersonLeft } from '../../../auth/session';
@@ -122,7 +122,7 @@ export function Toast({ message, tone, silent = false, action, more }: { message
       {more && <span className="toast-more">{more}</span>}
       {action && (
         // Undo writes, so it is a BusyButton (design system rule 6): busy, and said Working, while its request runs.
-        <BusyButton type="button" className="toast-action" busy={action.busy ?? false} onClick={action.run}>
+        <BusyButton type="button" className="toast-action" busy={action.busy ?? false} onKeyDown={onePress} onClick={action.run}>
           {action.label}
         </BusyButton>
       )}

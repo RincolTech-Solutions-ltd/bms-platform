@@ -58,6 +58,14 @@ const PLACES = ['never came', 'failed', 'with a cart'];
 it.each(PLACES)('a file that %s: offline, the build saved whole on the phone opens', async (where) => {
   phoneHolds(SAVED);
   await show(where);
+  // With a cart the first tap says what the page load can cost (issue #1695); the next one, a second later, opens it.
+  if (where === 'with a cart') {
+    expect(reload).not.toHaveBeenCalled();
+    expect(screen.getByText('The app must load again to open this page. Anything you have not saved may be lost.')).toBeTruthy();
+    await act(async () => void (await new Promise((done) => setTimeout(done, 1_050))));
+    fireEvent.click(screen.getByRole('button', { name: 'Load the page again' }));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+  }
   expect(reload).toHaveBeenCalledTimes(1);
 });
 
@@ -91,4 +99,20 @@ it('nothing opens the saved build by itself: the network coming back while the a
     await new Promise((done) => setTimeout(done, 20));
   });
   expect(reload).not.toHaveBeenCalled();
+});
+
+it('Try again with no internet, something unsaved and another build saved whole: the offline words at every tap, and nothing loads', async () => {
+  phoneHolds(SAVED);
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { RouteError } = await import('./stale-app');
+  const { setUnsavedWork } = await import('./unsaved-work');
+  setUnsavedWork('cart', true);
+  render(<RouteError {...({ error: new TypeError('Importing a module script failed.') } as unknown as Parameters<typeof RouteError>[0])} />);
+  for (let i = 0; i < 2; i++) {
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 1_050))));
+    expect(screen.getByRole('alert').textContent).toContain('No internet, and this screen is not saved on this phone yet.');
+  }
+  expect(reload).not.toHaveBeenCalled();
+  setUnsavedWork('cart', false);
 });
