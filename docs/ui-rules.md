@@ -417,7 +417,7 @@ back to what opened it.
 
 37. The installed app's own files are the service worker's job, never a screen's (ADR-150, NFR-OFF-01, NFR-OFF-12). A start
     with no network opens the app on what is saved on the phone (ADR-146), never Chrome's own "You're offline" page: a page
-    the worker cannot open from its saved shell nor from the network is the worker's own plain page, "No internet", which
+    the worker cannot open from its saved shell nor from the network is the worker's own plain page, "No internet" when the phone says so (ADR-088 decision 15), which
     says what is saved on this phone (who is signed in, the shop, when the items and prices were saved, how many sales wait
     to send) and offers Try again, with no script of its own. Whether the app itself is saved is one plain line in the You
     card on More, `OfflineReady` (`frontend/src/offline/ready.tsx`): "Ready for offline: yes, saved today at 14:05." or

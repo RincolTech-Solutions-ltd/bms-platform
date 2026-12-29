@@ -91,19 +91,56 @@ function bmsInTime(work, ms = BMS_KEPT_MS) {
   });
 }
 
+/** The whole body of an answer, read from a copy. It throws when the body breaks off, or when nothing more of it comes for BMS_SILENCE_MS. */
+async function bmsRead(response) {
+  const copy = response.clone();
+  if (!copy.body) return new Uint8Array();
+  const reader = copy.body.getReader();
+  const pieces = [];
+  for (;;) {
+    const piece = await bmsInTime(reader.read(), BMS_SILENCE_MS);
+    if (!piece) {
+      reader.cancel().catch(() => {});
+      throw new TypeError('the answer broke off');
+    }
+    if (piece.done) break;
+    pieces.push(piece.value);
+  }
+  const whole = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
+  let at = 0;
+  for (const piece of pieces) {
+    whole.set(piece, at);
+    at += piece.length;
+  }
+  return whole;
+}
+
 /**
  * The first good answer of the two: what `looking` finds on the phone, and what the server gives, which `ask` asks only after BMS_KEPT_MS, or at once
- * and before the phone's own when that is not wanted (`fresh`). A bad answer, or none, never comes before the saved file: it waits for the
- * storage. Gives `kept`, or the server's `response`, or the `error`.
+ * and before the phone's own when that is not wanted (`fresh`). An answer that is not `good`, is not whole, or does not come never goes before a saved
+ * file that may still be found: it waits for the storage. Once the phone has said that it holds nothing, the server's answer is taken whatever it is.
+ * Gives `kept`, or the server's `response`, or the `error`; `cleared`: the phone said that it holds nothing.
  */
 async function bmsFirstGood(looking, ask, good, fresh = false) {
-  const early = fresh ? null : await bmsInTime(looking);
-  if (early) return { kept: early };
+  const found = looking.then((kept) => ({ kept, cleared: !kept }), () => ({}));
+  const early = fresh ? undefined : await bmsInTime(found);
+  if (early && early.kept) return early;
   const answered = ask().then((response) => ({ response }), (error) => ({ error }));
-  const server = answered.then(async (answer) => (answer.response && (await good(answer.response)) ? answer : { ...answer, kept: await bmsInTime(looking, BMS_LATE_MS) }));
-  const phone = looking.then((kept) => (kept && !fresh ? { kept } : server), () => server);
-  const first = (await bmsInTime(Promise.race([phone, server]), BMS_END_MS)) || { error: new TypeError('no answer in time') };
-  if (first.kept || first.error) answered.then(({ response }) => bmsDrop(response));
+  const asItComes = (phone) => answered.then((answer) => ({ ...answer, ...phone }));
+  const race = () => {
+    const server = answered.then(async (answer) => {
+      let judged = answer;
+      try {
+        if (answer.response && (await good(answer.response))) return answer;
+      } catch (error) {
+        judged = { error };
+      }
+      return { ...judged, ...(await bmsInTime(found, BMS_LATE_MS)) };
+    });
+    return Promise.race([server, found.then((phone) => (fresh ? server : phone.kept ? phone : asItComes(phone)))]);
+  };
+  const first = (await bmsInTime(early ? asItComes(early) : race(), BMS_END_MS)) || { error: new TypeError('no answer in time') };
+  if (first.kept || !first.response) answered.then(({ response }) => bmsDrop(response));
   return first;
 }
 
@@ -129,7 +166,7 @@ function bmsFetch(request, ms, options) {
     let late = false;
     const timer = setTimeout(() => {
       late = true;
-      reject(new TypeError('no answer in time'));
+      reject(Object.assign(new TypeError('no answer in time'), { late }));
     }, ms);
     fetch(request, options).then(
       (response) => {
@@ -569,10 +606,29 @@ function bmsWhen(iso, zone) {
   }
 }
 
-/** The worker's own page when neither the saved shell nor the network can open the app: plain words, no script. */
-async function bmsOfflinePage(url, serverDown = false) {
-  const title = serverDown ? 'BMS cannot be reached right now' : 'No internet';
-  const saved = await bmsInTime(bmsSaved());
+/** Whether our own server answers now, for the words of the worker's own page. */
+async function bmsServerAnswers() {
+  const answer = await bmsInTime(fetch('/healthz', { cache: 'no-store' }));
+  bmsDrop(answer);
+  return bmsKeepable(answer, '/healthz');
+}
+
+/**
+ * The worker's own page when neither the saved shell nor the network can open the app: plain words, no script. It says only what is known (#1750):
+ * that there is no internet when the phone says so, that the internet works when the server has just answered, and that the phone cleared the
+ * app's files when its storage said that it holds none (`cleared`).
+ */
+async function bmsOfflinePage(url, { serverDown = false, cleared = false, silent = false } = {}) {
+  const offline = Boolean(self.navigator && self.navigator.onLine === false);
+  const [saved, works] = await Promise.all([bmsInTime(bmsSaved()), !serverDown && !offline && !silent && bmsServerAnswers()]);
+  const gone = cleared && (serverDown || offline);
+  const title = serverDown ? 'BMS cannot be reached right now' : offline ? 'No internet' : 'BMS';
+  const words = gone
+    ? `The app's own files are not on this phone right now (the phone cleared them), so it cannot open until ${serverDown ? 'BMS answers again' : 'the internet is back'}. Nothing you saved is lost.`
+    : works
+      ? 'This page did not open, but the internet works. Tap Try again.'
+      : 'This is taking longer than usual. Keep waiting, or tap Open again.';
+  const todo = `${serverDown ? 'Wait a few minutes, then tap Try again.' : 'Turn on mobile data or Wi-Fi, then tap Try again.'} The app then saves itself on this phone again for the next time.`;
   const lines = [];
   if (saved && saved.profile) {
     const me = saved.profile;
@@ -608,10 +664,10 @@ a.button { display: inline-block; margin-top: 16px; padding: 12px 20px; border-r
 </style></head>
 <body><main>
 <h1>${title}</h1>
-<p>The app's own files are not on this phone right now (the phone cleared them), so it cannot open until ${serverDown ? 'BMS answers again' : 'the internet is back'}. Nothing you saved is lost.</p>
+<p>${words}</p>
 ${savedPart}
-<p>${serverDown ? 'Wait a few minutes, then tap Try again.' : 'Turn on mobile data or Wi-Fi, then tap Try again.'} The app then saves itself on this phone again for the next time.</p>
-<a class="button" href="${bmsEscape(url)}">Try again</a>
+${gone ? `<p>${todo}</p>` : ''}
+<a class="button" href="${bmsEscape(url)}">${gone || works ? 'Try again' : 'Open again'}</a>
 </main></body></html>`;
   return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }
@@ -682,16 +738,27 @@ function bmsSaveTheRest() {
 
 async function bmsNavigate(event) {
   const looking = caches.open(BMS_OWN).then((own) => own.match('/index.html'));
-  const isPage = (response) => bmsKeepable(response, '/index.html');
-  const { kept, response, error } = await bmsFirstGood(looking, () => bmsFetch(event.request, BMS_NAVIGATION_MS), isPage);
+  // Whole, and with the mark that vite.config.ts writes into the page of every build: a page of somebody else's, as from a network with a sign-in
+  // page of its own, never goes before the saved one.
+  const isOurs = async (page) => bmsKeepable(page, '/index.html') && new TextDecoder().decode(await bmsRead(page)).includes('<meta name="bms-build" content="');
+  const { kept, cleared, response, error } = await bmsFirstGood(looking, () => bmsFetch(event.request, BMS_NAVIGATION_MS), isOurs);
   if (kept) return kept;
-  if (error) return bmsOfflinePage(event.request.url);
-  // The phone cleared the caches: this start, with the network, saves the app again.
-  if (isPage(response)) event.waitUntil(bmsSaveForOffline(true));
+  // A line that was silent all this time is not asked whether the server answers.
+  if (error) return bmsOfflinePage(event.request.url, { cleared, silent: error.late });
+  if (bmsKeepable(response, '/index.html')) {
+    try {
+      await bmsRead(response);
+    } catch (e) {
+      bmsDrop(response);
+      return bmsOfflinePage(event.request.url, { cleared });
+    }
+    // The phone cleared the caches: this start, with the network, saves the app again.
+    event.waitUntil(bmsSaveForOffline(true));
+  }
   // A gateway's error page while the server is down (ADR-222) opens nothing: the worker's own page says what is saved.
   if (response.status >= 502) {
     bmsDrop(response);
-    return bmsOfflinePage(event.request.url, true);
+    return bmsOfflinePage(event.request.url, { serverDown: true, cleared });
   }
   return response;
 }
@@ -706,8 +773,10 @@ async function bmsFromServer(request, file, fresh) {
     const last = fresh || tried === BMS_AGAIN_MS.length || (self.navigator && self.navigator.onLine === false);
     try {
       const response = await fetch(request, fresh || tried > 0 ? { cache: 'reload' } : {});
-      if (last || response.status === 404 || !file.path.startsWith('/assets/')) return response;
-      if (bmsKeepable(response, file.path) && (await bmsIsFile(file, await response.clone().arrayBuffer()))) return response;
+      if (response.status === 404 || !file.path.startsWith('/assets/')) return response;
+      // Read whole the last time too: one that stops half way is an error then, and not a page that waits for ever.
+      if (bmsKeepable(response, file.path) && ((await bmsIsFile(file, await bmsRead(response))) || last)) return response;
+      if (last) return response;
       bmsDrop(response);
     } catch (e) {
       if (last) throw e;
@@ -730,7 +799,7 @@ async function bmsAsset(request) {
     return (await own.match(request, ways)) || caches.match(request, ways);
   })();
   const file = BMS_NEEDED.find((needed) => needed.path === path) || { path };
-  const good = async (answer) => bmsKeepable(answer, path) && (!file.sum || bmsIsFile(file, await answer.clone().arrayBuffer()));
+  const good = async (answer) => bmsKeepable(answer, path) && bmsIsFile(file, await bmsRead(answer));
   const { kept, response, error } = await bmsFirstGood(looking, () => bmsFromServer(request, file, fresh), good, fresh);
   if (kept) return kept;
   if (error) throw error;

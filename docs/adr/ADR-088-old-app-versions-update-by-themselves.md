@@ -480,7 +480,10 @@ commit time as well.
     - **No script has a name a blocker looks for.** `scriptName` in `vite.config.ts` calls a file with such a word in its name (analytics, track, ad, banner and the like) `part-<hash>.js`. One place
       for all files, so the next one cannot bring it back. The source files keep their names. A test reads the names of the real build (`layout/script-names.sw.test.ts`).
     - **The worker waits for the phone's storage 3 seconds,** then asks the network as well, for the page and its files, and goes on listening to the storage: the first good answer wins.
-      One that is not worth keeping (an error, a page in the place of a script, a file that is not the one the build made) never comes before the saved file. Once the network gave nothing good the storage has
+      One that is not worth keeping (an error, a page in the place of a script, a file that is not the one the build made, a page without the `bms-build` mark that every build has since 8 December) and one whose
+      body breaks off or gives nothing for 10 seconds never comes before the saved file: the body is read whole before it may win. Once the phone has said that it holds nothing, the server's answer is taken whatever it is, if it is whole.
+      The worker's own page (ADR-150) says "No internet" only when the phone says so, that the internet works only when `/healthz` has just answered, and that the phone cleared the app's files only when its
+      storage said that it holds none. Else it says "This is taking longer than usual. Keep waiting, or tap Open again." Once the network gave nothing good the storage has
       30 seconds more, for the host configuration too, so a slow phone on a dead line or with the server down opens as before (ADR-146, ADR-222). After 3 minutes in all the page gets an error and not silence.
     - **The way round the worker.** When a file gives nothing and `/healthz` answers, the page asks the worker to stand aside (`BMS_STEP_ASIDE`): for ten minutes, or until it is started anew, it leaves
       to the browser the files that were lost and all that it does not hold; with a storage that hangs that is everything, the page too. What it holds it goes on answering, and with no internet
