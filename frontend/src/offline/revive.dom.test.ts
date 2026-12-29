@@ -31,7 +31,7 @@ beforeEach(() => {
     port1 = { onmessage: null as ((event: { data: unknown }) => void) | null, close: () => undefined };
     port2 = { postMessage: (data: unknown) => this.port1.onmessage?.({ data }) };
   });
-  sw = Object.assign(new EventTarget(), { controller: null, register: vi.fn(async (script: string) => put(aWorker(0, script))) });
+  sw = Object.assign(new EventTarget(), { controller: null, register: vi.fn(async (script: string) => (put(aWorker(0, script)), {})) });
   Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: sw });
 });
 afterEach(() => {
@@ -91,7 +91,7 @@ it('another tab was first: this one registers nothing', async () => {
 
 it.each([
   ['cannot be fetched', async () => Promise.reject(new TypeError('Load failed'))],
-  ['does not take over', async () => undefined],
+  ['does not take over', async () => ({})],
 ])('the new worker %s: said within 10 seconds, and not tried again', async (_words, register) => {
   sw.controller = aWorker(null);
   sw.register.mockImplementation(register);
@@ -101,6 +101,22 @@ it.each([
   expect(await done).toBe(false);
   expect(await reviveWorker()).toBe(false);
   expect(sw.register).toHaveBeenCalledTimes(1);
+});
+
+it('a browser that keeps the installed worker waiting, as Chromium does: 3 seconds after it is installed nobody waits for it', async () => {
+  sw.controller = aWorker(null);
+  const next = Object.assign(new EventTarget(), { state: 'installing' });
+  sw.register.mockImplementation(async () => ({ installing: next }));
+  const { reviveWorker } = await readiness();
+  const ended = vi.fn();
+  void reviveWorker().then(ended);
+  await vi.advanceTimersByTimeAsync(5_000);
+  next.state = 'installed';
+  next.dispatchEvent(new Event('statechange'));
+  await vi.advanceTimersByTimeAsync(2_900);
+  expect(ended).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(ended.mock.calls).toEqual([[false]]);
 });
 
 it('no worker in charge: nothing to do, now or once there is one', async () => {

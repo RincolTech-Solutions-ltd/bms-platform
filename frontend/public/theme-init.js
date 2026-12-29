@@ -33,6 +33,7 @@
     var GIVE_UP_MS = 180000;
     var ASIDE_MS = 4000; // DEAD_LOOKS of src/offline/readiness.ts
     var NEW_WORKER_MS = 10000; // the same there
+    var TAKES_OVER_MS = 3000; // the same there
     var build = '';
     var mark = null;
     var ranHere = null;
@@ -117,7 +118,15 @@
         if (gone) return;
         sw.addEventListener('controllerchange', go);
         setTimeout(go, NEW_WORKER_MS);
-        sw.register(new URL(worker.scriptURL).search ? '/sw.js' : '/sw.js?again', { scope: '/' }).catch(go);
+        sw.register(new URL(worker.scriptURL).search ? '/sw.js' : '/sw.js?again', { scope: '/' }).then(function (reg) {
+          var next = reg.installing || reg.waiting;
+          var look = function () {
+            if (next.state === 'installed') setTimeout(go, TAKES_OVER_MS);
+          };
+          if (!next) return;
+          next.addEventListener('statechange', look);
+          look();
+        }).catch(go);
       }, ASIDE_MS);
     };
     /** The app's own script has not begun: its files are still on their way. */

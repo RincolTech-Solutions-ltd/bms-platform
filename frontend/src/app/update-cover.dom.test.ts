@@ -228,6 +228,7 @@ describe('what the cover says while the page loads (#1622)', () => {
     ['answers', 1],
     ['answers nothing, so a new one is put in its place', 2],
     ['answers nothing, and no new one comes', 3],
+    ['answers nothing, and the browser holds the new one back', 4],
   ])('Open again asks the worker to stand aside before it loads the page: it %s (#1747)', async (_words, way) => {
     document.body.innerHTML += '<div id="update-cover"><button data-when="slow">Open again</button></div>';
     const asked: { type: string }[] = [];
@@ -239,7 +240,10 @@ describe('what the cover says while the page loads (#1622)', () => {
           if (way === 1) (port as unknown as { other: { onmessage: () => void } }).other.onmessage();
         },
       },
-      register: vi.fn(async () => void (way === 2 && sw.dispatchEvent(new Event('controllerchange')))),
+      register: vi.fn(async () => {
+        if (way === 2) sw.dispatchEvent(new Event('controllerchange'));
+        return way === 4 ? { waiting: Object.assign(new EventTarget(), { state: 'installed' }) } : {};
+      }),
     });
     vi.stubGlobal('MessageChannel', class {
       port1 = {};
@@ -259,6 +263,8 @@ describe('what the cover says while the page loads (#1622)', () => {
     expect(sw.register).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(20);
     expect(sw.register.mock.calls).toEqual(way === 1 ? [] : [['/sw.js?again', { scope: '/' }]]);
+    expect(reload).toHaveBeenCalledTimes(way >= 3 ? 0 : 1);
+    await vi.advanceTimersByTimeAsync(3_000);
     expect(reload).toHaveBeenCalledTimes(way === 3 ? 0 : 1);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(reload).toHaveBeenCalledTimes(1);

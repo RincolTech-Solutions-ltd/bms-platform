@@ -2,7 +2,7 @@ import { chromium, webkit, type Browser, type BrowserType, type Page } from 'pla
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { firstOnlineVisit, newPhone, openShop } from './sw-shop';
 
-// A worker in charge through which nothing comes although the internet works (issue #1747, ADR-088 decision 15), on the real build, in Chromium
+// A worker in charge through which nothing comes although the internet works (issue #1747, ADR-088 decisions 15 and 16), on the real build, in Chromium
 // and in WebKit, the browser of every iPhone. The worker is the real one with a fault put in when the test says so.
 
 const FAULTS = `
@@ -18,7 +18,7 @@ self.addEventListener('message', (event) => {
   if (!event.data || !event.data.fault) return;
   fault = event.data.fault;
   event.ports[0].postMessage('ok');
-  const busy = { 'it answers nothing': Infinity, 'it is busy for 3 seconds': 3_000 }[fault];
+  const busy = { 'it answers nothing': Infinity, 'it is busy for 3 seconds': 3_000, 'it answers nothing for 25 seconds': 25_000 }[fault];
   if (busy) setTimeout(() => { for (const from = Date.now(); Date.now() - from < busy; ) {} }, 50);
 });
 `;
@@ -40,6 +40,12 @@ const loseHome = (page: Page) =>
       for (const file of await own.keys()) if (/\/assets\/home-/.test(file.url)) await own.delete(file);
     }
   });
+/** Starts a send of the page; how it ended is noted on the phone. */
+const sends = (page: Page) => (n: number) =>
+  page.evaluate((at) => {
+    const said = (word: string) => localStorage.setItem(`test-send-${at}`, word);
+    void fetch(`/api/v1/test-send-${at}`, { method: 'POST', body: '{}' }).then(() => said('answered'), () => said('failed'));
+  }, n);
 /** The address of the script in charge: one with a question mark is a new worker in the place of a dead one. */
 const script = (page: Page) => page.evaluate(() => new URL(navigator.serviceWorker.controller!.scriptURL).pathname + new URL(navigator.serviceWorker.controller!.scriptURL).search);
 const toHome = (page: Page) => page.getByRole('link', { name: 'Home', exact: true }).first().click();
@@ -82,7 +88,8 @@ describe.each([
     await shop.stop();
   });
 
-  it('it answers nothing at all: a new one comes in two open tabs at once, a send on its way arrives once, and what is saved stays', async () => {
+  // Chromium holds the new one back for as long as the dead one is in charge; the last test says what that means there.
+  it.runIf(name === 'WebKit')('it answers nothing at all: a new one comes in two open tabs at once, a send on its way arrives once, and what is saved stays', async () => {
     const shop = await openShop();
     shop.nextWorker = FAULTS;
     const { context, page } = await newPhone(browser);
@@ -97,11 +104,7 @@ describe.each([
     // One send is with the server, which takes its time; the other begins when the worker is dead already.
     shop.slow = (path) => (path === '/api/v1/test-send-1' ? 8_000 : 0);
     const before = shop.served.length;
-    const send = (n: number) =>
-      page.evaluate((at) => {
-        const said = (word: string) => localStorage.setItem(`test-send-${at}`, word);
-        void fetch(`/api/v1/test-send-${at}`, { method: 'POST', body: '{}' }).then(() => said('answered'), () => said('failed'));
-      }, n);
+    const send = sends(page);
     await send(1);
     await page.waitForTimeout(500);
     await put(page, 'it answers nothing');
@@ -148,25 +151,42 @@ describe.each([
   });
 });
 
-it('push notices still arrive after a new worker came (Chromium, whose tools can send one)', async () => {
+it('Chromium keeps a worker that answers nothing: no page load, each send arrives once, and once it answers again Home opens and push notices arrive', async () => {
   const browser = await chromium.launch({ args: ['--host-resolver-rules=MAP *.localhost 127.0.0.1'] });
   const shop = await openShop();
   shop.nextWorker = FAULTS;
   const { context, page } = await newPhone(browser);
   await context.grantPermissions(['notifications'], { origin: shop.origin });
+  // Only Chromium's own tools can send a push notice to a page of a test.
   const tools = await context.newCDPSession(page);
   const ids = new Set<string>();
   tools.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => registrations.forEach(({ registrationId, isDeleted }) => (isDeleted ? ids.delete(registrationId) : ids.add(registrationId))));
   await tools.send('ServiceWorker.enable');
   await firstOnlineVisit(page, shop);
-  const before = [...ids];
+  const own = [...ids];
   await loseHome(page);
-  await put(page, 'it answers nothing');
+  let loads = 0;
+  page.on('domcontentloaded', () => void loads++);
+  shop.slow = (path) => (path === '/api/v1/test-send-1' ? 8_000 : 0);
+  const before = shop.served.length;
+  const send = sends(page);
+  await send(1);
   await page.waitForTimeout(500);
+  await put(page, 'it answers nothing for 25 seconds');
+  await page.waitForTimeout(500);
+  await send(2);
+  const from = Date.now();
   await toHome(page);
   await home(page);
-  expect([...ids]).toEqual(before);
-  await tools.send('ServiceWorker.deliverPushMessage', { origin: shop.origin, registrationId: before[0]!, data: JSON.stringify({ title: 'Test 1747', body: 'Still here' }) });
+  const took = Date.now() - from;
+  await page.waitForTimeout(12_000);
+  const served = shop.served.slice(before);
+  console.log(`Chromium, nothing for 25 seconds: Home after ${took} ms, ${loads} page loads, ${await script(page)} in charge, sw.js asked for ${served.filter((path) => path === '/sw.js').length} times`);
+  expect(loads).toBe(0);
+  expect([1, 2].map((n) => served.filter((path) => path === `/api/v1/test-send-${n}`).length)).toEqual([1, 1]);
+  expect(await page.evaluate(() => [1, 2].map((n) => localStorage.getItem(`test-send-${n}`)))).toEqual(['answered', 'answered']);
+  expect([...ids]).toEqual(own);
+  await tools.send('ServiceWorker.deliverPushMessage', { origin: shop.origin, registrationId: own[0]!, data: JSON.stringify({ title: 'Test 1747', body: 'Still here' }) });
   await expect.poll(() => page.evaluate(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map(({ title }) => title)), { timeout: 15_000 }).toContain('Test 1747');
   await browser.close();
   await shop.stop();

@@ -904,6 +904,7 @@ function deadWorker(answers = false) {
     register: vi.fn(async (script: string) => {
       sw.controller = say(true, script);
       sw.dispatchEvent(new Event('controllerchange'));
+      return {};
     }),
     getRegistration: async () => null,
     getRegistrations: async () => [],

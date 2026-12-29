@@ -501,18 +501,23 @@ commit time as well.
     - **When.** A screen that neither came nor failed after 5 seconds has the page ask the worker itself for its build. That needs no network, so a slow line is never taken for this. Nothing for 4
       seconds is dead. They are counted in 16 looks and not as one wait, so a page that was itself too busy, or asleep, counts none of that time. Open again on the covers asks the same.
     - **How.** `/sw.js?again` is registered, or `/sw.js` when the dead one is that one: another address of the same script makes the browser install it anew **in the same registration**, so push notices
-      stay, and it finds what is saved by build. Two tabs ask for the same address, which the browser installs once. At most once in the life of a page. The next start registers `/sw.js` again, which installs once more
+      stay, and it finds what is saved by build. Nothing is unregistered. Two tabs ask for the same address, which the browser installs once. At most once in the life of a page. The next start registers `/sw.js` again, which installs once more
       from what is on the phone.
     - **The page.** What waited for the dead worker is never answered in WebKit, not after the new one is there either, so the import hangs. The files are asked for through the new worker and the page then loads once,
       by the rules of decision 11: never by itself over unsaved work or a save with no answer; then the words with Try again stand, and the second tap loads it.
     - **Sends.** One that is with the server already goes on, for the worker had passed it by. One that waits for the dead worker has not left the phone; the client's own time limit ends it, and it is sent
       again under the same key, so the server records it once, also when the first one leaves after all.
 
+    - **Only where the browser lets the new one in, which is WebKit, so every browser on an iPhone.** There it is in charge within a tenth of a second. Chromium installs it as fast and then holds it back for as
+      long as the dead one is in charge: watched for more than three minutes, and closing and opening the app within a minute did not help either, with a new worker or without. The app does not look at the browser's
+      name. It tries, and when the new one is installed but not in charge 3 seconds later it goes on as if there were none: no page load by itself, and the screen comes when the old worker answers again, as before.
+      The new one stays installed and takes over when the browser lets it, which changes nothing for the person: it is the same build. Open again waits those 3 seconds more before it loads the page.
+
 ## Consequences
 
 **Better:**
 
-- A worker that has died no longer holds the app until the browser finds out by itself (#1747).
+- On an iPhone a worker that has died no longer holds the app until the browser finds out by itself (#1747). In Chromium it still does.
 - A phone whose browser refuses files by their names, or whose worker's storage or requests fail, opens the app, and no screen blames the internet without knowing (#1747).
 
 - One lost file no longer closes the app: the screen opens some seconds later, or says what is true with a button that can help (#1670).

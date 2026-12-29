@@ -54,6 +54,8 @@ const DEAD_LOOKS = 16;
 const DEAD_LOOK_MS = 250;
 /** How long the new worker may take before nobody waits for it any more. */
 const NEW_WORKER_MS = 10_000;
+/** How long one that is installed may wait to be in charge: WebKit lets it at once, Chromium not before the dead one has ended. */
+const TAKES_OVER_MS = 3_000;
 
 /** The dead worker that got a new one in its place, null when that did not work. Kept, so it happens once in the life of a page. */
 let revived: Promise<ServiceWorker | null | 'alive'> | null = null;
@@ -85,8 +87,18 @@ async function putNewWorker(): Promise<ServiceWorker | null | 'alive'> {
     sw.addEventListener('controllerchange', () => resolve(dead), { once: true });
     setTimeout(() => resolve(null), NEW_WORKER_MS);
   });
-  await sw.register(new URL(dead.scriptURL).search ? '/sw.js' : '/sw.js?again', { scope: '/' });
-  return over;
+  const reg = await sw.register(new URL(dead.scriptURL).search ? '/sw.js' : '/sw.js?again', { scope: '/' });
+  return Promise.race([over, heldBack(reg)]);
+}
+
+/** Ends, with null, when the browser keeps the installed worker out of charge. */
+function heldBack(reg: ServiceWorkerRegistration): Promise<null> {
+  return new Promise((resolve) => {
+    const next = reg.installing ?? reg.waiting;
+    const look = () => next?.state === 'installed' && setTimeout(resolve, TAKES_OVER_MS, null);
+    next?.addEventListener('statechange', look);
+    look();
+  });
 }
 
 async function json<T>(response: Response | undefined): Promise<T | null> {
