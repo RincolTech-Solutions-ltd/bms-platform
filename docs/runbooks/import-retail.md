@@ -34,6 +34,9 @@ framework's guards. What that means for the operator:
   export's mapping `import-retail-export` (stored once for the business). It is not listed under
   Imports to sign off: the command's runs are not reconciled in the app, the report below is the
   record.
+- The command does not ask whether the business sells already. Run it, and a dry run too, only while nobody in the business
+  uses the app: it holds the stock rows and the sale numbers it writes until the file ends, a dry run until all files end, so a
+  sale made meanwhile is refused after 5 seconds or stops the import (issue #1716).
 - The command is refused, with nothing written, while an import of the screens is being committed
   for the business (`IMPORT_IN_PROGRESS`), and a real run is refused while the platform's import
   kill switch is off (`imports_disabled`). A dry run is not stopped by the switch.

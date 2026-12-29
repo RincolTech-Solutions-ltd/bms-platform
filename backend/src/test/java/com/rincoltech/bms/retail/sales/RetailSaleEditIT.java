@@ -9,11 +9,15 @@ import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import com.rincoltech.bms.testsupport.HeldLocks;
+import java.sql.Connection;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -743,5 +747,58 @@ class RetailSaleEditIT extends IntegrationTest {
                         .param(second)
                         .update())
                 .hasStackTraceContaining("do not change");
+    }
+
+    /**
+     * Issue #1716: another sale has its sale number and goes on to the journal, whatever it sells. The edit waits for the sale
+     * number and has not taken the numbering of the journal for its void.
+     */
+    @Test
+    void anEditThatWaitsForTheSaleNumberLeavesTheJournalFree() throws Exception {
+        editedWhileAnotherSaleHolds(NUMBER_LOCK, "retail_sale_no", "journal_no");
+    }
+
+    /** Issue #1716: nor does it hold the sale number, which a sale takes after its stock, while it waits for stock. */
+    @Test
+    void anEditThatWaitsForStockLeavesTheSaleNumberFree() throws Exception {
+        editedWhileAnotherSaleHolds(
+                "SELECT 1 FROM retail_stock_balances WHERE tenant_id = ? AND product_id = ? FOR UPDATE",
+                product,
+                "retail_sale_no");
+    }
+
+    static final String NUMBER_LOCK =
+            "SELECT 1 FROM tenant_sequences WHERE tenant_id = ? AND sequence_key = ? FOR UPDATE";
+
+    /** Edits a sale while another transaction holds {@code first} and then takes the numbering {@code next}: both finish. */
+    void editedWhileAnotherSaleHolds(String sql, Object first, String next) throws Exception {
+        UUID old = RetailTestSupport.id(sellOn(today, "cash", "1", 2_000));
+        try (Connection sale = TestDatabase.ownerDataSource().getConnection()) {
+            sale.setAutoCommit(false);
+            HeldLocks.run(sale, sql, t.tenantId(), first);
+            CompletableFuture<ResponseEntity<JsonNode>> sent =
+                    HeldLocks.sentAndWaitingFor(sale, () -> edit(old, price(1, 2_500, "Wrong price typed")));
+            HeldLocks.run(sale, NUMBER_LOCK, t.tenantId(), next);
+            sale.commit();
+            ResponseEntity<JsonNode> edited = sent.get(20, TimeUnit.SECONDS);
+            assertThat(edited.getStatusCode()).as("%s", edited.getBody()).isEqualTo(HttpStatus.CREATED);
+        }
+        assertThat(saleOf(old).get("status").asString()).isEqualTo("voided");
+        assertThat(stock()).isEqualTo("9.000");
+    }
+
+    /** A refused edit uses up no sale number: the next sale has the number after the last one. */
+    @Test
+    void aRefusedEditLeavesNoGapInTheSaleNumbers() {
+        JsonNode sold = sellOn(today, "cash", "1", 2_000).getBody();
+        UUID sale = UUID.fromString(sold.get("id").asString());
+        ResponseEntity<JsonNode> refused =
+                edit(sale, Map.of("reason", "Sold a hundred", "lines", List.of(Map.of("line_no", 1, "qty", "100"))));
+        assertThat(code(refused)).isEqualTo("insufficient_stock");
+        assertThat(numberOf(sellOn(today, "cash", "1", 2_000).getBody())).isEqualTo(numberOf(sold) + 1);
+    }
+
+    static int numberOf(JsonNode sale) {
+        return Integer.parseInt(sale.get("sale_no").asString().substring(2));
     }
 }
