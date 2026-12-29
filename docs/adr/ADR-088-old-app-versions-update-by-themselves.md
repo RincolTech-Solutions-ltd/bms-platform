@@ -52,6 +52,8 @@ not read a page, that a tap asks the server before the phone's word that it is o
 **Amended by issues #1695 and #1696 (29 Dec 2026):** the words about unsaved work stand before every button of a screen that did not open, and a tap that gets
 a new version asks the server too before it believes that the phone is offline (decision 11).
 
+**Amended by issue #1715 (29 Dec 2026):** the too-old screen, which comes up by itself, asks the server too (decisions 3 and 11).
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -124,7 +126,8 @@ commit time as well.
    version of the app is ready. Updating…" (the update screen of decision 9 since #1594), so nothing more is typed or sent, and loads the new app as #543's "Load the page
    again" does: it waits for the new worker (45 s, longer while files are being saved, decision 9), then reloads. While it waits it asks a waiting worker to take over
    (`BMS_TAKE_OVER`) at once, and an installing one as soon as it is installed (#1578); a new worker still not in charge at
-   the end of the wait gets the button rather than a reload into the same old app, which the server would refuse again. Offline it says so and updates when the network returns; if it already reloaded within the minute it offers the
+   the end of the wait gets the button rather than a reload into the same old app, which the server would refuse again. Offline it says so and updates when the network returns, and it asks the server
+   before it believes a phone that says it is offline (#1715, decision 11); if it already reloaded within the minute it offers the
    button instead of reloading again.
 4. **#543's guards hold, and now cover unsaved work too (#1031).** Every automatic reload claims the one reload a minute
    (`claimReload`), none runs offline, and nothing unregisters the service worker or deletes stored data: push notices keep
@@ -258,7 +261,7 @@ commit time as well.
      at most, enough for three packs together at about 23 kbps and for the whole app at about 18 kbps. The wait has these limits whatever
      the worker does; since #1687 a file that never answers has one of its own (decision 14). Then the too-old screen offers Try again and the others load the page again, as before; what is saved stays. (b) With the browser offline and the new worker not in charge, nothing reloads at the end of the wait; the page says it is offline and
      goes on when the network is back, on the too-old screen without a second claim of the one reload a minute. (c) The too-old screen also
-     looks each ten seconds whether it is still offline, since a server that did not answer for a while brings no online event. (d) The too-old
+     looks each ten seconds whether it is still offline (since #1715 it asks the server), since a server that did not answer for a while brings no online event. (d) The too-old
      screen never loads the page again while a new worker was found and is not in charge, also when its install failed: the wait can now be
      longer than the minute between two reloads, so the old app, refused again, would have started over by itself. It offers Try again. When a
      worker takes over did not change. (e) For the same reason the minute between two reloads starts over at the reload itself, whoever asked for
@@ -342,6 +345,10 @@ commit time as well.
       again when you are back online.", where it was busy for 15 seconds and then said nothing. Since #1696 the same holds for every tap that gets a new
       version: Load the page again on "A new version of the app is ready." and on the notice over unsaved work, Update now, and Try again on the update screen.
       Update now on a phone that is offline says "You are offline. The app will update when you are back online.", where it said that it would start in a moment.
+      The too-old screen (decision 3) is the one place that asks without a tap, since #1715: it has no button while it waits for the internet, and the server
+      has just answered with the refusal. It asks `/healthz` when it comes up, under "Updating the app", and then at each of its looks, ten seconds
+      apart. One question at a time, for 3 seconds at most; nothing loads until the server has answered.
+      What is on the page is then treated as on a phone that is online: this screen covers the app and loads it whatever is typed, and the kept drafts come back.
     - **Nothing else is touched.** No sale, draft, sign-in or worker registration is removed.
     - The camera of the barcode scanner loads the same way but never loads the page again: the sale behind it stays.
     - A file that neither arrives nor fails is still waited for while the server answers (ADR-150 decision 7): a big screen on 2G is slow, not missing.
