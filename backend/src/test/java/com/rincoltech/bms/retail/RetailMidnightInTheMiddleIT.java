@@ -9,6 +9,7 @@ import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
 import com.rincoltech.bms.testsupport.MovableClock;
 import com.rincoltech.bms.testsupport.MovableClockConfig;
 import java.sql.Connection;
+import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -59,8 +60,9 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
     /** More readings than any of these requests makes. */
     static final int MANY = 60;
 
-    static final String DAY_LOCK = "SELECT pg_advisory_xact_lock(hashtextextended(? || ':retail.cash_day:' || ? || ':"
-            + THE_15TH + "', 0))";
+    /** The key as CashbookRepository.lockBranchDay makes it: the day goes in as a date, whose text the driver decides. */
+    static final String DAY_LOCK = "SELECT pg_advisory_xact_lock(hashtextextended(? || ':retail.cash_day:'"
+            + " || CAST(? AS text) || ':' || CAST(? AS text), 0))";
 
     static final String SOURCE_LOCK =
             "SELECT pg_advisory_xact_lock(hashtextextended(? || ':retail.paid_from:' || ?, 0))";
@@ -230,6 +232,11 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
         }
     }
 
+    /** As above, while another transaction holds the 15th of the branch. */
+    ResponseEntity<JsonNode> waitingForTheDay(String path, Map<String, Object> body) {
+        return waitingOverMidnight(path, body, DAY_LOCK, tenant(), hq, Date.valueOf(THE_15TH));
+    }
+
     private static void run(Connection c, String sql, Object... params) throws SQLException {
         try (PreparedStatement s = c.prepareStatement(sql)) {
             for (int i = 0; i < params.length; i++) {
@@ -288,19 +295,15 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
     @Test
     void aBankingAndItsVoidThatWaitedOverMidnightAreOfTheNewDay() {
         Map<String, Object> body = Map.of("branch_id", hq, "amount_minor", 500);
-        JsonNode banked = created(waitingOverMidnight("/bankings", body, DAY_LOCK, tenant(), hq.toString()));
+        JsonNode banked = created(waitingForTheDay("/bankings", body));
         assertThat(banked.get("business_date").asString()).isEqualTo(THE_16TH);
         assertThat(banked.get("banked_at").asString()).isEqualTo(AFTER.toString());
 
         // Its own banking closed the 15th, so the void corrects the day it is made on (ADR-166): the 16th.
         clock.set(BEFORE);
         UUID ofThe15th = RetailTestSupport.id(cb.post("/bankings", body, NO_BACKDATE));
-        ResponseEntity<JsonNode> voided = waitingOverMidnight(
-                "/bankings/" + ofThe15th + "/void",
-                Map.of("reason", "Entered twice"),
-                DAY_LOCK,
-                tenant(),
-                hq.toString());
+        ResponseEntity<JsonNode> voided =
+                waitingForTheDay("/bankings/" + ofThe15th + "/void", Map.of("reason", "Entered twice"));
         assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(cb.auditPayloads("retail.banking.voided"))
                 .singleElement()
@@ -328,8 +331,7 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
 
     @Test
     void anExpenseThatWaitedOverMidnightIsOfTheNewDay() {
-        JsonNode cash = created(
-                waitingOverMidnight("/expenses", expense(500, "cash"), DAY_LOCK, tenant(), hq.toString()));
+        JsonNode cash = created(waitingForTheDay("/expenses", expense(500, "cash")));
         assertThat(cash.get("business_date").asString()).isEqualTo(THE_16TH);
 
         clock.set(BEFORE);
@@ -355,17 +357,12 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
      */
     @Test
     void savingsThatWaitedOverMidnightAreJudgedAsSentAfterIt() {
-        JsonNode saved = created(waitingOverMidnight(
-                "/savings", savings(shownAt(BEFORE)), DAY_LOCK, tenant(), hq.toString()));
+        JsonNode saved = created(waitingForTheDay("/savings", savings(shownAt(BEFORE))));
         assertThat(saved.get("business_date").asString()).isEqualTo(THE_15TH);
 
         setUp();
-        ResponseEntity<JsonNode> late = waitingOverMidnight(
-                "/savings",
-                savings(shownAt(BEFORE.minus(Duration.ofHours(3)))),
-                DAY_LOCK,
-                tenant(),
-                hq.toString());
+        ResponseEntity<JsonNode> late =
+                waitingForTheDay("/savings", savings(shownAt(BEFORE.minus(Duration.ofHours(3)))));
         assertThat(late.getStatusCode()).as("%s", late.getBody()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(late.getBody().get("code").asString()).isEqualTo("suggestion_changed");
     }
