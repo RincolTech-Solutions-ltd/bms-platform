@@ -286,52 +286,103 @@ describe('the update screen', () => {
 
   const CHECK = 'What is already saved stays on the phone. Check your internet, then try again.';
   const CLOSE_BROWSER = 'Close the browser fully, then open it again to finish the update.';
-  /** The screen as its callers draw it: Try again starts another try, which ends after `seconds`. */
-  const tryAgainFor = async (view: ReturnType<typeof render>, seconds: number) => {
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    view.rerender(<UpdatingScreen state="getting" />);
-    await pass(seconds);
-    view.rerender(<UpdatingScreen state="failed" />);
+  const button = () => screen.queryByRole('button', { name: 'Try again' });
+  /** The screen as its callers draw it, at its button with four files saved, and Try again pressed: the load begins once more. */
+  const triedAgain = async () => {
+    begin(NEW);
+    save(NEW, 4);
+    const onTry = vi.fn(() => view.rerender(<UpdatingScreen state="getting" onTry={onTry} />));
+    const view = render(<UpdatingScreen state="failed" onTry={onTry} />);
     await pass(1);
+    expect(said()).toBe(CHECK);
+    fireEvent.click(button()!);
+    expect(onTry).toHaveBeenCalledTimes(1);
+    return { onTry, fails: () => view.rerender(<UpdatingScreen state="failed" onTry={onTry} />) };
   };
 
   it.each([
     ['the installed app', true, 'Close the app fully, then open it again to finish the update.'],
     ['a browser tab', false, CLOSE_BROWSER],
-  ])('Try again brought nothing more (%s): it says to close it fully, and Try again stays (#1717)', async (_where, installed, words) => {
+  ])('a minute after Try again with nothing saved (%s): it says to close it fully, and Try again is there (#1717)', async (_where, installed, words) => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: installed && query === '(display-mode: standalone)' }));
-    begin(NEW);
-    save(NEW, 4);
-    const view = render(<UpdatingScreen state="failed" />);
+    const { onTry, fails } = await triedAgain();
+    await pass(58);
+    expect(button()).toBeNull();
+    expect(said()).toBe('Slow internet. Keep the app open, it goes on from here.');
+    await pass(5);
+    expect(said()).toBe(words);
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(document.activeElement).toBe(button());
+    // The load that is still running fails at last: the same words.
+    fails();
     await pass(1);
-    expect(said()).toBe(CHECK);
-    await tryAgainFor(view, 3);
     expect(said()).toBe(words);
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
-    await tryAgainFor(view, 3);
-    expect(said()).toBe(words);
+    fireEvent.click(button()!);
+    expect(onTry).toHaveBeenCalledTimes(2);
+    expect(button()).toBeNull();
   });
 
-  it('Try again brought more files: the usual words, and the ones to close it only once a try brings nothing', async () => {
+  it('the first try never says it, however long nothing is saved: its button comes when the load gives up', async () => {
     begin(NEW);
     save(NEW, 4);
-    const view = render(<UpdatingScreen state="failed" />);
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    view.rerender(<UpdatingScreen state="getting" />);
-    await pass(2);
-    save(NEW, 6);
-    await pass(2);
-    view.rerender(<UpdatingScreen state="failed" />);
-    await pass(1);
-    expect(said()).toBe(CHECK);
-    await tryAgainFor(view, 3);
+    render(<UpdatingScreen />);
+    await pass(100);
+    expect(said()).toContain('Slow internet');
+    expect(button()).toBeNull();
+  });
+
+  it('a file 50 seconds after Try again: the minute begins again', async () => {
+    await triedAgain();
+    await pass(50);
+    save(NEW, 5);
+    await pass(55);
+    expect(button()).toBeNull();
+    expect(share()).toBe('50');
+    await pass(10);
     expect(said()).toBe(CLOSE_BROWSER);
   });
 
-  it('Try again with no new worker left, its install failed: closing would change nothing, so it is not said', async () => {
-    const view = render(<UpdatingScreen state="failed" />);
+  it('a file while the words stand: they go, the bar goes on, and they come only after another silent minute', async () => {
+    const { fails } = await triedAgain();
+    await pass(63);
+    expect(said()).toBe(CLOSE_BROWSER);
+    save(NEW, 6);
+    await pass(2);
+    expect(button()).toBeNull();
+    expect(share()).toBe('60');
+    expect(document.body.textContent).not.toContain('Close the browser');
+    fails();
+    await pass(1);
+    expect(said()).toBe(CHECK);
+  });
+
+  it('Try again under those words, with the load still running: the bar for another minute, no second load, and the same words should it fail', async () => {
+    const { onTry, fails } = await triedAgain();
+    await pass(63);
+    fireEvent.click(button()!);
+    await pass(5);
+    expect(button()).toBeNull();
+    expect(onTry).toHaveBeenCalledTimes(1);
+    fails();
+    await pass(1);
+    expect(said()).toBe(CLOSE_BROWSER);
+  });
+
+  it('no internet after Try again: that is said, and not to close the app', async () => {
+    await triedAgain();
+    act(() => setOnline(false));
+    await pass(70);
+    expect(said()).toContain('No internet');
+    expect(button()).toBeNull();
+  });
+
+  it('no new worker left, its install failed: closing would change nothing, so it is not said', async () => {
+    const { fails } = await triedAgain();
     installing = null;
-    await tryAgainFor(view, 3);
+    await pass(70);
+    expect(button()).toBeNull();
+    fails();
+    await pass(1);
     expect(said()).toBe(CHECK);
   });
 

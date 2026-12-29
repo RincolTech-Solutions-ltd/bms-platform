@@ -5,7 +5,7 @@ import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 
 // The page updating-screen.layout.test.ts lays out in a real browser (issue #1594): the update screen over the page's real caches, which
-// this page fills as the worker does. `?state=getting|offline|failed|vain` (vain: failed again after Try again, with nothing more saved), `?case=cover` for the plain cover of index.html; `?saved=` files of
+// this page fills as the worker does. `?state=getting|offline|failed|vain` (vain: a minute after Try again, with nothing more saved), `?case=cover` for the plain cover of index.html; `?saved=` files of
 // 20 (left out: nothing is known); `?font=` scales the root font size as a phone's large text setting does; `?theme=dark`.
 
 const query = new URLSearchParams(window.location.search);
@@ -29,14 +29,15 @@ async function fill(): Promise<void> {
 const worker = { postMessage: (_: unknown, [port]: MessagePort[]) => port?.postMessage(BUILD) };
 Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistrations: async () => [{ installing: worker }] } });
 
-/** Failed, Try again pressed, then failed again with nothing more saved (issue #1717). */
+/** Failed, Try again pressed, and nothing more saved for a minute (issue #1717), whose seconds pass a hundred times as fast here. */
 function InVain() {
-  const [tries, setTries] = useState(0);
-  useEffect(() => {
-    if (tries === 0) document.querySelector<HTMLButtonElement>('.update-cover button')!.click();
-    if (tries === 1) setTries(2);
-  }, [tries]);
-  return <UpdatingScreen state={tries === 1 ? 'getting' : 'failed'} onTry={() => setTries(1)} />;
+  const [state, setState] = useState<UpdatingState>('failed');
+  useEffect(() => document.querySelector<HTMLButtonElement>('.update-cover button')!.click(), []);
+  return <UpdatingScreen state={state} onTry={() => setState('getting')} />;
+}
+if (query.get('state') === 'vain') {
+  const real = window.setInterval.bind(window);
+  window.setInterval = ((run: () => void, ms: number) => real(run, ms / 100)) as typeof window.setInterval;
 }
 
 void fill().then(() =>

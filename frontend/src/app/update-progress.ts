@@ -11,6 +11,8 @@ export const LOOK_EVERY_MS = 1_000;
 export const LOOK_LIMIT_MS = 5_000;
 /** Seconds with nothing new saved after which the screen says that the internet is slow. */
 export const SLOW_AFTER = 10;
+/** The same once Try again was pressed, after which the screen says to close the app (issue #1717): a person left in the dark for minutes gives up. */
+export const STUCK_AFTER = 60;
 
 /** What a worker said its build is, and how often it was asked. A worker from before #1541 never says. */
 const asked = new WeakMap<ServiceWorker, { build: string; times: number }>();
@@ -116,8 +118,8 @@ let advances = 0;
 /** Counts up each time a shown screen saw that more was saved: loadFreshApp waits on while it does (stale-app.tsx). */
 export const savedSoFar = (): number => advances;
 
-/** The progress of the new version while `on`, looked at each second. */
-export function useUpdateProgress(on: boolean): Progress {
+/** The progress of the new version while `on`, looked at each second. Another `round` starts from nothing again. */
+export function useUpdateProgress(on: boolean, round = 0): Progress {
   const [progress, setProgress] = useState(NOTHING_YET);
   useEffect(() => {
     if (!on) return;
@@ -149,6 +151,6 @@ export function useUpdateProgress(on: boolean): Progress {
       clearTimeout(limit);
       clearInterval(seconds);
     };
-  }, [on]);
+  }, [on, round]);
   return progress;
 }
