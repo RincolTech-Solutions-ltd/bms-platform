@@ -155,6 +155,36 @@ describe('Loans on a phone', () => {
   });
 });
 
+describe('a change of filter (issue #1731)', () => {
+  const answered = () => vi.spyOn(lending, 'listLoans').mockImplementation((q) => (q.late
+    ? new Promise(() => undefined)
+    : Promise.resolve({ items: [loan({})], totals: [{ currency: 'UGX', loans: 240, owed_minor: 388_056_000, late_loans: 0, late_minor: 0 }] })));
+
+  it('takes the total of the last filter away until the new one is in, the rows dimmed', async () => {
+    answered();
+    show(<Loans />, ['lending.loans.read']);
+    expect((await screen.findByTestId('still-to-collect')).textContent).toContain('UGX 388,056,000');
+    fireEvent.click(screen.getByRole('button', { name: 'Late' }));
+    expect(screen.queryByTestId('still-to-collect')).toBeNull();
+    expect(screen.getByRole('list', { name: 'Loans' }).closest('[aria-busy="true"]')).toBeTruthy();
+  });
+
+  it('with no internet shows neither the total nor the rows of the last filter, and says why', async () => {
+    answered();
+    show(<Loans />, ['lending.loans.read']);
+    await screen.findByTestId('still-to-collect');
+    onlineManager.setOnline(false);
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Late' }));
+      expect(screen.queryByText(/388,056,000/)).toBeNull();
+      expect(screen.queryByText('Test Borrower 01')).toBeNull();
+      expect(screen.getByText('This list is not on this phone. It shows when you are online.')).toBeTruthy();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+});
+
 describe('a change of branch (review of #1419)', () => {
   it('takes the old branch\'s total and borrowers away at once, and with no connection says the list is not here', async () => {
     vi.spyOn(lending, 'listLoans').mockImplementation((q) => (q.branchIds?.[0] === HERE

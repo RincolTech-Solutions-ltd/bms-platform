@@ -181,7 +181,7 @@ describe.each([412, 360])('Stock by category at %ipx', (width) => {
     const ways = await inside('Show stock');
     for (const row of await ways.locator('.pick-row').all()) expect((await row.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(47.5);
     await ways.getByRole('button', { name: /^By shop/ }).click();
-    await page.getByRole('list', { name: 'Shops' }).waitFor();
+    await page.getByRole('list', { name: 'Shops' }).getByRole('button', { name: /^Test Shop One/ }).waitFor();
     await page.close();
   });
 });
