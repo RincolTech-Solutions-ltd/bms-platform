@@ -69,7 +69,9 @@ could only ever be added without one.
    `paid_from` for `retail.purchase.create`, before anything is made. The item is made once; with Stock I had before using the app
    each shop gets its own opening movement (as before, against opening balance equity); bought, one purchase line names every
    shop's quantity (Buy stock's own `qty_by_branch`), so each shop's share leaves that shop's own cash or mobile money. Shops are
-   taken in id order, so two splits lock balance rows in the same order. Each shop's `paid_minor` is the amount the purchase's
+   taken in id order, so two splits lock balance rows in the same order, and all of them before the first is added (29 Dec 2026,
+   issue #1707): the first shop's journal entry holds the numbering of the journal, which a sale at the next shop needs.
+   Each shop's `paid_minor` is the amount the purchase's
    journal credits that shop, read from Buy stock's own recording (never worked out a second time), so the shares add up to the
    total and to the journal (review of #1163). One `Idempotency-Key` covers the whole request. The
    answer carries `shops` (each shop's pieces, its total, its movement or its share paid); `branch_id` and `total_qty` are then
