@@ -6,6 +6,10 @@
 // The listener is attached when this module is first imported, not when a component mounts: `beforeinstallprompt` fires once and
 // early, and a prompt that was missed cannot be shown again until the next page load.
 
+import { displayModeQuery, standalone } from './standalone';
+
+export { standalone };
+
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
@@ -35,18 +39,6 @@ export const INSTALLED_KEY = 'bms.install.installedHere';
 /** After "Not now" the banner stays away for this long on this device; the Notifications and app page always has the control. */
 export const DISMISS_DAYS = 30;
 export const DISMISSED_KEY = 'bms.install.dismissed';
-
-/** Absent in old browsers and in jsdom, so its absence must not stop the app loading. */
-function displayModeQuery(): MediaQueryList | null {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null;
-  return window.matchMedia('(display-mode: standalone)');
-}
-
-/** Running as the installed app, opened from its icon, not in a browser tab. */
-export function standalone(): boolean {
-  if (typeof window === 'undefined') return false;
-  return displayModeQuery()?.matches === true || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
 
 /**
  * An iPhone or iPad, the devices that never fire `beforeinstallprompt`. iPadOS says it is a Mac, so a Mac with a touch screen

@@ -78,6 +78,16 @@ export function keyMayBeRecorded(key: string): boolean {
   }
 }
 
+/** Whether anything went out from this tab with no certain answer: closing the app would forget its key, and it could be recorded twice (#1717). */
+export function somethingUnanswered(): boolean {
+  if (here.size > 0) return true;
+  try {
+    return Object.keys(sessionStorage).some((name) => name.startsWith(MARK));
+  } catch {
+    return false;
+  }
+}
+
 /** Keys being sent, one of whose tries got no certain answer: the client sends once more by itself (ADR-083). */
 const lost = new Set<string>();
 export function tryWasLost(key: string): void {

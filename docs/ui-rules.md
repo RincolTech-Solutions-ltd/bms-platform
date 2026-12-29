@@ -327,7 +327,7 @@ back to what opened it.
     new one it stands, with its bar and its words, until a screen is there: never an empty page after it (issue #1622). Where the
     person has to wait for the new version it is `UpdatingScreen` (issue #1594), the same cover with a bar and the share in words, and no
     screen writes a waiting line of its own: the share is counted from what is saved, never guessed, never goes back and never says 100%;
-    not known, the bar moves without a number; each trouble has its plain words (a full phone is told to free space, never to check its internet), and only a failure has a button, Try again. Anything
+    not known, the bar moves without a number; each trouble has its plain words (a full phone is told to free space, never to check its internet; when Try again brought nothing more for a minute, to close the app fully and open it again), and only a failure has a button, Try again. Anything
     typed, chosen or attached on the page and not saved or left (`page-work.ts`) leaves only the notice and Update now, whether or not
     the form registered it. Each piece of work holds for itself (issue #1651): a form that registers and stays on the page after its
     save or Cancel gives `useUnsavedWork` what its fields hold, so they are let go with it. Otherwise the update never applies at a move between screens, only when the tab is hidden or shown again,
