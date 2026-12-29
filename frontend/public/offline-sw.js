@@ -38,8 +38,10 @@ const BMS_SAVE_PARALLEL = 12;
 const BMS_REST_PARALLEL = 2;
 /** Packs at a time: a visit cut short loses only the ones on their way, and an iPhone's worker holds only these in memory. */
 const BMS_PACK_PARALLEL = 3;
-/** A pack that sends nothing for this long, before its answer or in the middle of it, is given up, and its files are fetched one by one. */
-const BMS_PACK_MS = 10000;
+/** A file being saved is given up once nothing at all has come for this long, for it or for any file asked for beside it (bmsWhole). */
+const BMS_SILENCE_MS = 10000;
+/** A file that got only silence is asked for this many times before the line counts as dead and the saving ends, to start again later. */
+const BMS_SILENCES = 6;
 /** A pack is taken when it costs at most this many times the data of the files the phone misses from it. */
 const BMS_PACK_WORTH = 1.5;
 /** What a file fetched by itself costs besides its text: the headers of the question and the answer, compressed. */
@@ -64,13 +66,30 @@ const bmsPause = (ms) => new Promise((done) => setTimeout(done, ms));
 const BMS_NEEDED = [...BMS_FILES.shell, ...BMS_FILES.required].map((name, i) => ({ path: `/${name}`, sum: BMS_FILES.checks[i][0], size: BMS_FILES.checks[i][1] }));
 const BMS_OPTIONAL = BMS_FILES.optional.map((name) => ({ path: `/${name}` }));
 
+/**
+ * Lets go of an answer nobody will read (issue #1687). While a worker installs, Chrome lets three of its requests run at a time, and an answer
+ * whose body is never read keeps its place for good: after three failed answers the update asked for nothing any more, internet or not.
+ */
+function bmsDrop(response) {
+  try {
+    if (response && response.body) response.body.cancel().catch(() => {});
+  } catch (e) {
+    // Nothing left to let go of.
+  }
+}
+
 /** fetch with a deadline: past it the answer is abandoned, never aborted, as the app's own client does (ADR-146). */
 function bmsFetch(request, ms, options) {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new TypeError('no answer in time')), ms);
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      reject(new TypeError('no answer in time'));
+    }, ms);
     fetch(request, options).then(
       (response) => {
         clearTimeout(timer);
+        if (late) bmsDrop(response);
         resolve(response);
       },
       (error) => {
@@ -86,6 +105,46 @@ function bmsKeepable(response, path) {
   if (!response || !response.ok || response.type !== 'basic') return false;
   const type = response.headers.get('Content-Type') || '';
   return !(type.includes('text/html') && !path.endsWith('.html'));
+}
+
+/** What starts the wait over for each file on its way now. */
+const bmsWaits = new Set();
+
+/**
+ * A file with its whole body here, or null when the answer is not worth keeping. It rejects when the request fails, with an AbortError when it
+ * was given up: a request on a dead line may never end by itself, and three of them would stop an install in Chrome (bmsDrop, issue #1687).
+ * Only silence ends it, never a slow line: whatever comes, for any file, starts every wait over, since the browser itself may hold a request
+ * back until those before it are done. `each` takes the body piece by piece, for a big one that is not to be kept as it is.
+ */
+async function bmsWhole(path, cache, { each, ms = BMS_SILENCE_MS } = {}) {
+  const giveUp = new AbortController();
+  let timer = 0;
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => giveUp.abort(), ms);
+  };
+  const heard = () => bmsWaits.forEach((again) => again());
+  bmsWaits.add(wait);
+  wait();
+  try {
+    const response = await fetch(path, { cache, signal: giveUp.signal });
+    heard();
+    if (!bmsKeepable(response, path)) {
+      bmsDrop(response);
+      return null;
+    }
+    const whole = each ? response : response.clone();
+    const reader = response.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      heard();
+      if (done) return whole;
+      if (each) each(value);
+    }
+  } finally {
+    clearTimeout(timer);
+    bmsWaits.delete(wait);
+  }
 }
 
 /** Runs `work` on every item, `most` at a time. */
@@ -205,27 +264,12 @@ async function bmsSaveInto(cache, files, packs, room, most = BMS_SAVE_PARALLEL) 
   });
   await bmsEach(wanted, BMS_PACK_PARALLEL, async ([name, , from, count]) => {
     if (full) return;
-    const giveUp = new AbortController();
-    let timer = 0;
-    const patient = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => giveUp.abort(), BMS_PACK_MS);
-    };
-    patient();
     try {
-      // Not kept by the browser as well: its files are what the phone keeps.
-      const response = await fetch(`/${name}`, { cache: 'no-store', signal: giveUp.signal });
-      if (!bmsKeepable(response, name)) return;
-      const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let pack = '';
-      for (;;) {
-        patient();
-        const { done, value } = await reader.read();
-        if (done) break;
-        pack += decoder.decode(value, { stream: true });
-      }
-      clearTimeout(timer);
+      // Not kept by the browser as well: its files are what the phone keeps.
+      const came = await bmsWhole(`/${name}`, 'no-store', { each: (piece) => (pack += decoder.decode(piece, { stream: true })) });
+      if (!came) return;
       const texts = JSON.parse(pack + decoder.decode());
       const encoder = new TextEncoder();
       for (const file of BMS_NEEDED.slice(from, from + count)) {
@@ -237,21 +281,28 @@ async function bmsSaveInto(cache, files, packs, room, most = BMS_SAVE_PARALLEL) 
         if (await bmsIsFile(file, bytes)) await put(file, new Response(bytes, { headers: { 'Content-Type': type, 'X-Content-Type-Options': 'nosniff' } }));
       }
     } catch (e) {
-      // Cut off, not there or not a pack: its files are fetched one by one below.
-    } finally {
-      clearTimeout(timer);
+      // Cut off, silent or not a pack: its files are fetched one by one below.
     }
   });
 
+  let dead = false;
   await bmsEach(missing(), most, async (file) => {
+    let silences = 0;
     // The first time what the browser itself keeps will do (its name holds its content's hash); then only the server's answer.
     for (const cached of ['default', 'reload']) {
-      if (full) return;
-      try {
-        const response = await fetch(file.path, { cache: cached });
-        if (bmsKeepable(response, file.path) && (await checked(file, response))) return;
-      } catch (e) {
-        // Tried once more.
+      for (let again = true; again; ) {
+        if (full || dead) return;
+        again = false;
+        try {
+          const response = await bmsWhole(file.path, cached);
+          if (response && (await checked(file, response))) return;
+        } catch (e) {
+          // Silence says nothing about the file, so it uses up neither try: the line may come back.
+          if (!e || e.name !== 'AbortError') continue;
+          silences += 1;
+          again = silences < BMS_SILENCES;
+          dead = dead || !again;
+        }
       }
     }
   });
@@ -294,8 +345,8 @@ async function bmsEnsureShell(cache, tries, room) {
     if (await cache.match('/index.html')) return true;
     for (let left = tries; left > 0; left--) {
       // One request lost on a weak line is asked again, like the page of another build.
-      const page = await fetch('/index.html', { cache: 'no-cache' }).catch(() => null);
-      const text = bmsKeepable(page, '/index.html') ? await page.clone().text().catch(() => '') : '';
+      const page = await bmsWhole('/index.html', 'no-cache').catch(() => null);
+      const text = page ? await page.clone().text() : '';
       if (text.includes(`name="bms-build" content="${BMS_BUILD}"`)) {
         await bmsPut(cache, '/index.html', page, room);
         return true;
@@ -325,8 +376,8 @@ async function bmsServedAlone() {
     if (i > 0) await bmsPause(BMS_BACK_AGAIN_MS);
     let build;
     try {
-      const answer = await bmsFetch('/app-build.json', BMS_CONFIG_MS, { cache: 'no-store' });
-      build = bmsKeepable(answer, '/app-build.json') ? (await answer.json()).build : undefined;
+      const answer = await bmsWhole('/app-build.json', 'no-store', { ms: BMS_CONFIG_MS });
+      build = answer ? (await answer.json()).build : undefined;
     } catch (e) {
       // Asked again.
     }
@@ -533,7 +584,10 @@ async function bmsNavigate(event) {
     // The phone cleared the caches: this start, with the network, saves the app again.
     if (bmsKeepable(page, '/index.html')) event.waitUntil(bmsSaveForOffline(true));
     // A gateway's error page while the server is down (ADR-222) opens nothing: the worker's own page says what is saved.
-    if (page.status >= 502) return bmsOfflinePage(event.request.url, true);
+    if (page.status >= 502) {
+      bmsDrop(page);
+      return bmsOfflinePage(event.request.url, true);
+    }
     return page;
   } catch (e) {
     return bmsOfflinePage(event.request.url);
@@ -552,6 +606,7 @@ async function bmsFromServer(request, file, fresh) {
       const response = await fetch(request, fresh || tried > 0 ? { cache: 'reload' } : {});
       if (last || response.status === 404 || !file.path.startsWith('/assets/')) return response;
       if (bmsKeepable(response, file.path) && (await bmsIsFile(file, await response.clone().arrayBuffer()))) return response;
+      bmsDrop(response);
     } catch (e) {
       if (last) throw e;
     }
@@ -584,7 +639,10 @@ async function bmsAsset(request) {
     if (kept) return kept;
     throw e;
   }
-  if (kept && !bmsKeepable(response, path)) return kept;
+  if (kept && !bmsKeepable(response, path)) {
+    bmsDrop(response);
+    return kept;
+  }
   if (own && path.startsWith('/assets/') && bmsKeepable(response, path)) {
     const copy = response.clone();
     // A file staff screens need is kept only when it is the one the build made; a later save counts what is here as saved.
@@ -599,7 +657,10 @@ async function bmsConfig(request) {
   try {
     const response = await bmsFetch(request, BMS_CONFIG_MS);
     // The server is down and Cloudflare answers for it (ADR-222): the copy kept stands in, as with no network.
-    if (!bmsKeepable(response, BMS_CONFIG)) throw new TypeError('not our answer');
+    if (!bmsKeepable(response, BMS_CONFIG)) {
+      bmsDrop(response);
+      throw new TypeError('not our answer');
+    }
     const copy = response.clone();
     caches
       .open(BMS_STATUS)

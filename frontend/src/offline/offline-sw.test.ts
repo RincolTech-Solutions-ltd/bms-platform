@@ -76,10 +76,59 @@ function phone() {
     asked: [] as string[],
     /** For each of them, whether the browser's own cache was passed by. */
     past: [] as boolean[],
+    /** How many requests run at a time. */
+    places: Number.POSITIVE_INFINITY,
     /** What the server does with a path instead of answering it as it should. */
     fault: (_path: string, _signal?: AbortSignal): Response | Promise<Response> | undefined => undefined,
   };
-  const fetch = async (r: string | { url: string }, asked?: { signal?: AbortSignal; cache?: string }) => {
+  type Asked = { signal?: AbortSignal; cache?: string };
+  const queue: (() => void)[] = [];
+  let taken = 0;
+  /**
+   * Chrome while a worker installs (issue #1687): so many requests at a time, the others held back, and an answer keeps its place until its body
+   * was read to the end or let go of. With no limit the answer is passed on as it is.
+   */
+  const fetch = async (r: string | { url: string }, asked?: Asked) => {
+    if (server.places === Number.POSITIVE_INFINITY) return answered(r, asked);
+    if (taken >= server.places) {
+      await new Promise<void>((go, no) => {
+        queue.push(go);
+        asked?.signal?.addEventListener('abort', () => {
+          if (queue.includes(go)) queue.splice(queue.indexOf(go), 1);
+          no(asked.signal?.reason);
+        });
+      });
+    }
+    taken += 1;
+    let held = true;
+    const free = () => {
+      if (!held) return;
+      held = false;
+      taken -= 1;
+      queue.shift()?.();
+    };
+    try {
+      const response = await answered(r, asked);
+      const from = response.body!.getReader();
+      const body = new ReadableStream<Uint8Array>({
+        pull: async (to) => {
+          const { done, value } = await from.read().catch((e: unknown) => {
+            free();
+            throw e;
+          });
+          if (!done) return to.enqueue(value);
+          free();
+          to.close();
+        },
+        cancel: free,
+      }, { highWaterMark: 0 });
+      return basic(new Response(body, { status: response.status, headers: response.headers }));
+    } catch (e) {
+      free();
+      throw e;
+    }
+  };
+  const answered = async (r: string | { url: string }, asked?: Asked) => {
     const path = pathOf(r);
     server.asked.push(path);
     server.past.push(asked?.cache === 'reload');
@@ -326,6 +375,76 @@ describe('an update that cannot be whole leaves the build on the phone in charge
     await expect(deploy(NEXT)).rejects.toThrow('could not be saved');
     expect(await open('http://shop/staff')).toContain(FIRST);
     expect(await open(`http://shop/assets/sell-${FIRST}.js`, 'cors')).toBe(`sell ${FIRST}`);
+  });
+
+  it('more failed answers than the browser runs requests at a time: each gives its place back, and the build is whole (issue #1687)', async () => {
+    const { deploy, server, files } = phone();
+    await deploy(FIRST);
+    server.places = 3;
+    let failed = 0;
+    server.fault = (path) => (path.startsWith('/assets/') && failed < 5 ? (failed++, reply('503 Service Unavailable', 'text/plain', 503)) : undefined);
+    expect(await (await deploy(NEXT))('http://shop/staff')).toContain(NEXT);
+    expect(files(NEXT)).toHaveLength(4);
+    expect(failed).toBe(5);
+  });
+
+  it('a dead line takes every place and then comes back: the silent requests are given up, and the build is whole (issue #1687)', async () => {
+    const { deploy, server, files } = phone();
+    await deploy(FIRST);
+    server.places = 3;
+    let silent = 0;
+    server.fault = (path) => {
+      if (path.includes('/offline-pack-')) return down();
+      return path.startsWith('/assets/') && silent < 6 ? (silent++, new Promise<Response>(() => undefined)) : undefined;
+    };
+    expect(await (await deploy(NEXT))('http://shop/staff')).toContain(NEXT);
+    expect(files(NEXT)).toHaveLength(4);
+    expect(silent).toBe(6);
+  });
+
+  it('a page that never answers is asked for again', async () => {
+    const { deploy, server } = phone();
+    await deploy(FIRST);
+    let silent = 0;
+    server.fault = (path) => (path === '/index.html' && silent < 2 ? (silent++, new Promise<Response>(() => undefined)) : undefined);
+    expect(await (await deploy(NEXT))('http://shop/staff')).toContain(NEXT);
+  });
+
+  it('a line dead for good: the install ends by itself, and the old build opens', async () => {
+    const { deploy, server, assets } = phone();
+    const open = await deploy(FIRST);
+    assets();
+    server.places = 3;
+    server.fault = (path) => (path.startsWith('/assets/') ? new Promise<Response>(() => undefined) : undefined);
+    await expect(deploy(NEXT)).rejects.toThrow('could not be saved');
+    expect(assets().length).toBeLessThan(30);
+    expect(await open('http://shop/staff')).toContain(FIRST);
+  });
+
+  it('a slow line is never cut off: a file takes longer than the silence allowed, and those behind it wait their turn', async () => {
+    const { deploy, server, assets } = phone();
+    await deploy(FIRST);
+    assets();
+    server.places = 1;
+    // Four pieces, each well inside the ten seconds, the whole file well past them.
+    const slowly = (text: string) => basic(new Response(new ReadableStream({
+      async start(body) {
+        const size = Math.ceil(text.length / 4);
+        for (let at = 0; at < text.length; at += size) {
+          await new Promise((done) => setTimeout(done, 5_000 / FASTER));
+          body.enqueue(new TextEncoder().encode(text.slice(at, at + size)));
+        }
+        body.close();
+      },
+    }), { headers: { 'Content-Type': 'text/javascript' } }));
+    server.fault = (path) => {
+      if (path.includes('/offline-pack-')) return reply('404', 'text/plain', 404);
+      const name = /^\/assets\/(home|sell|stock|app)-/.exec(path)?.[1];
+      return name ? slowly(`${name} ${NEXT}`) : undefined;
+    };
+    expect(await (await deploy(NEXT))('http://shop/staff')).toContain(NEXT);
+    // Each asked for once.
+    expect(assets().filter((path) => !path.includes('/offline-pack-'))).toHaveLength(4);
   });
 
   it('a full phone: the old build stays whole, and no more is fetched than could be kept', async () => {

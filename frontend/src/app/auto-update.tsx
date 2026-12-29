@@ -3,7 +3,7 @@ import { Toast } from '../areas/staff/retail/toast';
 import { claimReload, LEAVE_MS, loadFreshApp, loadOnTap, reloadClaimState, reloadOnce } from './stale-app';
 import { pageHasWork, watchPageWork } from './page-work';
 import { hasUnsavedWork } from './unsaved-work';
-import { appKnownOffline } from '../offline/connectivity';
+import { appKnownOffline, askConnection } from '../offline/connectivity';
 import { buildInCharge, pageBuild, replacedByWorker } from '../offline/readiness';
 import { coverGone, coverStays } from './update-cover';
 import { clearRoomTry } from './update-progress';
@@ -645,7 +645,8 @@ export function startAutoUpdate(renewing: () => boolean = () => false): () => vo
   window.addEventListener('online', () => {
     updater.check();
     updater.trySoon();
-    backOnline();
+    // The app's own word still says offline at this moment; its ping is answered well before the next tick (issue #1687).
+    void askConnection().then(backOnline);
   }, { signal });
   const onActivity = (event: Event) => {
     // A second tap on the notice itself is no work to protect: it must not call off the update it asks for (#1425).

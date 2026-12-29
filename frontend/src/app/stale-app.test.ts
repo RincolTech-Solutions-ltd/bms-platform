@@ -199,6 +199,30 @@ describe('loading the fresh app', () => {
     expect(reload).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['the next one takes over', true, 'reloaded', 1],
+    ['the next one fails too', false, 'waiting', 0],
+  ])('an install begun before the internet came back fails: it is asked for once more, and %s (#1687)', async (_, works, end, reloads) => {
+    const { reg, takeOver } = phone();
+    const [old, next] = [worker('installing'), worker('installing')];
+    reg.installing = old;
+    // As a browser does: an install that is going on is not begun again, and one that failed leaves the registration.
+    reg.update = vi.fn(async () => void (reg.installing = reg.installing ?? next));
+    const reload = vi.fn();
+    const done = loadFreshApp(reload, 60_000, false, true);
+    await vi.waitFor(() => expect(reg.update).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    reg.installing = null;
+    old.become('redundant');
+    await vi.waitFor(() => expect(reg.update).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r, 0));
+    if (works) takeOver();
+    else next.become('redundant');
+    expect(await done).toBe(end);
+    expect(reload).toHaveBeenCalledTimes(reloads);
+    expect(reg.update).toHaveBeenCalledTimes(2);
+  });
+
   it('on the too-old screen, a worker still waiting past the limit gets no reload into the old app, and is asked again meanwhile (#1578)', async () => {
     vi.useFakeTimers();
     const { reg } = phone();

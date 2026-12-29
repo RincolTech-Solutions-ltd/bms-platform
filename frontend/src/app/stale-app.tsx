@@ -279,19 +279,23 @@ const saysOffline = () => typeof navigator !== 'undefined' && navigator.onLine =
  * (`BMS_TAKE_OVER`, public/offline-sw.js): a waiting one at once, an installing one as soon as it is installed, and again
  * every TAKE_OVER_EVERY_MS until `limitMs`. Without that ask "Load the page again" waited out the limit and reloaded into the
  * old app, which the server refused again (#1578). `found` hears of a new worker that has not taken over yet. True when it took over.
+ * A worker that was installing before this asked may have lost files while the internet was away (issue #1687): when that install fails it is
+ * asked for once more, and only a failure of the one begun now counts.
  */
 async function updateWorker(checkMs: number, limitMs: number, found: (next: ServiceWorker) => void = () => undefined): Promise<boolean> {
   const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
   if (!sw) return false;
   const regs = await sw.getRegistrations();
+  const before = regs.map((r) => r.installing);
   await Promise.race([Promise.all(regs.map((r) => r.update().catch(() => undefined))), wait(checkMs)]);
   const reg = regs.find((r) => r.installing ?? r.waiting);
   const next = reg?.installing ?? reg?.waiting;
   if (!reg || !next) return false;
   found(next);
   let asking: ReturnType<typeof setInterval> | undefined;
+  let tookOver = false;
   try {
-    return await new Promise<boolean>((resolve) => {
+    tookOver = await new Promise<boolean>((resolve) => {
       sw.addEventListener('controllerchange', () => resolve(true), { once: true });
       const takeOver = () => {
         if (asking !== undefined) return;
@@ -313,6 +317,7 @@ async function updateWorker(checkMs: number, limitMs: number, found: (next: Serv
   } finally {
     clearInterval(asking);
   }
+  return tookOver || (before.includes(next) && !isOffline() && updateWorker(checkMs, limitMs, found));
 }
 
 /** How often a new worker that has not taken over yet is asked again (#1519: a busy old worker lets an ask go by). */
@@ -385,8 +390,8 @@ export async function loadFreshApp(
   // The browser's own word only: a server slow to answer a health check is no reason to hold back the reload.
   if (!inCharge && saysOffline()) return 'offline';
   // #1578: a reload now would land in the old app, which the server refuses again; the caller says so and offers the button,
-  // while the new app goes on saving in the background.
-  if (found && !inCharge && stayIfOld) return 'waiting';
+  // while the new app goes on saving in the background. With the internet away again by the app's own word it goes on when that is back.
+  if (found && !inCharge && stayIfOld) return isOffline() ? 'offline' : 'waiting';
   // Whoever asked, and whichever app comes: the next page starts nothing by itself for a minute, it offers the button.
   countFromNow();
   reload();
