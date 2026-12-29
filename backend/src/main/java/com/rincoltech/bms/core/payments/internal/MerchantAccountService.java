@@ -22,6 +22,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -76,7 +77,7 @@ class MerchantAccountService {
     /** What a consumer key or secret may look like: printable ASCII without spaces, 8 to 256 characters. */
     private static final Pattern CREDENTIAL = Pattern.compile("^[\\x21-\\x7E]{8,256}$");
 
-    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm 'UTC'");
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("d MMM yyyy HH:mm 'UTC'", Locale.ENGLISH);
 
     /**
      * What the screen and the operator may read. There is no field for the secret, and none for the key beyond its
