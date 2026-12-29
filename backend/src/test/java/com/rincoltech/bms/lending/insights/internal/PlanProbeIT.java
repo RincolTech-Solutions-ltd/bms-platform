@@ -76,16 +76,10 @@ class PlanProbeIT extends IntegrationTest {
         int b = sql.indexOf("RETURNING 1", a);
         Map<String, String> ways = new LinkedHashMap<>();
         ways.put("1 as on main", sql);
-        ways.put("2 by address", sql.substring(0, a) + """
-                DELETE FROM lending_loan_daily_snapshots s WHERE s.ctid = ANY (ARRAY(
-                    SELECT (SELECT o.ctid FROM lending_loan_daily_snapshots o
-                             WHERE o.business_date = e.night AND o.loan_id = e.loan_id)
-                      FROM every e
-                     WHERE NOT EXISTS (SELECT 1 FROM fresh f WHERE f.loan_id = e.loan_id AND f.night = e.night)))
-                """ + sql.substring(b));
-        ways.put("3 by lists", sql.substring(0, a) + """
+        ways.put("2 lists and bounds", sql.substring(0, a) + """
                 DELETE FROM lending_loan_daily_snapshots s USING every e
-                 WHERE s.business_date = ANY (ARRAY(SELECT DISTINCT night FROM every))
+                 WHERE s.business_date BETWEEN :first AND :last
+                   AND s.business_date = ANY (ARRAY(SELECT DISTINCT night FROM every))
                    AND s.loan_id = ANY (CAST(:loans AS uuid[]))
                    AND s.business_date = e.night AND s.loan_id = e.loan_id
                    AND NOT EXISTS (SELECT 1 FROM fresh f WHERE f.loan_id = e.loan_id AND f.night = e.night)
@@ -96,7 +90,7 @@ class PlanProbeIT extends IntegrationTest {
     private void measure(String state, UUID tenant, int howMany, Integer nights) {
         tenants.callAs(tenant, () -> {
             for (int round = 1; round <= 2; round++) {
-                for (int way = 0; way < 3; way++) {
+                for (int way = 0; way < 2; way++) {
                     int at = way;
                     int r = round;
                     new TransactionTemplate(transactions).execute(s -> {
