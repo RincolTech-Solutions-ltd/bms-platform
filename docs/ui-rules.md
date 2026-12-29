@@ -50,6 +50,7 @@ back to what opened it.
    semibold, with its label small above it: the kit's `KeyFigure`. Tabular figures are set once on the body. Dates read
    "23 Oct 2026" through the one formatter, `showDate`; without the year `showDayMonth`, and a moment "23 Oct 2026, 14:05" through
    `showWhen` (`src/api/business-day.ts`). Never a month from the browser's own words, which say "Sept" (issue #1683).
+   A text the server writes uses `Locale.ENGLISH`, never `Locale.UK` or none (issue #1699).
 9. At most 4 text sizes plus 1 display size, and 2 weights.
 
 ## Forms

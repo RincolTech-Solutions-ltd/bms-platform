@@ -12,8 +12,8 @@ import java.util.Locale;
  */
 final class Words {
 
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.UK);
-    private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMM yyyy", Locale.UK);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
+    private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH);
 
     private Words() {}
 
@@ -22,12 +22,11 @@ final class Words {
     }
 
     static String day(LocalDate date) {
-        // Locale.UK writes September as Sept; the app writes Sep everywhere.
-        return DAY.format(date).replace("Sept", "Sep");
+        return DAY.format(date);
     }
 
     static String month(LocalDate date) {
-        return MONTH.format(date).replace("Sept", "Sep");
+        return MONTH.format(date);
     }
 
     /** {@code 1 loan}, {@code 3 loans}. */
