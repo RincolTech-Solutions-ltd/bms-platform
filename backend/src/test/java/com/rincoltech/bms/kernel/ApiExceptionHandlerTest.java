@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.SQLException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -13,13 +16,14 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 
 /** Review F2 and issue #1710: a deadlock, a serialisation failure or a wait for a lock that ran out is a 409 the client may retry, not a 500. */
+@ExtendWith(OutputCaptureExtension.class)
 class ApiExceptionHandlerTest {
 
     final ApiExceptionHandler handler = new ApiExceptionHandler();
 
     @ParameterizedTest
     @ValueSource(strings = {"40P01", "40001", "55P03"})
-    void aDatabaseConflictAsksTheClientToRetry(String state) {
+    void aDatabaseConflictAsksTheClientToRetry(String state, CapturedOutput output) {
         Exception e =
                 new PessimisticLockingFailureException("aborted", new SQLException("ERROR: deadlock detected", state));
         ResponseEntity<ProblemDetail> response = handler.handleUnexpected(e);
@@ -27,6 +31,8 @@ class ApiExceptionHandlerTest {
         assertThat(response.getHeaders().getFirst(HttpHeaders.RETRY_AFTER)).isEqualTo("1");
         assertThat(response.getBody().getProperties()).containsEntry("code", "transaction_conflict");
         assertThat(response.getBody().getDetail()).contains("again").doesNotContain("deadlock");
+        // Issue #1735: the log line tells a wait that ran out from a deadlock.
+        assertThat(output).contains("(SQL state " + state + ")");
     }
 
     @Test

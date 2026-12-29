@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { RetailError } from '../../../api/retail';
+import { clashOf } from '../../../api/retail-errors';
 import { evening, type EveningSettings, type EveningSettingsChange } from '../../../api/evening';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -172,7 +172,7 @@ export function EveningSettingsCard() {
       try {
         return await evening.changeSettings(read.data?.version ?? 0, change);
       } catch (e) {
-        if (e instanceof RetailError && e.status === 409) {
+        if (clashOf(e) === 'changed') {
           throw new StaleSettings('Someone else changed the evening report since you opened it. The saved values are shown again: check them and save.');
         }
         throw e;
