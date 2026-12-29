@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // FR-TEN-14 (issue #1107, ADR-164): the public page that explains the app. It opens with no sign-in and asks nothing of any
 // business's API for data, sign-in links to it as "What is this app?", Talk to us goes to WhatsApp, Try it yourself shows only
 // when /app-config.json names an https demo shop URL (BMS_DEMO_SHOP_URL), the videos are the help's own block with only the
-// poster before a tap, and only the platform host may be indexed. The requests below are recorded by a stand-in fetch put in
+// poster before a tap, and no host may be listed by a search engine (issue #1645). The requests below are recorded by a stand-in fetch put in
 // place before anything is imported.
 
 const net = vi.hoisted(() => {

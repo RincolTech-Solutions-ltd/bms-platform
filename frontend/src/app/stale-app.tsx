@@ -423,19 +423,26 @@ export function RouteError({ error }: ErrorComponentProps) {
             if (tapped) await loadPage();
             await wait(LEAVE_MS);
             throw error;
-          })
+          }, error)
         : null,
   );
   useEffect(() => {
-    if (!lost) console.error('Screen error', error);
+    console.error('Screen error', error, ...(lost?.cause && lost === error ? [lost.cause] : []));
   }, [lost, error]);
+  const [busy, setBusy] = useState(false);
+  const load = async () => {
+    setBusy(true);
+    await loadPage();
+    await wait(LEAVE_MS);
+    setBusy(false);
+  };
   if (lost) return <FileLost first={lost} />;
   return (
     <div role="alert" className="alert alert-danger">
       <p>This screen could not open.</p>
-      <button type="button" className="btn btn-primary" onClick={() => void loadPage()}>
+      <BusyButton type="button" className="btn btn-primary" busy={busy} onClick={() => void load()}>
         Load the page again
-      </button>
+      </BusyButton>
     </div>
   );
 }
@@ -446,7 +453,7 @@ function FileLost({ first }: { first: ScreenFileLost }) {
   const [lost, setLost] = useState(first);
   const [busy, setBusy] = useState(false);
   // Waiting for the internet: it opens by itself once the server answers, as its words say.
-  const [offline, setOffline] = useState(isOffline);
+  const [offline, setOffline] = useState(() => first.offline || isOffline());
   useEffect(() => {
     const gone = () => setOffline(true);
     window.addEventListener('offline', gone);
@@ -455,14 +462,18 @@ function FileLost({ first }: { first: ScreenFileLost }) {
   const again = useCallback(
     async (tapped: boolean) => {
       setBusy(true);
+      let cutOff = false;
       try {
         await lost.again(tapped);
         // The router asks for the screen once more and finds it here.
         await router?.invalidate();
       } catch (e) {
-        if (e instanceof ScreenFileLost) setLost(e);
+        if (e instanceof ScreenFileLost) {
+          setLost(e);
+          cutOff = e.offline;
+        }
       }
-      setOffline(isOffline());
+      setOffline(cutOff || isOffline());
       setBusy(false);
     },
     [lost, router],

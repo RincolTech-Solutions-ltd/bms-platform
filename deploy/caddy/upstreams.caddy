@@ -23,9 +23,9 @@
 	}
 }
 
-# The security headers of every answer (chapter 8 section 8.8). The block removes Server and gives a policy only where the api set
-# none, so Caddy applies it when an answer is written, and only to an answer of the route it stands in: an error answered by
-# handle_errors needs the import again (issue #1645).
+# The security headers of every answer of a route (chapter 8 section 8.8). The block removes Server and gives a policy only
+# where the api set none, so Caddy applies it when an answer is written, and only to an answer of the route it stands in: an error answered by
+# handle_errors needs the import again (issues #1645 and #1665).
 (security_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000"
@@ -53,9 +53,10 @@
 # the header Bms-Not-Delivered: 1 and the app_updating problem, which the PWA reads as "Nothing was saved yet". Any
 # other proxy error (a container that took the request and then reset or was killed at the end of its stop grace
 # period, which Caddy reports as EOF or a reset) keeps its bare status, which the PWA reads as "may have been saved".
+# A 413, a body over the limit of the site, is here for the security headers only: it keeps its bare status too.
 # Imported inside each site block of Caddyfile and Caddyfile.tunnel (ADR-083).
 (not_delivered) {
-	handle_errors 502 503 504 {
+	handle_errors 413 502 503 504 {
 		import security_headers
 		@not_delivered expression `{http.error.message}.matches("^(dial tcp|no upstreams available)")`
 		handle @not_delivered {

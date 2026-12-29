@@ -4,6 +4,7 @@ import { flushSync } from 'react-dom';
 import { retail, type Product } from '../../../api/retail';
 import { copyReadAt } from '../../../offline/catalogue';
 import { useOffline } from '../../../offline/offline-context';
+import { useBackCloses } from '../../../app/back';
 import { openScreen } from '../../../app/screen-files';
 import { icons } from '../../../components/icons';
 import { useStaff } from '../context';
@@ -27,6 +28,7 @@ function CameraLost({ onClose, onType }: { onClose: () => void; onType?: () => v
     CameraScanner = cameraFile();
     then();
   };
+  useBackCloses(true, leave(onClose));
   return (
     <div role="dialog" aria-modal="true" aria-label="Scan with the camera" className="camera-scan">
       <p role="alert" className="alert alert-info">The camera did not load. Type the barcode, or load the page again.</p>

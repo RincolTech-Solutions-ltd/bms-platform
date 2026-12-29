@@ -66,6 +66,24 @@ describe.each([
     await end();
   });
 
+  it('lost once while the line about what is new never comes: Home opens without it', async () => {
+    const { shop, context, page, loads, lied, end } = await phone();
+    let asked = 0;
+    let line = 0;
+    await context.route(HOME, (route) => (++asked <= 1 ? route.abort() : route.continue()));
+    await context.route(/\/assets\/WhatsNewLine-[\w-]+\.js$/, (route) => {
+      line++;
+      return route.abort();
+    });
+    await page.goto(`${shop.origin}/staff`);
+    await home(page);
+    console.log(`${name}, the line lost for good: Home asked ${asked} times, the line ${line} times, ${loads()} page loads`);
+    expect(line).toBeGreaterThan(0);
+    expect(loads()).toBeLessThanOrEqual(2);
+    expect(await lied()).toBe(false);
+    await end();
+  });
+
   it('always lost on the newest build: true words, no page load by itself, and Try again opens it once the file comes', async () => {
     const { shop, context, page, loads, lied, end } = await phone();
     const kinds: string[] = [];
@@ -108,12 +126,15 @@ describe.each([
     await page.goto(`${shop.origin}/staff`);
     await home(page);
     console.log(`${name}, spoilt copy: ${loads()} page loads, served ${spoilt} times`);
-    expect(spoilt).toBeGreaterThan(1);
+    // Once spoilt, once anew; from then on the browser's own cache has the good one.
+    expect(spoilt).toBe(2);
     expect(loads()).toBeLessThanOrEqual(2);
     const before = loads();
     await page.goto(`${shop.origin}/staff`);
     await home(page);
     expect(loads()).toBe(before + 1);
+    console.log(`${name}, spoilt copy, second visit: served ${spoilt} times in all`);
+    expect(spoilt).toBe(2);
     expect(await lied()).toBe(false);
     await end();
   });

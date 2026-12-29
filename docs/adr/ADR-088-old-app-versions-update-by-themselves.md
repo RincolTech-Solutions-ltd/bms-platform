@@ -187,7 +187,9 @@ commit time as well.
      registered piece that is saved, cancelled or taken off the page releases its own fields only, once, and the page is free when no
      claim is left. A field belongs to the piece whose own values change with it (`typed`, the second value of `useUnsavedWork`),
      and so does the rest of its form; a piece that gives none, such as a link shown once, has no fields. A save sent from one form
-     releases nothing of another form. In doubt a field keeps its hold until the address changes: the update waits, nothing is lost.
+     releases nothing of another form, also when the form that sent it is gone before the answer and when it was sent with Enter
+     (#1665). A save sent by a button that stands in no form cannot be told apart, so it releases what is empty again anywhere on
+     the page. In doubt a field keeps its hold until the address changes: the update waits, nothing is lost.
    - **A return no event tells of.** A page restored by the Back button (`pageshow`) counts as come back to. A page whose own clock stood
      still for a minute or more while it was in sight does not: it may have been behind the phone's camera or photo picker with a form
      open. It asks for a new version, and one that is ready waits for the next moment.
@@ -282,10 +284,16 @@ commit time as well.
     for ever. Stopping that one request in WebKit gives the same screen. Why it did not arrive on that phone is not known, so what follows gets out of
     each cause that was thought of: a request lost on the way, a bad copy in the browser's own cache (these files are kept for a year), a browser that
     remembers a module that failed for as long as the page lives, and a worker that misses the file and passes on a failed request.
-    - **Again, quietly** (`frontend/src/app/screen-files.ts`, through which every lazy screen loads). After 0.3, 1 and 3 seconds the files of that screen
+    - **Again, quietly** (`frontend/src/app/screen-files.ts`, through which every screen of the router loads, and the camera). After 0.3, 1 and 3 seconds, and up to 0.2 seconds more so that
+      phones do not all come back at once, the files of that screen
       are fetched past the browser's cache (`cache: 'reload'`), which puts the new copy in the place of a bad one, six at a time, and then the
       screen is imported again. No browser says for certain which file failed, so all files of the screen are asked for: its own, read from the text of the
-      import, and those Vite fetches ahead for it. A stylesheet that failed is put into the page again, which Vite never does.
+      import, and those Vite fetches ahead for it or its script asks for. Never one of another screen: a lost file that this screen can do without, such as
+      the line on Home about what is new, must not keep it shut. For the same reason the import is asked after each round once the screen's own script and
+      looks are here, whatever else is missing. A stylesheet that failed is put into the page again, which Vite never does. After a 502, 503 or 504 the rest of the round is left out.
+    - **A try ends.** The rule of the first loading holds for asking again too: when nothing has come after 15 seconds and `/healthz` does not answer
+      either, or as soon as the phone is known to be offline, it stops and the offline words stand. With a server that answers, it stops after a minute with no file
+      come. So the button is never busy for much longer than that unless files are arriving.
     - **Always under its own address.** Another address (`?again=1`) would get past a remembered failure without a page load, but a browser then
       makes a second copy of the module with state of its own, and what the screen imports would still be remembered as failed. So when every file has come and
       the import still fails, the page loads again: by itself once for each build in a tab, never with something unsaved, and counted in the one reload
@@ -294,10 +302,11 @@ commit time as well.
       page hears that it failed. With the header `Bms-Fresh` it answers with the server's copy and keeps that in the place of its own; when none comes, its own
       stands in.
     - **A new version is said only when there is one** (`newVersion`): the worker in charge has a newer build, or `/app-build.json` names another build than
-      the page's. When the server does not answer that, a new worker of another build that waits, or a file answered 404. A file gone from the very build the server names is no
+      the page's. When the server does not answer that, a new worker of another build that waits, or a file answered 404 twice, a second apart. A page of HTML in the place of a script is a file that did not
+      come, not one that is gone. A file gone from the very build the server names is no
       new version. The API's `Bms-Build` is not used here: during a release it can be new while the web server still sends the old page (decision 5).
-    - **Else true words.** "This page did not load. Check your internet, then try again." with Try again, which does all of the above once more where the person is, for
-      files that had come before too, and has the worker save what it misses of its build. With no internet: "No internet, and this screen is not saved on this
+    - **Else true words.** "This page did not load. Check your internet, then try again." with Try again, which does all of the above once more, and loads the page again only when every file has come and
+      the browser still goes by the failure it remembers. The first tap keeps the files that have come, the second asks for all of them anew. The worker saves what it misses of its build meanwhile. With no internet: "No internet, and this screen is not saved on this
       phone yet. It opens when the internet is back.", and it does so by itself.
     - **Nothing else is touched.** No sale, draft, sign-in or worker registration is removed.
     - The camera of the barcode scanner loads the same way but never loads the page again: the sale behind it stays.
@@ -349,7 +358,7 @@ commit time as well.
 
 - One more public address, which can fill at most sixty lines of the log a minute (#1672).
 - The business's icon is on the phone a second time, some tens of kilobytes at most as text, and an update that comes before it is kept shows the app's (#1672).
-- A screen file that a release really replaced is found out about a third of a second later, since it is asked for once more first (#1670).
+- A screen file that a release really replaced is found out about a second and a half later, since it is asked for twice more first (#1670).
 - A screen whose files never arrive says so after some five seconds at best, with the pauses, where the wrong words stood at once (#1670).
 - The update screen covers the whole app, also on a stale screen, where the one line before it left the menu usable (#1594). It was going to
   load the page again in any case.
