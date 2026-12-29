@@ -27,14 +27,21 @@ export function setBusinessZone(zone: string | undefined | null): void {
 /** The signed-in business's time zone (setBusinessZone), for showing its moments on its own clock. */
 export const businessZone = (): string => zoneNow;
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** The date at the start of `iso`, on the calendar, as "5 Sep 2026": the words of the reports. A browser's own British words say "Sept". */
+export function showDate(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
+  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}` : '';
+}
+
 /** A moment as "6 Oct 2026, 14:05" in the business's time zone, not the browser's, and never in the browser's own words (issue #1663). */
 export function showWhen(iso: string | undefined): string {
   if (!iso) return '';
   const when = new Date(iso);
   if (Number.isNaN(when.getTime())) return iso;
-  const d = new Intl.DateTimeFormat('en-GB', { timeZone: zoneNow, day: 'numeric', month: 'short', year: 'numeric' }).format(when);
   const t = new Intl.DateTimeFormat('en-GB', { timeZone: zoneNow, hour: '2-digit', minute: '2-digit', hour12: false }).format(when);
-  return `${d}, ${t}`;
+  return `${showDate(businessToday(when))}, ${t}`;
 }
 
 /** Today as yyyy-mm-dd in the business's timezone, not the browser's or UTC (#112 items 3 and 9, #667). */

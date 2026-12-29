@@ -44,7 +44,7 @@ Controls page all read `retail_sales`.
    (422 `branch_has_open_orders`, through the finding `open_orders` of the branch closing check; no reason overrides it).
 3. **Prices are agreed when the order is taken**, by `SalesService.priceLines`, the rules a sale would apply that day (units, price lists, the
    price floor, an override with a reason). On delivery the sale is made at the agreed prices; while price lists are on an agreed price that
-   now differs from the list is an override with the reason "Price agreed on order OR...". Delivery takes a trusted path of the sale
+   now differs from the list is kept as `order_agreed`, with the reason "Price agreed on order OR...". Delivery takes a trusted path of the sale
    (`SalesService.record(request, creditAmount, agreed)`): the price override permission, the price floor and the inactive product (or
    pack) are not checked again, since they were checked when the order was taken and the goods are already promised; the stock, the
    branch, the credit limit and every other rule of a sale are. So a price list change, a cost that rose above the agreed price, an item
@@ -203,7 +203,8 @@ for one could find the other's orders or credit buyer record.
   is leaking and the note under the sale line all read the sale line, so all three follow. It holds for a strict list and for any other, and
   also when the list has another price by then.
 - **With pack sizes turned off since**, a line ordered in a package is sold in single units, so the price it was changed from and the break are
-  worked out per single unit too, rounded as the price of the line itself is.
+  worked out per single unit too, rounded as the price of the line itself is. Both are rounded to a whole shilling a unit, so a small
+  discount on a package can vanish or grow: 10 off a carton of 24 is less than a shilling a piece, and counts as nothing or as 24.
 - **Any other agreed price is still compared with today's list** (`order_agreed`). Nobody changed it, so it is no discount and Controls does
   not count it. A price typed while price lists were off is one of these: the order line does not say what it was changed from.
 - **A stored price of 0 is an agreed one when the order line shows that a list held it or that a person changed the price to it.** Such a line

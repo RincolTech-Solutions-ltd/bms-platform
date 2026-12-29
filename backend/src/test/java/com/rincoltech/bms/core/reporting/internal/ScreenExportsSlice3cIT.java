@@ -46,12 +46,11 @@ class ScreenExportsSlice3cIT extends ScreenExportsItSupport {
 
     /** The two notes of a Stock value file with something left out, one for each right (issue #1666). */
     static final String BUYING_BLANK =
-            "The buying price and the stock at buying price are blank for the shops whose buying prices you may not see,"
-                    + " and in every total that counts them.";
+            "Buying prices and stock at buying price are blank for shops whose buying prices you may not see,"
+                    + " and in their totals.";
 
     static final String PROFIT_BLANK =
-            "The stock at selling price and the profit are blank for the shops whose profit you may not see,"
-                    + " and in every total that counts them.";
+            "Stock at selling price and profit are blank for shops whose profit you may not see, and in their totals.";
 
     record Biz(TestDatabase.Fixture t, RetailTestSupport api, UUID product, UUID still) {}
 

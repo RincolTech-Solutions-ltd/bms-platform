@@ -173,3 +173,21 @@ describe.each([[412, 915], [360, 760]])('amounts of the other screens at %s by %
     await page.close();
   });
 });
+
+// Issue #1674: a form opened in a row of buttons shrinks with the phone, though it holds an amount; the row's other parts keep theirs whole.
+describe.each([412, 360])('a form in a row at %s wide', (width) => {
+  it('is no wider than the row', async () => {
+    const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: true, isMobile: true });
+    await openLayout(page, 'layout/totals-scope.html?page=evening', page.locator('main .amount, main .num, main .list-row-amount'));
+    const r = await page.evaluate(() => {
+      const row = document.createElement('div');
+      row.className = 'rt-row';
+      row.innerHTML = `<fieldset><legend>Change the items</legend><p>${'W'.repeat(80)}</p><p><span class="amount">UGX 999,999,999</span></p></fieldset>`;
+      document.querySelector('main')?.append(row);
+      const form = row.querySelector('fieldset') as HTMLElement;
+      return { form: form.getBoundingClientRect().width, row: row.getBoundingClientRect().width };
+    });
+    expect(r.form).toBeLessThanOrEqual(r.row + 0.5);
+    await page.close();
+  });
+});

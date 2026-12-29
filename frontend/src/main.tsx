@@ -9,7 +9,7 @@ import { router } from './app/router';
 import { DoneToast, doneToasts } from './areas/staff/retail/toast';
 import { refusedForReason } from './areas/staff/retail/change-reasons';
 import { isLeaving } from './app/ui/still-here';
-import { followPages, pageSaved } from './app/page-work';
+import { followPages, pageSaved, pageSending } from './app/page-work';
 import { startOfflineSaving } from './offline/ready';
 import { keepEveningLink } from './auth/evening-link';
 import { onPersonLeft, refreshing } from './auth/session';
@@ -31,7 +31,9 @@ const queryClient: QueryClient = new QueryClient({
 
 // A save that went through ends the hold of what was typed for it (#1519).
 queryClient.getMutationCache().subscribe((event) => {
-  if (event.type === 'updated' && event.action.type === 'success') pageSaved();
+  if (event.type !== 'updated') return;
+  if (event.action.type === 'pending') pageSending(event.mutation);
+  if (event.action.type === 'success') pageSaved(event.mutation);
 });
 
 // So does another address, at once.

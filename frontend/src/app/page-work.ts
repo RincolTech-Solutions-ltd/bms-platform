@@ -68,9 +68,17 @@ export function pageHasWork(): boolean {
   return edited.size > 0;
 }
 
+/** The form each save was sent from, noted as it is sent: before its answer the person may press something else (issue #1675). */
+const sentBy = new WeakMap<object, Element | null>();
+
+/** A save is on its way. Told again for the same save, it keeps the form it was sent from. */
+export function pageSending(save: object): void {
+  if (!sentBy.has(save)) sentBy.set(save, sentFrom);
+}
+
 /** A save of the person's went through. One sent from a form says nothing of the fields of another form, also when it is gone by now. */
-export function pageSaved(): void {
-  const from = sentFrom;
+export function pageSaved(save?: object): void {
+  const from = save && sentBy.has(save) ? sentBy.get(save) : sentFrom;
   for (const el of edited) {
     const form = formOf(el);
     if (!el.isConnected || (empty(el) && !(from && form && form !== from))) edited.delete(el);
@@ -112,9 +120,9 @@ export function watchPageWork(): () => void {
     const button = event.target.closest('button, input[type="submit"]');
     if (button) sentFrom = formOf(button);
   };
-  // Enter in a field sends a form with no button pressed, also one that has none.
+  // Enter in a field sends a form with no button pressed, also a form with no submit button. A search only changes the view.
   const sent = (event: Event) => {
-    if (event.target instanceof Element) sentFrom = formOf(event.target);
+    if (event.target instanceof Element && !view(event.target)) sentFrom = formOf(event.target);
   };
   const stop = onUnsavedWorkChange((ended) => {
     if (ended === null) return;

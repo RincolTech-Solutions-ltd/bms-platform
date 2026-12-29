@@ -86,6 +86,11 @@ div.iv-grid:not(.iv-grid-brief) > * {
   min-width: min-content;
 }
 
+/* A form opened in the row (Change the items of an order) has the whole row and shrinks with the phone. */
+.rt-row > fieldset:has(.amount) {
+  min-width: 0;
+}
+
 /* Label and amount pairs (Figures.tsx). */
 .rt-figures > div {
   flex-wrap: wrap;

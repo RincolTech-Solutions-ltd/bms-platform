@@ -57,7 +57,7 @@ class AppMapTest {
 
     /**
      * Issue #1666 (ADR-247): Stock value opens with the profit, or with buying prices on top of a permission that shows selling
-     * prices; buying prices alone open nothing, and the pages of profit are never suggested to such a person.
+     * prices; buying prices alone open no Stock value, and the pages of profit are never suggested to such a person.
      */
     @Test
     void stockValueIsFoundByAReaderOfBuyingPricesWhoSeesSellingPrices() {
