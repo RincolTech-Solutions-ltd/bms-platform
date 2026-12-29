@@ -81,7 +81,6 @@ describe('a toast with Undo at 360px, text 1.5x (issue #1709)', () => {
       expect(box.height, sizes).toBeGreaterThanOrEqual(48);
       expect(box.x + box.width, sizes).toBeLessThanOrEqual(360);
       expect(box.y < words.y + words.height - 12 ? box.x >= words.x + words.width : true, `beside the words or under them: ${sizes}`).toBe(true);
-      console.log(which, sizes);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(360);
       await page.close();
     });

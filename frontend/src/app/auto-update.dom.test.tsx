@@ -1017,9 +1017,26 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
     setOnline(false);
     render(<RouteError {...({ error: await lostToUpdate() } as unknown as Parameters<typeof RouteError>[0])} />);
     typeInPlainForm();
+    const { OFFLINE_MESSAGE, UNSAVED_WORDS } = await import('./stale-app');
+    expect(screen.getByRole('alert').textContent).toContain(OFFLINE_MESSAGE);
     await comeBackOnline();
-    expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('A new version of the app is ready.');
     expect(reload).not.toHaveBeenCalled();
+    const tap = () =>
+      act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Load the page again' }));
+        await new Promise((r) => setTimeout(r, 20));
+      });
+    await tap();
+    expect(screen.getByRole('alert').textContent).toContain(UNSAVED_WORDS);
+    // The second tap of a double one comes too soon to have read them.
+    await tap();
+    expect(reload).not.toHaveBeenCalled();
+    const later = performance.now() + 1_100;
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
+    await tap();
+    clock.mockRestore();
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1292,9 +1309,15 @@ describe('opened or come back to, with a service worker (#1519)', () => {
     await look();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     mark = { build: NEW, previous: OLD };
+    // With text on the page the button stays.
+    render(<form aria-label="Plain"><input aria-label="Name" /></form>);
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Test Item 01' } });
+    await look();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    screen.getByLabelText('Name').remove();
     await look();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
-    expect(screen.getByText('Updating the app')).toBeTruthy();
+    expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
   });
 
   it('a browser that never answers when asked for a new version holds nothing up: a worker that comes is taken, and the next return asks again', async () => {

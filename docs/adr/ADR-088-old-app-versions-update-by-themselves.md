@@ -433,12 +433,14 @@ commit time as well.
       of the cover, the build of the page and the state of its workers when it runs out of time.
     - **Text in a form that does not register holds a page load too (added by #1709).** Two screens that load a new version by themselves, the one that is not saved
       on the phone and the one whose files a newer version replaced, looked only at forms that register their work. They now
-      look at the page as well (decision 7).
+      look at the page as well (decision 7). Text typed after the second one came holds its load back too: once the internet is back it no longer says that
+      the phone is offline, and Load the page again says first what can be lost, as on the other screens (decision 11).
     - **One case where typed text is lost, by choice (#1709).** When the too-old screen says "The update goes on when the internet is back", the page loads
       once it is back, whatever is on it, as it does when that screen first comes (decision 3). Forms that keep a draft bring it back; text typed in a form that does not register is lost. The server refuses
       this app by then, so it could not be saved from this page, and the screen has promised to go on. Only after the button came does typed text hold the load back.
     - **A takeover that the browser does not tell of (added by #1709).** With a version ready before, the too-old screen's button stayed until a tap. The page
-      looks who is in charge when it is shown again and when a worker says that its build is saved; that look now makes the screen go on too.
+      looks who is in charge when it is shown again and when a worker says that its build is saved; that look now makes the screen go on too. On a phone that says it is offline the
+      server is asked first (#1715), so a phone that is wrong keeps its button until the update begins, with not a word of no internet.
 
 ## Consequences
 
