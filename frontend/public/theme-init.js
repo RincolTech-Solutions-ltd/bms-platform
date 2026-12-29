@@ -60,7 +60,24 @@
       root.setAttribute('data-update-now', [opening && 'opening', whole && 'whole', trouble].filter(Boolean).join(' '));
     };
     root.setAttribute('data-updating', '');
+    ownIcon();
     say('');
+
+    /** The business's own icon in the place of the app's (#1672, src/app/business-icon.ts), as the cover is read and so before it is painted. */
+    function ownIcon() {
+      var src = '';
+      try {
+        src = JSON.parse(window.localStorage.getItem('bms.businessIcon') || '{}').src;
+      } catch (e) {}
+      if (typeof src !== 'string' || src.indexOf('data:image/png;base64,') !== 0) return;
+      var watch = new MutationObserver(function () {
+        var icon = document.querySelector('#update-cover img');
+        if (!icon) return;
+        watch.disconnect();
+        icon.src = src;
+      });
+      watch.observe(root, { childList: true, subtree: true });
+    }
 
     var again = function () {
       try {

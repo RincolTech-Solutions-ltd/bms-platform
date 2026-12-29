@@ -73,6 +73,10 @@ describe.each([
       kinds.push(route.request().resourceType());
       return route.abort();
     });
+    const told: unknown[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/api/v1/app/lost-file')) told.push(request.postDataJSON());
+    });
     await page.goto(`${shop.origin}/staff`);
     const words = page.getByText(NOT_LOADED);
     await words.waitFor({ timeout: 30_000 });
@@ -83,6 +87,9 @@ describe.each([
     await expect.poll(() => kinds.length, { timeout: 20_000 }).toBeGreaterThan(before + 1);
     await page.waitForTimeout(3_000);
     expect(await words.isVisible()).toBe(true);
+    // The server is told once, with the file and the two builds (#1672).
+    const build = expect.stringMatching(/^[0-9a-f]{16}$/) as string;
+    expect(told).toEqual([{ file: expect.stringMatching(HOME) as string, status: 0, page: build, server: build, worker: false }]);
     expect(loads()).toBe(1);
     expect(await lied()).toBe(false);
     await context.unroute(HOME);

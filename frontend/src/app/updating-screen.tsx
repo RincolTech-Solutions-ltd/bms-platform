@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { updateIcon } from './business-icon';
 import { phoneIsFull, SLOW_AFTER, useUpdateProgress } from './update-progress';
 
 // The one screen of the app while it gets a new version (issue #1594, ADR-088 decision 9): the calm cover of #1519 with the bar and the
@@ -30,6 +31,12 @@ const watchNetwork = (changed: () => void) => {
   };
 };
 
+/** The business's own icon when the phone keeps it (#1672), from the first moment and to the last: it never changes on a screen that stands. */
+function UpdateIcon() {
+  const [src] = useState(updateIcon);
+  return <img src={src} alt="" width={72} height={72} />;
+}
+
 /**
  * The moment before the page loads again by itself (AutoUpdateLayer, #1519): the same screen, with what the cover of the next page says
  * (index.html, #1622), so nothing changes on it in between. `whole`: the new version is on the phone; without a service worker it still
@@ -43,7 +50,7 @@ export function OpeningCover({ whole }: { whole: boolean }) {
   }, []);
   return (
     <div className="update-cover update-cover-on" role="status">
-      <img src="/icon.svg" alt="" width={72} height={72} />
+      <UpdateIcon />
       <p>{UPDATING_WORDS}</p>
       <div className="update-more">
         <div className={`update-bar${whole ? '' : ' update-bar-unknown'}`}>
@@ -105,7 +112,7 @@ export function UpdatingScreen({ state = 'getting', onTry }: { state?: UpdatingS
   const spoken = note ?? (whole ? OPENING_WORDS : quarter > 0 ? `${quarter}% saved` : begun ? UPDATING_WORDS : '');
   return createPortal(
     <div ref={cover} className="update-cover update-cover-on" role="alertdialog" aria-modal="true" aria-labelledby={title}>
-      <img src="/icon.svg" alt="" width={72} height={72} />
+      <UpdateIcon />
       <p id={title}>{failed ? FAILED_TITLE : UPDATING_WORDS}</p>
       <div className={failed ? 'update-more update-more-failed' : 'update-more'}>
         {!failed && (

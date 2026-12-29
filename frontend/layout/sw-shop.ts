@@ -92,6 +92,8 @@ export interface Shop {
   reused: number;
   /** What the next answer for a path is instead of the file: 'lost', a gateway that gave up, or 'spoilt', half a script that is kept for a year (#1670). */
   trouble: (path: string) => 'lost' | 'spoilt' | null;
+  /** The business has a logo (#1672): its icon is a picture of its own, not the app's. */
+  logo: boolean;
   /** The files of the build before are gone, as weeks after a deploy. */
   previousGone: boolean;
   /** How many API answers from now on refuse the app as too old (426, ADR-088 decision 3); one is enough for its update screen. */
@@ -109,7 +111,7 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
   const served: string[] = [];
   const dropped = new Set<string>();
   let session = 0;
-  const shop: Pick<Shop, 'hang' | 'slow' | 'nextWorker' | 'root' | 'other' | 'oldPage' | 'reused' | 'tooOld' | 'link' | 'trouble' | 'previousGone'> = { trouble: (_path: string) => null, previousGone: false, hang: (_path: string) => false, slow: (_path: string) => 0, nextWorker: '', root: DIST, other: (_path: string) => false, oldPage: false, reused: 0, tooOld: 0, link: null };
+  const shop: Pick<Shop, 'hang' | 'slow' | 'nextWorker' | 'root' | 'other' | 'oldPage' | 'reused' | 'tooOld' | 'link' | 'trouble' | 'previousGone' | 'logo'> = { logo: false, trouble: (_path: string) => null, previousGone: false, hang: (_path: string) => false, slow: (_path: string) => 0, nextWorker: '', root: DIST, other: (_path: string) => false, oldPage: false, reused: 0, tooOld: 0, link: null };
   // One link for the whole phone: answers wait their turn for its speed, as page, worker and install do on a real one. Done here and
   // not in the browser, whose own throttling leaves the service worker's requests out.
   let free = 0;
@@ -159,6 +161,14 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
       const signedIn = shop.reused === 0;
       if (signedIn) res.setHeader('Set-Cookie', `refresh=${++session}; Path=/api/v1/auth; HttpOnly`);
       send(res, signedIn ? 200 : 401, 'application/json', 'no-store', JSON.stringify(signedIn ? { access_token: `test-token-${session}` } : {}));
+      return;
+    }
+    if (shop.logo && path === '/api/v1/branding') {
+      send(res, 200, 'application/json', 'no-store', JSON.stringify({ display_name: 'Test Shop 1053', theme_primary: '#7A1F4B', theme_text: '#FFFFFF', logo_url: '/api/v1/branding/logo?v=1' }));
+      return;
+    }
+    if (shop.logo && /^\/api\/v1\/branding\/(logo|app\/icon-192\.png)$/.test(path)) {
+      send(res, 200, 'image/png', 'public, max-age=3600', readFileSync(join(DIST, 'icons/icon-192.png')));
       return;
     }
     if (path.startsWith('/api/') || path === '/healthz') {

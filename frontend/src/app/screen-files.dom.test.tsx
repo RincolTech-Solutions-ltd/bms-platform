@@ -101,6 +101,51 @@ it('always lost on the newest build: the true words, no page load, and Try again
   expect(reload).not.toHaveBeenCalled();
 });
 
+const reports = () => asked.filter(([path]) => path === '/api/v1/app/lost-file').map(([, init]) => init!);
+
+it('always lost: the server is told once which file, what it met and the two builds, and nothing of the person (#1672)', async () => {
+  server[FILE] = lost;
+  const { error } = await open(importing(() => false));
+  expect(reports()).toEqual([
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file: FILE, status: 0, page: OWN, server: OWN, worker: false }),
+      credentials: 'omit',
+      keepalive: true,
+    },
+  ]);
+  await show(error);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(10_000);
+  expect(reports()).toHaveLength(1);
+});
+
+it('here and never run by the browser: told as such', async () => {
+  const { setUnsavedWork } = await import('./unsaved-work');
+  setUnsavedWork('cart', true);
+  server[FILE] = whole;
+  await open(importing(() => false));
+  expect(reports().map(({ body }) => JSON.parse(body as string) as unknown)).toEqual([{ file: '', status: 200, page: OWN, server: OWN, worker: false }]);
+  setUnsavedWork('cart', false);
+});
+
+it('nothing is told of a file that came in the end, one that a new version replaced, or with no internet', async () => {
+  let here = false;
+  server[FILE] = () => {
+    here = true;
+    return whole();
+  };
+  await open(importing(() => here));
+  delete server[FILE];
+  server['/app-build.json'] = () => Response.json({ build: NEXT });
+  await open(importing(() => false));
+  server['/app-build.json'] = () => Response.json({ build: OWN });
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  await open(importing(() => false));
+  expect(reports()).toEqual([]);
+});
+
 it('here, and the browser goes by what it remembers: one page load by itself for each build, then only on a tap', async () => {
   server[FILE] = whole;
   await open(importing(() => false));

@@ -1,6 +1,7 @@
 import { Outlet, createRootRoute, createRoute, createRouter, useRouterState } from '@tanstack/react-router';
 import { recordOf } from './record-pages';
 import { PLATFORM_BRAND, useShellBrand } from './branding';
+import { useKeptIcon } from './business-icon';
 import { Landing } from './landing';
 import { NotFound } from './not-found';
 import { RefreshButton } from './refresh-button';
@@ -49,9 +50,11 @@ function RootLayout() {
 }
 
 function BrandedLayout({ pathname }: { pathname: string }) {
+  const brand = useShellBrand();
+  useKeptIcon(brand);
   return (
     <Shell
-      brand={useShellBrand()}
+      brand={brand}
       actions={showsRefresh(pathname) ? <RefreshButton key={pathname} /> : undefined}
       bar={!STAFF.test(pathname)}
       footer={showsFooter(pathname)}

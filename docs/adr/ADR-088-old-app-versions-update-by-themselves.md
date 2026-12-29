@@ -39,6 +39,9 @@ the reload and in a browser with no service worker too. It replaces decision 7's
 version" is said only when there is one. It replaces decision 4's rule that a failed import is by itself the sign of a new version, and the
 `vite:preloadError` listener of decisions 4 and 9 is gone.
 
+**Amended by issue #1672 (29 Dec 2026, the product owner):** decisions 12 and 13 below are added: the server's log hears of a screen file that did not
+arrive, and the update screen and its cover show the business's own icon.
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -300,6 +303,25 @@ commit time as well.
     - The camera of the barcode scanner loads the same way but never loads the page again: the sale behind it stays.
     - A file that neither arrives nor fails is still waited for while the server answers (ADR-150 decision 7): a big screen on 2G is slow, not missing.
 
+12. **The server hears of a file that did not arrive (added by #1672).** The trouble of decision 11 was seen only because somebody sent a picture of a
+    phone. When the app gives up on a screen's files and no other version explains it, it sends one small report to `POST /api/v1/app/lost-file`,
+    once for each file and answer on a page: the file's path when it is known, the HTTP status or that nothing came, the build of the page, the build the server names, and
+    whether a service worker is in charge. The API writes one line to its log (`docs/runbooks/monitoring-and-alerts.md` section 3.1).
+    - **Public,** since the screen that is missing may be the sign-in page. So all of it is untrusted: 1 KB at most, JSON only, each field in its one
+      shape or the report is refused, and no text of the sender's reaches the log. The browser is read from `User-Agent` and cut down to fixed words with its main version.
+      The line names no business, no person and no address, and the session cookie is not sent.
+    - **Bounded:** 6 a minute from one address and 60 a minute from all, in memory, for each running API. Past that a report is lost, which is right: sixty lines a minute already say that something is wrong.
+    - **No table, no alert, no error tracker.** A line in the log answers the question that was open. A phone with no internet sends nothing, and nothing is kept to send later.
+
+13. **The update screen shows the business's own icon (added by #1672).** The update screen of decision 9 and the covers of decisions 7 and 10 showed the app's
+    icon to a business whose phone has its own on the home screen (ADR-066). The cover is painted before the app is there, and with no internet too, so
+    the icon must be on the phone. Once the branding is read, the app fetches the business's `icon-192.png` and keeps it as text in `localStorage`
+    (`bms.businessIcon`, `frontend/src/app/business-icon.ts`) with the version of the logo and colour it was drawn from; it is fetched again only when that changes.
+    `public/theme-init.js` puts it on the cover as the page is read, before the first paint, and the update screen reads the same key.
+    - **Never another business's.** The storage belongs to the web address and each business has its own. Where the address has no logo the kept one is removed.
+    - **It does not change on a screen that stands.** Where the phone keeps none (a first visit, no logo, a cleared storage) it is the app's icon as before, to the end.
+    - A data address, since the content security policy already allows `data:` pictures and nothing else may be fetched at that moment.
+
 ## Consequences
 
 **Better:**
@@ -320,8 +342,13 @@ commit time as well.
 - Somebody who has to wait for a new version sees how far it is, and what to do when it does not move (#1594).
 - After the reload the app's own files come from the phone, and the cover speaks until a screen is there, on an iPhone's Chrome too (#1622).
 
+- What a phone met when a screen file did not come can be read in the log, without asking its owner (#1672).
+- The update screen looks like the business's own app (#1672).
+
 **Worse:**
 
+- One more public address, which can fill at most sixty lines of the log a minute (#1672).
+- The business's icon is on the phone a second time, some tens of kilobytes at most as text, and an update that comes before it is kept shows the app's (#1672).
 - A screen file that a release really replaced is found out about a third of a second later, since it is asked for once more first (#1670).
 - A screen whose files never arrive says so after some five seconds at best, with the pauses, where the wrong words stood at once (#1670).
 - The update screen covers the whole app, also on a stale screen, where the one line before it left the menu usable (#1594). It was going to

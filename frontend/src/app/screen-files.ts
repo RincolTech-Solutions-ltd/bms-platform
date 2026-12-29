@@ -170,6 +170,34 @@ function mayLoadPage(): boolean {
   }
 }
 
+/** What this page told the server already. */
+const told = new Set<string>();
+
+/**
+ * Tells the server once that a file was not to be had (issue #1672, ADR-088 decision 12), for its log: without it nobody knows what a phone
+ * met. No business, no person and no words of ours: the browser's own header says which one it is. `status` 200: the file is here and does not run.
+ */
+async function tell(file: string, status: number): Promise<void> {
+  const what = `${file} ${status}`;
+  if (told.has(what)) return;
+  told.add(what);
+  const page = pageBuild();
+  const report = {
+    file,
+    status,
+    page: /^[0-9a-f]{16}$/.test(page) ? page : '',
+    server: await servedBuild(),
+    worker: Boolean(navigator.serviceWorker?.controller),
+  };
+  await fetch('/api/v1/app/lost-file', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(report),
+    credentials: 'omit',
+    keepalive: true,
+  }).catch(() => null);
+}
+
 /** The page load that has begun, for every screen whose files it is for: a screen and the layout around it are asked for together. */
 let leaving: Promise<void> | null = null;
 
@@ -205,6 +233,8 @@ async function openAgain<T>(load: () => Promise<T>, files: Set<string>, whole: b
     }
     await leaving;
   }
+  // A file that a newer version replaced is no trouble, and with no internet there is nobody to tell.
+  if (!update && !isOffline()) void tell(file?.path ?? '', file?.status ?? (remembered ? 200 : 0));
   throw new ScreenFileLost(update, file, (byHand) => openAgain(load, files, whole, byHand));
 }
 

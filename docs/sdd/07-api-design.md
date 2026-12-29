@@ -443,6 +443,7 @@ chapter 8. Paths are relative to `/api/v1`.
 | GET | `/healthz` | Liveness: process up. Outside `/api/v1`. Body `{"status":"UP"}` only. |
 | GET | `/readyz` | Readiness: database reachable and schema at least the image's newest migration. Outside `/api/v1`. Status only. |
 | GET | `/version` | `{"version", "git_sha"}`. Outside `/api/v1`. Every response of the API carries the same `git_sha` as `Bms-Build` (ADR-088). |
+| POST | `/app/lost-file` | An open app says that a file of a screen did not arrive (ADR-088 decision 12, #1672). JSON of 1 KB at most: `file` (`/assets/<name>.js` or `.css`, or empty), `status` (the HTTP status, 0 when nothing came), `page` and `server` (a build of 16 hexadecimal digits, or empty), `worker` (true or false). 204 with one log line, 400 for anything else, 429 past 6 a minute from one address or 60 from all. Kept out of the API document, as only the app itself calls it. |
 
 All other actuator endpoints are disabled. `health` and `info` exist only on the management
 port (8081), which is never published outside the container network.

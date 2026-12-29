@@ -8,7 +8,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalManagementPort;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
 /**
@@ -68,6 +71,23 @@ class OperationsIT extends IntegrationTest {
         ResponseEntity<String> api = http.getForEntity("/api/v1/me", String.class);
         assertThat(api.getStatusCode().is4xxClientError()).isTrue();
         assertThat(api.getHeaders().getFirst("Bms-Build")).isEqualTo(sha);
+    }
+
+    @Test
+    void anAppSaysWithoutASessionThatAFileDidNotArrive() {
+        // #1672: from any host, since it names no business; only as JSON, which a page of another site cannot send.
+        String report =
+                "{\"file\":\"/assets/home-a1.js\",\"status\":404,\"page\":\"\",\"server\":\"\",\"worker\":false}";
+        HttpHeaders json = new HttpHeaders();
+        json.setContentType(MediaType.APPLICATION_JSON);
+        assertThat(http.postForEntity("/api/v1/app/lost-file", new HttpEntity<>(report, json), String.class)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.NO_CONTENT);
+        HttpHeaders plain = new HttpHeaders();
+        plain.setContentType(MediaType.TEXT_PLAIN);
+        assertThat(http.postForEntity("/api/v1/app/lost-file", new HttpEntity<>(report, plain), String.class)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
     }
 
     @Test

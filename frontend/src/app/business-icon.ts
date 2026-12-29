@@ -1,0 +1,54 @@
+import { useEffect } from 'react';
+import { tenantHeaders } from '../auth/session';
+import { NO_BRAND, type ShellBrand } from './branding';
+
+// The business's own icon on the update screen and its cover (issue #1672, ADR-088 decision 13). It must be there at the first paint of a page that
+// has no app yet, and with no internet, so the phone keeps it as text beside the theme: public/theme-init.js reads the same key. The storage
+// belongs to the address, and an address to one business, so it can never be another's.
+
+/** Read by public/theme-init.js too. */
+export const ICON_KEY = 'bms.businessIcon';
+/** The app's own icon, where the phone keeps none of the business. */
+export const APP_ICON = '/icon.svg';
+const PNG = 'data:image/png;base64,';
+/** An icon of 192 by 192 points is a few tens of kilobytes; what is much larger is not worth the room. */
+const MAX_BYTES = 200_000;
+
+/** What the phone keeps: the icon, and the version of the logo it was drawn from. */
+function kept(): { of: string; src: string } | null {
+  try {
+    const { of, src } = JSON.parse(window.localStorage.getItem(ICON_KEY) ?? '{}') as { of?: unknown; src?: unknown };
+    return typeof of === 'string' && typeof src === 'string' && src.startsWith(PNG) ? { of, src } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What an update screen draws. */
+export const updateIcon = (): string => kept()?.src ?? APP_ICON;
+
+/** Keeps the icon of the business whose logo has this `version`; null: this address has no logo, so none is kept. */
+export async function keepBusinessIcon(version: string | null): Promise<void> {
+  try {
+    if (version === null) return window.localStorage.removeItem(ICON_KEY);
+    if (kept()?.of === version) return;
+    const answer = await fetch(`/api/v1/branding/app/icon-192.png?v=${encodeURIComponent(version)}`, { headers: tenantHeaders() });
+    // Sent on to the app's own icon: the logo could not be drawn just now, so what is kept stays.
+    if (!answer.ok || answer.redirected || !(answer.headers.get('Content-Type') ?? '').startsWith('image/png')) return;
+    const bytes = new Uint8Array(await answer.arrayBuffer());
+    if (bytes.length === 0 || bytes.length > MAX_BYTES) return;
+    const text = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
+    window.localStorage.setItem(ICON_KEY, JSON.stringify({ of: version, src: PNG + btoa(text) }));
+  } catch {
+    // No network or no room: asked for again at the next opening.
+  }
+}
+
+/** Keeps the icon of `brand` as it comes to be known; while nothing is known, and where the branding did not come, what is kept stays. */
+export function useKeptIcon(brand: ShellBrand): void {
+  const { iconVersion } = brand;
+  const known = brand !== NO_BRAND;
+  useEffect(() => {
+    if (known) void keepBusinessIcon(iconVersion ?? null);
+  }, [known, iconVersion]);
+}
