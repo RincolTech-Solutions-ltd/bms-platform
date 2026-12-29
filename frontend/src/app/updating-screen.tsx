@@ -64,15 +64,16 @@ export function OpeningCover({ whole }: { whole: boolean }) {
   );
 }
 
-export function UpdatingScreen({ state = 'getting', onTry }: { state?: UpdatingState; onTry?: () => void }) {
+export function UpdatingScreen({ state = 'getting', onTry, online = false }: { state?: UpdatingState; onTry?: () => void; online?: boolean }) {
   const title = useId();
   const button = useRef<HTMLButtonElement>(null);
   const cover = useRef<HTMLDivElement>(null);
   const failed = state === 'failed';
   const { share, whole, still } = useUpdateProgress(!failed);
+  // `online` says that the server has just answered, so the browser is wrong (#1687).
   // The browser's own word only: on a slow line the app's health check goes unanswered while files still arrive.
   const cutOff = useSyncExternalStore(watchNetwork, () => navigator.onLine === false);
-  const offline = state === 'offline' || (state === 'getting' && cutOff && !whole);
+  const offline = state === 'offline' || (state === 'getting' && cutOff && !online && !whole);
   const slow = state === 'getting' && !offline && !whole && still >= SLOW_AFTER;
   const [full, setFull] = useState(false);
   // An open Sheet (Radix) listens on the document and takes the focus back whenever it goes elsewhere, so Try again could not have it. What

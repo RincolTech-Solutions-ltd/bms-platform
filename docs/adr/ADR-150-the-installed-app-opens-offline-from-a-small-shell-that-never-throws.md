@@ -19,6 +19,9 @@ decision 10 says when the rest follows.
 **Amended by issue #1670 (29 Dec 2026):** a file the worker does not have is asked for up to three times before the page hears that it failed, and a page whose
 screen did not open can ask for the server's copy (`Bms-Fresh`), which takes the place of the kept one (ADR-088 decision 11).
 
+**Amended by issue #1687 (29 Dec 2026):** the worker lets go of every answer it does not use, and gives up a file being saved when the line is silent
+(ADR-088 decision 14). An answer left unread stopped an install in Chrome after three of them.
+
 ## Context
 
 ADR-146 made every request carry a deadline and the start-up open the saved profile, and proved it in a real browser, but the
@@ -132,7 +135,7 @@ Three ways were weighed:
       not `.json`; nothing runs a pack.
     - The worker first copies what another build's cache holds, then takes packs, three at a time, then fetches by itself, 12 at a time, what
       is still missing. A pack that is not there, is the page answered in its place, is cut off, or sends nothing for 10 seconds costs
-      only the way it was before.
+      only the way it was before. Since #1687 the 10 seconds hold for every file being saved, and count from the last thing that came for any of them.
     - A pack is taken only when it costs at most 1.5 times the data of the files the phone misses from it, headers counted. A phone that
       has most files fetches the few others.
     - An install waits for the needed files only. The fonts, the pictures and the areas staff never open follow once the build is in charge

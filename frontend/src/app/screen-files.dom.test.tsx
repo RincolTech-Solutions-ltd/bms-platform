@@ -360,6 +360,38 @@ it('the browser says wrongly that there is no internet, with something unsaved: 
   setUnsavedWork('cart', false);
 });
 
+it.each([
+  ['is done after 20 seconds: the page loads then', 20_000, 22_000],
+  ['never ends, a worker that stands still: the page loads after 45 seconds', Number.POSITIVE_INFINITY, 47_000],
+])('offline by the browser\'s word only, while a new version is being saved, and that %s (#1687)', async (_, ends, by) => {
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const start = Date.now();
+  const reg = { update: async () => undefined, get installing() { return Date.now() - start < ends ? { state: 'installing', addEventListener: () => undefined } : null; } };
+  Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { getRegistrations: async () => [reg], getRegistration: async () => reg, addEventListener: () => undefined } });
+  server['/healthz'] = () => new Response('{}');
+  server['/app-build.json'] = () => Response.json({ build: NEXT });
+  const { AutoUpdateLayer } = await import('./auto-update');
+  render(<AutoUpdateLayer />);
+  await show(new Error('a fault of the screen'));
+  tap();
+  await pass(500);
+  // Seen at once: the update screen with its moving bar, and not a word of no internet, since the server answers.
+  const updating = screen.getByRole('alertdialog', { name: 'Updating the app' });
+  expect(updating.querySelector('.update-bar')).toBeTruthy();
+  expect(updating.textContent).not.toContain('No internet');
+  await pass(Math.min(ends, 45_000) - 2_500);
+  expect(screen.getByRole('alertdialog', { name: 'Updating the app' })).toBeTruthy();
+  expect(reload).not.toHaveBeenCalled();
+  await pass(by - Math.min(ends, 45_000) + 2_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+  // The page never went: the screen goes, and the button is there again.
+  await pass(20_000);
+  expect(screen.queryByRole('alertdialog')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Load the page again' })).toBeTruthy();
+  Reflect.deleteProperty(window.navigator, 'serviceWorker');
+});
+
 it('any other fault, and the browser says wrongly that there is no internet: Load the page again loads it, also with another version (#1677)', async () => {
   Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
   vi.spyOn(console, 'error').mockImplementation(() => undefined);

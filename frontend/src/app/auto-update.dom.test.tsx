@@ -37,6 +37,7 @@ afterEach(() => {
   // review of #1031: a test that redefines document.visibilityState (the hidden/shown test) must not leave it stuck for
   // every test after it, the same leak the location restore above already guards against.
   if (REAL_VISIBILITY_STATE) Object.defineProperty(document, 'visibilityState', REAL_VISIBILITY_STATE);
+  else Reflect.deleteProperty(document, 'visibilityState');
 });
 
 describe('the app is too old for the server (426 app_too_old)', () => {
@@ -486,8 +487,9 @@ describe('the update screen never hangs', () => {
     vi.useFakeTimers();
     let change = () => undefined as void;
     const next = { state: 'installing', addEventListener: (_: string, fn: () => void) => void (change = fn) };
-    const update = vi.fn(async () => undefined);
-    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { getRegistrations: async () => [{ update, installing: next }], addEventListener: vi.fn() } });
+    const reg = { installing: null as object | null, update: vi.fn(async () => void (reg.installing = next)) };
+    const { update } = reg;
+    Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { getRegistrations: async () => [reg], addEventListener: vi.fn() } });
     let saved = 0;
     vi.doMock('./update-progress', async (real) => ({ ...(await real<object>()), savedSoFar: () => saved }));
     const { AutoUpdateLayer, forceUpdate } = await import('./auto-update');
@@ -507,9 +509,89 @@ describe('the update screen never hangs', () => {
     });
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     expect(reload).not.toHaveBeenCalled();
-    expect(update).toHaveBeenCalledTimes(1);
+    // Asked for once more (#1687), and it failed again.
+    expect(update).toHaveBeenCalledTimes(2);
     vi.doUnmock('./update-progress');
     Reflect.deleteProperty(window.navigator, 'serviceWorker');
+  });
+
+  it('the button stands, and the new version takes over after all: the page goes on without a tap (#1687)', async () => {
+    const mod = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<mod.AutoUpdateLayer />);
+    await act(async () => mod.forceUpdate(async () => 'waiting', () => true));
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+    await act(async () => {
+      // Touched since, and the one reload of the minute is used up: neither holds back a screen nobody can work under.
+      mod.updater.activity();
+      mod.updater.workerChanged();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['typed text in a form that does not register', 'a save on its way'])('the button stands, the new version takes over, and there is %s: nothing loads by itself (#1687)', async (what) => {
+    const mod = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<><form><input aria-label="Name" /></form><mod.AutoUpdateLayer /></>);
+    running.push(mod.startAutoUpdate());
+    if (what === 'a save on its way') mod.updater.writeStarted();
+    else {
+      const field = screen.getByLabelText('Name');
+      field.focus();
+      fireEvent.input(field, { target: { value: 'Test Item 01' } });
+      field.blur();
+    }
+    await act(async () => mod.forceUpdate(async () => 'waiting', () => true));
+    await act(async () => {
+      mod.updater.activity();
+      await mod.workerTookOver();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('a version was ready before the too-old screen came: a later one that takes over under the button is heard as well (#1687)', async () => {
+    const mod = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<mod.AutoUpdateLayer />);
+    await act(async () => {
+      mod.updater.activity();
+      await mod.workerTookOver();
+    });
+    expect(screen.getByText(/A new version is ready/)).toBeTruthy();
+    await act(async () => mod.forceUpdate(async () => 'waiting', () => true));
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    await act(async () => {
+      await mod.workerTookOver();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('the same with something unsaved on the page: nothing loads by itself, the button stays (#1687)', async () => {
+    const mod = await import('./auto-update');
+    const { setUnsavedWork } = await import('./unsaved-work');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<mod.AutoUpdateLayer />);
+    await act(async () => mod.forceUpdate(async () => 'waiting', () => true));
+    setUnsavedWork('test-cart', true);
+    await act(async () => {
+      // Touched since: else the update, free again when the test lets go of the cart, would load the page in the middle of a later test.
+      mod.updater.activity();
+      mod.updater.workerChanged();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    setUnsavedWork('test-cart', false);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('the network goes in the middle: the too-old screen says so, and goes on by itself, inside the same minute (#1594)', async () => {
