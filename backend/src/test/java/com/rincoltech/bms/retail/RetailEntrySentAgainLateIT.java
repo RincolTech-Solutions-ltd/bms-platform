@@ -7,7 +7,14 @@ import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -27,6 +34,8 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -134,8 +143,53 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
                 .single();
     }
 
+    /** The statement of V203 that copies the keys still held when it is deployed. */
+    static final String COPY = copyOfHeldKeys();
+
+    static String copyOfHeldKeys() {
+        try (InputStream in = RetailEntrySentAgainLateIT.class.getResourceAsStream(
+                "/db/migration/V203__entries_sent_again_after_seven_days.sql")) {
+            String sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            int from = sql.indexOf("WITH held AS");
+            return sql.substring(from, sql.indexOf(';', from));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    List<Map<String, Object>> kept(Connection c) {
+        return JdbcClient.create(new SingleConnectionDataSource(c, true))
+                .sql("SELECT key, principal_id, method, path, record_id, detail::text AS detail FROM recorded_entries"
+                        + " WHERE tenant_id = ? ORDER BY key")
+                .param(t.tenantId())
+                .query()
+                .listOfRows();
+    }
+
+    /**
+     * The migration finds the record of every held key as the application itself keeps it: the rows of this business are taken
+     * away, copied again from the stored answers and compared, and the whole is rolled back.
+     */
+    void theMigrationKeepsTheSame() {
+        try (Connection c = TestDatabase.ownerDataSource().getConnection();
+                Statement s = c.createStatement()) {
+            c.setAutoCommit(false);
+            List<Map<String, Object>> written = kept(c);
+            s.execute("SET LOCAL bms.allow_mutation = 'on'");
+            // Only entries whose stored answer is still held can be copied.
+            s.executeUpdate("DELETE FROM recorded_entries r WHERE tenant_id = '" + t.tenantId() + "' AND EXISTS"
+                    + " (SELECT 1 FROM idempotency_keys k WHERE k.tenant_id = r.tenant_id AND k.key = r.key)");
+            s.executeUpdate(COPY);
+            assertThat(kept(c)).isEqualTo(written).isNotEmpty();
+            c.rollback();
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** What the nightly job does to a key past its 7 days (CoreJobs, core.idempotency-key-purge). */
     void sevenDaysPass() {
+        theMigrationKeepsTheSame();
         TestDatabase.owner()
                 .sql("UPDATE idempotency_keys SET expires_at = now() - interval '1 second' WHERE tenant_id = ?")
                 .param(t.tenantId())
@@ -180,6 +234,13 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
         softly.assertThat(recordOf(again.getBody()))
                 .as("%s: the record of the second answer", path)
                 .isEqualTo(recordOf(first.getBody()));
+        // The phone shows these beside the entry, so a difference with what it holds is seen.
+        for (String shown :
+                List.of("amount_minor", "principal_minor", "total_minor", "business_date", "purchased_on", "paid_on")) {
+            softly.assertThat(again.getBody().get(shown))
+                    .as("%s: %s of the second answer", path, shown)
+                    .isEqualTo(first.getBody().get(shown));
+        }
         softly.assertThat(written()).as("%s: rows written", path).isEqualTo(before);
     }
 
@@ -433,6 +494,51 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
         assertThat(rows("retail_expenses")).isEqualTo(1);
         assertThat(RetailTestSupport.id(again)).isEqualTo(id);
         assertThat(again.getBody().get("voided").asBoolean()).isTrue();
+    }
+
+    /** Usage undone since is answered as undone, so the phone never shows it as standing. */
+    @Test
+    void usageUndoneSinceIsAnsweredAsUndone() {
+        String key = CashbookTestSupport.key();
+        Map<String, Object> usage = body(
+                "branch_id",
+                hq,
+                "kind",
+                "damaged",
+                "reason",
+                "Test damage",
+                "lines",
+                List.of(Map.of("product_id", product, "qty", "4")),
+                "offline",
+                offline(Duration.ZERO));
+        ResponseEntity<JsonNode> first = post("/usage", usage, key);
+        ok(first);
+        ok(post(
+                "/usage/" + RetailTestSupport.id(first) + "/undo",
+                Map.of("reason", "Test mistake"),
+                CashbookTestSupport.key()));
+        sevenDaysPass();
+
+        ResponseEntity<JsonNode> again = post("/usage", usage, key);
+
+        ok(again);
+        assertThat(recordOf(again.getBody())).isEqualTo(recordOf(first.getBody()));
+        assertThat(again.getBody().get("undone").asBoolean()).isTrue();
+        assertThat(again.getBody().get("lines")).isEqualTo(first.getBody().get("lines"));
+        assertThat(balance(product)).isEqualByComparingTo("100");
+    }
+
+    /** One id, one entry: sent to another route after 7 days it is refused, as it is before. */
+    @Test
+    void theKeyOfAnEntryIsRefusedOnAnotherRouteAfterSevenDays() {
+        String key = CashbookTestSupport.key();
+        ok(post("/expenses", expense(EIGHT_DAYS), key));
+        sevenDaysPass();
+        ResponseEntity<JsonNode> other =
+                post("/withdrawals", body("branch_id", hq, "amount_minor", 2_000, "purpose", "Test purpose"), key);
+        assertThat(other.getStatusCode()).as("%s", other.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(other.getBody().get("code").asString()).isEqualTo("idempotency_key_reused");
+        assertThat(rows("retail_cash_withdrawals")).isZero();
     }
 
     @Test

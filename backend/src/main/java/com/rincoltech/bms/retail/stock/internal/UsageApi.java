@@ -92,7 +92,14 @@ final class UsageApi {
 
             List<UsageLine> lines,
             Instant createdAt,
-            UUID createdBy) {}
+            UUID createdBy,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description =
+                            "True on an entry sent again after its first answer was forgotten (ADR-249) and undone since;"
+                                    + " absent otherwise")
+            Boolean undone) {}
 
     @Schema(name = "RetailUsageUndoRequest")
     record UndoRequest(

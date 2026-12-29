@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { lastOnline, rememberOnline } from './connectivity';
 import { ENTRY_PATHS, isKept, lostBody, offlineBody, offlineEntry, sentWords } from './entries';
+import { entryStateWords, serverHasWords } from './entry-state';
 import { GAVE_UP_CODE, MAX_SERVER_TRIES, classifyEntry, failedCount, provisionalNumber, sentEntries, waiting, waitingWords, type OutboxItem } from './outbox';
 import { memoryStore } from './store';
 import { SyncEngine, type Answer } from './sync-engine';
@@ -119,6 +120,40 @@ describe('an entry kept on the phone', () => {
     expect((await engine.takeBack('k-bad'))?.key).toBe('k-bad');
     expect(waiting(engine.snapshot().items)).toHaveLength(0);
     expect(await engine.takeBack('k-good')).toBeUndefined();
+  });
+
+  it('says what became of an entry the server had already, when it is sent again late (#1740)', () => {
+    const since = (body: object, kind?: Parameters<typeof classifyEntry>[2]) => {
+      const out = classifyEntry(201, { id: 'r1', ...body }, kind);
+      return out.kind === 'sent' ? out.recorded?.since : out.kind;
+    };
+    expect(since({ voided: true }, 'expense')).toBe('voided');
+    expect(since({ status: 'voided' }, 'purchase')).toBe('voided');
+    expect(since({ status: 'cancelled' }, 'transfer')).toBe('cancelled');
+    expect(since({ undone: true }, 'usage')).toBe('undone');
+    expect(since({ status: 'reversed' }, 'account-payment')).toBe('reversed');
+    // The reversal of a payment did what it was made for; a record that stands says nothing.
+    expect(since({ status: 'reversed' }, 'payment-reversal')).toBeUndefined();
+    expect(since({ voided: false, status: 'posted' }, 'purchase')).toBeUndefined();
+    expect(classifyEntry(202, { approval_id: 'a1', status: 'rejected' }, 'expense')).toEqual({ kind: 'sent', recorded: { id: 'a1', waiting: false, since: 'not approved' } });
+    const sent = (s: 'voided' | 'not approved'): OutboxItem => ({ ...entry('expense', 'k-late', 1), state: 'sent', recorded: { id: 'r1', waiting: false, since: s } });
+    expect(entryStateWords(sent('voided'))).toBe('Sent. It was recorded before and has been voided since.');
+    expect(entryStateWords(sent('not approved'))).toBe('Sent. It was not approved, so it is not recorded.');
+    expect(sentWords(sent('voided'))).toContain('has been voided since');
+  });
+
+  it("shows the server's amount and day of an entry when they are not the phone's (#1740)", () => {
+    const sent = (kind: Parameters<typeof classifyEntry>[2], body: object): OutboxItem => {
+      const out = classifyEntry(201, { id: 'r1', ...body }, kind);
+      return { ...entry('expense', 'k-late', 1), totalMinor: 1000, state: 'sent', recorded: out.kind === 'sent' ? out.recorded : undefined };
+    };
+    expect(serverHasWords(sent('expense', { amount_minor: 1000, business_date: '2026-11-03' }))).toBe('');
+    expect(serverHasWords(sent('expense', { amount_minor: 2500, business_date: '2026-11-03' }))).toMatch(/^ The server has it as UGX\s2,500\.$/);
+    expect(serverHasWords(sent('expense', { amount_minor: 1000, business_date: '2026-10-26' }))).toMatch(/^ The server has it on .*26 Oct.*\.$/);
+    expect(serverHasWords(sent('purchase', { total_minor: 2500, purchased_on: '2026-10-26' }))).toMatch(/as UGX\s2,500 on .*26 Oct/);
+    expect(serverHasWords(sent('sale-payment', { payment: { id: 'p1', amount_minor: 2500, paid_on: '2026-11-03' } }))).toMatch(/2,500/);
+    // The reversal's answer is the payment it reversed.
+    expect(serverHasWords(sent('payment-reversal', { status: 'reversed', amount_minor: 2500, paid_on: '2026-10-26' }))).toBe('');
   });
 
   it('counts an answer that waits for an administrator as sent, as online (ADR-091)', async () => {

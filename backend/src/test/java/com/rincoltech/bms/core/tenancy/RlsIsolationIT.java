@@ -395,6 +395,11 @@ public class RlsIsolationIT {
                         + " VALUES (?, ?, 'rls-fixture-key', 'POST', '/x', repeat('0', 64), 'completed')")
                 .params(t.tenantId(), user)
                 .update();
+        // What a key of the phone's entries became, kept for good (issue #1740, ADR-249).
+        owner.sql("INSERT INTO recorded_entries (tenant_id, key, principal_id, method, path, record_id)"
+                        + " VALUES (?, 'rls-fixture-key', ?, 'POST', '/x', ?)")
+                .params(t.tenantId(), user, UUID.randomUUID())
+                .update();
         UUID period = UUID.randomUUID();
         owner.sql("INSERT INTO gl_periods (id, tenant_id, year, month, status) VALUES (?, ?, 2026, 1, 'open')")
                 .params(period, t.tenantId())

@@ -1,16 +1,18 @@
 import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import { RETAIL_CURRENCY } from '../api/retail';
+import { businessToday, showDate } from '../api/business-day';
 import { retailMessage } from '../api/retail-errors';
 import { Answers } from '../app/ui/ActionBar';
 import { Field } from '../app/ui/Field';
 import { MoneyAmountInput } from '../app/ui/MoneyInput';
 import { WORDS } from '../app/glossary';
-import { exponentOf, parseMinor } from '../components/money';
+import { Amounts } from '../components/Amounts';
+import { exponentOf, formatMinor, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
 import { draftInProgress, restoreDraft } from '../areas/staff/retail/idempotency';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
-import { GAVE_UP_CODE, IN_PROGRESS_CODES, RENAMED_KINDS, VERSION_CONFLICT, heldWords, newItemRef, recordNoun, waitsOnWords, type OutboxItem } from './outbox';
+import { GAVE_UP_CODE, IN_PROGRESS_CODES, RENAMED_KINDS, VERSION_CONFLICT, heldWords, newItemRef, recordNoun, sinceWords, waitsOnWords, type OutboxItem } from './outbox';
 
 // The state of an entry kept on the phone that is not a sale (issue #812, ADR-067 decision 13), as the sync sheet and the
 // form's Saved on this phone panel show it.
@@ -22,11 +24,27 @@ export const ADD_NEEDS_COST_CODE = 'add_item_needs_buying_prices';
 export const KEY_REUSED_CODE = 'idempotency_key_reused';
 
 /**
+ * The server's amount and day of an entry, when they are not what the phone shows beside it (issue #1740). An entry sent again
+ * late is answered with the record made the first time, and its maker sees what that is. Empty when they agree.
+ */
+export function serverHasWords(item: OutboxItem): string {
+  const server = item.recorded?.server;
+  if (item.state !== 'sent' || !server) return '';
+  const amount = server.amountMinor !== undefined && item.totalMinor > 0 && server.amountMinor !== item.totalMinor ? formatMinor(server.amountMinor, RETAIL_CURRENCY) : '';
+  const day = server.day !== undefined && server.day !== businessToday(new Date(item.occurredAt)) ? showDate(server.day) : '';
+  if (!amount && !day) return '';
+  return ` The server has it${amount ? ` as ${amount}` : ''}${day ? ` on ${day}` : ''}.`;
+}
+
+/**
  * Waiting, sending, sent (or sent and waiting for an administrator, ADR-091), not recorded, or held for its maker (issue
  * #852, `name` theirs when known), in plain words.
  */
 export function entryStateWords(item: OutboxItem, name?: string): string {
   if (item.state === 'held') return heldWords(name);
+  // Issue #1740: sent again late, the server had it already and it was voided or undone since. Never said as refused.
+  const since = item.state === 'sent' ? item.recorded?.since : undefined;
+  if (since) return `Sent. ${sinceWords(since)}`;
   if (item.state === 'sent') return item.recorded?.waiting ? 'Sent. It waits for an administrator to approve it.' : 'Sent. It is recorded.';
   if (item.state === 'failed' && item.error?.code === KEY_REUSED_CODE) return retailMessage({ code: KEY_REUSED_CODE }, 422);
   if (item.state === 'failed') return `Not recorded: ${item.error?.message ?? ''}`;
@@ -80,7 +98,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
   const waits = item.state === 'queued' ? waitsOnWords(item, outbox.items) : '';
   if (waits) return <p className="muted" data-testid="waits-on">{waits}</p>;
   // A held entry has nothing to Fix, Send again or Discard (issue #852): it is kept as it is and goes with its maker.
-  if (item.state !== 'failed') return <p className="muted">{entryStateWords(item, makerName(offline, item))}</p>;
+  if (item.state !== 'failed') return <p className="muted"><Amounts>{`${entryStateWords(item, makerName(offline, item))}${serverHasWords(item)}`}</Amounts></p>;
   // A refused new item is put right here, under the same temporary id, so what uses it still names it (issue #1055).
   // Issue #1055, last slice (ADR-153): so is a refused category, unit, name, supplier or customer, by its name.
   const anItem = item.entry?.kind === 'item' || item.entry?.kind === 'quick-add';

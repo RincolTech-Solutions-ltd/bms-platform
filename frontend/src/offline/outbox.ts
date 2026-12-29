@@ -21,6 +21,17 @@ export interface OutboxLine {
   totalMinor: number;
 }
 
+/** The amount and the day on the server's own record of an entry (issue #1740), so a difference with the phone's is seen. */
+export interface ServerRecord { amountMinor?: number; day?: string }
+
+/** How an entry sent again late was found (issue #1740): recorded before, and changed since. */
+export type SinceRecorded = 'voided' | 'undone' | 'reversed' | 'cancelled' | 'not approved';
+
+/** The same in words, after "Sent.": the server had the entry already, so it is neither refused nor recorded twice. */
+export function sinceWords(since: SinceRecorded): string {
+  return since === 'not approved' ? 'It was not approved, so it is not recorded.' : `It was recorded before and has been ${since} since.`;
+}
+
 /** The other daily forms kept on the phone while offline (issue #812, ADR-067 decision 13); a list of items (issue #870). */
 export type EntryKind =
   | 'expense' | 'savings' | 'banking' | 'withdrawal' | 'purchase' | 'transfer' | 'usage' | 'items' | 'item'
@@ -113,7 +124,7 @@ export interface OutboxItem {
   /** The server's sale, once sent. */
   sale?: { id: string; saleNo: string };
   /** An entry the server took: its id, and whether it waits for an administrator to approve it (ADR-091). */
-  recorded?: { id: string; waiting: boolean; /** Issue #1613: wholesale prices set later than this entry was made, which stay. */ newer?: WholesaleSaved['prices'] };
+  recorded?: { id: string; waiting: boolean; since?: SinceRecorded; server?: ServerRecord; /** Issue #1613: wholesale prices set later than this entry was made, which stay. */ newer?: WholesaleSaved['prices'] };
   sentAt?: number;
   /** When the phone learnt that a manager discarded it (epoch ms). */
   discardedAt?: number;
@@ -370,18 +381,46 @@ export function classify(status: number, body: unknown): SendOutcome {
  * (ADR-091: an expense worth the business's amount waits for an administrator, as it does online). Every other answer reads
  * as a sale's does, so a refusal keeps the server's words and the same answers are tried again later.
  */
+/**
+ * What became of an entry between its first send and a late second one (issue #1740, ADR-249): the server recorded it under
+ * its id before, and answers with the record as it is now. Undefined for an entry that stands as it was made.
+ */
+function sinceRecorded(body: unknown, kind?: EntryKind): SinceRecorded | undefined {
+  const b = (body ?? {}) as { approval_id?: string; status?: string; voided?: boolean; undone?: boolean };
+  if (typeof b.approval_id === 'string') return b.status ? 'not approved' : undefined;
+  if (b.voided === true || b.status === 'voided') return 'voided';
+  if (b.undone === true) return 'undone';
+  if (b.status === 'cancelled') return 'cancelled';
+  // A reversal answers with the payment it reversed, which is what it was made for.
+  return b.status === 'reversed' && kind !== 'payment-reversal' ? 'reversed' : undefined;
+}
+
+/** What the server's answer says of the record's amount and day; undefined for a kind that has neither of its own. */
+function serverRecord(body: unknown, kind?: EntryKind): ServerRecord | undefined {
+  // A reversal answers with the payment it reversed: that amount and day are the payment's, not the reversal's.
+  if (kind === 'payment-reversal') return undefined;
+  const answer = (body ?? {}) as { payment?: unknown };
+  const r = (answer.payment ?? answer) as Partial<Record<'amount_minor' | 'principal_minor' | 'total_minor', number>
+    & Record<'business_date' | 'purchased_on' | 'transfer_date' | 'occurred_on' | 'paid_on', string>>;
+  const amountMinor = r.amount_minor ?? r.principal_minor ?? r.total_minor;
+  const day = r.business_date ?? r.purchased_on ?? r.transfer_date ?? r.occurred_on ?? r.paid_on;
+  return amountMinor === undefined && day === undefined ? undefined : { ...(amountMinor !== undefined ? { amountMinor } : {}), ...(day !== undefined ? { day } : {}) };
+}
+
 export function classifyEntry(status: number, body: unknown, kind?: EntryKind): SendOutcome {
   const b = (body ?? {}) as { id?: string; approval_id?: string };
   if (status >= 200 && status < 300) {
     // Quick add answers with the item as `product_id` and has no `id`; every other route that makes a record answers with `id`.
     const id = kind === 'quick-add' ? (body as components['schemas']['RetailQuickAdd'] | undefined)?.product_id : b.id;
-    const waiting = typeof b.approval_id === 'string' && id === undefined;
+    const since = sinceRecorded(body, kind);
+    const server = typeof b.approval_id === 'string' ? undefined : serverRecord(body, kind);
+    const waiting = typeof b.approval_id === 'string' && id === undefined && since === undefined;
     // A new item (issue #1055): the item as the server made it, which the phone then shows (review of #1056: a Fix sent
     // after a lost answer is not the name the server kept).
     const p = (body ?? {}) as { code?: string; description?: string; sell_minor?: number };
     const made = p.description !== undefined && p.code !== undefined ? { code: p.code, description: p.description, sell_minor: p.sell_minor } : undefined;
     const newer = (body as { wholesale?: WholesaleSaved } | undefined)?.wholesale?.prices?.filter((x) => x.newer_kept === true) ?? [];
-    return { kind: 'sent', recorded: { id: id ?? b.approval_id ?? '', waiting, ...(newer.length > 0 ? { newer } : {}) }, ...(made ? { made } : {}) };
+    return { kind: 'sent', recorded: { id: id ?? b.approval_id ?? '', waiting, ...(since ? { since } : {}), ...(server ? { server } : {}), ...(newer.length > 0 ? { newer } : {}) }, ...(made ? { made } : {}) };
   }
   const read = classify(status, body);
   if (read.kind === 'retry' && IN_PROGRESS_CODES.includes(read.code ?? '')) return { ...read, message: 'The server is still recording this entry.' };

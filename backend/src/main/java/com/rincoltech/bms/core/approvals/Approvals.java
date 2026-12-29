@@ -44,6 +44,15 @@ public interface Approvals {
     java.util.Optional<java.util.UUID> pendingWith(String actionType, String field, String value);
 
     /**
+     * Issue #1740 (ADR-249): a request a module made earlier, found by its id: what it is about, and the body its maker is
+     * answered with, which says so once the request no longer waits. A module asks it only of its own requests.
+     */
+    java.util.Optional<Asked> asked(UUID approvalId);
+
+    /** @param subjectId the record the request is about, or will make once approved */
+    record Asked(UUID subjectId, ApprovalWaiting waiting) {}
+
+    /**
      * As {@link #request(ActionRequest)}, weighed against the rule the caller already read to decide to ask (ADR-091), so the rule
      * is read once: a switch saved between the caller's read and this call cannot run at once an action the caller will answer as
      * waiting. The request then waits for a checker as the caller decided.

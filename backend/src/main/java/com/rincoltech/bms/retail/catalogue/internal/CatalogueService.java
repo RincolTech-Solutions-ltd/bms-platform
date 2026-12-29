@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.catalogue.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Kept;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
@@ -1951,12 +1952,13 @@ class CatalogueService {
         if (key == null || key.isBlank()) {
             return new Outcome<>(editPrices(id, ifMatch, r), false);
         }
-        return idempotency.once(
+        return idempotency.onceForGood(
                 key,
                 "POST",
                 "/api/v1/retail/products/" + id + "/prices",
                 new PriceEditKey(ifMatch, r),
                 Product.class,
+                Kept.record(Product::id, item -> visible(repo.find(item).orElseThrow(ApiException::notFound))),
                 () -> editPrices(id, ifMatch, r));
     }
 

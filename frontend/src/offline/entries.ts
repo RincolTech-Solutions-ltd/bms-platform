@@ -1,6 +1,6 @@
 import type { WholesaleSaved } from '../api/retail';
 import { formatMinor } from '../components/money';
-import { provisionalNumber, type EntryKind, type OutboxEntry, type OutboxItem } from './outbox';
+import { provisionalNumber, sinceWords, type EntryKind, type OutboxEntry, type OutboxItem } from './outbox';
 
 // The other daily forms kept on the phone while offline (issue #812, ADR-067 decision 13): what route each goes to, its name
 // in plain words, and the outbox item a form queues. Pure, so the forms, the engine and the tests share it.
@@ -242,6 +242,7 @@ export function newerWords(p: WholesaleSavedPrice): string {
 /** The toast when an entry kept on the phone has reached the server. */
 export function sentWords(item: OutboxItem): string {
   const name = item.entry ? ENTRY_NAMES[item.entry.kind] : 'Entry';
+  if (item.recorded?.since) return `${name} sent. ${sinceWords(item.recorded.since)}`;
   if (item.recorded?.waiting) return `${name} sent. It waits for an administrator to approve it.`;
   const newer = item.recorded?.newer ?? [];
   return newer.length > 0 ? `${name} sent. ${newer.map(newerWords).join(' ')}` : `${name} sent`;
