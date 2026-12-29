@@ -361,8 +361,7 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
                         "offline",
                         offline(EIGHT_DAYS)));
         softly.assertAll();
-        assertThat(count(
-                        "SELECT count(*) FROM retail_stock_balances WHERE tenant_id = ? AND qty = 5", t.tenantId()))
+        assertThat(count("SELECT count(*) FROM retail_stock_balances WHERE tenant_id = ? AND qty = 5", t.tenantId()))
                 .isEqualTo(1);
     }
 
@@ -436,14 +435,12 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
                 "offline",
                 offline);
         String key = CashbookTestSupport.key();
-        ResponseEntity<JsonNode> first =
-                phone.postKeyed("/savings/sales-staff", savings, seller, hq.toString(), key);
+        ResponseEntity<JsonNode> first = phone.postKeyed("/savings/sales-staff", savings, seller, hq.toString(), key);
         ok(first);
         Map<String, Long> before = written();
         sevenDaysPass();
 
-        ResponseEntity<JsonNode> again =
-                phone.postKeyed("/savings/sales-staff", savings, seller, hq.toString(), key);
+        ResponseEntity<JsonNode> again = phone.postKeyed("/savings/sales-staff", savings, seller, hq.toString(), key);
 
         assertThat(again.getStatusCode()).as("%s", again.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(again.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
