@@ -9,6 +9,7 @@ import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
 import com.rincoltech.bms.testsupport.Api;
 import com.rincoltech.bms.testsupport.Api.Role;
+import com.rincoltech.bms.testsupport.KeyOwnership;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -254,6 +255,12 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
                     .as("%s: %s of the second answer", path, shown)
                     .isEqualTo(first.getBody().get(shown));
         }
+        // Somebody else's request with the same key is refused, with nothing of the record told (issue #852).
+        ResponseEntity<JsonNode> theirs =
+                new RetailTestSupport(http, t).call(HttpMethod.POST, path, body, ALL, "*", with);
+        softly.assertThatCode(() -> KeyOwnership.refused(theirs, first, path, body))
+                .as("%s sent by somebody else", path)
+                .doesNotThrowAnyException();
         softly.assertThat(written()).as("%s: rows written", path).isEqualTo(before);
     }
 
@@ -446,6 +453,10 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
         assertThat(again.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
         // Nothing more than the first answer showed: a seller never reads the profit.
         assertThat(again.getBody()).isEqualTo(first.getBody());
+        KeyOwnership.refused(
+                new RetailTestSupport(http, t).postKeyed("/savings/sales-staff", savings, seller, hq.toString(), key),
+                first,
+                savings);
         assertThat(written()).isEqualTo(before);
     }
 
@@ -547,6 +558,10 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
         softly.assertThat(outcomes(again)).containsExactly("stock", "added", "skipped");
         softly.assertThat(written()).isEqualTo(before);
         softly.assertAll();
+        KeyOwnership.refused(
+                new RetailTestSupport(http, t).postKeyed("/products/import?dry_run=false", body, ALL, "*", key),
+                sent,
+                body);
     }
 
     static List<String> outcomes(ResponseEntity<JsonNode> r) {

@@ -251,7 +251,8 @@ describe('the item as the server made it (#1055, review of #1056)', () => {
   });
 
   it('keeps the answer of an entry that is not a new item as before', () => {
-    // An entry that is not a new item keeps its answer as before.
-    expect(classifyEntry(201, { id: 'e1', amount_minor: 1000 })).toEqual({ kind: 'sent', recorded: { id: 'e1', waiting: false } });
+    // No `made`, which is for a new item only. The amount the server recorded is kept since issue #1740 (ADR-249), so the
+    // phone can say it when it is not the one it shows.
+    expect(classifyEntry(201, { id: 'e1', amount_minor: 1000 })).toEqual({ kind: 'sent', recorded: { id: 'e1', waiting: false, server: { amountMinor: 1000 } } });
   });
 });
