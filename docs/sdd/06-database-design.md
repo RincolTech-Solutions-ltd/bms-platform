@@ -2227,7 +2227,8 @@ rerun of a date deletes and rewrites it). One row per loan active at the end of 
 position is rebuilt from the schedule and the allocation rows dated by the value date of the payment
 they belong to. Written by the insights job `lending.insights-snapshot` until the arrears job of
 increment 6 takes it over, and put right by `lending.insights-rewrite` (`V196`, ADR-223, with the
-grant `UPDATE`).
+grant `UPDATE`). The statement runs with `enable_nestloop` and `jit` off, set for it alone (issue #1664), because a new lender has no
+statistics yet.
 
 ### `lending_snapshot_marks` and `lending_snapshot_rewrites` (RLS)
 

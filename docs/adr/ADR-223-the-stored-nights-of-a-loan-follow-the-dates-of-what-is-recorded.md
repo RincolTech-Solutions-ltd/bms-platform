@@ -31,7 +31,18 @@ day from the schedule and the payments' own dates; the stored nights still said 
 5. **The nights stored before this decision** are worked out again once for each business, behind
    `BMS_LENDING_SNAPSHOTS_REWRITE_ALL`, which is off. `lending_snapshot_rewrites` keeps what that changed.
 
+6. **The statement runs without nested loops** (amended 29 December 2026, issue #1664). Its parts have no statistics, and a lender who
+   has just come has none in the tables either, while those of the other lenders look complete. The planner then expects one row where
+   there are thousands and reads all payments again for each loan and night. Measured in CI on made-up books beside a lender whose
+   statistics were fresh, one batch of 15,000 nights: 5.1 seconds for 250 loans and 6.1 for 1,400, against 0.34 and 0.38 without nested
+   loops. The work grows with the nights times the payments of the batch, and a statement is stopped after 60 seconds. `Positions.readOnce` turns nested loops off, and JIT
+   compiling with them, for this statement alone and puts both back. The figures do not depend on it.
+
 ## Alternatives considered
+
+- **`ANALYZE` after the rows come in** (issue #1664). It helps, but the application's role may not run it, the database does it by itself only
+  when a tenth of a table has changed, which a small new lender beside large ones does not reach, and the parts of the statement would
+  still have no statistics.
 
 - **Working every past day out when it is read.** Simplest to keep right, but Insights asks for a year of days, every minute while the
   page is open, and the branch and officer a loan had on a night would be lost.
@@ -46,6 +57,9 @@ day from the schedule and the payments' own dates; the stored nights still said 
 - Every payment writes one small row, which the next round takes away.
 - The nights before BMS held the whole book are as incomplete as before.
 - When the arrears job of increment 6 takes the nightly snapshot over it must use the same statement and the same lock.
+
+- Even for one loan the statement reads the payments and schedules of the whole lender, as the nightly job does. The nights to take
+  away are read from the first marked day only.
 
 ## Watch for
 

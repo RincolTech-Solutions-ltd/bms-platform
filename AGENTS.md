@@ -704,7 +704,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (stored nights follow the dates of what is recorded, issue #1443, ADR-223):** migration `V196`. Triggers on
   `lending_loan_transactions`, `lending_item_waivers` and `lending_loans` leave a row in `lending_snapshot_marks`; the job
   `lending.insights-rewrite` (`SnapshotRewriter`) works those nights of `lending_loan_daily_snapshots` out again. What a loan owed on a
-  past day has one statement, `Positions.standing`: never write a second one. A new table that moves what a loan owes needs its
+  past day has one statement, `Positions.standing`: never write a second one, and run it only through `readOnce` (no nested loops, #1664). A new table that moves what a loan owes needs its
   trigger. `BMS_LENDING_SNAPSHOTS_REWRITE_ALL` rewrites every stored night once.
 - **Built (Ask your business, the backend, issue #1393, ADR-220):** migration `V195` (`ai_questions`, the assistant's own daily
   allowance: counts and closed words, never text). `POST /lending/advisor/ask` answers a question in the owner's own words as
