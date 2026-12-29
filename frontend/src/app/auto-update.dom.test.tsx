@@ -667,8 +667,8 @@ describe('a screen file could not load, with something unsaved (#1031)', () => {
       const load = () => Promise.reject(new Error('Failed to fetch dynamically imported module: /assets/sales-1.js'));
       load.toString = () => '()=>import("./sales-1.js")';
       void screenFile(load).catch((e: unknown) => (error = e));
-      await vi.advanceTimersByTimeAsync(AGAIN_MS[0]!);
-      await vi.advanceTimersByTimeAsync(10);
+      // Asked for twice before it is taken for gone, each time up to 200 ms later than the pause says.
+      await vi.advanceTimersByTimeAsync(AGAIN_MS[0]! + AGAIN_MS[1]! + 410);
     });
     await act(async () => {
       render(<RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} />);

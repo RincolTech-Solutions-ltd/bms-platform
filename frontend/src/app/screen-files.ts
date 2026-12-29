@@ -1,6 +1,6 @@
 import { pageBuild, replacedByWorker, buildOf } from '../offline/readiness';
 import { pageHasWork } from './page-work';
-import { claimReload, fileWithin, isOffline, isStaleAppError, LEAVE_MS } from './stale-app';
+import { claimReload, fileWithin, isOffline, isStaleAppError, LEAVE_MS, SCREEN_FILE_MS, serverAnswers } from './stale-app';
 import { hasUnsavedWork } from './unsaved-work';
 
 // A screen's own file that does not arrive is asked for again (issue #1670, ADR-088 decision 11). Until then every such file was taken for one
@@ -11,6 +11,14 @@ import { hasUnsavedWork } from './unsaved-work';
 
 /** The pauses before a file is asked for again. */
 export const AGAIN_MS = [300, 1_000, 3_000];
+/** Up to this much is added to each pause, so that the phones a server in trouble turned away do not all come back at once. */
+const APART_MS = 200;
+/** Looks of SCREEN_FILE_MS each, with a server that answers and no file come, after which a try ends: as long as one file may take. */
+const QUIET_LOOKS = 4;
+/** How often a try looks whether the internet has gone. */
+const LOOK_MS = 500;
+/** Answers of a server in trouble: nothing more is asked of it until the next pause is over. */
+const IN_TROUBLE = [502, 503, 504];
 /** Files at a time: a line that lost one of sixty asked for at once is not asked for sixty again. */
 const AT_A_TIME = 6;
 /** How long one file may take to begin, and then to end. */
@@ -36,8 +44,12 @@ export class ScreenFileLost extends Error {
     readonly file: LostFile | null,
     /** Asks for the files once more; fulfilled when the screen is here. `tapped`: the person asked, so the page may load again for it. */
     readonly again: (tapped: boolean) => Promise<unknown>,
+    /** What the browser said of the import. */
+    cause?: unknown,
+    /** The try ended because the server could not be reached. */
+    readonly offline = false,
   ) {
-    super('A file of this screen did not arrive');
+    super('A file of this screen did not arrive', { cause });
   }
 }
 
@@ -62,21 +74,27 @@ if (typeof document !== 'undefined') {
   );
 }
 
-/** The files of each screen asked for on this page, by the text of its import: Vite names the ones it fetches ahead only the first time. */
-const filesOf = new Map<string, Set<string>>();
+/** The files of one screen: its own script, empty when not known, and all it needs, that one included. Never one of another screen. */
+interface ScreenFiles {
+  own: string;
+  all: Set<string>;
+}
+/** Each screen asked for on this page, by the text of its import: Vite names the files it fetches ahead only the first time. */
+const filesOf = new Map<string, ScreenFiles>();
 /** Files the server gave whole since they went missing. */
 const here = new Set<string>();
 
 const links = () => (typeof document === 'undefined' ? [] : [...document.getElementsByTagName('link')]);
 
 /** Runs a screen's import and notes its files: its own script from the import itself, what that needs from the links Vite adds for it. */
-async function openOnce<T>(load: () => Promise<T>, files: Set<string>): Promise<T> {
+async function openOnce<T>(load: () => Promise<T>, files: ScreenFiles): Promise<T> {
   const before = new Set(links());
   const opening = load();
-  for (const [, name] of String(load).matchAll(/import\(["'`]\.\/([^"'`]+\.js)["'`]\)/g)) files.add(`/assets/${name}`);
+  const own = /import\(["'`]\.\/([^"'`]+\.js)["'`]\)/.exec(String(load))?.[1];
+  if (own) files.all.add((files.own = `/assets/${own}`));
   for (const link of links()) {
     const path = link.getAttribute('href') ?? '';
-    if (!before.has(link) && path.startsWith('/assets/')) files.add(path);
+    if (!before.has(link) && path.startsWith('/assets/')) files.all.add(path);
   }
   const module = await opening;
   // An empty file is a script like any other to the browser, with nothing in it.
@@ -88,15 +106,14 @@ async function openOnce<T>(load: () => Promise<T>, files: Set<string>): Promise<
 export const isFileError = (error: unknown) => isStaleAppError(error) || error instanceof SyntaxError;
 
 /** Fetches a file from the server past the browser's own cache, which then holds the new copy: its status, 0 when it did not come whole. */
-async function fetchFresh(path: string): Promise<number> {
+async function fetchFresh(path: string): Promise<{ status: number; text: string }> {
   try {
     const answer = await fileWithin(fetch(path, { cache: 'reload', headers: { [FRESH]: '1' } }), FILE_MS);
-    // A host that answers a missing file with the page itself.
-    if (answer.ok && (answer.headers.get('Content-Type') ?? '').includes('text/html')) return 404;
-    if (answer.ok) await fileWithin(answer.arrayBuffer(), FILE_MS);
-    return answer.status;
+    // The page itself in its place, as from a sign-in page of a network: the file did not come, and nobody said that it is gone.
+    if (answer.ok && (answer.headers.get('Content-Type') ?? '').includes('text/html')) return { status: 0, text: '' };
+    return { status: answer.status, text: answer.ok ? await fileWithin(answer.text(), FILE_MS) : '' };
   } catch {
-    return 0;
+    return { status: 0, text: '' };
   }
 }
 
@@ -111,24 +128,83 @@ function styleAgain(lost: HTMLLinkElement): Promise<boolean> {
   });
 }
 
-/** Fetches what is not known to be here and returns the files that did not come. */
-async function fetchAgain(files: Set<string>): Promise<LostFile[]> {
-  for (const path of lostScripts) files.add(path);
-  for (const link of lostStyles) files.add(link.getAttribute('href')!);
+/** Fetches what is not known to be here and returns the files that did not come. A server in trouble is asked for no more in this round. */
+async function fetchAgain({ all }: ScreenFiles, limit: Limit): Promise<LostFile[]> {
   const lost: LostFile[] = [];
-  const queue = [...files].filter((path) => !here.has(path));
+  const queue = [...all].filter((path) => !here.has(path));
+  let trouble = false;
   const next = async () => {
-    for (let path = queue.shift(); path; path = queue.shift()) {
-      const status = await fetchFresh(path);
-      if (status === 200) here.add(path);
-      else lost.push({ path, status });
+    for (let path = queue.shift(); path && !trouble && !limit.over; path = queue.shift()) {
+      const { status, text } = await fetchFresh(path);
+      if (status !== 200) {
+        lost.push({ path, status });
+        trouble ||= IN_TROUBLE.includes(status);
+        continue;
+      }
+      here.add(path);
+      lostScripts.delete(path);
+      // A file it shares with a screen opened before was named for that one only: it is one of these when this script asks for it.
+      for (const [, name] of text.matchAll(/(?:from|import)\s*["']\.\/([^"']+\.js)["']/g)) {
+        const shared = `/assets/${name}`;
+        if (!lostScripts.has(shared) || all.has(shared)) continue;
+        all.add(shared);
+        if (!here.has(shared)) queue.push(shared);
+      }
     }
   };
   await Promise.all(Array.from({ length: AT_A_TIME }, next));
-  if (lost.length > 0) return lost;
-  lostScripts.clear();
-  for (const link of [...lostStyles]) if (!(await styleAgain(link))) lost.push({ path: link.getAttribute('href')!, status: 0 });
+  for (const link of [...lostStyles]) {
+    const path = link.getAttribute('href')!;
+    if (here.has(path) && all.has(path) && !(await styleAgain(link))) lost.push({ path, status: 0 });
+  }
   return lost;
+}
+
+/** The end of one try: nobody waits for ever, and nothing more is asked for once there is no internet. */
+interface Limit {
+  over: 'offline' | 'late' | null;
+  /** `work`, or a STOPPED rejection once the try is over. */
+  within: <V>(work: Promise<V>) => Promise<V>;
+  end: () => void;
+}
+const STOPPED = Symbol('stopped');
+
+/**
+ * The rule of a screen's first loading (screenFile, stale-app.tsx) for asking again: over as soon as the phone is known to be offline, or when the
+ * server does not answer after SCREEN_FILE_MS; and, since here somebody looks at a busy button, after QUIET_LOOKS of them with no file come.
+ */
+function limitTry(): Limit {
+  let stop: (reason: symbol) => void = () => {};
+  const stopped = new Promise<never>((_, reject) => (stop = reject));
+  stopped.catch(() => null);
+  let count = here.size;
+  let quiet = 0;
+  let asking: ReturnType<typeof setTimeout>;
+  let done = false;
+  const end = () => {
+    done = true;
+    clearInterval(looking);
+    clearTimeout(asking);
+  };
+  const give = (why: 'offline' | 'late') => {
+    if (done) return;
+    end();
+    limit.over = why;
+    stop(STOPPED);
+  };
+  const ask = async () => {
+    const answers = await serverAnswers();
+    if (!answers) return give('offline');
+    quiet = here.size > count ? 0 : quiet + 1;
+    count = here.size;
+    if (quiet >= QUIET_LOOKS) give('late');
+    else if (!done) asking = setTimeout(() => void ask(), SCREEN_FILE_MS);
+  };
+  const looking = setInterval(() => isOffline() && give('offline'), LOOK_MS);
+  asking = setTimeout(() => void ask(), SCREEN_FILE_MS);
+  const limit: Limit = { over: null, within: (work) => Promise.race([work, stopped]), end };
+  if (isOffline()) give('offline');
+  return limit;
 }
 
 /** The build the server serves now, or empty when it does not say. */
@@ -146,11 +222,11 @@ async function servedBuild(): Promise<string> {
  * Whether there is another build to load than this page's: the worker in charge has a newer one, the server names another, or, when it does
  * not say, a new worker waits or the file is `gone` from the server. A file gone from the very build that the server serves is no new version.
  */
-export async function newVersion(gone = false): Promise<boolean> {
+export async function newVersion(gone = false, offline = isOffline()): Promise<boolean> {
   const own = pageBuild();
   if (!own) return false;
   if (await replacedByWorker()) return true;
-  const served = isOffline() ? '' : await servedBuild();
+  const served = offline ? '' : await servedBuild();
   if (served) return served !== own;
   if (gone) return true;
   const waiting = await navigator.serviceWorker?.getRegistration?.().then((reg) => reg?.waiting, () => null);
@@ -173,31 +249,46 @@ function mayLoadPage(): boolean {
 /** The page load that has begun, for every screen whose files it is for: a screen and the layout around it are asked for together. */
 let leaving: Promise<void> | null = null;
 
-async function openAgain<T>(load: () => Promise<T>, files: Set<string>, whole: boolean, tapped: boolean): Promise<T> {
-  // Everything anew, the worker's own copies too; what it misses of its build it fetches meanwhile.
+/** `taps`: how often the person asked for this screen; `tapped`: this try is one of them. `cause`: what the browser said first. */
+async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: boolean, taps: number, tapped: boolean, cause: unknown): Promise<T> {
   if (tapped) {
-    here.clear();
+    // Asked a second time: everything anew. The first time what has come is kept. The worker fetches what it misses of its build meanwhile.
+    if (taps > 1) here.clear();
     navigator.serviceWorker?.controller?.postMessage({ type: 'BMS_SAVE_FOR_OFFLINE' });
   }
   let file: LostFile | null = null;
+  let gone = 0;
   let remembered = false;
-  for (const pause of AGAIN_MS) {
-    if (isOffline()) break;
-    await wait(tapped && pause === AGAIN_MS[0] ? 0 : pause);
-    const lost = await fetchAgain(files);
-    file = lost.find(({ status }) => status === 404) ?? lost[0] ?? null;
-    if (file?.status === 404) break;
-    if (file) continue;
-    try {
-      return await openOnce(load, files);
-    } catch (error) {
-      if (!isFileError(error)) throw error;
-      // Every file is here, so this browser goes by what it remembers of the one that failed.
-      remembered = files.size > 0;
-      if (remembered) break;
+  const limit = limitTry();
+  try {
+    for (const pause of AGAIN_MS) {
+      await limit.within(wait(tapped && pause === AGAIN_MS[0] ? 0 : pause + Math.random() * APART_MS));
+      const lost = await limit.within(fetchAgain(files, limit));
+      file = lost.find(({ status }) => status === 404) ?? lost[0] ?? null;
+      // Asked for once more a second later before it is taken for gone: while a release is under way one server may not have it yet.
+      if (file?.status === 404 && ++gone > 1) break;
+      // The import says best what the screen needs, so it is asked whatever else is missing. Not without its own script, nor without its looks:
+      // Vite would open it bare.
+      if ((files.own && !here.has(files.own)) || lost.some(({ path }) => path.endsWith('.css'))) continue;
+      try {
+        return await limit.within(openOnce(load, files));
+      } catch (error) {
+        if (!isFileError(error)) throw error;
+        cause = error;
+        // Every file is here, so this browser goes by what it remembers of the one that failed.
+        remembered = files.all.size > 0 && !file;
+        if (remembered) break;
+      }
     }
+  } catch (error) {
+    if (error !== STOPPED) throw error;
+  } finally {
+    limit.end();
   }
-  const update = await newVersion(file?.status === 404);
+  const offline = limit.over === 'offline';
+  const missing = [...files.all].find((path) => !here.has(path));
+  if (!file && missing) file = { path: missing, status: 0 };
+  const update = await newVersion(gone > 1, offline || isOffline());
   if (remembered && !update && whole) {
     if (!leaving && (tapped || mayLoadPage())) {
       leaving = wait(LEAVE_MS).then(() => void (leaving = null));
@@ -205,21 +296,21 @@ async function openAgain<T>(load: () => Promise<T>, files: Set<string>, whole: b
     }
     await leaving;
   }
-  throw new ScreenFileLost(update, file, (byHand) => openAgain(load, files, whole, byHand));
+  throw new ScreenFileLost(update, file, (byHand) => openAgain(load, files, whole, byHand ? taps + 1 : taps, byHand, cause), cause, offline);
 }
 
 /**
  * A screen's import, asked for again while its files do not arrive; a ScreenFileLost rejection in the end. `whole`: it is a page and not a part of
- * one, so the page may load again for it.
+ * one, so the page may load again for it. `load` starts this screen's import and nothing else: what else it started would count as the screen's.
  */
 export async function openScreen<T>(load: () => Promise<T>, whole = true): Promise<T> {
   const name = String(load);
-  const files = filesOf.get(name) ?? new Set<string>();
+  const files = filesOf.get(name) ?? { own: '', all: new Set<string>() };
   filesOf.set(name, files);
   try {
     return await openOnce(load, files);
   } catch (error) {
     if (!isFileError(error)) throw error;
-    return openAgain(load, files, whole, false);
+    return openAgain(load, files, whole, 0, false, error);
   }
 }

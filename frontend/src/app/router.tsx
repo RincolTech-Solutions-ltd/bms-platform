@@ -91,7 +91,8 @@ const staffRoute = createRoute({ getParentRoute: () => rootRoute, path: '/staff'
 );
 
 const staffHomeRoute = createRoute({ getParentRoute: () => staffRoute, path: '/', staticData: { crumb: 'Home' } }).lazy(() =>
-  screenFile(() => withLine(import('../areas/staff/home'))).then((m) => m.Route),
+  // The line is started beside Home and not in its import, so that its file is never taken for one that Home needs (#1670).
+  withLine(screenFile(() => import('../areas/staff/home'))).then((m) => m.Route),
 );
 
 const staffApprovalsRoute = createRoute({ getParentRoute: () => staffRoute, path: '/approvals', staticData: { crumb: 'Approvals' } }).lazy(() =>
