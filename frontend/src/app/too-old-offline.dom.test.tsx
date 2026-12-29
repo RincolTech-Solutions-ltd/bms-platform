@@ -171,6 +171,26 @@ it('the asking ends when the app goes away', async () => {
   expect(reload).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['wrongly', works, 'Updating the app'],
+  ['rightly', noLine, NO_INTERNET],
+])('a new version is in charge under the button, and the phone says %s that it is offline (#1709)', async (_how, line, then) => {
+  (await import('./stale-app')).claimReload();
+  await refused();
+  await pass(100);
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  healthz = line;
+  const seen: string[] = [];
+  const layer = new MutationObserver(() => void seen.push(words() ?? ''));
+  layer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  await act(async () => (await import('./auto-update')).workerTookOver());
+  await pass(1_000);
+  layer.disconnect();
+  expect(words()).toContain(then);
+  expect(seen.some((w) => w.includes('No internet'))).toBe(line === noLine);
+  expect(reload).toHaveBeenCalledTimes(line === works ? 1 : 0);
+});
+
 it('one question at a time: a refusal, the ten second look and the browser\'s own event meet while it is asked', async () => {
   healthz = noLine;
   await refused();

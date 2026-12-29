@@ -65,3 +65,24 @@ for (const width of [360, 412]) {
     });
   }
 }
+
+describe('a toast with Undo at 360px, text 1.5x (issue #1709)', () => {
+  for (const which of ['undo', 'undo-busy']) {
+    it(`${which === 'undo' ? 'idle' : 'while its request runs'}: the words keep their width, the button its one line, inside the phone`, async () => {
+      const page = await browser.newPage({ viewport: { width: 360, height: 700 }, hasTouch: true, isMobile: true });
+      const button = page.getByRole('button', { name: 'Undo' });
+      await openLayout(page, `layout/app-update-notice.html?case=${which}&font=1.5`, button);
+      await settle(button);
+      expect(await button.getAttribute('aria-busy')).toBe(which === 'undo' ? null : 'true');
+      const words = (await page.locator('.toast-words').boundingBox())!;
+      const box = (await button.boundingBox())!;
+      const sizes = JSON.stringify({ words, box });
+      expect(words.width, sizes).toBeGreaterThanOrEqual(175.5);
+      expect(box.height, sizes).toBeGreaterThanOrEqual(48);
+      expect(box.x + box.width, sizes).toBeLessThanOrEqual(360);
+      expect(box.y < words.y + words.height - 12 ? box.x >= words.x + words.width : true, `beside the words or under them: ${sizes}`).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(360);
+      await page.close();
+    });
+  }
+});
