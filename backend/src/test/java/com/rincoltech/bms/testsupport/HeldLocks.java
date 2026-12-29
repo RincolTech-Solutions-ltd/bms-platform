@@ -33,7 +33,9 @@ public final class HeldLocks {
         CompletableFuture<T> sent = CompletableFuture.supplyAsync(request);
         Instant giveUp = Instant.now().plus(Duration.ofSeconds(20));
         while (!waitsFor(pid)) {
-            assertThat(sent).as("the request ended without waiting for the lock").isNotDone();
+            assertThat(sent)
+                    .as("the request ended without waiting for the lock")
+                    .isNotDone();
             assertThat(Instant.now()).as("the request waits for the lock").isBefore(giveUp);
             Thread.sleep(20);
         }

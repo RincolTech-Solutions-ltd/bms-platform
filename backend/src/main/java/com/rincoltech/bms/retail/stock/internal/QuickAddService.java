@@ -8,6 +8,7 @@ import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.retail.catalogue.ImportedStock;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.NewItem;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.ProductSnapshot;
@@ -392,15 +393,29 @@ class QuickAddService {
      * Import items (issue #870, ADR-101 amendment of 6 Nov 2026): how many of an item there are now, added at the branch as Quick
      * add adds it, one opening movement under the balance row's lock, dated {@code day} (today, or the day a list kept on the
      * phone was made). The branch was checked by {@link ImportedStockAdapter#check} before any item was made.
+     *
+     * <p>Every balance row is locked before the first is added, in item order as a sale locks them (issue #1704). Row by row an
+     * import held one item, and with its journal entry the numbering of the journal, while it waited for the next item; a sale that
+     * held that one could then wait for the import.
      */
-    void addOpening(UUID branch, UUID productId, BigDecimal qty, LocalDate day, UUID importId) {
-        ProductSnapshot product = catalogue
-                .find(productId)
-                .orElseThrow(() -> ApiException.validation(
-                        List.of(new FieldProblem("product_id", "unknown_product", "No such item."))));
-        ledger.lock(branch, product.id());
-        // Review of #871: every movement and entry of one import carries its id, so its stock is traced to it.
-        addStock(importId, branch, product, qty, day, IMPORT_NOTE, SOURCE + ":" + importId + ":" + UUID.randomUUID());
+    void addOpenings(UUID branch, List<ImportedStock.Counted> rows, LocalDate day, UUID importId) {
+        // TEMPORARY, issue #1704: the order as it was, for one run that shows the tests fail with it.
+        boolean asItWas = Boolean.getBoolean("measure.1704");
+        if (!asItWas) {
+            rows.stream().map(ImportedStock.Counted::productId).distinct().sorted().forEach(id -> ledger.lock(branch, id));
+        }
+        for (ImportedStock.Counted row : rows) {
+            ProductSnapshot product = catalogue
+                    .find(row.productId())
+                    .orElseThrow(() -> ApiException.validation(
+                            List.of(new FieldProblem("product_id", "unknown_product", "No such item."))));
+            if (asItWas) {
+                ledger.lock(branch, product.id());
+            }
+            // Review of #871: every movement and entry of one import carries its id, so its stock is traced to it.
+            String key = SOURCE + ":" + importId + ":" + UUID.randomUUID();
+            addStock(importId, branch, product, row.qty(), day, IMPORT_NOTE, key);
+        }
     }
 
     /** One opening movement at the branch's average and its entry against opening balance equity, as the import's opening stock. */

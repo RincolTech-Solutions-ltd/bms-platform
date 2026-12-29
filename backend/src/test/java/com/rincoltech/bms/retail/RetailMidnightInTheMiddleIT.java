@@ -296,8 +296,7 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
                     t.tenantId(),
                     hq,
                     two.getFirst());
-            CompletableFuture<ResponseEntity<JsonNode>> sent =
-                    sentAndWaitingFor(sale, "/purchases", deliveryOf(two));
+            CompletableFuture<ResponseEntity<JsonNode>> sent = sentAndWaitingFor(sale, "/purchases", deliveryOf(two));
             clock.set(AFTER);
             run(sale, "SELECT 1 FROM retail_stock_balances WHERE product_id = ? FOR UPDATE", two.getLast());
             sale.commit();

@@ -561,15 +561,17 @@ class ProductImportService {
                         paid = stock.buy(at, lines, paidFrom, supplierId);
                     }
                 } else if (at != null) {
-                    UUID importId = UUID.randomUUID();
+                    List<ImportedStock.Counted> rows = new ArrayList<>();
                     for (Pending p : pending) {
                         if (p.qty() != null && p.qty().signum() > 0) {
-                            stock.add(at, madeIds.get(p.row()), p.qty(), importId);
+                            rows.add(new ImportedStock.Counted(madeIds.get(p.row()), p.qty()));
                         }
                     }
                     for (StockPending s : stockPending) {
-                        stock.add(at, s.productId(), s.qty(), importId);
+                        rows.add(new ImportedStock.Counted(s.productId(), s.qty()));
                     }
+                    UUID importId = UUID.randomUUID();
+                    stock.add(at, rows, importId);
                     stock.recordedOffline(at, occurredAt, onlineAsOf, importId);
                 }
             } catch (DuplicateKeyException e) {

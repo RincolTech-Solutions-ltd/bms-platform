@@ -24,8 +24,12 @@ public interface ImportedStock {
      */
     Opening check(UUID branchId, Instant occurredAt, Instant onlineAsOf);
 
-    /** Adds exactly {@code qty} (more than 0, in the item's own unit) to the item's stock at the branch, as opening stock. */
-    void add(Opening at, UUID productId, BigDecimal qty, UUID importId);
+    /**
+     * Adds each row's quantity to its item's stock at the branch, as opening stock, in the order given. The stock of every item is
+     * locked first, as one set in item order, so an import and a sale of the same items never wait for each other (issue #1704);
+     * therefore called once for an import, with all its rows.
+     */
+    void add(Opening at, List<Counted> rows, UUID importId);
 
     /** The audit row of a list kept offline and dated by the phone; nothing for a list sent online. */
     void recordedOffline(Opening at, Instant occurredAt, Instant onlineAsOf, UUID importId);
@@ -41,6 +45,9 @@ public interface ImportedStock {
      * money or owed to the supplier, as Buy stock records it, in the import's transaction.
      */
     Paid buy(Opening at, List<Line> lines, String method, UUID supplierId);
+
+    /** How many there are of one item: exactly {@code qty}, more than 0, in the item's own unit. */
+    record Counted(UUID productId, BigDecimal qty) {}
 
     /** One item of a list bought: how many and what one cost. */
     record Line(UUID productId, BigDecimal qty, long costMinor) {}

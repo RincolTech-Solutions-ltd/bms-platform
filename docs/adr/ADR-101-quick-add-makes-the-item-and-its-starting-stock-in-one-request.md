@@ -132,6 +132,10 @@ many items are added by extending Import items (#146) and its check, not by a se
    quantity with a comma used as a decimal point is refused (the rule of #867), never stripped to a bigger number.
 6. The group is optional on the rows, as #870 asks: a row starts with the group of the row above, the first with the group this
    person last used at the shop, and the picker shows General when none is chosen, so nothing goes under General unseen.
+7. **All the stock is locked before the first row is added** (29 Dec 2026, issue #1704): the balance rows of every item of the list, in
+   item order as a sale locks them, and then the rows are added in the order of the list. Row by row the import held the stock of one
+   item, and with its first journal entry the numbering of the journal, while it waited for the next item, so it and a sale could each
+   wait for the other. A sale of an item on the list waits until the import is done.
 
 **Better:** twenty items are one screen and one tap, typed or pasted, online or offline, through the one import and the one
 opening stock path.
