@@ -72,6 +72,10 @@ const BMS_WHICH_MS = 1500;
 const BMS_AGAIN_MS = [300, 1000];
 /** What is saved on the phone is waited for this long; then the network is asked too, for a storage that hangs never answers (issue #1747). */
 const BMS_KEPT_MS = 3000;
+/** How much longer the storage has once the server gave nothing good: then there is nothing better to wait for. */
+const BMS_LATE_MS = 30000;
+/** The end of every wait for both, so no page stays without an answer. A big file on the slowest line takes less. */
+const BMS_END_MS = 180000;
 /** How long the worker stands aside once a page said that files do not come through it, and how long it looks for what it holds. */
 const BMS_ASIDE_MS = 600000;
 const BMS_ASIDE_LOOK_MS = 1000;
@@ -85,6 +89,22 @@ function bmsInTime(work, ms = BMS_KEPT_MS) {
     const timer = setTimeout(resolve, ms);
     work.then((found) => resolve(found), () => resolve()).then(() => clearTimeout(timer));
   });
+}
+
+/**
+ * The first good answer of the two: what `looking` finds on the phone, and what the server gives, which `ask` asks only after BMS_KEPT_MS, or at once
+ * and before the phone's own when that is not wanted (`fresh`). A bad answer, or none, never comes before the saved file: it waits for the
+ * storage. Gives `kept`, or the server's `response`, or the `error`.
+ */
+async function bmsFirstGood(looking, ask, good, fresh = false) {
+  const early = fresh ? null : await bmsInTime(looking);
+  if (early) return { kept: early };
+  const answered = ask().then((response) => ({ response }), (error) => ({ error }));
+  const server = answered.then(async (answer) => (answer.response && (await good(answer.response)) ? answer : { ...answer, kept: await bmsInTime(looking, BMS_LATE_MS) }));
+  const phone = looking.then((kept) => (kept && !fresh ? { kept } : server), () => server);
+  const first = (await bmsInTime(Promise.race([phone, server]), BMS_END_MS)) || { error: new TypeError('no answer in time') };
+  if (first.kept || first.error) answered.then(({ response }) => bmsDrop(response));
+  return first;
 }
 
 /** Every file a staff screen needs, the shell's first, each with its checksum and gzipped size (BMS_FILES.checks has this order). */
@@ -570,7 +590,9 @@ async function bmsOfflinePage(url, serverDown = false) {
   const savedPart =
     lines.length > 0
       ? `<h2>Saved on this phone</h2><ul>${lines.map((l) => `<li>${l}</li>`).join('')}</ul>`
-      : '<p>Nothing of yours is saved on this phone yet.</p>';
+      : saved === undefined
+        ? '' // The storage did not say.
+        : '<p>Nothing of yours is saved on this phone yet.</p>';
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
@@ -660,21 +682,18 @@ function bmsSaveTheRest() {
 
 async function bmsNavigate(event) {
   const looking = caches.open(BMS_OWN).then((own) => own.match('/index.html'));
-  const shell = await bmsInTime(looking);
-  if (shell) return shell;
-  try {
-    const page = await bmsFetch(event.request, BMS_NAVIGATION_MS);
-    // The phone cleared the caches: this start, with the network, saves the app again.
-    if (bmsKeepable(page, '/index.html')) event.waitUntil(bmsSaveForOffline(true));
-    // A gateway's error page while the server is down (ADR-222) opens nothing: the worker's own page says what is saved.
-    if (page.status >= 502) {
-      bmsDrop(page);
-      return (await bmsInTime(looking)) || bmsOfflinePage(event.request.url, true);
-    }
-    return page;
-  } catch (e) {
-    return (await bmsInTime(looking)) || bmsOfflinePage(event.request.url);
+  const isPage = (response) => bmsKeepable(response, '/index.html');
+  const { kept, response, error } = await bmsFirstGood(looking, () => bmsFetch(event.request, BMS_NAVIGATION_MS), isPage);
+  if (kept) return kept;
+  if (error) return bmsOfflinePage(event.request.url);
+  // The phone cleared the caches: this start, with the network, saves the app again.
+  if (isPage(response)) event.waitUntil(bmsSaveForOffline(true));
+  // A gateway's error page while the server is down (ADR-222) opens nothing: the worker's own page says what is saved.
+  if (response.status >= 502) {
+    bmsDrop(response);
+    return bmsOfflinePage(event.request.url, true);
   }
+  return response;
 }
 
 /**
@@ -710,22 +729,11 @@ async function bmsAsset(request) {
     const ways = { ignoreSearch: true, ignoreVary: true };
     return (await own.match(request, ways)) || caches.match(request, ways);
   })();
-  let kept = await bmsInTime(looking);
-  if (kept && !fresh) return kept;
   const file = BMS_NEEDED.find((needed) => needed.path === path) || { path };
-  let response;
-  try {
-    response = await bmsFromServer(request, file, fresh);
-  } catch (e) {
-    // A slow storage may have found it meanwhile.
-    kept = kept || (await bmsInTime(looking));
-    if (kept) return kept;
-    throw e;
-  }
-  if (kept && !bmsKeepable(response, path)) {
-    bmsDrop(response);
-    return kept;
-  }
+  const good = async (answer) => bmsKeepable(answer, path) && (!file.sum || bmsIsFile(file, await answer.clone().arrayBuffer()));
+  const { kept, response, error } = await bmsFirstGood(looking, () => bmsFromServer(request, file, fresh), good, fresh);
+  if (kept) return kept;
+  if (error) throw error;
   if (own && path.startsWith('/assets/') && bmsKeepable(response, path)) {
     const copy = response.clone();
     // A file staff screens need is kept only when it is the one the build made; a later save counts what is here as saved.
@@ -751,7 +759,7 @@ async function bmsConfig(request) {
       .catch(() => {});
     return response;
   } catch (e) {
-    const kept = await bmsInTime(caches.match(BMS_CONFIG, { cacheName: BMS_STATUS }));
+    const kept = await bmsInTime(caches.match(BMS_CONFIG, { cacheName: BMS_STATUS }), BMS_LATE_MS);
     if (kept) return kept;
     throw e;
   }

@@ -478,16 +478,17 @@ commit time as well.
     - **What does not give it,** each tried in WebKit: a storage that hangs (nothing is said and nothing reported, the old screen stays), a worker whose requests fail and a saved copy that
       cannot be read (the same words, but the report names the screen's own script, which is asked for first), a worker that answers nothing (every request of the page waits for it, so no report could leave the phone).
     - **No script has a name a blocker looks for.** `scriptName` in `vite.config.ts` calls a file with such a word in its name (analytics, track, ad, banner and the like) `part-<hash>.js`. One place
-      for all files, so the next one cannot bring it back. The source files keep their names.
-    - **The worker waits for the phone's storage 3 seconds,** then asks the network too, for the page, its files and the host configuration. What the storage finds later still counts when the network gives
-      nothing, so a slow phone with no internet opens as before.
+      for all files, so the next one cannot bring it back. The source files keep their names. A test reads the names of the real build (`layout/script-names.sw.test.ts`).
+    - **The worker waits for the phone's storage 3 seconds,** then asks the network as well, for the page and its files, and goes on listening to the storage: the first good answer wins.
+      One that is not worth keeping (an error, a page in the place of a script, a file that is not the one the build made) never comes before the saved file. Once the network gave nothing good the storage has
+      30 seconds more, for the host configuration too, so a slow phone on a dead line or with the server down opens as before (ADR-146, ADR-222). After 3 minutes in all the page gets an error and not silence.
     - **The way round the worker.** When a file gives nothing and `/healthz` answers, the page asks the worker to stand aside (`BMS_STEP_ASIDE`): for ten minutes, or until it is started anew, it leaves
       to the browser the files that were lost and all that it does not hold; with a storage that hangs that is everything, the page too. What it holds it goes on answering, and with no internet
       everything, so a start without the internet, also one the phone does not know of, opens from the saved copy as before. The file is asked for again at once. A browser that remembers the
       failure needs a page load, which stays the one of decision 11: once for each build, never over unsaved work, and now never by itself while a save has no answer either.
       Nothing is unregistered or deleted: push notices, the outbox, drafts and what is saved stay. For a worker that answers nothing at all this is no help: that is decision 16.
     - **True words.** "This page did not open, but the internet works. Tap Try again." when the server has just answered; the words about the internet only when it has not. The cover of a page that
-      loads says after ten seconds "This is taking longer than usual. Keep waiting, or tap Open again.", and Open again loads the page round the worker. No screen says "Slow internet" any more: the app does not measure it.
+      loads says after ten seconds "This is taking longer than usual. Keep waiting, or tap Open again.", and Open again loads the page round the worker. An update that failed says "What is already saved stays on the phone. Try again.", with no word of the internet, which nobody asked. No screen says "Slow internet" any more: the app does not measure it.
     - **The report says more** (decision 12): how many files of how many did not come, after how many milliseconds that was known (a blocker refuses in a few), how fast the worker answered, and
       whether going round it helped. Still no person and no business. An app from before sends less and is read as before.
     - **Not done.** A request in the worker that never ends is still waited for while the server answers (decision 11).

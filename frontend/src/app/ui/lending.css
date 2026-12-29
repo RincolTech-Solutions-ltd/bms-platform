@@ -772,6 +772,9 @@
   /* The trail that appears over the chart must not push the page on: the browser would hide this part's heading to hold the rest still. */
   overflow-anchor: none;
 }
+.lp-made-tall {
+  min-height: 100vh;
+}
 
 /* The one save bar inside a lending form on a phone (issue #1407): the form ends at the bar, with no room kept under it. */
 .mf:has(> .mf-actionbar) {

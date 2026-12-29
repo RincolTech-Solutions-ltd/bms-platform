@@ -21,7 +21,7 @@ export const LONG_WORDS = 'This is taking longer than usual. Keep waiting, or ta
 export const OPEN_AGAIN = 'Open again';
 export const NO_INTERNET_WORDS = 'No internet. The update goes on when the internet is back.';
 export const FAILED_TITLE = 'The app could not finish updating';
-export const FAILED_WORDS = 'What is already saved stays on the phone. Check your internet, then try again.';
+export const FAILED_WORDS = 'What is already saved stays on the phone. Try again.';
 export const FULL_WORDS = 'The phone is full. Delete some photos or apps, then try again. What is already saved stays on the phone.';
 /** Try again was pressed and nothing more came (issue #1717): the browser may have ended the saving, and only a full close lets it begin again. */
 export const CLOSE_APP_WORDS = 'Close the app fully, then open it again to finish the update.';

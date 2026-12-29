@@ -401,45 +401,59 @@ class QuickAddService {
      * <p>Every balance row is locked before the first is added, in item order as a sale locks them (issue #1704). Row by row an
      * import held one item, and with its journal entry the numbering of the journal, while it waited for the next item; a sale that
      * held that one could then wait for the import.
+     *
+     * <p>One entry for the whole import, posted last (issue #1710): the numbering of the journal is held from the entry to the
+     * commit, and it was held from the first item. Its amount is the sum of the items' values, each rounded by itself.
      */
     void addOpenings(UUID branch, List<ImportedStock.Counted> rows, LocalDate made, UUID importId) {
         rows.stream().map(ImportedStock.Counted::productId).distinct().sorted().forEach(id -> ledger.lock(branch, id));
         LocalDate day = made == null ? entryDates.today() : made;
+        long value = 0;
         for (ImportedStock.Counted row : rows) {
             ProductSnapshot product = catalogue
                     .find(row.productId())
                     .orElseThrow(() -> ApiException.validation(
                             List.of(new FieldProblem("product_id", "unknown_product", "No such item."))));
-            // Review of #871: every movement and entry of one import carries its id, so its stock is traced to it.
-            String key = SOURCE + ":" + importId + ":" + UUID.randomUUID();
-            addStock(importId, branch, product, row.qty(), day, IMPORT_NOTE, key);
+            // Review of #871: every movement and the entry of one import carry its id, so its stock is traced to it.
+            value = Math.addExact(
+                    value,
+                    move(importId, branch, product, row.qty(), day, IMPORT_NOTE).valueMinor());
         }
+        long items =
+                rows.stream().map(ImportedStock.Counted::productId).distinct().count();
+        post(importId, branch, value, day, IMPORT_NOTE, ", " + items + (items == 1 ? " item" : " items"));
     }
 
     /** One opening movement at the branch's average and its entry against opening balance equity, as the import's opening stock. */
     private UUID addStock(UUID id, UUID branch, ProductSnapshot product, BigDecimal qty, LocalDate today, String from) {
-        return addStock(id, branch, product, qty, today, from, SOURCE + ":" + id);
+        Moved moved = move(id, branch, product, qty, today, from);
+        post(id, branch, moved.valueMinor(), today, from, "");
+        return moved.movementId();
     }
 
-    private UUID addStock(
-            UUID id, UUID branch, ProductSnapshot product, BigDecimal qty, LocalDate today, String from, String key) {
+    /** An opening movement and what it is worth, rounded, which its entry still has to post. */
+    private record Moved(UUID movementId, long valueMinor) {}
+
+    private Moved move(UUID id, UUID branch, ProductSnapshot product, BigDecimal qty, LocalDate today, String from) {
         long cost = ledger.averageCost(branch, product.id());
         UUID movementId = ledger.record(
                         today,
                         List.of(new Movement(branch, product.id(), "opening", qty, cost, SOURCE, id, null, null, from)))
                 .getFirst();
-        long value = Quantities.value(qty, cost);
+        audited(id, branch, product, qty, cost, null, null, null);
+        return new Moved(movementId, Quantities.value(qty, cost));
+    }
+
+    private void post(UUID id, UUID branch, long value, LocalDate today, String from, String items) {
         books.post(new Posting(
                 branch,
                 today,
                 from + " " + id.toString().substring(0, 8),
-                "Opening stock from " + from,
+                "Opening stock from " + from + items,
                 SOURCE,
                 id,
-                key,
+                SOURCE + ":" + id,
                 List.of(Leg.debit("inventory", value), Leg.credit("opening_balance_equity", value))));
-        audited(id, branch, product, qty, cost, null, null, null);
-        return movementId;
     }
 
     private void audited(

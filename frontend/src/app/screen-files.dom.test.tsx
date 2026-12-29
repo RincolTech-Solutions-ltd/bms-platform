@@ -973,3 +973,12 @@ it('a screen slow to come after a new worker took over is only slow (#1747)', as
   expect(reload).toHaveBeenCalledTimes(1);
   expect(sw.register).toHaveBeenCalledTimes(1);
 });
+
+it('the server does not answer either: the worker is not asked to stand aside, for the internet may be gone (#1747)', async () => {
+  const worker = stuckWorker();
+  server['/healthz'] = lost;
+  server[FILE] = lost;
+  await open(importing(() => false));
+  expect(files().length).toBeGreaterThan(1);
+  expect(worker.aside).toBe(false);
+});

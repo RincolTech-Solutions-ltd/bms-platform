@@ -61,6 +61,9 @@ function phone() {
       },
     };
   };
+  /** What the app itself saved on the phone, which may never answer. */
+  const idb = { hangs: false };
+  const indexedDB = { databases: () => (idb.hangs ? new Promise<never>(() => undefined) : Promise.resolve([])) };
   /** How long the phone's storage takes to find something (issue #1747); null: it never answers. */
   const storage: { ms: number | null } = { ms: 0 };
   const stored = async <T>(find: () => T): Promise<T> => {
@@ -185,7 +188,7 @@ function phone() {
     };
     const soon = (fn: () => void, ms: number) => setTimeout(fn, ms / FASTER);
     runInNewContext(SCRIPT, {
-      self, caches, fetch, URL, Response, TypeError, TextEncoder, TextDecoder, AbortController, MessageChannel, Uint8Array, setTimeout: soon, clearTimeout, Date: Clock, console,
+      self, caches, fetch, URL, Response, TypeError, TextEncoder, TextDecoder, AbortController, MessageChannel, Uint8Array, indexedDB, setTimeout: soon, clearTimeout, Date: Clock, console,
     });
     const during = async (type: string, event: Record<string, unknown> = {}) => {
       const waits: Promise<unknown>[] = [];
@@ -231,7 +234,7 @@ function phone() {
   /** What was asked for under /assets/ since the last look. */
   const assets = () => server.asked.splice(0).filter((path) => path.startsWith('/assets/'));
   const ready = () => JSON.parse(kept.get('bms-offline-status')?.get('/__bms-offline-ready')?.text ?? '{}') as { build?: string };
-  return { deploy, install, update, registration, kept, room, used, server, storage, clock, files, assets, ready };
+  return { deploy, install, update, registration, kept, room, used, server, storage, idb, clock, files, assets, ready };
 }
 
 describe('a release that is taken back (issue #1433)', () => {
@@ -293,6 +296,83 @@ describe('a worker or a storage that does not answer (issue #1747)', () => {
     server.away = true;
     expect(await open('http://shop/staff')).toContain(FIRST);
     expect(await open(HOME, 'cors')).toBe(`home ${FIRST}`);
+  });
+
+  // Each lookup asks the storage twice, so a file is found after twice `each`.
+  const hangs = () => new Promise<Response>(() => undefined);
+  const broken = () => reply('export {', 'text/javascript');
+  it.each<[string, number, () => Response | Promise<Response>]>([
+    ['3.4 s, and a line on which nothing answers', 1_700, hangs],
+    ['3.4 s, and the server down behind its gateway', 1_700, () => reply('<title>Error 1033</title>', 'text/html', 530)],
+    ['3.4 s, and a gateway that gave up', 1_700, () => reply('502', 'text/plain', 502)],
+    ['3.4 s, and a server in trouble', 1_700, () => reply('500', 'text/plain', 500)],
+    ['3.4 s, and a file that comes broken', 1_700, broken],
+    ['3.4 s, and requests that fail', 1_700, () => Promise.reject(new TypeError('Load failed'))],
+    ['8 s, and requests that fail', 4_000, () => Promise.reject(new TypeError('Load failed'))],
+    ['8 s, and a server in trouble', 4_000, () => reply('500', 'text/plain', 500)],
+  ])('a storage that takes %s: the saved page, file and configuration are the answer (review of #1751)', async (_words, each, fault) => {
+    const { deploy, storage, server } = phone();
+    const open = await deploy(FIRST);
+    await open(`http://shop${CONFIG}`, 'cors');
+    storage.ms = each;
+    // A page that comes broken is no case of its own: nothing says so of a page.
+    server.fault = (path) => (fault === broken && path === '/staff' ? hangs() : fault());
+    expect(await open('http://shop/staff')).toContain(FIRST);
+    expect(await open(HOME, 'cors')).toBe(`home ${FIRST}`);
+    if (fault !== broken) expect(await open(`http://shop${CONFIG}`, 'cors')).toContain('platformHost');
+    // The page asks for the server's own copy: a bad one is not better than the saved one either.
+    if (fault !== hangs) expect(await open(HOME, 'cors', { 'Bms-Fresh': '1' })).toBe(`home ${FIRST}`);
+  });
+
+  it('a storage that takes 8 s with no internet, and the phone knows it: the app opens (review of #1751)', async () => {
+    const { deploy, storage, server } = phone();
+    const open = await deploy(FIRST);
+    storage.ms = 4_000;
+    server.away = true;
+    expect(await open('http://shop/staff')).toContain(FIRST);
+    expect(await open(HOME, 'cors')).toBe(`home ${FIRST}`);
+  });
+
+  it('a storage slower than the server: what comes first is the answer', async () => {
+    const { deploy, storage, server } = phone();
+    const open = await deploy(FIRST);
+    storage.ms = 10_000;
+    server.fault = (path) => (path === '/staff' ? reply(`${page(FIRST)} from the server`, 'text/html') : undefined);
+    expect(await open('http://shop/staff')).toContain('from the server');
+    server.asked.length = 0;
+    expect(await open(HOME, 'cors')).toBe(`home ${FIRST}`);
+    expect(server.asked).toEqual([`/assets/home-${FIRST}.js`]);
+  });
+
+  it('neither the storage nor the server ever answers: the page gets an end all the same', async () => {
+    const { deploy, storage, server } = phone();
+    const open = await deploy(FIRST);
+    storage.ms = null;
+    server.fault = hangs;
+    expect(await open('http://shop/staff')).toContain('No internet');
+    await expect(open(HOME, 'cors')).rejects.toThrow('no answer in time');
+  });
+
+  it('the page of the worker itself waits no longer than 3 seconds for what the person saved, and does not call it nothing', async () => {
+    const { deploy, kept, server, idb } = phone();
+    const open = await deploy(FIRST);
+    kept.get(`bms-assets-${FIRST}`)!.delete('/index.html');
+    server.away = true;
+    expect(await open('http://shop/staff')).toContain('Nothing of yours is saved on this phone yet.');
+    idb.hangs = true;
+    const words = await open('http://shop/staff');
+    expect(words).toContain('No internet');
+    expect(words).not.toContain('Nothing of yours is saved');
+  });
+
+  it('standing aside, and the phone knows that it is offline: also what it does not hold is its own to answer', async () => {
+    const { deploy, kept, server } = phone();
+    const open = await deploy(FIRST);
+    kept.get(`bms-assets-${FIRST}`)!.delete('/index.html');
+    await aside(open, [`/assets/home-${FIRST}.js`]);
+    expect([open.answers('http://shop/staff'), open.answers(HOME, 'cors')]).toEqual([false, false]);
+    server.away = true;
+    expect([open.answers('http://shop/staff'), open.answers(HOME, 'cors')]).toEqual([true, true]);
   });
 
   const SELL = `http://shop/assets/sell-${FIRST}.js`;

@@ -89,6 +89,16 @@ export function NothingSaved({ what = 'report', from }: { what?: 'report' | 'sal
   );
 }
 
+/** While a read has no answer of its own yet: loading, or, with no internet, that it opens later. Nothing once it has one, or has failed. */
+export function ReadWaiting({ read, what = 'report' }: { read: { isPending: boolean; fetchStatus: string }; what?: 'report' | 'list' }) {
+  if (!read.isPending || read.fetchStatus === 'idle') return null;
+  if (read.fetchStatus !== 'paused') return <p className="loading">Loading</p>;
+  return <p className="empty-state" role="status">{what === 'list' ? NOT_HERE : nothingSavedWords('report', false)}</p>;
+}
+
+/** What a list says with no internet when its answer is not on this phone. */
+export const NOT_HERE = 'This list is not on this phone. It shows when you are online.';
+
 export function nothingSavedWords(what: 'report' | 'sale', keeps: boolean, old = false): string {
   if (!keeps) return `You are offline. This ${what} opens when you are back online.`;
   if (old) return `You are offline. Sales older than ${KEEP_DAYS} days are not saved on this phone, so these open when you are back online.`;
