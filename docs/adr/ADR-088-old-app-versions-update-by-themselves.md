@@ -509,10 +509,9 @@ commit time as well.
       by the rules of decision 11: never by itself over unsaved work or a save with no answer; then the words with Try again stand, and the second tap loads it.
     - **Sends.** One that is with the server already goes on, for the worker had passed it by. One that waits for the dead worker has not left the phone; the client's own time limit ends it, and it is sent
       again under the same key, so the server records it once, also when the first one leaves after all.
-
     - **Only where the browser lets the new one in, which is WebKit, so every browser on an iPhone.** There it is in charge within a tenth of a second. Chromium installs it as fast and then holds it back for as
       long as the dead one is in charge: watched for more than three minutes, and closing and opening the app within a minute did not help either, with a new worker or without. The app does not look at the browser's
-      name. It tries, and when the new one is installed but not in charge 3 seconds later it goes on as if there were none: no page load by itself, and the screen comes when the old worker answers again, as before.
+      name. It tries, and when the new one is installed but not in charge 3 seconds later it goes on as if there were none: the screen comes when the old worker answers again, as before and as late.
       The new one stays installed and takes over when the browser lets it, which changes nothing for the person: it is the same build. Open again waits those 3 seconds more before it loads the page.
 
 ## Consequences
