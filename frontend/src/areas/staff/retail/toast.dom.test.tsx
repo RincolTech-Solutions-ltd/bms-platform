@@ -31,6 +31,12 @@ describe('Toast', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('lets a first Enter and a Space through to its button, and stops only an Enter held down (#1695)', () => {
+    render(<Toast message="Pack switched off" tone="success" action={{ label: 'Undo', run: () => undefined }} />);
+    const press = (key: string, repeat = false) => fireEvent.keyDown(screen.getByRole('button', { name: 'Undo' }), { key, repeat });
+    expect([press('Enter'), press(' '), press('Enter', true)]).toEqual([true, true, false]);
+  });
+
   it('shows for about four seconds, then goes (#824)', () => {
     vi.useFakeTimers();
     const { result } = renderHook(() => useToast());

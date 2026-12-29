@@ -710,7 +710,7 @@ async function loadAgain(agreed: boolean, warn: () => void): Promise<void> {
   if (shown !== mine) return;
   if (works) return reloadClaimState() === 'free' ? go(() => update(true)) : update(true);
   if (!(await otherBuildSaved())) return flashHint('preload-error', PRELOAD_OFFLINE_HINT);
-  if (shown === mine) go(() => void loadSaved());
+  if (shown === mine) go(() => void loadSaved().then((r) => r === 'offline' && flashHint('preload-error', PRELOAD_OFFLINE_HINT)));
 }
 
 /** Update now on the notice. A phone that says it is offline is believed only once the server does not answer either (issue #1696). */

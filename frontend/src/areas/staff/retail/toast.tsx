@@ -108,6 +108,9 @@ function useClearOfField(pill: RefObject<HTMLElement>): boolean {
   return top;
 }
 
+/** A message up to this many letters never needs a line without its button: it is narrower than what `.toast-acts` keeps for it. */
+const SHORT_MESSAGE = 20;
+
 export function Toast({ message, tone, silent = false, action, more }: { message: string; tone: ToastTone; silent?: boolean; action?: ToastAction; /** Muted words after the message, such as how many more there are. */ more?: string }) {
   const announce = silent ? { 'aria-hidden': true } : tone === 'error' ? { role: 'alert', 'aria-live': 'assertive' as const } : { role: 'status', 'aria-live': 'polite' as const };
   const pill = useRef<HTMLParagraphElement>(null);
@@ -116,9 +119,9 @@ export function Toast({ message, tone, silent = false, action, more }: { message
   }, [message, silent, tone]);
   const top = useClearOfField(pill);
   return (
-    <p ref={pill} {...announce} className={`toast toast-${tone}${top ? ' toast-top' : ''}`}>
+    <p ref={pill} {...announce} className={`toast toast-${tone}${top ? ' toast-top' : ''}${action && message.length > SHORT_MESSAGE ? ' toast-acts' : ''}`}>
       <span className="toast-icon">{TONE_ICON[tone]}</span>
-      <span>{message}</span>
+      <span className="toast-words">{message}</span>
       {more && <span className="toast-more">{more}</span>}
       {action && (
         // Undo writes, so it is a BusyButton (design system rule 6): busy, and said Working, while its request runs.

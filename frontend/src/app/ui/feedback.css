@@ -295,6 +295,23 @@
   text-decoration: underline;
 }
 
+/* The action's words stand on one line. Beside the message while that keeps 176px, as with Undo on every phone; else the action has a line of
+   its own under the message, at the end (issue #1695: "Load the page again" stood on four short lines). */
+.toast-action {
+  flex: none;
+  white-space: nowrap;
+}
+
+.toast-acts {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.toast-acts .toast-words {
+  flex: 1 1 0;
+  min-width: 176px;
+}
+
 /* Undo while its request runs: still words on the pill, dimmed, with the busy spinner in its end padding. */
 .toast .toast-action[aria-busy='true'],
 .toast .toast-action[aria-busy='true']:is(:hover, :active) {
