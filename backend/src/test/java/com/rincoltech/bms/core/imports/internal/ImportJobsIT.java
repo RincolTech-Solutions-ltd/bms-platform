@@ -238,6 +238,7 @@ class ImportJobsIT extends IntegrationTest {
             assertThat(busy.failureCode()).isEqualTo(ImportRunService.IMPORT_BUSY);
         }
         assertThat(as(() -> runs.dryRunReport(large))).as("nothing stored").isEmpty();
+        awaitFree(ImportRunService.LARGE_KEY);
         as(() -> jobs.startDryRun(large, staff));
         assertThat(ended(large).state()).as("once the key is free").isEqualTo("done");
         assertThat(as(() -> runs.dryRunReport(large))).isPresent();
@@ -397,6 +398,7 @@ class ImportJobsIT extends IntegrationTest {
         assertThat(dead.failureCode()).isEqualTo(ImportJobs.INTERRUPTED);
         assertThat(dead.finishedAt()).isNull();
 
+        awaitLoopFree();
         // A later claim of the business, a commit say, on any session, never makes the dead job look alive: it holds
         // the loop key but not the dead job's token (review of 3d86d31: a pooled session keeps its backend pid).
         try (Connection commit = claimAs(null)) {
@@ -404,6 +406,7 @@ class ImportJobsIT extends IntegrationTest {
             assertCode(() -> as(() -> jobs.startDryRun(runId, staff)), "IMPORT_IN_PROGRESS");
         }
 
+        awaitLoopFree();
         as(() -> jobs.startDryRun(runId, staff));
         ImportRuns.Job again = ended(runId);
         assertThat(again.state()).as("a new one starts and ends").isEqualTo("done");
@@ -448,6 +451,31 @@ class ImportJobsIT extends IntegrationTest {
                     .as("same pid, same loop key, still not alive")
                     .isEqualTo(ImportJobs.INTERRUPTED);
             assertCode(() -> as(() -> jobs.startDryRun(runId, staff)), "IMPORT_IN_PROGRESS");
+        }
+    }
+
+    /** Waits until no session holds the business's loop. */
+    void awaitLoopFree() throws InterruptedException {
+        awaitFree("hashtextextended('core.imports.loop:' || ?, 0)", t.tenantId().toString());
+    }
+
+    /**
+     * Waits until no session holds this advisory lock (issue #1744): PostgreSQL frees the locks of a session when its backend
+     * ends, a moment after the client has closed or aborted the connection.
+     */
+    static void awaitFree(String key, Object... params) throws InterruptedException {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+        while (TestDatabase.owner()
+                .sql(
+                        "SELECT EXISTS (SELECT 1 FROM pg_locks l WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1"
+                                + " AND ((l.classid::bigint << 32) | l.objid::bigint) = " + key + ")")
+                .params(params)
+                .query(Boolean.class)
+                .single()) {
+            assertThat(System.nanoTime())
+                    .as("the lock is free within 30 seconds")
+                    .isLessThan(end);
+            Thread.sleep(20);
         }
     }
 

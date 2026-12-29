@@ -21,6 +21,13 @@ export const RECEIPT_LATER = 'Saved. The photo did not go; add it from the recor
 /** The owner's words (second review of #846) when any of the four forms keeps its entry on the phone (issue #1605): the photo stays behind. */
 export const RECEIPT_KEPT = 'Saved on this phone. Add the photo from the record once it is sent.';
 
+/** The same on the panel or receipt that stays (issue #1739), which already says the entry is saved: so it says first what was not kept, as Add it here does. */
+export const RECEIPT_KEPT_NOTE = 'The photo was not kept on this phone. Add the photo from the record once it is sent.';
+
+/** What the folded Receipt photo row says (issue #1739): without network, also that a photo was chosen, which the form still holds. */
+export const receiptRowValue = (file: File | null, offlineMode: boolean): string =>
+  offlineMode ? (file ? 'Chosen, needs the internet' : 'Needs the internet') : file ? 'Added' : 'None';
+
 /** The same, after the expense's own saved words. */
 export const RECEIPT_LATER_NOTE = 'The photo did not go; add it from the record.';
 
