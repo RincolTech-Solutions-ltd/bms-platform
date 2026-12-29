@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { businessZone } from '../../../api/retail';
+import { showWhen } from '../../../api/business-day';
 import { type PushDevice, pushApi } from '../../../api/push';
 import { THEME_LABELS } from '../../../app/shell';
 import { THEME_CHOICES, useThemeChoice } from '../../../app/theme-mode';
@@ -22,12 +22,6 @@ import { type PushState, createPush } from '../../../push/push';
 const defaultPush = createPush();
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
-
-function When({ iso }: { iso?: string | null }) {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return <>{Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: businessZone() })}</>;
-}
 
 /** What the switch says about this device, in plain words. */
 export function stateWords(state: PushState | undefined, ios: boolean): string {
@@ -128,10 +122,10 @@ function Devices({ push }: { push: ReturnType<typeof createPush> }) {
                 <strong>{device.label}</strong>
                 <br />
                 <span className="hint">
-                  Added <When iso={device.created_at} />
+                  Added {showWhen(device.created_at)}
                   {device.last_used_at ? (
                     <>
-                      , last used <When iso={device.last_used_at} />
+                      , last used {showWhen(device.last_used_at)}
                     </>
                   ) : null}
                 </span>

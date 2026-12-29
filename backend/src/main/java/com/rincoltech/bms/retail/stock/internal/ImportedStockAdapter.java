@@ -9,7 +9,6 @@ import com.rincoltech.bms.retail.stock.EntryDates;
 import com.rincoltech.bms.retail.stock.OfflineEntry;
 import com.rincoltech.bms.retail.stock.QuickAddPurchase;
 import com.rincoltech.bms.retail.stock.RetailBranchContext;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -59,8 +58,8 @@ class ImportedStockAdapter implements ImportedStock {
     }
 
     @Override
-    public void add(Opening at, UUID productId, BigDecimal qty, UUID importId) {
-        quickAdd.addOpening(at.branchId(), productId, qty, at.day(), importId);
+    public void add(Opening at, List<Counted> rows, UUID importId) {
+        quickAdd.addOpenings(at.branchId(), rows, at.day(), importId);
     }
 
     @Override

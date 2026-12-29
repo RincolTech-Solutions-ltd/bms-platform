@@ -80,10 +80,14 @@ class AccountsRepository {
 
     // ---- The account --------------------------------------------------------------------------
 
-    /** The account of a buyer; with {@code lock} the row is locked until the end of the transaction. */
+    /**
+     * The account of a buyer; with {@code lock} the row is locked until the end of the transaction. The lock is FOR NO KEY
+     * UPDATE: a second one waits for it, and the foreign key check of a cash sale that names the buyer does not, for that
+     * sale already holds the stock a credit sale may be waiting for (issue #1720).
+     */
     Optional<Terms> terms(UUID id, boolean lock) {
         return jdbc.sql("SELECT name, credit_limit_minor, terms_days, version FROM retail_customers WHERE id = ?"
-                        + (lock ? " FOR UPDATE" : ""))
+                        + (lock ? " FOR NO KEY UPDATE" : ""))
                 .param(id)
                 .query((rs, n) -> new Terms(
                         rs.getString("name"),

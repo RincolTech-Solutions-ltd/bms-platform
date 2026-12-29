@@ -48,7 +48,9 @@ back to what opened it.
 8. Every amount uses tabular figures (`font-variant-numeric: tabular-nums`) and goes through one money formatter
    (`formatMinor`, `money()` on the retail screens). UGX shows no decimals. The key amount on a screen is large: 40 to 56px,
    semibold, with its label small above it: the kit's `KeyFigure`. Tabular figures are set once on the body. Dates read
-   "23 Oct 2026" through the one formatter, `showDate`.
+   "23 Oct 2026" through the one formatter, `showDate`; without the year `showDayMonth`, and a moment "23 Oct 2026, 14:05" through
+   `showWhen` (`src/api/business-day.ts`). Never a month from the browser's own words, which say "Sept" (issue #1683).
+   A text the server writes uses `Locale.ENGLISH`, never `Locale.UK` or none (issue #1699).
 9. At most 4 text sizes plus 1 display size, and 2 weights.
 
 ## Forms
@@ -137,7 +139,9 @@ back to what opened it.
     back to "Loading" as soon as what was blocking it clears, so a later, different block starts its silence anew
     (`usePatientLabel`, `frontend/src/areas/staff/route.tsx`).
 15. Toasts are dark and neutral, at the bottom (at the top instead while the bottom place would cover the field being typed
-    in, such as the quantity box an "Added ..., type how many" toast asks for, and the top would not, issue #1203), with an icon, for 4 seconds (8 with an Undo; the owner's ask in issue #824), with at most one action. An error is never
+    in, such as the quantity box an "Added ..., type how many" toast asks for, and the top would not, issue #1203), with an icon, for 4 seconds (8 with an Undo; the owner's ask in issue #824), with at most one action.
+    Beside a message of more than 20 letters the words keep at least 176 px; where the button does not fit beside that, it stands on a line of its own under them,
+    at the end, and its own words never wrap (issue #1695). An error is never
     a blocking dialog. Sign-in and the invitation page say an error in an error toast as well as in their error line (issue
     #122); the line stays on the page and is the one read out, so that toast is silent and carries no button. The toast shows
     only while the line does, so the next attempt and the step after it never keep an old error, and a second failure

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useRouterState } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { businessZone } from '../../../api/retail';
+import { showWhen } from '../../../api/business-day';
 import {
   type FeedbackItem,
   type FeedbackKind,
@@ -22,12 +22,6 @@ import { Hint } from '../../../app/ui/Hint';
 // this person sent before, whether the team has read it, and the team's reply.
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Your feedback was not sent. Try again.');
-
-function When({ iso }: { iso?: string | null }) {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return <>{Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: businessZone() })}</>;
-}
 
 export function FeedbackForm({ send = sendFeedback, from = pageBeforeFeedback, ask }: {
   send?: (body: FeedbackSend) => Promise<FeedbackItem>;
@@ -185,7 +179,7 @@ export function FeedbackHistory({ load = myFeedback }: { load?: () => Promise<Fe
               <details className="feedback-sent">
                 <summary>
                   <span>
-                    <strong>{KIND_WORDS[item.kind ?? ''] ?? item.kind}</strong>, <When iso={item.created_at} />.{' '}
+                    <strong>{KIND_WORDS[item.kind ?? ''] ?? item.kind}</strong>, {showWhen(item.created_at)}.{' '}
                     <span className="hint">
                       {STATUS_WORDS[(item.status ?? 'new') as FeedbackStatus]}
                       {item.reply_note ? ', with a reply' : ''}

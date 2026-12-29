@@ -229,7 +229,9 @@ stored price and never resolve again; and quotations (slice 8) re-price through 
 Decision 6 is built in slice 6 (migration V44; `docs/specs/trade-capabilities.md` sections 5 and 11). The choices it left open:
 
 1. **The limit is checked under the buyer's row lock, before any stock lock.** A credit sale with the capability on locks the
-   customer row (`SELECT ... FOR UPDATE`) first, then compares exposure with the limit, then inserts the sale and moves stock,
+   customer row (`SELECT ... FOR NO KEY UPDATE`; `FOR UPDATE` until issue #1720, which also blocked the foreign key check of a
+   cash sale naming the buyer, so that sale and a credit sale could each wait for the other) first, then compares exposure
+   with the limit, then inserts the sale and moves stock,
    so two shops selling to one buyer queue on the row and the second sees the first one's sale. Exposure is the tenant-wide
    balance of completed credit sales, imported ones included, plus the sale. Equal to the limit is allowed. The refusal names
    the amount over the limit and nothing else, so no other branch's sales leak. A holder of `retail.credit.override` at the

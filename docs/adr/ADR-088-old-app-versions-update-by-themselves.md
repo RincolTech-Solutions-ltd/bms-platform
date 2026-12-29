@@ -45,10 +45,15 @@ arrive, and the update screen and its cover show the business's own icon.
 **Amended by issue #1709 (29 Dec 2026):** decision 14 no longer claims to explain the failed run, says that text typed in any form holds a page load back, and
 names the one case where such text is lost.
 
+**Amended by issue #1705 (29 Dec 2026):** decision 14 says what a saving does when the server only gives errors: it waits, asks now and then, and ends after about 30 seconds.
+
 **Amended by issue #1687 (29 Dec 2026):** decision 14 below is added: an update goes on after failed answers and after a line that went dead.
 
 **Amended by issue #1677 (29 Dec 2026):** decision 11 says what stands before Try again loads a page with something unsaved, what is said when this browser does
 not read a page, that a tap asks the server before the phone's word that it is offline is believed, and that the tunnel's own errors count as a server in trouble.
+
+**Amended by issues #1695 and #1696 (29 Dec 2026):** the words about unsaved work stand before every button of a screen that did not open, and a tap that gets
+a new version asks the server too before it believes that the phone is offline (decision 11).
 
 ## Context
 
@@ -327,7 +332,9 @@ commit time as well.
     - **Said before anything is lost (added by #1677).** When only a page load is left and something on the page is unsaved, Try again does not load it: it says
       "The app must load again to open this page. Anything you have not saved may be lost." with Load the page again, which does. For a second after
       the words appear a tap does nothing, and a key held down counts once, so a double tap cannot load the page before they are read. The words go when the work
-      has been saved. It says the same when a part of an open screen did not come.
+      has been saved. It says the same when a part of an open screen did not come, and since #1695 Load the page again does so on "This screen could not open.", on its
+      notice (decision 4) and on the screen that is not saved on the phone. The work is looked for once more just before the page goes, since the server is asked first and somebody
+      can type meanwhile: then the words come and the page stays.
     - **A page this browser does not read (added by #1677).** Every file is here and the browser says that it cannot read the script. The page loads again once as
       above, since the copy may have been bad; when the same screen of the same build fails the same way on the new page, it says "This page does not open in this
       browser. Try again. If it still does not open, update the browser." It does not say that the browser is too old: half a file that keeps coming looks
@@ -335,7 +342,9 @@ commit time as well.
       goes when the screen opens. Two files that do not belong together (a missing export) are a `SyntaxError` too, and are not taken for this.
     - **A phone that says wrongly that it is offline (added by #1677).** On a tap `/healthz` is asked, for 3 seconds at most, before that is believed. By itself the
       app still goes by the phone's word. With no internet, Load the page again on "This screen could not open." says "You are offline. Try
-      again when you are back online.", where it was busy for 15 seconds and then said nothing.
+      again when you are back online.", where it was busy for 15 seconds and then said nothing. Since #1696 the same holds for every tap that gets a new
+      version: Load the page again on "A new version of the app is ready." and on the notice over unsaved work, Update now, and Try again on the update screen.
+      Update now on a phone that is offline says "You are offline. The app will update when you are back online.", where it said that it would start in a moment.
     - **Nothing else is touched.** No sale, draft, sign-in or worker registration is removed.
     - The camera of the barcode scanner loads the same way but never loads the page again: the sale behind it stays.
     - A file that neither arrives nor fails is still waited for while the server answers (ADR-150 decision 7): a big screen on 2G is slow, not missing.
@@ -372,6 +381,15 @@ commit time as well.
       page's own file never were. They are now, all by one rule: a request is given up when nothing at all has come for 10 seconds, for it or for any
       other file being saved. So a slow line is not cut off, nor is a file that waits its turn behind a slow one. A file that got only silence is asked for
       again without using up its two tries; after six silences for one file, whatever failed between them, the line counts as dead and the install ends, to go on at the next one.
+    - **A server that only gives errors is not asked for every file (added by #1705).** Each file that came back as an error was asked for twice, and the
+      saving went through the whole list: some 740 requests from one phone, to a server already in trouble. Now 20 failed requests in a row, a refusal or a line that fails at once, stop
+      the list. One good answer sets the count back.
+      - **A short outage does not end the saving.** It waits and asks for one file about every 3 seconds, ten times at most. When one comes it goes on with
+        the rest, also with the files that were refused meanwhile. After about 30 seconds with none it ends. Ending at once was tried in review: a server away for 3 to 10 seconds
+        then left the too-old screen on its button, since the second start found the server still away. In all a server that stays away gets some 40 requests for files, not 740.
+      - **What is saved is kept,** so the next start asks for the rest. A server back only after those 30 seconds may leave the too-old screen on its button.
+      - **A 404 or a 410 does not count.** It says that one file is gone, not that the server is in trouble, and pictures gone for good must not keep a phone from the others. So nothing ends
+        that case early: if every file is a 404 the phone still asks some 740 times, of a server that is well. Silence does not count either, it has its own limit above.
     - **Reproduced in both browsers: the internet was away for a moment while the new version was saved, and the saving failed once it was back.** The
       files asked for in that moment were lost, so the screen ended in "The app could not finish updating" and a button, where it had promised to go on by
       itself. On the too-old screen a saving that failed is now started once more by itself, whether or not the page noticed that the internet was

@@ -3,7 +3,7 @@ import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useStat
 import { createPortal } from 'react-dom';
 import { icons } from '../../../components/icons';
 import { announceToSheet } from '../../../app/ui/announce';
-import { BusyButton } from '../../../app/ui/BusyButton';
+import { BusyButton, onePress } from '../../../app/ui/BusyButton';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from '../../../api/retail-errors';
 import { keyMayBeRecorded, refusedStatus } from '../../../api/sent-keys';
 import { onPersonLeft } from '../../../auth/session';
@@ -108,6 +108,12 @@ function useClearOfField(pill: RefObject<HTMLElement>): boolean {
   return top;
 }
 
+/**
+ * A message up to this many letters keeps its button beside it: at normal text size it is narrower than the 176 px that `.toast-acts` keeps for the
+ * words. With large text it can be wider, and then wraps beside the button.
+ */
+const SHORT_MESSAGE = 20;
+
 export function Toast({ message, tone, silent = false, action, more }: { message: string; tone: ToastTone; silent?: boolean; action?: ToastAction; /** Muted words after the message, such as how many more there are. */ more?: string }) {
   const announce = silent ? { 'aria-hidden': true } : tone === 'error' ? { role: 'alert', 'aria-live': 'assertive' as const } : { role: 'status', 'aria-live': 'polite' as const };
   const pill = useRef<HTMLParagraphElement>(null);
@@ -116,13 +122,13 @@ export function Toast({ message, tone, silent = false, action, more }: { message
   }, [message, silent, tone]);
   const top = useClearOfField(pill);
   return (
-    <p ref={pill} {...announce} className={`toast toast-${tone}${top ? ' toast-top' : ''}`}>
+    <p ref={pill} {...announce} className={`toast toast-${tone}${top ? ' toast-top' : ''}${action && message.length > SHORT_MESSAGE ? ' toast-acts' : ''}`}>
       <span className="toast-icon">{TONE_ICON[tone]}</span>
-      <span>{message}</span>
+      <span className="toast-words">{message}</span>
       {more && <span className="toast-more">{more}</span>}
       {action && (
         // Undo writes, so it is a BusyButton (design system rule 6): busy, and said Working, while its request runs.
-        <BusyButton type="button" className="toast-action" busy={action.busy ?? false} onClick={action.run}>
+        <BusyButton type="button" className="toast-action" busy={action.busy ?? false} onKeyDown={onePress} onClick={action.run}>
           {action.label}
         </BusyButton>
       )}

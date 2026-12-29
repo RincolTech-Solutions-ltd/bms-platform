@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
-import { businessZone } from '../../../api/retail';
+import { showWhen } from '../../../api/business-day';
 import { SmsError, sms, type SmsSettings, type SmsSettingsChange } from '../../../api/sms';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
@@ -44,12 +44,6 @@ export function Field({ id, label, hint, error, children }: { id: string; label:
   );
 }
 
-function When({ iso }: { iso: string | null }) {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return <>{Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: businessZone() })}</>;
-}
-
 /** The message under a failed save: the server's words, with the field messages next to their boxes. */
 function failureOf(error: unknown): { message: string | null; fields: Record<string, string> } {
   if (!error) return { message: null, fields: {} };
@@ -78,7 +72,7 @@ export function SwitchPanel({ saved, canManage, busy, error, onChange }: {
       {note && <p role="note" className="alert alert-info">{note}</p>}
       {saved.enabled && saved.acknowledged_at && (
         <p className="hint">
-          Switched on after the notice was accepted on <When iso={saved.acknowledged_at} />.
+          Switched on after the notice was accepted on {showWhen(saved.acknowledged_at)}.
         </p>
       )}
       {error && <p role="alert" className="alert alert-danger">{error}</p>}

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isStaleAppError, loadFreshApp, OFFLINE_MESSAGE, reloadOnce } from './stale-app';
+import { claimReload, isStaleAppError, loadFreshApp, OFFLINE_MESSAGE } from './stale-app';
 import * as updateProgress from './update-progress';
 
 // #491: a phone still on the app from before a deploy tapped a Home card and got the raw
@@ -30,23 +30,17 @@ describe('stale app after a deploy', () => {
     expect(isStaleAppError(undefined)).toBe(false);
   });
 
-  it('reloads once, then not again within a minute', () => {
+  it('one reload can be claimed, then none within a minute', () => {
     const storage = memory();
-    let reloads = 0;
-    const reload = () => void reloads++;
-    expect(reloadOnce(1_000, storage, reload)).toBe(true);
-    expect(reloadOnce(30_000, storage, reload)).toBe(false);
-    expect(reloadOnce(62_000, storage, reload)).toBe(true);
-    expect(reloads).toBe(2);
+    expect(claimReload(1_000, storage)).toBe(true);
+    expect(claimReload(30_000, storage)).toBe(false);
+    expect(claimReload(62_000, storage)).toBe(true);
   });
 
-  it('never reloads when the browser refuses storage, so it cannot loop', () => {
-    let reloads = 0;
-    const reload = () => void reloads++;
-    expect(reloadOnce(1_000, null, reload)).toBe(false);
-    expect(reloadOnce(1_000, blocked, reload)).toBe(false);
-    expect(reloadOnce(1_000, forgetful, reload)).toBe(false);
-    expect(reloads).toBe(0);
+  it('none can be claimed when the browser refuses storage, so it cannot loop', () => {
+    expect(claimReload(1_000, null)).toBe(false);
+    expect(claimReload(1_000, blocked)).toBe(false);
+    expect(claimReload(1_000, forgetful)).toBe(false);
   });
 });
 
@@ -86,7 +80,6 @@ describe('loading the fresh app', () => {
     expect(reg.update).not.toHaveBeenCalled();
     expect(del).not.toHaveBeenCalled();
     expect(OFFLINE_MESSAGE).toBe('You are offline. The app will update when you are back online.');
-    expect(reloadOnce(1_000, memory(), reload)).toBe(false);
   });
 
   it('reloads at once when no new worker is found', async () => {
@@ -161,7 +154,7 @@ describe('loading the fresh app', () => {
     const waiting = worker('installed');
     reg.update = vi.fn(async () => void (reg.waiting = waiting));
     const reload = vi.fn();
-    const done = loadFreshApp(reload, 60_000, true, true);
+    const done = loadFreshApp(reload, 60_000, false, true);
     await vi.waitFor(() => expect(listening()).toBe(1));
     expect(waiting.postMessage).toHaveBeenCalledWith({ type: 'BMS_TAKE_OVER' });
     expect(reload).not.toHaveBeenCalled();
@@ -176,7 +169,7 @@ describe('loading the fresh app', () => {
     const installing = worker('installing');
     reg.update = vi.fn(async () => void (reg.installing = installing));
     const reload = vi.fn();
-    const done = loadFreshApp(reload, 60_000, true, true);
+    const done = loadFreshApp(reload, 60_000, false, true);
     await vi.waitFor(() => expect(listening()).toBe(1));
     expect(installing.postMessage).not.toHaveBeenCalled();
     installing.become('installed');
@@ -191,7 +184,7 @@ describe('loading the fresh app', () => {
     const installing = worker('installing');
     reg.update = vi.fn(async () => void (reg.installing = installing));
     const reload = vi.fn();
-    const done = loadFreshApp(reload, 60_000, true, true);
+    const done = loadFreshApp(reload, 60_000, false, true);
     await vi.waitFor(() => expect(reg.update).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 0));
     installing.become('redundant');
@@ -297,7 +290,7 @@ describe('loading the fresh app', () => {
     const waiting = worker('installed');
     reg.update = vi.fn(async () => void (reg.waiting = waiting));
     const reload = vi.fn();
-    const done = loadFreshApp(reload, 3_000, true, true);
+    const done = loadFreshApp(reload, 3_000, false, true);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(await done).toBe('waiting');
     expect(reload).not.toHaveBeenCalled();

@@ -138,7 +138,7 @@ class AccountsService {
     }
 
     /**
-     * Locks the buyer's row ({@code SELECT ... FOR UPDATE}) and returns the account. The sale calls this before it takes any
+     * Locks the buyer's row ({@link AccountsRepository#terms}) and returns the account. The sale calls this before it takes any
      * stock balance lock, so two shops selling to one buyer at once queue here and the second one sees the first one's sale
      * (spec 5.2). The caller has checked the buyer exists.
      */
