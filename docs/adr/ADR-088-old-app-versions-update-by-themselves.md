@@ -57,7 +57,7 @@ a new version asks the server too before it believes that the phone is offline (
 
 **Amended by issue #1715 (29 Dec 2026):** the too-old screen, which comes up by itself, asks the server too (decisions 3 and 11).
 
-**Amended by issue #1747 (30 Dec 2026):** decision 15 below is added: a file or a page that does not come although the internet works, by a blocker or a stuck worker.
+**Amended by issue #1747 (30 Dec 2026):** decision 15 below is added: a file or a page that does not come although the internet works, by a blocker or a stuck worker; and decision 16: a new worker in the place of one that answers nothing.
 
 **Amended by issue #1717 (29 Dec 2026):** when Try again brings nothing more for a minute, the update screen says to close the app fully and open it again (decision 14).
 
@@ -485,17 +485,30 @@ commit time as well.
       to the browser the files that were lost and all that it does not hold; with a storage that hangs that is everything, the page too. What it holds it goes on answering, and with no internet
       everything, so a start without the internet, also one the phone does not know of, opens from the saved copy as before. The file is asked for again at once. A browser that remembers the
       failure needs a page load, which stays the one of decision 11: once for each build, never over unsaved work, and now never by itself while a save has no answer either.
-      Nothing is unregistered or deleted: push notices, the outbox, drafts and what is saved stay. For a worker that answers nothing at all this is no help; that is the rest of #1747.
+      Nothing is unregistered or deleted: push notices, the outbox, drafts and what is saved stay. For a worker that answers nothing at all this is no help: that is decision 16.
     - **True words.** "This page did not open, but the internet works. Tap Try again." when the server has just answered; the words about the internet only when it has not. The cover of a page that
       loads says after ten seconds "This is taking longer than usual. Keep waiting, or tap Open again.", and Open again loads the page round the worker. No screen says "Slow internet" any more: the app does not measure it.
     - **The report says more** (decision 12): how many files of how many did not come, after how many milliseconds that was known (a blocker refuses in a few), how fast the worker answered, and
       whether going round it helped. Still no person and no business. An app from before sends less and is read as before.
     - **Not done.** A request in the worker that never ends is still waited for while the server answers (decision 11).
 
+16. **A worker that answers nothing at all gets a new one in its place (added by #1747).** Every request of the page, those to the server too, then waits for that worker, for more than a minute in
+    WebKit and in Chromium, and with it any report. No phone is known to have met this; it was found while looking for the cause of decision 15.
+    - **When.** A screen that neither came nor failed after 5 seconds has the page ask the worker itself for its build. That needs no network, so a slow line is never taken for this. Nothing for 4
+      seconds is dead. They are counted in 16 looks and not as one wait, so a page that was itself too busy, or asleep, counts none of that time. Open again on the covers asks the same.
+    - **How.** `/sw.js?again` is registered, or `/sw.js` when the dead one is that one: another address of the same script makes the browser install it anew **in the same registration**, so push notices
+      stay, and it finds what is saved by build. Two tabs ask for the same address, which the browser installs once. At most once in the life of a page. The next start registers `/sw.js` again, which installs once more
+      from what is on the phone.
+    - **The page.** What waited for the dead worker is never answered in WebKit, not after the new one is there either, so the import hangs. The files are asked for through the new worker and the page then loads once,
+      by the rules of decision 11: never by itself over unsaved work or a save with no answer; then the words with Try again stand, and the second tap loads it.
+    - **Sends.** One that is with the server already goes on, for the worker had passed it by. One that waits for the dead worker has not left the phone; the client's own time limit ends it, and it is sent
+      again under the same key, so the server records it once, also when the first one leaves after all.
+
 ## Consequences
 
 **Better:**
 
+- A worker that has died no longer holds the app until the browser finds out by itself (#1747).
 - A phone whose browser refuses files by their names, or whose worker's storage or requests fail, opens the app, and no screen blames the internet without knowing (#1747).
 
 - One lost file no longer closes the app: the screen opens some seconds later, or says what is true with a button that can help (#1670).

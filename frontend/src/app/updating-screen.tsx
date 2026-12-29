@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom';
 import { somethingUnanswered } from '../api/sent-keys';
 import { standalone } from '../install/standalone';
-import { stepAside } from '../offline/readiness';
+import { reviveWorker, stepAside } from '../offline/readiness';
 import { APP_ICON, updateIcon } from './business-icon';
 import { draftInTab } from './draft-in-tab';
 import { LOOK_EVERY_MS, phoneIsFull, savedSoFar, SLOW_AFTER, STUCK_AFTER, useUpdateProgress, workerStillThere } from './update-progress';
@@ -64,17 +64,23 @@ function UpdateIcon() {
 }
 
 /** Loads the page round the worker, which may be what does not answer. Only from a screen that covers the app as its page loads anyway. */
-const openAgain = () => void stepAside().finally(() => location.reload());
+const openAgain = () =>
+  void stepAside()
+    .then((answered) => answered || reviveWorker())
+    .finally(() => location.reload());
 
 /** What stands under a full bar once it takes long. */
-const TakesLong = () => (
-  <>
-    <p className="update-note">{LONG_WORDS}</p>
-    <button type="button" className="btn btn-primary" onClick={openAgain}>
-      {OPEN_AGAIN}
-    </button>
-  </>
-);
+function TakesLong() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <>
+      <p className="update-note">{LONG_WORDS}</p>
+      <button type="button" className="btn btn-primary" disabled={busy} onClick={() => (setBusy(true), openAgain())}>
+        {OPEN_AGAIN}
+      </button>
+    </>
+  );
+}
 
 /**
  * The moment before the page loads again by itself (AutoUpdateLayer, #1519): the same screen, with what the cover of the next page says

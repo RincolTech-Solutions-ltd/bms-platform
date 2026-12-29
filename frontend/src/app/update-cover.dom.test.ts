@@ -224,21 +224,43 @@ describe('what the cover says while the page loads (#1622)', () => {
     expect(says()).toBe('opening');
   });
 
-  it('Open again asks the worker to stand aside before it loads the page, and waits for its word no longer than a moment (#1747)', () => {
+  it.each([
+    ['answers', 1],
+    ['answers nothing, so a new one is put in its place', 2],
+    ['answers nothing, and no new one comes', 3],
+  ])('Open again asks the worker to stand aside before it loads the page: it %s (#1747)', async (_words, way) => {
     document.body.innerHTML += '<div id="update-cover"><button data-when="slow">Open again</button></div>';
     const asked: { type: string }[] = [];
-    worker = { controller: { postMessage: (message: { type: string }) => asked.push(message) } };
-    vi.stubGlobal('navigator', { onLine: true, serviceWorker: worker });
+    const sw = Object.assign(new EventTarget(), {
+      controller: {
+        scriptURL: 'https://shop.example/sw.js',
+        postMessage: (message: { type: string }, [port]: { onmessage: unknown }[]) => {
+          asked.push(message);
+          if (way === 1) (port as unknown as { other: { onmessage: () => void } }).other.onmessage();
+        },
+      },
+      register: vi.fn(async () => void (way === 2 && sw.dispatchEvent(new Event('controllerchange')))),
+    });
+    vi.stubGlobal('MessageChannel', class {
+      port1 = {};
+      port2 = { other: this.port1 };
+    });
+    vi.stubGlobal('navigator', { onLine: true, serviceWorker: sw });
     coverStays();
     firstPaint();
     vi.advanceTimersByTime(SLOW_AFTER * 1_000);
     expect(says()).toBe('opening whole slow');
     document.querySelector('button')!.click();
     expect(asked).toEqual([{ type: 'BMS_STEP_ASIDE' }]);
-    expect(reload).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(1_500);
-    expect(reload).toHaveBeenCalledTimes(1);
-    vi.advanceTimersByTime(10_000);
+    // The press is seen at once.
+    expect(says()).toBe('opening whole');
+    expect(reload).toHaveBeenCalledTimes(way === 1 ? 1 : 0);
+    await vi.advanceTimersByTimeAsync(3_990);
+    expect(sw.register).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(sw.register.mock.calls).toEqual(way === 1 ? [] : [['/sw.js?again', { scope: '/' }]]);
+    expect(reload).toHaveBeenCalledTimes(way === 3 ? 0 : 1);
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(reload).toHaveBeenCalledTimes(1);
   });
 

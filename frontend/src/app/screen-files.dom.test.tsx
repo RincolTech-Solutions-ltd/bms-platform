@@ -895,3 +895,81 @@ it('a worker that does not answer, and a file that never comes: true words, and 
   expect(screen.getByRole('alert').textContent).toBe('This page did not open, but the internet works. Tap Try again.Try again');
   expect(bodies()).toMatchObject([{ said: null, around: 'failed' }]);
 });
+
+/** A worker that is dead until a new one is registered; the import asked for before never ends, as in WebKit. */
+function deadWorker(answers = false) {
+  const say = (alive: boolean, script: string) => ({ scriptURL: `https://shop.example${script}`, postMessage: (_message: unknown, ports?: MessagePort[]) => void (alive && ports?.[0]?.postMessage(OWN)) });
+  const sw = Object.assign(new EventTarget(), {
+    controller: say(answers, '/sw.js'),
+    register: vi.fn(async (script: string) => {
+      sw.controller = say(true, script);
+      sw.dispatchEvent(new Event('controllerchange'));
+    }),
+    getRegistration: async () => null,
+    getRegistrations: async () => [],
+  });
+  stuckWorker();
+  Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: sw });
+  return sw;
+}
+const hanging = () => {
+  const load = importing(() => true);
+  load.mockImplementation(() => new Promise(() => {}));
+  return load;
+};
+
+it('the worker is dead: a new one comes, the file with it, and the page loads once by itself, for the import never ends (#1747)', async () => {
+  const sw = deadWorker();
+  server[FILE] = whole;
+  const load = hanging();
+  await open(load);
+  await pass(5_000);
+  expect(sw.register).toHaveBeenCalledTimes(1);
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('the worker is dead and something is unsaved: no page load by itself, true words, and the second tap loads it (#1747)', async () => {
+  const sw = deadWorker();
+  server[FILE] = whole;
+  const { setUnsavedWork } = await import('./unsaved-work');
+  setUnsavedWork('cart', true);
+  let error: unknown;
+  const { openScreen } = await import('./screen-files');
+  void openScreen(hanging()).catch((e: unknown) => (error = e));
+  await pass(20_000);
+  expect(sw.register).toHaveBeenCalledTimes(1);
+  expect(reload).not.toHaveBeenCalled();
+  await show(error);
+  expect(screen.getByRole('alert').textContent).toBe('This page did not open, but the internet works. Tap Try again.Try again');
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(5_000);
+  expect(reload).not.toHaveBeenCalled();
+  expect(screen.getByRole('alert').textContent).toMatch(/not saved|unsaved/i);
+  fireEvent.click(screen.getByRole('alert').querySelector('button')!);
+  await pass(5_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('a slow line and a worker that answers: nothing is registered or loaded, however long the screen takes (#1747)', async () => {
+  const sw = deadWorker(true);
+  await open(hanging());
+  await pass(60_000);
+  expect(sw.register).not.toHaveBeenCalled();
+  expect(reload).not.toHaveBeenCalled();
+  expect(files()).toHaveLength(0);
+});
+
+it('a screen slow to come after a new worker took over is only slow (#1747)', async () => {
+  const sw = deadWorker();
+  server[FILE] = whole;
+  await open(hanging());
+  await pass(20_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+  const next = hanging();
+  next.toString = () => '()=>pre(()=>import("./other-1.js"),deps([3]))';
+  await open(next);
+  await pass(60_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+  expect(sw.register).toHaveBeenCalledTimes(1);
+});

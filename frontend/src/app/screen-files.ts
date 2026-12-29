@@ -1,5 +1,5 @@
 import { somethingUnanswered } from '../api/sent-keys';
-import { pageBuild, replacedByWorker, buildOf, stepAside } from '../offline/readiness';
+import { pageBuild, replacedByWorker, buildOf, inCharge, reviveWorker, stepAside } from '../offline/readiness';
 import { pageHasWork } from './page-work';
 import { claimReload, fileWithin, isOffline, isStaleAppError, LEAVE_MS, lineWorks, SCREEN_FILE_MS, serverAnswers } from './stale-app';
 import { hasUnsavedWork } from './unsaved-work';
@@ -24,6 +24,10 @@ const inTrouble = (status: number) => (status >= 502 && status <= 504) || (statu
 const AT_A_TIME = 6;
 /** How long one file may take to begin, and then to end. */
 const FILE_MS = 30_000;
+/** A screen not here after this long has its worker asked whether it lives: on a slow line it says so at once. */
+const WORKER_LOOK_MS = 5_000;
+/** How long the screen may still take to come once a new worker is there. */
+const AFTER_NEW_MS = 1_000;
 /** How long the server may take to say which build it serves. */
 const BUILD_MS = 5_000;
 /** Asks the worker for the server's copy instead of its own (public/offline-sw.js). */
@@ -61,6 +65,10 @@ export class ScreenFileLost extends Error {
     super('A file of this screen did not arrive', { cause });
   }
 }
+
+/** The worker that the browser asked for this screen was dead (issue #1747). A new one is there, but WebKit never ends what waited for the old
+ * one, so the import hangs for as long as the page lives and only a page load opens the screen. */
+class WorkerWasDead extends Error {}
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -409,6 +417,12 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
       // The import says best what the screen needs, so it is asked whatever else is missing. Not without its own script, nor without its looks:
       // Vite would open it bare.
       if ((files.own && !here.has(files.own)) || lost.some(({ path }) => path.endsWith('.css'))) continue;
+      // An import that hangs is not joined again.
+      if (cause instanceof WorkerWasDead) {
+        if (file) continue;
+        remembered = true;
+        break;
+      }
       try {
         return await limit.within(openOnce(load, files));
       } catch (error) {
@@ -470,6 +484,25 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
   throw lost;
 }
 
+/** `opening`, or a WorkerWasDead rejection when it neither comes nor fails because the worker is dead, which has a new one by then. */
+function unlessDead<T>(opening: Promise<T>): Promise<T> {
+  const asked = inCharge();
+  return new Promise((resolve, reject) => {
+    let ended = false;
+    const look = setTimeout(async () => {
+      if (!(await reviveWorker(asked))) return;
+      await wait(AFTER_NEW_MS);
+      if (!ended) reject(new WorkerWasDead('The worker answered nothing'));
+    }, WORKER_LOOK_MS);
+    const end = () => {
+      ended = true;
+      clearTimeout(look);
+    };
+    opening.then(end, end);
+    opening.then(resolve, reject);
+  });
+}
+
 /**
  * A screen's import, asked for again while its files do not arrive; a ScreenFileLost rejection in the end. `whole`: it is a page and not a part of
  * one, so the page may load again for it. `load` starts this screen's import and nothing else: what else it started would count as the screen's.
@@ -479,9 +512,9 @@ export async function openScreen<T>(load: () => Promise<T>, whole = true): Promi
   const files = filesOf.get(name) ?? { own: '', all: new Set<string>() };
   filesOf.set(name, files);
   try {
-    return await openOnce(load, files);
+    return await unlessDead(openOnce(load, files));
   } catch (error) {
-    if (!isFileError(error)) throw error;
+    if (!isFileError(error) && !(error instanceof WorkerWasDead)) throw error;
     return openAgain(load, files, whole, 0, false, error);
   }
 }
