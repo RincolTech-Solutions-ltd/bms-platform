@@ -77,6 +77,8 @@ asked, months ago, that the app set the date, and that only the owner may put an
      else wants those rows. That guard is asked once, when the import starts, so nobody may sell until it ends. The same goes for an
      import under the approved trading override, and for the `import-retail` command, which does not ask the guard. No order would
      help there: a file or batch holds the numbers to its end, longer than a sale waits.
+   - The starting stock of Import items is dated today as read once all its stock is locked (issue #1710). A list kept on the phone
+     offline keeps the day the phone made it.
    - Not covered: advances and their repayments, stock moves, usage, stock counts and Quick add's own stock still read the clock
      more than once or before a lock. The ledger's own locks are taken when the entry is posted, after its day is fixed.
    - Times that are not the entry's day are still read where they are written: the time on a stock movement or an audit row, and

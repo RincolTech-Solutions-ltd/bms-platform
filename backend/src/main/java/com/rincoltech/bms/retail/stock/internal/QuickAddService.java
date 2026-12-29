@@ -394,15 +394,17 @@ class QuickAddService {
 
     /**
      * Import items (issue #870, ADR-101 amendment of 6 Nov 2026): how many of an item there are now, added at the branch as Quick
-     * add adds it, one opening movement under the balance row's lock, dated {@code day} (today, or the day a list kept on the
-     * phone was made). The branch was checked by {@link ImportedStockAdapter#check} before any item was made.
+     * add adds it, one opening movement under the balance row's lock, dated {@code made}, the day a list kept on the phone was
+     * made, or when that is null today, read once every stock row is locked (ADR-120 decision 8). The branch was checked
+     * by {@link ImportedStockAdapter#check} before any item was made.
      *
      * <p>Every balance row is locked before the first is added, in item order as a sale locks them (issue #1704). Row by row an
      * import held one item, and with its journal entry the numbering of the journal, while it waited for the next item; a sale that
      * held that one could then wait for the import.
      */
-    void addOpenings(UUID branch, List<ImportedStock.Counted> rows, LocalDate day, UUID importId) {
+    void addOpenings(UUID branch, List<ImportedStock.Counted> rows, LocalDate made, UUID importId) {
         rows.stream().map(ImportedStock.Counted::productId).distinct().sorted().forEach(id -> ledger.lock(branch, id));
+        LocalDate day = made == null ? entryDates.today() : made;
         for (ImportedStock.Counted row : rows) {
             ProductSnapshot product = catalogue
                     .find(row.productId())

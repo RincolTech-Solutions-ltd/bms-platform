@@ -1,5 +1,6 @@
 import type { components } from '../api/schema';
 import type { Product, SalePayment, SaleRequest, WholesaleSaved } from '../api/retail';
+import { BUSY_CODES } from '../api/retail-errors';
 import { SALE_ANSWER_MS } from './connectivity';
 
 // The outbox of sales made offline (issue #458, ADR-067): what one queued sale holds, the order they go in, the backoff
@@ -349,6 +350,10 @@ export function classify(status: number, body: unknown): SendOutcome {
   if (status === 409 && IN_PROGRESS_CODES.includes(b.code ?? '')) {
     return { kind: 'retry', code: b.code, message: 'The server is still recording this sale.', answered: false };
   }
+  // Issue #1710: nothing was saved, and nothing is wrong with what was sent. It goes again as after any answer that did not take it.
+  if (status === 409 && BUSY_CODES.includes(b.code ?? '')) {
+    return { kind: 'retry', code: b.code, message: 'The server was busy with other work. It is sent again soon.', answered: true };
+  }
   // 426: this app is too old for the server (#576). The sale waits in the outbox for the new app, which sends it, and the answer
   // does not count towards giving up: the server never looked at the sale.
   if (status === 408 || status === 409 || status === 425 || status === 426 || status === 429 || status >= 500 || status === 0) {
@@ -381,7 +386,8 @@ export function classifyEntry(status: number, body: unknown, kind?: EntryKind): 
   const read = classify(status, body);
   if (read.kind === 'retry' && IN_PROGRESS_CODES.includes(read.code ?? '')) return { ...read, message: 'The server is still recording this entry.' };
   // Any other 409 of an entry is a clash the person must look at (the savings suggestion changed, the day is saved): a refusal.
-  if (status === 409) {
+  // A server busy with other work (issue #1710) is not one.
+  if (status === 409 && !(read.kind === 'retry' && BUSY_CODES.includes(read.code ?? ''))) {
     const b = (body ?? {}) as { code?: string; detail?: string };
     // A price change kept on the phone (issue #1055, ADR-152) whose item changed since the phone last read it.
     if (kind === 'price' && b.code === VERSION_CONFLICT) return { kind: 'refused', code: b.code, message: STALE_PRICE_WORDS };

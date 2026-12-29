@@ -276,6 +276,38 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
         assertThat(editsSplitOverTwoDays()).isZero();
     }
 
+    /** Issue #1710: an import that waited for the stock of an item is one of the new day too, on the movement and in the books. */
+    @Test
+    void anImportThatWaitedOverMidnightIsOneOfTheNewDay() {
+        String code = TestDatabase.owner()
+                .sql("SELECT code FROM retail_products WHERE id = ?")
+                .param(product)
+                .query(String.class)
+                .single();
+        Map<String, Object> list = Map.of(
+                "branch_id",
+                hq,
+                "csv",
+                "description,category,unit,qty,sell_price,stock_only\nTest Product %s,Test Category %s,u-%s,3,,yes\n"
+                        .formatted(code, code, code.toLowerCase()));
+        ResponseEntity<JsonNode> done = waitingOverMidnight(
+                "/products/import?dry_run=false",
+                list,
+                "SELECT 1 FROM retail_stock_balances WHERE product_id = ? FOR UPDATE",
+                product);
+        assertThat(done.getStatusCode()).as("%s", done.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(TestDatabase.owner()
+                        .sql("""
+                                SELECT m.business_date || ' ' || e.entry_date FROM retail_stock_movements m
+                                  JOIN journal_entries e ON e.tenant_id = m.tenant_id AND e.source_type = m.source_type AND e.source_id = m.source_id
+                                 WHERE m.tenant_id = ? AND m.product_id = ? AND m.note = 'Import items'
+                                """)
+                        .params(t.tenantId(), product)
+                        .query(String.class)
+                        .list())
+                .containsExactly(THE_16TH + " " + THE_16TH);
+    }
+
     /**
      * Review of #1693: the first item was never held at the shop. A sale has just made its stock row and goes on to the second
      * item. The purchase waits for the first row and holds nothing the sale needs; when it passed over the missing row and
