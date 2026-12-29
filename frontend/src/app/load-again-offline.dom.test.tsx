@@ -36,13 +36,14 @@ afterEach(() => {
   Reflect.deleteProperty(window.navigator, 'serviceWorker');
 });
 
-const error = new Error('Importing a module script failed.');
+/** The file is gone since a newer version came (issue #1670). */
+const gone = async () => new (await import('./screen-files')).ScreenFileLost(true, null, async () => undefined);
 /** The three places the button is: a file that never came, one that failed, and the notice while a cart is in progress. */
 async function show(where: string) {
   const { ScreenNotSaved, RouteError } = await import('./stale-app');
   const { AutoUpdateLayer, reportPreloadError } = await import('./auto-update');
   if (where === 'never came') render(<ScreenNotSaved />);
-  if (where === 'failed') render(<RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} />);
+  if (where === 'failed') render(<RouteError {...({ error: await gone() } as unknown as Parameters<typeof RouteError>[0])} />);
   if (where === 'with a cart') {
     const { setUnsavedWork } = await import('./unsaved-work');
     setUnsavedWork('cart', true);
@@ -84,7 +85,7 @@ it('the notice\'s button says it is working while the saved files are looked at'
 it('nothing opens the saved build by itself: the network coming back while the app still counts as offline changes nothing', async () => {
   phoneHolds(SAVED);
   const { RouteError } = await import('./stale-app');
-  render(<RouteError {...({ error } as unknown as Parameters<typeof RouteError>[0])} />);
+  render(<RouteError {...({ error: await gone() } as unknown as Parameters<typeof RouteError>[0])} />);
   await act(async () => {
     window.dispatchEvent(new Event('online'));
     await new Promise((done) => setTimeout(done, 20));

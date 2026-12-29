@@ -4,6 +4,8 @@ import { flushSync } from 'react-dom';
 import { retail, type Product } from '../../../api/retail';
 import { copyReadAt } from '../../../offline/catalogue';
 import { useOffline } from '../../../offline/offline-context';
+import { useBackCloses } from '../../../app/back';
+import { openScreen } from '../../../app/screen-files';
 import { icons } from '../../../components/icons';
 import { useStaff } from '../context';
 import { findByBarcodeIn, spreadsheetDamaged } from './barcode-state';
@@ -17,7 +19,24 @@ import { Problem, ProductPicker, useIsPhone } from './ui';
 // form adds a line of one or adds one to the line it has. A scanner is read only through the Scan box (D7): keys typed
 // into a quantity, price or count field are never watched, so they are never taken for a scan.
 
-const CameraScanner = lazy(() => import('./camera-scan'));
+const cameraFile = () => lazy(() => openScreen(() => import('./camera-scan'), false).catch(() => ({ default: CameraLost })));
+let CameraScanner = cameraFile();
+
+/** The camera's own file did not arrive (issue #1670): the form behind it stays as it is, and the next press asks for the file again. */
+function CameraLost({ onClose, onType }: { onClose: () => void; onType?: () => void }) {
+  const leave = (then: () => void) => () => {
+    CameraScanner = cameraFile();
+    then();
+  };
+  useBackCloses(true, leave(onClose));
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Scan with the camera" className="camera-scan">
+      <p role="alert" className="alert alert-info">The camera did not load. Type the barcode, or load the page again.</p>
+      {onType && <button type="button" onClick={leave(onType)}>Type the barcode or use a scanner</button>}
+      <button type="button" onClick={leave(onClose)}>Close</button>
+    </div>
+  );
+}
 
 export { cameraSupported } from './scan-button';
 

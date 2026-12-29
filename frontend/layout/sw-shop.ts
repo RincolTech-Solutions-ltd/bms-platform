@@ -90,6 +90,10 @@ export interface Shop {
   oldPage: boolean;
   /** Refreshes sent with a cookie that was already used: a real server ends the session on one (ADR-014). */
   reused: number;
+  /** What the next answer for a path is instead of the file: 'lost', a gateway that gave up, or 'spoilt', half a script that is kept for a year (#1670). */
+  trouble: (path: string) => 'lost' | 'spoilt' | null;
+  /** The files of the build before are gone, as weeks after a deploy. */
+  previousGone: boolean;
   /** How many API answers from now on refuse the app as too old (426, ADR-088 decision 3); one is enough for its update screen. */
   tooOld: number;
   /** The link: how long each answer takes to start, and how fast all of them together come (their gzipped size). Null is no limit. */
@@ -105,7 +109,7 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
   const served: string[] = [];
   const dropped = new Set<string>();
   let session = 0;
-  const shop: Pick<Shop, 'hang' | 'slow' | 'nextWorker' | 'root' | 'other' | 'oldPage' | 'reused' | 'tooOld' | 'link'> = { hang: (_path: string) => false, slow: (_path: string) => 0, nextWorker: '', root: DIST, other: (_path: string) => false, oldPage: false, reused: 0, tooOld: 0, link: null };
+  const shop: Pick<Shop, 'hang' | 'slow' | 'nextWorker' | 'root' | 'other' | 'oldPage' | 'reused' | 'tooOld' | 'link' | 'trouble' | 'previousGone'> = { trouble: (_path: string) => null, previousGone: false, hang: (_path: string) => false, slow: (_path: string) => 0, nextWorker: '', root: DIST, other: (_path: string) => false, oldPage: false, reused: 0, tooOld: 0, link: null };
   // One link for the whole phone: answers wait their turn for its speed, as page, worker and install do on a real one. Done here and
   // not in the browser, whose own throttling leaves the service worker's requests out.
   let free = 0;
@@ -170,7 +174,10 @@ export async function openShop(dropOnce: (path: string) => boolean = () => false
     const file = at(root);
     if (path.startsWith('/assets/') || /^\/workbox-[^/]*\.js$/.test(path)) {
       // The previous build's hashed files stay servable after a deploy (ADR-078, try_files {path} /previous{path}).
-      const found = file ?? at(shop.root === DIST ? DIST_NEXT : DIST);
+      const trouble = shop.trouble(path);
+      if (trouble === 'lost') return send(res, 503, 'text/plain', 'no-store', '503 Service Unavailable');
+      if (trouble === 'spoilt') return send(res, 200, TYPES['.js']!, 'public, max-age=31536000, immutable', 'export {');
+      const found = file ?? (shop.previousGone ? null : at(shop.root === DIST ? DIST_NEXT : DIST));
       if (found) send(res, 200, TYPES[extname(found)] ?? 'application/octet-stream', 'public, max-age=31536000, immutable', readFileSync(found));
       else send(res, 404, 'text/plain', 'no-store', '404 Not Found');
       return;

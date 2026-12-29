@@ -3,7 +3,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
-import { AutoUpdateLayer, screenFileGone, setWorkerRegistration, startAutoUpdate, workerTookOver } from './app/auto-update';
+import { AutoUpdateLayer, setWorkerRegistration, startAutoUpdate, workerTookOver } from './app/auto-update';
 import { startWithoutWorker } from './app/without-worker';
 import { router } from './app/router';
 import { DoneToast, doneToasts } from './areas/staff/retail/toast';
@@ -59,9 +59,6 @@ startAutoUpdate(refreshing);
 // The app saves itself on the phone for a start with the data off, and asks to keep that storage once installed (#1053, ADR-150).
 const quiet = () => router.state.status === 'idle' && queryClient.isFetching() === 0;
 startOfflineSaving(quiet);
-
-// Vite reports a screen file it could not preload (a deploy replaced it): the new app is loaded, or said to be needed (auto-update.tsx).
-window.addEventListener('vite:preloadError', screenFileGone);
 
 // An evening message's link (issue #1307, ADR-204): its token is kept for this tab and taken out of the address.
 keepEveningLink();

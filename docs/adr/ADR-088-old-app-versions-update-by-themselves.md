@@ -35,6 +35,10 @@ is getting the new app loads again (decision 9, "What changed in the wait").
 **Amended by issue #1622 (28 Dec 2026, the product owner):** decision 10 below is added: the cover says what goes on until a screen is there, after
 the reload and in a browser with no service worker too. It replaces decision 7's "after two seconds at most" for a page with nothing on it yet.
 
+**Amended by issue #1670 (29 Dec 2026, the product owner):** decision 11 below is added: a screen file that does not arrive is asked for again, and "a new
+version" is said only when there is one. It replaces decision 4's rule that a failed import is by itself the sign of a new version, and the
+`vite:preloadError` listener of decisions 4 and 9 is gone.
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -272,10 +276,49 @@ commit time as well.
     - **The rules of decision 7 hold.** Nothing here covers a page with somebody's work on it: the cover is on a page that is only just loading, and
       over the old page the 5 seconds stay.
 
+11. **A screen file that does not arrive is asked for again (added by #1670).** On a real iPhone one file of the newest build did not arrive, in Safari and
+    in Chrome. The app took that for a new version, loaded the whole page, met the same trouble and said "A new version of the app is ready." again,
+    for ever. Stopping that one request in WebKit gives the same screen. Why it did not arrive on that phone is not known, so what follows gets out of
+    each cause that was thought of: a request lost on the way, a bad copy in the browser's own cache (these files are kept for a year), a browser that
+    remembers a module that failed for as long as the page lives, and a worker that misses the file and passes on a failed request.
+    - **Again, quietly** (`frontend/src/app/screen-files.ts`, through which every screen of the router loads, and the camera). After 0.3, 1 and 3 seconds, and up to 0.2 seconds more so that
+      phones do not all come back at once, the files of that screen
+      are fetched past the browser's cache (`cache: 'reload'`), which puts the new copy in the place of a bad one, six at a time, and then the
+      screen is imported again. No browser says for certain which file failed, so all files of the screen are asked for: its own, read from the text of the
+      import, and those Vite fetches ahead for it or its script asks for. When all of these are here and the import still fails, everything its scripts import is asked for
+      too, all the way down: Vite names a file that two screens share for the first one only, and a spoilt copy of it, unlike a lost one, gives no error
+      that names it. Two screens that need the same file wait for one answer. Never one of another screen: a lost file that this screen can do without, such as
+      the line on Home about what is new, must not keep it shut. For the same reason the import is asked after each round once the screen's own script and
+      looks are here, whatever else is missing. A stylesheet that failed is put into the page again, which Vite never does. After a 502, 503 or 504 the rest of the round is left out.
+    - **A try ends.** The rule of the first loading holds for asking again too: when nothing has come after 15 seconds and `/healthz` does not answer
+      either, or as soon as the phone is known to be offline, it stops and the offline words stand. With a server that answers, it stops after a minute with no file
+      come. So the button is never busy for much longer than that unless files are arriving.
+    - **Always under its own address.** Another address (`?again=1`) would get past a remembered failure without a page load, but a browser then
+      makes a second copy of the module with state of its own, and what the screen imports would still be remembered as failed. So when every file has come and
+      the import still fails, the page loads again: by itself once for each build in a tab, never with something unsaved, not while another screen
+      still asks for its files, since there is no second time, and counted in the one reload
+      a minute; after that only by a tap. It is no update, so no cover shows.
+    - **The worker asks again too.** A file it does not have is asked for up to three times, and checked by content when a staff screen needs it, before the
+      page hears that it failed. With the header `Bms-Fresh` it answers with the server's copy and keeps that in the place of its own; when none comes, its own
+      stands in.
+    - **A new version is said only when there is one** (`newVersion`): the worker in charge has a newer build, or `/app-build.json` names another build than
+      the page's. When the server does not answer that, a new worker of another build that waits, or a file answered 404 twice, a second apart. A page of HTML in the place of a script is a file that did not
+      come, not one that is gone. A file gone from the very build the server names is no
+      new version. The page then loads that version by itself, once a minute at most. Until #1670 it did not when the router showed this: the one load of the minute
+      was claimed while the screen was being drawn, and React draws the screen after an error twice and throws the first one away, so the load was used up and
+      never made, and "A new version of the app is ready." stood there with its button. It is claimed once the screen stands. The API's `Bms-Build` is not used here: during a release it can be new while the web server still sends the old page (decision 5).
+    - **Else true words.** "This page did not load. Check your internet, then try again." with Try again, which does all of the above once more, and loads the page again only when every file has come and
+      the browser still goes by the failure it remembers. The first tap keeps the files that have come, the second asks for all of them anew. The worker saves what it misses of its build meanwhile. With no internet: "No internet, and this screen is not saved on this
+      phone yet. It opens when the internet is back.", and it does so by itself.
+    - **Nothing else is touched.** No sale, draft, sign-in or worker registration is removed.
+    - The camera of the barcode scanner loads the same way but never loads the page again: the sale behind it stays.
+    - A file that neither arrives nor fails is still waited for while the server answers (ADR-150 decision 7): a big screen on 2G is slow, not missing.
+
 ## Consequences
 
 **Better:**
 
+- One lost file no longer closes the app: the screen opens some seconds later, or says what is true with a button that can help (#1670).
 - An iPhone Chrome tab left open overnight gets the new version when the person comes back to it (#1425).
 
 - A phone left open on an old build updates within minutes of a deploy, by itself, without losing a cart or a typed form.
@@ -293,6 +336,8 @@ commit time as well.
 
 **Worse:**
 
+- A screen file that a release really replaced is found out about a second and a half later, since it is asked for twice more first (#1670).
+- A screen whose files never arrive says so after some five seconds at best, with the pauses, where the wrong words stood at once (#1670).
 - The update screen covers the whole app, also on a stale screen, where the one line before it left the menu usable (#1594). It was going to
   load the page again in any case.
 - On a very slow line with no service worker the cover stands until the app has come, where an empty page stood before; the wait itself is no shorter (#1622).
@@ -329,7 +374,7 @@ commit time as well.
   reload button at all until a safe moment lets Update now through. Judged acceptable rather than building a combined
   notice (rule 32 allows at most one button) or a queue, since it is rarer than the notice being silently lost for good,
   which is what the fallback fixes.
-- A `vite:preloadError` from a background prefetch (a hover's `preloadRoute`, not the active navigation) shows the same
+- (No longer so since #1670: the listener is gone, and only a screen that is opened is told of.) A `vite:preloadError` from a background prefetch (a hover's `preloadRoute`, not the active navigation) shows the same
   "This screen could not open." as a real stale screen, even though nothing the person is looking at actually failed, and
   if the notice was already showing it replaces that too, not coming back on its own since `workerChanged` only calls
   `notify` once (review of #1031, reconsidered and still left this way): making `reportPreloadError` skip an already-shown
@@ -346,7 +391,7 @@ commit time as well.
   `RouteError`'s own render in that swap, the two could read different answers for the same failure. Worth an
   integration test driving an actual lazy-import failure from a dirty screen if this becomes a reported problem; not
   reproduced or fixed here.
-- `main.tsx`'s `vite:preloadError` handler checks only `hasUnsavedWork()`, not whether a focused field carries typed
+- (Gone with the listener, #1670.) `main.tsx`'s `vite:preloadError` handler checks only `hasUnsavedWork()`, not whether a focused field carries typed
   text: a form with neither registered is the one case the auto-update path itself already admits is not covered
   (two bullets up), and the same gap exists here. Narrower still than that case, since a navigation or prefetch
   failure usually follows a tap that already moved focus away from whatever was typed. Left as is rather than

@@ -7,6 +7,7 @@ import { illustrations } from '../components/illustrations';
 import { BrandLoader } from '../components/states';
 import { BRANDING_QUERY, useShellBrand } from './branding';
 import { classifyHost, loadHostConfig } from './hosts';
+import { openScreen } from './screen-files';
 import { fileWithin } from './stale-app';
 import { LogoImg } from './shell';
 
@@ -146,7 +147,7 @@ export function TenantLandingLoader() {
         threw = true;
       }
       if (!threw && !refreshFailedOffline()) return false;
-      const { lastProfile } = await fileWithin(import('../offline/offline-context'));
+      const { lastProfile } = await fileWithin(openScreen(() => import('../offline/offline-context'), false));
       return (await lastProfile()) !== null;
     };
     signedIn()
