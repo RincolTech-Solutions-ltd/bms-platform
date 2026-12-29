@@ -34,7 +34,7 @@ const columnsOf = (all: Sent[]) => ({ withCost: all.some(hasCost), withSales: al
 type Sums = { sales?: number; cost?: number; profit?: number; bp?: number };
 
 /** The headline figures of a valuation as a small two column table, so no figure wraps on a phone. */
-/** The stock at price as the key figure (issue #526), with the cost and the profit expected under it for a reader of costs. */
+/** The stock at price as the key figure (issue #526), with the cost and the profit expected under it for a reader of profit. */
 function Headline({ sums, covers, date }: { sums: Sums; covers: Valuation['covers']; date: string | undefined }) {
   const withCost = sums.cost !== undefined;
   // A shop in it is not this person's to see, so no total was sent: never a false UGX 0.

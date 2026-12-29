@@ -26,7 +26,7 @@ import tools.jackson.databind.JsonNode;
 class RetailGroupedStockPurchasesIT extends IntegrationTest {
 
     static final String NIL = "00000000-0000-0000-0000-000000000000";
-    /** A caller who sells and reads stock but may not read cost or profit. */
+    /** A caller who sells and reads stock but may not see profit. */
     static final String NO_COST = "retail.sale.read,retail.stock.read,retail.purchase.create";
 
     @Autowired

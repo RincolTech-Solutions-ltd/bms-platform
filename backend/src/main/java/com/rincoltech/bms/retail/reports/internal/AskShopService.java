@@ -245,7 +245,7 @@ class AskShopService {
     private Answer stockValue(List<UUID> branches, String where) {
         DashboardApi.Report report = dashboard.dashboard(branches, null, null, null);
         if (report.stock() == null || report.stock().valueAtPriceMinor() == null) {
-            return Answer.notAllowed("You do not have access to the stock value. Ask the owner.", STOCK);
+            return Answer.notAllowed("You do not have access to what the stock would sell for. Ask the owner.", STOCK);
         }
         String subject = "The stock " + (ALL.equals(where) ? "in " : "at ") + inside(where);
         return Answer.figure(

@@ -20,7 +20,8 @@ describe('an amount on a screen', () => {
       }),
     );
     expect(found).toEqual({});
-  });
+    // It reads every screen of the staff app: about a second alone, over five on a busy CI runner.
+  }, 30_000);
 
   const bare = (jsx: string, before = '') => new AmountText().bare('/screen.tsx', `${before}\nconst x = ${jsx};`);
 

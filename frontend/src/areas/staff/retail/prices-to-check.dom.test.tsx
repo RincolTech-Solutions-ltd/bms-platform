@@ -52,7 +52,7 @@ afterEach(() => {
 
 const admin = mockMe('admin');
 const seller = mockMe('sales');
-/** A price editor who may not read cost: the list is cost figures, so neither the note nor the page. */
+/** A price editor who may not see profit: the list is cost figures, so neither the note nor the page. */
 const pricesOnly: Me = { ...admin, permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.profit.read') };
 
 const DELIVERY = '00000000-0000-4000-8000-0000000d0001';
@@ -113,7 +113,7 @@ describe('the note on a done screen', () => {
     expect(screen.queryByRole('note')).toBeNull();
   });
 
-  it('is never asked for by a person who may not change prices or may not read cost', () => {
+  it('is never asked for by a person who may not change prices or may not see profit', () => {
     show(<PricesToCheckNote deliveryId={DELIVERY} />, seller);
     cleanup();
     show(<PricesToCheckNote deliveryId={DELIVERY} />, pricesOnly);
@@ -239,7 +239,7 @@ describe('the page', () => {
     expect(screen.queryByRole('link', { name: /Show every item to check/ })).toBeNull();
   });
 
-  it('is not open to a person who may not change prices, nor to one who may not read cost', () => {
+  it('is not open to a person who may not change prices, nor to one who may not see profit', () => {
     show(<PricesToCheckPage />, seller);
     expect(screen.getByText(/You do not have access/)).toBeTruthy();
     cleanup();

@@ -55,6 +55,32 @@ class AppMapTest {
                 .doesNotContain("/staff/retail/prices-and-stock");
     }
 
+    /**
+     * Issue #1666 (ADR-247): Stock value opens with the profit, or with buying prices on top of a permission that shows selling
+     * prices; buying prices alone open nothing, and the pages of profit are never suggested to such a person.
+     */
+    @Test
+    void stockValueIsFoundByAReaderOfBuyingPricesWhoSeesSellingPrices() {
+        String asked = "stock value and margins and profit";
+        for (String price : List.of("retail.sale.create", "retail.price.edit", "retail.sale.all_sellers")) {
+            Set<String> held = Set.of("retail.stock.read", "retail.cost.read", price);
+            assertThat(MAP.search(asked, null, held, SHOP, Map.of(), 50))
+                    .as(price)
+                    .extracting(m -> m.screen().path())
+                    .contains("/staff/retail/valuation")
+                    .doesNotContain("/staff/retail/margins", "/staff/retail/profit", "/staff/retail/evaluation");
+        }
+        for (Set<String> less : List.of(
+                Set.of("retail.stock.read", "retail.cost.read"),
+                Set.of("retail.stock.read", "retail.sale.create"),
+                Set.of("retail.cost.read", "retail.sale.create"))) {
+            assertThat(MAP.search(asked, null, less, SHOP, Map.of(), 50))
+                    .as("%s", less)
+                    .extracting(m -> m.screen().path())
+                    .doesNotContain("/staff/retail/valuation");
+        }
+    }
+
     /** A word of the question that only starts with a screen's word ("cashier" on "Cash") counts less than a whole one. */
     @Test
     void aWholeWordOfTheNameComesBeforeAWordThatOnlyBeginsWithOne() {

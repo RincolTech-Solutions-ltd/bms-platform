@@ -243,7 +243,7 @@ export function checkToAsk(item: JudgedItem, units: readonly WholesaleUnit[], ty
 }
 
 /**
- * The words under a price that is too low, by the server's answer; until there is one, whoever sees costs is told of a price that is not
+ * The words under a price that is too low, by the server's answer; until there is one, whoever may see profit is told of a price that is not
  * above it. The lowest price is named only when the server sent it.
  */
 export function lowWords(minor: number | null, costMinor: number | null | undefined, answer: WholesaleCheck | undefined): string | null {

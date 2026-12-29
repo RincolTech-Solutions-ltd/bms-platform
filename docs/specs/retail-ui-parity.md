@@ -52,7 +52,7 @@ The AppSheet app has list and form views for each of these; the screens are unde
 
 | AppSheet view | Equivalent screen | Status | What remains |
 |---|---|---|---|
-| Products (add, edit, activate) and prices | Items (`products`): search, category and on sale filters; add, edit, switch off or on; Change price with the reason and the price history; cost only with `retail.profit.read` | done | Nothing. Prices change only through Change price (`retail.price.edit`); a price at or below cost is saved with a warning (only for a user who can see cost), and a sale at it is refused by the server unless the seller may sell below cost |
+| Products (add, edit, activate) and prices | Items (`products`): search, category and on sale filters; add, edit, switch off or on; Change price with the reason and the price history; cost only with `retail.profit.read` | done | Nothing. Prices change only through Change price (`retail.price.edit`); a price at or below cost is saved with a warning (only for a user who may see profit), and a sale at it is refused by the server unless the seller may sell below cost |
 | Product categories | Categories (`categories`): add, rename, switch off or on, "Used by N items" | done | Nothing. A category is never deleted (items and history point at it) |
 | Units | Units (`units`): the same | done | Nothing |
 | Suppliers | Suppliers (`suppliers`): add, edit name and contact, switch off or on | done | Nothing. Needs `retail.catalogue.manage` and, for the list, `retail.purchase.create` |

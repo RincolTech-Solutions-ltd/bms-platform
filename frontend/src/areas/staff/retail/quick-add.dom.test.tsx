@@ -16,7 +16,7 @@ import { StaffContext } from '../context';
 
 // Quick add (issue #632; the owner's layout of issue #1161, ADR-174): one form and one tap for an item, its buying and selling
 // price, how many pieces at each shop and how they were paid. Add sends one request, says what was added and where, and offers Add
-// another and Sell it. A name already in the list offers to use that item and just add stock. Only someone who sees buying prices
+// another and Sell it. A name already in the list offers to use that item and just add stock. Only someone who may see profit
 // adds items. Offline, the form says what it can keep. Every item, shop, category and amount is fabricated.
 
 vi.setConfig({ testTimeout: 20000 });
@@ -287,7 +287,7 @@ describe('quick add', () => {
     expect(await screen.findByLabelText(new RegExp(`^How many pcs at ${esc(branchLabel(branch))}`))).toBeTruthy();
   });
 
-  it('tells someone who may not see buying prices that only such a person adds items, and shows no form', () => {
+  it('tells someone who may not see profit who adds items, and shows no form', () => {
     open({ ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'retail.profit.read') });
     expect(screen.getByTestId('qa-needs-cost').textContent).toBe('Only someone who sees the profit can add items. Ask the owner.');
     expect(screen.queryByLabelText(/^Name/)).toBeNull();

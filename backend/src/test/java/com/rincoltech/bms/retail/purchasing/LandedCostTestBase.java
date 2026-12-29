@@ -54,7 +54,7 @@ abstract class LandedCostTestBase extends IntegrationTest {
     static final String SETTINGS = "core.settings.manage";
     static final String BUYER = ADMIN + ",retail.purchase.approve";
     static final String PAYER = BUYER + ",retail.payable.manage,retail.cashbook.read";
-    /** Everything the payer holds except the right to see costs. */
+    /** Everything the payer holds except the right to see profit. */
     static final String NO_COSTS = PAYER.replace(",retail.profit.read", "");
 
     @Autowired

@@ -136,10 +136,10 @@ class WholesalePriceService implements WholesalePrices {
 
     /**
      * Whether each price typed would be too low once saved (issue #1628): the rule of the mark a saved price carries, asked
-     * before the save. Yes or no to anyone who sets list prices, as Sell answers; the lowest price only to who may read cost.
+     * before the save. Yes or no to anyone who sets list prices, as Sell answers; the lowest price to a reader of profit.
      * A cost in the request counts only from them too, or the minimum profit could be read off the answers: from anyone else
      * it is answered with nothing, since the cost of before would judge the wrong delivery. Each check counts in the same
-     * budget as the one on Sell, for whoever may set list prices and not read cost can still feel a cost out by asking.
+     * budget as the one on Sell, for whoever may set list prices but not see profit can still feel a cost out by asking.
      */
     @Transactional(readOnly = true)
     WholesaleCheckResult judge(WholesaleCheckRequest r) {

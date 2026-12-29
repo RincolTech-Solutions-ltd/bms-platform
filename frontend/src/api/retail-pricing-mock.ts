@@ -353,7 +353,7 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         if (!p) return env.refuse(422, 'validation_failed', 'No such product.');
         const costPerPiece = env.cost(body.product_id);
         const floor = floorFor(costPerPiece, env.category?.(body.product_id), body.price_list_id);
-        // Issue #1064: the rule that applied. The mock has no session, so it answers as to a seller who may not read cost:
+        // Issue #1064: the rule that applied. The mock has no session, so it answers as to a seller who may not see profit:
         // never the lowest price allowed (the server sends it only with retail.profit.read); a test of the owner's words
         // stubs the answer with it.
         const rule = floor !== undefined ? 'minimum_profit' as const : 'above_cost' as const;

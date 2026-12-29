@@ -217,7 +217,7 @@ describe('a price that is too low (issue #1625)', () => {
     expect(lowWords(700, 700, { ok: false, rule: 'above_cost' })).toBe('This is not above the cost, UGX 700.');
     expect(lowWords(700, undefined, { ok: false, rule: 'above_cost' })).toBe('Too low to sell at: it is not above the cost.');
     expect(lowWords(700, 700, { ok: true, rule: 'minimum_profit' })).toBeNull();
-    // Not answered: only who sees costs is told what the phone itself knows.
+    // Not answered: only who may see profit is told what the phone itself knows.
     expect([lowWords(700, 700, undefined), lowWords(700, undefined, undefined)]).toEqual(['This is not above the cost, UGX 700.', null]);
   });
   it('judges a package at the size this delivery gives it from now on', () => {

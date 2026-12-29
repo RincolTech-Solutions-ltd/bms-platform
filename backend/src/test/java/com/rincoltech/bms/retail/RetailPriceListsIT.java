@@ -38,7 +38,7 @@ class RetailPriceListsIT extends IntegrationTest {
     /** The retail administrator column after migration V41: the price list permissions and the price floor. */
     static final String MANAGER =
             ADMIN + ",retail.pricelist.manage,retail.pricelist.use,retail.price.override,retail.price.below_cost";
-    /** An administrator who may manage lists but may not read cost. */
+    /** An administrator who may manage lists but may not see profit. */
     static final String MANAGER_NO_PROFIT = MANAGER.replace(",retail.profit.read", "");
     /** The sales role after migration V41: it holds the price override, as it holds retail.sale.create. */
     static final String CLERK = RetailTestSupport.SALES + ",retail.price.override";

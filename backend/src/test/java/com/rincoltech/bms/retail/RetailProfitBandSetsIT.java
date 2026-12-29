@@ -39,7 +39,7 @@ import tools.jackson.databind.JsonNode;
  * Named minimum profit band sets (issue #1064, ADR-020 decision 5 as amended): a set attached to item categories and to
  * price lists, and the one resolution every caller shares, the price list's set, else the category's set, else the
  * general bands: the sale rule, the offline clash, the live check and the price list below_cost flag. Also the words of
- * a refusal: the lowest price allowed only to a caller who may read cost, never "above the buying price" under a band.
+ * a refusal: the lowest price allowed only to a caller who may see profit, never "above the buying price" under a band.
  * Every name and amount is fabricated.
  *
  * <p>Issue #1089: the clock is pinned, so the tests no longer depend on the hour CI runs them. It is pinned at 21:30 UTC,
@@ -63,7 +63,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
 
     static final String SETTINGS = "core.settings.manage";
     static final String MANAGER = ADMIN + ",retail.pricelist.manage,retail.pricelist.use";
-    /** A seller on a price list who may not read cost. */
+    /** A seller on a price list who may not see profit. */
     static final String SELLER = RetailTestSupport.SALES + ",retail.pricelist.use";
     /** With price lists on, a typed price is an override: the owner and a seller who may type one, with a reason. */
     static final String OWNER = ADMIN + ",retail.price.override";
@@ -479,7 +479,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
                 .get(0);
         assertThat(general.get("below_cost").asBoolean()).isTrue();
         assertThat(general.get("lowest_price_minor").asLong()).isEqualTo(105_000);
-        // The figure is cost plus the band, so a caller who may not read cost never sees it.
+        // The figure is cost plus the band, so a caller who may not see profit never sees it.
         JsonNode seller = api.get("/price-lists/" + plain + "/items", "retail.pricelist.manage")
                 .getBody()
                 .get("items")
@@ -1170,7 +1170,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(typed(MANAGER, Map.of("product_id", UUID.randomUUID()), low).getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
-        // The cost of the delivery being typed counts from whoever may read cost.
+        // The cost of the delivery being typed counts from whoever may see profit.
         assertThat(first(typed(MANAGER, Map.of("product_id", drill, "cost_minor", 4_000), low))
                         .get("ok")
                         .asBoolean())

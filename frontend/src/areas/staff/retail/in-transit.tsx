@@ -136,7 +136,7 @@ export function InTransitCard({ transfer, mayReceive, mayTakeBack, opened = null
   );
 }
 
-/** The books agree with the list, or they do not: said only to a caller who reads every branch with cost. */
+/** The books agree with the list, or they do not: said only to a caller who may see profit in every branch. */
 export function Reconciled({ report }: { report: InFlightReport }) {
   if (report.reconciled === undefined) return null;
   return report.reconciled

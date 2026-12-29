@@ -389,7 +389,7 @@ class PriceListService {
         audit.record(new AuditLog.Entry("retail.price_list_item.ended", ITEM, itemId, null, Map.of(), now));
     }
 
-    /** The cost flag leaves this service only for a caller who may read cost (ADR-020 decision 10). */
+    /** The cost flag leaves this service only for a caller who may see profit (ADR-020 decision 10). */
     private static Item visible(Item i) {
         if (CatalogueService.mayReadCost()) {
             return i;

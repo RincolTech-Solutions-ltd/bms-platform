@@ -4,7 +4,7 @@ import type { Me } from '../api/client';
 import { mockMe } from '../api/retail-mock';
 import { HELP_TIPS, type HelpTipKey } from '../app/help-tips';
 import { featureKey, featuresFor } from '../areas/staff/feature-search-state';
-import { type AppMap, TIP_SCREENS, buildAppMap } from './app-map';
+import { type AppMap, TIP_SCREENS, TOGETHER, buildAppMap } from './app-map';
 
 // The app map (issue #1242, ADR-189, FR-HLP-24): the file the server answers an unanswered Ask BMS question from is exactly what
 // feature search and the help tips say today, and each screen's rule never lets someone see a screen feature search would not
@@ -21,7 +21,7 @@ function allowed(screen: AppMap['screens'][number], me: Me) {
   const caps = (me.module_capabilities ?? {}) as Record<string, string[]>;
   return (
     screen.needs.every((p) => (me.permissions ?? []).includes(p)) &&
-    (!screen.needs_any || screen.needs_any.some((p) => (me.permissions ?? []).includes(p))) &&
+    (!screen.needs_any || screen.needs_any.some((any) => any.split(TOGETHER).every((p) => (me.permissions ?? []).includes(p)))) &&
     screen.modules.every((m) => (me.modules ?? []).includes(m)) &&
     screen.capabilities.every((c) => {
       const [module, capability] = c.split(':') as [string, string];
@@ -53,6 +53,31 @@ describe('the app map (FR-HLP-24)', () => {
     const seller = mockMe('sales');
     const users = built.screens.find((s) => s.path === '/staff/users/new');
     expect(users && allowed(users, seller)).toBe(false);
+  });
+
+  // Issue #1666 (ADR-247): the profit opens Stock value, or buying prices on top of a role that sees selling prices.
+  it('opens Stock value to a person with buying prices and no profit, as the app does, and to nobody with half of it', () => {
+    const value = built.screens.find((s) => s.path === '/staff/retail/valuation');
+    if (!value) throw new Error('no Stock value in the map');
+    expect(value.needs).toEqual(['retail.stock.read']);
+    const opens = (...permissions: string[]) => {
+      const me = { ...mockMe('sales'), permissions } as Me;
+      const app = new Set(featuresFor(me, { sells: true, ask: true }).map(featureKey)).has(value.path);
+      expect(allowed(value, me), permissions.join(', ')).toBe(app);
+      return app;
+    };
+    expect(opens('retail.stock.read', 'retail.profit.read')).toBe(true);
+    for (const sees of ['retail.sale.create', 'retail.price.edit', 'retail.sale.all_sellers']) {
+      expect(opens('retail.stock.read', 'retail.cost.read', sees)).toBe(true);
+      expect(opens('retail.stock.read', sees)).toBe(false);
+    }
+    expect(opens('retail.stock.read', 'retail.cost.read')).toBe(false);
+    expect(opens('retail.cost.read', 'retail.sale.create')).toBe(false);
+    // The pages of profit stay closed to that person.
+    const me = { ...mockMe('sales'), permissions: ['retail.stock.read', 'retail.cost.read', 'retail.sale.create'] } as Me;
+    for (const path of ['/staff/retail/evaluation', '/staff/retail/margins', '/staff/retail/profit']) {
+      expect(built.screens.filter((s) => s.path === path && allowed(s, me)), path).toEqual([]);
+    }
   });
 
   it('carries no figure, name or phone: words only', () => {

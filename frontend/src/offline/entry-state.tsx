@@ -15,7 +15,7 @@ import { GAVE_UP_CODE, IN_PROGRESS_CODES, RENAMED_KINDS, VERSION_CONFLICT, heldW
 // The state of an entry kept on the phone that is not a sale (issue #812, ADR-067 decision 13), as the sync sheet and the
 // form's Saved on this phone panel show it.
 
-/** Issue #1161 (ADR-174): the server's 403 for a new item from someone who does not see buying prices. */
+/** Issue #1161 (ADR-174): the server's 403 for a new item from someone who may not see profit. */
 export const ADD_NEEDS_COST_CODE = 'add_item_needs_buying_prices';
 
 /** The first entry under the key is saved and this one is not (issue #1576): the server's own words for it say nothing to a shopkeeper. */
@@ -102,7 +102,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
   // is not offered, and Fix opens the price as the server has it, so only online.
   const stalePrice = item.entry?.kind === 'price' && item.error?.code === VERSION_CONFLICT;
   const fix = maybeRecorded || (stalePrice && !online) ? undefined : item.entry?.fix;
-  // Issue #1161 (ADR-174): a new item refused because its maker does not see buying prices cannot be fixed on this phone: it
+  // Issue #1161 (ADR-174): a new item refused because its maker may not see profit cannot be fixed on this phone: it
   // says who adds it, and only Discard is offered.
   const noCostAccess = item.error?.code === ADD_NEEDS_COST_CODE;
   const fixHere = !maybeRecorded && !reused && !noCostAccess && newItemRef(item) !== undefined && RENAMED_KINDS.includes(item.entry?.kind ?? 'item');
@@ -202,7 +202,7 @@ function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
   const mayAddAnyway = item.error?.code === 'duplicate_product_name' && (staff?.me.permissions ?? []).includes('core.settings.manage');
   const [reason, setReason] = useState('');
   // Issue #1161 (ADR-174): an item kept with no buying price, refused for it once the rule applies to it, gets one here, from
-  // someone who sees buying prices.
+  // someone who may see profit.
   const askCost = !(typeof body.cost_minor === 'number' && body.cost_minor > 0) && (staff?.me.permissions ?? []).includes('retail.profit.read');
   const [cost, setCost] = useState('');
   const costMinor = askCost ? parseMinor(cost, RETAIL_CURRENCY) : null;
