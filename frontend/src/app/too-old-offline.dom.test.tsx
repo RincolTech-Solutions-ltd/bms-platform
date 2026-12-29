@@ -171,6 +171,26 @@ it('the asking ends when the app goes away', async () => {
   expect(reload).not.toHaveBeenCalled();
 });
 
+it.each([
+  ['wrongly', works, 'Updating the app'],
+  ['rightly', noLine, NO_INTERNET],
+])('a new version is in charge under the button, and the phone says %s that it is offline (#1709)', async (_how, line, then) => {
+  (await import('./stale-app')).claimReload();
+  await refused();
+  await pass(100);
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  healthz = line;
+  const seen: string[] = [];
+  const layer = new MutationObserver(() => void seen.push(words() ?? ''));
+  layer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  await act(async () => (await import('./auto-update')).workerTookOver());
+  await pass(1_000);
+  layer.disconnect();
+  expect(words()).toContain(then);
+  expect(seen.some((w) => w.includes('No internet'))).toBe(line === noLine);
+  expect(reload).toHaveBeenCalledTimes(line === works ? 1 : 0);
+});
+
 it('one question at a time: a refusal, the ten second look and the browser\'s own event meet while it is asked', async () => {
   healthz = noLine;
   await refused();
@@ -188,4 +208,28 @@ it('one question at a time: a refusal, the ten second look and the browser\'s ow
   answer(works());
   await pass(100);
   expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('an answer that comes once the update has begun changes nothing: "Updating the app" stays', async () => {
+  healthz = noLine;
+  await refused();
+  await pass(100);
+  let answer: (r: Response) => void = () => undefined;
+  healthz = () => new Promise<Response>((done) => (answer = done));
+  const before = asked;
+  await pass(10_000);
+  expect(asked).toBe(before + 1);
+  const late = answer;
+  // The line is back meanwhile, and a load begins that does not end.
+  phoneSays(true);
+  const { forceUpdate } = await import('./auto-update');
+  const load = vi.fn(() => new Promise<never>(() => undefined));
+  act(() => forceUpdate(load, () => true));
+  expect(load).toHaveBeenCalledTimes(1);
+  late(works());
+  await pass(100);
+  expect(words()).toContain('Updating the app');
+  expect(words()).not.toContain('No internet');
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(reload).not.toHaveBeenCalled();
 });

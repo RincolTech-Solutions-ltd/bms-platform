@@ -42,6 +42,9 @@ version" is said only when there is one. It replaces decision 4's rule that a fa
 **Amended by issue #1672 (29 Dec 2026, the product owner):** decisions 12 and 13 below are added: the server's log hears of a screen file that did not
 arrive, and the update screen and its cover show the business's own icon.
 
+**Amended by issue #1709 (29 Dec 2026):** decision 14 no longer claims to explain the failed run, says that text typed in any form holds a page load back, and
+names the one case where such text is lost.
+
 **Amended by issue #1705 (29 Dec 2026):** decision 14 says what a saving does when the server only gives errors: it waits, asks now and then, and ends after about 30 seconds.
 
 **Amended by issue #1687 (29 Dec 2026):** decision 14 below is added: an update goes on after failed answers and after a line that went dead.
@@ -53,6 +56,8 @@ not read a page, that a tap asks the server before the phone's word that it is o
 a new version asks the server too before it believes that the phone is offline (decision 11).
 
 **Amended by issue #1715 (29 Dec 2026):** the too-old screen, which comes up by itself, asks the server too (decisions 3 and 11).
+
+**Amended by issue #1717 (29 Dec 2026):** when Try again brings nothing more for a minute, the update screen says to close the app fully and open it again (decision 14).
 
 ## Context
 
@@ -347,7 +352,8 @@ commit time as well.
       Update now on a phone that is offline says "You are offline. The app will update when you are back online.", where it said that it would start in a moment.
       The too-old screen (decision 3) is the one place that asks without a tap, since #1715: it has no button while it waits for the internet, and the server
       has just answered with the refusal. It asks `/healthz` when it comes up, under "Updating the app", and then at each of its looks, ten seconds
-      apart. One question at a time, for 3 seconds at most; nothing loads until the server has answered.
+      apart. One question at a time, for 3 seconds at most; nothing loads until the server has answered. The price: a phone that is wrong about its line, whose
+      server answers `/healthz` but goes on refusing the app, may now load the page once a minute, as a phone online does, where it stood still before.
       What is on the page is then treated as on a phone that is online: this screen covers the app and loads it whatever is typed, and the kept drafts come back.
     - **Nothing else is touched.** No sale, draft, sign-in or worker registration is removed.
     - The camera of the barcode scanner loads the same way but never loads the page again: the sale behind it stays.
@@ -388,7 +394,8 @@ commit time as well.
     - **A server that only gives errors is not asked for every file (added by #1705).** Each file that came back as an error was asked for twice, and the
       saving went through the whole list: some 740 requests from one phone, to a server already in trouble. Now 20 failed requests in a row, a refusal or a line that fails at once, stop
       the list. One good answer sets the count back.
-      - **A short outage does not end the saving.** It waits and asks for one file about every 3 seconds, ten times at most. When it answers, also that a file is gone, it goes on with
+      - **A short outage does not end the saving.** It waits and asks for one file about every 3 seconds, ten times at most. When it answers, also that a file is gone or with a page
+        of HTML and status 200 (our own web server's answer for a missing file, or the sign-in page of a public Wi-Fi), which is never kept as a file, it goes on with
         the rest, also with the files that were refused meanwhile. After about 30 seconds with no answer it ends, and it waits so five times at most in one saving
         (#1722): a server that answers one question and refuses the next twenty would else be asked for minutes on end. Ending at once was tried in review: a server away for 3 to 10 seconds
         then left the too-old screen on its button, since the second start found the server still away. In all a server that stays away gets some 40 requests for files, not 740.
@@ -414,14 +421,49 @@ commit time as well.
       that it is busy while the server is asked; then the update screen stands, with no word of no internet. 45 seconds is what every other wait for a new version gets (`UPDATE_LIMIT_MS`): a phone on mobile data needs far
       more than a few seconds, and with a shorter limit each tap would cut the saving off again.
     - **A worker that stands still in its install (seen in WebKit, not explained).** On the too-old screen the person sees "Updating the app" and, after 3
-      minutes with nothing new saved, the button. The same worker is still there, so each tap can wait 3 minutes more. Closing the app fully and opening
-      it again is the way out: the browser then ends that worker. Read from the code, not tried on a phone.
+      minutes with nothing new saved, the button. The same worker is still there, so each tap can wait 3 minutes more. So once Try again was
+      pressed and nothing was saved for 60 seconds, the screen says how to get out (#1717): "Close the app fully, then open it
+      again to finish the update." In a browser tab there is no app to close: "Close the browser fully, then open it again to finish the update." Try again
+      is there with it. The 3 minutes before the first button stay; 3 more after the tap were too long, since a person left in the dark gives up.
+      The load goes on underneath: any file saved takes the words away and starts the 60 seconds again, and an update that does go on takes the screen away as before.
+      It looks each second, also once the load has given up. With no new worker left its install failed, and with the internet gone the screen says that: closing the app would help with neither.
+      - **What a full close would lose is kept from it.** Drafts of the money forms, their idempotency keys and the marks of saves with no answer (`idempotency.ts`,
+        `sent-keys.ts`) are in `sessionStorage`: a page load keeps them, closing the app or the browser does not. So while a save has no answer yet the screen never says to
+        close the app, and its usual words and Try again stay: typed again under a new key, the payment could be recorded twice. With a draft in progress it says first
+        "Something you typed is not saved. It will be lost if you close the app." (in a tab, "the browser"). Keeping these where a full close leaves them is #1734, not built here.
+      - Nobody is told to clear data or to delete the app: entries that wait to be sent are kept there, and a full close leaves them alone.
+      - **What is known.** In a WebKit test build, older than today's Safari, the browser ended the worker in the middle of its saving and went on
+        saying "installing". Asking for an update, registering again, loading the page again and a new tab did not free it. Ending the browser fully did, in the one
+        run that tried it; so did a newer release once every page of the app was closed, in two. The app opened on the old version meanwhile.
+      - **What is not known.** How often a real iPhone does this, and whether closing helps there. On a line so slow that nothing is saved for 60 seconds the words come
+        too. Closing the app costs little then: every file already saved stays, also when a saving was cut short, and the next opening fetches only the rest
+        (`offline-sw.test.ts`, "a visit cut short"). Only what was on its way is lost, three packs at most, some 170 KB each. So on a line that needs more than a
+        minute for each pack, somebody who closes again and again may get no further; the words go as soon as a file is saved. Text in a form that keeps no draft goes, as with
+        every load on this screen; for a draft see above.
+      - **Not done.** The app does nothing by itself about such a worker. That is taken up only if phones still stick after these words.
     - **Seen in every run: the update went on 6 to 11 seconds after the internet was back.** At the browser's `online` event the app's own word still
       said offline, so only the next look, every 10 seconds, went on. The server is now asked at that event.
-    - **The failed run itself: explained by that last point as far as can be known.** Its own steps, on the code before this, end on
-      that button and wait the same 90 seconds when the internet comes back about when the packs are given up, 10 seconds into the saving: 9.7 seconds
-      failed in Chromium only, as in the run, 10.04 and 10.3 seconds in both. At the other moments tried they pass. The log of the run has no state of the
-      page, so that its moment was this one is not proven. The test now says what the page, the workers and the server were doing when it runs out of time.
+    - **The failed run itself: not explained (corrected by #1709).** This point first named a line that came back about 10 seconds into the saving.
+      That stops the code before this on the same button (9.7 seconds in Chromium only, 10.04 and 10.3 seconds in both), and is repaired, but it is another
+      case: the failed run took 94 seconds with 90 of them the last wait, so there the line was back within about a second. The test failed once more with the same timing,
+      in Chromium, on a branch without this decision. The line cut in the first second and back 5 milliseconds to 1 second later passed every time,
+      on the code before (13 times) and on this one (13 times). When files are asked for one
+      by one during such a cut and never answered, the code before stops, in both browsers; this one goes on in most runs, but in WebKit it still ended on the button in 2 of 14
+      (its own issue, not explained yet).
+      Whether the failed run was that is not known: neither log has the state of the page. The test now prints the words
+      of the cover, the build of the page and the state of its workers when it runs out of time.
+    - **Text in a form that does not register holds a page load too (added by #1709).** Two screens that load a new version by themselves, the one that is not saved
+      on the phone and the one whose files a newer version replaced, looked only at forms that register their work. They now
+      look at the page as well (decision 7). Text typed after the second one came holds its load back too: once the internet is back it no longer says that
+      the phone is offline, and Load the page again says first what can be lost, as on the other screens (decision 11). The same holds for Try again on the update
+      screen over it, when a load did not go: text typed behind that screen, where the cursor can still be, is not lost without the words, a load that was agreed to is not asked about twice, and with no
+      internet it says so and goes on when that is back. `load-button-cases.dom.test.tsx` goes through every case.
+    - **One case where typed text is lost, by choice (#1709).** When the too-old screen says "The update goes on when the internet is back", the page loads
+      once it is back, whatever is on it, as it does when that screen first comes (decision 3). Forms that keep a draft bring it back; text typed in a form that does not register is lost. The server refuses
+      this app by then, so it could not be saved from this page, and the screen has promised to go on. Only after the button came does typed text hold the load back.
+    - **A takeover that the browser does not tell of (added by #1709).** With a version ready before, the too-old screen's button stayed until a tap. The page
+      looks who is in charge when it is shown again and when a worker says that its build is saved; that look now makes the screen go on too. On a phone that says it is offline the
+      server is asked first (#1715), so a phone that is wrong keeps its button until the update begins, with not a word of no internet.
 
 ## Consequences
 

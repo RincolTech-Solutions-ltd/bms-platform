@@ -66,7 +66,7 @@ import { useBranchHold } from '../branch-picker';
 import { SELL_COUNT_NOTE, savingCount, unfinishedKey } from './unfinished-counts';
 import { icons } from '../../../components/icons';
 import { LocationAskAfterSale, useWhereNow } from './entry-location';
-import { RECEIPT_KEPT, ReceiptPhotoChoice, sendReceiptPhotoAfter } from './receipt-photo';
+import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, ReceiptPhotoChoice, receiptRowValue, sendReceiptPhotoAfter } from './receipt-photo';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 
@@ -202,7 +202,8 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   onStarted?: () => void;
   onSaved?: (sale: Sale, received?: number) => void;
   /** ADR-067: the sale was kept on this phone to send later. */
-  onQueued?: (item: OutboxItem) => void;
+  /** The sale is kept on the phone; `photoLeft` when a photo had been chosen for it, which stayed behind (issue #1739). */
+  onQueued?: (item: OutboxItem, photoLeft: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
@@ -406,7 +407,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         finish();
         // The connection is weak: the check says so at once, and the outbox sends as soon as it answers.
         if (offline) void offline.connectivity.check().then((ok) => (ok ? offline.engine.sync() : undefined));
-        onQueued?.(done.kept);
+        onQueued?.(done.kept, receipt !== null);
         return;
       }
       const { sale } = done;
@@ -783,7 +784,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       if (receipt) sayPhoto(RECEIPT_KEPT);
       setReceipt(null);
       if (offline?.connectivity.online()) void offline.engine.sync();
-      onQueued?.(item);
+      onQueued?.(item, receipt !== null);
     },
   });
   const clear = () => {
@@ -1036,7 +1037,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
             {keptBuyer && <p role="status" className="hint" data-testid="kept-buyer">{keptBuyer}</p>}
           </FoldedRow>
         )}
-        <FoldedRow label="Receipt photo" forced={photoRefused} value={offlineMode ? 'Needs the internet' : receipt ? 'Added' : 'None'}>
+        <FoldedRow label="Receipt photo" forced={photoRefused} value={receiptRowValue(receipt, offlineMode)}>
           <ReceiptPhotoChoice id="sale-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
         </FoldedRow>
         {draft.lines.length > 0 && !save.isPending && !confirmClear && (
@@ -1286,7 +1287,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
   const online = useOnline();
   const waiting = online && capabilityOn(me, 'retail', BRANCH_ROLES) && (me.permissions ?? []).includes('retail.stock.read') && roles === undefined;
   const [sale, setSale] = useState<Sale | null>(null);
-  const [queued, setQueued] = useState<OutboxItem | null>(null);
+  const [queued, setQueued] = useState<{ item: OutboxItem; photoLeft: boolean } | null>(null);
   const [received, setReceived] = useState<number>();
   const [round, setRound] = useState(0);
   // Sell here without it: the item named in the address is forgotten.
@@ -1309,7 +1310,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
         <StoreBranch branchName={branchName} roles={roles} />
       ) : queued ? (
         <>
-          <ProvisionalReceipt item={queued} onNew={() => { setQueued(null); setRound((n) => n + 1); }} />
+          <ProvisionalReceipt item={queued.item} note={queued.photoLeft ? RECEIPT_KEPT_NOTE : null} onNew={() => { setQueued(null); setRound((n) => n + 1); }} />
           <LocationAskAfterSale />
         </>
       ) : sale ? (
@@ -1329,7 +1330,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
           <FirstItemsCard />
           {!noItems && <NoStockHere branchId={branchId} />}
           {elsewhere && startBranch && <StartElsewhere branchId={startBranch} onDrop={() => { setDropped(true); onStarted?.(); }} />}
-          <SaleForm key={`${branchId}-${round}`} branchId={branchId} branchName={branchName} pickView={pickView} onSaved={(s, r) => { setSale(s); setReceived(r); }} onQueued={setQueued}
+          <SaleForm key={`${branchId}-${round}`} branchId={branchId} branchName={branchName} pickView={pickView} onSaved={(s, r) => { setSale(s); setReceived(r); }} onQueued={(item, photoLeft) => setQueued({ item, photoLeft })}
             // Sell it names the branch its stock was added at: the item waits until that branch is the one in use, so it is never looked
             // up (and the address cleared) at the branch the sale opened with before the switch landed.
             startItem={!dropped && round === 0 && (!startBranch || startBranch === branchId) ? startItem : undefined} onStarted={onStarted} />

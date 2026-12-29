@@ -366,6 +366,15 @@ export function useReadingAgain(scope: Scope): ReadonlySet<string> {
   return useSyncExternalStore(known?.subscribe ?? NO_FIGURES, now, now);
 }
 
+/**
+ * For a form that puts an item of a shop on a line, where its quantity stays as it was then (issue #1618): an item still being read again goes
+ * without one, so the line never says Out of stock, or how many are left, by the number from before the save.
+ */
+export function useStockKnown(branchId: string | undefined): (product: Product) => Product {
+  const again = useReadingAgain(itemsScope(branchId));
+  return (product) => (again.has(product.id ?? '') ? { ...product, qty: undefined } : product);
+}
+
 /** Of these rows of the phone's own copy, the items that still say they are being read again (see `againInCopy`). */
 export function useCopyAgain(scope: Scope, rows: Product[] | undefined): ReadonlySet<string> {
   const known = figuresOf(useQueryClient());

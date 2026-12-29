@@ -35,6 +35,7 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
+const LATER = 'The photo was not kept on this phone. Add the photo from the record once it is sent.';
 const { ReceiptPhoto, ReceiptPhotoChoice, RECEIPT_KEPT, RECEIPT_OFFLINE, RECEIPT_LATER, bounded, sendReceiptPhoto } = await import('./receipt-photo');
 const { ExpenseForm } = await import('./expenses');
 const { UsageForm } = await import('./usage');
@@ -253,10 +254,14 @@ describe('a form with a receipt photo', () => {
     if (!drops) {
       act(() => phone?.connectivity.set(false));
       await screen.findByText(RECEIPT_OFFLINE);
+      // Issue #1739: the folded row says that a photo was chosen, not only that it needs the internet.
+      if (usage) expect(screen.getByRole('button', { name: 'Receipt photo Chosen, needs the internet' })).toBeTruthy();
     }
     fireEvent.click(document.querySelector('button[type="submit"]') as HTMLButtonElement);
     await screen.findByTestId('kept-on-phone');
     await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toBe(RECEIPT_KEPT));
+    // Issue #1739: said on the panel too, which stays when the toast has gone, and not for the next entry, which has no photo.
+    expect(screen.getByTestId('kept-photo-note').textContent).toBe(LATER);
     expect(calls.mock.calls.map((c) => c[0])).toEqual(drops ? ['createUsage'] : []);
   });
 
@@ -264,8 +269,9 @@ describe('a form with a receipt photo', () => {
     sessionStorage.setItem(`retail-draft:usage:${uid}:${branch}`, JSON.stringify({ key: 'k-off', draft: { kind: 'used', reason: 'Test fitting', lines: [{ product: cable, qty: '2' }] } }));
     mount(<UsageForm branchId={branch} />, false);
     expect(screen.getByTestId('usage-receipt-offline').textContent).toBe(RECEIPT_OFFLINE);
+    expect(screen.getByRole('button', { name: 'Receipt photo Needs the internet' })).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: /^Record (usage|damage)$/ }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
-    await screen.findByTestId('kept-on-phone');
+    expect((await screen.findByTestId('kept-on-phone')).textContent).not.toContain('photo');
     expect(calls).not.toHaveBeenCalled();
   });
 });
