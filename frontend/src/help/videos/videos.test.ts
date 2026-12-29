@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { Rollup } from 'vite';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { DEMO_SHOP, NEW_SHOP, UNNAMED_SHOP, demoShopSeed } from '../../api/retail-mock-demo-shop';
 import { offlineFiles } from '../../../vite.config';
 import { ARTICLES } from '../corpus';
-import { files } from '../../../scripts/help-videos.mjs';
+import { files, inRounds } from '../../../scripts/help-videos.mjs';
 import { inWords, totalInWords } from '../../api/retail-documents-mock';
 import { DARK, OVERLAY, RED, TEST_PAUSE, TOP_HEAVY } from './driver.mjs';
 import { CLOTHES_SHOP } from '../../api/retail-mock-clothes-shop';
@@ -95,6 +97,50 @@ describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
     expect(names).toContain(`record-a-sale-${manifest['record-a-sale'].version}.mp4`);
     expect(new Set(names).size).toBe(Object.keys(manifest).length * 3);
     for (const f of files(manifest)) expect(f.sha256, f.asset).toBe(manifest[f.id as keyof typeof manifest].sha256[f.kind as 'mp4' | 'jpg' | 'vtt']);
+  });
+
+  it('tries a file that did not arrive 3 times in all, and still fails for one that never does (issue #1685)', async () => {
+    const tries: string[] = [];
+    const count = (asset: string) => tries.filter((t) => t === asset).length;
+    const problems = await inRounds(['good', 'late', 'broken off', 'damaged', 'not there'].map((asset) => ({ asset })), async ({ asset }) => {
+      tries.push(asset);
+      if (asset === 'late' && count(asset) < 3) return { text: 'late: 503', again: true };
+      if (asset === 'broken off') throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
+      if (asset === 'damaged') return { text: 'damaged: SHA-256', again: true };
+      return asset === 'not there' ? { text: 'not there: 404' } : undefined;
+    }, { request: 5000, pauses: [0, 0], all: 20000 });
+    expect(['good', 'late', 'broken off', 'damaged', 'not there'].map(count)).toEqual([1, 3, 3, 3, 1]);
+    expect(problems).toEqual(['not there: 404', 'broken off: ECONNRESET', 'damaged: SHA-256']);
+  });
+
+  describe('with a server that never finishes an answer (issue #1685)', () => {
+    // It takes each request and leaves it, or sends the head and the first bytes of the file and no more.
+    const server = createServer((req, res) => {
+      if (req.url === '/body') res.writeHead(200, { 'content-length': '1000' }).write('first bytes');
+    });
+    const asked: string[] = [];
+    const get = async ({ asset }: { asset: string }, signal: AbortSignal) => {
+      asked.push(asset);
+      await (await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/${asset}`, { signal })).arrayBuffer();
+      return undefined;
+    };
+    beforeAll(() => new Promise<void>((ready) => { server.listen(0, '127.0.0.1', ready); }));
+    beforeEach(() => { asked.length = 0; });
+    afterAll(() => { server.closeAllConnections(); server.close(); });
+
+    it('ends each request after its time, also in the middle of a file, and names the files', async () => {
+      const problems = await inRounds([{ asset: 'answer' }, { asset: 'body' }], get, { request: 100, pauses: [0, 0], all: 20000 });
+      expect(asked).toEqual(['answer', 'body', 'answer', 'body', 'answer', 'body']);
+      expect(problems).toEqual([expect.stringMatching(/^answer: .*timeout/), expect.stringMatching(/^body: .*timeout/)]);
+    });
+
+    it('asks for nothing more once the time for all files is over, and names every file that is missing', async () => {
+      const list = Array.from({ length: 195 }, (_, i) => ({ asset: `file-${i}` }));
+      const problems = await inRounds(list, get, { request: 20000, pauses: [20000, 20000], all: 200 });
+      expect(asked).toEqual(['file-0']);
+      expect(problems.map((p) => p.split(':')[0]).sort()).toEqual(list.map((f) => f.asset).sort());
+      expect(problems).toContain('file-194: not asked for, the 0.2 s for all files were over');
+    });
   });
 
   it('keeps no video, poster or captions file in git (issue #1105)', () => {

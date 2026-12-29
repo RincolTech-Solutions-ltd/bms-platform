@@ -21,8 +21,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Issue #1664, ADR-223: what was owed on a past day is worked out without nested loops. For a lender the tables had no statistics of,
- * the planner chose them, and one batch of the correction took 6 seconds instead of 0.4, and more with every loan. The settings are
- * read where the statement runs, since a time or a plan would depend on the machine and on what other tests left in the tables.
+ * the planner chose them, and one batch of the correction took 6 seconds instead of 0.4, and more with every loan. Each run is
+ * planned for its own loans and nights as well (issue #1684). The settings are read where the statement runs, since a time or a
+ * plan would depend on the machine and on what other tests left in the tables.
  */
 class StoredNightsPlanIT extends IntegrationTest {
 
@@ -45,7 +46,8 @@ class StoredNightsPlanIT extends IntegrationTest {
     PlatformTransactionManager transactions;
 
     private String settings() {
-        return jdbc.sql("SELECT current_setting('enable_nestloop') || ' ' || current_setting('jit')")
+        return jdbc.sql("SELECT current_setting('enable_nestloop') || ' ' || current_setting('jit') || ' '"
+                        + " || current_setting('plan_cache_mode')")
                 .query(String.class)
                 .single();
     }
@@ -68,7 +70,7 @@ class StoredNightsPlanIT extends IntegrationTest {
                 t.tenantId(),
                 () -> new TransactionTemplate(transactions).execute(s -> {
                     String before = settings();
-                    assertThat(before).startsWith("on ");
+                    assertThat(before).startsWith("on ").endsWith(" auto");
                     UUID loan = jdbc.sql("SELECT id FROM lending_loans WHERE status = 'active' ORDER BY id LIMIT 1")
                             .query(UUID.class)
                             .single();
@@ -88,6 +90,6 @@ class StoredNightsPlanIT extends IntegrationTest {
                     assertThat(settings()).isEqualTo(before);
                     return null;
                 }));
-        assertThat(during).containsExactly("off off", "off off", "off off");
+        assertThat(during).containsOnly("off off force_custom_plan").hasSize(3);
     }
 }

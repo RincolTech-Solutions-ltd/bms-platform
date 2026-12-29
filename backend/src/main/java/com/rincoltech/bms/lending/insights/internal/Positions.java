@@ -264,22 +264,25 @@ class Positions {
      * lender who has just come has none in the tables either, however fresh those of the others are. The planner then expects one
      * row where there are thousands, and reads all payments again for each loan and night: work that grows with the square of the
      * book. Without nested loops it joins by hash, whatever it expects. The planner marks that choice by a very high cost, which
-     * would set off JIT compiling for nothing, so that is off as well. Both settings are put back; after a failure the rollback does
-     * it. The figures do not depend on them.
+     * would set off JIT compiling for nothing, so that is off as well. And each run is planned for its own loans and nights: after some
+     * runs on one connection the server may keep a plan that does not know them (issue #1684). The settings are put back; after a
+     * failure the rollback does it, and until then they stay for the rest of the transaction. The figures do not depend on them.
      */
     private <T> T readOnce(java.util.function.Supplier<T> statement) {
-        String[] before = jdbc.sql("SELECT current_setting('enable_nestloop'), current_setting('jit')")
-                .query((rs, n) -> new String[] {rs.getString(1), rs.getString(2)})
+        String[] before = jdbc.sql("SELECT current_setting('enable_nestloop'), current_setting('jit'),"
+                        + " current_setting('plan_cache_mode')")
+                .query((rs, n) -> new String[] {rs.getString(1), rs.getString(2), rs.getString(3)})
                 .single();
-        plan("off", "off");
+        plan("off", "off", "force_custom_plan");
         T result = statement.get();
-        plan(before[0], before[1]);
+        plan(before[0], before[1], before[2]);
         return result;
     }
 
-    private void plan(String nestedLoops, String jit) {
-        jdbc.sql("SELECT set_config('enable_nestloop', ?, true), set_config('jit', ?, true)")
-                .params(nestedLoops, jit)
+    private void plan(String nestedLoops, String jit, String reuse) {
+        jdbc.sql("SELECT set_config('enable_nestloop', ?, true), set_config('jit', ?, true),"
+                        + " set_config('plan_cache_mode', ?, true)")
+                .params(nestedLoops, jit, reuse)
                 .query((rs, n) -> 0)
                 .list();
     }
@@ -338,6 +341,10 @@ class Positions {
      * Works out again the nights of these loans, each from its day up to {@code last}, the last night stored, and puts right those
      * that differ (ADR-223). A night that is there keeps its branch, officer and product, which are those of that night; run twice,
      * the second time changes nothing.
+     *
+     * <p>The nights to take away are asked for by lists of nights and loans besides the join (issue #1684): without nested loops a join
+     * alone reads every night of the lender since {@code first}, and with the lists the primary key finds them. The bounds stay for a
+     * lender who is newer than the statistics of the table, where the planner may use the lists only to throw rows away.
      */
     Rewritten rewrite(List<UUID> loans, List<LocalDate> from, LocalDate last) {
         String every = """
@@ -350,7 +357,10 @@ class Positions {
                 + ", fresh AS MATERIALIZED (" + AS_STORED + "), gone AS ("
                 + """
                     DELETE FROM lending_loan_daily_snapshots s USING every e
-                     WHERE s.business_date >= :first AND s.business_date = e.night AND s.loan_id = e.loan_id
+                     WHERE s.business_date BETWEEN :first AND :last
+                       AND s.business_date = ANY (ARRAY(SELECT DISTINCT night FROM every))
+                       AND s.loan_id = ANY (CAST(:loans AS uuid[]))
+                       AND s.business_date = e.night AND s.loan_id = e.loan_id
                        AND NOT EXISTS (SELECT 1 FROM fresh f WHERE f.loan_id = e.loan_id AND f.night = e.night)
                     RETURNING 1
                   ), put AS (

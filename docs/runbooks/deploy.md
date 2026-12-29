@@ -147,6 +147,11 @@ It should be rare, because a normal run downloads nothing (issue #1499, ADR-226)
 | Frontend layout checks 1 and 2 of 2 | The layout checks in Chromium | `npm run test:layout -- --shard=1/2` |
 | Frontend WebKit, build and offline checks 1 and 2 of 2 | The layout checks in WebKit, the build, the offline checks | the commands of `frontend-app` in `ci.yml` |
 
+- **How long it takes:** a part runs 5 to 11 minutes, but what a person waits counts from the creation of the run, and with busy runners
+  the parts first wait for a free one: on 29 Dec 2026 the check then took 20 minutes. Compare a part's own time in its log before
+  calling it slow.
+- **"help videos not fetched"**: a file was tried 3 times and did not arrive whole; re-run the part. With 404 the release does not hold the
+  file, and a re-run does not help: publish it (`help-videos.md`).
 - **Re-run only what failed:** `gh run rerun <run id> --failed`. The parts that passed keep their result, and the required check
   runs again after them.
 - **"a frontend part did not pass (... cancelled ...)"**: a newer push cancelled the run, or a part reached its limit of 30 minutes. A
