@@ -402,6 +402,77 @@ describe('an update that cannot be whole leaves the build on the phone in charge
     expect(silent).toBe(6);
   });
 
+  /** A release with so many more files of its own, as the app has: some 350. */
+  const big = (build: string, count: number): Release => {
+    const made = release(build);
+    const more = Array.from({ length: count }, (_, i) => [`assets/more${i}-${build}.js`, `more ${i} ${build}`] as const);
+    return { ...made, required: [...made.required, ...more.map(([name]) => name)], texts: { ...made.texts, ...Object.fromEntries(more) } };
+  };
+
+  /** The server is in trouble from the 50th file on, for so long; Infinity: for good. */
+  const troubled = (server: ReturnType<typeof phone>['server'], ms: number) => {
+    let good = 0;
+    let since = 0;
+    server.fault = (path) => {
+      if (!path.startsWith('/assets/') || (!path.includes('/offline-pack-') && good++ < 50)) return undefined;
+      if (!path.includes('/offline-pack-')) since ||= Date.now();
+      return !since || Date.now() - since < ms / FASTER ? reply('503 Service Unavailable', 'text/plain', 503) : undefined;
+    };
+  };
+
+  it('a server that only gives errors: the saving asks for about forty files more, ends, and the next one fetches only the rest (issue #1705)', async () => {
+    const { deploy, install, server, files, assets } = phone();
+    const open = await deploy(FIRST);
+    const next = big(NEXT, 300);
+    server.served = NEXT;
+    assets();
+    troubled(server, Number.POSITIVE_INFINITY);
+    await expect(install(NEXT, next)).rejects.toThrow('could not be saved');
+    const kept = files(NEXT).length;
+    expect(kept).toBeGreaterThan(30);
+    // Those kept, the packs, the twenty, the ones on their way beside the last, and ten looks whether the server is back.
+    expect(assets().length).toBeLessThanOrEqual(kept + 2 + 20 + 11 + 10);
+    expect(await open('http://shop/staff')).toContain(FIRST);
+    server.fault = (path) => (path.includes('/offline-pack-') ? reply('404', 'text/plain', 404) : undefined);
+    await install(NEXT, next);
+    expect(assets().filter((path) => !path.includes('/offline-pack-'))).toHaveLength(304 - kept);
+  });
+
+  it.each([1_000, 5_000, 10_000, 20_000])('a server away for %i ms: the same saving waits, goes on and is whole, with few requests meanwhile (issue #1705)', async (ms) => {
+    const { deploy, server, files, assets } = phone();
+    await deploy(FIRST);
+    assets();
+    troubled(server, ms);
+    expect(await (await deploy(NEXT, big(NEXT, 300)))('http://shop/staff')).toContain(NEXT);
+    expect(files(NEXT)).toHaveLength(304);
+    expect(assets().length).toBeLessThanOrEqual(304 + 2 + 20 + 11 + 10);
+  });
+
+  it('errors with good answers between them do not end the saving (issue #1705)', async () => {
+    const { deploy, server, files } = phone();
+    await deploy(FIRST);
+    const seen = new Map<string, number>();
+    // The first try of every file fails, the second brings it.
+    server.fault = (path) => {
+      if (!path.startsWith('/assets/')) return undefined;
+      const times = (seen.get(path) ?? 0) + 1;
+      seen.set(path, times);
+      return times === 1 ? reply('502 Bad Gateway', 'text/plain', 502) : undefined;
+    };
+    expect(await (await deploy(NEXT, big(NEXT, 300)))('http://shop/staff')).toContain(NEXT);
+    expect(files(NEXT)).toHaveLength(304);
+  });
+
+  it('pictures that are gone from the server do not keep the phone from the others (issue #1705)', async () => {
+    const { deploy, server, kept } = phone();
+    const made = release(NEXT);
+    const pictures = Array.from({ length: 40 }, (_, i) => `help/picture-${i}.webp`);
+    server.fault = (path) => (/picture-([0-9]|[12][0-9])\.webp/.test(path) ? reply('404', 'text/plain', 404) : undefined);
+    const worker = await deploy(NEXT, { ...made, optional: pictures });
+    await worker.rest();
+    expect([...kept.get(`bms-assets-${NEXT}`)!.keys()].filter((path) => path.startsWith('/help/picture-'))).toHaveLength(10);
+  });
+
   it('a page that never answers is asked for again', async () => {
     const { deploy, server } = phone();
     await deploy(FIRST);

@@ -44,8 +44,9 @@ export class ScreenFileLost extends Error {
     /** Another build is there to load, so this one's file is no loss. */
     readonly update: boolean,
     readonly file: LostFile | null,
-    /** Asks for the files once more; fulfilled when the screen is here. `tapped`: the person asked, so the page may load again for it. */
-    readonly again: (tapped: boolean) => Promise<unknown>,
+    /** Asks for the files once more; fulfilled when the screen is here. `tapped`: the person asked, so the page may load again for it;
+     * `agreed`: also over what is unsaved. */
+    readonly again: (tapped: boolean, agreed?: boolean) => Promise<unknown>,
     /** What the browser said of the import. */
     cause?: unknown,
     /** The try ended because the server could not be reached. */
@@ -415,10 +416,11 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
   }
   // A file that a newer version replaced is no trouble, and with no internet there is nobody to tell.
   if (!update && !cutOff) void tell(file?.path ?? '', file?.status ?? (remembered ? 200 : 0));
-  const again = async (byHand: boolean): Promise<T> => {
+  const again = async (byHand: boolean, agreed = false): Promise<T> => {
     // The person was told what the page load can cost and taps for it: nothing is asked for first.
     if (byHand && why === 'unsaved' && (await lineWorks())) {
-      await leave(files, cause);
+      // Typed while the server was asked (issue #1695): said first.
+      if (agreed || !pageHoldsWork()) await leave(files, cause);
       throw lost;
     }
     return openAgain(load, files, whole, byHand ? taps + 1 : taps, byHand, cause);

@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import { Toast } from '../areas/staff/retail/toast';
-import { claimReload, LEAVE_MS, loadFreshApp, loadOnTap, reloadClaimState, reloadOnce } from './stale-app';
+import { claimReload, LEAVE_MS, lineWorks, loadFreshApp, loadOnTap, loadSaved, OFFLINE_MESSAGE, reloadClaimState, UNSAVED_WORDS, useUnsavedWarning, type Loaded } from './stale-app';
 import { pageHasWork, watchPageWork } from './page-work';
+import { pageHoldsWork } from './screen-files';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline, askConnection } from '../offline/connectivity';
-import { buildInCharge, pageBuild, replacedByWorker } from '../offline/readiness';
+import { buildInCharge, otherBuildSaved, pageBuild, replacedByWorker } from '../offline/readiness';
 import { coverGone, coverStays } from './update-cover';
 import { clearRoomTry } from './update-progress';
 import { OpeningCover, UpdatingScreen } from './updating-screen';
@@ -357,12 +358,12 @@ export function createUpdater(deps: UpdaterDeps) {
 // full screen when the server says it is too old, and the plain notice when a screen's own file could not load (#1031).
 type Shown =
   | { kind: 'none' }
-  | { kind: 'notice'; hint?: string }
+  | { kind: 'notice'; hint?: string; busy?: boolean }
   | { kind: 'updating' }
   /** Load the page again was tapped: the new app is on its way (#1594). `online`: the server answers, whatever the browser says (#1687). */
   | { kind: 'getting'; online?: boolean }
   /** `begun`: this page was already getting the new app when the network went, so it goes on without a new claim. */
-  | { kind: 'forced'; state: 'updating' | 'offline' | 'stuck'; begun?: boolean }
+  | { kind: 'forced'; state: 'updating' | 'offline' | 'stuck'; begun?: boolean; online?: boolean }
   | { kind: 'preload-error'; hint?: string; busy?: boolean };
 let shown: Shown = { kind: 'none' };
 const watchers = new Set<() => void>();
@@ -430,6 +431,8 @@ let withoutWorker: WithoutWorker | undefined;
 export const setWithoutWorker = (own: WithoutWorker): void => void (withoutWorker = own);
 /** Update now was tapped and has not been answered yet: whatever comes of it is said. */
 let tapped = false;
+/** The server answered that tap although the phone says it is offline (issue #1696): believed until that tap has had its end. */
+let phoneIsWrong = false;
 const HINTS = { busy: NOTICE_BUSY_HINT, later: NOTICE_LATER_HINT, ready: NOTICE_LATER_HINT, waiting: NOTICE_WAITING_HINT, unreachable: NOTICE_UNREACHABLE_HINT };
 
 let coverTimer: ReturnType<typeof setInterval> | undefined;
@@ -474,7 +477,7 @@ export const updater = createUpdater({
   kept: pageHasWork,
   claim: () => claimReload(),
   claimState: () => reloadClaimState(),
-  online: isOnline,
+  online: () => phoneIsWrong || isOnline(),
   leaving: () => leaving,
   typing: () => isTyping() || busy(),
   hidden: () => typeof document !== 'undefined' && document.visibilityState === 'hidden',
@@ -488,6 +491,7 @@ export const updater = createUpdater({
     if (!screenStands() && shown.kind !== 'notice') show({ kind: 'notice' });
     if (tapped) flashHint('notice', HINTS[why]);
     tapped = false;
+    phoneIsWrong = false;
   },
   now: () => Date.now(),
   // A preload-error notice already up falls back to this one (review of #1031): without it, a worker taking over while a
@@ -510,13 +514,15 @@ export const updater = createUpdater({
  * the limit it offers the button instead, and the new app goes on saving meanwhile.
  */
 const loadPastOld = () => loadFreshApp(undefined, undefined, false, true);
+/** The same on a tap, which asks the server before it believes a phone that says it is offline (issue #1696). */
+const tryPastOld = () => getNewApp(() => loadOnTap(undefined, true), !isOnline());
 
 /**
  * Step 3: the server refused this app as too old. The screen covers the app so nothing more is typed or sent, and the new app
  * loads as #543's "Load the page again" does: it waits up to 45 s for the new worker, then reloads. A new worker still not in charge by
  * then gets the button instead of a reload into the same old app (#1578).
  */
-export function forceUpdate(load: () => Promise<'reloaded' | 'offline' | 'waiting'> = loadPastOld, claim: () => boolean = () => claimReload()): void {
+export function forceUpdate(load: () => Promise<Loaded> = loadPastOld, claim: () => boolean = () => claimReload()): void {
   if (shown.kind === 'forced' && shown.state === 'updating') return;
   if (!isOnline()) return show({ kind: 'forced', state: 'offline' });
   // Reloaded less than a minute ago and still too old: the person gets the button rather than a loop.
@@ -524,8 +530,8 @@ export function forceUpdate(load: () => Promise<'reloaded' | 'offline' | 'waitin
   getNewApp(load);
 }
 
-function getNewApp(load: () => Promise<'reloaded' | 'offline' | 'waiting'> = loadPastOld): void {
-  show({ kind: 'forced', state: 'updating' });
+function getNewApp(load: () => Promise<Loaded> = loadPastOld, online = false): void {
+  show({ kind: 'forced', state: 'updating', online });
   const mine = shown;
   const stuck = () => shown === mine && show({ kind: 'forced', state: 'stuck' });
   // A load that fails, a new app still not in charge, or a page that never went offers the button rather than leaving "Updating the app"
@@ -685,13 +691,57 @@ export function startAutoUpdate(renewing: () => boolean = () => false): () => vo
   };
 }
 
-/** The preload-error notice's button. Offline it goes to the build saved whole on the phone, when that is another one, else says why not. */
-function loadAgain(): void {
-  if (reloadOnce(undefined, undefined, getNow)) return;
-  if (isOnline()) return flashHint('preload-error', PRELOAD_RETRY_HINT);
-  // Every saved file is looked at first, a moment on a slow phone: the button says it is working.
-  show({ kind: 'preload-error', busy: true });
-  void loadOnTap().then((r) => r === 'offline' && flashHint('preload-error', PRELOAD_OFFLINE_HINT));
+/**
+ * The preload-error notice's button. Offline it goes to the build saved whole on the phone, when that is another one, else says why not. With
+ * something unsaved on the page that the person has not `agreed` to lose, `warn` says so first (issue #1695), and only when the page can load.
+ */
+async function loadAgain(agreed: boolean, warn: () => void): Promise<void> {
+  const go = (load: () => void) => {
+    if (agreed || !pageHoldsWork()) return load();
+    clearTimeout(hintHandle);
+    show({ kind: 'preload-error' });
+    warn();
+  };
+  const update = (phoneWrong: boolean) => (claimReload() ? getNow(phoneWrong) : flashHint('preload-error', PRELOAD_RETRY_HINT));
+  if (isOnline()) return reloadClaimState() === 'free' ? go(() => update(false)) : update(false);
+  // The server is asked, and offline every saved file looked at, a moment on a slow phone: the button says it is working.
+  const mine = showAsking('preload-error');
+  const works = await lineWorks();
+  if (shown !== mine) return;
+  if (works) return reloadClaimState() === 'free' ? go(() => update(true)) : update(true);
+  if (!(await otherBuildSaved())) return flashHint('preload-error', PRELOAD_OFFLINE_HINT);
+  if (shown === mine) go(() => void loadSaved().then((r) => r === 'offline' && flashHint('preload-error', PRELOAD_OFFLINE_HINT)));
+}
+
+/** Update now on the notice. A phone that says it is offline is believed only once the server does not answer either (issue #1696). */
+async function updateNow(): Promise<void> {
+  const first = tryNow();
+  if (first !== 'later' || isOnline()) return said(first);
+  const mine = showAsking('notice');
+  phoneIsWrong = await lineWorks();
+  if (shown !== mine) return void (phoneIsWrong = false);
+  if (!phoneIsWrong) return flashHint('notice', OFFLINE_MESSAGE);
+  show({ kind: 'notice' });
+  const then = tryNow();
+  if (then !== 'applied') phoneIsWrong = false;
+  said(then);
+}
+
+type Tried = ReturnType<Updater['trySoon']>;
+function tryNow(): Tried {
+  tapped = true;
+  const result = updater.trySoon(true);
+  if (result !== 'applied') tapped = false;
+  return result;
+}
+/** Without a worker the server is asked first (#1425): said at once, and what came of it by `hide`. */
+const said = (result: Tried) => flashHint('notice', result === 'busy' ? NOTICE_BUSY_HINT : NOTICE_LATER_HINT);
+
+/** The button of that notice says it is working. A hint still up would take that away again when its time is over. */
+function showAsking(kind: 'notice' | 'preload-error'): Shown {
+  clearTimeout(hintHandle);
+  show({ kind, busy: true });
+  return shown;
 }
 
 /** The update screen while a tap waits for a new version to be saved (#1687), unless it stands already; what comes back takes it away. */
@@ -703,16 +753,27 @@ export function coverWhileSaving(): () => void {
   return () => void (shown === mine && show(before));
 }
 
-/** The new app under the update screen (#1594), then the notice again should the page not go: something on the page is unsaved. */
-function getNow(): void {
-  show({ kind: 'getting' });
+/** The new app under the update screen (#1594), then the notice again should the page not go: something on the page is unsaved. `phoneWrong`:
+ * the server has just answered although the phone says it is offline. */
+function getNow(phoneWrong: boolean): void {
+  show({ kind: 'getting', online: phoneWrong });
   const mine = shown;
   const back = () => shown === mine && show({ kind: 'preload-error' });
-  void loadFreshApp().then((r) => {
+  void loadFreshApp(undefined, undefined, phoneWrong).then((r) => {
     if (r === 'reloaded') return void setTimeout(back, LEAVE_MS);
     back();
     flashHint('preload-error', PRELOAD_OFFLINE_HINT);
   }, back);
+}
+
+/**
+ * The notice of a screen that could not open, over something unsaved. Its button still goes through the one-reload-a-minute claim (#543): reloads
+ * from several tabs at once stay rare. Rule 32: the same neutral info tone as the update notice, never a coloured dialog; this is routine.
+ */
+function CouldNotOpen({ hint, busy }: { hint?: string; busy?: boolean }) {
+  const { asks, say, tooSoon } = useUnsavedWarning();
+  const run = () => void (tooSoon() || loadAgain(asks, () => say(true)));
+  return <Toast message={hint ?? (asks ? UNSAVED_WORDS : PRELOAD_ERROR_WORDS)} tone="info" action={{ label: 'Load the page again', run, busy }} />;
 }
 
 /** The notice, the cover and the full screen of the update. Drawn once, beside the router. */
@@ -724,33 +785,14 @@ export function AutoUpdateLayer() {
       <Toast
         message={now.hint ?? NOTICE_WORDS}
         tone="info"
-        action={{
-          label: UPDATE_NOW,
-          run: () => {
-            tapped = true;
-            const result = updater.trySoon(true);
-            // Without a worker the server is asked first (#1425): said at once, and what came of it by `hide`.
-            if (result === 'applied') return flashHint('notice', NOTICE_LATER_HINT);
-            tapped = false;
-            if (result === 'busy') flashHint('notice', NOTICE_BUSY_HINT);
-            else if (result === 'later') flashHint('notice', NOTICE_LATER_HINT);
-          },
-        }}
+        action={{ label: UPDATE_NOW, run: () => void updateNow(), busy: now.busy }}
       />
     );
   }
   if (now.kind === 'preload-error') {
-    // The button still goes through the one-reload-a-minute claim (#543): reloads from several tabs at once stay rare.
-    // Rule 32: the same neutral info tone as the update notice, never a coloured dialog; this is routine, not a fault.
-    return (
-      <Toast
-        message={now.hint ?? PRELOAD_ERROR_WORDS}
-        tone="info"
-        action={{ label: 'Load the page again', run: loadAgain, busy: now.busy }}
-      />
-    );
+    return <CouldNotOpen hint={now.hint} busy={now.busy} />;
   }
   if (now.kind === 'getting') return <UpdatingScreen online={now.online} />;
   if (now.kind !== 'forced') return null;
-  return <UpdatingScreen state={now.state === 'stuck' ? 'failed' : now.state === 'offline' ? 'offline' : 'getting'} onTry={() => getNewApp()} />;
+  return <UpdatingScreen state={now.state === 'stuck' ? 'failed' : now.state === 'offline' ? 'offline' : 'getting'} online={now.online} onTry={tryPastOld} />;
 }

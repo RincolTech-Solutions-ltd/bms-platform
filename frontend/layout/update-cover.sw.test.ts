@@ -253,6 +253,24 @@ describe.each([
     await end();
   });
 
+  it.each([5_000, 10_000])('the server away for %i ms while the new version is saved: it ends on the new version by itself (#1705)', async (ms) => {
+    const { shop, page, opened, end } = await tooOld();
+    let since = 0;
+    // The packs come broken, so the files are asked for one by one; the server goes with the 50th.
+    let asked = 0;
+    shop.trouble = (path) => (path.includes('/offline-pack-') ? 'spoilt' : null);
+    shop.hang = (path) => {
+      if (ofNext(path) && ++asked === 50) since = Date.now();
+      return false;
+    };
+    shop.away = () => since > 0 && Date.now() - since < ms;
+    await opened();
+    await running(page, next, shop, 60_000);
+    expect(since).toBeGreaterThan(0);
+    await figures(page);
+    await end();
+  });
+
   it.each([100, 3_000, 9_000])('files lost while the internet was away, %i ms into the saving, which fails once it is back: it starts again by itself', async (moment) => {
     const { shop, context, page, opened, end } = await tooOld();
     // One file fails for good in the first saving, whose last file comes only when the internet is back.

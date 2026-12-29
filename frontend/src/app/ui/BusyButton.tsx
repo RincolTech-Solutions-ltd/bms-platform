@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ButtonHTMLAttributes, type KeyboardEvent, type MouseEvent } from 'react';
 import { focusFirstMissing } from './Field';
 
 // The one busy button (#456): every button that writes (a sale, a payment, an invitation, a sign-in)
@@ -6,6 +6,9 @@ import { focusFirstMissing } from './Field';
 // never changes, so the width never jumps; the button is aria-busy and aria-disabled (not disabled, so it
 // keeps keyboard focus) and its own press guard drops every press. Pass the mutation's isPending (or the
 // screen's own submitting state) as `busy`; every other prop is a normal <button> prop.
+
+/** `onKeyDown` of a button whose next press does something else: Enter held down presses it again and again, and only the first one counts. */
+export const onePress = (e: KeyboardEvent) => e.repeat && e.key === 'Enter' && e.preventDefault();
 
 // One announcer for the whole app: a list of twenty rows sharing one busy flag says "Working" once, not
 // twenty times. Each busy button counts itself in while busy; the shell's BusyAnnouncer says Working while
