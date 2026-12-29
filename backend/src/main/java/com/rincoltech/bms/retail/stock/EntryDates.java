@@ -59,7 +59,12 @@ public class EntryDates {
      * which the caller refuses itself), otherwise the checked backdate. The reason is read only for a date before today.
      */
     public Backdate check(LocalDate requested, String field, String reason, Collection<UUID> branches) {
-        LocalDate today = today();
+        return check(requested, field, reason, branches, today());
+    }
+
+    /** As above for a save that has read the clock already (issue #1637): {@code today} is that reading's day. */
+    public Backdate check(
+            LocalDate requested, String field, String reason, Collection<UUID> branches, LocalDate today) {
         if (requested == null || !requested.isBefore(today)) {
             return null;
         }
@@ -82,21 +87,21 @@ public class EntryDates {
         return new Backdate(requested, today, trimmed);
     }
 
-    /** As {@link #check(LocalDate, String, String, Collection)} for an entry of one branch. */
-    public Backdate check(LocalDate requested, String field, String reason, UUID branch) {
-        return check(requested, field, reason, List.of(branch));
+    /** As {@link #check(LocalDate, String, String, Collection, LocalDate)} for an entry of one branch. */
+    public Backdate check(LocalDate requested, String field, String reason, UUID branch, LocalDate today) {
+        return check(requested, field, reason, List.of(branch), today);
     }
 
     /**
      * An entry approved later (ADR-091): the maker's backdate was checked when they asked, so it is kept without asking the
      * checker for the permission again; {@code null} when the maker gave no reason (the entry was dated on its day).
      */
-    public Backdate approved(LocalDate date, String reason) {
+    public Backdate approved(LocalDate date, String reason, LocalDate today) {
         String trimmed = reason == null ? null : reason.trim();
         if (date == null || trimmed == null || trimmed.isEmpty()) {
             return null;
         }
-        return new Backdate(date, today(), trimmed);
+        return new Backdate(date, today, trimmed);
     }
 
     /**
@@ -105,6 +110,19 @@ public class EntryDates {
      * when it was last online, so an owner can tell a phone-dated entry from one dated by the server. Nothing when not offline.
      */
     public void auditOffline(OfflineEntry offline, LocalDate day, String entityType, UUID entityId, UUID branchId) {
+        if (offline != null) {
+            auditOffline(offline, day, entityType, entityId, branchId, today());
+        }
+    }
+
+    /** As above for a save that has read the clock already (issue #1637): {@code today} is that reading's day. */
+    public void auditOffline(
+            OfflineEntry offline,
+            LocalDate day,
+            String entityType,
+            UUID entityId,
+            UUID branchId,
+            LocalDate today) {
         if (offline == null) {
             return;
         }
@@ -113,7 +131,7 @@ public class EntryDates {
         after.put("date", day.toString());
         after.put("occurred_at", offline.occurredAt().toString());
         after.put("online_as_of", offline.onlineAsOf().toString());
-        after.put("entered_on", today().toString());
+        after.put("entered_on", today.toString());
         audit.record(AuditLog.Entry.created("retail.entry.recorded_offline", entityType, entityId, branchId, after));
     }
 

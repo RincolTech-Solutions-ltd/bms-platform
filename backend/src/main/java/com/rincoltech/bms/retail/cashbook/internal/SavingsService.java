@@ -10,6 +10,7 @@ import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
+import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
 import com.rincoltech.bms.kernel.Principal;
@@ -172,12 +173,14 @@ class SavingsService {
      * so no earlier day's suggestion (half its profit) reaches them and nothing they save falls outside the records they see.
      */
     private LocalDate businessDate(Caller caller, LocalDate requested, String field) {
-        return businessDate(caller, requested, field, support.today());
+        LocalDate today = support.today();
+        return businessDate(caller, requested, field, today, today);
     }
 
     /** As above, the month being that of {@code formToday}: today, or the day savings kept offline were made (issue #1041). */
-    private LocalDate businessDate(Caller caller, LocalDate requested, String field, LocalDate formToday) {
-        LocalDate date = support.businessDate(requested, field);
+    private LocalDate businessDate(
+            Caller caller, LocalDate requested, String field, LocalDate formToday, LocalDate today) {
+        LocalDate date = support.businessDate(requested, field, today);
         if (caller == Caller.SALES_STAFF && date.isBefore(formToday.withDayOfMonth(1))) {
             throw ApiException.validation(List.of(new FieldProblem(
                     field, "outside_this_month", "Savings can be opened and saved for days of this month only.")));
@@ -193,8 +196,8 @@ class SavingsService {
      * undated save (the caller passes only those) whose form was shown yesterday, judged at now; offline, a form of the
      * day before or after the day the entry was made, never a future day, judged at the time made.
      */
-    private CashbookSupport.Shown shownDay(UUID branch, SavingsRequest r, LocalDate dated, Instant at) {
-        LocalDate today = support.today();
+    private CashbookSupport.Shown shownDay(
+            UUID branch, SavingsRequest r, LocalDate dated, Instant at, LocalDate today) {
         List<LocalDate> days = r.offline() != null && dated.isBefore(today)
                 ? List.of(dated.minusDays(1), dated.plusDays(1))
                 : List.of(dated.minusDays(1));
@@ -207,24 +210,31 @@ class SavingsService {
      * never a future day, for sales staff this month or last month within 7 days (as an offline entry), and a closed till
      * (its cash banked) is the owner's (review of #839). A closed period stays the ledger's {@code period_closed}.
      */
-    private void requireOpenShownDay(Caller caller, UUID branch, LocalDate day, LocalDate dated, OfflineEntry offline) {
+    private void requireOpenShownDay(
+            Caller caller,
+            UUID branch,
+            LocalDate day,
+            LocalDate dated,
+            OfflineEntry offline,
+            BusinessClock.Reading now) {
         if (offline != null) {
             Instant at = day.isBefore(dated)
                     ? dated.atStartOfDay(support.zone()).toInstant().minusSeconds(1)
                     : day.atStartOfDay(support.zone()).toInstant();
-            support.offlineDay(new OfflineEntry(at, at, null), null, "business_date", branch);
+            support.offlineDay(new OfflineEntry(at, at, null), null, "business_date", branch, now);
             return;
         }
-        support.businessDate(day, "business_date");
+        LocalDate today = now.today();
+        support.businessDate(day, "business_date", today);
         if (caller == Caller.SALES_STAFF
-                && day.isBefore(monthStart())
-                && day.isBefore(support.today().minusDays(7))) {
+                && day.isBefore(today.withDayOfMonth(1))
+                && day.isBefore(today.minusDays(7))) {
             throw ApiException.validation(List.of(new FieldProblem(
                     "business_date",
                     "outside_this_month",
                     "Savings can be opened and saved for days of this month only.")));
         }
-        if (day.isBefore(support.today())
+        if (day.isBefore(today)
                 && support.closed(branch, day)
                 && !CurrentPrincipal.require().may(OfflineEntry.BACKDATE, branch)) {
             throw ApiException.validation(List.of(new FieldProblem(
@@ -324,29 +334,36 @@ class SavingsService {
         // day made, is the one judged (review of #958).
         // Issue #1041: an earlier day the person chose in the form travels with savings kept offline: not dated by the
         // phone, it is judged as online (ADR-137) below, counted back from the day they were made.
+        // The lock of the day first (ADR-080 decision 3: the cap reads the day's expenses under it), and only then the
+        // clock, once for the whole save (issue #1637): savings that waited past midnight are saved for the new day, or
+        // for the day of their form within its grace.
+        support.possibleDays(r.businessDate(), r.offline(), true).forEach(day -> repo.lockBranchDay(branch, day));
+        BusinessClock.Reading now = support.read();
+        LocalDate today = now.today();
         LocalDate chosenFrom = r.offline() != null && r.businessDate() != null
-                ? support.chosenBefore(r.offline(), r.businessDate(), branch)
+                ? support.chosenBefore(r.offline(), r.businessDate(), branch, now)
                 : null;
         OfflineEntry phoneDated = chosenFrom != null ? null : r.offline();
-        Instant made = phoneDated != null ? phoneDated.madeAt(support.now()) : null;
+        Instant made = phoneDated != null ? phoneDated.madeAt(now.at()) : null;
         LocalDate madeOn = made != null ? support.dayOf(made) : null;
         CashbookSupport.Shown shown = phoneDated != null
-                ? shownDay(branch, r, madeOn, made)
-                : r.businessDate() == null ? shownDay(branch, r, support.today(), support.now()) : null;
+                ? shownDay(branch, r, madeOn, made, today)
+                : r.businessDate() == null ? shownDay(branch, r, today, now.at(), today) : null;
         LocalDate dated = shown != null
-                ? (phoneDated != null ? madeOn : support.today())
+                ? (phoneDated != null ? madeOn : today)
                 : phoneDated != null
-                        ? support.offlineDay(phoneDated, r.businessDate(), "business_date", branch)
+                        ? support.offlineDay(phoneDated, r.businessDate(), "business_date", branch, now)
                         // A chosen day is held to the month of the day the savings were made, the month the form
                         // offered.
                         : businessDate(
                                 caller,
                                 r.businessDate(),
                                 "business_date",
-                                chosenFrom != null ? chosenFrom : support.today());
+                                chosenFrom != null ? chosenFrom : today,
+                                today);
         LocalDate date = shown != null ? shown.day() : dated;
         if (shown != null) {
-            requireOpenShownDay(caller, branch, date, dated, phoneDated);
+            requireOpenShownDay(caller, branch, date, dated, phoneDated, now);
         }
         // ADR-120: an earlier day is the owner's, with a reason, on the till's route and on the sales staff's alike;
         // not for savings the phone dated, nor for a form shown on its own day.
@@ -361,7 +378,7 @@ class SavingsService {
                                         branch,
                                         r.offline(),
                                         () -> repo.firstLiveDay(branch),
-                                        () -> repo.lockBranchDay(branch, date))
+                                        now)
                                 .backdate()
                         : support.recentEntryDate(
                                         date,
@@ -370,7 +387,7 @@ class SavingsService {
                                         branch,
                                         null,
                                         () -> repo.firstLiveDay(branch),
-                                        () -> repo.lockBranchDay(branch, date))
+                                        now)
                                 .backdate();
         boolean profit = mayProfit(branch);
         boolean salesperson = !profit && setting.on();
@@ -391,7 +408,6 @@ class SavingsService {
                             "amount_requires_profit_access",
                             "Only the default can be recorded without profit access.")));
         }
-        repo.lockBranchDay(branch, date);
         Day d = day(branch, date);
         long suggested = d.suggested();
         if (!support.tokenMatches(branch, date, suggested, r.suggestionToken())) {
@@ -404,7 +420,7 @@ class SavingsService {
                             suggested,
                             // A form's day proved by its mark gets an unmarked token (the Lead on #958): the mark
                             // is never reissued, so a retry after a real change is a save of the day it is sent.
-                            shown == null && date.equals(support.today()) ? support.now() : null));
+                            shown == null && date.equals(today) ? now.at() : null));
             // Issue #799: never for a day already saved; the 409 savings_exists that follows a fresh read says why.
             if ((profit || salesperson) && repo.activeSavings(branch, date).isEmpty()) {
                 extra.put("suggested_minor", suggested);
@@ -440,7 +456,7 @@ class SavingsService {
         // ADR-115: the cap is judged last, after the permission and existing-record checks, so a request refused for
         // another reason never says whether its amount was above the cap.
         if (amount > d.available()) {
-            throw aboveAvailable(d, date, profit);
+            throw aboveAvailable(d, date, profit, today);
         }
         UUID id = UUID.randomUUID();
         UUID by = principal.userId();
@@ -459,7 +475,7 @@ class SavingsService {
                     overwritten,
                     reason,
                     sold,
-                    support.now(),
+                    now.at(),
                     by,
                     entry,
                     d.rate(),
@@ -486,7 +502,7 @@ class SavingsService {
         }
         audit.record(AuditLog.Entry.created("retail.savings.created", "retail.savings", id, branch, after));
         support.entryDates().audit(backdate, "retail.savings", id, branch);
-        support.entryDates().auditOffline(r.offline(), date, "retail.savings", id, branch);
+        support.entryDates().auditOffline(r.offline(), date, "retail.savings", id, branch, today);
         return view(repo.savings(id, false).orElseThrow(), setting);
     }
 
@@ -495,8 +511,8 @@ class SavingsService {
      * and the expenses; a salesperson typing under the owner's setting (ADR-115) is told none of them, only that the amount
      * is too large, so the words never state the cap.
      */
-    private ApiException aboveAvailable(Day d, LocalDate date, boolean profit) {
-        boolean today = date.equals(support.today());
+    private ApiException aboveAvailable(Day d, LocalDate date, boolean profit, LocalDate businessToday) {
+        boolean today = date.equals(businessToday);
         // Issue #1065: with the basis "before" the cap is the profit alone, said as such.
         String limit = d.before()
                 ? " (the day's profit before expenses)."
@@ -662,11 +678,6 @@ class SavingsService {
                         .toList());
     }
 
-    /** The first day of the business month: the month whose records sales staff see with their amounts (issue #799). */
-    private LocalDate monthStart() {
-        return support.today().withDayOfMonth(1);
-    }
-
     /**
      * Whether the caller sees a record's amount and overwrite flag (ADR-115). Profit read sees every amount. Without it, only
      * while the owner's setting is on, and then every record of any month, whenever it was made, to a caller who may record
@@ -729,13 +740,14 @@ class SavingsService {
             throw CashbookSupport.historicalRecord();
         }
         String reason = support.reason(r);
-        Instant at = support.now();
         // The same branch-day lock as the savings and expense creates of that day (ADR-080 decision 3, ADR-166), then
         // the savings' own lock (the expense path's order). Issue #1134 (ADR-167 decision 10): savings already spent on
         // an expense cannot be taken back, so a void that would leave the reserve below zero on any day from the one
         // its reversal is dated to today is refused (issue #1138).
         repo.lockBranchDay(row.branchId(), row.businessDate());
         repo.lockSource(CashPostings.PaidFrom.SAVINGS.value(), row.branchId());
+        // After the locks: a void that waited past midnight is one of the new day (issue #1637).
+        Instant at = support.now();
         if (figures.voidWouldOverdraw(
                 CashPostings.PaidFrom.SAVINGS,
                 row.branchId(),

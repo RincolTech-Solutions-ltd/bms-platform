@@ -331,6 +331,15 @@ class JdbcStockLedger implements StockLedger {
         return lockBalance(branchId, productId);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockHeld(UUID branchId, UUID productId) {
+        jdbc.sql("SELECT 1 FROM retail_stock_balances WHERE branch_id = ? AND product_id = ? FOR UPDATE")
+                .params(branchId, productId)
+                .query(Integer.class)
+                .optional();
+    }
+
     /** The balance, what customer orders keep of it and the average cost per base unit, read under the row's lock. */
     private record Locked(BigDecimal qty, BigDecimal reserved, long average) {}
 

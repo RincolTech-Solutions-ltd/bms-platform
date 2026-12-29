@@ -48,6 +48,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -58,6 +59,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -248,16 +250,7 @@ class PurchasingService implements QuickAddPurchase {
                 PATH,
                 r.forKey(),
                 Purchase.class,
-                () -> record(r.dated(OfflineEntry.day(
-                        r.offline(),
-                        r.purchasedOn(),
-                        clock.now(),
-                        tenant.profile().timezone(),
-                        // An old entry is the owner's at every branch the delivery stocks.
-                        r.lines().stream()
-                                .flatMap(l -> l.qtyByBranch().stream().map(PurchasingApi.BranchQty::branchId))
-                                .distinct()
-                                .toList())))));
+                () -> recorded(r).made()));
     }
 
     /**
@@ -329,8 +322,8 @@ class PurchasingService implements QuickAddPurchase {
         if (!whole.isEmpty()) {
             lines.add(new PurchaseLineRequest(productId, level.costMinor(), null, whole, level.unitId(), null, null));
         }
-        PurchaseRequest r = new PurchaseRequest(
-                supplierId, clock.today(tenant.profile().timezone()), method, "Quick add", lines, null, null);
+        // No date: recorded() dates it today under its locks (issue #1637).
+        PurchaseRequest r = new PurchaseRequest(supplierId, null, method, "Quick add", lines, null, null);
         // The bounds Buy stock's route checks before record(), so nothing Buy stock refuses is taken here; named by the
         // Quick add field the value came from.
         // Review of #716: a problem on the package line is named by the package fields it came from.
@@ -370,8 +363,7 @@ class PurchasingService implements QuickAddPurchase {
                         null,
                         null))
                 .toList();
-        PurchaseRequest r = new PurchaseRequest(
-                supplierId, clock.today(tenant.profile().timezone()), method, "Add many items", lines, null, null);
+        PurchaseRequest r = new PurchaseRequest(supplierId, null, method, "Add many items", lines, null, null);
         List<FieldProblem> problems = validator.validate(r).stream()
                 .map(v -> new FieldProblem("paid_from", "invalid", v.getPropertyPath() + ": " + v.getMessage()))
                 .toList();
@@ -409,8 +401,8 @@ class PurchasingService implements QuickAddPurchase {
      * line's prices are the product's prices afterwards (latest restock wins), each change with its
      * own history row. Products are locked in id order first.
      */
-    private Purchase record(PurchaseRequest sent) {
-        return recorded(sent).made();
+    private Booked recorded(PurchaseRequest r) {
+        return recorded(r, null);
     }
 
     /**
@@ -419,14 +411,54 @@ class PurchasingService implements QuickAddPurchase {
      */
     private record Booked(Purchase made, Map<UUID, Long> paidByBranch) {}
 
-    private Booked recorded(PurchaseRequest sent) {
-        LocalDate today = clock.today(tenant.profile().timezone());
-        // ADR-120: the app dates the purchase today when no date is sent.
-        PurchaseRequest r = sent.purchasedOn() != null ? sent : sent.dated(today);
-        List<FieldProblem> problems = new ArrayList<>();
-        if (r.purchasedOn().isAfter(today)) {
-            problems.add(new FieldProblem("purchased_on", "invalid", "A purchase cannot be dated in the future."));
+    /** What a purchase takes under its locks (issue #1637): its number, and the one reading of the clock it is dated by. */
+    private record Held(String purchaseNo, BusinessClock.Reading now) {}
+
+    /**
+     * Locks the items of the purchase and then their stock at each shop, both in order, takes the purchase number (one save of
+     * the business at a time) and only then reads the clock, so a purchase that waited past midnight is one of the new day. An
+     * item the business does not have locks nothing; {@link #recorded} refuses it.
+     */
+    private Held lockAndRead(PurchaseRequest r) {
+        r.lines().stream()
+                .map(PurchaseLineRequest::productId)
+                .distinct()
+                .sorted()
+                .forEach(catalogue::lock);
+        String purchaseNo = "RP%08d".formatted(sequences.next("retail_purchase_no"));
+        Map<UUID, Set<UUID>> balances = new TreeMap<>();
+        for (PurchaseLineRequest l : r.lines()) {
+            l.qtyByBranch().forEach(b -> balances.computeIfAbsent(b.branchId(), k -> new TreeSet<>())
+                    .add(l.productId()));
         }
+        balances.forEach((branch, items) -> items.forEach(item -> stock.lockHeld(branch, item)));
+        return new Held(purchaseNo, clock.read(tenant.profile().timezone()));
+    }
+
+    /**
+     * The purchase with its day: the day it was made for one kept offline (ADR-067 decision 13), today when no date is sent
+     * (ADR-120), else the date sent. {@code problems} gets a date in the future.
+     */
+    private PurchaseRequest dated(PurchaseRequest r, BusinessClock.Reading now, List<FieldProblem> problems) {
+        LocalDate on = OfflineEntry.day(
+                r.offline(),
+                r.purchasedOn(),
+                now.at(),
+                tenant.profile().timezone(),
+                // An old entry is the owner's at every branch the delivery stocks.
+                r.lines().stream()
+                        .flatMap(l -> l.qtyByBranch().stream().map(BranchQty::branchId))
+                        .distinct()
+                        .toList());
+        if (on != null && on.isAfter(now.today())) {
+            problems.addFirst(new FieldProblem("purchased_on", "invalid", "A purchase cannot be dated in the future."));
+        }
+        return r.dated(on == null ? now.today() : on);
+    }
+
+    /** {@code held}: what an edit took before it voided the purchase this one replaces, so both have one day; else null. */
+    private Booked recorded(PurchaseRequest r, Held held) {
+        List<FieldProblem> problems = new ArrayList<>();
         if (r.supplierId() != null && repo.supplier(r.supplierId()).isEmpty()) {
             problems.add(new FieldProblem("supplier_id", "unknown_supplier", "No such supplier."));
         } else if (r.supplierId() != null
@@ -438,7 +470,6 @@ class PurchasingService implements QuickAddPurchase {
             problems.add(new FieldProblem("supplier_id", "required", "A credit purchase names its supplier."));
         }
         String currency = tenant.profile().currency();
-        Set<UUID> products = new TreeSet<>();
         // ADR-033: the pack of each line entered in a pack unit, by line index; a base unit line has none.
         Map<Integer, PackUnit> packs = new java.util.HashMap<>();
         for (int i = 0; i < r.lines().size(); i++) {
@@ -486,7 +517,6 @@ class PurchasingService implements QuickAddPurchase {
             if (!p.currency().equals(currency)) {
                 problems.add(new FieldProblem(field + ".product_id", "currency_mismatch", "Priced in " + p.currency()));
             }
-            products.add(p.id());
             Set<UUID> seen = new HashSet<>();
             for (int j = 0; j < l.qtyByBranch().size(); j++) {
                 BranchQty b = l.qtyByBranch().get(j);
@@ -501,6 +531,8 @@ class PurchasingService implements QuickAddPurchase {
             }
         }
         if (!problems.isEmpty()) {
+            // Refused in any case: what is wrong with the date is said with the rest.
+            dated(r, held == null ? clock.read(tenant.profile().timezone()) : held.now(), problems);
             throw ApiException.validation(problems);
         }
         // ADR-055: a restock sets the selling price only for someone who may change prices. Purchasing given to a
@@ -529,12 +561,31 @@ class PurchasingService implements QuickAddPurchase {
                 into.add(b.branchId());
             }
         }
+        WholesalePrices.Target priceList = openWholesale(r);
+        Held taken = held == null ? lockAndRead(r) : held;
+        PurchaseRequest dated = dated(r, taken.now(), problems);
+        if (!problems.isEmpty()) {
+            throw ApiException.validation(problems);
+        }
+        return book(dated, packs, into, priceList, taken);
+    }
+
+    /** Records a purchase that was checked, dated and has its locks: the rules of its date, then the writing. */
+    private Booked book(
+            PurchaseRequest r,
+            Map<Integer, PackUnit> packs,
+            Set<UUID> into,
+            WholesalePrices.Target priceList,
+            Held held) {
+        LocalDate today = held.now().today();
+        String currency = tenant.profile().currency();
         // ADR-120: an earlier date needs the owner's permission at every branch the goods go into, and a reason.
         // A delivery kept offline was dated by the phone, not chosen (ADR-067 decision 13): past 7 days OfflineEntry
         // asks for
         // the owner.
-        EntryDates.Backdate backdate =
-                r.offline() != null ? null : entryDates.check(r.purchasedOn(), "purchased_on", r.dateReason(), into);
+        EntryDates.Backdate backdate = r.offline() != null
+                ? null
+                : entryDates.check(r.purchasedOn(), "purchased_on", r.dateReason(), into, today);
         // Paid in cash or mobile money, it is money out of each branch's till: a closed day is the owner's (review of
         // #839).
         if (r.offline() != null
@@ -544,12 +595,10 @@ class PurchasingService implements QuickAddPurchase {
                 tills.requireOpen(r.offline(), r.purchasedOn(), today, into);
             }
         }
-        WholesalePrices.Target priceList = openWholesale(r);
-        products.forEach(catalogue::lock);
 
         UUID id = UUID.randomUUID();
         UUID by = CurrentPrincipal.require().userId();
-        String purchaseNo = "RP%08d".formatted(sequences.next("retail_purchase_no"));
+        String purchaseNo = held.purchaseNo();
         List<NewLine> lines = new ArrayList<>();
         Map<UUID, Long> valueByBranch = new TreeMap<>();
         // What is owed or paid per branch is the amount as entered; what goes to inventory is the movements at the
@@ -688,13 +737,14 @@ class PurchasingService implements QuickAddPurchase {
                 r.purchasedOn(),
                 PURCHASE,
                 id,
-                into.size() == 1 ? into.iterator().next() : null);
+                into.size() == 1 ? into.iterator().next() : null,
+                today);
         Purchase made = repo.find(id).orElseThrow();
         if (priceList != null) {
             made = made.withWholesale(wholesale.save(
                     priceList,
                     wholesaleOf(r),
-                    r.offline() == null ? null : r.offline().madeAt(clock.now())));
+                    r.offline() == null ? null : r.offline().madeAt(held.now().at())));
         }
         Map<UUID, Long> paidByBranch = Map.copyOf(valueByBranch);
         if (sizesKept.isEmpty()) {
@@ -890,7 +940,9 @@ class PurchasingService implements QuickAddPurchase {
     @Transactional
     Outcome<Purchase> voidPurchase(String idempotencyKey, UUID id, VoidPurchaseRequest r) {
         return shown(idempotency.once(
-                idempotencyKey, "POST", PATH + "/" + id + "/void", r, Purchase.class, () -> voidNow(id, r)));
+                idempotencyKey, "POST", PATH + "/" + id + "/void", r, Purchase.class, () -> voidNow(
+                        voidable(id, r, Set.of()),
+                        clock.today(tenant.profile().timezone()))));
     }
 
     /** The reason an edited restock is voided with (issue #830). */
@@ -907,19 +959,28 @@ class PurchasingService implements QuickAddPurchase {
         return shown(idempotency.once(idempotencyKey, "POST", PATH + "/" + id + "/replace", r, Purchase.class, () -> {
             // Issue #1613: the price list before the items the void locks, the order every price list write takes.
             openWholesale(r);
-            Purchase old = voidNow(id, new VoidPurchaseRequest(EDIT_REASON));
+            Voidable replaced = voidable(
+                    id,
+                    new VoidPurchaseRequest(EDIT_REASON),
+                    r.lines().stream().map(PurchaseLineRequest::productId).toList());
+            // One day for the void and the new purchase: every lock of both first (issue #1637).
+            Held held = lockAndRead(r);
+            Purchase old = voidNow(replaced, held.now().today());
             String link = "Replaces " + old.purchaseNo() + ", edited";
             String typed = blankToNull(r.note());
             String note = typed == null || typed.equals(link) ? link : typed + ". " + link;
             // ADR-120: the edited delivery is a new entry; an earlier day is the owner's, with a reason. Edits stay
             // online
             // only (issue #812).
-            return record(r.with(
-                    r.supplierId(),
-                    r.purchasedOn(),
-                    note.length() > 300 ? note.substring(0, 300) : note,
-                    r.lines(),
-                    null));
+            return recorded(
+                            r.with(
+                                    r.supplierId(),
+                                    r.purchasedOn(),
+                                    note.length() > 300 ? note.substring(0, 300) : note,
+                                    r.lines(),
+                                    null),
+                            held)
+                    .made();
         }));
     }
 
@@ -930,7 +991,57 @@ class PurchasingService implements QuickAddPurchase {
      * Needs {@code retail.purchase.create} at every branch the restock added stock to. Locks: the restock, the supplier, the
      * products in id order, then the stock balances in branch and product order, as a restock takes them.
      */
-    private Purchase voidNow(UUID id, VoidPurchaseRequest request) {
+    private Purchase voidNow(Voidable purchase, LocalDate today) {
+        Purchase seen = purchase.seen();
+        List<Recorded> moved = purchase.moved();
+        String reason = purchase.reason();
+        UUID id = seen.id();
+        Principal principal = CurrentPrincipal.require();
+        stock.record(
+                today,
+                moved.stream()
+                        .map(m -> new Movement(
+                                m.branchId(),
+                                m.productId(),
+                                "adjustment",
+                                m.qty().negate(),
+                                m.unitCostMinor(),
+                                PURCHASE_VOID,
+                                id,
+                                m.sourceLineId(),
+                                m.id(),
+                                reason))
+                        .toList());
+        for (UUID entry : repo.entriesOf(id)) {
+            books.reverse(entry, today, seen.purchaseNo(), PURCHASE_VOID + ":" + entry);
+        }
+        for (UUID productId :
+                moved.stream().map(Recorded::productId).distinct().sorted().toList()) {
+            catalogue.revertPurchasePrices(
+                    productId, id, "Restock " + seen.purchaseNo() + " voided", repo.laterPurchase(productId, id));
+        }
+        repo.insertVoid(id, today, reason, principal.userId());
+        audit.record(new AuditLog.Entry(
+                "retail.purchase.voided",
+                PURCHASE,
+                id,
+                null,
+                Map.of("status", "posted"),
+                Map.of("status", "voided", "reason", reason, "purchase_no", seen.purchaseNo())));
+        // Review of #846: the answer says whether the restock has a receipt photo, as its read does.
+        return withReceiptPhotos(List.of(
+                        repo.find(id, principal.branchFilter(PERMISSION, null)).orElseThrow()))
+                .getFirst();
+    }
+
+    /** A restock that may be voided, with every lock the void needs held. */
+    private record Voidable(Purchase seen, List<Recorded> moved, String reason) {}
+
+    /**
+     * The checks and the locks of {@link #voidNow}, which the caller dates after them (issue #1637). {@code alsoItems}: the
+     * items of the purchase that replaces it, locked with its own in one order.
+     */
+    private Voidable voidable(UUID id, VoidPurchaseRequest request, Collection<UUID> alsoItems) {
         Principal principal = CurrentPrincipal.require();
         String reason = reasons.need(request.reason(), MIN_REASON, ChangeReasons.Fixed.VOIDED, "reason");
         Purchase seen = repo.find(id).orElseThrow(ApiException::notFound);
@@ -973,7 +1084,10 @@ class PurchasingService implements QuickAddPurchase {
                     "A payment to the supplier has been recorded against this purchase. Reverse that payment first, then"
                             + " void the purchase.");
         }
-        moved.stream().map(Recorded::productId).distinct().sorted().forEach(catalogue::lock);
+        Stream.concat(moved.stream().map(Recorded::productId), alsoItems.stream())
+                .distinct()
+                .sorted()
+                .forEach(catalogue::lock);
         Map<UUID, Map<UUID, BigDecimal>> added = new TreeMap<>();
         for (Recorded m : moved) {
             added.computeIfAbsent(m.branchId(), k -> new TreeMap<>()).merge(m.productId(), m.qty(), BigDecimal::add);
@@ -992,42 +1106,7 @@ class PurchasingService implements QuickAddPurchase {
                 }
             }
         }
-        LocalDate today = clock.today(tenant.profile().timezone());
-        stock.record(
-                today,
-                moved.stream()
-                        .map(m -> new Movement(
-                                m.branchId(),
-                                m.productId(),
-                                "adjustment",
-                                m.qty().negate(),
-                                m.unitCostMinor(),
-                                PURCHASE_VOID,
-                                id,
-                                m.sourceLineId(),
-                                m.id(),
-                                reason))
-                        .toList());
-        for (UUID entry : repo.entriesOf(id)) {
-            books.reverse(entry, today, seen.purchaseNo(), PURCHASE_VOID + ":" + entry);
-        }
-        for (UUID productId :
-                moved.stream().map(Recorded::productId).distinct().sorted().toList()) {
-            catalogue.revertPurchasePrices(
-                    productId, id, "Restock " + seen.purchaseNo() + " voided", repo.laterPurchase(productId, id));
-        }
-        repo.insertVoid(id, today, reason, principal.userId());
-        audit.record(new AuditLog.Entry(
-                "retail.purchase.voided",
-                PURCHASE,
-                id,
-                null,
-                Map.of("status", "posted"),
-                Map.of("status", "voided", "reason", reason, "purchase_no", seen.purchaseNo())));
-        // Review of #846: the answer says whether the restock has a receipt photo, as its read does.
-        return withReceiptPhotos(List.of(
-                        repo.find(id, principal.branchFilter(PERMISSION, null)).orElseThrow()))
-                .getFirst();
+        return new Voidable(seen, moved, reason);
     }
 
     private static String plain(BigDecimal qty) {

@@ -1,0 +1,372 @@
+package com.rincoltech.bms.retail;
+
+import static com.rincoltech.bms.retail.cashbook.CashbookTestSupport.ALL;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.rincoltech.bms.IntegrationTest;
+import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
+import com.rincoltech.bms.testsupport.MovableClock;
+import com.rincoltech.bms.testsupport.MovableClockConfig;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Issue #1637, ADR-120: a purchase, a banking, a withdrawal, savings and an expense take today once, after their locks.
+ * First, midnight in Kampala is put between every two readings of the clock one request makes: the app dates the entry, so
+ * it is saved every time and is never taken for an entry of yesterday. Then a save is made to wait for each lock it takes
+ * while midnight passes: it is an entry of the new day, judged by what the new day holds.
+ */
+@Import(MovableClockConfig.class)
+@ResourceLock(MovableClockConfig.LOCK)
+class RetailMidnightInTheMiddleIT extends IntegrationTest {
+
+    /** 23:59:59 on the 15th and 00:00:01 on the 16th in Kampala. */
+    static final Instant BEFORE = Instant.parse("2026-10-15T20:59:59Z");
+
+    static final Instant AFTER = Instant.parse("2026-10-15T21:00:01Z");
+    static final String THE_15TH = "2026-10-15";
+    static final String THE_16TH = "2026-10-16";
+    static final List<String> EITHER = List.of(THE_15TH, THE_16TH);
+
+    /** Everything but the owner's right to choose an earlier day. */
+    static final String NO_BACKDATE = Arrays.stream(ALL.split(","))
+            .filter(p -> !p.equals("retail.entry.backdate"))
+            .collect(Collectors.joining(","));
+
+    /** More readings than any of these requests makes. */
+    static final int MANY = 60;
+
+    static final String DAY_LOCK = "SELECT pg_advisory_xact_lock(hashtextextended(? || ':retail.cash_day:' || ? || ':"
+            + THE_15TH + "', 0))";
+
+    static final String SOURCE_LOCK =
+            "SELECT pg_advisory_xact_lock(hashtextextended(? || ':retail.paid_from:' || ?, 0))";
+
+    @Autowired
+    TestRestTemplate http;
+
+    @Autowired
+    MovableClock clock;
+
+    TestDatabase.Fixture t;
+    CashbookTestSupport cb;
+    UUID hq;
+    UUID product;
+
+    @BeforeEach
+    void setUp() {
+        clock.set(BEFORE);
+        t = TestDatabase.tenant("midnight", false, true);
+        cb = new CashbookTestSupport(http, t);
+        hq = t.headOffice();
+        product = cb.api.product("LAMP-5W", 1_000, 1_500);
+        cb.api.stockUp(hq, product, "100");
+    }
+
+    // ------------------------------------------------------------------- between every two readings
+
+    record Save(String path, Map<String, Object> body) {}
+
+    /**
+     * Sends the save with midnight before its first reading, then after one reading, after two and so on until the request
+     * is over before midnight. What {@code save} arranges first is done before midnight.
+     */
+    void atEveryReading(String dateField, List<String> days, Supplier<Save> save) {
+        int before = 0;
+        do {
+            assertThat(before).as("readings of the clock in one request").isLessThan(MANY);
+            clock.set(BEFORE);
+            Save next = save.get();
+            clock.turnAfter(before, AFTER);
+            ResponseEntity<JsonNode> saved = cb.post(next.path(), next.body(), NO_BACKDATE);
+            assertThat(saved.getStatusCode())
+                    .as("%s, midnight after %d readings: %s", next.path(), before, saved.getBody())
+                    .isEqualTo(HttpStatus.CREATED);
+            assertThat(saved.getBody().get(dateField).asString()).isIn(days);
+            assertThat(cb.auditPayloads("retail.entry.backdated"))
+                    .as("%s, midnight after %d readings", next.path(), before)
+                    .isEmpty();
+            before++;
+        } while (clock.turned());
+        assertThat(before).as("sends, the first and the last on one day").isGreaterThan(1);
+    }
+
+    Map<String, Object> delivery() {
+        return Map.of(
+                "payment_method",
+                "cash",
+                "lines",
+                List.of(Map.of(
+                        "product_id",
+                        product,
+                        "cost_minor",
+                        1_000,
+                        "qty_by_branch",
+                        List.of(Map.of("branch_id", hq, "qty", "1")))));
+    }
+
+    @Test
+    void aPurchaseAndItsEditTakeTheDayOnce() {
+        atEveryReading("purchased_on", EITHER, () -> new Save("/purchases", delivery()));
+        atEveryReading("purchased_on", EITHER, () -> {
+            UUID old = RetailTestSupport.id(cb.post("/purchases", delivery(), NO_BACKDATE));
+            return new Save("/purchases/" + old + "/replace", delivery());
+        });
+        assertThat(editsSplitOverTwoDays()).isZero();
+    }
+
+    /** Edits whose purchase was voided on another day than the one the new purchase is dated. */
+    long editsSplitOverTwoDays() {
+        return TestDatabase.owner()
+                .sql("""
+                        SELECT count(*) FROM retail_purchase_voids v JOIN retail_purchases old ON old.id = v.purchase_id
+                          JOIN retail_purchases edit ON edit.tenant_id = v.tenant_id AND edit.note = 'Replaces ' || old.purchase_no || ', edited'
+                         WHERE v.tenant_id = ? AND v.voided_on <> edit.purchased_on
+                        """)
+                .param(t.tenantId())
+                .query(Long.class)
+                .single();
+    }
+
+    @Test
+    void aBankingAndAWithdrawalTakeTheDayOnce() {
+        Map<String, Object> body = Map.of("branch_id", hq, "amount_minor", 500);
+        atEveryReading("business_date", EITHER, () -> new Save("/bankings", body));
+        atEveryReading("business_date", EITHER, () -> new Save("/withdrawals", body));
+    }
+
+    @Test
+    void anExpenseAndItsEditTakeTheDayOnce() {
+        Map<String, Object> expense = expense(500, "cash");
+        atEveryReading("business_date", EITHER, () -> new Save("/expenses", expense));
+        atEveryReading("business_date", EITHER, () -> {
+            UUID old = RetailTestSupport.id(cb.post("/expenses", expense, NO_BACKDATE));
+            return new Save("/expenses/" + old + "/replace", expense);
+        });
+    }
+
+    Map<String, Object> expense(long amount, String paidFrom) {
+        UUID[] rent = cb.categoryWithItem("Premises " + UUID.randomUUID(), "Shop rent", false);
+        return Map.of(
+                "branch_id", hq, "category_id", rent[0], "item_id", rent[1], "amount_minor", amount, "paid_from",
+                paidFrom);
+    }
+
+    /** Savings are for the day their form was shown (ADR-130), the 15th, on whichever side of midnight they are read. */
+    @Test
+    void savingsStayOnTheDayOfTheirForm() {
+        atEveryReading("business_date", List.of(THE_15TH), () -> {
+            // A day is saved once, so every send has a shop of its own.
+            setUp();
+            return new Save("/savings", savings(shownAt(BEFORE)));
+        });
+    }
+
+    /** The token of the savings form of the 15th, after a sale that day, shown at {@code at}. */
+    String shownAt(Instant at) {
+        assertThat(cb.sale(hq, "cash", product, "10", LocalDate.parse(THE_15TH)).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        clock.set(at);
+        String token = cb.get("/savings/suggestion?branch_id=" + hq, NO_BACKDATE)
+                .getBody()
+                .get("suggestion_token")
+                .asString();
+        clock.set(BEFORE);
+        return token;
+    }
+
+    Map<String, Object> savings(String token) {
+        return Map.of("branch_id", hq, "suggestion_token", token);
+    }
+
+    // ------------------------------------------------------------------- while a save waits for a lock
+
+    /**
+     * Sends the save at 23:59:59 while another transaction holds the lock {@code sql} takes, turns the clock to 00:00:01 once
+     * the save waits for it, and lets go.
+     */
+    ResponseEntity<JsonNode> waitingOverMidnight(String path, Map<String, Object> body, String sql, Object... params) {
+        clock.set(BEFORE);
+        try (Connection other = TestDatabase.ownerDataSource().getConnection()) {
+            other.setAutoCommit(false);
+            run(other, sql, params);
+            int holder = pid(other);
+            CompletableFuture<ResponseEntity<JsonNode>> sent =
+                    CompletableFuture.supplyAsync(() -> cb.post(path, body, NO_BACKDATE));
+            Instant giveUp = Instant.now().plus(Duration.ofSeconds(20));
+            while (!waitsFor(holder)) {
+                assertThat(sent).as("%s ended without waiting for the lock", path).isNotDone();
+                assertThat(Instant.now()).as("%s waits for the lock", path).isBefore(giveUp);
+                Thread.sleep(20);
+            }
+            clock.set(AFTER);
+            other.rollback();
+            return sent.get(20, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void run(Connection c, String sql, Object... params) throws SQLException {
+        try (PreparedStatement s = c.prepareStatement(sql)) {
+            for (int i = 0; i < params.length; i++) {
+                s.setObject(i + 1, params[i]);
+            }
+            s.execute();
+        }
+    }
+
+    private static int pid(Connection c) throws SQLException {
+        try (PreparedStatement s = c.prepareStatement("SELECT pg_backend_pid()");
+                ResultSet rs = s.executeQuery()) {
+            rs.next();
+            return rs.getInt(1);
+        }
+    }
+
+    private static boolean waitsFor(int holder) {
+        return TestDatabase.owner()
+                        .sql("SELECT count(*) FROM pg_stat_activity WHERE ? = ANY (pg_blocking_pids(pid))")
+                        .param(holder)
+                        .query(Long.class)
+                        .single()
+                > 0;
+    }
+
+    JsonNode created(ResponseEntity<JsonNode> saved) {
+        assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(cb.auditPayloads("retail.entry.backdated")).isEmpty();
+        return saved.getBody();
+    }
+
+    String tenant() {
+        return t.tenantId().toString();
+    }
+
+    @Test
+    void aPurchaseThatWaitedOverMidnightIsOneOfTheNewDay() {
+        for (String held : List.of(
+                "SELECT 1 FROM retail_products WHERE id = ? FOR UPDATE",
+                "SELECT 1 FROM retail_stock_balances WHERE product_id = ? FOR UPDATE")) {
+            JsonNode bought = created(waitingOverMidnight("/purchases", delivery(), held, product));
+            assertThat(bought.get("purchased_on").asString()).as(held).isEqualTo(THE_16TH);
+        }
+        clock.set(BEFORE);
+        UUID old = RetailTestSupport.id(cb.post("/purchases", delivery(), NO_BACKDATE));
+        JsonNode edited = created(waitingOverMidnight(
+                "/purchases/" + old + "/replace",
+                delivery(),
+                "SELECT 1 FROM retail_products WHERE id = ? FOR UPDATE",
+                product));
+        assertThat(edited.get("purchased_on").asString()).isEqualTo(THE_16TH);
+        assertThat(editsSplitOverTwoDays()).isZero();
+    }
+
+    @Test
+    void aBankingAndItsVoidThatWaitedOverMidnightAreOfTheNewDay() {
+        Map<String, Object> body = Map.of("branch_id", hq, "amount_minor", 500);
+        JsonNode banked = created(waitingOverMidnight("/bankings", body, DAY_LOCK, tenant(), hq.toString()));
+        assertThat(banked.get("business_date").asString()).isEqualTo(THE_16TH);
+        assertThat(banked.get("banked_at").asString()).isEqualTo(AFTER.toString());
+
+        // Its own banking closed the 15th, so the void corrects the day it is made on (ADR-166): the 16th.
+        clock.set(BEFORE);
+        UUID ofThe15th = RetailTestSupport.id(cb.post("/bankings", body, NO_BACKDATE));
+        ResponseEntity<JsonNode> voided = waitingOverMidnight(
+                "/bankings/" + ofThe15th + "/void",
+                Map.of("reason", "Entered twice"),
+                DAY_LOCK,
+                tenant(),
+                hq.toString());
+        assertThat(voided.getStatusCode()).as("%s", voided.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(cb.auditPayloads("retail.banking.voided"))
+                .singleElement()
+                .asString()
+                .contains("\"reversed_on\": \"" + THE_16TH + "\"");
+    }
+
+    @Test
+    void aWithdrawalThatWaitedOverMidnightIsOfTheNewDayAndWarnsOfWhatWasTakenMeanwhile() {
+        bankedOnThe15thAndTakenOnThe16th();
+        JsonNode taken = created(waitingOverMidnight(
+                "/withdrawals", Map.of("branch_id", hq, "amount_minor", 800), SOURCE_LOCK, tenant(), "bank:"));
+        assertThat(taken.get("business_date").asString()).isEqualTo(THE_16TH);
+        assertThat(taken.get("warnings").toString()).contains("bank_balance_negative");
+    }
+
+    /** 1,000 in the bank on the 15th, all of it withdrawn on the 16th. */
+    void bankedOnThe15thAndTakenOnThe16th() {
+        Map<String, Object> thousand = Map.of("branch_id", hq, "amount_minor", 1_000);
+        clock.set(BEFORE);
+        created(cb.post("/bankings", thousand, NO_BACKDATE));
+        clock.set(AFTER);
+        created(cb.post("/withdrawals", thousand, NO_BACKDATE));
+    }
+
+    @Test
+    void anExpenseThatWaitedOverMidnightIsOfTheNewDay() {
+        JsonNode cash = created(
+                waitingOverMidnight("/expenses", expense(500, "cash"), DAY_LOCK, tenant(), hq.toString()));
+        assertThat(cash.get("business_date").asString()).isEqualTo(THE_16TH);
+
+        clock.set(BEFORE);
+        created(cb.post("/bankings", Map.of("branch_id", hq, "amount_minor", 1_000), NO_BACKDATE));
+        JsonNode bank =
+                created(waitingOverMidnight("/expenses", expense(500, "bank"), SOURCE_LOCK, tenant(), "bank:"));
+        assertThat(bank.get("business_date").asString()).isEqualTo(THE_16TH);
+    }
+
+    /** The second fault of the first try at #1637: both could be paid from the same money. */
+    @Test
+    void anExpenseThatWaitedOverMidnightSeesWhatTheNewDayAlreadyTookFromTheBank() {
+        bankedOnThe15thAndTakenOnThe16th();
+        ResponseEntity<JsonNode> refused =
+                waitingOverMidnight("/expenses", expense(800, "bank"), SOURCE_LOCK, tenant(), "bank:");
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("bank_too_small");
+    }
+
+    /**
+     * Within the grace of ADR-130 savings that waited stay on the day of their form, as if sent just after midnight. A form
+     * shown long before proves nothing then: the day is over, and the person is asked to look again.
+     */
+    @Test
+    void savingsThatWaitedOverMidnightAreJudgedAsSentAfterIt() {
+        JsonNode saved = created(waitingOverMidnight(
+                "/savings", savings(shownAt(BEFORE)), DAY_LOCK, tenant(), hq.toString()));
+        assertThat(saved.get("business_date").asString()).isEqualTo(THE_15TH);
+
+        setUp();
+        ResponseEntity<JsonNode> late = waitingOverMidnight(
+                "/savings",
+                savings(shownAt(BEFORE.minus(Duration.ofHours(3)))),
+                DAY_LOCK,
+                tenant(),
+                hq.toString());
+        assertThat(late.getStatusCode()).as("%s", late.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(late.getBody().get("code").asString()).isEqualTo("suggestion_changed");
+    }
+}

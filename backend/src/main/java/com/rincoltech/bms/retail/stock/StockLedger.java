@@ -95,6 +95,13 @@ public interface StockLedger {
     BigDecimal lock(UUID branchId, UUID productId);
 
     /**
+     * As {@link #lock} for a caller that only has to have waited before it reads the clock (issue #1637): a branch that has
+     * never held the product has no row to wait for, and none is made, so its average cost still starts with
+     * {@link #record}. Lock in branch and product order.
+     */
+    void lockHeld(UUID branchId, UUID productId);
+
+    /**
      * ADR-079: the moving weighted average cost of one base unit of the product at the branch, in minor units, the cost every
      * movement out of the branch at the average (a sale, usage, damage, a stock correction or count, a transfer out) takes.
      * For a branch that has never held the product it is the product's last paid cost. Read without a lock; a caller that must

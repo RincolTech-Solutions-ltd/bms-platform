@@ -53,6 +53,16 @@ asked, months ago, that the app set the date, and that only the owner may put an
    check, since the phone dated it and the person did not choose it; one made more than 7 days ago needs
    `retail.entry.backdate` at every branch it touches, as decision 2 does, and is otherwise refused; so does a cash book
    entry or a delivery paid in cash or by mobile money that lands on a day whose till was closed (its cash banked). A time sent with an offline banking or withdrawal is not used.
+8. **Today is read once, after the locks** (added 29 December 2026, issue #1637). A purchase, a banking, a withdrawal, savings and an
+   expense, their voids and the Edit of an expense or a purchase first take the locks they wait on: the day's, the savings' or the
+   bank's; for a purchase the items, the purchase number and the stock. Then they read the clock once and give that reading to
+   every rule. Read twice, midnight could fall between, and an entry of today was refused as one of yesterday. Read before a
+   lock, the day could be over by the time it was used. So a save that waited past midnight is an entry of the new day, and one
+   that named the old day as its date is judged as an earlier day.
+   - The day's lock is needed before the day is known, so a save with no date locks today and tomorrow, in that order, and savings
+     also the day before, for the day of their form (ADR-130). Locking the second day later, after the bank's lock, could make two saves wait for each other.
+   - Not covered: advances and their repayments, stock moves, usage, stock counts and Quick add's own stock still read the clock
+     more than once or before a lock. The ledger's own locks are taken when the entry is posted, after its day is fixed.
 
 ## Consequences
 
