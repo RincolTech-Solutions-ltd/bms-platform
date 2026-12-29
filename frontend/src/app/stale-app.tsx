@@ -581,6 +581,8 @@ async function savingEnds(): Promise<() => void> {
 
 /** The words for a screen whose files did not arrive although the internet is there: nothing is known but that. */
 export const NOT_LOADED_WORDS = 'This page did not load. Check your internet, then try again.';
+/** The same when the server has just answered: then it is not the internet (issue #1747). */
+export const NOT_OPENED_WORDS = 'This page did not open, but the internet works. Tap Try again.';
 /** Every file is here, and after a page load this browser still says that it cannot read them: too old, or half a file keeps coming. */
 export const NOT_READ_WORDS = 'This page does not open in this browser. Try again. If it still does not open, update the browser.';
 
@@ -662,7 +664,7 @@ function FileLost({ first }: { first: ScreenFileLost }) {
   );
   useWhenBack(offline && !busy && !lost.update, useCallback(() => void again(false), [again]));
   if (lost.update) return <NewVersionReady />;
-  const words = offline ? NOT_SAVED_WORDS : warns ? UNSAVED_WORDS : lost.why === 'not read' ? NOT_READ_WORDS : NOT_LOADED_WORDS;
+  const words = offline ? NOT_SAVED_WORDS : warns ? UNSAVED_WORDS : lost.why === 'not read' ? NOT_READ_WORDS : lost.serverThere ? NOT_OPENED_WORDS : NOT_LOADED_WORDS;
   return <NotOpen words={words} label={warns ? LOAD_AGAIN : TRY_AGAIN} busy={busy} onTap={() => void again(true)} />;
 }
 

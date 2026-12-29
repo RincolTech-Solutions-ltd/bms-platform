@@ -38,6 +38,7 @@ afterEach(() => {
   vi.useRealTimers();
   Object.defineProperty(window, 'location', REAL_LOCATION);
   Reflect.deleteProperty(window.navigator, 'onLine');
+  Reflect.deleteProperty(window.navigator, 'serviceWorker');
 });
 
 const lost = () => {
@@ -113,7 +114,7 @@ it('always lost: the server is told once which file, what it met and the two bui
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ file: FILE, status: 0, page: OWN, server: OWN, worker: false }),
+      body: JSON.stringify({ file: FILE, status: 0, page: OWN, server: OWN, worker: false, lost: 1, of: 1, took: 0, said: null, around: 'no' }),
       credentials: 'omit',
       keepalive: true,
     },
@@ -129,7 +130,7 @@ it('here and never run by the browser: told as such', async () => {
   setUnsavedWork('cart', true);
   server[FILE] = whole;
   await open(importing(() => false));
-  expect(reports().map(({ body }) => JSON.parse(body as string) as unknown)).toEqual([{ file: '', status: 200, page: OWN, server: OWN, worker: false }]);
+  expect(reports().map(({ body }) => JSON.parse(body as string) as unknown)).toEqual([{ file: '', status: 200, page: OWN, server: OWN, worker: false, lost: 0, of: 1, took: null, said: null, around: 'no' }]);
   setUnsavedWork('cart', false);
 });
 
@@ -572,7 +573,7 @@ const OFFLINE_WORDS = 'No internet, and this screen is not saved on this phone y
 
 it.each([
   ['the server does not answer either', never, 18_500, OFFLINE_WORDS],
-  ['the server answers all the same', () => new Response('{}'), 66_000, 'This page did not load. Check your internet, then try again.'],
+  ['the server answers all the same', () => new Response('{}'), 66_000, 'This page did not open, but the internet works. Tap Try again.'],
 ])('Try again with sixty files that never answer ends (%s)', async (_, healthz, ms, words) => {
   server[FILE] = lost;
   const { error } = await open(screenOf(FILE, SIXTY, () => false));
@@ -832,4 +833,74 @@ it('a request that hangs when its try is over is not waited for by the next one'
   void (error as InstanceType<typeof ScreenFileLost>).again(true).then((value) => (screenHere = value));
   await pass(500);
   expect(screenHere).toEqual({ Route: 'the screen' });
+});
+
+/** A worker in charge through which nothing comes until it stands aside; `answers`: it says so when asked. */
+function stuckWorker(answers = true) {
+  const worker = {
+    aside: false,
+    controller: {
+      postMessage: ({ type }: { type: string }, ports?: MessagePort[]) => {
+        if (type !== 'BMS_STEP_ASIDE' || !answers) return;
+        worker.aside = true;
+        ports?.[0]?.postMessage(OWN);
+      },
+    },
+    getRegistration: async () => null,
+    getRegistrations: async () => [],
+  };
+  // Answers at once: a real port brings them outside the clock of these tests.
+  vi.stubGlobal('MessageChannel', class {
+    port1 = { onmessage: null as ((event: { data: unknown }) => void) | null, close: () => undefined };
+    port2 = { postMessage: (data: unknown) => this.port1.onmessage?.({ data }) };
+  });
+  Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: worker });
+  server['/healthz'] = () => new Response('{}');
+  return worker;
+}
+const bodies = () => reports().map(({ body }) => JSON.parse(body as string) as Record<string, unknown>);
+
+it('nothing comes through the worker although the server answers: it stands aside, the screen opens by itself, and the server hears that it helped (#1747)', async () => {
+  const worker = stuckWorker();
+  server[FILE] = () => (worker.aside ? whole() : lost());
+  expect(await open(importing(() => worker.aside && files().length > 1))).toEqual({ screen: { Route: 'the screen' } });
+  expect(files()).toHaveLength(2);
+  expect(reload).not.toHaveBeenCalled();
+  expect(bodies()).toEqual([{ file: FILE, status: 0, page: OWN, server: OWN, worker: true, lost: 1, of: 1, took: 0, said: 0, around: 'helped' }]);
+});
+
+it('going round the worker, the page loads by itself only with nothing unsaved and no save without an answer (#1747)', async () => {
+  const worker = stuckWorker();
+  server[FILE] = () => (worker.aside ? whole() : lost());
+  const { setUnsavedWork } = await import('./unsaved-work');
+  const { markSent } = await import('../api/sent-keys');
+  setUnsavedWork('cart', true);
+  await open(importing(() => false));
+  expect(reload).not.toHaveBeenCalled();
+  setUnsavedWork('cart', false);
+  // A sale went out and no answer came.
+  await markSent('key-1', async () => ({ response: undefined }));
+  await open(importing(() => false));
+  expect(reload).not.toHaveBeenCalled();
+  await markSent('key-1', async () => ({ response: { ok: true } as Response }));
+  await open(importing(() => false));
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('a worker that does not answer, and a file that never comes: true words, and the report says so (#1747)', async () => {
+  stuckWorker(false);
+  server[FILE] = lost;
+  const { error } = await open(importing(() => false));
+  await show(error);
+  expect(screen.getByRole('alert').textContent).toBe('This page did not open, but the internet works. Tap Try again.Try again');
+  expect(bodies()).toMatchObject([{ said: null, around: 'failed' }]);
+});
+
+it('the server does not answer either: the worker is not asked to stand aside, for the internet may be gone (#1747)', async () => {
+  const worker = stuckWorker();
+  server['/healthz'] = lost;
+  server[FILE] = lost;
+  await open(importing(() => false));
+  expect(files().length).toBeGreaterThan(1);
+  expect(worker.aside).toBe(false);
 });

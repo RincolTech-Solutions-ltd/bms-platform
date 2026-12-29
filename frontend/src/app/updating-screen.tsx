@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom';
 import { somethingUnanswered } from '../api/sent-keys';
 import { standalone } from '../install/standalone';
+import { stepAside } from '../offline/readiness';
 import { APP_ICON, updateIcon } from './business-icon';
 import { draftInTab } from './draft-in-tab';
 import { LOOK_EVERY_MS, phoneIsFull, savedSoFar, SLOW_AFTER, STUCK_AFTER, useUpdateProgress, workerStillThere } from './update-progress';
@@ -13,10 +14,14 @@ import { LOOK_EVERY_MS, phoneIsFull, savedSoFar, SLOW_AFTER, STUCK_AFTER, useUpd
 /** The title, also of the cover before and after the page loads again (auto-update.tsx, index.html). */
 export const UPDATING_WORDS = 'Updating the app';
 export const OPENING_WORDS = 'Opening the new version';
-export const SLOW_WORDS = 'Slow internet. Keep the app open, it goes on from here.';
+/** Nothing new was saved for SLOW_AFTER seconds. Why is not known, so the internet is not blamed (issue #1747). */
+export const SLOW_WORDS = 'This part is taking a while. Keep the app open, it goes on from here.';
+/** Everything is on the phone, and the page that opens it does not come (issue #1747). */
+export const LONG_WORDS = 'This is taking longer than usual. Keep waiting, or tap Open again.';
+export const OPEN_AGAIN = 'Open again';
 export const NO_INTERNET_WORDS = 'No internet. The update goes on when the internet is back.';
 export const FAILED_TITLE = 'The app could not finish updating';
-export const FAILED_WORDS = 'What is already saved stays on the phone. Check your internet, then try again.';
+export const FAILED_WORDS = 'What is already saved stays on the phone. Try again.';
 export const FULL_WORDS = 'The phone is full. Delete some photos or apps, then try again. What is already saved stays on the phone.';
 /** Try again was pressed and nothing more came (issue #1717): the browser may have ended the saving, and only a full close lets it begin again. */
 export const CLOSE_APP_WORDS = 'Close the app fully, then open it again to finish the update.';
@@ -58,6 +63,19 @@ function UpdateIcon() {
   return <img src={src} alt="" width={72} height={72} onError={() => setSrc(APP_ICON)} />;
 }
 
+/** Loads the page round the worker, which may be what does not answer. Only from a screen that covers the app as its page loads anyway. */
+const openAgain = () => void stepAside().finally(() => location.reload());
+
+/** What stands under a full bar once it takes long. */
+const TakesLong = () => (
+  <>
+    <p className="update-note">{LONG_WORDS}</p>
+    <button type="button" className="btn btn-primary" onClick={openAgain}>
+      {OPEN_AGAIN}
+    </button>
+  </>
+);
+
 /**
  * The moment before the page loads again by itself (AutoUpdateLayer, #1519): the same screen, with what the cover of the next page says
  * (index.html, #1622), so nothing changes on it in between. `whole`: the new version is on the phone; without a service worker it still
@@ -78,7 +96,7 @@ export function OpeningCover({ whole }: { whole: boolean }) {
           <span className="update-bar-fill" />
         </div>
         <p className="update-share">{OPENING_WORDS}</p>
-        {slow && <p className="update-note">{SLOW_WORDS}</p>}
+        {slow && <TakesLong />}
       </div>
     </div>
   );
