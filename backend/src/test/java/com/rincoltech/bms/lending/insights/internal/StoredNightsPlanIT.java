@@ -64,26 +64,30 @@ class StoredNightsPlanIT extends IntegrationTest {
                     return method.invoke(jdbc, args);
                 });
         Positions positions = new Positions(watched, dataSource);
-        tenants.callAs(t.tenantId(), () -> new TransactionTemplate(transactions).execute(s -> {
-            String before = settings();
-            assertThat(before).startsWith("on ");
-            UUID loan = jdbc.sql("SELECT id FROM lending_loans WHERE status = 'active' ORDER BY id LIMIT 1")
-                    .query(UUID.class)
-                    .single();
+        tenants.callAs(
+                t.tenantId(),
+                () -> new TransactionTemplate(transactions).execute(s -> {
+                    String before = settings();
+                    assertThat(before).startsWith("on ");
+                    UUID loan = jdbc.sql("SELECT id FROM lending_loans WHERE status = 'active' ORDER BY id LIMIT 1")
+                            .query(UUID.class)
+                            .single();
 
-            assertThat(positions.writeSnapshot(today)).isPositive();
-            assertThat(settings()).isEqualTo(before);
-            assertThat(positions
-                            .rewrite(List.of(loan), List.of(today), today)
-                            .checked())
-                    .isEqualTo(1);
-            assertThat(settings()).isEqualTo(before);
-            assertThat(positions.lateOn(
-                            new Scope(today, today, today, null, null, null, "UGX"), today, BusinessClock.DEFAULT_ZONE))
-                    .isNotNull();
-            assertThat(settings()).isEqualTo(before);
-            return null;
-        }));
+                    assertThat(positions.writeSnapshot(today)).isPositive();
+                    assertThat(settings()).isEqualTo(before);
+                    assertThat(positions
+                                    .rewrite(List.of(loan), List.of(today), today)
+                                    .checked())
+                            .isEqualTo(1);
+                    assertThat(settings()).isEqualTo(before);
+                    assertThat(positions.lateOn(
+                                    new Scope(today, today, today, null, null, null, "UGX"),
+                                    today,
+                                    BusinessClock.DEFAULT_ZONE))
+                            .isNotNull();
+                    assertThat(settings()).isEqualTo(before);
+                    return null;
+                }));
         assertThat(during).containsExactly("off off", "off off", "off off");
     }
 }
