@@ -317,9 +317,7 @@ class ScreenExportsSlice3cIT extends ScreenExportsItSupport {
         // table of every shop's value.
         scopes = PROFIT + "=" + b.t().headOffice();
         XlsxReader mixed = workbook(b.t(), UUID.randomUUID(), full, key, Map.of());
-        assertThat(text(mixed, true))
-                .contains(BUYING_BLANK, PROFIT_BLANK)
-                .doesNotContain("Total (UGX)");
+        assertThat(text(mixed, true)).contains(BUYING_BLANK, PROFIT_BLANK).doesNotContain("Total (UGX)");
         XlsxReader.Sheet mixedShops = ScreenExportsSlice2IT.sheet(mixed, "Stock value by shop");
         String atCost = columnOf(mixedShops, "At buying price (UGX)");
         assertThat(rows(mixedShops)).anySatisfy(r -> {

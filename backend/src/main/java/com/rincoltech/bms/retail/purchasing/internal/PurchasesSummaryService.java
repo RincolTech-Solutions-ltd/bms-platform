@@ -145,7 +145,10 @@ class PurchasesSummaryService {
     /** What was bought, at cost, needs {@code retail.profit.read} in every branch the figures cover (ADR-017). */
     static boolean costVisible(Principal principal, List<UUID> filter) {
         if (filter == null) {
-            return principal.scopeOf(PROFIT_READ).map(Principal.BranchScope::all).orElse(false);
+            return principal
+                    .scopeOf(PROFIT_READ)
+                    .map(Principal.BranchScope::all)
+                    .orElse(false);
         }
         return filter.stream().allMatch(b -> principal.may(PROFIT_READ, b));
     }

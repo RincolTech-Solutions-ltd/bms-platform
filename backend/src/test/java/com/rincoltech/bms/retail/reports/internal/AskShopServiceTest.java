@@ -165,7 +165,8 @@ class AskShopServiceTest {
         Answer answer = service.ask("what is the stock worth?");
 
         assertThat(answer.source()).isEqualTo("not_allowed");
-        assertThat(answer.answer()).isEqualTo("You do not have access to what the stock would sell for. Ask the owner.");
+        assertThat(answer.answer())
+                .isEqualTo("You do not have access to what the stock would sell for. Ask the owner.");
         assertThat(answer.link()).isEqualTo(AskShopService.STOCK);
     }
 

@@ -384,8 +384,7 @@ class AskAppMapIT extends IntegrationTest {
     void frHlp24_stockValueIsSuggestedToAPersonWithBuyingPricesAndNoProfit() {
         Api.Role sells = new Api.Role("retail_sales", t.headOffice());
         String seller = AskBmsIT.signIn(t, api, "map-seller", sells);
-        String costs =
-                AskBmsIT.signIn(t, api, "map-costs", sells, new Api.Role("retail_costs", t.headOffice()));
+        String costs = AskBmsIT.signIn(t, api, "map-costs", sells, new Api.Role("retail_costs", t.headOffice()));
         JsonNode a = ask(costs, "What is this for?", "/staff/retail/valuation");
         assertThat(a.get("source").asString()).isEqualTo("app_map");
         assertThat(paths(a)).first().isEqualTo("/staff/retail/valuation");
