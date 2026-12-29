@@ -71,11 +71,12 @@ counted then, although the counter had recorded usage since.
      refused, and entered again it would be there twice. So the row keeps the facts of the request, in `sent`: its numbers,
      days, ids, yes or no, how it was paid and whether goods were used or damaged. A list of items is kept as its SHA-256.
    - **Compared field by field, by name.** A field that is empty, false or 0 now and unknown to the kept request is a field a release
-     added, and decides nothing. Nor does a kept field that the request does not have any more. Every other difference makes it
-     another entry.
+     added, and decides nothing. Nor does a kept field that the request does not have any more. Every other difference in
+     what is kept makes it another entry.
    - **Never compared with the record.** A record voided, undone, reversed or changed since is still answered.
-   - **Typed words are not kept**, as they can hold a name or a telephone number. When only an explanation, a note, a reason or the
-     name of a new item was changed, the late request is answered with the first entry, and the new words are not saved.
+   - **Other text is not kept**, as typed words can hold a name or a telephone number. When only an explanation, a note, a reason, the
+     name of a new item, the time of a banking or withdrawal, or the version of the item a price was set on is another one, the late
+     request is answered with the first entry, and the change is not saved.
    - **Keys that `V203` copied.** Their request was never kept, only its answer: the record as it was first recorded. The copy makes
      the facts from that answer, and what the server filled in itself is not compared. Another amount, shop, item, quantity or way of
      paying is refused as above. So is another day of an expense, savings or a payment, and of the others when a reason was sent with
