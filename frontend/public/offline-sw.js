@@ -72,9 +72,9 @@ const BMS_WHICH_MS = 1500;
 const BMS_AGAIN_MS = [300, 1000];
 /** What is saved on the phone is waited for this long; then the network is asked too, for a storage that hangs never answers (issue #1747). */
 const BMS_KEPT_MS = 3000;
-/** How much longer the storage has once the server gave nothing good: then there is nothing better to wait for. */
+/** How much longer the storage has once the server gave nothing good: then there is nothing better to wait for. As long may the line be silent. */
 const BMS_LATE_MS = 30000;
-/** The end of every wait for both, so no page stays without an answer. A big file on the slowest line takes less. */
+/** The end of every wait for both, so no page stays without an answer while the storage says nothing. A big file on the slowest line takes less. */
 const BMS_END_MS = 180000;
 /** How long the worker stands aside once a page said that files do not come through it, and how long it looks for what it holds. */
 const BMS_ASIDE_MS = 600000;
@@ -91,20 +91,44 @@ function bmsInTime(work, ms = BMS_KEPT_MS) {
   });
 }
 
-/** The whole body of an answer, read from a copy. It throws when the body breaks off, or when nothing more of it comes for BMS_SILENCE_MS. */
-async function bmsRead(response) {
+/** What starts the wait over for each file on its way now, and what does so for all of them: something came. */
+const bmsWaits = new Set();
+const bmsHeard = () => bmsWaits.forEach((again) => again());
+
+/**
+ * The whole body of an answer, read from a copy. It throws when the body breaks off, or when nothing at all came for `phone.silence`, for it or for any
+ * file beside it: on a slow line one body waits for the other (bmsWhole). Once the phone has `nothing` better to give, only the browser ends it.
+ */
+async function bmsRead(response, phone) {
   const copy = response.clone();
   if (!copy.body) return new Uint8Array();
   const reader = copy.body.getReader();
   const pieces = [];
-  for (;;) {
-    const piece = await bmsInTime(reader.read(), BMS_SILENCE_MS);
-    if (!piece) {
-      reader.cancel().catch(() => {});
-      throw new TypeError('the answer broke off');
+  let timer = 0;
+  let giveUp;
+  const silence = new Promise((_, no) => (giveUp = no));
+  silence.catch(() => {});
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => (phone.nothing ? wait() : giveUp(new TypeError('the line is silent'))), phone.silence);
+  };
+  bmsWaits.add(wait);
+  wait();
+  try {
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), silence]);
+      bmsHeard();
+      if (done) break;
+      pieces.push(value);
     }
-    if (piece.done) break;
-    pieces.push(piece.value);
+  } catch (e) {
+    // Both, or the request goes on beside the next one.
+    reader.cancel().catch(() => {});
+    bmsDrop(response);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    bmsWaits.delete(wait);
   }
   const whole = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
   let at = 0;
@@ -118,29 +142,58 @@ async function bmsRead(response) {
 /**
  * The first good answer of the two: what `looking` finds on the phone, and what the server gives, which `ask` asks only after BMS_KEPT_MS, or at once
  * and before the phone's own when that is not wanted (`fresh`). An answer that is not `good`, is not whole, or does not come never goes before a saved
- * file that may still be found: it waits for the storage. Once the phone has said that it holds nothing, the server's answer is taken whatever it is.
+ * file that may still be found: it waits for the storage. Once the phone has `nothing` to give, the server's answer is taken whatever it is and however
+ * long it takes, and one that was bad before that is asked for once more: nothing better can come, so nobody gives up here.
  * Gives `kept`, or the server's `response`, or the `error`; `cleared`: the phone said that it holds nothing.
  */
 async function bmsFirstGood(looking, ask, good, fresh = false) {
-  const found = looking.then((kept) => ({ kept, cleared: !kept }), () => ({}));
-  const early = fresh ? undefined : await bmsInTime(found);
-  if (early && early.kept) return early;
-  const answered = ask().then((response) => ({ response }), (error) => ({ error }));
-  const asItComes = (phone) => answered.then((answer) => ({ ...answer, ...phone }));
-  const race = () => {
-    const server = answered.then(async (answer) => {
-      let judged = answer;
-      try {
-        if (answer.response && (await good(answer.response))) return answer;
-      } catch (error) {
-        judged = { error };
+  const phone = { nothing: false, silence: BMS_LATE_MS };
+  const found = looking.then(
+    (kept) => {
+      phone.nothing = !kept;
+      // Here, though the server's own copy is wanted first (`fresh`): a silent line need not hold it back for long. The waits on their way begin anew.
+      if (kept) {
+        phone.silence = BMS_SILENCE_MS;
+        bmsHeard();
       }
-      return { ...judged, ...(await bmsInTime(found, BMS_LATE_MS)) };
-    });
-    return Promise.race([server, found.then((phone) => (fresh ? server : phone.kept ? phone : asItComes(phone)))]);
-  };
-  const first = (await bmsInTime(early ? asItComes(early) : race(), BMS_END_MS)) || { error: new TypeError('no answer in time') };
-  if (first.kept || !first.response) answered.then(({ response }) => bmsDrop(response));
+      return { kept, cleared: !kept };
+    },
+    () => {
+      phone.nothing = true;
+      return {};
+    },
+  );
+  const asked = () => ask(phone).then((response) => ({ response }), (error) => ({ error }));
+  const early = fresh ? undefined : await bmsInTime(found);
+  if (early) return early.kept ? early : { ...(await asked()), ...early };
+  const answer = asked();
+  let judged = false;
+  const server = answer
+    .then(async (came) => {
+      try {
+        return { ...came, isGood: Boolean(came.response) && (await good(came.response, phone)) };
+      } catch (error) {
+        return { error, isGood: false };
+      }
+    })
+    .finally(() => (judged = true));
+  const fromPhone = found.then(async (had) => {
+    if (had.kept && !fresh) return had;
+    const before = judged || !fresh;
+    const came = await server;
+    if (came.isGood) return came;
+    if (had.kept) return had;
+    if (!before) return { ...came, ...had };
+    bmsDrop(came.response);
+    return { ...(await asked()), ...had };
+  });
+  const unlessPhone = (end) => (phone.nothing ? fromPhone : end);
+  const first = await Promise.race([
+    fromPhone,
+    server.then((came) => (came.isGood ? came : bmsPause(BMS_LATE_MS).then(() => unlessPhone(came)))),
+    bmsPause(BMS_END_MS).then(() => unlessPhone({ error: new TypeError('no answer in time') })),
+  ]);
+  if (first.kept || !first.response) answer.then(({ response }) => bmsDrop(response));
   return first;
 }
 
@@ -171,6 +224,7 @@ function bmsFetch(request, ms, options) {
     fetch(request, options).then(
       (response) => {
         clearTimeout(timer);
+        bmsHeard();
         if (late) bmsDrop(response);
         resolve(response);
       },
@@ -189,9 +243,6 @@ function bmsKeepable(response, path) {
   return !(type.includes('text/html') && !path.endsWith('.html'));
 }
 
-/** What starts the wait over for each file on its way now. */
-const bmsWaits = new Set();
-
 /**
  * A file with its whole body here, or null when the answer is not worth keeping. It rejects when the request fails or the server refuses it, with an AbortError when it
  * was given up: a request on a dead line may never end by itself, and three of them would stop an install in Chrome (bmsDrop, issue #1687).
@@ -205,12 +256,11 @@ async function bmsWhole(path, cache, { each, ms } = {}) {
     clearTimeout(timer);
     timer = setTimeout(() => giveUp.abort(), ms || BMS_SILENCE_MS);
   };
-  const heard = () => bmsWaits.forEach((again) => again());
   if (!ms) bmsWaits.add(wait);
   wait();
   try {
     const response = await fetch(path, { cache, signal: giveUp.signal });
-    heard();
+    bmsHeard();
     if (!bmsKeepable(response, path)) {
       bmsDrop(response);
       if (!response.ok && !BMS_GONE.includes(response.status)) throw new TypeError(`refused: ${response.status}`);
@@ -220,7 +270,7 @@ async function bmsWhole(path, cache, { each, ms } = {}) {
     const reader = response.body.getReader();
     for (;;) {
       const { done, value } = await reader.read();
-      heard();
+      bmsHeard();
       if (done) return whole;
       if (each) each(value);
     }
@@ -616,18 +666,22 @@ async function bmsServerAnswers() {
 /**
  * The worker's own page when neither the saved shell nor the network can open the app: plain words, no script. It says only what is known (#1750):
  * that there is no internet when the phone says so, that the internet works when the server has just answered, and that the phone cleared the
- * app's files when its storage said that it holds none (`cleared`).
+ * app's files when its storage said that it holds none (`cleared`). Nothing happens on it by itself, so it never says to wait for it.
  */
 async function bmsOfflinePage(url, { serverDown = false, cleared = false, silent = false } = {}) {
   const offline = Boolean(self.navigator && self.navigator.onLine === false);
   const [saved, works] = await Promise.all([bmsInTime(bmsSaved()), !serverDown && !offline && !silent && bmsServerAnswers()]);
   const gone = cleared && (serverDown || offline);
-  const title = serverDown ? 'BMS cannot be reached right now' : offline ? 'No internet' : 'BMS';
+  const title = serverDown ? 'BMS cannot be reached right now' : offline ? 'No internet' : 'The app did not open';
   const words = gone
     ? `The app's own files are not on this phone right now (the phone cleared them), so it cannot open until ${serverDown ? 'BMS answers again' : 'the internet is back'}. Nothing you saved is lost.`
     : works
       ? 'This page did not open, but the internet works. Tap Try again.'
-      : 'This is taking longer than usual. Keep waiting, or tap Open again.';
+      : serverDown
+        ? 'The app did not open. Wait a few minutes, then tap Open again.'
+        : offline
+          ? 'The app did not open. Turn on mobile data or Wi-Fi, then tap Open again.'
+          : 'Tap Open again.'; // The title says the rest.
   const todo = `${serverDown ? 'Wait a few minutes, then tap Try again.' : 'Turn on mobile data or Wi-Fi, then tap Try again.'} The app then saves itself on this phone again for the next time.`;
   const lines = [];
   if (saved && saved.profile) {
@@ -740,16 +794,15 @@ async function bmsNavigate(event) {
   const looking = caches.open(BMS_OWN).then((own) => own.match('/index.html'));
   // Whole, and with the mark that vite.config.ts writes into the page of every build: a page of somebody else's, as from a network with a sign-in
   // page of its own, never goes before the saved one.
-  const isOurs = async (page) => bmsKeepable(page, '/index.html') && new TextDecoder().decode(await bmsRead(page)).includes('<meta name="bms-build" content="');
+  const isOurs = async (page, phone) => bmsKeepable(page, '/index.html') && new TextDecoder().decode(await bmsRead(page, phone)).includes('<meta name="bms-build" content="');
   const { kept, cleared, response, error } = await bmsFirstGood(looking, () => bmsFetch(event.request, BMS_NAVIGATION_MS), isOurs);
   if (kept) return kept;
   // A line that was silent all this time is not asked whether the server answers.
   if (error) return bmsOfflinePage(event.request.url, { cleared, silent: error.late });
   if (bmsKeepable(response, '/index.html')) {
     try {
-      await bmsRead(response);
+      await bmsRead(response, { nothing: true, silence: BMS_LATE_MS });
     } catch (e) {
-      bmsDrop(response);
       return bmsOfflinePage(event.request.url, { cleared });
     }
     // The phone cleared the caches: this start, with the network, saves the app again.
@@ -766,16 +819,17 @@ async function bmsNavigate(event) {
 /**
  * A file from the server, asked for again when it does not come or comes broken (issue #1670), past the browser's own cache, whose bad copy would
  * else be answered every time: a page whose module failed once may never ask again. A 404 is an answer. `fresh`: past that cache at once, and
- * once, since the page itself asks again.
+ * once, since the page itself asks again. `phone`: as in bmsRead.
  */
-async function bmsFromServer(request, file, fresh) {
+async function bmsFromServer(request, file, fresh, phone) {
   for (let tried = 0; ; tried++) {
     const last = fresh || tried === BMS_AGAIN_MS.length || (self.navigator && self.navigator.onLine === false);
     try {
       const response = await fetch(request, fresh || tried > 0 ? { cache: 'reload' } : {});
+      bmsHeard();
       if (response.status === 404 || !file.path.startsWith('/assets/')) return response;
       // Read whole the last time too: one that stops half way is an error then, and not a page that waits for ever.
-      if (bmsKeepable(response, file.path) && ((await bmsIsFile(file, await bmsRead(response))) || last)) return response;
+      if (bmsKeepable(response, file.path) && ((await bmsIsFile(file, await bmsRead(response, phone))) || last)) return response;
       if (last) return response;
       bmsDrop(response);
     } catch (e) {
@@ -799,8 +853,8 @@ async function bmsAsset(request) {
     return (await own.match(request, ways)) || caches.match(request, ways);
   })();
   const file = BMS_NEEDED.find((needed) => needed.path === path) || { path };
-  const good = async (answer) => bmsKeepable(answer, path) && bmsIsFile(file, await bmsRead(answer));
-  const { kept, response, error } = await bmsFirstGood(looking, () => bmsFromServer(request, file, fresh), good, fresh);
+  const good = async (answer, phone) => bmsKeepable(answer, path) && bmsIsFile(file, await bmsRead(answer, phone));
+  const { kept, response, error } = await bmsFirstGood(looking, (phone) => bmsFromServer(request, file, fresh, phone), good, fresh);
   if (kept) return kept;
   if (error) throw error;
   if (own && path.startsWith('/assets/') && bmsKeepable(response, path)) {

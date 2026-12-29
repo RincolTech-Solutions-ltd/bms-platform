@@ -65,8 +65,9 @@ function phone() {
   const idb = { hangs: false };
   const indexedDB = { databases: () => (idb.hangs ? new Promise<never>(() => undefined) : Promise.resolve([])) };
   /** How long the phone's storage takes to find something (issue #1747); null: it never answers. */
-  const storage: { ms: number | null } = { ms: 0 };
+  const storage: { ms: number | null; fails: boolean } = { ms: 0, fails: false };
   const stored = async <T>(find: () => T): Promise<T> => {
+    if (storage.fails) throw new DOMException('broken', 'UnknownError');
     if (storage.ms === null) return new Promise<T>(() => undefined);
     if (storage.ms > 0) await new Promise((done) => setTimeout(done, storage.ms! / FASTER));
     return find();
@@ -300,11 +301,12 @@ describe('a worker or a storage that does not answer (issue #1747)', () => {
 
   const hangs = () => new Promise<Response>(() => undefined);
   /** An answer whose body comes in pieces this far apart, and then ends, breaks off or stops. */
-  const inPieces = (text: string, type: string, apart: number, end: 'whole' | 'breaks off' | 'stops') => {
+  const inPieces = (text: string, type: string, apart: number, end: 'whole' | 'breaks off' | 'stops', gaps = Number.POSITIVE_INFINITY) => {
     const pieces = text.match(/[^]{1,4}/g)!.slice(0, end === 'whole' ? undefined : 2);
+    let gap = 0;
     return basic(new Response(new ReadableStream<Uint8Array>({
       pull: async (to) => {
-        await new Promise((done) => setTimeout(done, apart / FASTER));
+        if (gap++ < gaps) await new Promise((done) => setTimeout(done, apart / FASTER));
         const piece = pieces.shift();
         if (piece !== undefined) return to.enqueue(new TextEncoder().encode(piece));
         if (end === 'whole') to.close();
@@ -314,7 +316,7 @@ describe('a worker or a storage that does not answer (issue #1747)', () => {
     }, { highWaterMark: 0 }), { headers: { 'Content-Type': type } }));
   };
   /** What the server would give, for the page of any address or a file. */
-  const whole = (path: string): [string, string] => (path.startsWith('/assets/') ? [`${path.slice(8, 12)} ${FIRST}`, 'text/javascript'] : [`${page(FIRST)} from the server`, 'text/html']);
+  const whole = (path: string): [string, string] => (path.startsWith('/assets/') ? [`${/[a-z]+/.exec(path.slice(8))![0]} ${FIRST}`, 'text/javascript'] : [`${page(FIRST)} from the server`, 'text/html']);
   const signIn = () => reply('<title>Hotel Wi-Fi</title>', 'text/html');
   /** Every way in which the network fails. */
   const FAILS: Record<string, (path: string) => Response | Promise<Response>> = {
@@ -322,6 +324,7 @@ describe('a worker or a storage that does not answer (issue #1747)', () => {
     'nothing answers': hangs,
     'the headers take 20 s': (path) => new Promise((done) => setTimeout(() => done(reply(...whole(path))), 20_000 / FASTER)),
     'the body takes 20 s and more': (path) => inPieces(...whole(path), 5_000, 'whole'),
+    'the body has a gap of 12 s': (path) => inPieces(...whole(path), 12_000, 'whole', 1),
     'the body breaks off': (path) => inPieces(...whole(path), 0, 'breaks off'),
     'the body stops': (path) => inPieces(...whole(path), 0, 'stops'),
     'a file comes broken': (path) => (path.startsWith('/assets/') ? reply('export {', 'text/javascript') : hangs()),
@@ -359,12 +362,101 @@ describe('a worker or a storage that does not answer (issue #1747)', () => {
     expect(await open('http://shop/staff')).toContain('from the server');
     server.fault = signIn;
     expect(await open('http://shop/staff')).toContain('Hotel');
-    // Not one that is not whole: an end, and not a page that waits for ever.
-    for (const how of ['the body breaks off', 'the body stops']) {
-      server.fault = FAILS[how]!;
-      expect(await open('http://shop/staff'), how).toContain('<h1>BMS</h1>');
-      await expect(open(HOME, 'cors'), how).rejects.toThrow('the answer broke off');
-    }
+    // Not one that is not whole.
+    server.fault = FAILS['the body breaks off']!;
+    expect(await open('http://shop/staff')).toContain('<h1>The app did not open</h1>');
+    await expect(open(HOME, 'cors')).rejects.toThrow('Load failed');
+  });
+
+  /** One slow line: the headers of all come at once, and each body waits until the one before it is done. */
+  const oneLine = (apart: number) => {
+    let free = Promise.resolve();
+    return (path: string) => {
+      const [text, type] = whole(path);
+      const pieces = text.match(/[^]{1,4}/g)!;
+      const mine = free;
+      let done = () => {};
+      free = new Promise((end) => (done = end));
+      return basic(new Response(new ReadableStream<Uint8Array>({
+        start: () => mine,
+        pull: async (to) => {
+          await new Promise((next) => setTimeout(next, apart / FASTER));
+          const piece = pieces.shift();
+          if (piece !== undefined) return to.enqueue(new TextEncoder().encode(piece));
+          done();
+          to.close();
+        },
+        cancel: done,
+      }, { highWaterMark: 0 }), { headers: { 'Content-Type': type } }));
+    };
+  };
+  // Nothing better can come than what the line brings, so this worker never gives up sooner than the one before #1747 (third review of #1751).
+  it.each([
+    ['says that it holds nothing', 0, true],
+    ['says so after 8 s', 4_000, true],
+    ['takes 20 s to say so', 10_000, true],
+    ['never says anything', null, false],
+  ])('the storage %s: four files on one slow line all come, each asked for once', async (_words, ms, empty) => {
+    const { deploy, kept, storage, server } = phone();
+    const open = await deploy(FIRST);
+    if (empty) kept.get(`bms-assets-${FIRST}`)!.clear();
+    storage.ms = ms;
+    server.fault = oneLine(3_000);
+    server.asked.length = 0;
+    const names = ['app-', 'home-', 'sell-', 'stock-'].map((name) => `/assets/${name}${FIRST}.js`);
+    const texts = await Promise.all(names.map((path) => open(`http://shop${path}`, 'cors')));
+    expect(texts).toEqual(names.map((path) => whole(path)[0]));
+    expect(server.asked.filter((path) => path.startsWith('/assets/')).sort()).toEqual([...names].sort());
+  });
+
+  it.each([
+    ['a gap of 12 s', 12_000, 0],
+    ['a gap of 12 s, and a storage that takes 8 s', 12_000, 4_000],
+    ['a gap of 12 s, and a storage that takes 40 s', 12_000, 20_000],
+    ['a gap of 5 minutes', 300_000, 0],
+  ])('nothing is saved, and the line has %s: the page and its file open', async (_words, gap, ms) => {
+    const { deploy, kept, storage, server } = phone();
+    const open = await deploy(FIRST);
+    kept.get(`bms-assets-${FIRST}`)!.clear();
+    storage.ms = ms;
+    server.fault = (path) => inPieces(...whole(path), gap, 'whole', 1);
+    expect(await open('http://shop/staff')).toContain('from the server');
+    expect(await open(HOME, 'cors')).toBe(`home ${FIRST}`);
+    expect(await open(HOME, 'cors', { 'Bms-Fresh': '1' })).toBe(`home ${FIRST}`);
+  }, 20_000);
+
+  it.each([['page', 'http://shop/staff', 'navigate'], ['file', HOME, 'cors']])('nothing is saved, the storage says so late, and the line comes back at that moment: the %s is asked for once more', async (_what, url, mode) => {
+    const { deploy, kept, storage, server } = phone();
+    const open = await deploy(FIRST);
+    kept.get(`bms-assets-${FIRST}`)!.clear();
+    storage.ms = 10_000;
+    const from = Date.now();
+    server.fault = (path) => (Date.now() - from < 19_000 / FASTER ? Promise.reject(new TypeError('Load failed')) : reply(...whole(path)));
+    expect(await open(url, mode)).toMatch(/from the server|^home/);
+  });
+
+  it.each([['cannot be read', 0], ['never answers', null]])('a storage that %s: a line with a gap of 12 s still opens the app', async (_words, ms) => {
+    const { deploy, storage, server } = phone();
+    const open = await deploy(FIRST);
+    storage.fails = ms === 0;
+    storage.ms = ms;
+    server.fault = FAILS['the body has a gap of 12 s']!;
+    expect(await open('http://shop/staff')).toContain('from the server');
+    expect(await open(HOME, 'cors')).toBe(`home ${FIRST}`);
+  });
+
+  it('an answer that is given up is let go of, so its request does not stay open beside the next one', async () => {
+    const { deploy, storage, server } = phone();
+    const open = await deploy(FIRST);
+    storage.ms = null;
+    let running = 0;
+    let most = 0;
+    server.fault = () => {
+      most = Math.max(most, ++running);
+      return basic(new Response(new ReadableStream({ pull: () => hangs().then(() => undefined), cancel: () => void (running -= 1) }, { highWaterMark: 0 }), { headers: { 'Content-Type': 'text/javascript' } }));
+    };
+    await expect(open(HOME, 'cors')).rejects.toThrow('the line is silent');
+    expect([server.asked.filter((path) => path.includes('home')).length, most, running]).toEqual([3, 1, 0]);
   });
 
   it('a storage that takes 8 s with no internet, and the phone knows it: the app opens (review of #1751)', async () => {
@@ -392,7 +484,7 @@ describe('a worker or a storage that does not answer (issue #1747)', () => {
     const open = await deploy(FIRST);
     storage.ms = null;
     server.fault = hangs;
-    expect(await open('http://shop/staff')).toContain('This is taking longer than usual.');
+    expect(await open('http://shop/staff')).toContain('Tap Open again.');
     await expect(open(HOME, 'cors')).rejects.toThrow('no answer in time');
   });
 
@@ -400,13 +492,13 @@ describe('a worker or a storage that does not answer (issue #1747)', () => {
   const cleared = "The app's own files are not on this phone right now (the phone cleared them)";
   it.each([
     [true, 'no internet, and the phone knows', ['<h1>No internet</h1>', cleared, 'Turn on mobile data', '>Try again<']],
-    [false, 'no internet, and the phone knows', ['<h1>No internet</h1>', 'This is taking longer than usual. Keep waiting, or tap Open again.', '>Open again<']],
-    [true, 'the page does not come, and the server answers', ['<h1>BMS</h1>', 'This page did not open, but the internet works. Tap Try again.', '>Try again<']],
-    [false, 'the page does not come, and the server answers', ['<h1>BMS</h1>', 'This page did not open, but the internet works. Tap Try again.', '>Try again<']],
-    [true, 'nothing comes', ['<h1>BMS</h1>', 'This is taking longer than usual. Keep waiting, or tap Open again.', '>Open again<']],
-    [false, 'nothing comes', ['<h1>BMS</h1>', 'This is taking longer than usual. Keep waiting, or tap Open again.', '>Open again<']],
+    [false, 'no internet, and the phone knows', ['<h1>No internet</h1>', '<p>The app did not open. Turn on mobile data or Wi-Fi, then tap Open again.</p>', '>Open again<']],
+    [true, 'the page does not come, and the server answers', ['<h1>The app did not open</h1>', 'This page did not open, but the internet works. Tap Try again.', '>Try again<']],
+    [false, 'the page does not come, and the server answers', ['<h1>The app did not open</h1>', 'This page did not open, but the internet works. Tap Try again.', '>Try again<']],
+    [true, 'nothing comes', ['<title>The app did not open</title>', '<h1>The app did not open</h1>', '<p>Tap Open again.</p>', '>Open again<']],
+    [false, 'nothing comes', ['<title>The app did not open</title>', '<h1>The app did not open</h1>', '<p>Tap Open again.</p>', '>Open again<']],
     [true, 'the gateway answers for the server', ['<h1>BMS cannot be reached right now</h1>', cleared, 'Wait a few minutes', '>Try again<']],
-    [false, 'the gateway answers for the server', ['<h1>BMS cannot be reached right now</h1>', 'This is taking longer than usual. Keep waiting, or tap Open again.', '>Open again<']],
+    [false, 'the gateway answers for the server', ['<h1>BMS cannot be reached right now</h1>', '<p>The app did not open. Wait a few minutes, then tap Open again.</p>', '>Open again<']],
   ])("the worker's own page says only what is known (cleared: %s; %s)", async (empty, line, words) => {
     const { deploy, kept, storage, server } = phone();
     const open = await deploy(FIRST);
@@ -416,7 +508,9 @@ describe('a worker or a storage that does not answer (issue #1747)', () => {
     server.fault = (path) => (line.startsWith('the gateway') ? reply('502', 'text/plain', 502) : path === '/healthz' && line.endsWith('the server answers') ? reply('{}', 'application/json') : Promise.reject(new TypeError('Load failed')));
     const shown = await open('http://shop/staff');
     for (const word of words) expect(shown).toContain(word);
-    for (const word of ['No internet', cleared, 'the internet works', 'Turn on mobile data', 'taking longer']) if (!words.some((said) => said.includes(word))) expect(shown).not.toContain(word);
+    for (const word of ['No internet', cleared, 'the internet works', 'Turn on mobile data', 'The app did not open']) if (!words.some((said) => said.includes(word))) expect(shown).not.toContain(word);
+    // It does nothing by itself.
+    expect(shown).not.toContain('waiting,');
   });
 
   it('the page of the worker itself waits no longer than 3 seconds for what the person saved, and does not call it nothing', async () => {
