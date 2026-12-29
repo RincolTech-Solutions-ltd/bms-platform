@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -15,6 +15,7 @@ import { ListRow, RowList } from '../../../app/ui/ListRow';
 import { Segmented } from '../../../app/ui/Segmented';
 import { HELP_TIPS, type HelpTipKey } from '../../../app/help-tips';
 import { SkeletonList } from '../../../components/states';
+import { ReadWaiting } from '../../../offline/saved-report';
 import { Covers, useSaysCovers } from '../covers';
 import { allOf, asOf, placesWord } from '../covers-words';
 import type { Me } from '../../../api/client';
@@ -282,16 +283,15 @@ function MadeSoFar({ focus }: { focus: string | null }) {
   const here = path.at(-1);
   const range = here ? rangeOf(here.level, here.key) : undefined;
   const level = rowsLevel(depth);
+  // No answer is kept from the period before (issue #1731): its money would stand under the name of the one just opened.
   const periods = useQuery({
     queryKey: performanceKeys.periods(level ?? 'day', range?.from, range?.to, branchIds),
     queryFn: ({ signal }) => lendingPerformance.periods(level ?? 'day', range ?? {}, branchIds, signal),
     enabled: level !== undefined,
-    placeholderData: keepPreviousData,
   });
   const statement = useQuery({
     queryKey: performanceKeys.statement(range?.from, range?.to, branchIds),
     queryFn: ({ signal }) => lendingPerformance.statement(range ?? {}, branchIds, signal),
-    placeholderData: keepPreviousData,
   });
   const parentKey = [...drill.open.keys()].at(-1) ?? '';
   const open = (r: IncomePeriod) => {
@@ -314,7 +314,7 @@ function MadeSoFar({ focus }: { focus: string | null }) {
         onRoot={() => drill.go(() => new Map())}
         onJump={(key) => drill.go((o) => new Map([...o].slice(0, [...o.keys()].indexOf(key))))}
       />
-      {level && periods.isPending && <SkeletonList label="Loading the periods" />}
+      {level && periods.isPending && (periods.fetchStatus === 'paused' ? <ReadWaiting read={periods} /> : <SkeletonList label="Loading the periods" />)}
       {level && periods.isError && <p role="alert" className="alert alert-danger">{(periods.error as Error).message}</p>}
       {level && periods.data && (
         periods.data.rows.length === 0
@@ -323,6 +323,8 @@ function MadeSoFar({ focus }: { focus: string | null }) {
       )}
       <div data-tour="lending-perf-statement">
         {statement.isError && <p role="alert" className="alert alert-danger">{(statement.error as Error).message}</p>}
+        {/* Said once: while the periods wait too, they say it. */}
+        {!(level && periods.isPending) && <ReadWaiting read={statement} />}
         {s && <StatementView statement={s} title={shown} />}
         {/* Keyed by the period, so moving to another one never asks again without a tap (an answer may cost a call). */}
         {s && <ExplainLending key={`${s.from}~${s.to}`} from={s.from} to={s.to} branchIds={branchIds} />}

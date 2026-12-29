@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { says } from '../../../components/amounts-test-kit';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
@@ -157,6 +157,46 @@ describe('the cards', () => {
       const last = summary.mock.calls.at(-1)?.[0];
       expect(last?.from).toBe(last?.to);
     });
+  });
+});
+
+describe('other days (issue #1731)', () => {
+  const PATTERN = { subject: 'user', key: 'u1', name: 'Test Seller One', branch_id: 'b1', branch_name: GAYAZA, metric: 'voided_sales', count: 5, out_of: 18, rate_per_100: '27.8', shop_rate_per_100: '10.0', times: '2.8' };
+  const never = () => new Promise<never>(() => undefined);
+  const drawn = async () => {
+    patterns.mockImplementation(async () => ({ from: '2026-10-19', to: '2026-10-21', min_events: 3, min_out_of: 10, items: [PATTERN] }) as unknown as ControlsPatterns);
+    show();
+    await head(/^Test Branch Gayaza/);
+    await screen.findByText('Repeat patterns');
+  };
+  const gone = () => {
+    expect(document.querySelector('.ctl-card')).toBeNull();
+    expect(document.querySelector('.rt-group')).toBeNull();
+    expect(document.querySelector('.ctl-patterns')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/UGX/);
+  };
+
+  it('take the checks, the groups and the patterns of the last days away while they load', async () => {
+    await drawn();
+    for (const m of [summary, groups, patterns]) m.mockImplementation(never);
+    takeDays('Today', 'Days to look at');
+    await waitFor(gone);
+    expect(screen.getByText('Loading the figures')).toBeTruthy();
+    // Which check the list opens on is not known yet, so nothing is asked for it.
+    expect(groups.mock.calls.every(([, , , range]) => range.from !== range.to)).toBe(true);
+  });
+
+  it('say once that they need the internet, with none', async () => {
+    await drawn();
+    onlineManager.setOnline(false);
+    try {
+      takeDays('Today', 'Days to look at');
+      expect(await screen.findAllByText('You are offline. This report opens when you are back online.')).toHaveLength(1);
+      gone();
+      expect(screen.queryByText('Loading')).toBeNull();
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });
 
