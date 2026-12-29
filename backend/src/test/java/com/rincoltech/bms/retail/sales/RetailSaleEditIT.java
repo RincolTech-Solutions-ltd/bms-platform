@@ -792,8 +792,8 @@ class RetailSaleEditIT extends IntegrationTest {
     void aRefusedEditLeavesNoGapInTheSaleNumbers() {
         JsonNode sold = sellOn(today, "cash", "1", 2_000).getBody();
         UUID sale = UUID.fromString(sold.get("id").asString());
-        ResponseEntity<JsonNode> refused = edit(
-                sale, Map.of("reason", "Sold a hundred", "lines", List.of(Map.of("line_no", 1, "qty", "100"))));
+        ResponseEntity<JsonNode> refused =
+                edit(sale, Map.of("reason", "Sold a hundred", "lines", List.of(Map.of("line_no", 1, "qty", "100"))));
         assertThat(code(refused)).isEqualTo("insufficient_stock");
         assertThat(numberOf(sellOn(today, "cash", "1", 2_000).getBody())).isEqualTo(numberOf(sold) + 1);
     }

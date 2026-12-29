@@ -471,7 +471,7 @@ class SalesService {
      * sale holds.
      */
     Sale record(SaleRequest r, Long creditDelta, List<Agreement> agreements) {
-        return record(r, creditDelta, agreements, null);
+        return record(r, creditDelta, agreements, null, null);
     }
 
     /**
@@ -479,8 +479,9 @@ class SalesService {
      * request names and the original's seller, so the seller's own figures and reports do not move, and its stock
      * movements, journal entries and cash book money are dated today, the day of the edit. An edit is a correction, not
      * the entry of an earlier day, so it asks for no backdate permission (ADR-120): recording a sale never checks one.
+     * {@code numbered}: the sale number an edit took before its void (issue #1716), else null and it is taken here.
      */
-    private Sale record(SaleRequest r, Long creditDelta, List<Agreement> agreements, Sale replaces) {
+    private Sale record(SaleRequest r, Long creditDelta, List<Agreement> agreements, Sale replaces, String numbered) {
         // ADR-067 decision 8: the refused offline sale's row is locked to the commit, so a manager's discard running
         // now
         // either finishes first and refuses this sale, or waits and finds it recorded. A discarded one is never
@@ -556,13 +557,7 @@ class SalesService {
         Principal principal = CurrentPrincipal.require();
         // ADR-079: the balance rows are locked, in product order, before the lines read the branch's average cost, so a
         // delivery committing meanwhile cannot leave the sale costed at the average it replaced.
-        r.lines().stream()
-                .map(SaleLineRequest::productId)
-                .filter(java.util.Objects::nonNull)
-                .distinct()
-                .sorted()
-                .filter(id -> catalogue.find(id).isPresent())
-                .forEach(id -> stock.lock(branch, id));
+        lockStock(branch, r.lines());
         Priced priced = priceLines(
                 branch, saleDate, buyer, r.priceListId(), r.lines(), problems, agreements, clashes, pricesAsOf);
         Chosen list = priced.list();
@@ -580,7 +575,7 @@ class SalesService {
                         Boolean.TRUE.equals(r.creditOverConfirmed()));
         UUID id = UUID.randomUUID();
         UUID by = principal.userId();
-        String saleNo = "RS%08d".formatted(sequences.next("retail_sale_no"));
+        String saleNo = numbered == null ? nextSaleNo() : numbered;
         Sale header = new Sale(
                 id,
                 saleNo,
@@ -740,6 +735,22 @@ class SalesService {
                     Map.of("branch_id", branch.toString(), "path", "/staff/retail/sales")));
         }
         return visible(repo.find(id, false).orElseThrow().sale());
+    }
+
+    /** The balance rows of the lines' items, in item order; every sale takes them before its number. */
+    private void lockStock(UUID branch, List<SaleLineRequest> lines) {
+        lines.stream()
+                .map(SaleLineRequest::productId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .sorted()
+                .filter(id -> catalogue.find(id).isPresent())
+                .forEach(id -> stock.lock(branch, id));
+    }
+
+    /** The next sale number. Nobody else gets one until this transaction ends; one that is refused gives it back. */
+    private String nextSaleNo() {
+        return "RS%08d".formatted(sequences.next("retail_sale_no"));
     }
 
     /**
@@ -1854,6 +1865,11 @@ class SalesService {
         if (credit && s.customerId() != null && accounts.on()) {
             accounts.lockForSale(s.customerId());
         }
+        // Issue #1716: then the stock and the sale number, before the void, whose entries take the journal's numbering.
+        // That is the order of every sale. With the number after the void, an edit and any other sale could each wait
+        // for the other.
+        lockStock(s.branchId(), requests);
+        String saleNo = nextSaleNo();
         voidNow(h, editVoidReason(reason), principal.userId());
         Sale made = record(
                 new SaleRequest(
@@ -1869,7 +1885,8 @@ class SalesService {
                         requests),
                 null,
                 agreements,
-                s);
+                s,
+                saleNo);
         Map<String, Object> was = new LinkedHashMap<>();
         was.put("sale_no", s.saleNo());
         was.put("payment_method", s.paymentMethod());
