@@ -24,21 +24,80 @@ export const pageBuild = (): string => document.querySelector('meta[name="bms-bu
 export const WHICH_BUILD_MS = 1_500;
 
 /** The build of the worker in charge of this page, asked of the worker itself; empty when it does not say. */
-export const buildInCharge = (): Promise<string> => buildOf(typeof navigator === 'undefined' ? null : navigator.serviceWorker?.controller);
+export const buildInCharge = (): Promise<string> => buildOf(inCharge());
 
 /** The build of any worker of this phone, one that is installing too, asked of the worker itself; empty when it does not say. */
-export function buildOf(worker: ServiceWorker | null | undefined): Promise<string> {
+export const buildOf = (worker: ServiceWorker | null | undefined): Promise<string> => told(worker, 'BMS_WHICH_BUILD');
+
+/** Asks the worker in charge to leave to the browser for a while what it does not hold, and `files` (issue #1747, public/offline-sw.js); whether it answered. */
+export const stepAside = async (files: string[] = []): Promise<boolean> => (await told(navigator.serviceWorker?.controller, 'BMS_STEP_ASIDE', { files })) !== '';
+
+/** Sends the worker `type`; the build it answers with, empty when no answer comes in time. */
+function told(worker: ServiceWorker | null | undefined, type: string, more: object = {}, looks = 1, look = WHICH_BUILD_MS): Promise<string> {
   if (!worker?.postMessage || typeof MessageChannel === 'undefined') return Promise.resolve('');
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
     const end = (build: string) => {
-      clearTimeout(timer);
+      clearInterval(timer);
       port1.close();
       resolve(build);
     };
-    const timer = setTimeout(() => end(''), WHICH_BUILD_MS);
+    const timer = setInterval(() => --looks <= 0 && end(''), look);
     port1.onmessage = (event: MessageEvent<unknown>) => end(typeof event.data === 'string' ? event.data : '');
-    worker.postMessage({ type: 'BMS_WHICH_BUILD' }, [port2]);
+    worker.postMessage({ type, ...more }, [port2]);
+  });
+}
+
+/** A worker in charge that says nothing for this many looks, 4 seconds in all, is taken for dead. Looks and not one long wait: a phone too busy
+ * to run this page, or one that slept, makes none of them meanwhile. */
+const DEAD_LOOKS = 16;
+const DEAD_LOOK_MS = 250;
+/** How long the new worker may take before nobody waits for it any more. */
+const NEW_WORKER_MS = 10_000;
+/** How long one that is installed may wait to be in charge: WebKit lets it at once, Chromium not before the dead one has ended. */
+const TAKES_OVER_MS = 3_000;
+
+/** The dead worker that got a new one in its place, null when that did not work. Kept, so it happens once in the life of a page. */
+let revived: Promise<ServiceWorker | null | 'alive'> | null = null;
+
+/** The worker in charge of this page. */
+export const inCharge = () => (typeof navigator === 'undefined' ? null : (navigator.serviceWorker?.controller ?? null));
+
+/**
+ * Puts a new worker in the place of one that answers nothing at all (issue #1747, ADR-088 decision 16): every request of the page waits for that
+ * one, those to the server too. It is asked itself, without the network, so a slow line is never taken for this. The other of two addresses of
+ * the same script makes the browser install it anew in the same registration, so push notices stay and all that is saved is taken over;
+ * two tabs ask for the same address, which the browser installs once. Whether `asked` was dead and has a new one now.
+ */
+export async function reviveWorker(asked = inCharge()): Promise<boolean> {
+  const mine = (revived ??= putNewWorker().catch(() => null));
+  const dead = await mine;
+  // One that dies later in the life of this page is still found.
+  if (dead === 'alive' && revived === mine) revived = null;
+  return dead !== null && dead === asked;
+}
+
+async function putNewWorker(): Promise<ServiceWorker | null | 'alive'> {
+  const dead = inCharge();
+  if (!dead || (await told(dead, 'BMS_WHICH_BUILD', {}, DEAD_LOOKS, DEAD_LOOK_MS)) !== '') return 'alive';
+  // Another tab was first.
+  if (inCharge() !== dead) return dead;
+  const sw = navigator.serviceWorker;
+  const over = new Promise<ServiceWorker | null>((resolve) => {
+    sw.addEventListener('controllerchange', () => resolve(dead), { once: true });
+    setTimeout(() => resolve(null), NEW_WORKER_MS);
+  });
+  const reg = await sw.register(new URL(dead.scriptURL).search ? '/sw.js' : '/sw.js?again', { scope: '/' });
+  return Promise.race([over, heldBack(reg)]);
+}
+
+/** Ends, with null, when the browser keeps the installed worker out of charge. */
+function heldBack(reg: ServiceWorkerRegistration): Promise<null> {
+  return new Promise((resolve) => {
+    const next = reg.installing ?? reg.waiting;
+    const look = () => next?.state === 'installed' && setTimeout(resolve, TAKES_OVER_MS, null);
+    next?.addEventListener('statechange', look);
+    look();
   });
 }
 

@@ -1,3 +1,4 @@
+import { clashOf } from '../../api/retail-errors';
 import { Amounts } from '../../components/Amounts';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -14,7 +15,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 interface Versioned { version?: number }
 
 /** True for a save refused because the record is no longer as it was when its form opened. */
-export const isStale = (error: unknown): boolean => ['version_conflict', 'version_mismatch'].includes(String((error as { code?: unknown } | null)?.code));
+export const isStale = (error: unknown): boolean => clashOf(error) === 'changed';
 
 /** The save was refused: the fields of this form were changed by someone else. `now` is the newest record, when it could be read. */
 export class ChangedByOther<T> extends Error {

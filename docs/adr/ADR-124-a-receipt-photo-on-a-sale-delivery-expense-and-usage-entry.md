@@ -6,6 +6,10 @@ Accepted (issue #819, asked for by the business owner on 3 November 2026, as the
 (item photos), ADR-067 and issue #812 (entries kept on the phone without network), ADR-055 (who sees a sale) and ADR-017
 (branch scope). No migration.
 
+**Amended by issue #1605 (29 Dec 2026):** a sale and a usage entry kept on the phone say that the photo stayed behind, the open form holds the photo while the
+network is away, and a reload forgets it (decision 7).
+**Amended by issue #1739 (29 Dec 2026):** the words also stand on the panel or receipt that stays, and the folded row says that a photo was chosen (decision 7).
+
 ## Context
 
 The owner's old app let staff take a photo of the paper receipt on a sale, a delivery and a damage entry. The expense API
@@ -69,9 +73,14 @@ yes. A second storage or a second image check would be one more thing to keep sa
    the phone as before (#812) and the form says "No network. The entry saves without the photo. Add the photo from the
    entry once you are online." Images are never queued offline: a phone photo is megabytes and the outbox is for small
    requests. An edited delivery keeps the photo of the one it replaces unless another is chosen, as an edited expense
-   keeps its receipt. A delivery kept on the phone after a photo was chosen for it says so in the same words as an expense
-   (issue #1604), also when the network went before it was sent again. When the network
-   came back and the delivery was saved online, it says that the photo did not go. A photo chosen before a reload is not known any more.
+   keeps its receipt. A sale, a delivery and a usage entry kept on the phone after a photo was chosen for them say so in the same words as an
+   expense (issues #1604 and #1605), also when the network went before the entry was sent again. While the network is away the open form
+   holds the photo chosen: when the network comes back before the save, the photo goes with the entry (issue #1605).
+   What stays after the toast, the panel of the kept entry or the sale's provisional receipt, says "The photo was not kept on this phone. Add
+   the photo from the record once it is sent." until a manager discards the entry; the folded row says "Chosen, needs the internet" while the network is away and a photo is chosen (issue #1739).
+   **A reload forgets it.** The photo is in memory only, and no form remembers that one was chosen. The app never loads itself again over a
+   chosen photo (ADR-088 decision 7), and after any other reload the form says "Receipt photo: None" before Save, so the person can choose it
+   again (issue #1605).
 8. **Audited, and unclaimed photos deleted after 24 hours.** Every upload is audited: each photo added writes
    `<entity>.receipt_photo_added` with the document id, and a photo sent before its expense writes
    `retail.expense.receipt_photo_sent`; the bytes are never logged. A photo no expense names within 24 hours

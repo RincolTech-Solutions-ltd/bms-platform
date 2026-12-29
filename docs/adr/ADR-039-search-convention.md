@@ -8,6 +8,8 @@ measured and added in expand-only migrations). Chapter 7 section 7.6.1 holds the
 
 Amended 2026-12-26 (issue #1548): lists of items follow the phone's own item rule instead of decisions 2 and 4; see decision 10.
 
+Amended 2026-12-29 (issue #1731): what a screen may keep on show while the answer to a new choice loads; see decision 11.
+
 ## Context
 
 The owner requires search on all screens to be robust, comprehensive and realtime. The audit
@@ -123,6 +125,13 @@ matching lives, how a ranked order pages, and how a search stays inside what the
    decisions 2 and 4, where a part of a name or a number is what is typed. The "is this item here already?" hints of the item form
    (`EntryChecksRepository`) stay wide on purpose: they must find a name written another way.
    Typed text is now split at every kind of space and its loose accents are composed for every list, as the browser already did.
+
+11. **Old figures never stand as those of a new choice (issue #1731).** The answer before is kept on show, dimmed, only while a search
+   or a filter of the same list loads, and a total of the last filter goes at once, because it is another sum. Another period, shop or
+   way to group keeps nothing: the screen says Loading. The one exception is a part that is the same under both choices, such as the
+   totals of the delivery fees under another Group by. With no internet the next answer does not come, so the lending lists and the
+   grouped lists keep nothing and say so. This holds on Made so far, Loans, Controls, Delivery fees and cancellations, and the lists
+   opened level by level (`list-chain.tsx`). `sameBranch` and `ReadWaiting` are the shared pieces.
 
 ## Consequences
 

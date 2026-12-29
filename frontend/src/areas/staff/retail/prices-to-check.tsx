@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useRouterState } from '@tanstack/react-router';
 import { useState, type FormEvent } from 'react';
-import { RetailError, retail, type PriceToCheck } from '../../../api/retail';
+import { retail, type PriceToCheck } from '../../../api/retail';
+import { clashOf } from '../../../api/retail-errors';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyState } from '../../../app/ui/EmptyState';
@@ -86,7 +87,7 @@ export interface UpdateResult {
   told: string[];
 }
 
-/** The red line under the list after a press: a 409 is the item changing meanwhile; anything else is the server's own words. */
+/** The red line under the list after a press: the items somebody changed meanwhile (`clashOf`); anything else says its own words. */
 export function updateProblem({ changed, refused }: UpdateResult): string | null {
   const lines = [...(changed.length > 0 ? [notChangedWords(changed)] : []), ...refused];
   return lines.length > 0 ? lines.join(' ') : null;
@@ -106,7 +107,7 @@ export async function updatePrices(chosen: PriceToCheck[]): Promise<UpdateResult
       result.done += 1;
     } catch (e) {
       result.told.push(notSavedWords(`The new price of ${name}`, e, key));
-      if (e instanceof RetailError && e.status === 409) result.changed.push(name);
+      if (clashOf(e) === 'changed') result.changed.push(name);
       else result.refused.push(`${name}: ${e instanceof Error ? e.message : 'the price was not changed.'}`);
     }
   }

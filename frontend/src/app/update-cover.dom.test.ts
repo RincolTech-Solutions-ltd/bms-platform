@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { COVER_KEY, COVER_LIMIT_MS, coverStays, LAST_BUILD_KEY, liftCover } from './update-cover';
 import { SLOW_AFTER } from './update-progress';
-import { FAILED_TITLE, FAILED_WORDS, NO_INTERNET_WORDS, OPENING_WORDS, SLOW_WORDS, TRY_AGAIN, UPDATING_WORDS } from './updating-screen';
+import { FAILED_TITLE, FAILED_WORDS, LONG_WORDS, NO_INTERNET_WORDS, OPEN_AGAIN, OPENING_WORDS, TRY_AGAIN, UPDATING_WORDS } from './updating-screen';
 
 // Issue #1519: the cover is over the new page from its first paint until its figures are there, never on an ordinary opening. Issue #1622: it
 // moves and says what is going on until a screen is there, also in a browser with no service worker, and ends on a button should none come.
@@ -152,7 +152,7 @@ describe('what the cover says while the page loads (#1622)', () => {
     const words = (when: string) => [...cover.querySelectorAll(when)].map((el) => el.textContent).filter(Boolean);
     expect(words('[data-until="failed"]')).toEqual([UPDATING_WORDS]);
     expect(words('[data-when="opening"]')).toEqual([OPENING_WORDS]);
-    expect(words('[data-when="slow"]')).toEqual([SLOW_WORDS]);
+    expect(words('[data-when="slow"]')).toEqual([LONG_WORDS, OPEN_AGAIN]);
     expect(words('[data-when="offline"]')).toEqual([NO_INTERNET_WORDS]);
     expect(words('[data-when="failed"]')).toEqual([FAILED_TITLE, FAILED_WORDS, TRY_AGAIN]);
     expect(cover.querySelector('.update-bar-unknown .update-bar-fill')).not.toBeNull();
@@ -195,7 +195,7 @@ describe('what the cover says while the page loads (#1622)', () => {
     expect(says()).toBe('');
   });
 
-  it('says that the internet is slow after the wait of the update screen, and that there is none at once', () => {
+  it('says that it takes long after the wait of the update screen, and that there is none at once', () => {
     coverStays();
     firstPaint();
     liftCover(() => false);
@@ -222,6 +222,68 @@ describe('what the cover says while the page loads (#1622)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
     firstPaint();
     expect(says()).toBe('opening');
+  });
+
+  it.each([
+    ['answers', 1],
+    ['answers nothing, so a new one is put in its place', 2],
+    ['answers nothing, and no new one comes', 3],
+    ['answers nothing, and the browser holds the new one back', 4],
+  ])('Open again asks the worker to stand aside before it loads the page: it %s (#1747)', async (_words, way) => {
+    document.body.innerHTML += '<div id="update-cover"><button data-when="slow">Open again</button></div>';
+    const asked: { type: string }[] = [];
+    const sw = Object.assign(new EventTarget(), {
+      controller: {
+        scriptURL: 'https://shop.example/sw.js',
+        postMessage: (message: { type: string }, [port]: { onmessage: unknown }[]) => {
+          asked.push(message);
+          if (way === 1) (port as unknown as { other: { onmessage: () => void } }).other.onmessage();
+        },
+      },
+      register: vi.fn(async () => {
+        if (way === 2) sw.dispatchEvent(new Event('controllerchange'));
+        return way === 4 ? { waiting: Object.assign(new EventTarget(), { state: 'installed' }) } : {};
+      }),
+    });
+    vi.stubGlobal('MessageChannel', class {
+      port1 = {};
+      port2 = { other: this.port1 };
+    });
+    vi.stubGlobal('navigator', { onLine: true, serviceWorker: sw });
+    coverStays();
+    firstPaint();
+    vi.advanceTimersByTime(SLOW_AFTER * 1_000);
+    expect(says()).toBe('opening whole slow');
+    document.querySelector('button')!.click();
+    expect(asked).toEqual([{ type: 'BMS_STEP_ASIDE' }]);
+    // The press is seen at once.
+    expect(says()).toBe('opening whole');
+    expect(reload).toHaveBeenCalledTimes(way === 1 ? 1 : 0);
+    await vi.advanceTimersByTimeAsync(3_990);
+    expect(sw.register).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(sw.register.mock.calls).toEqual(way === 1 ? [] : [['/sw.js?again', { scope: '/' }]]);
+    expect(reload).toHaveBeenCalledTimes(way >= 3 ? 0 : 1);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(reload).toHaveBeenCalledTimes(way === 3 ? 0 : 1);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a touch that takes the cover off a screen that is there never loads the page as well (#1747)', () => {
+    document.body.innerHTML += '<div id="update-cover"><button data-when="slow">Open again</button></div>';
+    coverStays();
+    firstPaint();
+    document.querySelector('h1')!.remove();
+    document.getElementById('root')!.textContent = '';
+    liftCover(() => false);
+    vi.advanceTimersByTime(SLOW_AFTER * 1_000);
+    expect(says()).toBe('opening slow');
+    document.getElementById('root')!.textContent = 'Home';
+    const button = document.querySelector('button')!;
+    button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    button.click();
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it("so does the app's stylesheet, without which the app is not drawn", () => {
@@ -274,7 +336,7 @@ describe('what the cover says while the page loads (#1622)', () => {
     (document.activeElement as HTMLElement).click();
     expect(reload).toHaveBeenCalledTimes(1);
     // The button is drawn by this word alone, next to the words about the internet.
-    expect(readFileSync(join(process.cwd(), 'public/update-cover.css'), 'utf8')).toMatch(/\[data-update-now~='again'\] #update-cover button \{\n {2}display: block;/);
+    expect(readFileSync(join(process.cwd(), 'public/update-cover.css'), 'utf8')).toMatch(/\[data-update-now~='again'\] #update-cover button\[data-when='failed'\] \{\n {2}display: block;/);
   });
 
   it("an error in a script that is not the app's, before the app begins, stops nothing; one in the app's own does", () => {

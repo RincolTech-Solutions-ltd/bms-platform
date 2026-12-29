@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Product, Sale } from '../../../api/retail';
@@ -35,7 +35,8 @@ vi.mock('../../../api/retail', async (original) => {
   };
 });
 
-const { ReceiptPhoto, ReceiptPhotoChoice, RECEIPT_OFFLINE, RECEIPT_LATER, bounded, sendReceiptPhoto } = await import('./receipt-photo');
+const LATER = 'The photo was not kept on this phone. Add the photo from the record once it is sent.';
+const { ReceiptPhoto, ReceiptPhotoChoice, RECEIPT_KEPT, RECEIPT_OFFLINE, RECEIPT_LATER, bounded, sendReceiptPhoto } = await import('./receipt-photo');
 const { ExpenseForm } = await import('./expenses');
 const { UsageForm } = await import('./usage');
 const { SaleDetail } = await import('./sales');
@@ -61,17 +62,16 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-function mount(ui: ReactElement, online = true) {
+function mount(ui: ReactElement, online = true, phone = testOffline(admin, { online })) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(['retail', 'expense-categories', true], [
     { id: 'c1', name: 'Test Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Test Fuel', requires_explanation: false, active: true, version: 1 }] },
   ]);
   client.setQueryData(['retail', 'cash-parties'], []);
-  const offline = testOffline(admin, { online });
   return render(
     <QueryClientProvider client={client}>
       <StaffContext.Provider value={{ me: admin, branch }}>
-        <OfflineProvider value={offline}>{ui}</OfflineProvider>
+        <OfflineProvider value={phone}>{ui}</OfflineProvider>
       </StaffContext.Provider>
     </QueryClientProvider>,
   );
@@ -107,6 +107,21 @@ describe('the Add receipt photo button (FR-RET-89)', () => {
     choose('Add receipt photo', new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'big.jpg', { type: 'image/jpeg' }));
     expect(screen.getByRole('alert').textContent).toMatch(/larger than 5 MB/);
     expect(screen.queryByRole('img')).toBeNull();
+  });
+
+  it('holds the photo chosen while the network is away, and shows it again after', () => {
+    const phone = testOffline(admin, { online: true });
+    mount(<Choice />, true, phone);
+    choose('Add receipt photo', photo());
+    const field = screen.getByLabelText('Change receipt photo');
+    act(() => phone?.connectivity.set(false));
+    expect(screen.getByTestId('test-receipt-offline').textContent).toBe(RECEIPT_OFFLINE);
+    expect(screen.queryByRole('button', { name: 'Take the photo off' })).toBeNull();
+    // The same field stays on the page, so what counts it as unsaved work (page-work.ts) goes on counting it.
+    expect(field.isConnected).toBe(true);
+    act(() => phone?.connectivity.set(true));
+    expect(screen.getByRole('img', { name: 'The receipt photo chosen' })).toBeTruthy();
+    expect(screen.getByLabelText('Change receipt photo')).toBe(field);
   });
 
   it('gives way offline to plain words that the photo is added from the entry once online', () => {
@@ -220,12 +235,43 @@ describe('a form with a receipt photo', () => {
     expect(calls.mock.calls.map((c) => c[0])).toEqual(['createUsage']);
   });
 
+  // Issue #1605: as an expense and a delivery say it, whichever way the entry came to be kept.
+  it.each([
+    { what: 'a usage entry', how: 'the answer was lost', drops: true },
+    { what: 'a usage entry', how: 'the network went first', drops: false },
+    { what: 'an expense', how: 'the network went first', drops: false },
+  ])('says that the photo of $what kept on the phone is added later: $how', async ({ what, drops }) => {
+    const usage = what === 'a usage entry';
+    if (usage) sessionStorage.setItem(`retail-draft:usage:${uid}:${branch}`, JSON.stringify({ key: `k-say-${drops}`, draft: { kind: 'used', reason: 'Test fitting', lines: [{ product: cable, qty: '1' }] } }));
+    else sessionStorage.setItem(`retail-draft:expense:${uid}:${branch}`, JSON.stringify({ key: 'k-say', draft: { date: businessToday(), categoryId: 'c1', itemId: 'i1', partyId: '', amount: '7000', explanation: '' } }));
+    const { markDropped } = await import('../../../api/client');
+    const { DoneToast } = await import('./toast');
+    calls.mockImplementation(() => Promise.reject(markDropped(new TypeError('Failed to fetch'))));
+    const phone = testOffline(admin, { online: true });
+    mount(<>{usage ? <UsageForm branchId={branch} /> : <ExpenseForm branchId={branch} />}<DoneToast /></>, true, phone);
+    if (usage) fireEvent.click(screen.getByRole('button', { name: /^Receipt photo/ }));
+    choose('Add receipt photo', photo());
+    if (!drops) {
+      act(() => phone?.connectivity.set(false));
+      await screen.findByText(RECEIPT_OFFLINE);
+      // Issue #1739: the folded row says that a photo was chosen, not only that it needs the internet.
+      if (usage) expect(screen.getByRole('button', { name: 'Receipt photo Chosen, needs the internet' })).toBeTruthy();
+    }
+    fireEvent.click(document.querySelector('button[type="submit"]') as HTMLButtonElement);
+    await screen.findByTestId('kept-on-phone');
+    await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toBe(RECEIPT_KEPT));
+    // Issue #1739: said on the panel too, which stays when the toast has gone, and not for the next entry, which has no photo.
+    expect(screen.getByTestId('kept-photo-note').textContent).toBe(LATER);
+    expect(calls.mock.calls.map((c) => c[0])).toEqual(drops ? ['createUsage'] : []);
+  });
+
   it('keeps an entry on the phone offline without any photo and says so', async () => {
     sessionStorage.setItem(`retail-draft:usage:${uid}:${branch}`, JSON.stringify({ key: 'k-off', draft: { kind: 'used', reason: 'Test fitting', lines: [{ product: cable, qty: '2' }] } }));
     mount(<UsageForm branchId={branch} />, false);
     expect(screen.getByTestId('usage-receipt-offline').textContent).toBe(RECEIPT_OFFLINE);
+    expect(screen.getByRole('button', { name: 'Receipt photo Needs the internet' })).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: /^Record (usage|damage)$/ }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
-    await screen.findByTestId('kept-on-phone');
+    expect((await screen.findByTestId('kept-on-phone')).textContent).not.toContain('photo');
     expect(calls).not.toHaveBeenCalled();
   });
 });

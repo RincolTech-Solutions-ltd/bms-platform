@@ -93,7 +93,7 @@ Three ways were weighed:
 4. **A page is always answered, never thrown.** `navigateFallback` is off, so workbox registers no `NavigationRoute`;
    `offline-sw.js` answers every same-origin navigation outside `/api/`, `/healthz`, `/readyz` and `/version` (and so the
    manifest's `start_url` `/staff?start=main` and every deep route): the build's own `index.html`,
-   else the network within 6 seconds (ADR-146's read deadline), else its own plain page, "No internet", built in the
+   else the network within 6 seconds (ADR-146's read deadline), else its own plain page, "No internet" when that is known (ADR-088 decision 15), built in the
    worker with no script. That page reads IndexedDB `bms-offline` (never creating it: an open that would upgrade is aborted) and
    says who is signed in, the shop, when the items and prices were saved and how many sales wait to send, with a Try again link.
    `/app-config.json` (ADR-018) is network first with a 4 second deadline and a kept copy, so the host's area is known offline.
@@ -110,7 +110,7 @@ Three ways were weighed:
    `router.tsx`: past `SCREEN_FILE_MS`, 15 seconds, the route resolves to a stand-in screen, `ScreenNotSaved`, which says "No
    internet, and this screen is not saved on this phone yet. It opens when the internet is back." with Load the page again,
    and loads the app again by itself once the server answers again (the online event, or a check every 30 seconds) with nothing
-   unsaved; never a reload offline. A rejection was tried
+   unsaved, once until the screen opens (issue #1607, ADR-088 decision 11); never a reload offline. A rejection was tried
    first and was not enough: the router forgets a lazy load that failed and asks for the file again, so each retry started its
    own deadline and the screen stayed on Loading past 30 seconds in the real-browser test); the main address's
    Loading, which waited on the branding read that React Query pauses rather than fails offline (now not waited on while

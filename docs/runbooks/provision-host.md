@@ -274,7 +274,7 @@ sudo -u bms docker rm "$cid"
 chown bms:bms /opt/bms/pull-staging.sh && chmod 755 /opt/bms/pull-staging.sh
 chmod 644 /etc/systemd/system/bms.slice /etc/systemd/system/bms-pull.service /etc/systemd/system/bms-pull.timer
 systemctl daemon-reload
-systemctl start bms.slice && systemctl show bms.slice -p MemoryMax    # MemoryMax=943718400
+systemctl start bms.slice && systemctl show bms.slice -p MemoryMax    # MemoryMax=2202009600
 systemctl enable --now bms-pull.timer
 ```
 
