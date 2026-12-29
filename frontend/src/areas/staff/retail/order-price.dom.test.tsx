@@ -358,7 +358,7 @@ describe('changing the items of an order', () => {
     await open(order, ['retail.price.override']);
     fireEvent.click(screen.getByRole('button', { name: /see price/ }));
     expect(document.body.textContent).toContain('This is the price agreed on the order, and you may not change it.');
-    expect(document.body.textContent).not.toContain('The price comes from the price list.');
+    expect(document.body.textContent).not.toContain('The price comes from the price list');
   });
 
   it('shows no price of another unit to someone who may not ask, and keeps the agreed one in sight', async () => {

@@ -481,11 +481,9 @@ function FileLost({ first }: { first: ScreenFileLost }) {
 
 /**
  * Another version is there and this page's own files are not: the page loads it by itself, once a minute at most, under the update screen. With
- * something unsaved on the
- * page (#1031) it never loads by itself: the drafts kept for forms come back on a reload, but a reload no
- * one asked for would still interrupt whatever was being typed or sent. That notice is the app's one shared notice (rule 32),
- * built once in AutoUpdateLayer and never duplicated by a screen of its own, so this calls reportPreloadError and renders
- * nothing rather than drawing a second "This screen could not open" of its own.
+ * something unsaved on the page (#1031) it never loads by itself: the drafts kept for forms come back on a reload, but a reload no one asked
+ * for would still interrupt whatever was being typed or sent. The notice for that is the app's one shared notice (rule 32), built once in
+ * AutoUpdateLayer, so this calls reportPreloadError and renders nothing rather than drawing a second "This screen could not open".
  */
 function NewVersionReady() {
   // Frozen at the first render, like offline and reloading below (review of #1031): read live, clearing the cart while

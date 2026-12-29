@@ -139,6 +139,15 @@ describe('the business date guard', () => {
     expect(found).toEqual([]);
   });
 
+  // Issue #1663: a moment is shown in the app's words (showWhen), never in the ones of the browser's language, such as 12/29/2026.
+  const BROWSER_WORDS = /(?:\.toLocale(?:Date|Time)?String|\.DateTimeFormat)\(\s*(?:undefined\b|\[\s*\]|\))/;
+  it('finds no date or number in the words of the browser', () => {
+    const found = sources(SRC).filter((path) => BROWSER_WORDS.test(readFileSync(path, 'utf8'))).map((path) => relative(SRC, path));
+    expect(found).toEqual([]);
+    for (const code of ["d.toLocaleString(undefined, { timeZone: zone })", 'd.toLocaleDateString()', 'new Intl.DateTimeFormat(undefined, {'] ) expect(BROWSER_WORDS.test(code)).toBe(true);
+    expect(BROWSER_WORDS.test("d.toLocaleString('en-GB', { timeZone: zone })")).toBe(false);
+  });
+
   it('catches each way of writing one', () => {
     for (const code of [
       'const day = new Date().toISOString().slice(0,10);',

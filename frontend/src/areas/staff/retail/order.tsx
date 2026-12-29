@@ -5,7 +5,8 @@ import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
-import { businessZone, retail, type Product } from '../../../api/retail';
+import { showWhen } from '../../../api/business-day';
+import { retail, type Product } from '../../../api/retail';
 import { retailOrders, type Order } from '../../../api/retail-orders';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
@@ -238,8 +239,12 @@ export function OrderPage({ orderId }: { orderId: string }) {
         {o && <OrderSummary order={o} branchName={nameOf(o.branch_id)} />}
         {o && isOpen(o) && <OrderActions order={o} />}
       </section>
-      {o && itemsMayChange(o) && <ChangeItems key={`items-${o.version}`} order={o} />}
-      {o && isOpen(o) && <ChangeDetails key={o.version} order={o} />}
+      {o && isOpen(o) && (
+        <div className="rt-row">
+          {itemsMayChange(o) && <ChangeItems key={`items-${o.version}`} order={o} />}
+          <ChangeDetails key={o.version} order={o} />
+        </div>
+      )}
       {o && o.status === 'delivered' && o.fee_method === 'account' && !o.fee_paid_on && !o.sale_voided && holdsAt(me, 'retail.sale.create', o.branch_id) && <PayFee order={o} />}
       {o?.sale_id && !saleOpen && (
         <p><button type="button" className="btn-sm" onClick={() => setSaleOpen(true)}>Open sale {o.sale_no}</button></p>
@@ -251,7 +256,7 @@ export function OrderPage({ orderId }: { orderId: string }) {
           <ol>
             {(o.history ?? []).map((e, i) => (
               <li key={`${e.at}-${i}`}>
-                <strong>{STEP_WORDS[e.step ?? ''] ?? e.step}</strong>, {new Date(e.at ?? '').toLocaleString(undefined, { timeZone: businessZone() })}{e.by_name ? `, by ${e.by_name}` : ''}
+                <strong>{STEP_WORDS[e.step ?? ''] ?? e.step}</strong>, {showWhen(e.at)}{e.by_name ? `, by ${e.by_name}` : ''}
                 {e.note ? <span className="hint">: {e.note}</span> : null}
               </li>
             ))}

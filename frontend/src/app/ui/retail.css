@@ -79,6 +79,11 @@
   flex: 0 0 auto;
 }
 
+/* A form opened in the place of its button (an order's page) takes the whole row. */
+.rt-row > fieldset {
+  flex-basis: 100%;
+}
+
 .rt-card {
   margin: var(--space-3) 0;
   padding: var(--space-3) var(--space-4);

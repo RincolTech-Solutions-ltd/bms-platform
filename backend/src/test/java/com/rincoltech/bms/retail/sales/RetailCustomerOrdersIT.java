@@ -1290,10 +1290,17 @@ class RetailCustomerOrdersIT extends IntegrationTest {
                 api.get("/sales/" + saleA, ADMIN).getBody().get("lines").get(0).get("price");
         assertThat(lineA.get("source").asString()).isEqualTo("override");
         assertThat(lineA.get("override_reason").asString()).isEqualTo("Test regular customer price");
+        // Issue #1660: changed from 10,000 on the order, whatever the item costs on the day of delivery.
+        assertThat(lineA.get("resolved_unit_price_minor").asLong()).isEqualTo(10_000);
         JsonNode lineB =
                 api.get("/sales/" + saleB, ADMIN).getBody().get("lines").get(0).get("price");
         assertThat(lineB.get("source").asString()).isEqualTo("order_agreed");
         String controls = ADMIN + ",retail.controls.read";
+        JsonNode discounts = api.get("/controls/records?metric=discounts", controls)
+                .getBody()
+                .get("items");
+        assertThat(discounts).hasSize(1);
+        assertThat(discounts.get(0).get("value_minor").asLong()).isEqualTo(1_000);
         assertThat(api.get("/controls/records?metric=price_overrides&user_id=" + api.userId(), controls)
                         .getBody()
                         .get("items"))

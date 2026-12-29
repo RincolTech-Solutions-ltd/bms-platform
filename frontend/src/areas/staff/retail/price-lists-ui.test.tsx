@@ -312,7 +312,7 @@ describe('a sale line with price lists', () => {
   it('shows the price but not the way to change it to a user without the override permission', () => {
     const html = card({ resolved: resolved(), canOverride: false });
     expect(html).toContain('readonly');
-    expect(html).toContain('You do not have permission to change it');
+    expect(html).toContain('The price comes from the price list, and you may not change it.');
   });
 
   it('flags an item a strict list has no price for', () => {
