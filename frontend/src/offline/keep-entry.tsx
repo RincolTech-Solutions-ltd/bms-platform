@@ -63,20 +63,32 @@ export function mayForget(error: unknown, key: string): boolean {
   return settled && !keyMayBeRecorded(key);
 }
 
-/** The day an entry is for: the one it sends, else the one its form holds, which a repayment does not send offline nor for today. */
-const paidOn = (item: OutboxItem): unknown => item.entry?.body.paid_on ?? (item.entry?.fix?.draft as { date?: unknown } | undefined)?.date;
-/** The same for a delivery, which sends no day for today, nor when it is made offline: "today" and "yesterday" are two entries (issue #1604). */
-const purchasedOn = (item: OutboxItem): unknown => item.entry?.body.purchased_on ?? (item.entry?.fix?.draft as { purchasedOn?: unknown } | undefined)?.purchasedOn;
+/** The fields in which an entry sends the day it is for. */
+const DAY_FIELDS = ['business_date', 'transfer_date', 'paid_on', 'purchased_on'];
+/** The forms in which a person chooses the day of an entry. */
+const DATED: EntryKind[] = ['expense', 'savings', 'withdrawal', 'banking', 'advance', 'repayment', 'transfer', 'purchase'];
 
 /**
- * Two entries that are one. The days and the offline block may stand in one of them alone (entries.ts). The day a delivery or a repayment is for
- * is compared also when neither sends it: one made for yesterday, yesterday, and one made for today are two (issue #1605).
+ * The day an entry is for: the one it sends, else the one its form holds. None of these forms sends a day for today, and most send none with no
+ * internet, so "today" and "yesterday" can leave with the same body (issues #1604, #1605 and #1737).
+ */
+function dayOf(item: OutboxItem): unknown {
+  const body = item.entry?.body ?? {};
+  const draft = (item.entry?.fix?.draft ?? {}) as { date?: unknown; transferDate?: unknown; purchasedOn?: unknown };
+  return DAY_FIELDS.map((f) => body[f]).find((day) => day !== undefined) ?? draft.date ?? draft.transferDate ?? draft.purchasedOn;
+}
+
+/**
+ * Two entries that are one. The day chosen is compared first, also when neither sends it: another day is another entry, never the old one
+ * without a word. The same day, its reason and the offline block may stand in one of them alone (entries.ts). Where the phone was is read again
+ * at each save and is no part of an entry, as the server's key leaves it out (ADR-122).
  */
 function sameEntry(a: OutboxItem, b: OutboxItem): boolean {
-  if (purchasedOn(a) !== purchasedOn(b) || (a.entry?.kind === 'repayment' && paidOn(a) !== paidOn(b))) return false;
+  const day = dayOf(a) === dayOf(b);
+  if (!day && a.entry && DATED.includes(a.entry.kind)) return false;
   const mine = a.entry?.body ?? {};
   const theirs = b.entry?.body ?? {};
-  const same = (field: string) => field === 'offline' || (field === 'paid_on' && paidOn(a) === paidOn(b)) || (field === 'purchased_on' && purchasedOn(a) === purchasedOn(b)) || JSON.stringify(mine[field]) === JSON.stringify(theirs[field])
+  const same = (field: string) => field === 'offline' || field === 'location' || (day && DAY_FIELDS.includes(field)) || JSON.stringify(mine[field]) === JSON.stringify(theirs[field])
     || (DATE_FIELDS.includes(field) && (mine[field] === undefined || theirs[field] === undefined));
   return a.entry?.path === b.entry?.path && Object.keys({ ...mine, ...theirs }).every(same);
 }
