@@ -1,4 +1,5 @@
 import type { Converted, DocumentSeries, DocumentType, Quotation, QuotationLine, RetailApi, RetailDocument, Sale, SaleRequest } from './retail';
+import { showDate } from './business-day';
 import { demoShopSeed } from './retail-mock-demo-shop';
 
 // Fabricated optional documents for VITE_RETAIL_MOCK and for tests (ADR-033, issue #197): the REAL snake_case shapes of
@@ -76,7 +77,6 @@ const PAYMENT: Record<string, string> = { cash: 'Cash', mobile_money: 'Mobile mo
 const WRITTEN_OFF = 'The unpaid part of this sale was written off, so it has no receipt to share.';
 /** UGX as the PDF prints it, without decimals, and a day as d MMM yyyy (16 Mar 2026). */
 const money = (minor?: number) => (minor ?? 0).toLocaleString('en-US');
-const day = (iso?: string) => (iso ? new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '');
 
 export function createDocumentsMock(env: DocumentsEnv): DocumentsMock {
   const docs: (RetailDocument & { pdf?: string })[] = [];
@@ -318,9 +318,9 @@ export function createDocumentsMock(env: DocumentsEnv): DocumentsMock {
         return {
           sale_id: sale.id, sale_version: sale.version ?? 1,
           printed: {
-            title: 'RECEIPT', number: sale.sale_no ?? '', date: day(env.today()), business_name: BUSINESS,
+            title: 'RECEIPT', number: sale.sale_no ?? '', date: showDate(env.today()), business_name: BUSINESS,
             branch_name: env.branches().find((b) => b.id === sale.branch_id)?.name, buyer_name: buyer, sale_no: sale.sale_no ?? '',
-            sale_date: day(sale.sale_date), payment: PAYMENT[sale.payment_method ?? ''] ?? sale.payment_method ?? '', ...(sale.due_date ? { due_date: day(sale.due_date) } : {}),
+            sale_date: showDate(sale.sale_date), payment: PAYMENT[sale.payment_method ?? ''] ?? sale.payment_method ?? '', ...(sale.due_date ? { due_date: showDate(sale.due_date) } : {}),
             currency: sale.currency ?? 'UGX',
             lines: (sale.lines ?? []).map((l, i) => {
               const priceList = l.price?.price_list;
@@ -335,7 +335,7 @@ export function createDocumentsMock(env: DocumentsEnv): DocumentsMock {
             total: money(sale.total_minor), total_words: SEED ? totalInWords(sale.total_minor ?? 0, sale.currency ?? 'UGX') : 'Demo receipt: the total in words is printed here',
             status: credit ? (balance <= 0 ? 'Paid in full when issued.' : 'Sold on credit.') : `Paid in full by ${PAYMENT[sale.payment_method ?? ''] ?? 'Cash'}.`,
             ...(credit && balance > 0 ? { due: `Balance due when issued: ${money(balance)} ${sale.currency ?? 'UGX'}` } : {}),
-            returns: [], issued_by: ISSUED_BY, issued_on: day(env.today()), received: `Received by ${buyer}`, footer: 'Thank you for shopping with us',
+            returns: [], issued_by: ISSUED_BY, issued_on: showDate(env.today()), received: `Received by ${buyer}`, footer: 'Thank you for shopping with us',
           },
         };
       }),

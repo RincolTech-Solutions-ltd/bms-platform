@@ -1,5 +1,5 @@
 import type { AdvisorBrief } from '../../../api/advisor';
-import { businessZone } from '../../../api/retail';
+import { showWhen } from '../../../api/business-day';
 import { Amounts } from '../../../components/Amounts';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
@@ -21,11 +21,6 @@ const WHY: Record<string, string | undefined> = {
   unavailable: 'The assistant is not available right now.',
 };
 
-export function asOfText(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: businessZone() });
-}
-
 /** The brief as it is drawn; apart from the query so it can be rendered with a fixed brief. */
 export function AdvisorBriefView({ brief, onChip }: { brief: AdvisorBrief; onChip?: (metric: string, factsAsOf: string | null) => void }) {
   const automatic = brief.source !== 'model';
@@ -34,7 +29,7 @@ export function AdvisorBriefView({ brief, onChip }: { brief: AdvisorBrief; onChi
     <section className="iv-card iv-advisor" aria-label={brief.label} data-tour="advisor-card">
       <p className="iv-card-label">
         <span className={automatic ? 'badge' : 'badge badge-info'}>{brief.label}</span>
-        {brief.as_of && <span className="ln-muted"> As of {asOfText(brief.as_of)}</span>}
+        {brief.as_of && <span className="ln-muted"> As of {showWhen(brief.as_of)}</span>}
       </p>
       <Covers of={brief.covers} days={asOf(brief.facts_as_of)} />
       <p><Amounts>{brief.summary}</Amounts></p>

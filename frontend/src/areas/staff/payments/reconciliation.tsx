@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { FormError, type PaymentStatementDetail, type ReconciliationFinding, reconciliation, statements } from '../../../api/payments';
-import { businessZone } from '../../../api/retail';
+import { showWhen } from '../../../api/business-day';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateRangeFields } from '../../../app/ui/DateField';
@@ -18,12 +18,6 @@ import { Amounts } from '../../../components/Amounts';
 // balance; the only money it moves is the provider's fee on a line that matches, recorded once.
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
-
-function when(iso: string | undefined): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: businessZone() });
-}
 
 // Rule 1 (issue #941): the screen opens short and Show more adds the next lines, differences or statements.
 export const LINES_PAGE = 50;
@@ -193,7 +187,7 @@ export function PastStatements({ onOpen }: { onOpen: (detail: PaymentStatementDe
       <ul className="stack list-plain">
         {items.slice(0, shown).map((s) => (
           <li key={s.id}>
-            {s.file_name}, {s.row_count} lines from {s.period_from} to {s.period_to}, uploaded {when(s.created_at)}{' '}
+            {s.file_name}, {s.row_count} lines from {s.period_from} to {s.period_to}, uploaded {showWhen(s.created_at)}{' '}
             <BusyButton type="button" className="btn-ghost" busy={open.isPending && open.variables === s.id} onClick={() => s.id && open.mutate(s.id)}>
               Open
             </BusyButton>
@@ -301,7 +295,7 @@ export function ReconciliationPage() {
         {data && !data.run && <p className="empty-state">No reconciliation has run yet. It runs every night{manage ? ', or tap Run it now below' : ''}.</p>}
         {data?.run && (
           <p className="hint">
-            Last run {when(data.run.created_at)} ({data.run.trigger === 'manual' ? 'on request' : 'nightly'})
+            Last run {showWhen(data.run.created_at)} ({data.run.trigger === 'manual' ? 'on request' : 'nightly'})
             {data.run.intents_examined != null && <>; {data.run.intents_examined} payments and {data.run.statements_used} statements looked at</>}.
           </p>
         )}

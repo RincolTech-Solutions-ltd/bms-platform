@@ -13,6 +13,7 @@ import {
   type ExportPeriod,
   type ReportRun,
 } from '../../api/reports';
+import { businessToday, RETAIL_ZONE, showDayMonth, showWhen } from '../../api/business-day';
 import { SettingRow } from '../../app/ui/SettingRow';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { clearExportPending, DATA_EXPORT_QUERY, markExportPending, takeSaveOnOpen } from './export-notice';
@@ -35,15 +36,7 @@ const QUERY = DATA_EXPORT_QUERY;
 /** A moment as the business's own date and time (its time zone, not the device's), or "never". */
 export function when(at: string | null, zone?: string | null): string {
   if (!at) return 'never';
-  return new Date(at).toLocaleString('en-GB', {
-    timeZone: zone || 'Africa/Kampala',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
+  return showWhen(at, zone || RETAIL_ZONE);
 }
 
 /** Why a week's copy was not sent, in plain words, from the reason code the server keeps (ADR-187). */
@@ -66,7 +59,7 @@ const WEEKLY_REASONS: Record<string, string | undefined> = {
 
 /** The day a week ended, as the business's own date: "14 Dec". */
 function day(at: string, zone?: string | null): string {
-  return new Date(at).toLocaleDateString('en-GB', { timeZone: zone || 'Africa/Kampala', day: 'numeric', month: 'short' });
+  return showDayMonth(businessToday(new Date(at), zone || RETAIL_ZONE));
 }
 
 /** "sent 14 Dec", "not sent: the email server did not answer in time", or "never" (ADR-187). */

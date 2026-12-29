@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { showDayMonth } from '../../../api/business-day';
 import type { StockRow, Stocktake, StocktakeLine } from '../../../api/retail';
 import { plural } from '../../../app/glossary';
 import { milliOf, qtyString, showQty } from './maths';
@@ -138,7 +139,7 @@ const dayOf = (t: number, zone: string) => new Date(t).toLocaleDateString('en-CA
  */
 export function whenSaved(t: number, zone: string, now: number = Date.now()): { day: string; time: string; earlier: boolean } {
   const recent = now - t < 6 * 24 * 60 * 60 * 1000;
-  const day = new Intl.DateTimeFormat('en-GB', recent ? { timeZone: zone, weekday: 'long' } : { timeZone: zone, day: 'numeric', month: 'short' }).format(t);
+  const day = recent ? new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'long' }).format(t) : showDayMonth(dayOf(t, zone));
   const time = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', minute: '2-digit', hour12: false }).format(t);
   const earlier = dayOf(t, zone) < dayOf(now, zone);
   return { day: earlier ? day : 'today', time, earlier };

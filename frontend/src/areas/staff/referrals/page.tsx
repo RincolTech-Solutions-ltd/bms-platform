@@ -3,7 +3,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { type MyReferrals, fetchMyReferrals } from '../../../api/referrals';
-import { businessZone } from '../../../api/retail';
+import { showWhen } from '../../../api/business-day';
 import { useShellBrand } from '../../../app/branding';
 import { useStaff } from '../context';
 import { moneyWords, showReferrals, statusWords, whatsappShare } from './state';
@@ -14,12 +14,6 @@ import { Amounts } from '../../../components/Amounts';
 // outside the app and marks it paid. Only the owner and the administrators see this page.
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Your referrals could not be loaded. Try again.');
-
-function When({ iso }: { iso?: string | null }) {
-  if (!iso) return null;
-  const d = new Date(iso);
-  return <>{Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: businessZone() })}</>;
-}
 
 export function ShareLink({ link, code, business }: { link: string; code: string; business: string }) {
   const [copied, setCopied] = useState<'yes' | 'selected' | 'failed' | null>(null);
@@ -93,7 +87,7 @@ export function ReferralList({ data }: { data: MyReferrals }) {
               <li key={`${item.referred_name}-${item.joined_at}-${i}`} className="stack">
                 <strong>{item.referred_name}</strong>
                 <span>
-                  {statusWords(item.status)}, joined <When iso={item.joined_at} />
+                  {statusWords(item.status)}, joined {showWhen(item.joined_at).split(',')[0]}
                 </span>
                 <span className="hint">
                   Earned <Amounts>{moneyWords(item.totals, 'earned_minor')}</Amounts>; paid <Amounts>{moneyWords(item.totals, 'paid_minor')}</Amounts>; to be paid <Amounts>{moneyWords(item.totals, 'due_minor')}</Amounts>
