@@ -353,11 +353,19 @@ commit time as well.
     - **Reproduced: three requests on a dead line stop it too, in Chromium and in WebKit.** Packs were given up after 10 seconds of silence; the files fetched one by one and the
       page's own file never were. They are now, all by one rule: a request is given up when nothing at all has come for 10 seconds, for it or for any
       other file being saved. So a slow line is not cut off, nor is a file that waits its turn behind a slow one. A file that got only silence is asked for
-      again without using up its two tries; after six silences in a row the line counts as dead and the install ends, to go on at the next one.
+      again without using up its two tries; after six silences for one file, whatever failed between them, the line counts as dead and the install ends, to go on at the next one.
     - **Reproduced in both browsers: the internet was away for a moment while the new version was saved, and the saving failed once it was back.** The
       files asked for in that moment were lost, so the screen ended in "The app could not finish updating" and a button, where it had promised to go on by
-      itself. A saving during which the internet was away, or that was going on before the page asked, is now asked for again when it fails. With the
-      internet away by the app's own word at the end, the screen says so and waits.
+      itself. On the too-old screen a saving that failed is now started once more by itself, whether or not the page noticed that the internet was
+      away: a moment of a few milliseconds is not always noticed. After a saving during which it did notice that, it starts again too. Three starts
+      in all, each after a wait of half a second to three seconds, not the same on every phone, so that many phones that come back together do not all
+      ask at the same moment; then the button comes. What was saved is kept, so each go fetches only the rest. With the internet away by the
+      app's own word at the end, the screen says so and waits.
+    - **Reproduced in WebKit: the new version was in charge and the button still showed.** The app's own check when the internet is back may start a
+      saving too. In a trace that one took over 17 ms after the first had failed, while the page waited for nobody, so the page's own next try found nothing
+      new and showed the button for good. The page now looks at who is in charge, besides listening for it. Should the new version take over
+      after the button came, the screen goes on by itself as well, never with something unsaved on the page: then the button stays. A failed CI run had ended on
+      the same state in both browsers: the new version saved whole and the old page on its button.
     - **Seen in every run: the update went on 6 to 11 seconds after the internet was back.** At the browser's `online` event the app's own word still
       said offline, so only the next look, every 10 seconds, went on. The server is now asked at that event.
     - **The failed run itself: explained by that last point as far as can be known.** Its own steps, on the code before this, end on

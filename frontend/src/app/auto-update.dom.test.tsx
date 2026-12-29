@@ -37,6 +37,7 @@ afterEach(() => {
   // review of #1031: a test that redefines document.visibilityState (the hidden/shown test) must not leave it stuck for
   // every test after it, the same leak the location restore above already guards against.
   if (REAL_VISIBILITY_STATE) Object.defineProperty(document, 'visibilityState', REAL_VISIBILITY_STATE);
+  else Reflect.deleteProperty(document, 'visibilityState');
 });
 
 describe('the app is too old for the server (426 app_too_old)', () => {
@@ -508,9 +509,45 @@ describe('the update screen never hangs', () => {
     });
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     expect(reload).not.toHaveBeenCalled();
-    expect(update).toHaveBeenCalledTimes(1);
+    // Asked for once more (#1687), and it failed again.
+    expect(update).toHaveBeenCalledTimes(2);
     vi.doUnmock('./update-progress');
     Reflect.deleteProperty(window.navigator, 'serviceWorker');
+  });
+
+  it('the button stands, and the new version takes over after all: the page goes on without a tap (#1687)', async () => {
+    const mod = await import('./auto-update');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<mod.AutoUpdateLayer />);
+    await act(async () => mod.forceUpdate(async () => 'waiting', () => true));
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+    await act(async () => {
+      // Touched since, and the one reload of the minute is used up: neither holds back a screen nobody can work under.
+      mod.updater.activity();
+      mod.updater.workerChanged();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('the same with something unsaved on the page: nothing loads by itself, the button stays (#1687)', async () => {
+    const mod = await import('./auto-update');
+    const { setUnsavedWork } = await import('./unsaved-work');
+    const reload = vi.fn();
+    Object.defineProperty(window, 'location', { value: { ...window.location, reload }, configurable: true });
+    render(<mod.AutoUpdateLayer />);
+    await act(async () => mod.forceUpdate(async () => 'waiting', () => true));
+    setUnsavedWork('test-cart', true);
+    await act(async () => {
+      mod.updater.workerChanged();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    setUnsavedWork('test-cart', false);
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
   });
 
   it('the network goes in the middle: the too-old screen says so, and goes on by itself, inside the same minute (#1594)', async () => {

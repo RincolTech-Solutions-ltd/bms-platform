@@ -253,7 +253,7 @@ describe.each([
     await end();
   });
 
-  it('files lost while the internet was away, and the saving fails just after it is back: it starts again by itself', async () => {
+  it.each([100, 3_000, 9_000])('files lost while the internet was away, %i ms into the saving, which fails once it is back: it starts again by itself', async (moment) => {
     const { shop, context, page, opened, end } = await tooOld();
     // One file fails for good in the first saving, whose last file comes only when the internet is back.
     let gone = true;
@@ -265,7 +265,7 @@ describe.each([
     const screen = page.getByRole('alertdialog', { name: 'Updating the app' });
     await screen.waitFor({ timeout: 30_000 });
     await expect.poll(() => held, { timeout: 15_000 }).not.toBeNull();
-    await page.waitForTimeout(3_000);
+    await page.waitForTimeout(moment);
     await context.setOffline(true);
     await screen.getByText('No internet. The update goes on when the internet is back.').first().waitFor({ timeout: 15_000 });
     gone = false;

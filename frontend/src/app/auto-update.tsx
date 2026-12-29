@@ -492,7 +492,13 @@ export const updater = createUpdater({
   now: () => Date.now(),
   // A preload-error notice already up falls back to this one (review of #1031): without it, a worker taking over while a
   // screen could not open (something unsaved) would never be announced at all, since nothing else revisits that state.
-  notify: () => !screenStands() && show({ kind: 'notice' }),
+  // The too-old screen that had given up, or waits for the internet, goes on instead (#1687): the browser may start a saving of its own that
+  // ends well after the page's did not, and then the new version is in charge while its button still asks for a tap. Never with something
+  // unsaved on the page: then the button stays, since only the person may give that up.
+  notify: () => {
+    if (shown.kind === 'forced' && shown.state !== 'updating') return hasUnsavedWork() ? undefined : getNewApp();
+    if (!screenStands()) show({ kind: 'notice' });
+  },
   forget: () => shown.kind === 'notice' && show({ kind: 'none' }),
   armIdleTimer: (fn, ms) => {
     if (idleHandle !== undefined) clearTimeout(idleHandle);

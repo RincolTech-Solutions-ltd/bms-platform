@@ -40,7 +40,7 @@ const BMS_REST_PARALLEL = 2;
 const BMS_PACK_PARALLEL = 3;
 /** A file being saved is given up once nothing at all has come for this long, for it or for any file asked for beside it (bmsWhole). */
 const BMS_SILENCE_MS = 10000;
-/** A file that got only silence is asked for this many times before the line counts as dead and the saving ends, to start again later. */
+/** A file that got only silence is asked for this many times in all, whatever failed between, before the line counts as dead and the saving ends, to start again later. */
 const BMS_SILENCES = 6;
 /** A pack is taken when it costs at most this many times the data of the files the phone misses from it. */
 const BMS_PACK_WORTH = 1.5;
@@ -114,17 +114,17 @@ const bmsWaits = new Set();
  * A file with its whole body here, or null when the answer is not worth keeping. It rejects when the request fails, with an AbortError when it
  * was given up: a request on a dead line may never end by itself, and three of them would stop an install in Chrome (bmsDrop, issue #1687).
  * Only silence ends it, never a slow line: whatever comes, for any file, starts every wait over, since the browser itself may hold a request
- * back until those before it are done. `each` takes the body piece by piece, for a big one that is not to be kept as it is.
+ * back until those before it are done. With `ms` the whole answer has that long and no more, whatever comes for other files. `each` takes the body piece by piece, for a big one that is not to be kept as it is.
  */
-async function bmsWhole(path, cache, { each, ms = BMS_SILENCE_MS } = {}) {
+async function bmsWhole(path, cache, { each, ms } = {}) {
   const giveUp = new AbortController();
   let timer = 0;
   const wait = () => {
     clearTimeout(timer);
-    timer = setTimeout(() => giveUp.abort(), ms);
+    timer = setTimeout(() => giveUp.abort(), ms || BMS_SILENCE_MS);
   };
   const heard = () => bmsWaits.forEach((again) => again());
-  bmsWaits.add(wait);
+  if (!ms) bmsWaits.add(wait);
   wait();
   try {
     const response = await fetch(path, { cache, signal: giveUp.signal });

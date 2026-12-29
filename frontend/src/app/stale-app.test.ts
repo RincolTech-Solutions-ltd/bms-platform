@@ -202,28 +202,7 @@ describe('loading the fresh app', () => {
   it.each([
     ['the next one takes over', true, 'reloaded', 1],
     ['the next one fails too', false, 'waiting', 0],
-  ])('an install begun before the internet came back fails: it is asked for once more, and %s (#1687)', async (_, works, end, reloads) => {
-    const { reg, takeOver } = phone();
-    const [old, next] = [worker('installing'), worker('installing')];
-    reg.installing = old;
-    // As a browser does: an install that is going on is not begun again, and one that failed leaves the registration.
-    reg.update = vi.fn(async () => void (reg.installing = reg.installing ?? next));
-    const reload = vi.fn();
-    const done = loadFreshApp(reload, 60_000, false, true);
-    await vi.waitFor(() => expect(reg.update).toHaveBeenCalledTimes(1));
-    await new Promise((r) => setTimeout(r, 0));
-    reg.installing = null;
-    old.become('redundant');
-    await vi.waitFor(() => expect(reg.update).toHaveBeenCalledTimes(2));
-    await new Promise((r) => setTimeout(r, 0));
-    if (works) takeOver();
-    else next.become('redundant');
-    expect(await done).toBe(end);
-    expect(reload).toHaveBeenCalledTimes(reloads);
-    expect(reg.update).toHaveBeenCalledTimes(2);
-  });
-
-  it('the internet was away for a moment while a new version was saved, and that fails once it is back: it is asked for again (#1687)', async () => {
+  ])('on the too-old screen a saving that fails is asked for once more by itself, and %s (#1687)', async (_, works, end, reloads) => {
     vi.useFakeTimers();
     const { reg, takeOver } = phone();
     const [first, next] = [worker('installing'), worker('installing')];
@@ -231,18 +210,84 @@ describe('loading the fresh app', () => {
     reg.update = vi.fn(async () => void (reg.installing = found.shift() ?? null));
     const reload = vi.fn();
     const done = loadFreshApp(reload, 60_000, false, true);
-    await vi.advanceTimersByTimeAsync(5_000);
-    Object.assign(navigator, { onLine: false });
-    await vi.advanceTimersByTimeAsync(300);
-    Object.assign(navigator, { onLine: true });
-    await vi.advanceTimersByTimeAsync(300);
+    await vi.advanceTimersByTimeAsync(1_000);
     first.become('redundant');
     await vi.advanceTimersByTimeAsync(0);
+    // Not at once: many phones come back together.
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(reg.update).toHaveBeenCalledTimes(2);
+    if (works) takeOver();
+    else next.become('redundant');
+    expect(await done).toBe(end);
+    expect(reload).toHaveBeenCalledTimes(reloads);
+    expect(reg.update).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it('the internet goes and comes back between two looks, 20 ms in all: the saving that lost files is asked for again (#1687)', async () => {
+    vi.useFakeTimers();
+    const { reg, takeOver } = phone();
+    const [first, next] = [worker('installing'), worker('installing')];
+    const found = [first, next];
+    reg.update = vi.fn(async () => void (reg.installing = found.shift() ?? null));
+    const reload = vi.fn();
+    const done = loadFreshApp(reload, 60_000, false, true);
+    // The looks come each second from the start.
+    await vi.advanceTimersByTimeAsync(4_500);
+    Object.assign(navigator, { onLine: false });
+    await vi.advanceTimersByTimeAsync(20);
+    Object.assign(navigator, { onLine: true });
+    await vi.advanceTimersByTimeAsync(100);
+    first.become('redundant');
+    await vi.advanceTimersByTimeAsync(3_000);
     expect(reg.update).toHaveBeenCalledTimes(2);
     takeOver();
-    await vi.advanceTimersByTimeAsync(0);
     expect(await done).toBe('reloaded');
     expect(reload).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it('another saving, not begun here, takes over in the pause after the failed one: the page goes on, and asks for no more (#1687)', async () => {
+    vi.useFakeTimers();
+    const { reg } = phone();
+    const first = worker('installing');
+    reg.update = vi.fn(async () => void (reg.installing = first));
+    const reload = vi.fn();
+    const done = loadFreshApp(reload, 60_000, false, true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    reg.installing = null;
+    first.become('redundant');
+    await vi.advanceTimersByTimeAsync(17);
+    Object.assign(navigator.serviceWorker, { controller: worker('activated') });
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(await done).toBe('reloaded');
+    expect(reg.update).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ['the third go works', 2, 'reloaded', 3],
+    ['it fails every time: three goes more, then the button', 9, 'waiting', 4],
+  ])('again after each saving during which the internet was away, and %s (#1687)', async (_, failing, end, asks) => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', new EventTarget());
+    const { reg, takeOver } = phone();
+    let now = worker('installing');
+    reg.update = vi.fn(async () => void (reg.installing = now = worker('installing')));
+    const reload = vi.fn();
+    const done = loadFreshApp(reload, 60_000, false, true);
+    for (let i = 0; i < Math.min(failing, 6); i++) {
+      await vi.advanceTimersByTimeAsync(5_000);
+      window.dispatchEvent(new Event('offline'));
+      now.become('redundant');
+    }
+    await vi.advanceTimersByTimeAsync(5_000);
+    takeOver();
+    expect(await done).toBe(end);
+    expect(reg.update).toHaveBeenCalledTimes(asks);
+    expect(reload).toHaveBeenCalledTimes(end === 'reloaded' ? 1 : 0);
     vi.useRealTimers();
   });
 
