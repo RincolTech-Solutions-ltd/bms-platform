@@ -496,11 +496,11 @@ describe('the reports with no internet (#976)', () => {
     forgetInMemory(client);
   });
 
-  it('offers no Record payment on the rows of the last filter shown while the next one loads (fourth review of #977)', async () => {
+  it('offers no Record payment on the rows of the last search shown while the next one loads (fourth review of #977), and no such row under another filter (issue #1749)', async () => {
     const { CreditSales } = await import('../areas/staff/retail/sales');
     const sale = { id: 's-6', sale_no: 'S-000106', branch_id: branch, sale_date: TODAY, status: 'completed', payment_method: 'credit', total_minor: 40_000, paid_minor: 10_000, balance_minor: 30_000, lines: [] };
     let calls = 0;
-    // The first list answers; the next filter's list waits for the server.
+    // The first list answers; every list after it waits for the server.
     vi.spyOn(api, 'GET').mockImplementation(((path: string) => {
       if (path !== '/api/v1/retail/sales') return Promise.resolve({ data: { items: [] }, response: new Response(null, { status: 200 }) });
       calls += 1;
@@ -509,11 +509,13 @@ describe('the reports with no internet (#976)', () => {
     window.history.replaceState(null, '', '/?show=owing');
     show(newClient(), <CreditSales />, true);
     expect(await screen.findByRole('button', { name: 'Record payment' })).toBeTruthy();
-    pickShow('Still owing', 'Overdue');
+    fireEvent.change(screen.getByLabelText('Buyer, phone or sale number'), { target: { value: 'Test' } });
     await waitFor(() => expect(calls).toBe(2));
-    // The owing rows stay on screen while the overdue list loads, with nothing to change on them.
+    // The rows stay on screen while the search loads, with nothing to change on them.
     expect(screen.getAllByText(says(/still owes UGX 30,000/)).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
+    pickShow('Still owing', 'Overdue');
+    await waitFor(() => expect(screen.queryByText(says(/still owes UGX 30,000/))).toBeNull());
   });
 
   it('offline, a filter never saved says so instead of keeping the last filter\'s rows (fifth review of #977)', async () => {

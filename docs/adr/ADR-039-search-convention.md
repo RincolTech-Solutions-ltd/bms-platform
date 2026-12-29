@@ -9,6 +9,7 @@ measured and added in expand-only migrations). Chapter 7 section 7.6.1 holds the
 Amended 2026-12-26 (issue #1548): lists of items follow the phone's own item rule instead of decisions 2 and 4; see decision 10.
 
 Amended 2026-12-29 (issue #1731): what a screen may keep on show while the answer to a new choice loads; see decision 11.
+Amended 2026-12-30 (issue #1749): the same rule on All sales, Credit sales and the retail summary; see decision 11.
 
 ## Context
 
@@ -132,6 +133,11 @@ matching lives, how a ranked order pages, and how a search stays inside what the
    totals of the delivery fees under another Group by. With no internet the next answer does not come, so the lending lists and the
    grouped lists keep nothing and say so. This holds on Made so far, Loans, Controls, Delivery fees and cancellations, and the lists
    opened level by level (`list-chain.tsx`). `sameBranch` and `ReadWaiting` are the shared pieces.
+   Issue #1749 brings All sales, Credit sales (by level, one by one and Who owes) and the retail summary under it. There only a typed
+   search keeps the last rows, dimmed, without the sum of them all (`heldWhile` in `held-answer.ts`); another way of paying, item or
+   salesperson says Loading too. Who owes keeps its totals under another Late, Due soon or Later, because they are the same under each.
+   The summary keeps the figures of the days picked before, under the name of those days and "Loading the days you picked", as since
+   issue #428; another shop, or no internet, takes them away.
 
 ## Consequences
 

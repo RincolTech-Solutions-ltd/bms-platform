@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { says } from '../../../components/amounts-test-kit';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { creditByLevels, openFilters, openGroupOrder, salesByLevels, shutFilters } from '../../../test-utils/sales-levels';
+import { creditByLevels, openFilters, openGroupOrder, pickShow, salesByLevels, shutFilters } from '../../../test-utils/sales-levels';
 import type { Me } from '../../../api/client';
 import { businessToday, type Sale, type SalesSummary, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
@@ -110,6 +110,115 @@ afterEach(() => {
   getSale.mockReset();
   listProducts.mockReset();
   vi.unstubAllGlobals();
+});
+
+describe('another choice while its answer loads (issue #1749)', () => {
+  const never = () => new Promise<never>(() => undefined);
+  /** The page under a branch choice, which `under` changes as the bar at the top does. */
+  const page = (node: React.ReactElement, start: string = ALL_BRANCHES) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const at = (branch: string) => <QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch }}>{node}</StaffContext.Provider></QueryClientProvider>;
+    const { rerender } = render(at(start));
+    return { under: (branch: string) => rerender(at(branch)) };
+  };
+  const takeToday = () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Days: / }));
+    fireEvent.click(screen.getByRole('button', { name: /^Today/ }));
+  };
+  const waits = async () => {
+    await waitFor(() => expect(document.querySelector('.rt-drill-list')).toBeNull());
+    expect(document.querySelector('.list-row-amount')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/UGX/);
+    expect(screen.getAllByText('Loading').length).toBeGreaterThan(0);
+  };
+
+  it('shows no amount of the last days', async () => {
+    page(<AllSales />);
+    await head(/^Test Branch Gayaza /);
+    summary.mockImplementation(never);
+    takeToday();
+    await waits();
+    expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ from: businessToday(), to: businessToday() }));
+  });
+
+  it('shows no amount of the last shop', async () => {
+    const { under } = page(<AllSales />, me.branches![0]!.id!);
+    await head(/^2026 /);
+    summary.mockImplementation(never);
+    under(me.branches![1]!.id!);
+    await waits();
+  });
+
+  it('exports the new days, not the last ones', async () => {
+    const { exportsClient } = await import('../../../app/ui/ExportButton');
+    const create = vi.spyOn(exportsClient, 'create').mockImplementation(never);
+    page(<AllSales />);
+    await head(/^Test Branch Gayaza /);
+    summary.mockImplementation(never);
+    takeToday();
+    await waits();
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(JSON.stringify(create.mock.calls[0])).toContain(`"from":"${businessToday()}"`);
+    create.mockRestore();
+  });
+
+  it('keeps the groups of the last search, dimmed, without the sum of them all', async () => {
+    page(<AllSales />);
+    expect((await head(/^All /)).textContent).toContain('UGX');
+    summary.mockImplementation(never);
+    await openFilters();
+    fireEvent.change(screen.getByLabelText('Buyer, phone or sale number'), { target: { value: 'Test Buyer' } });
+    await waitFor(() => expect(document.querySelector('.rt-drill-list')?.closest('[aria-busy="true"]')).toBeTruthy());
+    const [all, shop] = [...document.querySelectorAll('.rt-drill-list .list-row')];
+    expect(all?.textContent).toBe('All');
+    expect(shop?.textContent).toContain('Test Branch Gayaza');
+  });
+
+  it('says no amount of the last search on All inside a shop', async () => {
+    page(<AllSales />);
+    fireEvent.click(await head(/^Test Branch Gayaza /));
+    await head(/^2026 /);
+    expect((await head(/^All /)).textContent).toContain('UGX');
+    summary.mockImplementation(never);
+    await openFilters();
+    fireEvent.change(screen.getByLabelText('Buyer, phone or sale number'), { target: { value: 'Test Buyer' } });
+    await waitFor(() => expect(document.querySelector('.rt-drill-list')?.closest('[aria-busy="true"]')).toBeTruthy());
+    expect(document.querySelector('.rt-drill-list .list-row')?.textContent).toBe('All');
+  });
+
+  it('says it needs the internet, with none, instead of the last days', async () => {
+    page(<AllSales />);
+    await head(/^Test Branch Gayaza /);
+    const net = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    onlineManager.setOnline(false);
+    try {
+      act(() => { window.dispatchEvent(new Event('offline')); });
+      takeToday();
+      await waitFor(() => expect(document.querySelector('.rt-drill-list')).toBeNull());
+      expect(document.body.textContent).not.toMatch(/UGX/);
+      expect(screen.getAllByText(/^You are offline/).length).toBeGreaterThan(0);
+    } finally {
+      net.mockRestore();
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('shows no sale of the last shop or the last choice on Credit sales, one by one', async () => {
+    window.history.replaceState(null, '', '/?show=owing');
+    const { under } = page(<CreditSales />, me.branches![0]!.id!);
+    await screen.findByText(/Test Buyer One/);
+    listSales.mockImplementation(never);
+    under(me.branches![1]!.id!);
+    await waitFor(() => expect(screen.queryByText(/Test Buyer One/)).toBeNull());
+    expect(screen.getByText('Loading')).toBeTruthy();
+    under(me.branches![0]!.id!);
+    await screen.findByText(/Test Buyer One/);
+    pickShow('Still owing', 'Paid');
+    await waitFor(() => expect(screen.queryByText(/Test Buyer One/)).toBeNull());
+    expect(screen.getByText('Loading')).toBeTruthy();
+  });
 });
 
 describe('the default chain, one level at a time', () => {

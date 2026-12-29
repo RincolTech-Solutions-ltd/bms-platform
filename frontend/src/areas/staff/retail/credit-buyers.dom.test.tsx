@@ -72,6 +72,42 @@ afterEach(() => {
   listSales.mockReset();
 });
 
+describe('another choice while its answer loads (issue #1749)', () => {
+  const never = () => new Promise<never>(() => undefined);
+  const figure = () => document.querySelector('.key-figure');
+
+  it('shows nothing the last shop is owed', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const at = (branch: string) => <QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch }}><CreditSales /></StaffContext.Provider></QueryClientProvider>;
+    const { rerender } = render(at(me.branches![0]!.id!));
+    await row(/^Test Buyer Late /);
+    buyers.mockImplementation(never);
+    rerender(at(me.branches![1]!.id!));
+    await waitFor(() => expect(figure()).toBeNull());
+    expect(document.body.textContent).not.toMatch(/UGX/);
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'When it is due' })).toBeNull();
+    expect(screen.getByText('Loading')).toBeTruthy();
+  });
+
+  it('keeps the total under another chip, which it does not depend on, and not under another search', async () => {
+    show();
+    await row(/^Test Buyer Late /);
+    buyers.mockImplementation(never);
+    fireEvent.click(screen.getByRole('radio', { name: /^Due soon/ }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Test Buyer Late / })).toBeNull());
+    expect(figure()?.textContent).toContain('UGX 5,000,000');
+    const box = screen.getByLabelText('Buyer, phone or sale number');
+    box.focus();
+    fireEvent.change(box, { target: { value: 'Test' } });
+    await waitFor(() => expect(figure()?.textContent).toBe('Customers owe youLoading'));
+    expect(document.body.textContent).not.toMatch(/UGX/);
+    expect(screen.getByRole('radio', { name: 'All' })).toBeTruthy();
+    // The box keeps the keyboard.
+    expect(document.activeElement).toBe(box);
+  });
+});
+
 describe('what customers owe (issue #1509)', () => {
   it('opens on what is owed, how much is late and from how many, all from the server, never from the rows on screen', async () => {
     show();

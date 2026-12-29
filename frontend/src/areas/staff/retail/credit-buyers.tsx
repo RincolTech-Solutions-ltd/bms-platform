@@ -1,6 +1,6 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { businessToday, retail, type CreditDebtor, type CreditDue } from '../../../api/retail';
 import { CountChips } from '../../../app/ui/CountChips';
 import { EmptyState } from '../../../app/ui/EmptyState';
@@ -19,6 +19,7 @@ import type { FiguresCover } from '../covers-words';
 import { ContactLinks } from './contact-links';
 import { customersWord, daysTo, dueWords, salesOf } from './credit-buyers-state';
 import { DrillTrail, useMissingChoice } from './drill-ui';
+import { heldWhile } from './held-answer';
 import { canOpenAccount, canPay } from './permissions';
 import { RecordPaymentLink } from './record-payment-link';
 import { SaleRow } from './sale-row';
@@ -111,15 +112,21 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
   const offline = useReportOffline();
   // A buyer opened is looked for among all of them, whatever the chip says.
   const filter = { branchId, buyer: search.term || undefined, due: due === 'all' || who ? undefined : due };
+  const queryKey = ['retail', 'sales', 'credit-buyers', filter];
   const query = useInfiniteQuery({
-    queryKey: ['retail', 'sales', 'credit-buyers', filter],
+    queryKey,
     queryFn: ({ pageParam, signal }) => retail.creditBuyers({ ...filter, offset: pageParam, signal }),
     initialPageParam: undefined as number | undefined,
     getNextPageParam: (last) => (last.has_more ? last.next_offset : undefined),
     enabled,
-    placeholderData: keepPreviousData,
+    // Another shop's figures never stand here (issue #1749). The totals are the same under every chip; a search has totals of its own (`searching`).
+    placeholderData: heldWhile(['buyer', 'due'], queryKey),
   });
   const answer = query.data?.pages[0];
+  // The words the figures in hand were read for: under a new search they are another sum, so only the search box and the chips stay.
+  const [readFor, setReadFor] = useState(search.term);
+  if (query.data && !query.isPlaceholderData && readFor !== search.term) setReadFor(search.term);
+  const searching = query.isPlaceholderData && readFor !== search.term;
   const seen = new Set<string>();
   const items = (query.data?.pages ?? []).flatMap((p) => p.items ?? []).filter((b) => !seen.has(b.key ?? '') && seen.add(b.key ?? ''));
   const own = answer?.covers?.people === 'own';
@@ -164,7 +171,7 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
   const [soonBuyers, laterBuyers] = [answer?.soon?.buyers ?? 0, answer?.later?.buyers ?? 0];
   const restBuyers = due === 'soon' ? soonBuyers : due === 'later' ? laterBuyers : soonBuyers + laterBuyers;
   // The money by its own due date, never by customer: Late is the late amount above, and the three add up to the total.
-  const facts = (all?.buyers ?? 0) > 0 && (
+  const facts = !searching && (all?.buyers ?? 0) > 0 && (
     <Card title="When it is due">
       <RowList label="When it is due">
         {PARTS.map((p) => <ListRow key={p.value} title={p.label} meta={p.when} amount={money(answer?.[`${p.value}_minor`] ?? 0)} />)}
@@ -178,11 +185,11 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
         tour="credit-total"
         label="Customers owe you"
         covers={<Covers of={answer?.covers} />}
-        value={money(all?.owed_minor ?? 0)}
-        note={lateMinor > 0 ? <><span className="words-late"><Amounts>{`${money(lateMinor)} is late`}</Amounts></span>, from {customersWord(lateBuyers)}</> : (all?.buyers ?? 0) > 0 ? `Nothing is late, ${customersWord(all?.buyers ?? 0)}` : undefined}
+        value={searching ? 'Loading' : money(all?.owed_minor ?? 0)}
+        note={searching ? undefined : lateMinor > 0 ? <><span className="words-late"><Amounts>{`${money(lateMinor)} is late`}</Amounts></span>, from {customersWord(lateBuyers)}</> : (all?.buyers ?? 0) > 0 ? `Nothing is late, ${customersWord(all?.buyers ?? 0)}` : undefined}
       />
       {(!nobody || search.text !== '' || search.term !== '') && searchBox}
-      {(!nobody || due !== 'all') && <CountChips label="When it is due" tour="credit-due" value={due} onChange={onDue} chips={[{ value: 'all', label: 'All', count: all?.buyers ?? 0 }, ...PARTS.map((p) => ({ value: p.value, label: p.label, count: answer?.[p.value]?.buyers ?? 0 }))]} />}
+      {(!nobody || due !== 'all') && <CountChips label="When it is due" tour="credit-due" value={due} onChange={onDue} chips={[{ value: 'all', label: 'All', count: searching ? undefined : (all?.buyers ?? 0) }, ...PARTS.map((p) => ({ value: p.value, label: p.label, count: searching ? undefined : (answer?.[p.value]?.buyers ?? 0) }))]} />}
       <PageColumns label="What is owed in short" facts={facts || <></>}>
         <div data-tour="credit-buyers" className="sales-list">
           {query.isPlaceholderData ? <p className="loading">Loading</p> : rows.length === 0 ? (
