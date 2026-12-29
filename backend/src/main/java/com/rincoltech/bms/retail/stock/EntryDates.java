@@ -117,12 +117,7 @@ public class EntryDates {
 
     /** As above for a save that has read the clock already (issue #1637): {@code today} is that reading's day. */
     public void auditOffline(
-            OfflineEntry offline,
-            LocalDate day,
-            String entityType,
-            UUID entityId,
-            UUID branchId,
-            LocalDate today) {
+            OfflineEntry offline, LocalDate day, String entityType, UUID entityId, UUID branchId, LocalDate today) {
         if (offline == null) {
             return;
         }

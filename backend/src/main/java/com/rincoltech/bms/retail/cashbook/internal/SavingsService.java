@@ -226,9 +226,7 @@ class SavingsService {
         }
         LocalDate today = now.today();
         support.businessDate(day, "business_date", today);
-        if (caller == Caller.SALES_STAFF
-                && day.isBefore(today.withDayOfMonth(1))
-                && day.isBefore(today.minusDays(7))) {
+        if (caller == Caller.SALES_STAFF && day.isBefore(today.withDayOfMonth(1)) && day.isBefore(today.minusDays(7))) {
             throw ApiException.validation(List.of(new FieldProblem(
                     "business_date",
                     "outside_this_month",

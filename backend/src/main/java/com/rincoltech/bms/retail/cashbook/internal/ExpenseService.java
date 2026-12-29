@@ -553,14 +553,13 @@ class ExpenseService {
 
     @Transactional
     Outcome<Expense> voidExpense(String key, UUID id, VoidRequest r) {
-        return idempotency.once(
-                key, "POST", PATH + "/" + id + "/void", r, Expense.class, () -> {
-                    String reason = support.reason(r);
-                    ExpenseRow row = voidable(id);
-                    // The same branch-day lock as the savings create and the expense create (ADR-080 decision 3).
-                    repo.lockBranchDay(row.branchId(), row.businessDate());
-                    return voidNow(row, reason, support.now());
-                });
+        return idempotency.once(key, "POST", PATH + "/" + id + "/void", r, Expense.class, () -> {
+            String reason = support.reason(r);
+            ExpenseRow row = voidable(id);
+            // The same branch-day lock as the savings create and the expense create (ADR-080 decision 3).
+            repo.lockBranchDay(row.branchId(), row.businessDate());
+            return voidNow(row, reason, support.now());
+        });
     }
 
     /** The reason an edited expense is voided with (issue #830). */

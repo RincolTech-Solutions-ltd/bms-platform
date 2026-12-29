@@ -345,8 +345,7 @@ class CashbookSupport implements ClosedTills {
      * days {@link OfflineEntry} asks for the owner's backdate permission itself); otherwise
      * {@link #entryDate(LocalDate, String, String, UUID, Reading)}.
      */
-    Dated entryDate(
-            LocalDate requested, String field, String reason, UUID branch, OfflineEntry offline, Reading now) {
+    Dated entryDate(LocalDate requested, String field, String reason, UUID branch, OfflineEntry offline, Reading now) {
         if (offline == null) {
             return entryDate(requested, field, reason, branch, now);
         }
@@ -470,8 +469,8 @@ class CashbookSupport implements ClosedTills {
             OfflineEntry offline,
             java.util.function.Supplier<LocalDate> firstLive,
             Reading now) {
-        Dated chosen = recentDay(
-                businessDate(requested, field, now.today()), made, field, reason, branch, firstLive, now);
+        Dated chosen =
+                recentDay(businessDate(requested, field, now.today()), made, field, reason, branch, firstLive, now);
         return new Dated(chosen.date(), chosen.backdate(), offline);
     }
 
