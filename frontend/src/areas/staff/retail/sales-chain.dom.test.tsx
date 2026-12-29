@@ -179,7 +179,8 @@ describe('another choice while its answer loads (issue #1749)', () => {
   it('says no amount of the last search on All inside a shop', async () => {
     page(<AllSales />);
     fireEvent.click(await head(/^Test Branch Gayaza /));
-    await head(/^2026 /);
+    fireEvent.click(await head(/^2026 /));
+    await head(/^October 2026 /);
     expect((await head(/^All /)).textContent).toContain('UGX');
     summary.mockImplementation(never);
     await openFilters();
