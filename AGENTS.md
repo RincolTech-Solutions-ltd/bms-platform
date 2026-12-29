@@ -2027,7 +2027,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `https://wa.me/256775102684`. Try it yourself (the demo shop of #1106) shows only when the web container's `BMS_DEMO_SHOP_URL`,
   served in `/app-config.json`, is an https URL: staging sets `https://demoshop-bms-staging.rincoltech.com/sign-in`, production
   leaves it empty (`docs/runbooks/public-page.md`). Title is the approved heading, description the lead line; `noindex` on every
-  host but the platform host. Rule 48 of `docs/ui-rules.md`. Pictures: `docs/ui/public-page-1107/`. Tests: `about-the-app.dom.test.tsx`.
+  host (#1645). Rule 48 of `docs/ui-rules.md`. Pictures: `docs/ui/public-page-1107/`. Tests: `about-the-app.dom.test.tsx`.
 - **Built (simplicity sweep slice 1, a new shop's first day, issue #1153, ADR-180):** PWA only, no migration, no API change. While a
   shop has no item, Retail, Home and Sell show one card, Add your first item (Quick add, else Items, else the import) with Add many at
   once as a plain row; with items and no completed sale, Retail and Home show Record your first sale (`useFirstStep` in
@@ -2841,7 +2841,7 @@ Accepted (this list is the ADR index):
 - ADR-164 A public page explains the app, and its demo link is a runtime setting (Accepted, #1107, owner D4 and D5): `/about`
   with no sign-in and no API data call, linked from sign-in as "What is this app?", the owner's words only, the help videos through
   `HelpVideo` (amends ADR-162's one screen), Talk to us on WhatsApp, the demo shop link only when `BMS_DEMO_SHOP_URL` is an https
-  URL (staging only), `noindex` on every host but the platform host
+  URL (staging only), `noindex` on every host (amended by #1645: the public website is a site of its own)
 - ADR-165 The business sets its own low stock level (Accepted, #1125, owner ask): `low_stock_level` in the retail settings group,
   0 to 100,000, default 10; at 0 an item with no level of its own is low only when out; read once through `RetailCatalogue` by the stock lists, Home, the
   dashboard and the sale screen's level; amends ADR-029 and ADR-077; no migration

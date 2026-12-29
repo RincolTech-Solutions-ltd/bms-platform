@@ -19,7 +19,8 @@
 # two-step sign-in, never on the host (ADR-058 decision 5).
 
 locals {
-  hostnames = concat(["bms", "bms-callbacks"], [for slug in var.tenant_slugs : "${slug}-bms"])
+  # "bms" is the public website (ADR-018 amendment of 29 December 2026): never a name of this list.
+  hostnames = concat(["bms-app", "bms-callbacks"], [for slug in var.tenant_slugs : "${slug}-bms"])
 
   day = 86400
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Test for issue #1620: a business's own address stays out of search results. Every answer of every host but the platform
-# host carries X-Robots-Tag: noindex, nofollow (the sign-in page, the app shell on an unknown path, a receipt file, errors),
-# the platform host's pages carry none (ADR-164), and /robots.txt is a real text file that forbids no path. The security
-# headers stay. Needs Docker and nothing else: a small api stand-in, web from the real frontend/Caddyfile and robots.txt, and
+# Test for issues #1620 and #1645: every address of the app stays out of search results. Every answer of every host, the platform
+# host too (ADR-164 as amended), carries X-Robots-Tag: noindex, nofollow exactly once (the sign-in page, the app shell on an unknown
+# path, a receipt file that the api marked itself, errors), and /robots.txt is a real text file that forbids no path. The security
+# headers are on every answer once, the proxy's own 502 and 503 included. Needs Docker and nothing else: a small api stand-in, web from the real frontend/Caddyfile and robots.txt, and
 # a proxy on each real Caddyfile (the production one without its DNS-01 TLS, whose module only the release image has).
 # Run: bash deploy/tests/noindex-test.sh
 set -uo pipefail
@@ -25,16 +25,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Both compose files must give the proxy the platform host, or that host would drop out of search too.
-for file in compose.yml compose.pi-staging.yml; do
-    # shellcheck disable=SC2016 # the compose file's own ${...}, not this shell's
-    if sed -n '/^  proxy:/,/^  [a-z-]*:$/{/^  proxy:/p;/^    /p;}' "$REPO/deploy/$file" | grep -qF 'BMS_PLATFORM_HOST: ${BMS_PLATFORM_HOST:?}'; then
-        ok "$file: the proxy knows the platform host"
-    else
-        fail "$file: the proxy is not given BMS_PLATFORM_HOST"
-    fi
-done
-
 mkdir -p "$WORK/caddy" "$WORK/web/srv" "$WORK/api"
 cp "$REPO/deploy/caddy/upstreams.caddy" "$REPO/deploy/caddy/Caddyfile.tunnel" "$WORK/caddy/"
 # shellcheck disable=SC2016 # Caddy's own {$BMS_DNS_ZONE}
@@ -53,8 +43,15 @@ cat > "$WORK/api/Caddyfile" <<'EOF'
 		header Content-Type text/html
 		respond "<!doctype html><title>Receipt link expired</title>" 404
 	}
+	# A container that took the request and then went away: the proxy's bare 502.
+	handle /api/v1/reset {
+		abort
+	}
 	handle {
 		header Content-Type application/pdf
+		# As DocumentsController does for a receipt file.
+		header X-Robots-Tag noindex
+		header Cache-Control "no-store, private"
 		respond "%PDF" 200
 	}
 }
@@ -70,27 +67,25 @@ docker network create "$ID" > /dev/null || { echo "FAIL docker network"; exit 1;
 run api --network-alias api -v "$WORK/api:/etc/caddy:ro" "$CADDY"
 run web --network-alias web -v "$WORK/web/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$WORK/web/srv:/srv:ro" "$CADDY"
 for proxy in tunnel:Caddyfile.tunnel edge:Caddyfile; do
-    run "${proxy%%:*}" -v "$WORK/caddy:/c:ro" -w /c -e BMS_PLATFORM_HOST="$PLATFORM" -e BMS_DNS_ZONE=example.test \
+    run "${proxy%%:*}" -v "$WORK/caddy:/c:ro" -w /c -e BMS_DNS_ZONE=example.test \
         -e BMS_CALLBACK_HOST=callbacks.example.test -e ACME_EMAIL=ops@example.test \
         "$CADDY" caddy run --config "${proxy#*:}" --adapter caddyfile
 done
 
-# get <proxy> <host> <path>: status line, headers and body as the visitor gets them.
+# get <proxy> <host> <path> [method]: status line, headers and body as the visitor gets them.
 get() {
-    docker run --rm --network "$ID" curlimages/curl:8.10.1 -s -i --max-time 45 -H "Host: $2" "http://$ID-$1:8080$3" 2>&1 | tr -d '\r'
+    docker run --rm --network "$ID" curlimages/curl:8.10.1 -s -i --max-time 45 -X "${4:-GET}" -H "Host: $2" "http://$ID-$1:8080$3" 2>&1 | tr -d '\r'
 }
-# expect <name> <answer> <status> <hidden|listed> [pattern that must be there...]
+# expect <name> <answer> <status> [pattern that must be there...]: out of search and with the security headers, each once.
 expect() {
-    local name="$1" out="$2" status="$3" search="$4" pattern bad=""
-    shift 4
+    local name="$1" out="$2" status="$3" pattern header bad=""
+    shift 3
     head -n 1 <<< "$out" | grep -q " $status" || bad="status is not $status"
-    if [[ "$search" == hidden ]]; then
-        [[ "$(grep -ciE '^x-robots-tag:' <<< "$out")" == 1 ]] && grep -qiE '^x-robots-tag: noindex, nofollow$' <<< "$out" \
-            || bad="$bad; not exactly one X-Robots-Tag: noindex, nofollow"
-    elif grep -qiE '^x-robots-tag:' <<< "$out"; then
-        bad="$bad; carries X-Robots-Tag"
-    fi
-    for pattern in "$@"; do grep -qiE -- "$pattern" <<< "$out" || bad="$bad; no '$pattern'"; done
+    for header in x-robots-tag strict-transport-security x-content-type-options referrer-policy permissions-policy content-security-policy; do
+        [[ "$(grep -ciE "^$header:" <<< "$out")" == 1 ]] || bad="$bad; not exactly one $header"
+    done
+    grep -qiE '^server:' <<< "$out" && bad="$bad; names the server"
+    for pattern in '^x-robots-tag: noindex, nofollow$' "${SECURITY[@]}" "$@"; do grep -qiE -- "$pattern" <<< "$out" || bad="$bad; no '$pattern'"; done
     if [[ -z "$bad" ]]; then ok "$name"; else fail "$name: ${bad#; }"; printf '%s\n' "$out" | sed 's/^/       /'; fi
 }
 
@@ -101,32 +96,36 @@ for proxy in tunnel edge; do
         get "$proxy" "$SHOP" / | grep -q 'app shell' && break
         sleep 1
     done
-    for path in / /sign-in /no/such/page; do
-        expect "$proxy: a business's $path is kept out of search" "$(get "$proxy" "$SHOP" "$path")" 200 hidden \
-            '^content-type: text/html' '^cache-control: no-cache$' 'app shell' "${SECURITY[@]}"
+    for host in "$SHOP" "$PLATFORM"; do
+        for path in / /sign-in /about /no/such/page; do
+            expect "$proxy: $host$path is kept out of search" "$(get "$proxy" "$host" "$path")" 200 \
+                '^content-type: text/html' '^cache-control: no-cache$' 'app shell'
+        done
+        expect "$proxy: so is an answer of the api on $host, with its own headers" "$(get "$proxy" "$host" /api/v1/retail/receipt-links/token)" 200 \
+            '^content-type: application/pdf' '^cache-control: no-store, private$' '^%PDF'
+        robots="$(get "$proxy" "$host" /robots.txt)"
+        expect "$proxy: $host/robots.txt is a text file, not the app" "$robots" 200 '^content-type: text/plain' \
+            '^cache-control: no-cache$' '^user-agent: \*$' '^allow: /$' '^# .*X-Robots-Tag'
+        if grep -qiE '^disallow:|<!doctype' <<< "$robots"; then
+            fail "$proxy: $host/robots.txt forbids a path, so a crawler would never see the noindex there"
+        else
+            ok "$proxy: $host/robots.txt forbids nothing"
+        fi
     done
-    expect "$proxy: a receipt file is kept out of search" "$(get "$proxy" "$SHOP" /api/v1/retail/receipt-links/token)" 200 hidden \
-        '^content-type: application/pdf' "${SECURITY[@]}"
-    expect "$proxy: so is the page of an expired receipt link" "$(get "$proxy" "$SHOP" /api/v1/retail/receipt-links/gone)" 404 hidden \
+    expect "$proxy: the page of an expired receipt link is kept out of search" "$(get "$proxy" "$SHOP" /api/v1/retail/receipt-links/gone)" 404 \
         '^content-type: text/html'
-    expect "$proxy: so is a missing file" "$(get "$proxy" "$SHOP" /assets/gone.js)" 404 hidden '^cache-control: no-store$'
-    robots="$(get "$proxy" "$SHOP" /robots.txt)"
-    expect "$proxy: /robots.txt is a text file, not the app" "$robots" 200 hidden '^content-type: text/plain' \
-        '^cache-control: no-cache$' '^user-agent: \*$' '^allow: /$' '^# .*X-Robots-Tag'
-    if grep -qiE '^disallow:|<!doctype' <<< "$robots"; then
-        fail "$proxy: /robots.txt forbids a path, so a crawler would never see the noindex there"
-    else
-        ok "$proxy: /robots.txt forbids nothing"
-    fi
-    expect "$proxy: the platform host's page may be listed (ADR-164)" "$(get "$proxy" "$PLATFORM" /about)" 200 listed \
-        'app shell' "${SECURITY[@]}"
-    expect "$proxy: the platform host's API may not" "$(get "$proxy" "$PLATFORM" /api/v1/x)" 200 hidden
+    expect "$proxy: so is a missing file" "$(get "$proxy" "$SHOP" /assets/gone.js)" 404 '^cache-control: no-store$'
+    # A POST, which Caddy never sends twice: the bare 502 comes at once and must not claim that nothing was delivered.
+    reset="$(get "$proxy" "$SHOP" /api/v1/reset POST)"
+    expect "$proxy: so is the bare 502 of a request that was cut off" "$reset" 502
+    grep -qiE '^bms-not-delivered:|app_updating' <<< "$reset" && fail "$proxy: a request that was cut off says it was not delivered"
 done
 
 # The proxy's own error, while no web container answers (502 or 503, by how it is gone; the proxy tries for 30 seconds first).
 docker rm --force "$ID-web" > /dev/null 2>&1
 for proxy in tunnel edge; do
-    expect "$proxy: the answer while the app is updating is kept out of search" "$(get "$proxy" "$SHOP" /)" "50[23]" hidden 'app_updating'
+    expect "$proxy: the answer while the app is updating is kept out of search" "$(get "$proxy" "$SHOP" /)" "50[23]" \
+        '^bms-not-delivered: 1$' '^content-type: application/problem' '^cache-control: no-store$' 'app_updating'
 done
 
 if (( FAILURES > 0 )); then

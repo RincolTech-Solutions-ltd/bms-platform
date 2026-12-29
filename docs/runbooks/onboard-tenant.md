@@ -3,7 +3,7 @@
 **Requirements:** FR-TEN-01 to FR-TEN-06, FR-IAM-01, FR-IAM-12, FR-ONB-01 to FR-ONB-09, FR-NTF-09 to FR-NTF-11 · **Security:** chapter 8 sections 8.2, 8.3.2 and 8.4 · **Decisions:** ADR-014, ADR-016, ADR-018, ADR-024 · **Data protection:** NFR-DP-08
 
 Hosts (chapter 7 section 7.2): the platform host is `bms-staging.rincoltech.com` on staging and
-`bms.rincoltech.com` in production; a tenant is `<slug>-bms-staging.rincoltech.com` on staging and
+`bms-app.rincoltech.com` in production; a tenant is `<slug>-bms-staging.rincoltech.com` on staging and
 `<slug>-bms.rincoltech.com` in production. Below, `<platform host>` and `<tenant host>` stand for
 them.
 

@@ -28,7 +28,7 @@ skips with a notice. Staging differs as section 9.13 describes (ADR-018).
 ```
                  Internet (HTTPS 443, HTTP 80 redirects)
                                   |
-     DNS: bms, bms-callbacks, <slug>-bms (.rincoltech.com)  ->  VM public IPv4 (not proxied)
+     DNS: bms-app, bms-callbacks, <slug>-bms (.rincoltech.com) -> VM public IPv4 (not proxied)
                                   |
 +--------------------------------- VM (Docker Compose project "bms") -----------------------+
 |                                                                                            |
@@ -64,7 +64,7 @@ an encrypted gp3 disk, an Elastic IP, a security group). Both use two shared mod
 | Module | Creates |
 |---|---|
 | `modules/cloud-init` | The first-boot configuration: the `ops` user for people (SSH keys only, sudo), sshd with no passwords and no root, Docker from Docker's apt repository, unattended upgrades, fail2ban, the `bms` service user in the docker group, `/opt/bms`, and the units in `deploy/systemd` (`bms-pull`, `bms-monitor`, `bms-restore-drill`), installed but not enabled until the host has its `.env` |
-| `modules/cloudflare` | In the existing Cloudflare account: A (and on Hetzner AAAA) records for `bms`, `bms-callbacks` and each `<slug>-bms`, DNS only; the R2 backup bucket with the lock rules (`production/daily/` 30 days, `production/monthly/` 365 days) and lifecycle rules (a day later) of ADR-058; the R2 documents bucket; and three account tokens for the host, each limited to the VM's addresses if Cloudflare enforces the IP condition: object read and write on the backup bucket, the same on the documents bucket, and DNS edit plus zone read on the whole zone for Caddy's DNS-01 challenge (an accepted risk: a host compromise could change mail records; ADR-063 decision 4) |
+| `modules/cloudflare` | In the existing Cloudflare account: A (and on Hetzner AAAA) records for `bms-app`, `bms-callbacks` and each `<slug>-bms`, DNS only; the R2 backup bucket with the lock rules (`production/daily/` 30 days, `production/monthly/` 365 days) and lifecycle rules (a day later) of ADR-058; the R2 documents bucket; and three account tokens for the host, each limited to the VM's addresses if Cloudflare enforces the IP condition: object read and write on the backup bucket, the same on the documents bucket, and DNS edit plus zone read on the whole zone for Caddy's DNS-01 challenge (an accepted risk: a host compromise could change mail records; ADR-063 decision 4) |
 
 Firewall on both: inbound 22 from the admin address list only (the whole internet is refused by
 validation), 80 and 443 TCP and 443 UDP from anywhere, nothing else; outbound open. The provider
@@ -101,7 +101,7 @@ larger limits, not a second host.
 ## 9.5 Edge proxy, DNS and TLS
 
 **Host names** (ADR-018, chapter 7 section 7.2). Every BMS host is one label under the Rincol zone,
-`rincoltech.com`: the platform console `bms.rincoltech.com`, tenants `<slug>-bms.rincoltech.com`,
+`rincoltech.com`: the platform console `bms-app.rincoltech.com`, tenants `<slug>-bms.rincoltech.com`,
 provider callbacks `bms-callbacks.rincoltech.com`; staging uses `bms-staging`,
 `<slug>-bms-staging` and `bms-staging-callbacks`. One label deep means one wildcard certificate,
 `*.rincoltech.com`, covers them all, including tenants created later, with no per-tenant
@@ -118,14 +118,15 @@ release pins all three. It also carries `Caddyfile.tunnel`, the staging host's i
 
 **DNS records on the production path** (Cloudflare zone `rincoltech.com`; records DNS only, not
 proxied, so Caddy terminates TLS itself): an `A` (and `AAAA` if used) record for
-`bms`, `bms-callbacks` and each `<slug>-bms` pointing at the VM. The zone apex and the company's
+`bms-app`, `bms-callbacks` and each `<slug>-bms` pointing at the VM. The zone apex and the company's
 other names are not served by BMS. Staging's records are proxied CNAMEs to its tunnel instead
 (section 9.13).
 
 **Token.** `CLOUDFLARE_API_TOKEN` is a Cloudflare API token scoped to `Zone.DNS:Edit` on the zone
 only, stored in the production host's `.env` only. It cannot read or change anything else.
 
-**Routing and headers** (`deploy/caddy/Caddyfile`): HSTS for one year, `nosniff`,
+**Routing and headers** (`security_headers` in `deploy/caddy/upstreams.caddy`, on every answer and on the proxy's own 502, 503 and
+504): HSTS for one year, `nosniff`,
 `Referrer-Policy: same-origin`, a restrictive `Permissions-Policy`, and a Content Security
 Policy of `default-src 'self'` with no inline scripts (chapter 8 section 8.8). Request bodies
 are capped at 6 MB (5 MB uploads plus framing). HTTP/3 is enabled on UDP 443.
@@ -163,8 +164,8 @@ The web image serves the bundle in three classes, which `frontend/Caddyfile` kee
 | `/app-config.json`, built from the container's environment | `no-cache` | not applicable, it is a `respond` and never reads the disk |
 | everything else (`/`, every route, `sw.js`, `push-sw.js`, `robots.txt`, the BMS icons) | `no-cache` | `/index.html`, so the router takes over |
 
-The proxy adds `X-Robots-Tag: noindex, nofollow` to every answer of every host but `BMS_PLATFORM_HOST`, and to that host's
-`/api/*` (chapter 8 section 8.8, issue #1620). It is one snippet, `not_in_search` in `deploy/caddy/upstreams.caddy`, imported by
+The proxy adds `X-Robots-Tag: noindex, nofollow` to every answer of every host, its own errors included, and drops the one the
+API sets on a receipt file, so an answer carries it once (chapter 8 section 8.8, issues #1620 and #1645). It is one snippet, `not_in_search` in `deploy/caddy/upstreams.caddy`, imported by
 both Caddyfiles. The service worker leaves `/robots.txt` to the server and does not save it.
 
 The installed app's manifest and its icons are not files of the web image: the API serves them per host

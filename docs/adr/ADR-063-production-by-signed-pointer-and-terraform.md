@@ -46,7 +46,7 @@ person to remember.
    password, no key, no login shell, in the docker group) and the units the repository ships in `deploy/systemd`: the puller,
    the host checks and the weekly restore drill. They are installed but not enabled; the runbook enables them once the host has
    its `.env`. No secret goes into cloud-init, because user data is readable from the provider's metadata service.
-3. **The Cloudflare side is one module** (`modules/cloudflare`) in the existing account: the DNS records (`bms`,
+3. **The Cloudflare side is one module** (`modules/cloudflare`) in the existing account: the DNS records (`bms-app`,
    `bms-callbacks`, `<slug>-bms`, DNS only), the R2 backup and documents buckets, and the backup protection of ADR-058 as code:
    lock rules (`production/daily/` 30 days, `production/monthly/` 365 days), lifecycle rules a day after each lock, and
    `prevent_destroy` on both buckets and the lock.

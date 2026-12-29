@@ -18,7 +18,7 @@ Then check:
 1. The Actions run is green. On `main` the last job says "staging now names sha-<7>". On a tag, a
    notice "not provisioned" means the production secrets are not set; images were still tagged.
 2. A few minutes later, `curl -s https://<platform host>/version` shows the expected `git_sha`
-   (`sha-<7>`): `bms-staging.rincoltech.com` on staging, `bms.rincoltech.com` in production.
+   (`sha-<7>`): `bms-staging.rincoltech.com` on staging, `bms-app.rincoltech.com` in production.
 3. `curl -s https://<platform host>/readyz` returns `{"status":"UP"}`.
 4. For production, announce the release to the team.
 

@@ -1250,10 +1250,10 @@ GitHub Actions deploy secrets live in the `staging` and `production` environment
 - Response headers: `Content-Security-Policy` (default-src 'self'; no inline scripts),
   `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`,
   `Permissions-Policy` denying camera, microphone and geolocation except where a screen
-  needs the camera for document capture.
-- Search engines (issue #1620): every answer of a business's own address, and of every host but the platform host,
-  carries `X-Robots-Tag: noindex, nofollow`, set by the edge proxy: pages, receipt files behind a public link (a PDF can
-  carry no `<meta>`), files and errors. The platform host's pages may be listed (ADR-164), its `/api/*` may not.
+  needs the camera for document capture. The proxy's own 502, 503 and 504 carry them too (issue #1645).
+- Search engines (issues #1620 and #1645): every answer of every host, the platform host included, carries
+  `X-Robots-Tag: noindex, nofollow` once, set by the edge proxy: pages, receipt files behind a public link (a PDF can
+  carry no `<meta>`), files and errors. The public website is a site of its own and the one to be found (ADR-164 as amended).
   `/robots.txt` is a text file that forbids no path, because a crawler that may not fetch a page never sees the header and
   can still list the bare address. The header keeps an address out of search results; it is not access control.
   `deploy/tests/noindex-test.sh` checks both proxy configurations.
