@@ -450,8 +450,8 @@ class PurchasingService implements QuickAddPurchase {
      * and a transfer lock them. Answers the rows it had to make, by shop.
      */
     private Map<UUID, Set<UUID>> lockStock(Map<UUID, Set<UUID>> balances, List<Recorded> moved) {
-        moved.forEach(m -> balances.computeIfAbsent(m.branchId(), k -> new TreeSet<>())
-                .add(m.productId()));
+        moved.forEach(m ->
+                balances.computeIfAbsent(m.branchId(), k -> new TreeSet<>()).add(m.productId()));
         Map<UUID, Set<UUID>> newAt = new TreeMap<>();
         balances.forEach((branch, items) -> items.forEach(item -> {
             if (stock.lockOrStart(branch, item)) {
@@ -969,19 +969,13 @@ class PurchasingService implements QuickAddPurchase {
 
     @Transactional
     Outcome<Purchase> voidPurchase(String idempotencyKey, UUID id, VoidPurchaseRequest r) {
-        return shown(idempotency.once(
-                idempotencyKey,
-                "POST",
-                PATH + "/" + id + "/void",
-                r,
-                Purchase.class,
-                () -> {
-                    Voidable purchase = voidable(id, r);
-                    lockItems(purchase.moved().stream().map(Recorded::productId));
-                    lockStock(new TreeMap<>(), purchase.moved());
-                    requireStillInStock(purchase);
-                    return voidNow(purchase, clock.today(tenant.profile().timezone()));
-                }));
+        return shown(idempotency.once(idempotencyKey, "POST", PATH + "/" + id + "/void", r, Purchase.class, () -> {
+            Voidable purchase = voidable(id, r);
+            lockItems(purchase.moved().stream().map(Recorded::productId));
+            lockStock(new TreeMap<>(), purchase.moved());
+            requireStillInStock(purchase);
+            return voidNow(purchase, clock.today(tenant.profile().timezone()));
+        }));
     }
 
     /** The reason an edited restock is voided with (issue #830). */

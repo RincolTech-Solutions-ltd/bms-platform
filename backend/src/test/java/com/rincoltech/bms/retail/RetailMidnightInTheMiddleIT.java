@@ -360,8 +360,8 @@ class RetailMidnightInTheMiddleIT extends IntegrationTest {
         try (Connection sale = TestDatabase.ownerDataSource().getConnection()) {
             sale.setAutoCommit(false);
             run(sale, lock, two.getFirst());
-            CompletableFuture<ResponseEntity<JsonNode>> sent = sentAndWaitingFor(
-                    pid(sale), "/purchases/" + old + "/replace", deliveryOf(List.of(two.getFirst())));
+            CompletableFuture<ResponseEntity<JsonNode>> sent =
+                    sentAndWaitingFor(pid(sale), "/purchases/" + old + "/replace", deliveryOf(List.of(two.getFirst())));
             run(sale, lock, two.getLast());
             sale.commit();
             created(sent.get(20, TimeUnit.SECONDS));
