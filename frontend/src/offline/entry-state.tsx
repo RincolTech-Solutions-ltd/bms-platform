@@ -11,6 +11,7 @@ import { Amounts } from '../components/Amounts';
 import { exponentOf, formatMinor, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
 import { draftInProgress, restoreDraft } from '../areas/staff/retail/idempotency';
+import { DAY_FIELDS } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
 import { GAVE_UP_CODE, IN_PROGRESS_CODES, RENAMED_KINDS, VERSION_CONFLICT, heldWords, newItemRef, recordNoun, sinceWords, waitsOnWords, type OutboxItem } from './outbox';
 
@@ -25,13 +26,15 @@ export const KEY_REUSED_CODE = 'idempotency_key_reused';
 
 /**
  * The server's amount and day of an entry, when they are not what the phone shows beside it (issue #1740). An entry sent again
- * late is answered with the record made the first time, and its maker sees what that is. Empty when they agree.
+ * late is answered with the record made the first time, and its maker sees what that is. The day is the one the entry names, else the day it
+ * was made. Empty when they agree.
  */
 export function serverHasWords(item: OutboxItem): string {
   const server = item.recorded?.server;
   if (item.state !== 'sent' || !server) return '';
   const amount = server.amountMinor !== undefined && item.totalMinor > 0 && server.amountMinor !== item.totalMinor ? formatMinor(server.amountMinor, RETAIL_CURRENCY) : '';
-  const day = server.day !== undefined && server.day !== businessToday(new Date(item.occurredAt)) ? showDate(server.day) : '';
+  const mine = DAY_FIELDS.map((f) => item.entry?.body[f]).find(Boolean) ?? businessToday(new Date(item.occurredAt));
+  const day = server.day !== undefined && server.day !== mine ? showDate(server.day) : '';
   if (!amount && !day) return '';
   return ` The server has it${amount ? ` as ${amount}` : ''}${day ? ` on ${day}` : ''}.`;
 }

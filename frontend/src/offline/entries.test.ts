@@ -154,6 +154,15 @@ describe('an entry kept on the phone', () => {
     expect(serverHasWords(sent('expense', { amount_minor: 1000, business_date: '2026-10-26' }))).toMatch(/^ The server has it on .*26 Oct.*\.$/);
     expect(serverHasWords(sent('purchase', { total_minor: 2500, purchased_on: '2026-10-26' }))).toMatch(/as UGX\s2,500 on .*26 Oct/);
     expect(serverHasWords(sent('sale-payment', { payment: { id: 'p1', amount_minor: 2500, paid_on: '2026-11-03' } }))).toMatch(/2,500/);
+    // An earlier day chosen in the form is the day of the entry, whenever it was made: nothing to say when the server has it on that day.
+    const chosen = (kind: Parameters<typeof classifyEntry>[2], field: string, day: string, serverDay: string) => {
+      const item = sent(kind, { amount_minor: 1000, [field]: serverDay });
+      return serverHasWords({ ...item, entry: { ...item.entry!, body: { [field]: day } } });
+    };
+    for (const [kind, field] of [['expense', 'business_date'], ['transfer', 'transfer_date'], ['sale-payment', 'paid_on'], ['purchase', 'purchased_on']] as const) {
+      expect(chosen(kind, field, '2026-10-26', '2026-10-26'), kind).toBe('');
+      expect(chosen(kind, field, '2026-10-26', '2026-11-03'), kind).toMatch(/^ The server has it on .*3 Nov.*\.$/);
+    }
     // The reversal's answer is the payment it reversed.
     expect(serverHasWords(sent('payment-reversal', { status: 'reversed', amount_minor: 2500, paid_on: '2026-10-26' }))).toBe('');
   });

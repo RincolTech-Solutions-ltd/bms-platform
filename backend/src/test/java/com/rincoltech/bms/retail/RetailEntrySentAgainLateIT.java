@@ -28,6 +28,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -169,18 +174,30 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
 
     List<Map<String, Object>> kept(Connection c) {
         return JdbcClient.create(new SingleConnectionDataSource(c, true))
-                .sql("SELECT key, principal_id, method, path, record_id, detail::text AS detail FROM recorded_entries"
+                .sql("SELECT key, principal_id, method, path, record_id, sent::text AS sent, detail::text AS detail"
+                        + " FROM recorded_entries"
                         + " WHERE tenant_id = ? ORDER BY key")
                 .param(t.tenantId())
                 .query()
                 .listOfRows();
     }
 
+    /** Which record a key became; what it said is kept in another form for a key the migration copies. */
+    static List<Map<String, Object>> records(List<Map<String, Object>> kept) {
+        return kept.stream()
+                .map(row -> {
+                    Map<String, Object> record = new LinkedHashMap<>(row);
+                    record.keySet().removeAll(Set.of("sent", "detail"));
+                    return record;
+                })
+                .toList();
+    }
+
     /**
      * The migration finds the record of every held key as the application itself keeps it: the rows of this business are taken
-     * away, copied again from the stored answers and compared, and the whole is rolled back.
+     * away, copied again from the stored answers and compared, and the whole is rolled back. Answers with the copied rows.
      */
-    void theMigrationKeepsTheSame() {
+    List<Map<String, Object>> theMigrationKeepsTheSame() {
         try (Connection c = TestDatabase.ownerDataSource().getConnection();
                 Statement s = c.createStatement()) {
             c.setAutoCommit(false);
@@ -190,17 +207,39 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
             s.executeUpdate("DELETE FROM recorded_entries r WHERE tenant_id = '" + t.tenantId() + "' AND EXISTS"
                     + " (SELECT 1 FROM idempotency_keys k WHERE k.tenant_id = r.tenant_id AND k.key = r.key)");
             s.executeUpdate(COPY);
-            assertThat(kept(c)).isEqualTo(written).isNotEmpty();
+            List<Map<String, Object>> copied = kept(c);
+            assertThat(records(copied)).isEqualTo(records(written)).isNotEmpty();
             c.rollback();
+            return copied;
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** From here on the keys are known as the migration copies them, for an entry recorded in the 7 days before it ran. */
+    void asCopied(List<Map<String, Object>> copied) {
+        try (Connection c = TestDatabase.ownerDataSource().getConnection();
+                Statement s = c.createStatement()) {
+            c.setAutoCommit(false);
+            s.execute("SET LOCAL bms.allow_mutation = 'on'");
+            JdbcClient jdbc = JdbcClient.create(new SingleConnectionDataSource(c, true));
+            for (Map<String, Object> row : copied) {
+                jdbc.sql("UPDATE recorded_entries SET sent = CAST(? AS jsonb), detail = CAST(? AS jsonb)"
+                                + " WHERE tenant_id = ? AND key = ?")
+                        .params(row.get("sent"), row.get("detail"), t.tenantId(), row.get("key"))
+                        .update();
+            }
+            c.commit();
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }
     }
 
     /** What the nightly job does to a key past its 7 days (CoreJobs, core.idempotency-key-purge). */
-    void sevenDaysPass() {
-        theMigrationKeepsTheSame();
+    List<Map<String, Object>> sevenDaysPass() {
+        List<Map<String, Object>> copied = theMigrationKeepsTheSame();
         forgetKeys();
+        return copied;
     }
 
     void forgetKeys() {
@@ -235,8 +274,19 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
         ResponseEntity<JsonNode> first = cb.api.call(HttpMethod.POST, path, body, ALL, "*", with);
         ok(first);
         Map<String, Long> before = written();
-        sevenDaysPass();
+        List<Map<String, Object>> copied = sevenDaysPass();
+        sentAgain(softly, path, body, with, first, before);
+        asCopied(copied);
+        sentAgain(softly, path, body, with, first, before);
+    }
 
+    private void sentAgain(
+            SoftAssertions softly,
+            String path,
+            Map<String, Object> body,
+            Map<String, String> with,
+            ResponseEntity<JsonNode> first,
+            Map<String, Long> before) {
         ResponseEntity<JsonNode> again = cb.api.call(HttpMethod.POST, path, body, ALL, "*", with);
 
         softly.assertThat(again.getStatusCode())
@@ -548,15 +598,32 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
         ok(sent);
         assertThat(outcomes(sent)).containsExactly("stock", "added", "skipped");
         Map<String, Long> before = written();
-        sevenDaysPass();
-
-        ResponseEntity<JsonNode> again = post("/products/import?dry_run=false", body, key);
+        List<Map<String, Object>> copied = sevenDaysPass();
 
         SoftAssertions softly = new SoftAssertions();
-        softly.assertThat(again.getStatusCode()).as("%s", again.getBody()).isEqualTo(HttpStatus.OK);
-        softly.assertThat(again.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
-        softly.assertThat(outcomes(again)).containsExactly("stock", "added", "skipped");
-        softly.assertThat(written()).isEqualTo(before);
+        for (boolean asCopied : List.of(false, true)) {
+            if (asCopied) {
+                asCopied(copied);
+            }
+            for (String other : List.of(
+                    list.replace("Piece,8,", "Piece,80,"),
+                    list.replace("Piece,24,", "Piece,25,"),
+                    list + "Test Listed Plate,Test Home,Piece,2,500,800,\n",
+                    list.substring(0, list.indexOf("Test Listed Soap")))) {
+                refusedAsAnother(
+                        softly,
+                        "/products/import, copied " + asCopied,
+                        post("/products/import?dry_run=false", Map.of("csv", other, "branch_id", hq), key));
+            }
+            ResponseEntity<JsonNode> again = post("/products/import?dry_run=false", body, key);
+            softly.assertThat(again.getStatusCode())
+                    .as("copied %s: %s", asCopied, again.getBody())
+                    .isEqualTo(HttpStatus.OK);
+            softly.assertThat(again.getHeaders().getFirst("Idempotent-Replayed"))
+                    .isEqualTo("true");
+            softly.assertThat(outcomes(again)).containsExactly("stock", "added", "skipped");
+            softly.assertThat(written()).isEqualTo(before);
+        }
         softly.assertAll();
         KeyOwnership.refused(
                 new RetailTestSupport(http, t).postKeyed("/products/import?dry_run=false", body, ALL, "*", key),
@@ -643,6 +710,308 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
         assertThat(again.getBody().get("undone").asBoolean()).isTrue();
         assertThat(again.getBody().get("lines")).isEqualTo(first.getBody().get("lines"));
         assertThat(balance(product)).isEqualByComparingTo("100");
+    }
+
+    // ------------------------------------------------------------------------------- another entry under the same key
+
+    static void refusedAsAnother(SoftAssertions softly, String what, ResponseEntity<JsonNode> answer) {
+        softly.assertThat(answer.getStatusCode())
+                .as("%s: %s", what, answer.getBody())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        softly.assertThat(answer.getBody().path("code").asString()).as(what).isEqualTo("idempotency_key_reused");
+    }
+
+    static Map<String, Object> with(Map<String, Object> entry, String field, Object value) {
+        Map<String, Object> changed = new LinkedHashMap<>(entry);
+        changed.put(field, value);
+        return changed;
+    }
+
+    /**
+     * A form whose answer was lost keeps its key, and the person may change it before saving again. More than 7 days later each
+     * change is refused as another entry, as it is inside them, and nothing is written; the entry as it was first sent is
+     * still answered. The same for a key the migration copied.
+     */
+    void refusedWhenChanged(
+            SoftAssertions softly, String path, Map<String, Object> entry, List<Map<String, Object>> changes) {
+        String key = CashbookTestSupport.key();
+        ResponseEntity<JsonNode> first = post(path, entry, key);
+        ok(first);
+        for (Map<String, Object> changed : changes) {
+            refusedAsAnother(softly, path + " inside the 7 days " + changed, post(path, changed, key));
+        }
+        Map<String, Long> before = written();
+        List<Map<String, Object>> copied = sevenDaysPass();
+        for (boolean asCopied : List.of(false, true)) {
+            if (asCopied) {
+                asCopied(copied);
+            }
+            for (Map<String, Object> changed : changes) {
+                refusedAsAnother(
+                        softly, path + (asCopied ? " copied " : " after 7 days ") + changed, post(path, changed, key));
+            }
+            ResponseEntity<JsonNode> same = post(path, entry, key);
+            softly.assertThat(same.getStatusCode())
+                    .as("%s unchanged, copied %s: %s", path, asCopied, same.getBody())
+                    .isEqualTo(first.getStatusCode());
+            softly.assertThat(recordOf(same.getBody())).as(path).isEqualTo(recordOf(first.getBody()));
+        }
+        softly.assertThat(written()).as("%s: rows written", path).isEqualTo(before);
+    }
+
+    @Test
+    void anEntryWithAnotherAmountDayOrShopIsRefusedHoweverLate() {
+        LocalDate today = LocalDate.now(BusinessClock.DEFAULT_ZONE);
+        SoftAssertions softly = new SoftAssertions();
+        Map<String, Object> expense = expense(EIGHT_DAYS);
+        expense.remove("offline");
+        expense.put("business_date", today.minusDays(2).toString());
+        expense.put("date_reason", "Test reason");
+        refusedWhenChanged(
+                softly,
+                "/expenses",
+                expense,
+                List.of(
+                        with(expense, "amount_minor", 20_000),
+                        with(expense, "business_date", today.minusDays(3).toString()),
+                        with(expense, "business_date", today.minusDays(1).toString())));
+        Map<String, Object> banking = body(
+                "branch_id",
+                hq,
+                "amount_minor",
+                3_000,
+                "business_date",
+                today.minusDays(2).toString(),
+                "date_reason",
+                "Test reason");
+        refusedWhenChanged(
+                softly,
+                "/bankings",
+                banking,
+                List.of(
+                        with(banking, "amount_minor", 30_000),
+                        with(banking, "business_date", today.minusDays(1).toString()),
+                        with(banking, "branch_id", t.secondBranch())));
+        softly.assertAll();
+    }
+
+    /** The day a person takes away again, for an entry of today, is a change too. */
+    @Test
+    void anEntryWhoseDayWasTakenAwayIsRefusedHoweverLate() {
+        Map<String, Object> entry = expense(EIGHT_DAYS);
+        entry.remove("offline");
+        entry.put(
+                "business_date",
+                LocalDate.now(BusinessClock.DEFAULT_ZONE).minusDays(2).toString());
+        entry.put("date_reason", "Test reason");
+        String key = CashbookTestSupport.key();
+        ok(post("/expenses", entry, key));
+        forgetKeys();
+        entry.remove("business_date");
+        SoftAssertions softly = new SoftAssertions();
+        refusedAsAnother(softly, "the day taken away", post("/expenses", entry, key));
+        softly.assertAll();
+        assertThat(rows("retail_expenses")).isEqualTo(1);
+    }
+
+    @Test
+    void anEntryWithAnotherQuantityOrItemIsRefusedHoweverLate() {
+        UUID other = cb.api.product("LATE-3", 600, 1_000);
+        cb.api.importedBalance(hq, other, "100");
+        SoftAssertions softly = new SoftAssertions();
+        Map<String, Object> usage = body(
+                "branch_id",
+                hq,
+                "kind",
+                "damaged",
+                "reason",
+                "Test damage",
+                "lines",
+                List.of(Map.of("product_id", product, "qty", "1.5")),
+                "offline",
+                offline(EIGHT_DAYS));
+        refusedWhenChanged(
+                softly,
+                "/usage",
+                usage,
+                List.of(
+                        with(usage, "lines", List.of(Map.of("product_id", product, "qty", "15"))),
+                        with(usage, "lines", List.of(Map.of("product_id", other, "qty", "1.5"))),
+                        with(usage, "kind", "used")));
+        Map<String, Object> transfer = body(
+                "from_branch_id",
+                hq,
+                "to_branch_id",
+                t.secondBranch(),
+                "lines",
+                List.of(Map.of("product_id", product, "qty", "2"), Map.of("product_id", other, "qty", "3")),
+                "offline",
+                offline(EIGHT_DAYS));
+        refusedWhenChanged(
+                softly,
+                "/transfers",
+                transfer,
+                List.of(with(
+                        transfer,
+                        "lines",
+                        List.of(Map.of("product_id", product, "qty", "3"), Map.of("product_id", other, "qty", "3")))));
+        Map<String, Object> delivery = delivery("3");
+        refusedWhenChanged(
+                softly,
+                "/purchases",
+                delivery,
+                List.of(
+                        with(delivery, "lines", delivery("30").get("lines")),
+                        with(delivery, "payment_method", "mobile_money")));
+        Map<String, Object> added = body(
+                "description",
+                "Test Item 1740",
+                "cost_minor",
+                600,
+                "sell_minor",
+                1_000,
+                "qty",
+                "5",
+                "branch_id",
+                hq,
+                "client_ref",
+                UUID.randomUUID().toString(),
+                "offline",
+                offline(EIGHT_DAYS));
+        refusedWhenChanged(
+                softly,
+                "/quick-add",
+                added,
+                List.of(with(added, "qty", "50"), with(added, "branch_id", t.secondBranch())));
+        UUID counted = uncounted();
+        Map<String, Object> count = countOf(counted, "90", EIGHT_DAYS);
+        refusedWhenChanged(
+                softly,
+                "/stocktakes",
+                count,
+                List.of(with(count, "lines", countOf(counted, "9", EIGHT_DAYS).get("lines"))));
+        softly.assertAll();
+    }
+
+    Map<String, Object> delivery(String qty) {
+        return body(
+                "purchased_on",
+                LocalDate.now(BusinessClock.DEFAULT_ZONE).toString(),
+                "payment_method",
+                "cash",
+                "lines",
+                List.of(body(
+                        "product_id",
+                        product,
+                        "cost_minor",
+                        600,
+                        "sell_minor",
+                        1_000,
+                        "qty_by_branch",
+                        List.of(Map.of("branch_id", hq, "qty", qty)))),
+                "offline",
+                offline(EIGHT_DAYS));
+    }
+
+    /** Compared is what was sent, never the record as it is now: a price changed again since is still the same entry sent again. */
+    @Test
+    void anEntryWhoseRecordWasChangedSinceIsStillTheSameEntry() {
+        String prices = "/products/" + product + "/prices";
+        String version = cb.api.get("/products/" + product, ALL).getHeaders().getETag();
+        Map<String, Object> entry = body("sell_minor", 1_200, "reason", "Test new price");
+        Map<String, String> headers = Map.of("If-Match", version, "Idempotency-Key", CashbookTestSupport.key());
+        ResponseEntity<JsonNode> first = cb.api.call(HttpMethod.POST, prices, entry, ALL, "*", headers);
+        ok(first);
+        ok(cb.api.call(
+                HttpMethod.POST,
+                prices,
+                body("sell_minor", 1_300, "reason", "Test newer price"),
+                ALL,
+                "*",
+                Map.of("If-Match", first.getHeaders().getETag(), "Idempotency-Key", CashbookTestSupport.key())));
+        List<Map<String, Object>> copied = sevenDaysPass();
+        SoftAssertions softly = new SoftAssertions();
+        for (boolean asCopied : List.of(false, true)) {
+            if (asCopied) {
+                asCopied(copied);
+            }
+            ResponseEntity<JsonNode> again = cb.api.call(HttpMethod.POST, prices, entry, ALL, "*", headers);
+            softly.assertThat(again.getStatusCode().is2xxSuccessful())
+                    .as("copied %s: %s", asCopied, again.getBody())
+                    .isTrue();
+            softly.assertThat(again.getBody().path("sell_minor").asLong())
+                    .as("the price as it is now")
+                    .isEqualTo(1_300);
+            refusedAsAnother(
+                    softly,
+                    "another price, copied " + asCopied,
+                    cb.api.call(HttpMethod.POST, prices, with(entry, "sell_minor", 1_250), ALL, "*", headers));
+        }
+        softly.assertAll();
+    }
+
+    /** Two sends of one key at the same moment, before it is recorded and again after 7 days: one record, one row of its key. */
+    @Test
+    void oneKeySentTwiceAtOnceIsRecordedOnce() throws Exception {
+        String key = CashbookTestSupport.key();
+        Map<String, Object> entry = expense(EIGHT_DAYS);
+        Set<String> records = new LinkedHashSet<>();
+        for (int fresh : List.of(1, 0)) {
+            List<ResponseEntity<JsonNode>> answers = new ArrayList<>();
+            try (ExecutorService two = Executors.newFixedThreadPool(2)) {
+                CyclicBarrier together = new CyclicBarrier(2);
+                Callable<ResponseEntity<JsonNode>> send = () -> {
+                    together.await();
+                    return post("/expenses", entry, key);
+                };
+                for (Future<ResponseEntity<JsonNode>> answer : two.invokeAll(List.of(send, send))) {
+                    answers.add(answer.get());
+                }
+            }
+            answers.forEach(RetailEntrySentAgainLateIT::ok);
+            answers.forEach(a -> records.add(recordOf(a.getBody())));
+            assertThat(answers.stream()
+                            .filter(a -> a.getHeaders().getFirst("Idempotent-Replayed") == null)
+                            .count())
+                    .as("answers that recorded the entry")
+                    .isEqualTo(fresh);
+            sevenDaysPass();
+        }
+        assertThat(records).hasSize(1);
+        assertThat(rows("retail_expenses")).isEqualTo(1);
+        assertThat(rows("recorded_entries")).isEqualTo(1);
+    }
+
+    /** A first try that failed left nothing of its key, so the same entry sent again is recorded, once. */
+    @Test
+    void anEntryWhoseFirstTryWasRolledBackIsRecordedWhenItIsSentAgain() {
+        String key = CashbookTestSupport.key();
+        Map<String, Object> move = body(
+                "from_branch_id",
+                hq,
+                "to_branch_id",
+                t.secondBranch(),
+                "lines",
+                List.of(Map.of("product_id", product, "qty", "150")));
+        ResponseEntity<JsonNode> refused = post("/transfers", move, key);
+        assertThat(refused.getBody().path("code").asString())
+                .as("%s", refused.getBody())
+                .isEqualTo("insufficient_stock");
+        assertThat(rows("recorded_entries")).isZero();
+        assertThat(rows("retail_transfers")).isZero();
+        ok(post("/purchases", delivery("100"), CashbookTestSupport.key()));
+
+        ResponseEntity<JsonNode> recorded = post("/transfers", move, key);
+
+        ok(recorded);
+        assertThat(recorded.getHeaders().getFirst("Idempotent-Replayed")).isNull();
+        sevenDaysPass();
+        ResponseEntity<JsonNode> again = post("/transfers", move, key);
+        ok(again);
+        assertThat(recordOf(again.getBody())).isEqualTo(recordOf(recorded.getBody()));
+        assertThat(rows("retail_transfers")).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM recorded_entries WHERE tenant_id = ? AND key = ?", t.tenantId(), key))
+                .isEqualTo(1);
     }
 
     /** One id, one entry: sent to another route after 7 days it is refused, as it is before. */

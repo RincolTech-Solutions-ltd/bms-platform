@@ -68,6 +68,8 @@ export const ENTRY_NAMES: Record<EntryKind, string> = {
  * the server does not use it for an entry made offline.
  */
 export const DATE_FIELDS = ['business_date', 'occurred_on', 'transfer_date', 'date_reason', 'banked_at', 'withdrawn_at'];
+/** The field in which an entry names the day it is for. */
+export const DAY_FIELDS = ['business_date', 'transfer_date', 'paid_on', 'purchased_on'];
 
 /**
  * Issue #1041 (ADR-137): an expense or savings carries the earlier day its maker chose in the form (the form sends

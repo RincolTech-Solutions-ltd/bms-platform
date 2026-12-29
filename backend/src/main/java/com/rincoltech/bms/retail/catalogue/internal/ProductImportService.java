@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.catalogue.internal;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Entry;
@@ -21,6 +22,7 @@ import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.ImportResult;
 import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.ImportRow;
 import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.PriceChange;
 import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.Product;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -128,8 +130,27 @@ class ProductImportService {
         return new Outcome<>(run(r, dryRun, makeCodes, false), false);
     }
 
-    /** One row the list did not add; what is kept of an applied list for good (ADR-249). */
-    record SkippedRow(int line, String code, String existingCode) {}
+    /**
+     * One row the list did not add; what is kept of an applied list for good (ADR-249). A list V203 copied has every row, each
+     * with what became of it and its quantity, as nothing else of that list is known.
+     */
+    record SkippedRow(
+            int line,
+            String code,
+            String existingCode,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) String outcome,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal qty) {
+
+        SkippedRow(int line, String code, String existingCode) {
+            this(line, code, existingCode, null, null);
+        }
+
+        boolean skipped() {
+            return outcome == null || outcome.equals("skipped");
+        }
+    }
 
     private Entry skippedRows(ImportResult done) {
         return new Entry(
@@ -147,8 +168,14 @@ class ProductImportService {
      */
     private ImportResult recordedBefore(ImportRequest r, Entry kept) {
         Map<Integer, SkippedRow> skipped = new HashMap<>();
+        Map<Integer, SkippedRow> copied = new HashMap<>();
         for (SkippedRow row : mapper.readValue(kept.detail(), SkippedRow[].class)) {
-            skipped.put(row.line(), row);
+            if (row.skipped()) {
+                skipped.put(row.line(), row);
+            }
+            if (row.outcome() != null) {
+                copied.put(row.line(), row);
+            }
         }
         List<List<String>> table = CsvTable.parse(r.csv());
         Map<String, Integer> columns = columns(table.getFirst());
@@ -164,7 +191,13 @@ class ProductImportService {
             boolean stockOnly =
                     YES.contains(cell(cells, columns, "stock_only").strip().toLowerCase(Locale.ROOT));
             stockRows += not == null && stockOnly ? 1 : 0;
-            java.math.BigDecimal qty = quantity(cell(cells, columns, "qty").strip());
+            BigDecimal qty = quantity(cell(cells, columns, "qty").strip());
+            SkippedRow was = copied.get(line);
+            if (!copied.isEmpty()
+                    && (was == null
+                            || was.qty() != null && qty != null && was.qty().compareTo(qty) != 0)) {
+                throw anotherList();
+            }
             rows.add(new ImportRow(
                     line,
                     not == null ? cell(cells, columns, "code").strip() : not.code(),
@@ -173,6 +206,9 @@ class ProductImportService {
                     not != null ? "Skipped when this list was added." : "Added before.",
                     qty == null ? null : plain(qty),
                     not == null ? null : not.existingCode()));
+        }
+        if (rows.size() < copied.size()) {
+            throw anotherList();
         }
         return new ImportResult(
                 false,
@@ -185,6 +221,11 @@ class ProductImportService {
                 rows,
                 stockRows,
                 r.branchId());
+    }
+
+    /** The key of a list V203 copied, sent with other rows or quantities. */
+    private static ApiException anotherList() {
+        return ApiException.rule(Idempotency.KEY_REUSED, "This Idempotency-Key was used for a different list.");
     }
 
     private ImportResult run(ImportRequest request, boolean dryRun, boolean makeCodes, boolean keyed) {

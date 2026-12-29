@@ -33,12 +33,15 @@ public interface Idempotency {
 
     /**
      * As {@link #once}, for a route whose entries a phone keeps and may send again after any time (issue #1740, ADR-249). In
-     * the transaction of the work one row is kept for good: the key, the person, the route and the record the work made. A
-     * key sent again after its stored answer was purged (7 days) is answered with that record as it is now, voided or
-     * changed since included, and nothing is written. The request itself is not compared then: a kept hash would call the
-     * phone's own entry a different one as soon as a release adds a field. The key is an entry's own id, so its person and
-     * its route decide: anyone else's is {@link #OTHER_USER}, another route's is {@link #KEY_REUSED}. A key with no row is
-     * a new request, judged as before.
+     * the transaction of the work one row is kept for good: the key, the person, the route, what was sent (its numbers, days,
+     * ids and choices, no other text) and the record the work made. A key sent again after its stored answer was purged (7
+     * days) is answered with that record as it is now, voided or changed since included, and nothing is written. Another
+     * person's key is {@link #OTHER_USER}; another route's, or another entry's, is {@link #KEY_REUSED}. A key with no row is a
+     * new request, judged as before.
+     *
+     * <p>What was sent is compared field by field, by name, so a release may add a field to a request or take one away. It may
+     * not fill in, before this call, a field a phone left out, nor read an old field under a new name: an entry a phone still
+     * holds would then be taken for another one and refused.
      */
     <T> Outcome<T> onceForGood(
             String key,

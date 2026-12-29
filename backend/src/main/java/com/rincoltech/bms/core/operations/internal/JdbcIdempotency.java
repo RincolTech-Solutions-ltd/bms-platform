@@ -19,6 +19,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -81,8 +82,8 @@ class JdbcIdempotency implements Idempotency {
         return run(CurrentPrincipal.require().userId(), key, method, path, request, type, kept, work);
     }
 
-    /** A row of recorded_entries: who sent the key, to which route, and the record it became. */
-    private record Recorded(UUID principal, String route, Entry entry) {}
+    /** A row of recorded_entries: who sent the key, to which route, what it said ({@link SentFacts}) and what it became. */
+    private record Recorded(UUID principal, String route, String sent, Entry entry) {}
 
     /**
      * What a key became, for good (ADR-249). Read and written only under the lock of the key ({@link #LOCK_SQL}), so the
@@ -90,7 +91,8 @@ class JdbcIdempotency implements Idempotency {
      */
     private Optional<Recorded> recorded(String key) {
         return jdbc.sql("""
-                        SELECT principal_id, method || ' ' || path AS route, record_id, detail::text AS detail
+                        SELECT principal_id, method || ' ' || path AS route, sent::text AS sent, record_id,
+                               detail::text AS detail
                           FROM recorded_entries
                          WHERE tenant_id = current_setting('app.tenant_id')::uuid AND key = ?
                         """)
@@ -98,16 +100,17 @@ class JdbcIdempotency implements Idempotency {
                 .query((rs, n) -> new Recorded(
                         rs.getObject("principal_id", UUID.class),
                         rs.getString("route"),
+                        rs.getString("sent"),
                         new Entry(rs.getObject("record_id", UUID.class), rs.getString("detail"))))
                 .optional();
     }
 
-    private void keep(UUID principal, String key, String method, String path, Entry entry) {
+    private void keep(UUID principal, String key, String method, String path, JsonNode sent, Entry entry) {
         jdbc.sql("""
-                        INSERT INTO recorded_entries (tenant_id, key, principal_id, method, path, record_id, detail)
-                        VALUES (current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, CAST(? AS jsonb))
+                        INSERT INTO recorded_entries (tenant_id, key, principal_id, method, path, sent, record_id, detail)
+                        VALUES (current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, CAST(? AS jsonb), ?, CAST(? AS jsonb))
                         """)
-                .params(key, principal, method, path, entry.recordId(), entry.detail())
+                .params(key, principal, method, path, mapper.writeValueAsString(sent), entry.recordId(), entry.detail())
                 .update();
     }
 
@@ -143,7 +146,8 @@ class JdbcIdempotency implements Idempotency {
             throw ApiException.validation(
                     List.of(new FieldProblem("Idempotency-Key", "invalid", "The key must be 8 to 100 characters.")));
         }
-        String canonical = method + " " + path + "\n" + mapper.writeValueAsString(request);
+        String sent = mapper.writeValueAsString(request);
+        String canonical = method + " " + path + "\n" + sent;
         String hash = requestHash(keys, canonical);
         jdbc.sql("SET LOCAL lock_timeout = '5s'").update();
         int inserted;
@@ -167,10 +171,12 @@ class JdbcIdempotency implements Idempotency {
             Recorded before = mine == null && kept != null ? recorded(key).orElse(null) : null;
             if (before != null) {
                 // The stored answer was purged: the record itself answers, and nothing is written (ADR-249).
+                // Compared is what was sent, never the record, which may have been changed or voided since.
                 if (!before.principal().equals(principal)) {
                     throw otherUser();
                 }
-                if (!before.route().equals(method + " " + path)) {
+                if (!before.route().equals(method + " " + path)
+                        || !SentFacts.same(mapper.readTree(before.sent()), mapper.readTree(sent))) {
                     throw keyReused();
                 }
                 return new Outcome<>(kept.now().apply(before.entry()), true);
@@ -210,7 +216,13 @@ class JdbcIdempotency implements Idempotency {
                          WHERE tenant_id = current_setting('app.tenant_id')::uuid AND principal_id = ? AND key = ?
                         """).params(mapper.writeValueAsString(body), principal, key).update();
         if (kept != null) {
-            keep(principal, key, method, path, kept.of().apply(body));
+            keep(
+                    principal,
+                    key,
+                    method,
+                    path,
+                    SentFacts.of(mapper.readTree(sent)),
+                    kept.of().apply(body));
         }
         return new Outcome<>(body, false);
     }

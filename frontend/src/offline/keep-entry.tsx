@@ -4,7 +4,7 @@ import { APP_UPDATING } from '../api/retail-errors';
 import { keyMayBeRecorded, refusedStatus } from '../api/sent-keys';
 import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
-import { DATE_FIELDS, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
+import { DATE_FIELDS, DAY_FIELDS, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
 import { EntryState } from './entry-state';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 import { waitsOn, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
@@ -64,7 +64,6 @@ export function mayForget(error: unknown, key: string): boolean {
 }
 
 /** The fields in which an entry sends the day it is for. */
-const DAY_FIELDS = ['business_date', 'transfer_date', 'paid_on', 'purchased_on'];
 /** The forms in which a person chooses the day of an entry. */
 const DATED: EntryKind[] = ['expense', 'savings', 'withdrawal', 'banking', 'advance', 'repayment', 'transfer', 'purchase'];
 

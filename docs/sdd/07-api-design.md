@@ -337,10 +337,11 @@ Server behaviour:
 6. For the routes whose entries a phone keeps and may send again later (issue #1740, ADR-249; `Idempotency.onceForGood`), what the
    key became is kept for good in `recorded_entries`. After the 7 days the same key answers with the record as it is now, voided or
    undone since included, with `Idempotent-Replayed: true`, and performs no work. Another person's key is still 422
-   `idempotency_key_other_user` and another route's 422 `idempotency_key_reused`; the body is not compared any more. The routes are
+   `idempotency_key_other_user`, and another route's or another entry's 422 `idempotency_key_reused`. Compared is what was sent,
+   field by field, not typed words (ADR-249 decision 4). The routes are
    POST on `/retail/expenses`, `/savings`, `/savings/sales-staff`, `/bankings`, `/withdrawals`, `/purchases`, `/transfers`, `/usage`,
    `/stocktakes`, `/advances`, `/advances/{id}/repayments`, `/sales/{id}/payments`, `/customers/{id}/payments` and its `/reverse`,
-   `/products/{id}/prices` and `/products/import`. Two answers carry a field for this only: `undone` on a usage report, and `status` on
+   `/products/{id}/prices`, `/quick-add` and `/products/import`. Two answers carry a field for this only: `undone` on a usage report, and `status` on
    the 202 of an expense whose request for approval ended without one.
 
 The protocol is implemented once, `Idempotency` in `core.operations`, and every vertical's

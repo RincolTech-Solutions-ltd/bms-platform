@@ -2423,6 +2423,8 @@ and delete it later: a commit is permanent.
   key became, for good; append only). **A new route whose entries the phone keeps calls `Idempotency.onceForGood`, not `once`, and has a row in
   the table of ADR-249 (`entries.test.ts` fails without one)**, with how its record is
   read again, and is added to `RetailEntrySentAgainLateIT`. On the phone `sinceRecorded` in `outbox.ts` reads what became of the entry since.
+  `SentFacts` tells another entry under the same key from the same one by the fields that were sent. **Never fill in or rename a field of such a
+  request before `onceForGood`**: an entry still on a phone would be refused.
 
 - **Built (buying prices without profit, issue #1652, ADR-247, FR-RET-151):** migration `V202` (permission `retail.cost.read`, role `retail_costs`, a tick on
   top of Sales person or Supervisor). `RetailCatalogue.maySeeCost` is the one question for a place that shows a buying price and no profit; the
