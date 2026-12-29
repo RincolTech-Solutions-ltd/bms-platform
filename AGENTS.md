@@ -424,13 +424,14 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `branch-picker.dom.test.tsx`, `side-menu-shop.dom.test.tsx`, `frontend/src/app/branding.test.ts`.
 - **Built (the installed app uses the business's logo, issue #446, FR-TEN-08, ADR-066):** no migration, no permission. Public
   `GET /api/v1/branding/app/manifest.webmanifest` (the business of the host: `id` and `start_url` `/staff`, its display name, a 12
-  character `short_name` cut by grapheme clusters at a word boundary when one is 6 or more in, its theme colour) and `GET /api/v1/branding/app/{icon}` (`icon-192.png`, `icon-512.png`, the two maskable ones
+  character `short_name` cut by grapheme clusters at a word boundary when one is 6 or more in, its theme colour) and `GET /api/v1/branding/app/{icon}` (`icon-32.png` for the tab, `icon-192.png`, `icon-512.png`, the two maskable ones
   and the 180 px `apple-touch-icon.png`, drawn from the logo on the theme colour with Java2D in `core.tenancy` `AppIcons`, cached by logo,
   colour and size per business, rendered once under concurrent misses, a render failure logged once and served as the BMS icon); the BMS
   icons under `/icons/` where there is no logo or it cannot be drawn, and the BMS manifest on a host that is no business (the manifest
-  and the five icon paths are the exact paths `TenantResolutionFilter` lets through without a tenant). `index.html` links both; vite-plugin-pwa runs with
+  and the six icon paths are the exact paths `TenantResolutionFilter` lets through without a tenant). `index.html` links both; vite-plugin-pwa runs with
   `manifest: false`; the shell sets `apple-mobile-web-app-title` to the same short name. An iPhone keeps the icon it took at Add to Home
-  Screen. Tests: `AppManifestIT`, `AppManifestShortNameTest`, `app-manifest.test.ts`, `branding.test.ts`, `app-title.dom.test.tsx`.
+  Screen. The BMS icon in every size is made from `frontend/scripts/app-icon/bms-icon.svg` by `node scripts/app-icons.mjs` (issue #1702): never edit
+  `public/icon.svg` or `public/icons/` by hand, and raise `BMS_ICONS` in `AppManifestController` with a new drawing. Tests: `app-icons.test.ts`, `AppManifestIT`, `AppManifestShortNameTest`, `app-manifest.test.ts`, `branding.test.ts`, `app-title.dom.test.tsx`.
 - **Built (referral links and commission tracking, issue #464, FR-REF-01 to FR-REF-08, ADR-069):** migration `V88` (directly after
   shop logos `V85`, offline sales `V86` and barcodes `V87`, all merged): `referral_codes` (a code per business from a trigger on `tenants`, backfilled; letters of
   the slug and two characters without 0, 1, I or O), `tenant_referrals` and `referral_commission_lines` (forced RLS on the
