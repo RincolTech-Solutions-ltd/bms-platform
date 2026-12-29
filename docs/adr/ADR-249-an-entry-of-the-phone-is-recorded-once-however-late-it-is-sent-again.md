@@ -73,8 +73,8 @@ counted then, although the counter had recorded usage since.
    - **Compared field by field, by name.** A field that is empty, false or 0 now and unknown to the kept request is a field a release
      added, and decides nothing. A kept field that the request does not have any more decides nothing either, unless it is one that a
      request leaves out when it is not chosen (`SentFacts.LEFT_OUT` and the choices above). The phone leaves "paid from" out for shop
-     cash, so an expense first paid from the bank and then from shop cash is another entry. Every other difference in what is kept
-     makes it another entry.
+     cash, so an expense first paid from the bank and then from shop cash is another entry. `SentFactsTest` finds these fields in the
+     requests. Every other difference in what is kept makes it another entry.
    - **Never compared with the record.** A record voided, undone, reversed or changed since is still answered.
    - **Other text is not kept**, as typed words can hold a name or a telephone number. When only an explanation, a note, a reason, the
      name of a new item, the time of a banking or withdrawal, or the version of the item a price was set on is another one, the late
@@ -112,12 +112,15 @@ counted then, although the counter had recorded usage since.
   - of an expense that waited for approval: anything but its amount;
   - of a delivery, a Quick add or a list of items: a price, how the goods are shared over the shops, and wholesale prices;
   - of a delivery: the unit or the pack size of a line, as five pieces and then five boxes;
-  - of a Quick add: the packages, and the category and unit of the new item;
+  - of a Quick add: the packages, the category and unit of the new item, and the supplier owed when it was bought on credit;
   - of a list of items: which line was which item, and how it was paid;
   - of a count: whether it was to be saved at once, and which big drops were ticked as right;
   - of a payment on account: which sales it was for;
   - of an advance: who took the money;
-  - a day without a reason, other than of an expense, savings or a payment; and a day or another field taken away, except "paid from".
+  - of savings recorded by someone who may not see the amount: another amount;
+  - a day without a reason, other than of an expense, savings or a payment;
+  - a day or another field that was added or taken away, such as the person on an expense. "Paid from" of an expense or a Quick add
+    is noticed both ways.
 
   They are the entries of the 7 days before the release, and only when the form was kept open and changed for more than 7 days.
 - The late answer of a list of items does not name the categories and units it made, nor its purchase.

@@ -2,7 +2,19 @@ package com.rincoltech.bms.core.operations.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.io.IOException;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.RecordComponent;
+import java.lang.reflect.Type;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -102,6 +114,11 @@ class SentFactsTest {
         assertThat(same(count, count.replace("\"commit\": true, ", ""))).isFalse();
         String goods = "{\"lines\": [{\"qty\": 1, \"wholesale_prices\": [{\"price_minor\": 5}]}]}";
         assertThat(same(goods, "{\"lines\": [{\"qty\": 1}]}")).isFalse();
+        String box = "{\"wholesale_prices\": [{\"unit_id\": \"" + ITEM + "\", \"price_minor\": 5000}]}";
+        assertThat(same(box, "{\"wholesale_prices\": [{\"price_minor\": 5000}]}"))
+                .as("the price of a box, then of a piece")
+                .isFalse();
+        assertThat(same(box, box)).isTrue();
         assertThat(same("{\"commit\": false, \"acknowledged\": []}", "{}"))
                 .as("nothing was said")
                 .isTrue();
@@ -109,6 +126,68 @@ class SentFactsTest {
         assertThat(SentFacts.of(json(packs))).isEqualTo(json("{\"packs\": [{\"purpose\": \"buy\"}]}"));
         assertThat(same(packs, packs.replace("buy", "sell"))).isFalse();
         assertThat(same(packs, packs)).isTrue();
+    }
+
+    /** The requests of the routes that call {@code Idempotency.onceForGood}, by their place in the retail module. */
+    static final List<String> REQUESTS = List.of(
+            "cashbook.internal.CashbookApi$SavingsRequest",
+            "cashbook.internal.CashbookApi$BankingRequest",
+            "cashbook.internal.CashbookApi$WithdrawalRequest",
+            "cashbook.internal.CashbookApi$ExpenseRequest",
+            "cashbook.internal.CashbookApi$AdvanceRequest",
+            "cashbook.internal.CashbookApi$RepaymentRequest",
+            "purchasing.internal.PurchasingApi$PurchaseRequest",
+            "stock.internal.TransferApi$TransferRequest",
+            "stock.internal.UsageApi$UsageRequest",
+            "stock.internal.StockApi$StocktakeRequest",
+            "stock.internal.StockApi$QuickAddRequest",
+            "sales.internal.SalesApi$PaymentRequest",
+            "sales.internal.AccountsApi$PaymentRequest",
+            "sales.internal.AccountsApi$ReverseRequest",
+            "catalogue.internal.CatalogueService$PriceEditKey",
+            "catalogue.internal.ProductImportService$KeyedImport");
+
+    /** Left out too, but nothing a person chooses: the offline block, a line's own, and the phone's id of a new record. */
+    static final Set<String> NO_CHOICE = Set.of("offline", "since", "client_ref");
+
+    @Test
+    void everyFieldARequestMayLeaveOutIsKnown() throws Exception {
+        Set<String> found = new TreeSet<>();
+        for (String request : REQUESTS) {
+            leftOut(Class.forName("com.rincoltech.bms.retail." + request), found);
+        }
+        found.removeAll(NO_CHOICE);
+        assertThat(found).contains("paid_from");
+        found.remove("paid_from");
+        assertThat(found).as("add a new one to SentFacts.LEFT_OUT").isEqualTo(new TreeSet<>(SentFacts.LEFT_OUT));
+    }
+
+    /** A new call needs its request in the list above. */
+    @Test
+    void everyRequestKeptForGoodIsInTheList() throws IOException {
+        int calls = 0;
+        try (Stream<Path> files = Files.walk(Path.of("src/main/java/com/rincoltech/bms"))) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                calls += Files.readString(file).split("\\.onceForGood\\(", -1).length - 1;
+            }
+        }
+        assertThat(calls).isEqualTo(REQUESTS.size());
+    }
+
+    private static void leftOut(Class<?> request, Set<String> found) {
+        for (RecordComponent field : request.getRecordComponents()) {
+            String name = field.getName().replaceAll("([A-Z])", "_$1").toLowerCase(Locale.ROOT);
+            JsonInclude include = field.getAccessor().getAnnotation(JsonInclude.class);
+            if (include != null && include.value() == JsonInclude.Include.NON_NULL) {
+                found.add(name);
+            }
+            Type type = field.getGenericType() instanceof ParameterizedType list
+                    ? list.getActualTypeArguments()[0]
+                    : field.getType();
+            if (!NO_CHOICE.contains(name) && type instanceof Class<?> nested && nested.isRecord()) {
+                leftOut(nested, found);
+            }
+        }
     }
 
     /** Typed words are not kept, so they alone do not make another entry: ADR-249 says so. */
@@ -150,6 +229,11 @@ class SentFactsTest {
         assertThat(copied("{\"paid_from\": \"cash\"}", "{}", "{\"\": 5}", "{\"qty\": 5, \"paid_from\": null}"))
                 .as("a Quick add without it is opening stock")
                 .isFalse();
+        assertThat(copied("{}", "{}", "{\"\": 5}", "{\"qty\": 5, \"paid_from\": \"cash\"}"))
+                .as("opening stock, then paid")
+                .isFalse();
+        assertThat(copied("{}", "{}", "{\"\": 5}", "{\"qty\": 5, \"paid_from\": null}"))
+                .isTrue();
     }
 
     @Test

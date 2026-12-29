@@ -28,16 +28,20 @@ final class SentFacts {
     private static final Set<String> CODES = Set.of("method", "payment_method", "paid_from", "kind", "packs.purpose");
 
     /**
-     * The fields a request leaves out when they are not given (JsonInclude NON_NULL, or the phone does), beside {@link #CODES}.
-     * One that was sent and is missing now was taken away by the person: paid from the bank, then from shop cash. A release may
-     * not take one of these away from a request while phones may still hold entries with it.
+     * The fields a request leaves out when they are not given (JsonInclude NON_NULL; every other field is written as null),
+     * beside {@link #CODES}. One that was sent and is missing now was taken away by the person: a wholesale price of a box, then
+     * of the piece. A release may not take one of these away from a request while phones may still hold entries with it.
+     * SentFactsTest finds them in the requests and fails for one that is not here.
      */
-    private static final Set<String> LEFT_OUT = Set.of(
+    static final Set<String> LEFT_OUT = Set.of(
             "supplier_id",
             "shops",
             "wholesale_list_id",
             "wholesale_list_ref",
             "wholesale_prices",
+            "unit_id",
+            "price_minor",
+            "clear",
             "commit",
             "acknowledged");
 
@@ -164,10 +168,12 @@ final class SentFacts {
 
     private static boolean samePaidFrom(JsonNode kept, JsonNode request) {
         JsonNode from = kept.get(ANSWERED).path("paid_from");
-        boolean quickAdd = kept.path(ITEMS).has("");
-        return !from.isString()
-                || request.path("paid_from").isString()
-                || (from.asString().equals("cash") && !quickAdd);
+        boolean named = request.path("paid_from").isString();
+        if (kept.path(ITEMS).has("")) {
+            // The answer of a Quick add always says how it was paid.
+            return from.isString() == named;
+        }
+        return !from.isString() || named || from.asString().equals("cash");
     }
 
     private static boolean given(JsonNode answered, JsonNode request) {

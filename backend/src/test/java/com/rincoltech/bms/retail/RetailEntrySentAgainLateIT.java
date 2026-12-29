@@ -938,7 +938,10 @@ class RetailEntrySentAgainLateIT extends IntegrationTest {
                 softly,
                 "/quick-add",
                 added,
-                List.of(with(added, "qty", "50"), with(added, "branch_id", t.secondBranch())));
+                List.of(
+                        with(added, "qty", "50"),
+                        with(added, "branch_id", t.secondBranch()),
+                        with(added, "paid_from", "cash")));
         UUID counted = uncounted();
         Map<String, Object> count = countOf(counted, "90", EIGHT_DAYS);
         refusedWhenChanged(
