@@ -216,9 +216,10 @@ describe.each([
     const { context, page: first } = await newPhone(browser);
     await firstOnlineVisit(first, shop);
     await first.close();
+    const page = await context.newPage();
+    // Only now, with no wait before the test puts its fault in: the browser looks for a new worker by itself, also as a tab opens.
     shop.root = DIST_NEXT;
     shop.tooOld = 1;
-    const page = await context.newPage();
     const opened = () => page.goto(`${shop.origin}${LINK}`, { waitUntil: 'commit' });
     const end = async () => {
       await context.close();
