@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StaffUser } from '../../../api/users';
+import { pageHasWork, watchPageWork } from '../../../app/page-work';
 import { hasUnsavedWork } from '../../../app/unsaved-work';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
@@ -411,6 +412,29 @@ describe('the one-time link', () => {
     expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true);
     close();
     expect(hasUnsavedWork()).toBe(false);
+  });
+
+  it.each(['typed before the link', 'typed while the link is open'])('closed, it leaves the update hold of an email half typed for somebody else: %s (issue #1651)', async (order) => {
+    const stop = watchPageWork();
+    try {
+      api.reissue.mockResolvedValue({ url: LINK, expires_at: '2026-10-22T10:00:00Z' });
+      shell(<UsersScreen />);
+      const card = (name: string) => within(screen.getByText(name).closest('li') as HTMLElement);
+      await screen.findByText('Test Seller 02');
+      fireEvent.click(card('Test Owner 01').getByRole('button', { name: 'Change email or phone' }));
+      const email = await screen.findByLabelText(/^Email/);
+      const type = () => fireEvent.change(email, { target: { value: 'new@example.test' } });
+      if (order === 'typed before the link') type();
+      fireEvent.click(card('Test Seller 02').getByRole('button', { name: 'Get a new link' }));
+      await screen.findByLabelText('Invitation link');
+      if (order !== 'typed before the link') type();
+      close();
+      fireEvent.click(screen.getByRole('button', { name: 'Close anyway' }));
+      expect(hasUnsavedWork()).toBe(false);
+      expect(pageHasWork()).toBe(true);
+    } finally {
+      stop();
+    }
   });
 
   it('says why no link was made on the card of the person', async () => {

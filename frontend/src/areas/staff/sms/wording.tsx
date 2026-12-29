@@ -185,7 +185,7 @@ export function TemplateEditor({ template, canManage, onNotice, tour = false }: 
     meta: { success: `Usual wording of ${template.title ?? 'the message'} restored`, what: `The usual wording of ${template.title ?? 'the message'}` },
   });
   const saveError = save.error instanceof SmsError ? save.error : null;
-  useUnsavedWork(dirty);
+  useUnsavedWork(dirty, text);
   const insert = (name: string) => {
     const el = area.current;
     const token = `{${name}}`;

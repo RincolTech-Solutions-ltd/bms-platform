@@ -175,6 +175,12 @@ commit time as well.
      stays the person's choice. This covers every form that registers nothing with `useUnsavedWork`. Left is another address. A save
      that went through releases what is gone from the page or empty again. A registered form with nothing unsaved any more releases its
      page, so an empty Sell screen updates as before. Searching, and choosing a view on a page with no form, are no work.
+     **Amended 29 December 2026 (#1651): each piece of work holds its own claim.** The end of the last registered piece used to
+     release everything typed on the page, so closing a one-time link let go of an email half typed for somebody else. Now a
+     registered piece that is saved, cancelled or taken off the page releases its own fields only, once, and the page is free when no
+     claim is left. A field belongs to the piece whose own values change with it (`typed`, the second value of `useUnsavedWork`),
+     and so does the rest of its form; a piece that gives none, such as a link shown once, has no fields. A save sent from one form
+     releases nothing of another form. In doubt a field keeps its hold until the address changes: the update waits, nothing is lost.
    - **A return no event tells of.** A page restored by the Back button (`pageshow`) counts as come back to. A page whose own clock stood
      still for a minute or more while it was in sight does not: it may have been behind the phone's camera or photo picker with a form
      open. It asks for a new version, and one that is ready waits for the next moment.

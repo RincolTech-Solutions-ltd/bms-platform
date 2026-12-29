@@ -1,4 +1,4 @@
-import { hasUnsavedWork, onUnsavedWorkChange } from './unsaved-work';
+import { formOf, onUnsavedWorkChange, setInHand, workOf } from './unsaved-work';
 
 // Work on the page that no form told about (issue #1519, ADR-088 decision 7). Most money forms register what they hold
 // (unsaved-work.ts), but many smaller ones keep it in memory only, and one that is new may forget to. So the page itself remembers
@@ -9,11 +9,35 @@ import { hasUnsavedWork, onUnsavedWorkChange } from './unsaved-work';
 // from it. Never: a search, and the filters, days and grouping of a list or report, which only change what is shown.
 // Left: the moment the address changes, or the field is gone from the page. Saved: a save that went through takes away what is empty
 // again, as a form is after it, so a half filled form beside it keeps its hold; and a registered form that has nothing unsaved any
-// more answers for its page.
+// more lets go of its own fields, and of nobody else's (issue #1651). Each field holds the page for itself, so the page is free only
+// when the last one is let go.
 
 const edited = new Set<Element>();
 /** What was last pressed on the page itself, so a sheet's choices are known to be for the form it was opened from. */
 let pressed: Element | null = null;
+/** The form of the last button pressed, on the page or in a sheet: the one a save that goes through was sent from. */
+let sentFrom: Element | null = null;
+/** The field in the person's hand, and the one let go in that same moment: the browser may still send a last event for it. */
+let hand: Element | null = null;
+let letGo: Element | null = null;
+
+/** Only while the event runs: what a form changes later, by an answer of the server, belongs to no field. */
+function take(el: Element | null): void {
+  if (hand !== el) letGo = null;
+  hand = el;
+  setInHand(el);
+  if (el) setTimeout(drop);
+}
+function drop(): void {
+  hand = letGo = null;
+  setInHand(null);
+}
+
+function forget(): void {
+  edited.clear();
+  pressed = sentFrom = null;
+  drop();
+}
 
 const SEARCH = '[type="search"], [role="searchbox"], [role="combobox"]';
 /** The parts of a page, or a sheet, that change only what is shown: a new one belongs here, or carries role="search". */
@@ -44,9 +68,13 @@ export function pageHasWork(): boolean {
   return edited.size > 0;
 }
 
-/** A save of the person's went through. */
+/** A save of the person's went through. One sent from a form says nothing of the fields of another form. */
 export function pageSaved(): void {
-  for (const el of edited) if (!el.isConnected || empty(el)) edited.delete(el);
+  const from = sentFrom?.isConnected ? sentFrom : null;
+  for (const el of edited) {
+    const form = formOf(el);
+    if (!el.isConnected || (empty(el) && !(from && form && form !== from))) edited.delete(el);
+  }
 }
 
 interface History {
@@ -60,8 +88,7 @@ export function followPages(history: History): () => void {
   return history.subscribe(() => {
     if (history.location.pathname === page) return;
     page = history.location.pathname;
-    edited.clear();
-    pressed = null;
+    forget();
   });
 }
 
@@ -71,28 +98,31 @@ export function watchPageWork(): () => void {
     const el = event.target;
     if (!(el instanceof Element) || view(el)) return;
     const held = el.matches(PICKED) ? chosenFor(el) : el;
-    if (held) edited.add(held);
+    take(held);
+    if (held && held !== letGo) edited.add(held);
   };
   const chosen = (event: Event) => {
     if (!(event.target instanceof Element)) return;
     const el = event.target.closest(CHOICE);
     const held = el && !view(el) ? chosenFor(el) : null;
+    // A tick is counted by the change that follows its click, but the form hears of it with the click.
+    take(held ?? (event.target.matches(PICKED) && !view(event.target) ? chosenFor(event.target) : null));
     if (held) edited.add(held);
     if (!event.target.closest(DIALOG)) pressed = event.target;
+    const button = event.target.closest('button, input[type="submit"]');
+    if (button) sentFrom = formOf(button);
   };
-  let held = hasUnsavedWork();
-  const stop = onUnsavedWorkChange(() => {
-    const now = hasUnsavedWork();
-    if (held && !now) edited.clear();
-    held = now;
+  const stop = onUnsavedWorkChange((ended) => {
+    if (ended === null) return;
+    for (const el of edited) if (workOf(el) === ended) edited.delete(el);
+    if (hand && workOf(hand) === ended) letGo = hand;
   });
   document.addEventListener('input', typed, true);
   document.addEventListener('change', typed, true);
   document.addEventListener('click', chosen, true);
   return () => {
     stop();
-    edited.clear();
-    pressed = null;
+    forget();
     document.removeEventListener('input', typed, true);
     document.removeEventListener('change', typed, true);
     document.removeEventListener('click', chosen, true);
