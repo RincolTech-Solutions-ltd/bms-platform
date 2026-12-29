@@ -47,11 +47,11 @@ END
 $$;
 
 -- The record's id as each route's stored answer names it: an expense one level down (or the approval it waits for, or, before
--- ADR-091, at the top), a sale payment one level down, everything else at the top.
+-- ADR-091, at the top), a sale payment one level down, a Quick add by its item, everything else at the top.
 WITH held AS (
     SELECT tenant_id, key, principal_id, method, path, created_at,
            coalesce(response_body ->> 'id', response_body -> 'expense' ->> 'id', response_body -> 'waiting' ->> 'approval_id',
-                    response_body -> 'payment' ->> 'id')::uuid AS record_id,
+                    response_body -> 'payment' ->> 'id', response_body ->> 'product_id')::uuid AS record_id,
            CASE WHEN path = '/api/v1/retail/products/import' THEN (
                 SELECT coalesce(jsonb_agg(jsonb_build_object('line', r -> 'line', 'code', r -> 'code',
                                                              'existing_code', r -> 'existing_code')), '[]'::jsonb)
@@ -61,7 +61,7 @@ WITH held AS (
       FROM idempotency_keys
      WHERE status = 'completed'
        AND method = 'POST'
-       AND path ~ ('^/api/v1/retail/(expenses|bankings|withdrawals|savings|savings/sales-staff|purchases|transfers|usage'
+       AND path ~ ('^/api/v1/retail/(quick-add|expenses|bankings|withdrawals|savings|savings/sales-staff|purchases|transfers|usage'
                    || '|stocktakes|advances|advances/[^/]+/repayments|sales/[^/]+/payments|customers/[^/]+/payments'
                    || '|customers/[^/]+/payments/[^/]+/reverse|products/[^/]+/prices|products/import)$')
 )

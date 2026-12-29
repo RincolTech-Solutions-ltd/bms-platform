@@ -12,6 +12,8 @@ therefore a new entry to the server. For a member of staff an expense or a banki
 recorded" of an entry that was. For the owner, who may enter an older day, it was recorded a second time. Sales were safe: their
 `client_sale_id` is on the sale for good (ADR-067 decision 5). So were new items, suppliers and the like (ADR-151, ADR-153).
 
+Quick add was only half safe. Its temporary id kept the item from being made twice, and its opening stock was added again.
+
 A stock count could do more than repeat itself. Sent again, it was judged as a new count, and it put the stock back to what was
 counted then, although the counter had recorded usage since.
 
@@ -22,7 +24,8 @@ counted then, although the counter had recorded usage since.
    after 7 days, so the table holds no amounts and no words of the entry.
 2. **Which routes.** Every entry the phone keeps that had nothing permanent of its own: expenses, savings (both routes), bankings,
    withdrawals, deliveries, stock moves, usage, stock counts, sale payments, account payments and their reversals, price changes,
-   advances, repayments, and a list of items. They call `Idempotency.onceForGood`. A new route the phone may keep calls it too.
+   advances, repayments, Quick add, and a list of items. They call `Idempotency.onceForGood`. A new route the phone may keep calls it
+   too. A Quick add keeps its item's id and is answered with the item as it is now, with no quantity, as nothing is added.
 3. **Sent again after 7 days, the record answers as it is now**, with `Idempotent-Replayed: true`, and nothing is written. Within the
    7 days the stored answer is replayed as before. A record voided, undone or reversed since is answered with that state, and the
    phone says "It was recorded before and has been voided since." It is never shown as refused. An expense that waited for approval is
