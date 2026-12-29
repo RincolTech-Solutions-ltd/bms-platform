@@ -1,4 +1,4 @@
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { Me } from '../src/api/client';
 import { mockMe } from '../src/api/retail-mock';
@@ -93,15 +93,28 @@ async function firstOnlineVisit(): Promise<Page> {
   return page;
 }
 
+/** Waits for `what`; when it does not come in time, the failure says what the page showed instead (issue #1587). */
+async function inTime(page: Page, what: Locator, ms: number, name: string): Promise<void> {
+  await what.waitFor({ timeout: ms }).catch(async (e: unknown) => {
+    const now = await page.evaluate(() => ({
+      openFor: Math.round(performance.now()),
+      online: navigator.onLine,
+      title: document.title,
+      text: (document.body.innerText || '(nothing on the page)').slice(0, 600),
+    })).catch((lost: unknown) => String(lost));
+    throw new Error(`${name} did not come within the ${ms} ms it had left. The page: ${JSON.stringify(now)}`, { cause: e });
+  });
+}
+
 /** A cold start from the page's own address (Sell), then All sales, both inside one 10 second budget. */
 async function reopen(page: Page, what: string): Promise<() => number> {
   const started = Date.now();
   const left = budgetLeft(started);
   await page.reload();
-  await sellScreen(page).waitFor({ timeout: left() });
+  await inTime(page, sellScreen(page), left(), `${what}: the Sell screen`);
   console.log(`${what}: reached the real Sell screen in ${Date.now() - started}ms`);
   await go(page, '/staff/retail/sales');
-  await savedSales(page).waitFor({ timeout: left() });
+  await inTime(page, savedSales(page), left(), `${what}: the All sales screen`);
   console.log(`${what}: reached the real All sales screen with its saved figures in ${Date.now() - started}ms`);
   expect(await page.evaluate(() => (window as unknown as { wentToSignIn?: boolean }).wentToSignIn)).toBeUndefined();
   return left;
@@ -128,7 +141,7 @@ describe('a cold start after one online visit (issue #1032)', () => {
     await page.route('**/healthz', () => {});
     const started = Date.now();
     const left = await reopen(page, 'black hole reopen');
-    await page.locator('.offline-banner').waitFor({ timeout: left() });
+    await inTime(page, page.locator('.offline-banner'), left(), 'the offline banner');
     expect(await page.locator('.offline-banner').innerText()).toContain('You are offline');
     console.log(`black hole reopen: the offline banner showed at ${Date.now() - started}ms`);
     await go(page, '/staff/retail/sale');
@@ -139,8 +152,8 @@ describe('a cold start after one online visit (issue #1032)', () => {
   it('the session refresh answering but every other request left unanswered: the patient backstop opens the real Sell and All sales screens on what is saved within 10 seconds', async () => {
     const page = await firstOnlineVisit();
     // The one path the refresh's own deadline never reaches (ADR-146 decision 2): the cookie still rotates, so the app is
-    // not known offline, while the profile, the stock read and every screen's read hang. PATIENT_LOADING_MS (8 s) must
-    // open the saved profile and the stored branch, whatever is still not answering.
+    // not known offline, while the profile, the stock read and every screen's read hang. PATIENT_LOADING_MS (8 s, counted
+    // from opening the app, issue #1587) must open the saved profile and the stored branch, whatever is still not answering.
     await page.route('**/api/v1/**', () => {});
     await page.route('**/healthz', () => {});
     await page.route('**/api/v1/auth/refresh', (route) => route.fulfill({ json: { access_token: 'test-token-1032' } }));
@@ -156,7 +169,7 @@ describe('a cold start after one online visit (issue #1032)', () => {
     await page.route('**/healthz', () => {});
     const started = Date.now();
     await page.goto(`${inject('layoutBase')}layout/offline-start.html`);
-    await page.getByRole('heading', { name: 'Sign in', exact: true }).waitFor({ timeout: BUDGET_MS });
+    await inTime(page, page.getByRole('heading', { name: 'Sign in', exact: true }), BUDGET_MS, 'the sign-in page');
     console.log(`black hole, nothing saved: reached sign-in in ${Date.now() - started}ms`);
     await page.close();
   });

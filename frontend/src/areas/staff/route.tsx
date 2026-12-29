@@ -6,7 +6,7 @@ import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/re
 import { backFromSignIn, movedTo, type ReturnTo } from '../../auth/return-to';
 import { forgetEveryAddName, setKeptAddPolicy } from '../../app/ui/EmptyChoice';
 import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, showsFor, setAccessToken, signedInUser, signedOutOnPurpose, subjectOf, subscribe } from '../../auth/session';
-import { PING_EVERY_MS } from '../../offline/connectivity';
+import { PING_EVERY_MS, REQUEST_DEADLINE_MS } from '../../offline/connectivity';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
 import { dropKeptFor, useKeptSweep } from './lending/kept-form';
 import { SignOutWarning } from '../../offline/sign-out-warning';
@@ -99,8 +99,12 @@ export const PATIENT_SIGNING_OUT_LABEL = 'Finishing your last sign-out.';
  * from zero. `patient` is the same turn as a plain boolean, for a caller that goes on with what is saved once it is
  * true (`usePatientFallbackProfile` below) rather than only relabelling the loader. Shared with the offline-start
  * layout fixture, so the same code is what the Playwright test runs.
+ *
+ * `answered` changes with every answer that brings the start on. The person counts from opening the app, not from this loader's first moment
+ * (issue #1587), so once the app has been open for PATIENT_LOADING_MS the wait also ends when nothing was answered for a request's whole
+ * deadline. A slow line that does answer keeps its full PATIENT_LOADING_MS here: each answer starts that silence over.
  */
-export function usePatientLabel(blocked: boolean): { label: string; patient: boolean } {
+export function usePatientLabel(blocked: boolean, answered: string): { label: string; patient: boolean } {
   const [patient, setPatient] = useState(false);
   useEffect(() => {
     if (!blocked) {
@@ -110,6 +114,11 @@ export function usePatientLabel(blocked: boolean): { label: string; patient: boo
     const timer = window.setTimeout(() => setPatient(true), PATIENT_LOADING_MS);
     return () => window.clearTimeout(timer);
   }, [blocked]);
+  useEffect(() => {
+    if (!blocked) return;
+    const timer = window.setTimeout(() => setPatient(true), Math.max(REQUEST_DEADLINE_MS, PATIENT_LOADING_MS - performance.now()));
+    return () => window.clearTimeout(timer);
+  }, [blocked, answered]);
   return { label: patient ? PATIENT_LOADING_LABEL : 'Loading', patient };
 }
 
@@ -246,7 +255,10 @@ function StaffLayout() {
   // app's own start-up routing, not a plain reload, so it is never what the fallback itself needs to go on with.
   const entry = useMainEntry(profileBase, me.isError);
   const opening = entry.opening;
-  const { label: loadingLabel, patient } = usePatientLabel(restoring || !profileBase || !active.ready || opening);
+  const { label: loadingLabel, patient } = usePatientLabel(
+    restoring || !profileBase || !active.ready || opening,
+    [token !== null, restoring, profileBase !== undefined, active.ready].join(),
+  );
   // Issue #1032 must-fix: past the patient backstop, go on with what is already on this phone instead of only
   // relabelling the loader, whatever is still not answering once a refresh that itself succeeded leaves a profile
   // read or a stock read hanging past its own deadline (never only a refresh that failed outright).

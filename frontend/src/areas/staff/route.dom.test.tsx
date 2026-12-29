@@ -27,8 +27,8 @@ vi.mock('../../offline/offline-context', async (original) => ({
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks(); // Before the real timers: the spy on the faked clock goes back first.
   vi.useRealTimers();
-  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   saved.profile = null;
   window.localStorage.clear();
@@ -36,8 +36,14 @@ afterEach(() => {
   setAccessToken(null);
 });
 
-function Harness({ blocked, have }: { blocked: boolean; have: boolean }) {
-  const { label, patient } = usePatientLabel(blocked);
+/** Fake timers, with the app opened this long before the loader first showed. */
+function fakeTimers(openFor = 0): void {
+  vi.useFakeTimers();
+  vi.spyOn(performance, 'now').mockReturnValue(openFor);
+}
+
+function Harness({ blocked, have, answered = '' }: { blocked: boolean; have: boolean; answered?: string }) {
+  const { label, patient } = usePatientLabel(blocked, answered);
   const fallback = usePatientFallbackProfile(patient, have);
   return <div data-testid="state">{JSON.stringify({ label, patient, fallback: fallback?.user_id ?? null })}</div>;
 }
@@ -52,7 +58,7 @@ function tokenFor(userId: string): string {
 
 describe('the patient backstop goes on with what is saved, not only a new label (issue #1032)', () => {
   it('asks for the saved profile only once patient, and only while there still is none', async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     saved.profile = mockMe('sales');
     render(<Harness blocked have={false} />);
     expect(state()).toMatchObject({ label: 'Loading', patient: false, fallback: null });
@@ -64,8 +70,37 @@ describe('the patient backstop goes on with what is saved, not only a new label 
     expect(state().fallback).toBe(saved.profile.user_id);
   });
 
+  it.each([
+    [0, 8_000],
+    [1_700, 6_300],
+    [2_000, 6_000],
+    // A phone that needed longer to start still gives one request its whole time.
+    [5_000, 6_000],
+  ])('counts from opening the app (issue #1587): open for %i ms already and nothing answered, it goes on after %i ms', async (openFor, wait) => {
+    fakeTimers(openFor);
+    saved.profile = mockMe('sales');
+    render(<Harness blocked have={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(wait - 1));
+    expect(state().patient).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(state().fallback).toBe(saved.profile.user_id);
+  });
+
+  it('a slow line that answers keeps the whole wait, however long the app took to start', async () => {
+    fakeTimers(5_000);
+    const { rerender } = render(<Harness blocked have={false} answered="" />);
+    for (const answered of ['refresh', 'profile']) {
+      await act(() => vi.advanceTimersByTimeAsync(2_600));
+      rerender(<Harness blocked have={false} answered={answered} />);
+    }
+    await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS - 5_200 - 1));
+    expect(state().patient).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(state().patient).toBe(true);
+  });
+
   it('never asks once a real profile already arrived', async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     saved.profile = mockMe('sales');
     render(<Harness blocked have={true} />);
     await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
@@ -73,7 +108,7 @@ describe('the patient backstop goes on with what is saved, not only a new label 
   });
 
   it('clears back to "Loading" and drops the fallback the moment blocked clears', async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     saved.profile = mockMe('sales');
     const { rerender } = render(<Harness blocked have={false} />);
     await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
@@ -83,7 +118,7 @@ describe('the patient backstop goes on with what is saved, not only a new label 
   });
 
   it('has nothing to go on with when this device never saved one: the fallback stays null', async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     saved.profile = null;
     render(<Harness blocked have={false} />);
     await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));
@@ -94,7 +129,7 @@ describe('the patient backstop goes on with what is saved, not only a new label 
   // live token for someone else, that same data still offered to its own person, and a profile revived mid an
   // offline sign-out); none has a smaller home than this describe block's own fallback tests above.
   it("never offers a different person's saved profile under a live token for someone else", async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     setAccessToken(tokenFor('00000000-0000-4000-8000-00000000000b'));
     saved.profile = { ...mockMe('sales'), user_id: '00000000-0000-4000-8000-00000000000a' };
     render(<Harness blocked have={false} />);
@@ -103,7 +138,7 @@ describe('the patient backstop goes on with what is saved, not only a new label 
   });
 
   it("still offers the saved profile once it is the live token's own person", async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     setAccessToken(tokenFor('00000000-0000-4000-8000-00000000000a'));
     saved.profile = { ...mockMe('sales'), user_id: '00000000-0000-4000-8000-00000000000a' };
     render(<Harness blocked have={false} />);
@@ -112,7 +147,7 @@ describe('the patient backstop goes on with what is saved, not only a new label 
   });
 
   it('never offers a saved profile while an offline sign-out is still ending its session', async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     markLogoutPending();
     saved.profile = mockMe('sales');
     render(<Harness blocked have={false} />);
@@ -124,7 +159,7 @@ describe('the patient backstop goes on with what is saved, not only a new label 
   // at any time, including between renders; the check must run fresh on every render, not only once some effect
   // next happens to catch up, or a render on the stale fallback under the new token would still go out.
   it("re-checks on every render with no asynchronous lag, dropping a fallback that is no longer that person's", async () => {
-    vi.useFakeTimers();
+    fakeTimers();
     saved.profile = { ...mockMe('sales'), user_id: '00000000-0000-4000-8000-00000000000a' };
     const { rerender } = render(<Harness blocked have={false} />);
     await act(() => vi.advanceTimersByTimeAsync(PATIENT_LOADING_MS));

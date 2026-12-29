@@ -98,6 +98,12 @@ Three ways were weighed:
    non-fallback profile arriving. `useMainEntry` itself (the installed app's or the main address's own routing) is
    left to the live profile, since it is never what this fallback needs to go on with; it still runs its redirect
    once that profile does arrive, a little later than the screen it no longer holds back.
+   **Amended by issue #1587 (29 Dec 2026):** the 8 seconds used to start when the loader first showed, so the time the
+   app took to start came on top: on a busy test machine 1.7 seconds, which left 0.2 of the promised 10. The person
+   counts from opening the app, so once it has been open for 8 seconds the wait also ends when nothing was answered for
+   a request's whole deadline (6 seconds). Every answer that brings the start on begins that silence again, so a slow
+   line that does answer still has its full 8 seconds behind the loader and gets the saved screen no sooner than before.
+   A start that itself takes longer than 2 seconds still adds its time beyond those two.
 7. **Only a start-up or a reconnect is ever given up on at its own deadline.** `refreshSession(startup)`
    (`frontend/src/auth/session.ts`) only races `REQUEST_DEADLINE_MS` against its shared rotation, and only sets
    `refreshFailedOffline()` true from that timer, when the caller passes `startup: true`: `useSessionRestore`, the
