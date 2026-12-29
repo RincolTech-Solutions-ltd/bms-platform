@@ -175,6 +175,11 @@ it('here, remembered, with something unsaved: no page load by itself', async () 
   setUnsavedWork('cart', false);
 });
 
+const UNSAVED = 'The app must load again to open this page. Anything you have not saved may be lost.Load the page again';
+const NOT_READ = 'This page does not open in this browser. Try again. If it still does not open, update the browser.Try again';
+const alert = () => screen.getByRole('alert').textContent;
+const tap = () => fireEvent.click(screen.getByRole('button'));
+
 it('here, remembered, with something unsaved: Try again says first what the page load can cost, and loads it at the next tap (#1677)', async () => {
   const { setUnsavedWork } = await import('./unsaved-work');
   setUnsavedWork('cart', true);
@@ -183,12 +188,58 @@ it('here, remembered, with something unsaved: Try again says first what the page
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await pass(1_000);
   expect(reload).not.toHaveBeenCalled();
-  expect(screen.getByRole('alert').textContent).toBe('To open this page the app must load again, and what you have not saved may be lost.Load the page again');
+  expect(screen.getByRole('alert').textContent).toBe(UNSAVED);
   const before = files().length;
   fireEvent.click(screen.getByRole('button', { name: 'Load the page again' }));
   await pass(1_000);
   expect(reload).toHaveBeenCalledTimes(1);
   expect(files()).toHaveLength(before);
+  setUnsavedWork('cart', false);
+});
+
+it.each([
+  ['a screen', async () => (await open(importing(() => false))).error],
+  ['a part of one', async () => new TypeError('Importing a module script failed.')],
+])('two quick taps on Try again load no page before the words can be read, and a key held down never does (#1677, %s)', async (_, error) => {
+  const { setUnsavedWork } = await import('./unsaved-work');
+  setUnsavedWork('cart', true);
+  server[FILE] = whole;
+  await show(await error());
+  tap();
+  await pass(0);
+  expect(alert()).toBe(UNSAVED);
+  tap();
+  await pass(900);
+  tap();
+  await pass(50);
+  expect(reload).not.toHaveBeenCalled();
+  const button = screen.getByRole('button');
+  expect([button.getAttribute('aria-disabled'), button.getAttribute('aria-busy'), button.hasAttribute('disabled')]).toEqual([null, null, false]);
+  // The browser turns a key that is not prevented into a press: the first one counts, the repeats of a key held down do not.
+  expect(fireEvent.keyDown(button, { key: 'Enter' })).toBe(true);
+  expect(fireEvent.keyDown(button, { key: 'Enter', repeat: true })).toBe(false);
+  await pass(100);
+  tap();
+  await pass(0);
+  expect(reload).toHaveBeenCalledTimes(1);
+  setUnsavedWork('cart', false);
+});
+
+it('the work is saved after the warning: the words go, and come again for new work (#1677)', async () => {
+  const { setUnsavedWork } = await import('./unsaved-work');
+  setUnsavedWork('cart', true);
+  await show(new TypeError('Importing a module script failed.'));
+  tap();
+  await pass(2_000);
+  expect(alert()).toBe(UNSAVED);
+  setUnsavedWork('cart', false);
+  await pass(400);
+  expect(alert()).toBe('This page did not load. Check your internet, then try again.Try again');
+  setUnsavedWork('cart', true);
+  tap();
+  await pass(0);
+  expect(alert()).toBe(UNSAVED);
+  expect(reload).not.toHaveBeenCalled();
   setUnsavedWork('cart', false);
 });
 
@@ -212,7 +263,7 @@ const unreadable = (words = "Unexpected token '{'") => {
   return load;
 };
 
-it('a screen the browser cannot read: after one page load it says that the browser is too old, and a tap still loads the page (#1677)', async () => {
+it('a screen the browser cannot read: after one page load it says so, and a tap still loads the page (#1677)', async () => {
   server[FILE] = whole;
   // Not said yet: a bad copy that this page remembers looks the same.
   expect((await open(unreadable())).error).toBeUndefined();
@@ -221,7 +272,7 @@ it('a screen the browser cannot read: after one page load it says that the brows
   vi.resetModules();
   await show((await open(unreadable())).error);
   expect(reload).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole('alert').textContent).toBe('This browser is too old to open this page: update the browser or the phone, then try again.Try again');
+  expect(alert()).toBe(NOT_READ);
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await pass(1_000);
   expect(reload).toHaveBeenCalledTimes(2);
@@ -230,7 +281,8 @@ it('a screen the browser cannot read: after one page load it says that the brows
 it.each([
   ['a lost import', () => importing(() => false)],
   ['two files that do not belong together', () => unreadable("The requested module './a.js' does not provide an export named 'b'")],
-])('the browser is not called too old for %s', async (_, load) => {
+  ['the same in an old Firefox', () => unreadable('import not found: b')],
+])('the browser is not blamed for %s', async (_, load) => {
   server[FILE] = whole;
   for (let page = 0; page < 2; page++) {
     const { error } = await open(load());
@@ -240,7 +292,91 @@ it.each([
   }
 });
 
-it('the browser is not called too old for a bad copy that comes long after the screen opened', async () => {
+it('a server that keeps giving half a file: nothing is claimed about the browser\'s age, and the screen opens once the file is whole (#1677)', async () => {
+  server[FILE] = () => new Response('export const a = {', { headers: { 'Content-Type': 'text/javascript' } });
+  await open(unreadable('Unexpected end of input'));
+  expect(reload).toHaveBeenCalledTimes(1);
+  await pass(60_000);
+  vi.resetModules();
+  await show((await open(unreadable('Unexpected end of input'))).error);
+  expect(alert()).toBe(NOT_READ);
+  expect(alert()).not.toMatch(/too old/);
+  tap();
+  await pass(1_000);
+  expect(reload).toHaveBeenCalledTimes(2);
+  vi.resetModules();
+  server[FILE] = whole;
+  expect((await open(importing(() => true))).screen).toBeTruthy();
+  expect(sessionStorage.getItem('bms.unreadScreen')).toBeNull();
+});
+
+it('the page load never happens: the page does not take its own mark for a page that began anew (#1677)', async () => {
+  server[FILE] = whole;
+  await open(unreadable());
+  expect(reload).toHaveBeenCalledTimes(1);
+  await pass(60_000);
+  expect((await open(unreadable())).error).toMatchObject({ why: null });
+});
+
+it('the browser says wrongly that there is no internet: a tap asks the server and opens the screen (#1677)', async () => {
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  let here = false;
+  const load = importing(() => here);
+  await show((await open(load)).error);
+  expect(asked).toEqual([]);
+  server[FILE] = () => {
+    here = true;
+    return whole();
+  };
+  tap();
+  await pass(100);
+  // The server does not answer: the browser is believed.
+  expect(files()).toEqual([]);
+  expect(alert()).toBe(`${OFFLINE_WORDS}Try again`);
+  server['/healthz'] = () => new Response('{}');
+  tap();
+  await pass(1_000);
+  expect(files()).toHaveLength(1);
+  expect(load).toHaveBeenCalledTimes(2);
+});
+
+it('the browser says wrongly that there is no internet, with something unsaved: a tap says what the page load can cost (#1677)', async () => {
+  const { setUnsavedWork } = await import('./unsaved-work');
+  setUnsavedWork('cart', true);
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  await show(new TypeError('Importing a module script failed.'));
+  tap();
+  await pass(100);
+  expect(alert()).toBe(`${OFFLINE_WORDS}Try again`);
+  server['/healthz'] = () => new Response('{}');
+  tap();
+  await pass(100);
+  expect(alert()).toBe(UNSAVED);
+  expect(reload).not.toHaveBeenCalled();
+  await pass(1_000);
+  tap();
+  await pass(100);
+  expect(reload).toHaveBeenCalledTimes(1);
+  setUnsavedWork('cart', false);
+});
+
+it('any other fault, and the browser says wrongly that there is no internet: Load the page again loads it, also with another version (#1677)', async () => {
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  server['/healthz'] = () => new Response('{}');
+  await show(new Error('a fault of the screen'));
+  tap();
+  await pass(100);
+  expect(reload).toHaveBeenCalledTimes(1);
+  await pass(20_000);
+  server['/app-build.json'] = () => Response.json({ build: NEXT });
+  tap();
+  await pass(100);
+  expect(reload).toHaveBeenCalledTimes(2);
+  expect(alert()).toBe('This screen could not open.Load the page again');
+});
+
+it('nothing is said of the browser for a bad copy that comes long after the screen opened', async () => {
   server[FILE] = whole;
   await open(unreadable());
   await pass(60_000);

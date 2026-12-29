@@ -125,9 +125,9 @@ export function fileWithin<T>(loading: Promise<T>, ms: number = SCREEN_FILE_MS):
 const ANSWER_MS = 3_000;
 const ASK_AGAIN_MS = 30_000;
 
-/** Whether our own server answers now (`/healthz` within ANSWER_MS, abandoned past it, never aborted); never asked offline. */
-export async function serverAnswers(): Promise<boolean> {
-  if (isOffline()) return false;
+/** Whether our own server answers now (`/healthz` within ANSWER_MS, abandoned past it, never aborted); asked offline only when `anyway`. */
+export async function serverAnswers(anyway = false): Promise<boolean> {
+  if (!anyway && isOffline()) return false;
   return new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => resolve(false), ANSWER_MS);
     fetch('/healthz', { cache: 'no-store' }).then(
@@ -142,6 +142,9 @@ export async function serverAnswers(): Promise<boolean> {
     );
   });
 }
+
+/** For a tap: whether there is a line. A browser can say wrongly that it is offline, so the server is asked before that is believed (issue #1677). */
+export const lineWorks = async (): Promise<boolean> => !isOffline() || serverAnswers(true);
 
 /** How long the page may take to go once it was asked to load again; still here after that, the screen offers its button. */
 export const LEAVE_MS = 15_000;
@@ -200,11 +203,7 @@ export function ScreenNotSaved() {
     async (tapped: boolean) => {
       if (!tapped && hasUnsavedWork()) return;
       setBusy(true);
-      if (isOffline() || (await newVersion())) await get(tapped ? loadOnTap : loadFreshApp);
-      else {
-        location.reload();
-        await wait(LEAVE_MS);
-      }
+      await loadPage(tapped, () => get(tapped ? loadOnTap : loadFreshApp));
       setBusy(false);
     },
     [get],
@@ -235,7 +234,7 @@ const NOT_SAVED_MODULE: unknown = new Proxy({}, { get: (_target, key) => (key ==
  * SCREEN_FILE_MS: a big screen on 2G is slow, not missing (review of #1054). The stand-in stays until the page loads again. A file that
  * fails is asked for again before anybody hears of it (openScreen, issue #1670).
  */
-export function screenFile<T>(load: () => Promise<T>, ms: number = SCREEN_FILE_MS, answers: () => Promise<boolean> = serverAnswers): Promise<T> {
+export function screenFile<T>(load: () => Promise<T>, ms: number = SCREEN_FILE_MS, answers: () => Promise<boolean> = () => serverAnswers()): Promise<T> {
   const loading = openScreen(load);
   return new Promise<T>((resolve, reject) => {
     let settled = false;
@@ -404,10 +403,16 @@ export function reloadOnce(now = Date.now(), storage: Storage | null = sessionSt
  * Loads the page again: as an update when there is another version to load, else as it is, with no word of one. Fulfilled once the page should
  * be gone, or at once and false when there is no internet and nothing loads.
  */
-async function loadPage(): Promise<boolean> {
-  if (isOffline() || (await newVersion())) {
-    if ((await loadOnTap()) === 'offline') return false;
-  } else location.reload();
+async function loadPage(tapped = true, update: () => Promise<Loaded> = loadOnTap): Promise<boolean> {
+  const works = async () => (tapped ? lineWorks() : !isOffline());
+  if (!(await works())) {
+    if ((await update()) === 'offline') return false;
+  } else if (!(await newVersion(false, false))) location.reload();
+  else if ((await update()) === 'offline') {
+    // The phone counts as offline, now or all along: the page loads as it is when the server answers all the same.
+    if (!(await works())) return false;
+    location.reload();
+  }
   await wait(LEAVE_MS);
   return true;
 }
@@ -415,9 +420,11 @@ async function loadPage(): Promise<boolean> {
 /** The words for a screen whose files did not arrive although the internet is there: nothing is known but that. */
 export const NOT_LOADED_WORDS = 'This page did not load. Check your internet, then try again.';
 /** Before Try again loads the page while something on it is unsaved. */
-export const UNSAVED_WORDS = 'To open this page the app must load again, and what you have not saved may be lost.';
-/** Every file is here, and this browser cannot read them. */
-export const OLD_BROWSER_WORDS = 'This browser is too old to open this page: update the browser or the phone, then try again.';
+export const UNSAVED_WORDS = 'The app must load again to open this page. Anything you have not saved may be lost.';
+/** For this long after those words appear a tap does nothing: the second tap of a double one would load the page before they can be read. */
+const READ_MS = 1_000;
+/** Every file is here, and after a page load this browser still says that it cannot read them: too old, or half a file keeps coming. */
+export const NOT_READ_WORDS = 'This page does not open in this browser. Try again. If it still does not open, update the browser.';
 
 /**
  * The router's error screen. A screen whose files did not arrive says so and tries again in place (issue #1670); only when there is another
@@ -425,16 +432,13 @@ export const OLD_BROWSER_WORDS = 'This browser is too old to open this page: upd
  */
 export function RouteError({ error }: ErrorComponentProps) {
   // A part of a screen that asked for its own file and not through screenFile: nothing is known of it, so only the page itself can load again.
-  const [lost] = useState(() =>
-    error instanceof ScreenFileLost
-      ? error
-      : isStaleAppError(error)
-        ? new ScreenFileLost(false, null, async (tapped) => {
-            if (tapped) await loadPage();
-            throw error;
-          }, error, false, 'unsaved')
-        : null,
-  );
+  const [lost] = useState(() => {
+    const part = (offline: boolean): ScreenFileLost =>
+      new ScreenFileLost(false, null, async (tapped) => {
+        throw part(tapped ? !(await loadPage()) : isOffline());
+      }, error, offline, 'unsaved');
+    return error instanceof ScreenFileLost ? error : isStaleAppError(error) ? part(false) : null;
+  });
   useEffect(() => {
     console.error('Screen error', error, ...(lost?.cause && lost === error ? [lost.cause] : []));
   }, [lost, error]);
@@ -469,8 +473,15 @@ function FileLost({ first }: { first: ScreenFileLost }) {
   const [busy, setBusy] = useState(false);
   // Waiting for the internet: it opens by itself once the server answers, as its words say.
   const [offline, setOffline] = useState(() => first.offline || isOffline());
-  // The person tapped, and only a page load is left while something is unsaved: said first, and done at the next tap.
-  const [warned, setWarned] = useState(false);
+  // The person tapped, and only a page load is left while something is unsaved: said first, and done at the next tap. It holds when that was said.
+  const [warned, setWarned] = useState<number | null>(null);
+  const asks = warned !== null && !offline;
+  useEffect(() => {
+    if (!asks) return;
+    // Saved meanwhile: there is nothing left to warn of.
+    const timer = window.setInterval(() => !pageHoldsWork() && setWarned(null), 300);
+    return () => window.clearInterval(timer);
+  }, [asks]);
   useEffect(() => {
     const gone = () => setOffline(true);
     window.addEventListener('offline', gone);
@@ -478,7 +489,16 @@ function FileLost({ first }: { first: ScreenFileLost }) {
   }, []);
   const again = useCallback(
     async (tapped: boolean) => {
-      if (tapped && !warned && lost.why === 'unsaved' && pageHoldsWork()) return setWarned(true);
+      if (tapped && lost.why === 'unsaved' && pageHoldsWork()) {
+        if (asks && Date.now() - warned < READ_MS) return;
+        if (!asks) {
+          setBusy(true);
+          const works = await lineWorks();
+          setBusy(false);
+          setOffline(!works);
+          return setWarned(works ? Date.now() : null);
+        }
+      }
       setBusy(true);
       let cutOff = false;
       try {
@@ -488,22 +508,23 @@ function FileLost({ first }: { first: ScreenFileLost }) {
       } catch (e) {
         if (e instanceof ScreenFileLost) {
           setLost(e);
-          setWarned(tapped && e.why === 'unsaved');
+          setWarned(tapped && e.why === 'unsaved' && pageHoldsWork() ? Date.now() : null);
           cutOff = e.offline;
         }
       }
-      setOffline(cutOff || isOffline());
+      setOffline(cutOff);
       setBusy(false);
     },
-    [lost, router, warned],
+    [lost, router, warned, asks],
   );
   useWhenBack(offline && !busy && !lost.update, useCallback(() => void again(false), [again]));
   if (lost.update) return <NewVersionReady />;
   return (
     <div role="alert" className="alert alert-info">
-      <p>{offline ? NOT_SAVED_WORDS : warned ? UNSAVED_WORDS : lost.why === 'old browser' ? OLD_BROWSER_WORDS : NOT_LOADED_WORDS}</p>
-      <BusyButton type="button" className="btn btn-primary" busy={busy} onClick={() => void again(true)}>
-        {warned && !offline ? 'Load the page again' : TRY_AGAIN}
+      <p>{offline ? NOT_SAVED_WORDS : asks ? UNSAVED_WORDS : lost.why === 'not read' ? NOT_READ_WORDS : NOT_LOADED_WORDS}</p>
+      {/* A key held down presses the button again and again: only the first one counts. */}
+      <BusyButton type="button" className="btn btn-primary" busy={busy} onKeyDown={(e) => e.repeat && e.key === 'Enter' && e.preventDefault()} onClick={() => void again(true)}>
+        {asks ? 'Load the page again' : TRY_AGAIN}
       </BusyButton>
     </div>
   );
