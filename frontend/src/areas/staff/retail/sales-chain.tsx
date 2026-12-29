@@ -6,7 +6,7 @@ import { ExportButton } from '../../../app/ui/ExportButton';
 import { SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import {
-  ALL_LEVELS, LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
+  ALL_LEVELS, LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, periodOf, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
   type ChainLevel, type ChainList, type OpenGroups, type Selection,
 } from './sales-chain-state';
 import {
@@ -314,6 +314,17 @@ function openRealChildKey(open: OpenGroups, parent: string, level: ChainLevel): 
   return undefined;
 }
 
+/** Where the open path ends, read from its keys alone: the level listed there (none at the end of the chain) and what was chosen on the way. */
+function openPlace(open: OpenGroups, chain: ChainLevel[], index: number, sel: Selection, parent: string): { level: ChainLevel | undefined; sel: Selection } {
+  const level = chain[index];
+  if (level === undefined) return { level, sel };
+  const all = pathKey(parent, level, ALL_KEY);
+  if (open.has(all)) return openPlace(open, chain, index + 1, sel, all);
+  const key = openRealChildKey(open, parent, level);
+  if (key === undefined) return { level, sel };
+  return openPlace(open, chain, index + 1, selectGroup(sel, level, isTimeLevel(level) ? periodOf(key) : { key }), pathKey(parent, level, key));
+}
+
 /** The groups of a first screen summed into the All row's own figures, once every page is in hand; a figure some group
  * lacks (profit, still unpaid) is left out rather than summed from a part. */
 function summed(items: SalesSummaryGroup[]): SalesSummaryGroup {
@@ -379,19 +390,22 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
     // A time level's key is the date itself (Today and Yesterday need no page to have loaded to know it); any other
     // level only ever becomes "chosen" from a row already on screen, so its group is already in hand.
     if (!group && !isTimeLevel(level)) {
+      // The levels below wait too, so the place is said from here, down to the last group opened: an export never takes the last days.
+      const place = <Here onHere={shared.onHere} {...openPlace(view.open, chain, index, sel, parent)} />;
       // The level's read failed with nothing in hand: say so with Try again, never Loading for ever (review of 3b52dde).
       const failed = query.data === undefined ? shownError(query) : null;
       if (failed) {
         return (
           <>
+            {place}
             <Problem error={failed} />
             <button type="button" onClick={() => void query.refetch()}>Try again</button>
           </>
         );
       }
-      return <p className="loading">Loading</p>;
+      return <>{place}<p className="loading">Loading</p></>;
     }
-    const here = selectGroup(sel, level, group ?? { key: chosenKey, from: chosenKey, to: chosenKey });
+    const here = selectGroup(sel, level, group ?? periodOf(chosenKey));
     // Issue #970: a way of paying that sold nothing here and only took in credit payments opens onto no sales.
     if (group && level === 'method' && (group.sales_count ?? 0) === 0) {
       return <p className="empty-state">No sales were paid this way here. This line only counts the credit payments received.</p>;

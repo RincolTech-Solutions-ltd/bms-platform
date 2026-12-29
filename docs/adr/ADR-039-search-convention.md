@@ -137,7 +137,8 @@ matching lives, how a ranked order pages, and how a search stays inside what the
    search keeps the last rows, dimmed, without the sum of them all (`heldWhile` in `held-answer.ts`); another way of paying, item or
    salesperson says Loading too. Who owes keeps its totals under another Late, Due soon or Later, because they are the same under each.
    The summary keeps the figures of the days picked before, under the name of those days and "Loading the days you picked", as since
-   issue #428; another shop, or no internet, takes them away.
+   issue #428; another shop, or no internet, takes them away. While a list of All sales or Credit sales loads,
+   or after it failed, Export asks for the new choice and for everything opened on the way, never for the last days.
 
 ## Consequences
 

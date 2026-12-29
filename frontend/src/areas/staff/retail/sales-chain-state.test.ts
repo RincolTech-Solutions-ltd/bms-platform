@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  DEFAULT_CHAIN, addLevel, chainUser, dropLevel, droppedLevels, effectiveChain, moveLevel, offersSales, overLines, parseChain, pathKey, readChain, selectGroup, shutGroup, toggleGroup, trailOf, usableChain, usableLevels, usualLevels, wholeSalesNote, writeChain,
+  DEFAULT_CHAIN, addLevel, chainUser, dropLevel, droppedLevels, effectiveChain, moveLevel, offersSales, overLines, parseChain, pathKey, periodOf, readChain, selectGroup, shutGroup, toggleGroup, trailOf, usableChain, usableLevels, usualLevels, wholeSalesNote, writeChain,
   type ChainLevel,
 } from './sales-chain-state';
 
@@ -169,5 +169,13 @@ describe('the open groups', () => {
     expect(trailOf(open)).toEqual([
       { key: '/branch:b1', label: 'Gayaza' }, { key: '/branch:b1/year:2026', label: '2026' }, { key: path, label: 'October 2026' },
     ]);
+  });
+});
+
+describe('a period named by its key alone (issue #1749)', () => {
+  it('is its first and last day', () => {
+    expect(periodOf('2026')).toEqual({ key: '2026', from: '2026-01-01', to: '2026-12-31' });
+    expect(periodOf('2028-02')).toEqual({ key: '2028-02', from: '2028-02-01', to: '2028-02-29' });
+    expect(periodOf('2026-10-19')).toEqual({ key: '2026-10-19', from: '2026-10-19', to: '2026-10-19' });
   });
 });
