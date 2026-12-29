@@ -147,8 +147,8 @@ class LeakageRealBooksIT extends IntegrationTest {
         long closing = newest.get("closing_minor").asLong()
                 + newest.path("other_movements_minor").asLong();
         LocalDate last = today.minusDays(lastBankedDaysAgo);
-        String on = DateTimeFormatter.ofPattern(last.getYear() == today.getYear() ? "d MMM" : "d MMM yyyy", Locale.UK)
-                .format(last);
+        String pattern = last.getYear() == today.getYear() ? "d MMM" : "d MMM yyyy";
+        String on = DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH).format(last);
         return String.format(
                         Locale.ROOT,
                         "cash_not_banked: Head Office: by the cash book, UGX %,d in cash has not been banked.",

@@ -56,7 +56,7 @@ final class LeakageRules {
     /** The days of their own a person needs at the shop, in the 8 weeks before, to be named at all (issue #1382). */
     static final int PERSON_FEWEST_DAYS = 10;
 
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.UK);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
 
     private LeakageRules() {}
 
@@ -419,7 +419,7 @@ final class LeakageRules {
     /** The bankings in the 12 weeks that show how often a shop banks. */
     static final int HABIT_BANKINGS = 4;
 
-    private static final DateTimeFormatter DAY_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.UK);
+    private static final DateTimeFormatter DAY_YEAR = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
     /**
      * The cash book's own figure of each shop's cash not banked, the closing cash of the Cash summary (issue #1382). It infers nothing:

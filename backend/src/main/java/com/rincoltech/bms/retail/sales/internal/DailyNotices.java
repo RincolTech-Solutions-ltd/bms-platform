@@ -46,7 +46,7 @@ class DailyNotices {
     /** The longest list of shops the body takes before it says how many more there are. */
     static final int SHOPS_MAX_CHARS = 140;
 
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.UK);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
 
     /** What a credit sale still owes, as in the credit control report: the unpaid total and a delivery fee left on the account. */
     private static final String FEE = "coalesce((SELECT o.delivery_fee_minor FROM retail_customer_orders o"

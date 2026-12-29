@@ -59,13 +59,15 @@ const WEEKLY_REASONS: Record<string, string | undefined> = {
 
 /** The day a week ended, as the business's own date: "14 Dec". */
 function day(at: string, zone?: string | null): string {
-  return showDayMonth(businessToday(new Date(at), zone || RETAIL_ZONE));
+  const ended = new Date(at);
+  return Number.isNaN(ended.getTime()) ? '' : showDayMonth(businessToday(ended, zone || RETAIL_ZONE));
 }
 
 /** "sent 14 Dec", "not sent: the email server did not answer in time", or "never" (ADR-187). */
 export function weeklyResultText(result: DataExportWeeklyResult | null | undefined, zone?: string | null): string {
   if (!result) return 'never';
-  const on = result.finished_at ? ` ${day(result.finished_at, zone)}` : '';
+  const sent = result.finished_at ? day(result.finished_at, zone) : '';
+  const on = sent && ` ${sent}`;
   if (result.status === 'emailed') return `sent${on}${result.attached === false ? ' as a link' : ''}`;
   const code = result.reason ?? '';
   const why = WEEKLY_REASONS[code] ?? (code.startsWith('smtp_rejected') ? 'the email server refused it' : 'the email could not be sent');

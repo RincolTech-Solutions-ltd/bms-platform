@@ -6,11 +6,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import com.rincoltech.bms.testsupport.HeldLocks;
 import java.math.BigDecimal;
+import java.sql.Connection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -405,5 +410,38 @@ class RetailQuickAddShopsIT extends IntegrationTest {
         assertThat(listed.get(0).get("product_id").asString()).isEqualTo(free.toString());
         assertThat(listed.get(0).get("qty").asString()).isEqualTo("2");
         assertThat(listed.get(0).get("sales_minor").asLong()).isEqualTo(1_800);
+    }
+
+    /**
+     * Issue #1707: an item sold in both shops gets more in each while a sale at the shop locked last holds it there and goes on to
+     * the numbering of the journal. Quick add waits for the item and has not taken the numbering for the first shop.
+     */
+    @Test
+    void aSplitThatWaitsForAShopsStockLeavesTheJournalFree() throws Exception {
+        UUID product = productOf(quickAdd(
+                split("Test Kettle", 1_000, "10", "5"), UUID.randomUUID().toString()));
+        List<UUID> shops = Stream.of(hq, br2).sorted().toList();
+        Map<String, Object> more = new LinkedHashMap<>();
+        more.put("product_id", product);
+        more.put("shops", List.of(Map.of("branch_id", hq, "qty", "3"), Map.of("branch_id", br2, "qty", "3")));
+        try (Connection sale = TestDatabase.ownerDataSource().getConnection()) {
+            sale.setAutoCommit(false);
+            HeldLocks.run(
+                    sale,
+                    "SELECT 1 FROM retail_stock_balances WHERE branch_id = ? AND product_id = ? FOR UPDATE",
+                    shops.getLast(),
+                    product);
+            CompletableFuture<ResponseEntity<JsonNode>> sent = HeldLocks.sentAndWaitingFor(
+                    sale, () -> quickAdd(more, UUID.randomUUID().toString()));
+            HeldLocks.run(
+                    sale,
+                    "SELECT 1 FROM tenant_sequences WHERE tenant_id = ? AND sequence_key = 'journal_no' FOR UPDATE",
+                    t.tenantId());
+            sale.commit();
+            ResponseEntity<JsonNode> added = sent.get(20, TimeUnit.SECONDS);
+            assertThat(added.getStatusCode()).as("%s", added.getBody()).isEqualTo(HttpStatus.CREATED);
+        }
+        assertThat(stockAt(hq, product)).isEqualByComparingTo("13");
+        assertThat(stockAt(br2, product)).isEqualByComparingTo("8");
     }
 }

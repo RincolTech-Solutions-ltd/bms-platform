@@ -320,7 +320,9 @@ class QuickAddService {
     /**
      * Issue #1161 (ADR-174): the item made once, each shop's quantity added there. Bought, one purchase names every shop's
      * quantity, so each share leaves that shop's own account (or is owed to the supplier); otherwise each shop gets its own
-     * opening movement. Shops are taken in id order, so two splits at once lock their balance rows in the same order.
+     * opening movement. Shops are taken in id order, so two splits at once lock their balance rows in the same order, and all of
+     * them before the first is added (issue #1707): a shop's journal entry holds the numbering of the journal, which a sale at the
+     * next shop needs while it holds the item there.
      */
     private QuickAdd splitNow(
             QuickAddRequest r,
@@ -344,6 +346,8 @@ class QuickAddService {
                     r.paidFrom(),
                     r.supplierId(),
                     level);
+        } else {
+            ordered.forEach(share -> ledger.lock(share.branchId(), product.id()));
         }
         LocalDate today = clock.today(tenant.profile().timezone());
         List<ShopAdded> added = new ArrayList<>();
@@ -352,7 +356,6 @@ class QuickAddService {
             UUID movementId = null;
             Long paidHere = null;
             if (bought == null) {
-                ledger.lock(share.branchId(), product.id());
                 movementId = addStock(id, share.branchId(), product, share.qty(), today, NOTE);
             } else {
                 paidHere = bought.paidByBranch().get(share.branchId());

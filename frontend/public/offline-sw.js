@@ -457,10 +457,21 @@ function bmsEscape(text) {
   return String(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 }
 
-function bmsWhen(iso) {
+const BMS_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A moment as "5 Sep, 14:05" on the business's clock, with the app's own word for the month: a browser's British words say "Sept" (issue #1699). */
+function bmsWhen(iso, zone) {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return '';
-  return at.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const words = (timeZone) => {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(at);
+    const of = (type) => parts.find((part) => part.type === type).value;
+    return `${Number(of('day'))} ${BMS_MONTHS[Number(of('month')) - 1]}, ${of('hour')}:${of('minute')}`;
+  };
+  try {
+    return words(zone || 'Africa/Kampala');
+  } catch (e) {
+    return words('Africa/Kampala');
+  }
 }
 
 /** The worker's own page when neither the saved shell nor the network can open the app: plain words, no script. */
@@ -473,7 +484,7 @@ async function bmsOfflinePage(url, serverDown = false) {
     lines.push(`Signed in: ${bmsEscape(me.full_name || 'you')}`);
     const shop = Array.isArray(me.branches) ? me.branches.find((b) => b && b.id === me.default_branch_id) : null;
     if (shop && shop.name) lines.push(`Shop: ${bmsEscape(shop.name)}`);
-    if (saved.catalogue && saved.catalogue.pricesAsOf) lines.push(`Items and prices saved ${bmsEscape(bmsWhen(saved.catalogue.pricesAsOf))}`);
+    if (saved.catalogue && saved.catalogue.pricesAsOf) lines.push(`Items and prices saved ${bmsEscape(bmsWhen(saved.catalogue.pricesAsOf, me.tenant_timezone))}`);
     const waiting = Number(saved.waiting) || 0;
     lines.push(
       waiting === 0
