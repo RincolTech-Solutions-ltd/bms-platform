@@ -79,6 +79,9 @@ export function ItemCodeLine({ id, category }: { id: string; category: Category 
   );
 }
 
+/** What is said of a quantity the phone cannot keep: while the form is open, and once the item is saved. */
+export interface QtyNotKept { open: string[]; saved: string }
+
 /** Why this person may not add an item here now, or null when they may. */
 function useWhyNot(ask: string, keepsOffline: boolean): { test: string; words: string } | null {
   const { me } = useStaff();
@@ -112,9 +115,9 @@ export function NewItemHere({ id, qtyLabel, qtyError, qtyNotKept, counting = fal
   qtyError?: string;
   /**
    * Issue #1746: the quantity needs the internet on this screen (Sell sends it as a count). Offline it is not asked, and these words
-   * say so of a quantity already typed, on the form and once more when the item is kept without it.
+   * say so of a quantity already typed: `open` on the form, a line each, and `saved` once the item is kept without it.
    */
-  qtyNotKept?: string;
+  qtyNotKept?: QtyNotKept;
   /** What the Description starts with: on Sell, what was typed in the search. */
   description?: string;
   /** What someone who may not add items is told, after "Not in the list?". */
@@ -125,8 +128,8 @@ export function NewItemHere({ id, qtyLabel, qtyError, qtyNotKept, counting = fal
   counting?: boolean;
   /** The buying price is asked for: always on Buy stock; on Count stock only for someone who may see it. */
   askCost: boolean;
-  /** Told true while the form is open or its last words show, so the screen keeps it drawn that long. */
-  onHold?: (hold: boolean) => void;
+  /** Told true while the form is open or its last words show, so the screen keeps it drawn that long, and whether the form is open. */
+  onHold?: (hold: boolean, open: boolean) => void;
   /** Opens the form with this name, from the full screen search (issue #1746). A form already open keeps what was typed. */
   start?: { name: string } | null;
   /** What takes the cursor once the form has closed and its button is gone. */
@@ -144,14 +147,14 @@ export function NewItemHere({ id, qtyLabel, qtyError, qtyNotKept, counting = fal
     if (!start) return;
     setNote(null);
     setOpen(true);
-    hold.current?.(true);
+    hold.current?.(true, true);
   }, [start]);
   // An open form stays when the network goes: Save says what is needed.
   if (whyNot && !(open && whyNot.test === 'offline-before')) return <p className="hint" data-testid={`${id}-${whyNot.test}`}>{whyNot.words}</p>;
   if (!open) {
     return (
       <>
-        <button type="button" id={`${id}-open`} className="btn-ghost" aria-expanded={false} onClick={() => { setNote(null); setOpen(true); onHold?.(true); }}>
+        <button type="button" id={`${id}-open`} className="btn-ghost" aria-expanded={false} onClick={() => { setNote(null); setOpen(true); onHold?.(true, true); }}>
           Not in the list? Add it here
         </button>
         {note && <p role="alert" className="alert alert-warning" data-testid={`${id}-note`}>{note}</p>}
@@ -162,7 +165,7 @@ export function NewItemHere({ id, qtyLabel, qtyError, qtyNotKept, counting = fal
   const close = (refused?: string | void) => {
     setNote(refused || null);
     setOpen(false);
-    onHold?.(Boolean(refused));
+    onHold?.(Boolean(refused), false);
     setTimeout(() => {
       const button = document.getElementById(`${id}-open`);
       if (button) button.focus();
@@ -178,7 +181,7 @@ function NewItemForm({ id, qtyLabel, qtyError, qtyNotKept, counting, askCost, in
   keeps: boolean;
   at?: AddsAt;
   qtyError?: string;
-  qtyNotKept?: string;
+  qtyNotKept?: QtyNotKept;
   initial?: string;
   qtyLabel?: string;
   counting: boolean;
@@ -268,7 +271,7 @@ function NewItemForm({ id, qtyLabel, qtyError, qtyNotKept, counting, askCost, in
       if (isKept(answer)) {
         screenToast?.(keptWords(answer.kept), 'info');
         // Issue #1739: the photo stays behind, said under the button once the form closes: the line's own toast takes the place of the one above.
-        const left = [qtyNotKept !== undefined && qty.trim() !== '' ? qtyNotKept : '', photo ? PHOTO_NOT_KEPT : ''].filter(Boolean).join(' ');
+        const left = [qtyNotKept !== undefined && qty.trim() !== '' ? qtyNotKept.saved : '', photo ? PHOTO_NOT_KEPT : ''].filter(Boolean).join(' ');
         await added(shownNew(), true, left, true);
         return;
       }
@@ -420,7 +423,9 @@ function NewItemForm({ id, qtyLabel, qtyError, qtyNotKept, counting, askCost, in
         hint={sellMinor !== null && costMinor !== null && costMinor > 0 && sellMinor <= costMinor ? `This is not above the buying price, ${money(costMinor)}.` : undefined}
         control={(props) => <MoneyAmountInput {...props} value={sell} onChange={setSell} autoComplete="off" />}
       />
-      {qtyOff && qty.trim() !== '' && <p role="status" className="hint" data-testid={`${id}-qty-not-kept`}>{qtyNotKept}</p>}
+      {qtyOff && qty.trim() !== '' && (
+        <div role="status" data-testid={`${id}-qty-not-kept`}>{qtyNotKept.open.map((line) => <p key={line} className="hint">{line}</p>)}</div>
+      )}
       {qtyLabel !== undefined && !qtyOff && (
         <Field
           id={`${id}-qty`}

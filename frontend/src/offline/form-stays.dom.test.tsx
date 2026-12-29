@@ -21,6 +21,8 @@ vi.mock('@tanstack/react-router', async (original) => {
 const createProduct = vi.fn();
 const createStocktake = vi.fn();
 const createCustomer = vi.fn();
+const branchRoles = vi.fn();
+const scanned = vi.fn();
 vi.mock('../api/retail', async (original) => {
   const real = await original<typeof import('../api/retail')>();
   return {
@@ -33,7 +35,8 @@ vi.mock('../api/retail', async (original) => {
       nameHints: () => Promise.resolve({ items: [], categories: [] }),
       listProducts: () => Promise.resolve([]),
       listCustomers: () => Promise.resolve([{ id: 'k1', name: 'Test Customer 01' }]),
-      branchRoles: () => Promise.reject(new TypeError('Failed to fetch')),
+      branchRoles: () => branchRoles(),
+      findByBarcode: (...a: unknown[]) => scanned(...a),
       stockedBranches: () => Promise.reject(new TypeError('Failed to fetch')),
       createProduct: (...a: unknown[]) => createProduct(...a),
       createStocktake: (...a: unknown[]) => createStocktake(...a),
@@ -45,7 +48,7 @@ vi.mock('../api/retail', async (original) => {
 
 const { mockMe } = await import('../api/retail-mock');
 const { StaffContext } = await import('../areas/staff/context');
-const { RecordSale, COUNT_NOT_KEPT } = await import('../areas/staff/retail/sale');
+const { RecordSale, COUNT_NOT_KEPT, COUNT_NOT_KEPT_YET } = await import('../areas/staff/retail/sale');
 const { KEPT_NOTE } = await import('../areas/staff/retail/new-item-here');
 const { PHOTO_NOT_KEPT } = await import('../areas/staff/retail/item-photo');
 const { OfflineProvider } = await import('./offline-context');
@@ -59,6 +62,7 @@ const rope = { id: 'p-old', code: 'ROP-1', description: 'Test Rope 5m', unit: 'p
 const catalogue = { pricesAsOf: new Date(Date.now() - 3_600_000).toISOString(), products: { [branch]: [rope] }, customers: [] };
 
 beforeEach(() => {
+  branchRoles.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')));
   setAccessToken('test-access-token');
   vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:test', revokeObjectURL: () => undefined }));
 });
@@ -67,6 +71,8 @@ afterEach(() => {
   createProduct.mockReset();
   createStocktake.mockReset();
   createCustomer.mockReset();
+  branchRoles.mockReset();
+  scanned.mockReset();
   sessionStorage.clear();
   localStorage.clear();
 });
@@ -74,12 +80,15 @@ afterEach(() => {
 function sell(online: boolean, me = admin) {
   const phone = testOffline(me, { online, catalogue });
   if (!phone) throw new Error('an administrator sells offline');
-  render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <StaffContext.Provider value={{ me, branch }}><OfflineProvider value={phone}><RecordSale /></OfflineProvider></StaffContext.Provider>
-    </QueryClientProvider>,
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // The shop is chosen in a select beside the page, as in the side menu.
+  const at = (shop: string) => (
+    <QueryClientProvider client={client}>
+      <select aria-label="Shop in use" /><StaffContext.Provider value={{ me, branch: shop }}><OfflineProvider value={phone}><RecordSale /></OfflineProvider></StaffContext.Provider>
+    </QueryClientProvider>
   );
-  return { phone, net: (up: boolean) => act(() => phone.connectivity.set(up)) };
+  const { rerender } = render(at(branch));
+  return { phone, net: (up: boolean) => act(() => phone.connectivity.set(up)), shop: (id: string) => rerender(at(id)) };
 }
 const form = () => screen.getByRole('group', { name: 'Add a new item' });
 const field = (label: RegExp) => within(form()).getByLabelText(label) as HTMLInputElement;
@@ -117,7 +126,7 @@ describe('Add it here on Sell when the network goes or comes back (issue #1746)'
     expect(within(form()).getByTestId('sale-new-kept-note').textContent).toBe(KEPT_NOTE);
     // The count needs the internet: said in place of the number typed, which is there again when the network is.
     expect(within(form()).queryByLabelText(/^How many you have here/)).toBeNull();
-    expect(within(form()).getByTestId('sale-new-qty-not-kept').textContent).toBe(COUNT_NOT_KEPT);
+    expect([...within(form()).getByTestId('sale-new-qty-not-kept').children].map((p) => p.textContent)).toEqual(COUNT_NOT_KEPT_YET);
     net(true);
     expect(field(/^How many you have here/).value).toBe('3');
     net(false);
@@ -179,6 +188,82 @@ describe('Add it here on Sell when the network goes or comes back (issue #1746)'
   });
 });
 
+describe('Sell opened with no internet in a business with branch roles (review of #1753)', () => {
+  const withRoles = { ...admin, module_capabilities: { ...admin.module_capabilities, retail: ['branch_roles'] } };
+  const answers = () => {
+    let answer: (roles: unknown[]) => void = () => undefined;
+    branchRoles.mockImplementation(() => new Promise((done) => { answer = done; }));
+    return (canSell: boolean) => act(async () => answer([{ branch_id: branch, role: canSell ? 'shop' : 'store', can_sell: canSell, can_receive: true }]));
+  };
+
+  it('keeps the open form while the roles are read once the network is back, and after', async () => {
+    const roles = answers();
+    const { net } = sell(false, withRoles);
+    fireEvent.click(await screen.findByRole('button', { name: 'Not in the list? Add it here' }));
+    await fill();
+    // The category picker gives the cursor back to its button a moment after a choice.
+    await waitFor(() => expect(document.activeElement).toBe(field(/^Category/)));
+    const [before, open] = [typed(), form()];
+    field(/^Selling price/).focus();
+    net(true);
+    await waitFor(() => expect(branchRoles).toHaveBeenCalled());
+    expect(form()).toBe(open);
+    await roles(true);
+    expect(form()).toBe(open);
+    expect(typed()).toEqual(before);
+    expect(document.activeElement).toBe(field(/^Selling price/));
+  });
+
+  it('still stops the sale when the roles say this branch is a store', async () => {
+    const roles = answers();
+    const { net } = sell(false, withRoles);
+    await screen.findByRole('button', { name: 'Not in the list? Add it here' });
+    net(true);
+    await waitFor(() => expect(branchRoles).toHaveBeenCalled());
+    await roles(false);
+    expect(await screen.findByTestId('store-branch')).toBeTruthy();
+    expect(document.getElementById('sale-scan')).toBeNull();
+  });
+
+  it('opened with the network, waits for the roles before the form is drawn', async () => {
+    const roles = answers();
+    sell(true, withRoles);
+    expect(await screen.findByText('Loading')).toBeTruthy();
+    expect(document.getElementById('sale-scan')).toBeNull();
+    await roles(true);
+    await waitFor(() => expect(document.getElementById('sale-scan')).toBeTruthy());
+  });
+});
+
+describe('scanning after a change of shop (review of #1753)', () => {
+  it('takes the cursor from the shop select, so the next scan lands on the sale', async () => {
+    const { shop } = sell(true);
+    await waitFor(() => expect(document.getElementById('sale-scan')).toBeTruthy());
+    screen.getByLabelText('Shop in use').focus();
+    shop(admin.branches?.[1]?.id ?? '');
+    await waitFor(() => expect(document.activeElement?.id).toBe('sale-scan'));
+    scanned.mockResolvedValue({ product: rope });
+    const box = document.activeElement as HTMLInputElement;
+    fireEvent.change(box, { target: { value: '6001234567892' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    expect(lines()[0]).toContain('Test Rope 5m');
+  });
+});
+
+describe('what an earlier search offered (review of #1753)', () => {
+  it('goes when the network goes, and is not back with it for words no longer searched', async () => {
+    const { net } = sell(true);
+    await searchNothing();
+    expect(screen.getByRole('link', { name: /^Quick add "Test Soap"/ })).toBeTruthy();
+    net(false);
+    expect(screen.queryByRole('link', { name: /^Quick add/ })).toBeNull();
+    net(true);
+    await screen.findByRole('combobox', { name: 'Find an item by name, code or category' });
+    expect(screen.queryByRole('link', { name: /^Quick add/ })).toBeNull();
+  });
+});
+
 describe('Add it here on a phone, where the search covers the page (issue #1746)', () => {
   const realMedia = window.matchMedia;
   beforeEach(() => {
@@ -218,6 +303,19 @@ describe('Add it here on a phone, where the search covers the page (issue #1746)
     await waitFor(() => expect(lines()).toHaveLength(2));
     expect(lines().join()).toContain('Test Soap 09');
     expect(phone.engine.snapshot().items).toHaveLength(online ? 0 : 1);
+  });
+
+  it('the next new item does not start with the name of the last one, also when something stayed to be said (review of #1753)', async () => {
+    const { net } = sell(true);
+    await find('Test Soap 09');
+    fireEvent.click(await within(search()).findByRole('button', { name: 'Not in the list? Add it here' }));
+    await fill();
+    type(/^How many you have here/, '3');
+    net(false);
+    save();
+    expect((await screen.findByTestId('sale-new-note')).textContent).toBe(COUNT_NOT_KEPT);
+    fireEvent.click(screen.getByRole('button', { name: 'Not in the list? Add it here' }));
+    expect(field(/^Description/).value).toBe('');
   });
 
   it('a second search with the form open keeps what was typed in it', async () => {

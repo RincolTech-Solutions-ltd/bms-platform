@@ -123,8 +123,7 @@ export function ScanBar({ id, branchId, onFound, autoFocus = false, toasts = fal
   const box = useRef<HTMLInputElement>(null);
   const holdFocus = autoFocus && finePointer();
   useEffect(() => {
-    // The box comes back when the network does (issue #1746): it never takes the cursor from a field someone is typing in.
-    if (holdFocus && !document.activeElement?.matches('input, textarea, select')) box.current?.focus();
+    if (holdFocus) box.current?.focus();
   }, [holdFocus]);
   // After a scan the box keeps the cursor for the next one, unless the person has since moved it to another field.
   const refocus = () => {

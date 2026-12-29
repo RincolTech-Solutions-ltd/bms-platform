@@ -83,6 +83,8 @@ const METHODS: PaidWay<SalePayment>[] = [
 export const ASK_OWNER_ITEM = 'Ask the owner to add it.';
 /** Issue #1746: a count is sent to the server at once, so a new item kept on the phone goes without it. */
 export const COUNT_NOT_KEPT = `The quantity was not kept. Once the item is sent, add it on ${WORDS.countStock}.`;
+/** The same on the open form, where nothing is saved yet: two short lines. */
+export const COUNT_NOT_KEPT_YET = ['The quantity will not be kept if you save now.', `Add it on ${WORDS.countStock} once the item is sent.`];
 /** Issue #1055: a credit sale is never kept on the phone, so one of a new item not sent yet waits for the item. */
 export const UNSENT_CREDIT = 'This sale has a new item added on this phone. Sell it on credit once the items are refreshed, in a few minutes; for now choose cash, mobile money or bank.';
 
@@ -892,8 +894,8 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         {(newItemHeld || startNew !== null || missing !== null || (offlineMode && pickView !== 'pictures')) && (
           <ScreenToast.Provider value={show}>
             <NewItemHere id="sale-new" description={missing?.term} ask={ASK_OWNER_ITEM} askCost={profit} keepsOffline
-              qtyLabel={mayCount ? 'How many you have here' : undefined} qtyError="Type how many you have here, more than 0." qtyNotKept={COUNT_NOT_KEPT}
-              start={startNew} focusAfter="sale-search-open" onHold={(hold) => { setNewItemHeld(hold); if (!hold) setStartNew(null); }} onAdded={(added) => addNew(added, missing?.clear)}
+              qtyLabel={mayCount ? 'How many you have here' : undefined} qtyError="Type how many you have here, more than 0." qtyNotKept={{ open: COUNT_NOT_KEPT_YET, saved: COUNT_NOT_KEPT }}
+              start={startNew} focusAfter="sale-search-open" onHold={(hold, open) => { setNewItemHeld(hold); if (!open) setStartNew(null); }} onAdded={(added) => addNew(added, missing?.clear)}
               at={{ value: branchId, places: (me.branches ?? []).filter((b) => b.id === branchId) }} />
             {missing !== null && <ScreenLink screen="quickAdd" to="/staff/retail/quick-add" search={{ name: missing.term }}>Quick add "{missing.term}" with its prices and stock</ScreenLink>}
           </ScreenToast.Provider>
@@ -1312,9 +1314,12 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
   const store =
     branchId !== null &&
     ((roles !== undefined && roles.some((r) => r.branch_id === branchId && !r.can_sell)) || (me.branches ?? []).some((b) => b.id === branchId && b.sells_goods === false));
-  // With branch roles on, the sale form waits for the roles, so it is never drawn at a store while they load.
+  // With branch roles on, the sale form waits for the roles, so it is not drawn at a store while they load. A form already drawn at
+  // this branch (opened with no internet, issue #1746) stays while they are read, with all that was typed; if they then say the
+  // branch is a store, its words take the form's place, and the server refuses a sale there meanwhile.
   const online = useOnline();
-  const waiting = online && capabilityOn(me, 'retail', BRANCH_ROLES) && (me.permissions ?? []).includes('retail.stock.read') && roles === undefined;
+  const [drawnAt, setDrawnAt] = useState<string | null>(null);
+  const waiting = online && drawnAt !== branchId && capabilityOn(me, 'retail', BRANCH_ROLES) && (me.permissions ?? []).includes('retail.stock.read') && roles === undefined;
   const [sale, setSale] = useState<Sale | null>(null);
   const [queued, setQueued] = useState<{ item: OutboxItem; photoLeft: boolean } | null>(null);
   const [received, setReceived] = useState<number>();
@@ -1325,6 +1330,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
   const noItems = useNoItemsYet();
   const [pickView, setPickView] = usePickView();
   const selling = branchId !== null && !waiting && !store && !queued && !sale;
+  useEffect(() => { if (selling) setDrawnAt(branchId); }, [selling, branchId]);
   // The receipt of the sale just made, with its number, stays until the cashier starts the next sale or leaves (#576, ADR-088).
   useUnsavedWork(sale !== null || queued !== null);
   return (
