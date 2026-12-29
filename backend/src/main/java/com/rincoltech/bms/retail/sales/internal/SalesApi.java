@@ -179,9 +179,10 @@ final class SalesApi {
                     "How the price of a line was chosen; absent on a line made without the price_lists capability")
     record LinePrice(
             @Schema(
-                    description = "retail (the product's sell price), list (a price list item), override (the seller's"
-                            + " price instead of the resolved one) or order_agreed (the price agreed on a customer"
-                            + " order that today's list would price otherwise, issue #385)")
+                    description =
+                            "retail (the product's sell price), list (a price list item), override (the seller's"
+                                    + " price instead of the resolved one) or order_agreed (the price agreed on a customer"
+                                    + " order that the list of the delivery day prices otherwise or has no price for, issues #385 and #1656)")
             String source,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) UUID priceListId,
@@ -195,7 +196,9 @@ final class SalesApi {
 
             @Schema(
                     description =
-                            "What the system resolved, per sale unit (per base unit when no pack), before any override")
+                            "What the system resolved, per sale unit (per base unit when no pack), before any override. For a"
+                                    + " price changed on a customer order: what was resolved when it was changed (issue"
+                                    + " #1660)")
             long resolvedUnitPriceMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) String overrideReason) {}

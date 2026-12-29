@@ -514,8 +514,9 @@ class CustomerOrdersService {
                         : "Price agreed on order " + h.orderNo();
                 // With pack sizes turned off since, the line is checked in base units, as delivery does (issue #1654);
                 // it is written below as it was ordered.
+                boolean inPieces = keep.unitId() != null && !unitsOn;
                 requested.add(
-                        keep.unitId() != null && !unitsOn
+                        inPieces
                                 ? new SaleLineRequest(
                                         l.productId(),
                                         keep.baseQty(),
@@ -523,7 +524,7 @@ class CustomerOrdersService {
                                         null,
                                         why)
                                 : new SaleLineRequest(l.productId(), l.qty(), keep.unitPriceMinor(), l.unitId(), why));
-                agreements.add(new SalesService.Agreement(keep.priceSource(), keep.overriddenBy()));
+                agreements.add(SalesService.Agreement.ofOrder(keep, inPieces));
             } else {
                 requested.add(new SaleLineRequest(
                         l.productId(), l.qty(), l.unitPriceMinor(), l.unitId(), l.priceOverrideReason()));
@@ -890,8 +891,9 @@ class CustomerOrdersService {
             // from.
             String agreed =
                     "override".equals(l.priceSource()) ? l.overrideReason() : "Price agreed on order " + h.orderNo();
-            agreements.add(new SalesService.Agreement(l.priceSource(), l.overriddenBy()));
-            if (l.unitId() != null && !unitsOn) {
+            boolean inPieces = l.unitId() != null && !unitsOn;
+            agreements.add(SalesService.Agreement.ofOrder(l, inPieces));
+            if (inPieces) {
                 // Pack sizes were switched off since the order: the line is sold in base units at the same line total.
                 saleLines.add(new SaleLineRequest(
                         l.productId(), l.baseQty(), Quantities.perBase(l.lineTotalMinor(), l.baseQty()), null, agreed));

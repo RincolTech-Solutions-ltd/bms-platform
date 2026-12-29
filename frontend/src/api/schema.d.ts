@@ -21080,7 +21080,7 @@ export interface components {
              */
             unit_price_minor?: number;
         };
-        /** @description The whole new set of items. A line left as it was (the same item, unit and quantity, with no price or the price agreed) keeps the price agreed; any other line is priced as a new order's would be */
+        /** @description The whole new set of items. A line left as it was (the same item, unit and quantity, with no price or the price agreed) keeps the price agreed; any other line is priced as a new order's would be. Once one line has line_no, only a line with the number of a line on the order can keep its price */
         RetailOrderItemsRequest: {
             lines: components["schemas"]["RetailOrderItemLineRequest"][];
             /** @description Why the items changed, kept in the order's history */
@@ -23426,10 +23426,10 @@ export interface components {
             price_list_id?: string;
             /**
              * Format: int64
-             * @description What the system resolved, per sale unit (per base unit when no pack), before any override
+             * @description What the system resolved, per sale unit (per base unit when no pack), before any override. For a price changed on a customer order: what was resolved when it was changed (issue #1660)
              */
             resolved_unit_price_minor?: number;
-            /** @description retail (the product's sell price), list (a price list item), override (the seller's price instead of the resolved one) or order_agreed (the price agreed on a customer order that today's list would price otherwise, issue #385) */
+            /** @description retail (the product's sell price), list (a price list item), override (the seller's price instead of the resolved one) or order_agreed (the price agreed on a customer order that the list of the delivery day prices otherwise or has no price for, issues #385 and #1656) */
             source?: string;
         };
         RetailSaleLineRequest: {

@@ -136,7 +136,9 @@ final class CustomerOrdersApi {
             name = "RetailOrderItemsRequest",
             description =
                     "The whole new set of items. A line left as it was (the same item, unit and quantity, with no price or"
-                            + " the price agreed) keeps the price agreed; any other line is priced as a new order's would be")
+                            + " the price agreed) keeps the price agreed; any other line is priced as a new order's would be."
+                            + " Once one line has line_no, only a line with the number of a line on the order can keep its"
+                            + " price")
     record ItemsRequest(
             @NotEmpty @Size(max = 200) List<@Valid @NotNull ItemLineRequest> lines,
 
