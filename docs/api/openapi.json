@@ -21324,12 +21324,50 @@
           }
         }
       },
+      "RetailOrderItemLineRequest" : {
+        "description" : "A line of the new items: as on a new order, with line_no",
+        "properties" : {
+          "line_no" : {
+            "description" : "The line_no of the order's line this one is, or 0 for a new line, which never takes a price agreed before. Once one line has it, a line without it is new. When no line has it, the lines are matched by item, unit, quantity and price (issue #1657)",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "price_override_reason" : {
+            "description" : "As on a sale: why the price differs from the price list's (price_lists capability)",
+            "maxLength" : 300,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "product_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "qty" : {
+            "example" : "2",
+            "type" : "string"
+          },
+          "unit_id" : {
+            "description" : "A pack unit of the product (units capability); absent means the base unit",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "unit_price_minor" : {
+            "description" : "The price agreed per unit_id (per base unit when none); absent keeps the price agreed on a line left as it was, and takes today's on any other",
+            "format" : "int64",
+            "maximum" : 10000000000000,
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "product_id", "qty" ]
+      },
       "RetailOrderItemsRequest" : {
         "description" : "The whole new set of items. A line left as it was (the same item, unit and quantity, with no price or the price agreed) keeps the price agreed; any other line is priced as a new order's would be",
         "properties" : {
           "lines" : {
             "items" : {
-              "$ref" : "#/components/schemas/RetailOrderLineRequest"
+              "$ref" : "#/components/schemas/RetailOrderItemLineRequest"
             },
             "maxItems" : 200,
             "minItems" : 0,

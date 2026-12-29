@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Product } from '../../../api/retail';
 import type { Order } from '../../../api/retail-orders';
 import {
-  addItem, blankDeliver, blankOrder, keptWords, payChoicesFor, buildDeliverRequest, buildItemsRequest, buildOrderRequest, deliverFigures, deliverProblem, feeOf, itemsDraft, keptLine, notedTyped, pricedItems, withoutTyped,
+  addItem, blankDeliver, blankOrder, closedLine, keptWords, payChoicesFor, buildDeliverRequest, buildItemsRequest, buildOrderRequest, deliverFigures, deliverProblem, feeOf, itemsDraft, keptLine, notedTyped, pricedItems, withoutTyped,
   itemsMayChange, itemsProblem, lookupKey, nextSteps, orderProblem, sourceLabel, stepOf, withItemsQty,
 } from './orders-state';
 import { canWriteOff, writeOffAmount, writeOffWarning } from './sale-actions-state';
@@ -136,27 +136,27 @@ describe('changing the items of an order (issue #393)', () => {
 
   it('keeps the price agreed on a line left as it was; a new quantity or a new item is priced again unless a price was typed', () => {
     const lines = itemsDraft(taken, { p1: romper }) ?? [];
-    expect(buildItemsRequest(taken, lines, '').lines[0]).toEqual({ product_id: 'p1', qty: '2.000', unit_price_minor: 9000 });
+    expect(buildItemsRequest(taken, lines, '').lines[0]).toEqual({ line_no: 1, product_id: 'p1', qty: '2.000', unit_price_minor: 9000 });
     // The quantity changed and the price left at today's (as the screen shows it): no price is sent, so the server prices the line
     // as on a new order, from the customer's price list or a quantity price break when there is one.
     const r = buildItemsRequest(taken, [withItemsQty(taken, lines[0]!, '3'), newLine({ ...romper, id: 'p2' })], ' Bigger size ');
-    expect(r.lines[0]).toEqual({ product_id: 'p1', qty: '3.000' });
-    // A brand new item at today's price: nothing to say about the price.
-    expect(r.lines[1]).toEqual({ product_id: 'p2', qty: '1.000' });
+    expect(r.lines[0]).toEqual({ line_no: 1, product_id: 'p1', qty: '3.000' });
+    // A brand new item at today's price: nothing to say about the price, and number 0 says it is new.
+    expect(r.lines[1]).toEqual({ line_no: 0, product_id: 'p2', qty: '1.000' });
     expect(r.note).toBe('Bigger size');
     expect(buildItemsRequest(taken, lines, '')).not.toHaveProperty('note');
     const typed = buildItemsRequest(taken, [{ ...lines[0]!, qty: '3', price: '8500', reason: 'Test regular customer' }], '');
-    expect(typed.lines[0]).toEqual({ product_id: 'p1', qty: '3.000', unit_price_minor: 8500, price_override_reason: 'Test regular customer' });
+    expect(typed.lines[0]).toEqual({ line_no: 1, product_id: 'p1', qty: '3.000', unit_price_minor: 8500, price_override_reason: 'Test regular customer' });
   });
 
-  it('sends a price changed from today\'s, and today\'s price at the quantity agreed so the server does not keep the agreed one', () => {
+  it('sends a price changed from today\'s, and a line taken off and put back as a new one', () => {
     const line = (itemsDraft(taken, { p1: romper }) ?? [])[0]!;
     // A bigger quantity at the price agreed: a change of price today, sent with its reason.
     const held = buildItemsRequest(taken, [{ ...line, qty: '3', reason: 'Test same price for three' }], '');
-    expect(held.lines[0]).toEqual({ product_id: 'p1', qty: '3.000', unit_price_minor: 9000, price_override_reason: 'Test same price for three' });
-    // The line taken off and put back at today's price, same quantity: today's price is sent, not the one agreed.
+    expect(held.lines[0]).toEqual({ line_no: 1, product_id: 'p1', qty: '3.000', unit_price_minor: 9000, price_override_reason: 'Test same price for three' });
+    // Taken off and put back at the same quantity it is a new line, which the server never gives the price agreed (issue #1657).
     const again = buildItemsRequest(taken, [{ ...newLine(romper), qty: '2' }], '');
-    expect(again.lines[0]).toEqual({ product_id: 'p1', qty: '2.000', unit_price_minor: 10000 });
+    expect(again.lines[0]).toEqual({ line_no: 0, product_id: 'p1', qty: '2.000' });
   });
 
   // Agreed 2 at 9000, today's (sell) price 10000.
@@ -165,12 +165,13 @@ describe('changing the items of an order (issue #393)', () => {
     ['new quantity at the price agreed, with a reason', '3', '9000', 'Test same price for three', true, { unit_price_minor: 9000, price_override_reason: 'Test same price for three' }],
     ['new quantity at today\'s price', '3', '10000', undefined, true, {}],
     ['quantity agreed at today\'s price', '2', '10000', undefined, true, { unit_price_minor: 10000 }],
+    ['new item like the one agreed', '2', '10000', undefined, false, {}],
     ['new item at today\'s price', '1', '10000', undefined, false, {}],
     ['new item at a typed price', '1', '8500', 'Test regular customer', false, { unit_price_minor: 8500, price_override_reason: 'Test regular customer' }],
   ] as const)('truth table: %s', (_name, qty, price, reason, onOrder, sent) => {
     const product = onOrder ? romper : { ...romper, id: 'p2' };
-    const line = { ...newLine(product), qty, price, ...(reason ? { reason } : {}) };
-    expect(buildItemsRequest(taken, [line], '').lines[0]).toEqual({ product_id: product.id, qty: `${qty}.000`, ...sent });
+    const line = { ...newLine(product), qty, price, ...(onOrder ? { lineNo: 1 } : {}), ...(reason ? { reason } : {}) };
+    expect(buildItemsRequest(taken, [line], '').lines[0]).toEqual({ line_no: onOrder ? 1 : 0, product_id: product.id, qty: `${qty}.000`, ...sent });
   });
 
   it('puts back on each of two lines of the same item, unit and quantity its own agreed price, after a typed price and after another quantity', () => {
@@ -181,18 +182,28 @@ describe('changing the items of an order (issue #393)', () => {
     expect(lines.map((l) => withoutTyped(twice, { ...l, price: '8000', typed: true }).price)).toEqual(['9000', '8500']);
     const back = lines.map((l) => withItemsQty(twice, withItemsQty(twice, l, '3'), '2'));
     expect(back.map((l) => l.price)).toEqual(['9000', '8500']);
-    expect(buildItemsRequest(twice, back, '').lines.map((l) => l.unit_price_minor)).toEqual([9_000, 8_500]);
+    expect(buildItemsRequest(twice, back, '').lines.map((l) => [l.line_no, l.unit_price_minor])).toEqual([[1, 9_000], [2, 8_500]]);
   });
 
-  it('never keeps a new line at the price agreed on an old one like it, and sends its price so the server does not either', () => {
+  it('never keeps a new line at the price agreed on an old one like it, and tells the server that it is new', () => {
     const lines = itemsDraft(taken, { p1: romper }) ?? [];
     const fresh = { ...newLine(romper), qty: '2' };
     expect(keptLine(taken, fresh)).toBe(false);
     const pricing = { checking: false, resolved: [{ unit_price_minor: 7_000 }, { unit_price_minor: 7_000 }] };
     const shown = pricedItems(taken, [withItemsQty(taken, lines[0]!, '5'), fresh], pricing);
     expect(shown.map((l) => l.price)).toEqual(['7000', '7000']);
-    // The old line is at another quantity, so without a price the server would give the new one the 9,000 agreed.
-    expect(buildItemsRequest(taken, shown, '', pricing).lines).toEqual([{ product_id: 'p1', qty: '5.000' }, { product_id: 'p1', qty: '2.000', unit_price_minor: 7_000 }]);
+    expect(buildItemsRequest(taken, shown, '', pricing).lines).toEqual([{ line_no: 1, product_id: 'p1', qty: '5.000' }, { line_no: 0, product_id: 'p1', qty: '2.000' }]);
+  });
+
+  it('says why a line cannot be sold as it is in at most 90 characters, without the name of the item when that is long', () => {
+    const said = (description: string, patch: Partial<Product>, unitId?: string) => closedLine(taken, { ...newLine({ ...romper, id: 'p1', description, ...patch } as Product), qty: '5', lineNo: 1, unitId });
+    const off = { active: false };
+    const roll = { packs: [{ unit_id: 'u-roll', unit: 'roll', factor: '100', active: true, purpose: 'buy' }] };
+    expect(said('Test Romper', off)).toBe('Test Romper is switched off: put it back or take it off.');
+    expect(said('Test Romper', roll, 'u-roll')).toBe('Test Romper is not sold by the roll any more: put it back or take it off.');
+    const long = 'Test Romper with a very long name, '.repeat(3);
+    expect(said(long, off)).toBe('This item is switched off: put it back or take it off.');
+    expect(said(long, roll, 'u-roll')).toBe('This item is not sold in that unit any more: put it back or take it off.');
   });
 
   it('notes a price typed in a draft of an earlier version', () => {

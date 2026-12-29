@@ -156,12 +156,15 @@ export function atAgreedQty(o: Pick<Order, 'lines'>, l: DraftLine): boolean {
 export function closedLine(o: Pick<Order, 'lines'>, l: DraftLine): string | null {
   if (keptLine(o, l)) return null;
   const name = l.product.description ?? 'This item';
-  const back = 'Put it back as it was ordered, or take it off.';
-  if (l.product.active === false) return `${name} is switched off. ${back}`;
+  if (l.product.active === false) return shortNote(`${name} is switched off: put it back or take it off.`, 'This item is switched off: put it back or take it off.');
   if (!l.unitId || sellingPacks(l.product).some((k) => k.unit_id === l.unitId)) return null;
   const unit = chosenPack(l.product, l.unitId)?.unit;
-  return `${name} is not sold ${unit ? `by the ${unitWord(unit)}` : 'in that unit'} any more. ${back}`;
+  const notSold = (item: string, how: string) => `${item} is not sold ${how} any more: put it back or take it off.`;
+  return shortNote(notSold(name, unit ? `by the ${unitWord(unit)}` : 'in that unit'), notSold('This item', 'in that unit'));
 }
+
+/** A note is at most 90 characters; an item with a long name is not named in it. */
+const shortNote = (named: string, plain: string): string => (named.length <= 90 ? named : plain);
 
 /**
  * The lines at the prices they are saved at, for a customer who may have a price list (issue #1654): the price agreed on a line left as it
@@ -184,10 +187,10 @@ export function pricingProblem(lines: DraftLine[], pricing: Pricing | undefined,
 }
 
 /**
- * The new items for the server. A line left as it is on the order (the same unit and quantity at the price agreed) sends the price agreed,
- * which the server keeps. Any other line is priced again exactly as on a new order: it sends a price only when one was typed, and otherwise
- * sends none, so the server prices it itself. The server finds the line to keep by item, unit and quantity, so a line that equals one of the
- * order in these but is not at its price always sends the price shown, or it would be saved at the agreed one.
+ * The new items for the server, each with the number of its line on the order, or 0 when it is new (issue #1657). A line left as it is (the
+ * same unit and quantity at the price agreed) sends the price agreed, which the server keeps. Any other line is priced again exactly as on a
+ * new order: it sends a price only when one was typed, and otherwise sends none, so the server prices it itself. A line at the quantity
+ * agreed always sends its price, because without one the server keeps the price agreed.
  *
  * With `pricing` (price lists on and a customer, issue #1654) the price shown is the server's own. `unpriced`: the customer's list prices the
  * order and this person sees no price of it, so only a price they typed is one to send.
@@ -197,9 +200,9 @@ export function buildItemsRequest(o: OrderLines, lines: DraftLine[], note: strin
     lines: lines.map((l, i) => {
       const f = lineFigures(l);
       if (!f) throw new Error('invalid line');
-      const likeOrdered = (o.lines ?? []).some((x) => x.product_id === l.product.id && (x.unit_id ?? '') === (l.unitId ?? '') && milliOf(x.qty ?? '0') === f.qtyMilli);
-      const sends = keptLine(o, l) || typedPrice(l, i, f.priceMinor, pricing, unpriced) || (likeOrdered && !unpriced);
+      const sends = atAgreedQty(o, l) || typedPrice(l, i, f.priceMinor, pricing, unpriced);
       return {
+        line_no: cameFrom(o, l)?.line_no ?? 0,
         product_id: l.product.id ?? '',
         qty: qtyString(f.qtyMilli),
         ...(l.unitId ? { unit_id: l.unitId } : {}),

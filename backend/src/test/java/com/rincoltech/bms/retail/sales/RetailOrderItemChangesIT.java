@@ -637,9 +637,13 @@ class RetailOrderItemChangesIT extends IntegrationTest {
      * the price}.
      */
     UUID buyerOnList(String name, List<Object[]> prices) {
+        return buyerOnList(name, false, prices);
+    }
+
+    UUID buyerOnList(String name, boolean strict, List<Object[]> prices) {
         capability("price_lists");
         UUID list = RetailTestSupport.id(
-                api.post("/price-lists", Map.of("name", "Test Wholesale " + name, "strict", false), PRICES));
+                api.post("/price-lists", Map.of("name", "Test Wholesale " + name, "strict", strict), PRICES));
         for (Object[] p : prices) {
             UUID product = (UUID) p[0];
             UUID unit = UUID.fromString(api.get("/products/" + product, ADMIN)
@@ -672,6 +676,47 @@ class RetailOrderItemChangesIT extends IntegrationTest {
                 Map.of("If-Match", String.valueOf(version)));
         assertThat(onList.getStatusCode()).as("%s", onList.getBody()).isEqualTo(HttpStatus.OK);
         return buyer;
+    }
+
+    /** Every list price of an item is stopped, as End does on the day a price started. */
+    void losePrices(UUID product) {
+        String yesterday =
+                LocalDate.now(ZoneId.of("Africa/Kampala")).minusDays(1).toString();
+        List<Map<String, Object>> rows = TestDatabase.owner()
+                .sql("SELECT id, price_list_id FROM retail_price_list_items WHERE tenant_id = ? AND product_id = ?")
+                .params(t.tenantId(), product)
+                .query()
+                .listOfRows();
+        assertThat(rows).isNotEmpty();
+        for (Map<String, Object> row : rows) {
+            ResponseEntity<JsonNode> ended = api.call(
+                    HttpMethod.PATCH,
+                    "/price-lists/" + row.get("price_list_id") + "/items/" + row.get("id"),
+                    Map.of("valid_to", yesterday),
+                    PRICES,
+                    "*",
+                    Map.of());
+            assertThat(ended.getStatusCode()).as("%s", ended.getBody()).isEqualTo(HttpStatus.OK);
+        }
+    }
+
+    /** A line of the order by its number, or a new one with 0. */
+    static Map<String, Object> numbered(int lineNo, Map<String, Object> line) {
+        Map<String, Object> l = new LinkedHashMap<>(line);
+        l.put("line_no", lineNo);
+        return l;
+    }
+
+    JsonNode saleOf(UUID order) {
+        ResponseEntity<JsonNode> done = api.postKeyed(
+                "/orders/" + order + "/deliver",
+                Map.of("payment_method", "cash"),
+                ORDERS,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(done.getStatusCode()).as("%s", done.getBody()).isEqualTo(HttpStatus.OK);
+        return api.get("/sales/" + done.getBody().get("sale_id").asString(), ADMIN)
+                .getBody();
     }
 
     /** How the current line of an order for an item was priced, as stored. */
@@ -1146,6 +1191,174 @@ class RetailOrderItemChangesIT extends IntegrationTest {
         assertThat(kept(cap)).isEqualByComparingTo("0");
         assertThat(shelf(romper)).isEqualByComparingTo("5");
         assertThat(shelf(cap)).isEqualByComparingTo("9");
+        assertKeptMatchesOpenOrders();
+    }
+
+    // ---- a price agreed that the list lost, and line numbers -------------------------------------------
+
+    /**
+     * Issue #1656: a strict list that has no price any more for an item at a price agreed stops neither a change of the other
+     * items nor the delivery, and the sale has the price agreed. A new quantity and a new line of that item are refused, also at a
+     * typed price.
+     */
+    @Test
+    void aStrictListThatLostAnAgreedPriceStopsNeitherAChangeNorTheDelivery() {
+        api.stockUp(hq, romper, "20");
+        api.stockUp(hq, bib, "20");
+        api.stockUp(hq, cap, "20");
+        // The cap is agreed at what is also its retail price.
+        UUID buyer = buyerOnList(
+                "Test Customer 07",
+                true,
+                List.of(new Object[] {romper, "0", 9_000}, new Object[] {cap, "0", 4_000}, new Object[] {bib, "0", 2_200
+                }));
+        UUID id = placedAs(ORDERS, buyer, List.of(line(romper, "2"), line(cap, "1")));
+        losePrices(romper);
+        losePrices(cap);
+
+        ResponseEntity<JsonNode> added = change(
+                id, List.of(numbered(1, line(romper, "2")), numbered(2, line(cap, "1")), numbered(0, line(bib, "1"))));
+        assertThat(added.getStatusCode()).as("%s", added.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(lines(added.getBody()))
+                .containsExactly("OIC-ROMPER x2 @9000", "OIC-CAP x1 @4000", "OIC-BIB x1 @2200");
+        assertThat(storedLine(id, romper).get("price_source")).isEqualTo("list");
+
+        String before = etag(id);
+        String override = ORDERS + ",retail.price.override";
+        Map<String, Object> cap1 = numbered(2, line(cap, "1"));
+        for (List<Map<String, Object>> refused : List.of(
+                List.of(numbered(1, line(romper, "3")), cap1),
+                List.of(numbered(1, priced(romper, "3", 9_000, "Test regular customer price")), cap1),
+                List.of(numbered(1, line(romper, "2")), cap1, numbered(0, line(romper, "2"))),
+                List.of(numbered(0, line(romper, "2")), cap1),
+                List.of(line(romper, "3"), line(cap, "1")))) {
+            ResponseEntity<JsonNode> r =
+                    change(id, refused, override, "*", UUID.randomUUID().toString(), before);
+            assertThat(r.getStatusCode())
+                    .as("%s: %s", refused, r.getBody())
+                    .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+            assertThat(code(r)).isEqualTo("no_price_in_list");
+        }
+        assertThat(etag(id)).isEqualTo(before);
+        assertKeptMatchesOpenOrders();
+
+        JsonNode sale = saleOf(id);
+        assertThat(sale.get("total_minor").asLong()).isEqualTo(24_200);
+        List<String> sold = new ArrayList<>();
+        sale.get("lines")
+                .forEach(l -> sold.add(l.get("unit_price_minor").asLong() + " "
+                        + l.get("price").get("source").asString()));
+        assertThat(sold).containsExactly("9000 order_agreed", "4000 order_agreed", "2200 list");
+        assertThat(kept(romper)).isEqualByComparingTo("0");
+        assertKeptMatchesOpenOrders();
+    }
+
+    /**
+     * Issues #1656 and #1657: with pack sizes turned off and price lists on, a line agreed on a list in a pack keeps its pack, its
+     * price and how that was chosen; also once a strict list has no price for the single unit, and the sale has the same total.
+     */
+    @Test
+    void aPackAgreedOnAStrictListIsKeptAndDeliveredWithPackSizesOff() {
+        capability("units");
+        UUID carton = api.unit("oic-carton-strict");
+        ResponseEntity<JsonNode> pack =
+                api.post("/products/" + romper + "/units", Map.of("unit_id", carton, "factor", "6"), ADMIN);
+        assertThat(pack.getStatusCode()).as("%s", pack.getBody()).isEqualTo(HttpStatus.CREATED);
+        api.stockUp(hq, romper, "30");
+        api.stockUp(hq, bib, "10");
+        UUID buyer = buyerOnList(
+                "Test Customer 08", true, List.of(new Object[] {romper, "0", 9_000}, new Object[] {bib, "0", 2_200}));
+        Map<String, Object> twoCartons = line(romper, "2");
+        twoCartons.put("unit_id", carton);
+        UUID id = placedAs(ORDERS, buyer, List.of(twoCartons));
+        Map<String, Object> agreed = storedLine(id, romper);
+        assertThat(agreed.get("price_source")).isEqualTo("list");
+
+        capability("units", false);
+        for (String bibs : List.of("1", "2")) {
+            ResponseEntity<JsonNode> r =
+                    change(id, List.of(numbered(1, twoCartons), numbered("1".equals(bibs) ? 0 : 2, line(bib, bibs))));
+            assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+            assertThat(lines(r.getBody())).containsExactly("OIC-ROMPER x2 @54000", "OIC-BIB x" + bibs + " @2200");
+            assertThat(r.getBody().get("lines").get(0).get("unit_id").asString())
+                    .isEqualTo(carton.toString());
+            assertThat(storedLine(id, romper)).isEqualTo(agreed);
+            // The second time round the list has no price for the romper any more.
+            if ("1".equals(bibs)) {
+                losePrices(romper);
+            }
+        }
+        assertThat(kept(romper)).isEqualByComparingTo("12");
+        assertKeptIsSound(romper);
+
+        JsonNode sale = saleOf(id);
+        assertThat(sale.get("total_minor").asLong()).isEqualTo(112_400);
+        assertThat(sale.get("lines").get(0).get("unit_price_minor").asLong()).isEqualTo(9_000);
+        assertThat(kept(romper)).isEqualByComparingTo("0");
+    }
+
+    /**
+     * Issue #1657: a line sent with a number is matched to that line of the order only, and a new line to none. The order has 1 at
+     * 9,000 and 2 at 8,500 of one item, and today's price is 10,000.
+     */
+    @Test
+    void aLineIsMatchedByItsNumberAndANewLineNeverTakesAnAgreedPrice() {
+        api.stockUp(hq, romper, "40");
+        UUID buyer = buyerOnList(
+                "Test Customer 09", List.of(new Object[] {romper, "0", 9_000}, new Object[] {romper, "2", 8_500}));
+        List<Map<String, Object>> taken = List.of(line(romper, "1"), line(romper, "2"));
+        UUID a = placedAs(ORDERS, buyer, taken);
+        UUID b = placedAs(ORDERS, buyer, taken);
+        UUID c = placedAs(ORDERS, buyer, taken);
+        assertThat(lines(api.get("/orders/" + a, ORDERS).getBody()))
+                .containsExactly("OIC-ROMPER x1 @9000", "OIC-ROMPER x2 @8500");
+        losePrices(romper);
+
+        // The first line made 2 is not the second one, at its price neither: that is a price typed.
+        String before = etag(a);
+        ResponseEntity<JsonNode> typed = change(
+                a,
+                List.of(numbered(1, priced(romper, "2", 8_500, null)), numbered(2, line(romper, "2"))),
+                ORDERS,
+                "*",
+                UUID.randomUUID().toString(),
+                before);
+        assertThat(typed.getStatusCode()).as("%s", typed.getBody()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> larger =
+                change(a, List.of(numbered(1, line(romper, "2")), numbered(2, line(romper, "2"))));
+        assertThat(larger.getStatusCode()).as("%s", larger.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(lines(larger.getBody())).containsExactly("OIC-ROMPER x2 @10000", "OIC-ROMPER x2 @8500");
+
+        // Taken off and added again, the item is at today's price; so is a line with no number beside a numbered one.
+        ResponseEntity<JsonNode> again =
+                change(a, List.of(numbered(2, line(romper, "2")), numbered(0, line(romper, "1"))));
+        assertThat(lines(again.getBody())).containsExactly("OIC-ROMPER x2 @8500", "OIC-ROMPER x1 @10000");
+        ResponseEntity<JsonNode> beside = change(b, List.of(numbered(1, line(romper, "1")), line(romper, "2")));
+        assertThat(lines(beside.getBody())).containsExactly("OIC-ROMPER x1 @9000", "OIC-ROMPER x2 @10000");
+        ResponseEntity<JsonNode> allNew =
+                change(c, List.of(numbered(0, line(romper, "1")), numbered(0, line(romper, "2"))));
+        assertThat(lines(allNew.getBody())).containsExactly("OIC-ROMPER x1 @10000", "OIC-ROMPER x2 @10000");
+        assertKeptMatchesOpenOrders();
+    }
+
+    /** Issue #1657: a number that is not on the order, one sent twice and one below 0 are refused, and nothing changes. */
+    @Test
+    void aLineNumberNotOnTheOrderOrSentTwiceIsRefused() {
+        api.stockUp(hq, romper, "10");
+        UUID id = placed(List.of(line(romper, "1"), line(romper, "2")));
+        String before = etag(id);
+        Map<String, Map<String, Object>> wrong = Map.of(
+                "unknown_line", numbered(3, line(romper, "2")),
+                "duplicate", numbered(1, line(romper, "2")),
+                "lines[1].line_no", numbered(-1, line(romper, "2")));
+        wrong.forEach((words, second) -> {
+            ResponseEntity<JsonNode> r = change(id, List.of(numbered(1, line(romper, "1")), second));
+            assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+            assertThat(code(r)).isEqualTo("validation_failed");
+            assertThat(r.getBody().toString()).contains(words);
+        });
+        assertThat(etag(id)).isEqualTo(before);
+        assertThat(kept(romper)).isEqualByComparingTo("3");
         assertKeptMatchesOpenOrders();
     }
 }

@@ -52,6 +52,39 @@ final class CustomerOrdersApi {
             @Schema(description = "As on a sale: why the price differs from the price list's (price_lists capability)")
             String priceOverrideReason) {}
 
+    @Schema(
+            name = "RetailOrderItemLineRequest",
+            description = "A line of the new items: as on a new order, with line_no")
+    record ItemLineRequest(
+            @NotNull UUID productId,
+
+            @NotNull @Positive @Digits(integer = 11, fraction = 3) @Schema(type = "string", example = "2")
+            BigDecimal qty,
+
+            @PositiveOrZero
+            @Max(RetailCatalogue.MAX_AMOUNT_MINOR)
+            @Schema(
+                    description =
+                            "The price agreed per unit_id (per base unit when none); absent keeps the price agreed on"
+                                    + " a line left as it was, and takes today's on any other")
+            Long unitPriceMinor,
+
+            @Schema(description = "A pack unit of the product (units capability); absent means the base unit")
+            UUID unitId,
+
+            @Size(max = 300)
+            @Schema(description = "As on a sale: why the price differs from the price list's (price_lists capability)")
+            String priceOverrideReason,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @PositiveOrZero
+            @Schema(
+                    description =
+                            "The line_no of the order's line this one is, or 0 for a new line, which never takes a"
+                                    + " price agreed before. Once one line has it, a line without it is new. When no line has it,"
+                                    + " the lines are matched by item, unit, quantity and price (issue #1657)")
+            Integer lineNo) {}
+
     @Schema(name = "RetailOrderRequest")
     record OrderRequest(
             @Schema(description = "Defaults to the caller's one branch; a shop, never a store")
@@ -105,7 +138,7 @@ final class CustomerOrdersApi {
                     "The whole new set of items. A line left as it was (the same item, unit and quantity, with no price or"
                             + " the price agreed) keeps the price agreed; any other line is priced as a new order's would be")
     record ItemsRequest(
-            @NotEmpty @Size(max = 200) List<@Valid @NotNull OrderLineRequest> lines,
+            @NotEmpty @Size(max = 200) List<@Valid @NotNull ItemLineRequest> lines,
 
             @Size(max = 300) @Schema(description = "Why the items changed, kept in the order's history")
             String note) {}

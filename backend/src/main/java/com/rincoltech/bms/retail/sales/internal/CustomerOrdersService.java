@@ -26,6 +26,7 @@ import com.rincoltech.bms.retail.sales.internal.CustomerOrdersApi.DeliverRequest
 import com.rincoltech.bms.retail.sales.internal.CustomerOrdersApi.Delivered;
 import com.rincoltech.bms.retail.sales.internal.CustomerOrdersApi.FeePaymentRequest;
 import com.rincoltech.bms.retail.sales.internal.CustomerOrdersApi.FeesReport;
+import com.rincoltech.bms.retail.sales.internal.CustomerOrdersApi.ItemLineRequest;
 import com.rincoltech.bms.retail.sales.internal.CustomerOrdersApi.ItemsRequest;
 import com.rincoltech.bms.retail.sales.internal.CustomerOrdersApi.Lookup;
 import com.rincoltech.bms.retail.sales.internal.CustomerOrdersApi.Order;
@@ -57,7 +58,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -450,7 +451,7 @@ class CustomerOrdersService {
                 () -> doChangeItems(id, ifMatch, r));
     }
 
-    /** An item in a unit: how a line of the new items finds the line it keeps. */
+    /** An item in a unit: how the history puts the old and the new lines side by side. */
     private record LineKey(UUID productId, UUID unitId) {}
 
     /** A line of the new items as it is written: in the unit ordered, at its price, with how that price was chosen. */
@@ -483,11 +484,12 @@ class CustomerOrdersService {
         }
         branches.requireSells(h.branchId(), "branch_id");
         List<StoredLine> was = repo.lines(id);
-        Map<LineKey, List<StoredLine>> onOrder = new HashMap<>();
-        for (StoredLine l : was) {
-            onOrder.computeIfAbsent(new LineKey(l.productId(), l.unitId()), k -> new ArrayList<>())
-                    .add(l);
-        }
+        // Issue #1657: a caller that sends line numbers says itself which line is which. The version was checked above,
+        // so they are the numbers of these lines. A caller from before that sends none, and its lines are matched by
+        // what they hold.
+        boolean numbered = r.lines().stream().anyMatch(l -> l.lineNo() != null);
+        requireLinesOfTheOrder(was, r.lines());
+        List<StoredLine> unmatched = new ArrayList<>(was);
         // A line left as it was (the same item, unit and quantity, with no price or the price agreed)
         // keeps the price agreed and how it was chosen: it goes to priceLines with an Agreement, as on
         // delivery, so an item switched off or a cost risen since does not block the change. Every other
@@ -498,16 +500,15 @@ class CustomerOrdersService {
         List<StoredLine> kept = new ArrayList<>();
         List<SaleLineRequest> requested = new ArrayList<>();
         List<SalesService.Agreement> agreements = new ArrayList<>();
-        for (CustomerOrdersApi.OrderLineRequest l : r.lines()) {
-            List<StoredLine> same = onOrder.getOrDefault(new LineKey(l.productId(), l.unitId()), List.of());
-            StoredLine keep = same.stream()
-                    .filter(s -> s.qty().compareTo(l.qty()) == 0
-                            && (l.unitPriceMinor() == null || l.unitPriceMinor() == s.unitPriceMinor()))
+        for (ItemLineRequest l : r.lines()) {
+            StoredLine keep = unmatched.stream()
+                    .filter(s -> !numbered || l.lineNo() != null && l.lineNo() == s.lineNo())
+                    .filter(s -> leftAsItWas(s, l))
                     .findFirst()
                     .orElse(null);
             kept.add(keep);
             if (keep != null) {
-                same.remove(keep);
+                unmatched.remove(keep);
                 String why = "override".equals(keep.priceSource())
                         ? keep.overrideReason()
                         : "Price agreed on order " + h.orderNo();
@@ -622,6 +623,35 @@ class CustomerOrdersService {
         after.put("items_revision", revision);
         audit.record(new AuditLog.Entry("retail.order.items_changed", ORDER, id, h.branchId(), before, after));
         return view(repo.find(id, false).orElseThrow(), true);
+    }
+
+    /** The same item, unit and quantity, with no price or the price agreed. */
+    private static boolean leftAsItWas(StoredLine s, ItemLineRequest l) {
+        return s.productId().equals(l.productId())
+                && Objects.equals(s.unitId(), l.unitId())
+                && s.qty().compareTo(l.qty()) == 0
+                && (l.unitPriceMinor() == null || l.unitPriceMinor() == s.unitPriceMinor());
+    }
+
+    /** A line number sent is one of the order's, once; 0 is a new line (issue #1657). */
+    private static void requireLinesOfTheOrder(List<StoredLine> was, List<ItemLineRequest> lines) {
+        List<FieldProblem> problems = new ArrayList<>();
+        Set<Integer> named = new HashSet<>();
+        for (int i = 0; i < lines.size(); i++) {
+            Integer no = lines.get(i).lineNo();
+            if (no == null || no == 0) {
+                continue;
+            }
+            if (was.stream().noneMatch(s -> s.lineNo() == no)) {
+                problems.add(
+                        new FieldProblem("lines[" + i + "].line_no", "unknown_line", "The order has no such line."));
+            } else if (!named.add(no)) {
+                problems.add(new FieldProblem("lines[" + i + "].line_no", "duplicate", "This line is named twice."));
+            }
+        }
+        if (!problems.isEmpty()) {
+            throw ApiException.validation(problems);
+        }
     }
 
     /** True when the new lines are the old ones: the same items, units, quantities and prices in any order. */

@@ -1547,8 +1547,8 @@ own: the order is copied from the chat, so the form asks for the phone first and
   step, source and a search on the number, name or phone, newest first; each card shows who, the phone as a call link, where, when, the
   items at the prices agreed, the fee and the total, with Packed, Out for delivery (who takes it), Delivered and Cancel (why). Links to
   Delivery fees and cancellations, Stock and Credit sales.
-- **New order**: the phone first; with nine digits or more an earlier customer is found (`/retail/orders/customer-lookup`) and Use these
-  details fills the name, the credit buyer, the place and the fee; where it came from as six choices; the items through the usual item
+- **New order**: the phone first; with nine digits or more an earlier customer is found (`/retail/orders/customer-lookup`), or one of the list
+  with no order yet ("Test Buyer 01 is on your list.", issue #1658), and Use these details fills the name, the credit buyer, the place and the fee; where it came from as six choices; the items through the usual item
   search (with the shop's stock) and the sale's line cards (packs, a changed price); the place (empty: collects at the shop), the day, the fee
   and notes; the totals. Saving keeps the items aside; the draft and its Idempotency-Key survive a reload.
 - **Delivered**: How is it paid?, in one row since issue #1507 with the full words of the way chosen on a line under it: Cash, all of it; Mobile money, all of it; Bank, all of it; Part now, the rest later (the amount, at least
@@ -1560,7 +1560,7 @@ own: the order is copied from the chat, so the form asks for the phone first and
   the order is ordered or packed (issue #393: the same item picker and line cards as New order, the items at the price agreed, a new
   item or a new quantity at today's price (the price shown changes with the quantity), why a price changed, why the items changed for the history; a packed order
   goes back to ordered and says to pack it again; the picker adds an item once per item and unit, so a second unit of an item on the order is its own line; a line
-  left as agreed sends the price agreed and keeps it; at the quantity agreed but another price it sends the price shown; any other line sends a
+  left as agreed sends the price agreed and keeps it; at the quantity agreed but another price it sends the price shown; each line sends its number on the order, or 0 when it is new (issue #1657); any other line sends a
   price only when the one shown differs from the sell price, as New order does, so with price lists on the server may charge the customer's list
   price or a quantity price break, which it then shows, issue #1654), Change the
   delivery details (name, phone, place, day, fee, notes), Open sale (the ordinary sale view, with its payments, returns and void) once delivered,
