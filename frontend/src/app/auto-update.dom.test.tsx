@@ -584,6 +584,8 @@ describe('the update screen never hangs', () => {
     await act(async () => mod.forceUpdate(async () => 'waiting', () => true));
     setUnsavedWork('test-cart', true);
     await act(async () => {
+      // Touched since: else the update, free again when the test lets go of the cart, would load the page in the middle of a later test.
+      mod.updater.activity();
       mod.updater.workerChanged();
       await new Promise((r) => setTimeout(r, 20));
     });
