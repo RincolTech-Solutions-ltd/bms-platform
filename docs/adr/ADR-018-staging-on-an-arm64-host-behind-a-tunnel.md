@@ -360,3 +360,9 @@ covers it, and no business can have it, because a business's host ends in `-bms`
 callbacks (`bms-callbacks.rincoltech.com`) keep their names. It is a plan only: production is not provisioned, and this change makes
 no DNS record. The Terraform module no longer lists `bms`, so the first apply cannot add a second record beside the
 website's.
+
+## Amendment, 30 December 2026: `user.slice` has no cap in force (issue #1600)
+
+The amendments of 24 October and 16 November add up our slice and a cap of 5500M on `user.slice`. Read on the host on 30 December 2026,
+`user.slice` had no cap, and the limits of the host's workloads together are more than its memory. The slice therefore stays at
+2000M/2100M, and what starts a memory-only job keeps asking the host's `MemAvailable` first (ADR-250).

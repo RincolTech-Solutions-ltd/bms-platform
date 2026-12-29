@@ -243,8 +243,8 @@ random_hex() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 # Staging's bms.slice (issue #951, item 1): the drill's container sits in it beside the live stack, so the host's
 # MemAvailable says nothing about the drill's room. read_slice reads the slice's memory files through the docker the drill
 # already runs (a throwaway container of the same image, the slice's folder mounted read only) and sets SLICE_FREE_MB
-# (memory.high, else memory.max, less what the slice uses, its inactive file cache aside, as rh_require_room in
-# restore-drill.sh counts it) and SLICE_OOM (the oom count of memory.events.local: how often the slice ITSELF hit its
+# (memory.high, else memory.max, less what the slice uses, its inactive file cache aside; rh_require_room in
+# restore-drill.sh also takes the active cache as free and leaves the live stack a margin, ADR-250) and SLICE_OOM (the oom count of memory.events.local: how often the slice ITSELF hit its
 # limit; a container hitting its own cap never raises it). Each is empty when it cannot be read.
 # JUSTIFICATION-A3: the remote drill had no way to read the slice; the host-side rh_require_room cannot run over ssh.
 SLICE_DIR=/sys/fs/cgroup/bms.slice

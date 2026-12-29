@@ -16,7 +16,7 @@
 #      changes. A failed migration stops the deploy with the old version still serving;
 #   4. switch api, web and proxy (and cloudflared, where BMS_EDGE_SERVICES names it) to the verified
 #      digests. Only these named services are touched here (ADR-018 finding M4). postgres is recreated
-#      only by step 2, and only when its own settings in the compose file changed.
+#      only by step 2, and only when its own settings in the compose file or .env changed.
 #      Just before each switch, the outgoing web build's hashed files are copied into the web_assets
 #      volume, which the new web container keeps serving, so a phone on the previous app copy still
 #      loads its screens (ADR-078). api and web switch without a gap (ADR-083): the new container
@@ -206,7 +206,7 @@ if [[ -n "$CURRENT_CREATED" && -n "$API_CREATED" && "$API_CREATED" < "$CURRENT_C
 fi
 
 # The named application services this deploy switches; postgres is never in this list
-# (ADR-018 finding M4): only the start of postgres above recreates it, and only when its own settings
+# (ADR-018 finding M4): only the start of postgres further down recreates it, and only when its own settings
 # changed. Rollback uses the same list.
 APP_SERVICES=(api web proxy)
 if [ -n "$EDGE_SERVICES" ]; then
