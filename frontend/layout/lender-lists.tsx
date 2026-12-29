@@ -64,14 +64,19 @@ const period = (start: string, end: string): IncomePeriod => ({
   start, end, interest_minor: 1_000_000, fees_minor: 100_000, penalties_minor: 0, gross_minor: 1_100_000, recovered_minor: 0, written_off_minor: 0, expenses_minor: 0, net_minor: 1_100_000 + Number(start.slice(5, 7)) * 10_000,
   collected_minor: 0, disbursed_minor: 0, disbursed_loans: 0,
 });
+// window.hold() keeps every answer back until window.answer(), as a slow line does (review of #1745).
+let held: Promise<void> | null = null;
+let answer = () => {};
+Object.assign(window, { hold: () => { held = new Promise((done) => { answer = done; }); }, answer: () => { answer(); held = null; } });
+const afterHold = async <T,>(of: T): Promise<T> => { await held; return of; };
 Object.assign(lendingPerformance, {
-  periods: (grain: string, range: { from?: string; to?: string }) => Promise.resolve({
+  periods: (grain: string, range: { from?: string; to?: string }) => afterHold({
     grain, from: range.from ?? '2025-01-01', to: range.to ?? '2026-12-23', currency: 'UGX', total: period('2026-01-01', '2026-12-23'),
     rows: grain === 'year' ? [period('2025-01-01', '2025-12-31'), period('2026-01-01', '2026-12-23')]
       : grain === 'month' ? Array.from({ length: 12 }, (_, i) => period(`2026-${String(i + 1).padStart(2, '0')}-01`, `2026-${String(i + 1).padStart(2, '0')}-28`))
         : Array.from({ length: 4 }, (_, i) => period(`2026-06-${String(i * 7 + 1).padStart(2, '0')}`, `2026-06-${String(i * 7 + 7).padStart(2, '0')}`)),
   }),
-  statement: (range: { from?: string; to?: string }) => Promise.resolve({ from: range.from ?? '2025-01-01', to: range.to ?? '2026-12-23', currency: 'UGX', figures: period('2026-01-01', '2026-12-23'), expense_kinds: [], arrears_now_minor: 0, arrears_now_loans: 0 }),
+  statement: (range: { from?: string; to?: string }) => afterHold({ from: range.from ?? '2025-01-01', to: range.to ?? '2026-12-23', currency: 'UGX', figures: period('2026-01-01', '2026-12-23'), expense_kinds: [], arrears_now_minor: 0, arrears_now_loans: 0 }),
 });
 const card = (branch_id: string | null, branch: string | null) => ({ branch_id, name: branch, principal_outstanding_minor: 12_000_000, interest_expected_minor: 2_400_000, to_collect_minor: 14_400_000, par30_minor: 0, par30_bp: 0, active_loans: 40, active_borrowers: 38, collected_this_month_minor: 0, arrears_minor: 0, arrears_loans: 0 });
 

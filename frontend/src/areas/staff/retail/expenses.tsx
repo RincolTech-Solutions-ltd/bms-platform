@@ -41,7 +41,7 @@ import { AddByName, EmptyChoice, showsEmptyChoice, type AddInline, type ChoiceAd
 import { BranchLink, addOn } from './screen-link';
 import type { Kept } from '../../../offline/entries';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
-import { RECEIPT_KEPT, RECEIPT_LATER_NOTE, ReceiptPhoto, ReceiptPhotoChoice, bounded, withPhotoNote } from './receipt-photo';
+import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, RECEIPT_LATER_NOTE, ReceiptPhoto, ReceiptPhotoChoice, bounded, withPhotoNote } from './receipt-photo';
 import { Amounts } from '../../../components/Amounts';
 
 // Company expenses (FR-RET-24): shop, date, category, then an item of that category, an optional
@@ -167,7 +167,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
   const editOffline = replaces !== undefined && entries.offlineMode;
   const blocked = plan.problem !== null || save.isPending || editOffline || needsNetwork;
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} note={keptPhoto.current ? RECEIPT_KEPT_NOTE : null} />;
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="expense" />}

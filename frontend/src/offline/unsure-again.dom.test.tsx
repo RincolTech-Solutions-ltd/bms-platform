@@ -255,9 +255,12 @@ describe('an unsure entry of an earlier day, sent again with no internet', () =>
       await screen.findByTestId('maybe-saved');
       act(() => phone.connectivity.set(false));
       await screen.findByTestId('restock-receipt-offline');
+      expect(screen.getByRole('button', { name: 'Receipt photo Chosen, needs the internet' })).toBeTruthy();
       press(form.save);
     }
     await screen.findByTestId('kept-on-phone');
+    // Issue #1739: on the panel that stays, not only in the short toast.
+    expect(screen.getByTestId('kept-photo-note').textContent).toBe('The photo was not kept on this phone. Add the photo from the record once it is sent.');
     await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toBe(RECEIPT_KEPT));
   });
 

@@ -80,11 +80,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ResponseEntity<ProblemDetail> handleUnexpected(Exception e) {
-        if (isRetryable(e)) {
+        String state = retryableState(e);
+        if (state != null) {
             // PostgreSQL chose this transaction as a deadlock victim or a serialisation loser, or its wait for a lock
             // ran out (issue #1710). Nothing was committed, the idempotency key rolled back with it, so the same
             // request is safe to send again (chapter 7 section 7.8).
-            log.warn("Transaction aborted by the database, client told to retry");
+            // The state tells a wait that ran out (55P03) from a deadlock (40P01) in the log (issue #1735).
+            log.warn("Transaction aborted by the database (SQL state {}), client told to retry", state);
             return ResponseEntity.status(HttpStatus.CONFLICT)
                     .header(HttpHeaders.RETRY_AFTER, "1")
                     .body(Problems.of(
@@ -136,19 +138,19 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     /**
      * SQLSTATE {@code 40P01} (deadlock detected), {@code 40001} (serialization failure) or {@code 55P03} (the wait for a lock
-     * ran out, 5 seconds in a request with an Idempotency-Key) anywhere in the causes.
+     * ran out, 5 seconds in a request with an Idempotency-Key) anywhere in the causes, or null for any other failure.
      */
-    static boolean isRetryable(Throwable e) {
+    static String retryableState(Throwable e) {
         for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
             if (t instanceof SQLException sql) {
                 for (SQLException next = sql; next != null; next = next.getNextException()) {
                     if (next.getSQLState() != null && RETRYABLE.contains(next.getSQLState())) {
-                        return true;
+                        return next.getSQLState();
                     }
                 }
             }
         }
-        return false;
+        return null;
     }
 
     static String snakeCase(String camel) {

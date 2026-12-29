@@ -42,6 +42,7 @@ const { RestockSaved } = await import('./restock');
 const { DoneToast } = await import('./toast');
 const { ToPricesToCheck } = await import('./margins');
 const { RetailError } = await import('../../../api/retail');
+const { retailMessage } = await import('../../../api/retail-errors');
 
 afterEach(() => {
   cleanup();
@@ -185,11 +186,24 @@ describe('the page', () => {
 
   it('keeps the others when one item changed meanwhile (409), and names it', async () => {
     pricesToCheck.mockResolvedValueOnce([rice, soap]).mockResolvedValue([{ ...soap, version: 2 }]);
-    editPrices.mockResolvedValueOnce({}).mockRejectedValueOnce(new RetailError('The item was changed by someone else.', 409));
+    editPrices.mockResolvedValueOnce({}).mockRejectedValueOnce(new RetailError('The item was changed by someone else.', 409, 'version_conflict'));
     show(<PricesToCheckPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Update 2 prices' }));
     expect((await screen.findByRole('alert')).textContent).toBe('The price of Test soap was not changed. It changed while you were looking, so check it again.');
     expect(await screen.findByRole('button', { name: 'Update 1 price' })).toBeTruthy();
+  });
+
+  // Issue #1735: a server busy with other work is a 409 too. Nothing changed, so the person is told to try again and not to look again.
+  it.each(['transaction_conflict', 'lock_timeout', 'idempotency_in_progress'])('never says that the item changed when the server answers %s', async (code) => {
+    pricesToCheck.mockResolvedValue([rice]);
+    const words = retailMessage({ code, detail: 'This is being changed at this moment. Try again in a moment.' }, 409);
+    editPrices.mockRejectedValue(new RetailError(words, 409, code));
+    show(<PricesToCheckPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Update 1 price' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(`Test rice: ${words}`);
+    expect(alert.textContent).toMatch(/try(ing)? again/i);
+    expect(screen.getByRole('button', { name: 'Update 1 price' })).toBeTruthy();
   });
 
   it('shows the server own words for any other refusal', async () => {
