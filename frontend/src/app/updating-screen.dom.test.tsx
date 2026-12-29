@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { savedOf } from '../offline/readiness';
 import { NOTHING_YET, progressAfter, savedSoFar } from './update-progress';
 import { Sheet } from './ui/Sheet';
-import { UpdatingScreen } from './updating-screen';
+import { OpeningCover, UpdatingScreen } from './updating-screen';
 
 // The update screen (issue #1594): its share is what the phone's caches really hold of the new build, as public/offline-sw.js writes them.
 // Builds and files are invented.
@@ -124,6 +124,24 @@ describe('what is counted', () => {
 });
 
 describe('the update screen', () => {
+  it("has the business's own icon when the phone keeps it, the same one to the end (#1672)", async () => {
+    const own = 'data:image/png;base64,AAAA';
+    localStorage.setItem('bms.businessIcon', JSON.stringify({ of: 'logo-1', src: own }));
+    const { rerender } = render(<UpdatingScreen />);
+    const icon = () => screen.getByRole('alertdialog').querySelector('img')?.getAttribute('src');
+    expect(icon()).toBe(own);
+    localStorage.removeItem('bms.businessIcon');
+    rerender(<UpdatingScreen state="failed" />);
+    expect(icon()).toBe(own);
+    fireEvent.error(screen.getByRole('alertdialog').querySelector('img')!);
+    expect(icon()).toBe('/icon.svg');
+    cleanup();
+    localStorage.setItem('bms.businessIcon', JSON.stringify({ of: 'logo-1', src: 'https://elsewhere.example/x.png' }));
+    render(<OpeningCover whole />);
+    expect(screen.getByRole('status').querySelector('img')?.getAttribute('src')).toBe('/icon.svg');
+    localStorage.removeItem('bms.businessIcon');
+  });
+
   it('has the icon, the words, a bar without a number until something is known, the real share, and Opening at the end', async () => {
     render(<UpdatingScreen />);
     await pass(2);

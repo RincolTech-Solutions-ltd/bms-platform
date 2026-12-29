@@ -2,6 +2,7 @@ package com.rincoltech.bms.core.onboarding.internal;
 
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.ClientAddresses;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -63,29 +64,9 @@ class SignUpRateLimiter {
         }
     }
 
-    /**
-     * The bucket key of a client address: the /64 network of an IPv6 address, the address itself
-     * for IPv4. A literal is parsed without any name lookup; anything else keys as itself.
-     */
-    static String addressKey(String address) {
-        if (address == null || address.isBlank()) {
-            return "unknown";
-        }
-        try {
-            java.net.InetAddress parsed = java.net.InetAddress.ofLiteral(address.trim());
-            if (parsed instanceof java.net.Inet6Address) {
-                byte[] bytes = parsed.getAddress();
-                return "v6:" + java.util.HexFormat.of().formatHex(bytes, 0, 8) + "::/64";
-            }
-            return "v4:" + parsed.getHostAddress();
-        } catch (IllegalArgumentException e) {
-            return "raw:" + address;
-        }
-    }
-
     synchronized boolean tryAcquire(Limit limit, String key) {
         Instant now = clock.now();
-        String id = limit.name() + ":" + addressKey(key);
+        String id = limit.name() + ":" + ClientAddresses.key(key);
         Bucket bucket = buckets.computeIfAbsent(id, k -> new Bucket(limit.capacity(), now));
         double perToken = (double) limit.per().toMillis() / limit.capacity();
         double refill = Math.max(0, Duration.between(bucket.at, now).toMillis()) / perToken;

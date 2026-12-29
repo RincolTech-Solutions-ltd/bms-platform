@@ -104,6 +104,51 @@ it('always lost on the newest build: the true words, no page load, and Try again
   expect(reload).not.toHaveBeenCalled();
 });
 
+const reports = () => asked.filter(([path]) => path === '/api/v1/app/lost-file').map(([, init]) => init!);
+
+it('always lost: the server is told once which file, what it met and the two builds, and nothing of the person (#1672)', async () => {
+  server[FILE] = lost;
+  const { error } = await open(importing(() => false));
+  expect(reports()).toEqual([
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file: FILE, status: 0, page: OWN, server: OWN, worker: false }),
+      credentials: 'omit',
+      keepalive: true,
+    },
+  ]);
+  await show(error);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(10_000);
+  expect(reports()).toHaveLength(1);
+});
+
+it('here and never run by the browser: told as such', async () => {
+  const { setUnsavedWork } = await import('./unsaved-work');
+  setUnsavedWork('cart', true);
+  server[FILE] = whole;
+  await open(importing(() => false));
+  expect(reports().map(({ body }) => JSON.parse(body as string) as unknown)).toEqual([{ file: '', status: 200, page: OWN, server: OWN, worker: false }]);
+  setUnsavedWork('cart', false);
+});
+
+it('nothing is told of a file that came in the end, one that a new version replaced, or with no internet', async () => {
+  let here = false;
+  server[FILE] = () => {
+    here = true;
+    return whole();
+  };
+  await open(importing(() => here));
+  delete server[FILE];
+  server['/app-build.json'] = () => Response.json({ build: NEXT });
+  await open(importing(() => false));
+  server['/app-build.json'] = () => Response.json({ build: OWN });
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  await open(importing(() => false));
+  expect(reports()).toEqual([]);
+});
+
 it('here, and the browser goes by what it remembers: one page load by itself for each build, then only on a tap', async () => {
   server[FILE] = whole;
   await open(importing(() => false));
@@ -444,4 +489,87 @@ it('another version is there: the page loads it by itself, also when React draws
   expect(screen.queryByRole('button', { name: 'Load the page again' })).toBeNull();
   await pass(10_000);
   expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('the page comes back as the same build while the server goes on naming another: the button, and no load by itself a second time', async () => {
+  server['/app-build.json'] = () => Response.json({ build: NEXT });
+  // The one load for a file that did not run is used up: that keeps no update back.
+  sessionStorage.setItem('bms.filePageLoad', OWN);
+  await show((await open(importing(() => false))).error);
+  await pass(10_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+  cleanup();
+  await pass(120_000);
+  vi.resetModules();
+  await show((await open(importing(() => false))).error);
+  await pass(10_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Load the page again' }));
+  await pass(10_000);
+  expect(reload).toHaveBeenCalledTimes(2);
+});
+
+it('two builds that a server gives in turn load the page once each, and not every minute', async () => {
+  const { claimOncePerBuild } = await import('./screen-files');
+  const claims = (build: string) => {
+    document.head.innerHTML = `<meta name="bms-build" content="${build}">`;
+    vi.advanceTimersByTime(61_000);
+    return claimOncePerBuild('test-mark');
+  };
+  expect([OWN, NEXT, OWN, NEXT, OWN].map(claims)).toEqual([true, true, false, false, false]);
+  // The list stays small, whatever comes.
+  for (let i = 0; i < 20; i++) expect(claims(String(i).padStart(16, '0'))).toBe(true);
+  expect(sessionStorage.getItem('test-mark')!.split(' ')).toHaveLength(8);
+});
+
+it('an old request that ends late leaves the one asked for since alone: another screen still waits for that one', async () => {
+  let line = false;
+  vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
+    asked.push([path, init]);
+    return line && !path.startsWith('/assets/') ? Promise.resolve(new Response('{}')) : new Promise<Response>(() => {});
+  });
+  const { openScreen, ScreenFileLost } = await import('./screen-files');
+  let error: unknown;
+  void openScreen(importing(() => false)).catch((e: unknown) => (error = e));
+  let at = 0;
+  for (; at < 29_000 && !error; at += 500) await pass(500);
+  // Its try is over, and its request, which ends after 30 seconds, is not.
+  expect(error).toBeInstanceOf(ScreenFileLost);
+  expect(files()).toHaveLength(1);
+  line = true;
+  void (error as InstanceType<typeof ScreenFileLost>).again(true).catch(() => null);
+  await pass(0);
+  expect(files()).toHaveLength(2);
+  await pass(31_000 - at);
+  const other = importing(() => false);
+  other.toString = () => '()=>pre(()=>import("./home-1.js"),deps([7]))';
+  void openScreen(other).catch(() => null);
+  await pass(1_000);
+  expect(files()).toHaveLength(2);
+});
+
+it('a request that hangs when its try is over is not waited for by the next one', async () => {
+  let hangs = true;
+  const answers = globalThis.fetch;
+  vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
+    // The line is gone and the browser does not know: nothing answers and nothing fails.
+    if (hangs) return new Promise<Response>(() => {});
+    return answers(path, init);
+  });
+  let here = false;
+  server['/healthz'] = () => new Response('{}');
+  server[FILE] = () => {
+    here = true;
+    return whole();
+  };
+  const { openScreen, ScreenFileLost } = await import('./screen-files');
+  let error: unknown;
+  void openScreen(importing(() => here)).catch((e: unknown) => (error = e));
+  for (let i = 0; i < 60 && !error; i++) await pass(500);
+  expect(error).toBeInstanceOf(ScreenFileLost);
+  hangs = false;
+  let screenHere: unknown;
+  void (error as InstanceType<typeof ScreenFileLost>).again(true).then((value) => (screenHere = value));
+  await pass(500);
+  expect(screenHere).toEqual({ Route: 'the screen' });
 });

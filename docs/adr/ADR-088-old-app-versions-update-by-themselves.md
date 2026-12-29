@@ -39,6 +39,9 @@ the reload and in a browser with no service worker too. It replaces decision 7's
 version" is said only when there is one. It replaces decision 4's rule that a failed import is by itself the sign of a new version, and the
 `vite:preloadError` listener of decisions 4 and 9 is gone.
 
+**Amended by issue #1672 (29 Dec 2026, the product owner):** decisions 12 and 13 below are added: the server's log hears of a screen file that did not
+arrive, and the update screen and its cover show the business's own icon.
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -285,7 +288,7 @@ commit time as well.
     remembers a module that failed for as long as the page lives, and a worker that misses the file and passes on a failed request.
     - **Again, quietly** (`frontend/src/app/screen-files.ts`, through which every screen of the router loads, and the camera). After 0.3, 1 and 3 seconds, and up to 0.2 seconds more so that
       phones do not all come back at once, the files of that screen
-      are fetched past the browser's cache (`cache: 'reload'`), which puts the new copy in the place of a bad one, six at a time, and then the
+      are fetched past the browser's cache (`cache: 'reload'`), six at a time (in Chromium this replaces the bad copy; in the WebKit we test with, the good copy is kept only after the page load), and then the
       screen is imported again. No browser says for certain which file failed, so all files of the screen are asked for: its own, read from the text of the
       import, and those Vite fetches ahead for it or its script asks for. When all of these are here and the import still fails, everything its scripts import is asked for
       too, all the way down: Vite names a file that two screens share for the first one only, and a spoilt copy of it, unlike a lost one, gives no error
@@ -306,7 +309,8 @@ commit time as well.
     - **A new version is said only when there is one** (`newVersion`): the worker in charge has a newer build, or `/app-build.json` names another build than
       the page's. When the server does not answer that, a new worker of another build that waits, or a file answered 404 twice, a second apart. A page of HTML in the place of a script is a file that did not
       come, not one that is gone. A file gone from the very build the server names is no
-      new version. The page then loads that version by itself, once a minute at most. Until #1670 it did not when the router showed this: the one load of the minute
+      new version. The page then loads that version by itself, once a minute at most and once for each build in a tab, with a mark of its own that holds the last eight builds, so that two builds in turn end too: a page that comes back as
+      the same build, while the server goes on naming another, offers the button. Until #1670 it did not when the router showed this: the one load of the minute
       was claimed while the screen was being drawn, and React draws the screen after an error twice and throws the first one away, so the load was used up and
       never made, and "A new version of the app is ready." stood there with its button. It is claimed once the screen stands. The API's `Bms-Build` is not used here: during a release it can be new while the web server still sends the old page (decision 5).
     - **Else true words.** "This page did not load. Check your internet, then try again." with Try again, which does all of the above once more, and loads the page again only when every file has come and
@@ -315,6 +319,27 @@ commit time as well.
     - **Nothing else is touched.** No sale, draft, sign-in or worker registration is removed.
     - The camera of the barcode scanner loads the same way but never loads the page again: the sale behind it stays.
     - A file that neither arrives nor fails is still waited for while the server answers (ADR-150 decision 7): a big screen on 2G is slow, not missing.
+
+12. **The server hears of a file that did not arrive (added by #1672).** The trouble of decision 11 was seen only because somebody sent a picture of a
+    phone. When the app gives up on a screen's files and no other version explains it, it sends one small report to `POST /api/v1/app/lost-file`,
+    once for each file and answer on a page: the file's path when it is known, the HTTP status or that nothing came, the build of the page, the build the server names, and
+    whether a service worker is in charge. The API writes one line to its log (`docs/runbooks/monitoring-and-alerts.md` section 3.1).
+    - **Public,** since the screen that is missing may be the sign-in page. So all of it is untrusted: 1 KB at most, JSON only, each field in its one
+      shape or the report is refused. A sender can still choose the name of the file: up to about 100 characters of letters, digits, `.`, `_` and `-`, so whoever reads the log must not take it for a file that exists; it holds no space and no new line, so it cannot look like another line. The browser is read from `User-Agent` and cut down to fixed words with its main version.
+      The line names no business, no person and no address, and the session cookie is not sent.
+    - **Bounded:** 6 a minute from one address, an IPv6 one by its /64 (ADR-059), and 60 a minute from all, in memory, for each running API. Several networks together can still fill the 60 and so silence the others for that minute; what is lost is a line in the log. Past that a report is lost, which is right: sixty lines a minute already say that something is wrong.
+    - **No table, no alert, no error tracker.** A line in the log answers the question that was open. A phone with no internet sends nothing, and nothing is kept to send later.
+
+13. **The update screen shows the business's own icon (added by #1672).** The update screen of decision 9 and the covers of decisions 7 and 10 showed the app's
+    icon to a business whose phone has its own on the home screen (ADR-066). The cover is painted before the app is there, and with no internet too, so
+    the icon must be on the phone. Once the branding is read, the app fetches the business's `icon-192.png` and keeps it as text in `localStorage`
+    (`bms.businessIcon`, `frontend/src/app/business-icon.ts`) with the version of the logo and colour it was drawn from; it is fetched again only when that changes, and an answer for a logo that was
+    changed or taken away while it was on its way is not kept.
+    `public/theme-init.js` puts it on the cover as the page is read, before the first paint, and the update screen reads the same key.
+    - **Never another business's.** The storage belongs to the web address and each business has its own. Where the address has no logo the kept one is removed.
+    - **It does not change on a screen that stands.** Where the phone keeps none (a first visit, no logo, a cleared storage) it is the app's icon as before, to the end.
+      A kept one that cannot be drawn gives way to the app's icon too.
+    - A data address, since the content security policy already allows `data:` pictures and nothing else may be fetched at that moment.
 
 ## Consequences
 
@@ -336,8 +361,13 @@ commit time as well.
 - Somebody who has to wait for a new version sees how far it is, and what to do when it does not move (#1594).
 - After the reload the app's own files come from the phone, and the cover speaks until a screen is there, on an iPhone's Chrome too (#1622).
 
+- What a phone met when a screen file did not come can be read in the log, without asking its owner (#1672).
+- The update screen looks like the business's own app (#1672).
+
 **Worse:**
 
+- One more public address, which can fill at most sixty lines of the log a minute (#1672).
+- The business's icon is on the phone a second time, some tens of kilobytes at most as text, and an update that comes before it is kept shows the app's (#1672).
 - A screen file that a release really replaced is found out about a second and a half later, since it is asked for twice more first (#1670).
 - A screen whose files never arrive says so after some five seconds at best, with the pauses, where the wrong words stood at once (#1670).
 - The update screen covers the whole app, also on a stale screen, where the one line before it left the menu usable (#1594). It was going to

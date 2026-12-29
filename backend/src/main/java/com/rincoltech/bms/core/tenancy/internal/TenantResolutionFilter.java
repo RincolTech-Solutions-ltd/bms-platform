@@ -60,14 +60,15 @@ class TenantResolutionFilter extends OncePerRequestFilter {
         // (/api/v1/platform, served on the platform host, which resolves no tenant), and the payment provider's
         // notifications on the callback host (the tenant is found from the merchant reference, never the host;
         // ADR-035), and the SMS provider's delivery reports there (the row is found by the provider's message id,
-        // #215).
+        // #215), and an app's word that a file of a screen did not arrive (#1672), which names no business.
         return !path.startsWith("/api/v1/")
                 || path.startsWith("/api/v1/openapi.json")
                 || path.equals("/api/v1/platform")
                 || path.startsWith("/api/v1/platform/")
                 || path.startsWith("/api/v1/payments/callbacks/")
                 || path.startsWith("/api/v1/payments/return/")
-                || path.startsWith("/api/v1/channels/");
+                || path.startsWith("/api/v1/channels/")
+                || path.equals("/api/v1/app/lost-file");
     }
 
     @Override

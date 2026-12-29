@@ -72,6 +72,29 @@ describe('the cover over the change to a new version', () => {
     expect(covered()).toBe(false);
   });
 
+  it("has the business's own icon as soon as it is read, and the app's own where the phone keeps none (#1672)", async () => {
+    const own = 'data:image/png;base64,AAAA';
+    const read = async () => {
+      coverStays();
+      document.body.innerHTML = '';
+      firstPaint();
+      document.body.innerHTML = '<div id="update-cover"><img src="/icon.svg" alt="" /></div>';
+      await vi.advanceTimersByTimeAsync(0);
+      return document.querySelector('img')?.getAttribute('src');
+    };
+    localStorage.setItem('bms.businessIcon', JSON.stringify({ of: 'logo-1', src: own }));
+    expect(await read()).toBe(own);
+    // One that cannot be drawn: the app's own, and no more tries should that fail too.
+    const icon = document.querySelector('img')!;
+    icon.dispatchEvent(new Event('error'));
+    expect(icon.getAttribute('src')).toBe('/icon.svg');
+    expect(icon.onerror).toBeNull();
+    localStorage.setItem('bms.businessIcon', JSON.stringify({ of: 'logo-1', src: 'https://elsewhere.example/x.png' }));
+    expect(await read()).toBe('/icon.svg');
+    localStorage.removeItem('bms.businessIcon');
+    expect(await read()).toBe('/icon.svg');
+  });
+
   it('is there from the first paint after an update, and goes once the figures are, at the same place', () => {
     vi.stubGlobal('scrollY', 340);
     coverStays();

@@ -433,17 +433,6 @@ class OnboardingIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    @Test
-    void addressKeysGroupAnIpv6NetworkAndKeepIpv4Addresses() {
-        assertThat(SignUpRateLimiter.addressKey("2001:db8:1:2::1"))
-                .isEqualTo(SignUpRateLimiter.addressKey("2001:db8:1:2:ffff:ffff:ffff:ffff"))
-                .isNotEqualTo(SignUpRateLimiter.addressKey("2001:db8:1:3::1"));
-        assertThat(SignUpRateLimiter.addressKey("198.51.100.1"))
-                .isNotEqualTo(SignUpRateLimiter.addressKey("198.51.100.2"));
-        assertThat(SignUpRateLimiter.addressKey(null)).isEqualTo("unknown");
-        assertThat(SignUpRateLimiter.addressKey("not-an-address.example")).startsWith("raw:");
-    }
-
     long verifyRowsFor(String mailbox) {
         return owner().sql(
                         "SELECT count(*) FROM notification_outbox WHERE throttle_key = 'onboarding.verify:' || onboarding_email_key(?)")
