@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 import { says } from '../../../components/amounts-test-kit';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { creditByLevels, openFilters, openGroupOrder, salesByLevels, shutFilters } from '../../../test-utils/sales-levels';
+import { creditByLevels, openFilters, openGroupOrder, pickShow, salesByLevels, shutFilters } from '../../../test-utils/sales-levels';
 import type { Me } from '../../../api/client';
 import { businessToday, type Sale, type SalesSummary, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
 import { stepBack } from '../../../app/back';
-import { DEFAULT_CHAIN, chainUser, readChain, writeChain } from './sales-chain-state';
+import { DEFAULT_CHAIN, chainUser, readChain, writeChain, type ChainLevel } from './sales-chain-state';
 
 // The sales lists, one level at a time (issue #1019, on top of the chain of issue #341): the default order opens shop,
 // year, month, salesperson, day, category and item, each level asked with what was opened above it, only that one level
@@ -110,6 +110,212 @@ afterEach(() => {
   getSale.mockReset();
   listProducts.mockReset();
   vi.unstubAllGlobals();
+});
+
+describe('another choice while its answer loads (issue #1749)', () => {
+  const never = () => new Promise<never>(() => undefined);
+  /** The page under a branch choice, which `under` changes as the bar at the top does. */
+  const page = (node: React.ReactElement, start: string = ALL_BRANCHES) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const at = (branch: string) => <QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch }}>{node}</StaffContext.Provider></QueryClientProvider>;
+    const { rerender } = render(at(start));
+    return { under: (branch: string) => rerender(at(branch)) };
+  };
+  const takeToday = () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Days: / }));
+    fireEvent.click(screen.getByRole('button', { name: /^Today/ }));
+  };
+  const waits = async () => {
+    await waitFor(() => expect(document.querySelector('.rt-drill-list')).toBeNull());
+    expect(document.querySelector('.list-row-amount')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/UGX/);
+    expect(screen.getAllByText('Loading').length).toBeGreaterThan(0);
+  };
+
+  it('shows no amount of the last days', async () => {
+    page(<AllSales />);
+    await head(/^Test Branch Gayaza /);
+    summary.mockImplementation(never);
+    takeToday();
+    await waits();
+    expect(summary).toHaveBeenLastCalledWith(expect.objectContaining({ from: businessToday(), to: businessToday() }));
+  });
+
+  it('shows no amount of the last shop', async () => {
+    const { under } = page(<AllSales />, me.branches![0]!.id!);
+    await head(/^2026 /);
+    summary.mockImplementation(never);
+    under(me.branches![1]!.id!);
+    await waits();
+  });
+
+  it('exports the new days, not the last ones', async () => {
+    const { exportsClient } = await import('../../../app/ui/ExportButton');
+    const create = vi.spyOn(exportsClient, 'create').mockImplementation(never);
+    page(<AllSales />);
+    await head(/^Test Branch Gayaza /);
+    summary.mockImplementation(never);
+    takeToday();
+    await waits();
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(JSON.stringify(create.mock.calls[0])).toContain(`"from":"${businessToday()}"`);
+    create.mockRestore();
+  });
+
+  /** What Export asks for now: the parameters of the one request it sends. */
+  const exported = async () => {
+    const { exportsClient } = await import('../../../app/ui/ExportButton');
+    const create = vi.spyOn(exportsClient, 'create').mockImplementation(never);
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
+      fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+      return JSON.stringify(create.mock.calls[0]);
+    } finally {
+      create.mockRestore();
+    }
+  };
+  const today = businessToday();
+
+  // Every level whose row must be in hand before the next one opens (review of #1754, must-fix 1).
+  const opened: [ChainLevel, RegExp, string][] = [
+    ['branch', /^Test Branch Gayaza /, '"branch_id":["b1"]'],
+    ['seller', /^Test Seller One /, '"seller_id":"u1"'],
+    ['category', /^Test Category Cables /, '"category_id":"c1"'],
+    ['item', /^Test Product Cable 2m /, '"item_id":"p1"'],
+    ['method', /^Cash /, '"payment_method":"cash"'],
+  ];
+  it.each(opened.flatMap((o) => [[...o, 'loads'], [...o, 'has failed']] as const))('exports the new days inside an opened %s (%s %s) while its list %s', async (level, row, chosen, state) => {
+    writeChain(chainUser(me), 'all', [level, 'day']);
+    page(<AllSales />);
+    fireEvent.click(await head(row));
+    await head(/19 October 2026/);
+    const refuse: (() => void)[] = [];
+    summary.mockImplementation(() => new Promise<never>((_, reject) => { refuse.push(() => reject(new Error('no answer'))); }));
+    takeToday();
+    await waits();
+    if (state === 'has failed') {
+      await act(async () => { for (const no of refuse) no(); });
+      await screen.findByRole('button', { name: 'Try again' });
+    }
+    const asked = await exported();
+    for (const words of [`"from":"${today}"`, `"to":"${today}"`, '"level":"day"', chosen]) expect(asked).toContain(words);
+  });
+
+  it('keeps every choice of the open path in the export, not only the first', async () => {
+    writeChain(chainUser(me), 'all', ['branch', 'category', 'item']);
+    page(<AllSales />);
+    fireEvent.click(await head(/^Test Branch Gayaza /));
+    fireEvent.click(await head(/^Test Category Cables /));
+    await head(/^Test Product Cable 2m /);
+    summary.mockImplementation(never);
+    takeToday();
+    await waits();
+    const asked = await exported();
+    for (const words of [`"from":"${today}"`, '"level":"item"', '"branch_id":["b1"]', '"category_id":"c1"']) expect(asked).toContain(words);
+  });
+
+  it('asks for whole dates inside an opened year while the years load', async () => {
+    const year = today.slice(0, 4);
+    writeChain(chainUser(me), 'all', ['year', 'item']);
+    summary.mockImplementation(async (q) => (q.level === 'year' ? { ...(await answer(q)), items: [group(year, year, { period: year, from: `${year}-01-01`, to: `${year}-12-31` })] } : answer(q)));
+    page(<AllSales />);
+    fireEvent.click(await head(new RegExp(`^${year} `)));
+    await head(/^Test Product Cable 2m /);
+    summary.mockClear();
+    summary.mockImplementation(never);
+    takeToday();
+    await waits();
+    await waitFor(() => expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'item', from: today, to: today })));
+  });
+
+  /** The lines under an item (or under All of them), then a search: the summary and the sales answer it as `then` says. */
+  const searchLines = async (row: RegExp, then: () => void) => {
+    writeChain(chainUser(me), 'all', ['item']);
+    const of = (id: string, total: number) => ({ items: [sale(id, 'Test Buyer One', { payment_method: 'cash', lines: [line(`l-${id}`, 'p1', `Line of ${id}`, total)] })] });
+    listSales.mockImplementation(async () => of('first', 8000));
+    page(<AllSales />);
+    fireEvent.click(await head(row));
+    await screen.findByText('Line of first');
+    expect(document.body.textContent).toMatch(/Total of all of them/);
+    listSales.mockImplementation(async () => of('second', 500));
+    then();
+    await openFilters();
+    fireEvent.change(screen.getByLabelText('Buyer, phone or sale number'), { target: { value: 'Test Buyer' } });
+  };
+
+  it('says no total of the last search over the new lines, while the groups still load', async () => {
+    await searchLines(/^Test Product Cable 2m /, () => summary.mockImplementation((q) => (q.level === 'item' ? never() : answer(q))));
+    await screen.findByText('Line of second');
+    expect(document.body.textContent).not.toMatch(/Total of all of them/);
+  });
+
+  it('says no total of the new search over the last lines, while the sales still load', async () => {
+    await searchLines(/^All /, () => listSales.mockImplementation(never));
+    await waitFor(() => expect(screen.getByText('Line of first').closest('[aria-busy="true"]')).toBeTruthy());
+    await waitFor(() => expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'item', buyer: 'Test Buyer' })));
+    await act(async () => { await Promise.resolve(); });
+    expect(document.body.textContent).not.toMatch(/Total of all of them/);
+  });
+
+  it('keeps the groups of the last search, dimmed, without the sum of them all', async () => {
+    page(<AllSales />);
+    expect((await head(/^All /)).textContent).toContain('UGX');
+    summary.mockImplementation(never);
+    await openFilters();
+    fireEvent.change(screen.getByLabelText('Buyer, phone or sale number'), { target: { value: 'Test Buyer' } });
+    await waitFor(() => expect(document.querySelector('.rt-drill-list')?.closest('[aria-busy="true"]')).toBeTruthy());
+    const [all, shop] = [...document.querySelectorAll('.rt-drill-list .list-row')];
+    expect(all?.textContent).toBe('All');
+    expect(shop?.textContent).toContain('Test Branch Gayaza');
+  });
+
+  it('says no amount of the last search on All inside a shop', async () => {
+    page(<AllSales />);
+    fireEvent.click(await head(/^Test Branch Gayaza /));
+    fireEvent.click(await head(/^2026 /));
+    await head(/^October 2026 /);
+    expect((await head(/^All /)).textContent).toContain('UGX');
+    summary.mockImplementation(never);
+    await openFilters();
+    fireEvent.change(screen.getByLabelText('Buyer, phone or sale number'), { target: { value: 'Test Buyer' } });
+    await waitFor(() => expect(document.querySelector('.rt-drill-list')?.closest('[aria-busy="true"]')).toBeTruthy());
+    expect(document.querySelector('.rt-drill-list .list-row')?.textContent).toBe('All');
+  });
+
+  it('says it needs the internet, with none, instead of the last days', async () => {
+    page(<AllSales />);
+    await head(/^Test Branch Gayaza /);
+    const net = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    onlineManager.setOnline(false);
+    try {
+      act(() => { window.dispatchEvent(new Event('offline')); });
+      takeToday();
+      await waitFor(() => expect(document.querySelector('.rt-drill-list')).toBeNull());
+      expect(document.body.textContent).not.toMatch(/UGX/);
+      expect(screen.getAllByText(/^You are offline/).length).toBeGreaterThan(0);
+    } finally {
+      net.mockRestore();
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('shows no sale of the last shop or the last choice on Credit sales, one by one', async () => {
+    window.history.replaceState(null, '', '/?show=owing');
+    const { under } = page(<CreditSales />, me.branches![0]!.id!);
+    await screen.findByText(/Test Buyer One/);
+    listSales.mockImplementation(never);
+    under(me.branches![1]!.id!);
+    await waitFor(() => expect(screen.queryByText(/Test Buyer One/)).toBeNull());
+    expect(screen.getByText('Loading')).toBeTruthy();
+    under(me.branches![0]!.id!);
+    await screen.findByText(/Test Buyer One/);
+    pickShow('Still owing', 'Paid');
+    await waitFor(() => expect(screen.queryByText(/Test Buyer One/)).toBeNull());
+    expect(screen.getByText('Loading')).toBeTruthy();
+  });
 });
 
 describe('the default chain, one level at a time', () => {
