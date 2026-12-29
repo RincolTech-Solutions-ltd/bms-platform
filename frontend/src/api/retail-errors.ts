@@ -22,6 +22,20 @@ export const IDEMPOTENCY_UNSURE_CODES: readonly string[] = ['idempotency_in_prog
  */
 export const BUSY_CODES: readonly string[] = ['transaction_conflict', 'lock_timeout'];
 
+/** 409: the record is no longer as it was when it was read; somebody else changed it. */
+const CHANGED_CODES: readonly string[] = ['version_conflict', 'version_mismatch'];
+
+/**
+ * What a refused save clashed with (issue #1735), told by its code and never by the status: a 409 is also an answer for a wait that ran
+ * out, a name already taken or a record in another state. `changed`: somebody else changed the record, so it is read again. `busy`: nothing
+ * was saved and nothing changed, so the same save is tried again. Null: anything else, which says its own words.
+ */
+export function clashOf(error: unknown): 'changed' | 'busy' | null {
+  const code = String((error as { code?: unknown } | null | undefined)?.code);
+  if (CHANGED_CODES.includes(code)) return 'changed';
+  return BUSY_CODES.includes(code) ? 'busy' : null;
+}
+
 const BY_CODE: Record<string, string> = {
   transaction_conflict: 'Other work was being saved at the same moment, so this was not saved. Try again.',
   insufficient_stock: 'There is not enough stock at this branch for one of the items. Lower the quantity, or buy stock first.',

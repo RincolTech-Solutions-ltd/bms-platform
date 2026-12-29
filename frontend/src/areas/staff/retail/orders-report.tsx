@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { retailOrders, type CancelledOrder } from '../../../api/retail-orders';
 import { showDate } from './maths';
@@ -14,6 +14,7 @@ import { useRemembered, useReportDays } from './remembered';
 import { showRange } from '../../../app/ui/PeriodPicker';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { Figures } from '../../../app/ui/Figures';
+import { ReadWaiting } from '../../../offline/saved-report';
 import { Amounts } from '../../../components/Amounts';
 
 // The reports of customer orders (issue #385, ADR-052): delivery fees taken on the orders delivered, by day, by where the orders
@@ -35,13 +36,13 @@ export function OrdersReportPage() {
     queryKey: ['retail', 'orders', 'fees', scope ?? 'all', from, to, groupBy],
     queryFn: ({ signal }) => retailOrders.fees({ branchId: scope, from, to, groupBy }, signal),
     enabled: valid && (all || branchId !== null),
-    placeholderData: keepPreviousData,
+    // Another way to group is of the same orders, so the totals stay while its rows load; other days or another shop keep nothing (issue #1731).
+    placeholderData: (last, asked) => (asked?.queryKey[3] === (scope ?? 'all') && asked.queryKey[4] === from && asked.queryKey[5] === to ? last : undefined),
   });
   const cancelled = useQuery({
     queryKey: ['retail', 'orders', 'cancellations', scope ?? 'all', from, to],
     queryFn: ({ signal }) => retailOrders.cancellations({ branchId: scope, from, to }, signal),
     enabled: valid && (all || branchId !== null),
-    placeholderData: keepPreviousData,
   });
   const links = (
     <div className="link-rows" data-tour="orders-report-links">
@@ -52,7 +53,7 @@ export function OrdersReportPage() {
   const grouping = <Choice id="orders-group" label="Group by" value={groupBy} options={GROUPS} onChange={setGroupBy} />;
   const head = <PeriodButton from={from} to={to} onChange={days.set} named={days.name} maxDays={MAX_RANGE_DAYS} tour="orders-report-range" />;
   // On a phone the orders cancelled are a row of the main figure, and their part shows only when there are some (issue #1410).
-  const nothingCancelled = phone && cancelled.data !== undefined && !cancelled.isPlaceholderData && (cancelled.data.items ?? []).length === 0;
+  const nothingCancelled = phone && cancelled.data !== undefined && (cancelled.data.items ?? []).length === 0;
   return (
     <Gate screen="ordersReport" title="Delivery fees and cancellations" head={head}>
       {!phone && links}
@@ -61,6 +62,7 @@ export function OrdersReportPage() {
         {!phone && <h2>Delivery fees taken</h2>}
         {!phone && grouping}
         <Problem error={fees.error} />
+        <ReadWaiting read={fees} />
         {fees.data && (
           <>
             {phone ? (
@@ -77,7 +79,7 @@ export function OrdersReportPage() {
               ]} />
             </div>}
             {phone && (fees.data.rows ?? []).length > 0 && <PickMenu title="Group by" picks={GROUPS.map((g) => ({ value: g.value, label: `By ${g.label.toLowerCase()}` }))} value={groupBy} onPick={setGroupBy} />}
-            {(fees.data.rows ?? []).length === 0 ? <p className="empty-state">No orders delivered on these days. Choose other days above.</p> : (
+            {fees.isPlaceholderData ? <ReadWaiting read={{ isPending: true, fetchStatus: fees.fetchStatus }} /> : (fees.data.rows ?? []).length === 0 ? <p className="empty-state">No orders delivered on these days. Choose other days above.</p> : (
               <div className="table-wrap"><table>
                 <thead><tr><th>{groupBy === 'day' ? 'Day' : groupBy === 'source' ? 'From' : 'Delivered by'}</th>{!phone && <th>Orders</th>}{!phone && <th>Items</th>}<th className={phone ? 'num' : undefined}>Delivery fees</th></tr></thead>
                 <tbody>
@@ -91,9 +93,11 @@ export function OrdersReportPage() {
         )}
       </section>
 
-      {!nothingCancelled && !(phone && cancelled.isPlaceholderData) && <section aria-label="Cancelled orders" data-tour="orders-report-cancelled">
+      {!nothingCancelled && !(phone && cancelled.isPending) && <section aria-label="Cancelled orders" data-tour="orders-report-cancelled">
         <h2>Orders cancelled, and why</h2>
         <Problem error={cancelled.error} />
+        {/* Said once: while the fees wait too, they say it. */}
+        {!fees.isPending && <ReadWaiting read={cancelled} />}
         {cancelled.data && (
           <>
             <div className="rt-total rt-total-figures"><Covers of={cancelled.data.covers} days={showRange(cancelled.data.from ?? '', cancelled.data.to ?? '')} />

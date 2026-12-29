@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { retailControls, type ControlsCard, type ControlsGroup, type ControlsNarrowedRange, type ControlsRecord, type ControlsSummary, type Metric } from '../../../api/retail-controls';
@@ -24,6 +24,7 @@ import { PeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { useAddressRecord } from '../../../app/back';
 import { useDrillOpen } from './drill-ui';
+import { ReadWaiting } from '../../../offline/saved-report';
 import { Amounts } from '../../../components/Amounts';
 
 // The Controls page (issue #357, group 1; ADR-047): what deserves a second look, metrics first. Cards for the chosen
@@ -139,9 +140,8 @@ function Records({ sel, base, metric, onOpenSale }: { sel: Narrow; base: Base; m
     queryFn: ({ pageParam, signal }) => retailControls.records(metric, rangeOf(base, sel), pageParam, signal),
     initialPageParam: 0,
     getNextPageParam: (last) => (last.has_more ? last.next_offset : undefined),
-    placeholderData: keepPreviousData,
   });
-  if (query.isPending) return <p className="loading">Loading</p>;
+  if (query.isPending) return <ReadWaiting read={query} what="list" />;
   if (query.error) return <Problem error={query.error} />;
   const records = (query.data?.pages ?? []).flatMap((p) => p.items ?? []);
   if (records.length === 0) return <Empty>Nothing here.</Empty>;
@@ -181,9 +181,8 @@ function LevelList({ index, sel, parent, root, ...shared }: Shared & { index: nu
     queryFn: ({ pageParam, signal }) => retailControls.groups(metric, chain, level, rangeOf(base, sel), pageParam, signal),
     initialPageParam: 0,
     getNextPageParam: (last) => (last.has_more ? last.next_offset : undefined),
-    placeholderData: keepPreviousData,
   });
-  if (query.isPending) return <p className="loading">Loading</p>;
+  if (query.isPending) return <ReadWaiting read={query} what="list" />;
   if (query.error) {
     return (
       <>
@@ -263,10 +262,11 @@ function ShowRecords({ sel, base, metric, onOpenSale }: { sel: Narrow; base: Bas
 }
 
 function Patterns({ base }: { base: Base }) {
-  const query = useQuery({ queryKey: ['retail', 'controls', 'patterns', base.branchId, base.from, base.to], queryFn: ({ signal }) => retailControls.patterns(base, signal), placeholderData: keepPreviousData });
+  const query = useQuery({ queryKey: ['retail', 'controls', 'patterns', base.branchId, base.from, base.to], queryFn: ({ signal }) => retailControls.patterns(base, signal) });
   const items = query.data?.items ?? [];
   // Nothing that stands out is nothing to say (issue #1410).
-  if (query.data && items.length === 0) return null;
+  // With no internet the figures above say so.
+  if ((query.data && items.length === 0) || (query.isPending && query.fetchStatus === 'paused')) return null;
   return (
     <Section title="Repeat patterns" hint={`Someone whose sales, or an item, come up more than 2 times as often as in their own shop. A person is whose sales they were, not who cancelled them. Only from ${query.data?.min_events ?? 3} cases over at least ${query.data?.min_out_of ?? 10} sales, so a small number never shouts. A pattern is a reason to look, not a finding. The list is by shop and name, not a ranking.`}>
       <div data-tour="controls-patterns">
@@ -302,11 +302,11 @@ export function ControlsPage() {
   const base: Base = { branchId: all ? undefined : (branchId ?? undefined), from: range.from, to: range.to, withinMinutes: within };
   // Nothing is asked of the server for someone the page is shut to.
   const ready = canUse(me, 'controls') && !problem && (all || branchId !== null);
+  // No answer is kept from other days or another shop, here or in the lists below (issue #1731).
   const summary = useQuery({
     queryKey: ['retail', 'controls', 'summary', base],
     queryFn: ({ signal }) => retailControls.summary(base, signal),
     enabled: ready,
-    placeholderData: keepPreviousData,
   });
   // A check tapped is for the days and shop it was tapped on: on others the list starts at what those have.
   const of = JSON.stringify(base);
@@ -337,6 +337,8 @@ export function ControlsPage() {
   const about = <Hint>What deserves a second look: sales cancelled, goods taken back, credit written off and prices changed. Nothing here changes any record.</Hint>;
   // With nothing to look at and no check asked for, there is no list to open.
   const nothing = summary.data !== undefined && found.length === 0 && picked === null;
+  // Which check the list opens on is known once these days have answered; with no internet the figures above say why it is not here.
+  const waiting = ready && summary.isPending && picked === null;
   return (
     <Gate screen="controls" title="Controls" head={head}>
       {openSale ? (
@@ -351,16 +353,16 @@ export function ControlsPage() {
           )}
 
           <section aria-label="Figures" data-tour="controls-cards">
-            {summary.isPending && ready && <SkeletonList label="Loading the figures" />}
+            {summary.isPending && ready && (summary.fetchStatus === 'paused' ? <ReadWaiting read={summary} /> : <SkeletonList label="Loading the figures" />)}
             <Problem error={summary.error} />
             {summary.error && <button type="button" onClick={() => void summary.refetch()}>Try again</button>}
             {summary.data && <ControlsCards data={summary.data} metric={chosen} onPick={(m) => { setTapped({ metric: m, of }); drill.reset(); }} within={within} />}
           </section>
 
-          {!nothing && <Section title={words.title} hint={`${words.what(within)}${isLineMetric(chosen) ? '' : ' Person is whose sale it was; Approver is who cancelled it, took the goods back or wrote it off.'} Tap a line to open it.`}>
+          {!nothing && !(waiting && summary.fetchStatus === 'paused') && <Section title={words.title} hint={`${words.what(within)}${isLineMetric(chosen) ? '' : ' Person is whose sale it was; Approver is who cancelled it, took the goods back or wrote it off.'} Tap a line to open it.`}>
             <div data-tour="controls-tables">
               <GroupBy chain={chain} levels={CONTROLS_LEVELS} names={LEVEL_NAMES} tour="controls-group-by" onChange={(next) => setChain(next)} />
-              {shown.length > 0 && ready && (
+              {shown.length > 0 && ready && !waiting && (
                 <div className="rt-groups">
                   <GroupTrail view={view} rootLabel={words.title} />
                   <LevelList

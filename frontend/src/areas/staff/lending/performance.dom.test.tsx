@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
@@ -158,6 +158,49 @@ describe('the portfolio cards (FR-INS-12)', () => {
     shell({ ...owner, permissions: ['lending.loans.read'] } as Me);
     expect(screen.getByText('How my lending is doing')).toBeTruthy();
     expect(cards).not.toHaveBeenCalled();
+  });
+});
+
+describe('Made so far while a period just opened loads (issue #1731)', () => {
+  const never = () => new Promise<never>(() => undefined);
+  const openYear = async () => {
+    shell();
+    fireEvent.click(within(await screen.findByRole('list', { name: 'Each year' })).getByText('2026'));
+    await waitFor(() => expect(screen.getByRole('navigation', { name: 'Where you are' }).textContent).toContain('2026'));
+  };
+
+  it('shows no money of the period before under the name of the new one', async () => {
+    shell();
+    const years = await screen.findByRole('list', { name: 'Each year' });
+    expect((await screen.findByText('What these mean')).closest('.lp-statement')?.textContent).toContain('UGX 1,820,000');
+    periods.mockImplementation(never);
+    statement.mockImplementation(never);
+    fireEvent.click(within(years).getByText('2026'));
+    await waitFor(() => expect(screen.getByRole('navigation', { name: 'Where you are' }).textContent).toContain('2026'));
+    expect(document.querySelector('.lp-made')?.textContent).not.toMatch(/UGX/);
+    expect(screen.getByText('Loading the periods')).toBeTruthy();
+  });
+
+  it('says Loading while only the statement is still to come', async () => {
+    statement.mockImplementation((range: { from?: string }) => (range.from ? never() : Promise.resolve(statementOf(range))));
+    await openYear();
+    expect(await screen.findByRole('list', { name: 'Each month' })).toBeTruthy();
+    expect(document.querySelector('.lp-statement')).toBeNull();
+    expect(screen.getByText('Loading')).toBeTruthy();
+  });
+
+  it('says once that it needs the internet, with none', async () => {
+    shell();
+    const years = await screen.findByRole('list', { name: 'Each year' });
+    await screen.findByText('What these mean');
+    onlineManager.setOnline(false);
+    try {
+      fireEvent.click(within(years).getByText('2026'));
+      expect(await screen.findAllByText('You are offline. This report opens when you are back online.')).toHaveLength(1);
+      expect(document.querySelector('.lp-made')?.textContent).not.toMatch(/UGX/);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 });
 

@@ -125,7 +125,8 @@ export function Loans() {
   });
   const items = joined(pages.data?.pages);
   const first = pages.data?.pages[0];
-  const totals = first?.totals ?? [];
+  // The total waits for the answer of the filter chosen (issue #1731): the last one's is another sum of money.
+  const totals = pages.isPlaceholderData ? [] : (first?.totals ?? []);
   const fetching = pages.isPlaceholderData || (pages.isFetching && !pages.isFetchingNextPage);
   if (!showLending(me)) return <LendingGate title="Loans">{null}</LendingGate>;
 

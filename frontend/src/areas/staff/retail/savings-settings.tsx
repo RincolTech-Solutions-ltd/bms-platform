@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { RETAIL_CURRENCY, RetailError, retail, type SavingsSettingsChange, type SavingsSettingsRead } from '../../../api/retail';
+import { RETAIL_CURRENCY, retail, type SavingsSettingsChange, type SavingsSettingsRead } from '../../../api/retail';
+import { clashOf } from '../../../api/retail-errors';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field, focusFirstMissing } from '../../../app/ui/Field';
@@ -111,7 +112,7 @@ export function SavingsSettings() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const owner = me.is_owner === true;
-  // Bumped after a 409 once the settings are read again, so the form starts from what is saved even when the saved values match.
+  // Bumped after somebody else's change once the settings are read again, so the form starts from what is saved even when the saved values match.
   const [reloads, setReloads] = useState(0);
   const read = useQuery({ queryKey: SETTINGS_KEY, queryFn: () => retail.savingsSettings(), enabled: owner });
   const save = useMutation({
@@ -119,7 +120,7 @@ export function SavingsSettings() {
       try {
         return await retail.changeSavingsSettings(change, read.data?.version ?? 0);
       } catch (e) {
-        if (e instanceof RetailError && e.status === 409) {
+        if (clashOf(e) === 'changed') {
           throw new StaleSettings('Someone else changed the settings since you opened them. The saved values are shown again: check them and save.');
         }
         throw e;
@@ -148,7 +149,7 @@ export function SavingsSettings() {
       {read.data && (
         <SavingsSettingsForm
           // Review of #1066: keyed by the saved values, not the shared settings version, so a save in another card on the page
-          // keeps what is typed here; the save itself still sends the latest version. A 409 starts it again from what is saved.
+          // keeps what is typed here; the save itself still sends the latest version. Somebody else's change starts it again from what is saved.
           key={`${read.data.savings_rate_bp ?? 5000}-${read.data.savings_basis ?? 'after'}-${reloads}`}
           settings={read.data}
           busy={save.isPending}

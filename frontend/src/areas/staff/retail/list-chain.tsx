@@ -1,4 +1,4 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { hashKey, onlineManager, useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { ListRow } from '../../../app/ui/ListRow';
 import { Segmented } from '../../../app/ui/Segmented';
@@ -19,6 +19,8 @@ import {
 } from './list-chain-state';
 import { Covers } from '../covers';
 import type { FiguresCover } from '../covers-words';
+import { SearchResults } from '../../../app/ui/SearchBox';
+import { ReadWaiting } from '../../../offline/saved-report';
 import { Problem } from './ui';
 
 // The Group by control, the drill-down and the tree of groups shared by the stock list, the restocks list, Savings,
@@ -276,17 +278,23 @@ function Here<L extends string>({ onHere, level, sel }: { onHere?: (level: L | u
   return null;
 }
 
+/** A level's key without the list's own filters. */
+const unfiltered = (key: readonly unknown[]) => key.filter((_, i) => i !== 5);
+
 /** The groups of one level under a selection. Callers with the same arguments share one request. */
 function useLevel<L extends string, G extends TreeGroup>({ kind, filterKey, chain, enabled }: Shared<L, G>, level: L, sel: ListSelection) {
   const time = isTime(level);
   const chosen = Object.fromEntries(Object.entries(sel).filter(([, v]) => v !== undefined)) as ListSelection;
+  const queryKey = ['retail', kind.name, 'summary', level, chain, filterKey, chosen];
   const query = useInfiniteQuery({
-    queryKey: ['retail', kind.name, 'summary', level, chain, filterKey, chosen],
+    queryKey,
     queryFn: ({ pageParam, signal }) => kind.fetch(level, chain, chosen, time ? { to: typeof pageParam === 'string' ? pageParam : chosen.to } : { offset: typeof pageParam === 'number' ? pageParam : 0 }, signal),
     initialPageParam: undefined as string | number | undefined,
     getNextPageParam: (last) => (last.has_more ? (time ? last.next_to : last.next_offset) : undefined),
     enabled: enabled && !kind.local,
-    placeholderData: keepPreviousData,
+    // Only a change of the list's own filters (a search, Show) keeps the last answer, dimmed, while the next one loads. Another period,
+    // shop, choice above or order of levels never shows it as its own, and neither does a phone with no internet (issue #1731).
+    placeholderData: (previous, asked) => (asked && onlineManager.isOnline() && hashKey(unfiltered(asked.queryKey)) === hashKey(unfiltered(queryKey)) ? previous : undefined),
   });
   const local = enabled ? kind.local?.(level, chosen) : undefined;
   // A group can come twice when pages are cut by an order that moves between requests: the first one stands.
@@ -330,6 +338,8 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   const { kind, chain, view, renderRows } = shared;
   const level = chain[index] as L;
   const { query, items, local } = useLevel(shared, level, sel);
+  // Figures of the filter before are never the total of a level opened under this one (issue #1731).
+  const whole = local || (query.data !== undefined && !query.isPlaceholderData);
   const last = index === chain.length - 1;
   // A level was chosen immediately above this one whenever this is not the chain's first screen (known from the
   // chain's own static shape, not from whether its group has loaded); `above` itself still only carries that group
@@ -352,7 +362,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   // only at the end of the chain does it open onto the rows themselves.
   if (chosenKey === ALL_KEY) {
     if (last) return <><Here<L> onHere={shared.onHere} level={undefined} sel={sel} />{renderRows(sel)}</>;
-    const allAbove: Above<G> | undefined = index === 0 ? { rootItems: items, rootHasMore: local ? false : (query.hasNextPage ?? false) } : above;
+    const allAbove: Above<G> | undefined = index === 0 ? { rootItems: whole ? items : undefined, rootHasMore: local ? false : (query.hasNextPage ?? false) } : above;
     return <LevelList<L, G> index={index + 1} sel={sel} parent={pathOf(parent, level, ALL_KEY)} empty={empty} above={allAbove} {...shared} />;
   }
 
@@ -364,14 +374,14 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
     if (!group && !isTime(level)) {
       // A level that failed with nothing in hand says so with Try again, never Loading for ever (review of 3b52dde).
       if (!local && query.error) return <><Problem error={query.error} /><button type="button" onClick={() => void query.refetch()}>Try again</button></>;
-      return <p className="loading">Loading</p>;
+      return !local && query.isPending && query.fetchStatus === 'paused' ? <ReadWaiting read={query} what="list" /> : <p className="loading">Loading</p>;
     }
     const here = selectIn(sel, level, group ?? { key: chosenKey, from: chosenKey, to: chosenKey });
     if (last) return <><Here<L> onHere={shared.onHere} level={undefined} sel={here} />{renderRows(here)}</>;
-    return <LevelList<L, G> index={index + 1} sel={here} parent={path} empty={empty} above={group ? { group } : undefined} {...shared} />;
+    return <LevelList<L, G> index={index + 1} sel={here} parent={path} empty={empty} above={group && whole ? { group } : undefined} {...shared} />;
   }
 
-  if (!local && query.isPending && query.fetchStatus !== 'idle') return <p className="loading">Loading</p>;
+  if (!local && query.isPending && query.fetchStatus !== 'idle') return <ReadWaiting read={query} what="list" />;
   if (!local && query.error) {
     return (
       <>
@@ -390,8 +400,8 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
       <Covers of={query.data?.pages[0]?.covers} days={query.data?.pages[0]?.covers && showRange(sel.from ?? '', sel.to ?? '')} />
       <Here<L> onHere={shared.onHere} level={level} sel={sel} />
       <LevelPicker<L, G>
-        level={level} items={items} sel={sel} parent={parent} query={query} first={query.data?.pages[0]} kind={kind} view={view} hideAll={!offersAll}
-        allFigures={above?.rootItems
+        level={level} items={items} sel={sel} parent={parent} query={query} held={query.isPlaceholderData} first={query.data?.pages[0]} kind={kind} view={view} hideAll={!offersAll}
+        allFigures={query.isPlaceholderData ? null : above?.rootItems
           ? kind.allFigures?.(above.rootItems, sel, above.rootHasMore ?? false)
           : kind.allFigures?.(items, sel, query.hasNextPage ?? false, above?.group, aboveMissing)}
       />
@@ -401,7 +411,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
 
 /** The picker of one level: an All row first (issue #1019), Today and Yesterday on a day level, a search box, then the
  * groups, each tapped to drill into its own full screen. */
-function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel, parent, query, first, kind, view, allFigures, hideAll }: {
+function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel, parent, query, held, first, kind, view, allFigures, hideAll }: {
   level: L;
   /** The All row's figures, as the kind draws them (ADR-140 decision 2): the group chosen above, the first screen's own
    * groups under an All chosen there, or this level's own first screen; nothing where a parent is not in hand yet. */
@@ -410,6 +420,8 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
   sel: ListSelection;
   parent: string;
   query: { hasNextPage?: boolean; isFetchingNextPage?: boolean; fetchNextPage: () => unknown };
+  /** The groups are the last filter's, until the new ones are in: dimmed, with no total. */
+  held: boolean;
   /** The level's first answer, which carries its total. */
   first?: Page<G>;
   kind: TreeKind<L, G>;
@@ -428,10 +440,11 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
   return (
     <>
       {!kind.noSearch && <LevelSearch id={`list-search-${level}`} label={`Search the ${kind.plurals[level]}`} search={search} rows={items.length} count={search.term === '' ? undefined : shown.length} />}
+      <SearchResults fetching={held}>
       {search.term !== '' && shown.length === 0 ? (
         <p className="empty-state">No {kind.plurals[level]} match &quot;{search.term}&quot;.</p>
       ) : kind.draw ? (
-        kind.draw({ level, sel, groups: shown, total: first?.total, closed: first?.closed_branches ?? 0, inactive: first?.inactive_items ?? 0, onAll: all ? openAll : undefined, onOpen: openGroup })
+        kind.draw({ level, sel, groups: shown, total: held ? undefined : first?.total, closed: first?.closed_branches ?? 0, inactive: first?.inactive_items ?? 0, onAll: all ? openAll : undefined, onOpen: openGroup })
       ) : (
         <ul className="row-list rt-drill-list">
           {all && (
@@ -442,10 +455,11 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
           ))}
         </ul>
       )}
+      </SearchResults>
       {/* Today and Yesterday right under the rows (above Show earlier days), so All is the first row on the day screen too (issue #1060). */}
       {level === 'day' && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathOf(parent, level, day), label)} />}
       {query.hasNextPage && (
-        <button type="button" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+        <button type="button" disabled={query.isFetchingNextPage || held} onClick={() => void query.fetchNextPage()}>
           {query.isFetchingNextPage ? 'Loading' : `Show ${isTime(level) ? 'earlier' : 'more'} ${kind.plurals[level]}`}
         </button>
       )}

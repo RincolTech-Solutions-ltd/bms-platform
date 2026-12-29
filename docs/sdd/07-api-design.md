@@ -309,7 +309,12 @@ Server behaviour:
    key (whoever sends it), then insert
    `idempotency_keys (tenant_id, principal_id, key, ..., status = 'in_progress')`.
    Transaction `lock_timeout` is 5 seconds. It bounds every later wait of the request too: one that runs out once the key is
-   taken (another request holds the stock, or the next journal number) returns 409 `transaction_conflict` (issue #1710).
+   taken (another request holds the stock, or the next journal number) returns 409 `transaction_conflict` (issue #1710). The server's log line of such an answer holds the SQL
+   state, so a wait that ran out (`55P03`) is told from a deadlock (`40P01`) (issue #1735).
+   **A client reads a 409 by its code, never by the status alone** (issue #1735). The web app does it in one place, `clashOf` in
+   `frontend/src/api/retail-errors.ts`: `version_conflict` and `version_mismatch` mean somebody else changed the record, so it is read
+   again; `transaction_conflict` and `lock_timeout` mean nothing was saved and nothing changed, so what was typed stays and the person
+   tries again; any other code says its own words.
 3. If the key is already held or stored (a concurrent or earlier request with the same key):
    - waiting beyond the lock timeout returns 409 `idempotency_in_progress`, whoever holds it;
    - a key stored by another person in the business returns 422 `idempotency_key_other_user`
