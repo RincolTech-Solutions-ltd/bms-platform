@@ -199,7 +199,7 @@ function AddManyFields() {
     setPaste('');
     setShowErrors(true);
     setPasteNote(`${pasted.rows.length} ${pasted.rows.length === 1 ? 'line' : 'lines'} filled in. Check each row, then tap ${SAVE}.`
-      + (pasted.droppedCost ? ' The buying prices were left out: only someone who sees the profit enters them.' : ''));
+      + (pasted.droppedCost ? ' The buying prices were left out: only someone who sees the profit can put buying prices in this list.' : ''));
   };
 
   const stillHere = useStillHere();

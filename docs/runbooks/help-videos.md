@@ -52,8 +52,8 @@ has the same house style, the one the owner approved on 17 Dec 2026, and that st
 - The files are **not in git** (`frontend/public/help-videos/` is ignored; ADR-162 decision 9, issue #1105). They are assets of the
   rolling release `help-videos` of this repository, named `<article>-<version>.<kind>`. `frontend/scripts/help-videos.mjs`
   publishes them (`npm run help:videos:publish`, `make help-videos-publish`) and fetches them (`npm run help:videos:fetch`,
-  `make help-videos-fetch`), checking each against the manifest's SHA-256. The web image's Dockerfile and CI's frontend job
-  fetch them, so Caddy serves `/help-videos/*` from the image as before.
+  `make help-videos-fetch`), checking each against the manifest's SHA-256. The web image's Dockerfile and CI's frontend unit
+  test parts fetch them, so Caddy serves `/help-videos/*` from the image as before.
 
 Never point the recorder at a client tenant, a staging or production address, or a browser profile of a real person. It only
 ever uses the server it starts itself.

@@ -74,8 +74,8 @@ how-to videos, one per task, inside the in-app help, that scroll and tap the rea
    an older build still finds its own. `frontend/scripts/help-videos.mjs publish` adds what the recorder wrote (by hand, or the
    Help videos workflow run by hand with publish, whose publish job alone may write); `fetch` downloads every file the manifest
    names and checks it against the manifest's SHA-256. The web image's Dockerfile runs `fetch` before `npm run build`, so the
-   files are in `/srv/help-videos` and Caddy serves `/help-videos/*` exactly as before; CI's frontend job runs it before the
-   tests, so a manifest naming a file the release does not hold fails the pull request. Git then grows only by the manifest (a
+   files are in `/srv/help-videos` and Caddy serves `/help-videos/*` exactly as before; CI runs it before the
+   unit tests and before the build (the parts `frontend-unit` and `frontend-app`, ADR-248), so a manifest naming a file the release does not hold fails the pull request. Git then grows only by the manifest (a
    few kilobytes per re-record). Measure: the history must not grow by more than about 100 KB per re-record of the whole set;
    `videos.test.ts` fails if `.gitignore` stops ignoring the folder.
 

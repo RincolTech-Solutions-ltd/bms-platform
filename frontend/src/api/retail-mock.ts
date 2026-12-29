@@ -1222,7 +1222,7 @@ export function createMockRetail(): RetailApi {
         for (const need of [...(makeCodes ? [] : ['code']), 'description', 'category', 'unit', 'sell_price']) {
           if (!head.includes(need)) refuse(422, 'validation_failed', `The file needs a column called ${need.replace('_', ' ')}.`);
         }
-        if (head.includes('cost_price') && !profitAccess) refuse(422, 'cost_not_allowed', 'Only someone who sees the profit can enter buying prices. Take that column out of the file and try again.');
+        if (head.includes('cost_price') && !profitAccess) refuse(422, 'cost_not_allowed', 'Only someone who sees the profit can put buying prices in this list. Take that column out of the file and try again.');
         const seen = new Set<string>();
         const rows = lines.slice(1).map((l, i) => {
           const c = l.split(sep).map((x) => x.trim());

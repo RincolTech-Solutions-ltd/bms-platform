@@ -111,6 +111,10 @@ describe('the help corpus', () => {
     }
   });
 
+  it('has no note glued to a step: a note needs an empty line before it', () => {
+    for (const a of ARTICLES) for (const s of a.steps) expect(s.text.map((r) => r.text).join(''), a.id).not.toContain(' > ');
+  });
+
   it('finds every picture in public/help at 412 by 900, and no picture there that no article uses', () => {
     const named = ARTICLES.flatMap((a) => a.steps.flatMap((s) => (s.picture ? [s.picture.file] : [])));
     const files = readdirSync(PICTURE_DIR).filter((n) => !n.startsWith('.'));

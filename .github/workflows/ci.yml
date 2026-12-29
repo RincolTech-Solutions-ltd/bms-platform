@@ -200,11 +200,22 @@ jobs:
           mvn -B verify -Dit.test=ImportBigFileIT -Dimports.bigfile.run=true
           -Dtest=NoUnitTestsHere -Dsurefire.failIfNoSpecifiedTests=false
 
-  frontend:
-    name: Frontend (types, tests, build)
+  # JUSTIFICATION-A3: issue #1678 splits the one frontend job into parts and a collecting job; the steps are the old job's.
+  # Issue #1678 (ADR-248): one frontend run took 32 to 44 minutes and hit its limit of 45, so its parts run side by side: the unit
+  # tests, the layout checks in Chromium, and what needs WebKit or the built app, each in two halves. Vitest's own --shard deals the
+  # test files out by a hash of their path, so a new test file lands in one half by itself and none is in both. A half has a runner
+  # of its own and as many Vitest workers as the whole suite had, so a test that measures time has no more neighbours than before.
+  # The job "frontend" below collects the results under the name branch protection requires. .github/scripts/test_ci_parts.py holds
+  # the exact commands of these three jobs: a change here needs the same change there, or the Delivery check turns red.
+  frontend-unit:
+    name: Frontend unit tests ${{ matrix.shard }} of 2
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
-    # 27 minutes on a busy machine before the browser tests of #1519, 31 with them; stopped at 45 with those of #1670. Splitting it is #1678.
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      # Every part runs to the end, so one red part still shows what the others found.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     defaults:
       run:
         working-directory: frontend
@@ -225,26 +236,88 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci --no-audit --no-fund
         if: steps.scope.outputs.run == 'true'
+      # One half is enough for the typed API client and the types.
       - name: Typed API client matches the committed contract
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run == 'true' && matrix.shard == 2
         run: |
           npm run gen:api
           git diff --exit-code -- src/api/schema.d.ts \
             || { echo "::error::src/api/schema.d.ts is stale; run 'make openapi' and commit it."; exit 1; }
       - run: npm run lint
-        if: steps.scope.outputs.run == 'true'
+        if: steps.scope.outputs.run == 'true' && matrix.shard == 2
       # The help videos are assets of the help-videos release, not git (issue #1105, ADR-162): fetched and checked by SHA-256, so a
       # manifest naming a file the release does not hold fails here, and videos.test.ts reads the real captions files.
       - name: Help videos from the release
         if: steps.scope.outputs.run == 'true'
         run: npm run help:videos:fetch
-      - run: npm test
+      - run: npm test -- --shard=${{ matrix.shard }}/2
+        if: steps.scope.outputs.run == 'true'
+
+  frontend-layout:
+    name: Frontend layout checks ${{ matrix.shard }} of 2
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
+    timeout-minutes: 30
+    strategy:
+      # Every part runs to the end, so one red part still shows what the others found.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The pull request's merge commit and its first parent, the base, for prose_only.py.
+          fetch-depth: 2
+      - name: Prose only? (issue #549)
+        id: scope
+        working-directory: .
+        run: python3 .github/scripts/prose_only.py
+      - uses: actions/setup-node@v7
+        if: steps.scope.outputs.run == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
         if: steps.scope.outputs.run == 'true'
       - name: Layout checks in Chromium (the bottom tabs, issue #544)
         if: steps.scope.outputs.run == 'true'
         run: |
           npx playwright install chromium
-          npm run test:layout
+          npm run test:layout -- --shard=${{ matrix.shard }}/2
+
+  # Both halves build the app themselves: a build takes about a minute, and handing one over would use up artifact storage.
+  frontend-app:
+    name: Frontend WebKit, build and offline checks ${{ matrix.shard }} of 2
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
+    timeout-minutes: 30
+    strategy:
+      # Every part runs to the end, so one red part still shows what the others found.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The pull request's merge commit and its first parent, the base, for prose_only.py.
+          fetch-depth: 2
+      - name: Prose only? (issue #549)
+        id: scope
+        working-directory: .
+        run: python3 .github/scripts/prose_only.py
+      - uses: actions/setup-node@v7
+        if: steps.scope.outputs.run == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+        if: steps.scope.outputs.run == 'true'
       # 140 MB of system packages, 2 seconds as a rule. A slow mirror once took over 11 minutes and the job its 30 (issue #1461), so a try
       # is stopped after 2 minutes and the second one asks the next mirror; what is already here is kept.
       - name: System packages for WebKit, from the next mirror when the first is slow (issue #1461)
@@ -258,13 +331,18 @@ jobs:
             sudo dpkg --configure -a
             deps
           }
-      - name: Period picker, Home range picker, item picker scroll and the invite link warning, My stock header in WebKit as an iPhone (issues #971, #988, #1072, #1112 and #1395)
+      - name: Layout checks in WebKit as an iPhone (issues #971, #988, #1072, #1112, #1395 and #1506)
         if: steps.scope.outputs.run == 'true'
         timeout-minutes: 5
-        # Never tried again: a failure that comes and goes is one too. Each test is listed as it ends, so one that hangs is the one missing.
+        # Every layout/*.webkit.layout.test.ts, found by its name. Never tried again: a failure that comes and goes is one too. Each
+        # test is listed as it ends, so one that hangs is the one missing.
         run: |
           npx playwright install webkit
-          LAYOUT_WEBKIT=1 npx vitest run --reporter=verbose --config layout/vitest.config.ts layout/period-picker.webkit.layout.test.ts layout/home-range.webkit.layout.test.ts layout/item-scroll.webkit.layout.test.ts layout/invite-link-box.webkit.layout.test.ts layout/stock-list.webkit.layout.test.ts
+          LAYOUT_WEBKIT=1 npx vitest run --reporter=verbose --config layout/vitest.config.ts --shard=${{ matrix.shard }}/2 .webkit.layout.test.ts
+      # Fetched before the build, as the web image does, so check-help-precache.mjs has videos to look for in the offline lists.
+      - name: Help videos from the release
+        if: steps.scope.outputs.run == 'true'
+        run: npm run help:videos:fetch
       - run: npm run build
         if: steps.scope.outputs.run == 'true'
       - name: The service worker precaches the help articles and pictures (issue #598)
@@ -274,8 +352,31 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         # dist-next is a second build with every file renamed, the deploy the test switches to.
         run: |
+          # The offline checks open Chromium as well as WebKit.
+          npx playwright install chromium
           BMS_BUILD_SALT=next npx vite build --outDir dist-next --emptyOutDir
-          npx vitest run --config layout/sw.vitest.config.ts
+          npx vitest run --config layout/sw.vitest.config.ts --shard=${{ matrix.shard }}/2
+
+  # The required check (branch protection lists this exact name, do not change it): green only when every part succeeded, which
+  # includes a prose-only pull request, where each part skips its steps and succeeds (issue #549). A part that failed, was cancelled
+  # or was skipped as a whole job turns it red.
+  frontend:
+    name: Frontend (types, tests, build)
+    needs: [frontend-unit, frontend-layout, frontend-app]
+    if: always()
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
+    timeout-minutes: 5
+    steps:
+      - name: Every frontend part passed
+        env:
+          PARTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "Frontend parts: $NEEDS"
+          [ -n "$PARTS" ] || { echo "::error::no frontend part ran"; exit 1; }
+          for part in $PARTS; do
+            [ "$part" = success ] || { echo "::error::a frontend part did not pass ($PARTS); open the red part's log"; exit 1; }
+          done
 
   delivery:
     name: Workflows, scripts and compose files
@@ -297,6 +398,9 @@ jobs:
       - name: The backend shards split the integration tests as documented (issue #1167)
         # Never guarded, like the prose-only test: a split that drops an IT must turn this check red.
         run: python3 .github/scripts/test_it_shards.py
+      - name: The required checks wait for all their parts, and every frontend test file is in one (issue #1678)
+        # Never guarded: a part left out of its collecting job must turn this check red.
+        run: python3 .github/scripts/test_ci_parts.py
       - name: The weekly check of package notices behaves as documented (ADR-245)
         run: python3 .github/scripts/test_package_notices.py
       - name: Assert the Docker daemon is rootless

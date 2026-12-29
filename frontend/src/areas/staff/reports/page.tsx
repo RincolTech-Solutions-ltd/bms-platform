@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { showWhen } from '../../../api/business-day';
+import { showDate, showWhen } from '../../../api/business-day';
 import {
   OPEN_STATUSES,
   PACK_FORMAT,
@@ -58,14 +58,8 @@ export const GROUPS: { permission: string; title: string }[] = [
   { permission: 'lending.reports.compliance', title: 'For the regulator' },
 ];
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 /** A date as the reports print it: "8 Oct 2026" (chapter 14 section 14.1). */
-export function reportDate(iso: string | null | undefined): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? '');
-  if (!m) return '';
-  return `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]} ${m[1]}`;
-}
+export const reportDate = showDate;
 
 /** Rows and size in words: "3 rows, 1 KB". */
 export function sizeText(run: Pick<ReportRun, 'row_count' | 'size_bytes'>): string {

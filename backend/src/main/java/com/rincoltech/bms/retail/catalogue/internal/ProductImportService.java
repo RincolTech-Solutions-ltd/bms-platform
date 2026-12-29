@@ -149,7 +149,7 @@ class ProductImportService {
         if (withCost && !principal.hasPermission("retail.profit.read")) {
             throw ApiException.rule(
                     "cost_not_allowed",
-                    "Only someone who sees the profit can enter buying prices. Take that column out of the file and try again.");
+                    "Only someone who sees the profit can put buying prices in this list. Take that column out of the file and try again.");
         }
         List<List<String>> dataRows = table.subList(1, table.size());
         if (dataRows.size() > MAX_ROWS) {

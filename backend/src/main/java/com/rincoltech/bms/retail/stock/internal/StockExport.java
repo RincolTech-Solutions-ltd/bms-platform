@@ -31,9 +31,9 @@ import org.springframework.stereotype.Component;
 /**
  * Export on My stock (issue #1243, ADR-196): the stock list's shop and category groups and its filters, read through the
  * queries of {@code GET /retail/stock/summary} and the stock list. Two tables: the rows of the level on screen with their
- * items, items below zero and, in every shop covered, the stock's value at buying price for a reader of buying prices
- * (ADR-247) and at selling price for a reader of profit; then every item with its quantity in each shop in its
- * own column and the Total last (ADR-196 decision 4).
+ * items, items below zero and the stock's value: at buying price for a caller who may see buying prices in every shop
+ * covered (ADR-247), at selling price for one who may see profit in every shop covered; then every item with its quantity
+ * in each shop in its own column and the Total last (ADR-196 decision 4).
  */
 @Component
 class StockExport implements ScreenExport {
