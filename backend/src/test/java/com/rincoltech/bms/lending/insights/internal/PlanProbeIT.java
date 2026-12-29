@@ -34,6 +34,9 @@ class PlanProbeIT extends IntegrationTest {
     JdbcClient jdbc;
 
     @Autowired
+    org.springframework.context.ApplicationContext context;
+
+    @Autowired
     DataSource dataSource;
 
     @Autowired
@@ -63,7 +66,10 @@ class PlanProbeIT extends IntegrationTest {
     private String rewriteSql(List<UUID> loans, List<LocalDate> from, LocalDate last) {
         JdbcClient catching = (JdbcClient) Proxy.newProxyInstance(
                 JdbcClient.class.getClassLoader(), new Class<?>[] {JdbcClient.class}, (p, m, args) -> {
-                    throw new Captured((String) args[0]);
+                    if (((String) args[0]).startsWith("WITH")) {
+                        throw new Captured((String) args[0]);
+                    }
+                    return m.invoke(jdbc, args);
                 });
         try {
             new Positions(catching, dataSource).rewrite(loans, from, last);
@@ -77,9 +83,6 @@ class PlanProbeIT extends IntegrationTest {
         tenants.callAs(tenant, () -> new TransactionTemplate(transactions).execute(s -> {
             s.setRollbackOnly();
             jdbc.sql("SELECT set_config('statement_timeout', '8min', true)").query((rs, n) -> 0).list();
-            if (!nestloop) {
-                jdbc.sql("SELECT set_config('enable_nestloop', 'off', true)").query((rs, n) -> 0).list();
-            }
             LocalDate last = jdbc.sql("SELECT max(business_date) FROM lending_loan_daily_snapshots")
                     .query(Date.class).single().toLocalDate();
             List<UUID> loans = new ArrayList<>();
@@ -99,11 +102,14 @@ class PlanProbeIT extends IntegrationTest {
             String sql = rewriteSql(loans, from, last);
             say("\n##### " + state + " | nested loops " + (nestloop ? "as the planner likes" : "off") + " | loans "
                     + loans.size() + " nights " + nights[0]);
+            jdbc.sql("SELECT set_config('enable_nestloop', ?, true), set_config('jit', ?, true)")
+                    .params(nestloop ? "on" : "off", nestloop ? "on" : "off").query((rs, n) -> 0).list();
             long t0 = System.nanoTime();
             try {
                 List<String> plan = jdbc.sql("EXPLAIN (ANALYZE, TIMING OFF, SETTINGS) " + sql)
                         .param("loans", loans.toArray(UUID[]::new))
                         .param("from", from.stream().map(Date::valueOf).toArray(Date[]::new))
+                        .param("first", Date.valueOf(java.util.Collections.min(from)))
                         .param("last", Date.valueOf(last))
                         .query(String.class).list();
                 plan.forEach(PlanProbeIT::say);
@@ -115,10 +121,10 @@ class PlanProbeIT extends IntegrationTest {
         }));
     }
 
-    private UUID seed(String name) {
+    private UUID seed(String name, int scale) {
         TestDatabase.Fixture t = TestDatabase.tenant(name, true);
         long t0 = System.nanoTime();
-        seeder.seed(t.slug(), new LendingSeeder.Options(true, 1));
+        seeder.seed(t.slug(), new LendingSeeder.Options(true, scale));
         say("\nseeded " + name + " in " + (System.nanoTime() - t0) / 1_000_000 + " ms");
         return t.tenantId();
     }
@@ -142,13 +148,18 @@ class PlanProbeIT extends IntegrationTest {
                 "lending_snapshot_marks", "lending_members", "lending_loan_product_versions")) {
             TestDatabase.owner().sql("ALTER TABLE " + table + " SET (autovacuum_enabled = false)").update();
         }
-        UUID one = seed("probe-one");
-        state("A never analysed", one);
+        UUID one = seed("probe-one", 1);
         TestDatabase.owner().sql("ANALYZE").update();
-        state("B analysed", one);
-        UUID two = seed("probe-two");
+        UUID two = seed("probe-two", 1);
         state("C a new lender beside one that is analysed", two);
+        UUID six = seed("probe-six", 6);
+        state("E a new lender with six times the loans", six);
+        long t0 = System.nanoTime();
+        int batches = StoredNights.work(context, six);
+        say("the whole correction of the big one: " + batches + " batches in " + (System.nanoTime() - t0) / 1_000_000 + " ms");
         TestDatabase.owner().sql("ANALYZE").update();
-        state("D the new lender, analysed", two);
+        long t1 = System.nanoTime();
+        batches = StoredNights.work(context, two);
+        say("of the small one, analysed: " + batches + " batches in " + (System.nanoTime() - t1) / 1_000_000 + " ms");
     }
 }
