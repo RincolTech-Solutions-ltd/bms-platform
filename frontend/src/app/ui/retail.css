@@ -2214,6 +2214,18 @@ th[scope='rowgroup'] .cat-head {
   color: var(--color-text);
 }
 
+/* A note at the top of a form (issue #1734): its lines and buttons keep the one gap of the stack. */
+.entry-warning > .stack {
+  flex: 1;
+  min-width: 0;
+}
+
+.entry-warning > .stack p,
+.entry-note p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
 .entry-warning-icon {
   flex: none;
   display: inline-flex;

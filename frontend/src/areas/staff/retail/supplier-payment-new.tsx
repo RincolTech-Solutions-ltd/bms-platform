@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useSearch } from '@tanstack/react-router';
 import { retail, type SupplierOpenItem } from '../../../api/retail';
 import { useStaff } from '../context';
-import { ClearForm } from './clear-form';
+import { ClearForm, SentEarlier } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { useRecordAddress } from './record-address';
 import { PAYABLE_MANAGE, branchesWhere } from './permissions';
@@ -187,6 +187,7 @@ export function SupplierPaymentNewPage() {
   );
   return (
     <Gate screen="supplierPayments" title={WORDS.payASupplier}>
+      <SentEarlier formKey={key} />
       {!phone && links}
       <PaymentFormView
         form={draft}

@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Me } from '../api/client';
+import { api, type Me } from '../api/client';
 import { mockMe } from '../api/retail-mock';
 import { OfflineProvider, isAdmin } from './offline-context';
 import { provisionalNumber, type OutboxItem } from './outbox';
-import { SignOutWarning, waitingSentence } from './sign-out-warning';
+import { NO_ANSWER_TITLE, NO_ANSWER_WORDS, SignOutWarning, waitingSentence } from './sign-out-warning';
 import { OthersWaitingNote, SyncStatus, discardReady, dotState, openWaiting, ownSaleRule, statusWords } from './sync-status';
 import { testOffline } from './test-kit';
 
@@ -148,7 +148,7 @@ describe('the sheet', () => {
     const list = await screen.findByRole('list', { name: 'Waiting to sync' });
     expect(list.textContent).toContain('Waiting to try again: No connection to the server.');
     expect(list.textContent).toContain('Not recorded: The period 2026-9 is closed.');
-    expect(list.textContent).toContain('A manager can have it sent again or discard it.');
+    expect(list.textContent).toContain('A manager can discard it.');
 
     // The older sale still backs off, so the one sent again waits its turn behind it.
     await act(async () => {
@@ -162,6 +162,32 @@ describe('the sheet', () => {
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(send.mock.calls.map((c) => (c as unknown as [OutboxItem])[0].id)).toEqual(['a', 'b']);
     expect(await screen.findByText('Nothing is waiting to sync.')).toBeTruthy();
+  });
+
+  it('gives a sale whose key was already used no Send again, which would be refused each time (issue #1734)', async () => {
+    const offline = testOffline(seller, { online: true });
+    if (!offline) throw new Error('a seller sells offline');
+    await withItems(offline, [item('a', 1, { state: 'failed', error: { code: 'idempotency_key_reused', message: 'Test refusal.' } })]);
+    show(offline);
+    fireEvent.click(screen.getByRole('button', { name: /failed|attention/ }));
+    const list = await screen.findByRole('list', { name: 'Waiting to sync' });
+    expect(list.textContent).toContain('A manager can discard it.');
+    expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull();
+  });
+
+  it.each([['fixed', 'This was put right already.'], ['discarded', 'This was discarded already, so it is not sent.']] as const)('Send again of an entry that another tab %s: nothing goes, and the list says why (issue #1734)', async (how, words) => {
+    const send = vi.fn(async () => ({ status: 201, body: { id: 's1' } }));
+    const offline = testOffline(seller, { online: true, deps: { send } });
+    if (!offline) throw new Error('a seller sells offline');
+    const entry = { kind: 'expense', path: '/api/v1/retail/expenses', body: { amount_minor: 500 }, words: 'Expense, Test' } as unknown as OutboxItem['entry'];
+    await withItems(offline, [item('a', 1, { request: undefined, entry, state: 'failed', error: { code: 'forbidden', message: 'Test refusal.' } })]);
+    show(offline);
+    fireEvent.click(screen.getByRole('button', { name: /failed|attention/ }));
+    await offline.store.settle(offline.scope, 'a', { how });
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Send again' })));
+    await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain(words));
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull();
   });
 
   it('says to sign in again when the session expired', async () => {
@@ -233,6 +259,71 @@ describe('signing out with sales waiting', () => {
     expect(await offline.store.profile(offline.scope)).toBeNull();
     expect(await offline.store.outbox(offline.scope)).toHaveLength(3);
     expect(waitingSentence(1)).toBe('1 sale is waiting to sync.');
+  });
+});
+
+describe('signing out with a save that has no answer (issue #1734)', () => {
+  const asked = (offline: ReturnType<typeof testOffline>, onSignOut: () => void) => show(offline, <SignOutWarning ask={1} noAnswer onSignOut={onSignOut} />);
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name, hidden: true }));
+
+  it('asks, with nothing to sync, also of a person who does not sell', () => {
+    const onSignOut = vi.fn();
+    asked(null, onSignOut);
+    expect(screen.getByTestId('sign-out-warning').hasAttribute('open')).toBe(true);
+    expect(screen.getByRole('heading', { hidden: true }).textContent).toBe('A save has no answer yet');
+    expect(screen.getByText('It may be recorded already. If you sign out, it stays on this phone for you to check.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Sync now', hidden: true })).toBeNull();
+    press('Stay signed in');
+    expect(onSignOut).not.toHaveBeenCalled();
+    expect(screen.getByTestId('sign-out-warning').hasAttribute('open')).toBe(false);
+    press('Sign out');
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it('is one dialog with the sales that wait', async () => {
+    const offline = testOffline(seller, { online: false });
+    if (!offline) throw new Error('a seller sells offline');
+    await withItems(offline, [item('a', 1)]);
+    asked(offline, vi.fn());
+    expect(document.querySelectorAll('dialog')).toHaveLength(1);
+    expect(screen.getByText(/1 sale is waiting to sync\./)).toBeTruthy();
+    expect(screen.getByTestId('sign-out-warning').textContent).toContain(`${NO_ANSWER_TITLE}. ${NO_ANSWER_WORDS}`);
+    expect(screen.getByRole('button', { name: 'Keep it and sign out', hidden: true })).toBeTruthy();
+  });
+
+  it.each([
+    [1, 'A sale is still on this phone1 sale is waiting to sync. It has not reached the server yet.If you sign out, it stays on this phone. It is sent when you sign in here again.Sync nowKeep it and sign outCancel'],
+    [2, 'Sales are still on this phone2 sales are waiting to sync. They have not reached the server yet.If you sign out, they stay on this phone. They are sent when you sign in here again.Sync nowKeep them and sign outCancel'],
+  ])('speaks of one sale and of more as it should: %i', async (count, words) => {
+    const offline = testOffline(seller, { online: false });
+    if (!offline) throw new Error('a seller sells offline');
+    await withItems(offline, [item('a', 1), item('b', 2)].slice(0, count));
+    show(offline, <SignOutWarning ask={1} onSignOut={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('sign-out-warning').textContent).toBe(words));
+  });
+});
+
+describe('the list of a manager (issue #1734)', () => {
+  it.each([
+    ['not_taken_after_retries', 'open', 'This may already be recorded. Send again to check; it is never recorded twice.'],
+    // Nothing to press here while the seller's phone has to send it.
+    ['not_taken_after_retries', 'retry', 'This may already be recorded, so check whether it was recorded before you enter it again.'],
+    ['period_closed', 'open', 'Not recorded: Test words of the server.'],
+  ])('of a sale another phone could not record: %s, %s', async (code, status, words) => {
+    vi.spyOn(api, 'GET').mockImplementation((async (path: string) => ({
+      data: { items: path.endsWith('/offline-failures') ? [{ id: 'f1', code, status, message: 'Test words of the server.', made_by: 'other', made_by_name: 'Test Seller', total_minor: 500, payment_method: 'cash' }] : [] },
+      response: new Response(null, { status: 200 }),
+    })) as never);
+    const offline = testOffline({ ...mockMe('admin'), permissions: [...(mockMe('admin').permissions ?? []), 'retail.offline.resolve'] } as Me, { online: true });
+    if (!offline) throw new Error('an owner sells offline');
+    await withItems(offline, [item('a', 1)]);
+    show(offline);
+    fireEvent.click(screen.getByRole('button', { name: /waiting to sync/ }));
+    const list = await screen.findByRole('list', { name: 'Sales other phones could not record' });
+    expect(list.querySelector('.sync-reason')?.textContent).toBe(words);
+    expect(list.textContent).toContain('Test words of the server.');
+    expect(within(list).queryByRole('button', { name: 'Send it again' }) !== null).toBe(status === 'open');
+    vi.restoreAllMocks();
   });
 });
 

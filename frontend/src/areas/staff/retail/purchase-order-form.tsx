@@ -6,7 +6,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
-import { ClearForm } from './clear-form';
+import { ClearForm, SentEarlier } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { PURCHASE_CREATE, UNITS, branchesWhere, canUse, capabilityOn, forForm } from './permissions';
 import {
@@ -160,6 +160,7 @@ export function PurchaseOrderNewPage() {
   const picker = useItemPicker((line) => setDraft((d) => ({ ...d, lines: [...d.lines, line] })));
   return (
     <Gate screen="purchaseOrders" title="New purchase order">
+      <SentEarlier formKey={key} />
       <OrderFormView form={draft} suppliers={suppliers} branches={branches} picker={picker} busy={save.isPending} error={save.error} onChange={(f) => setDraft(() => f)} onSubmit={() => save.mutate()} />
       {draft.lines.length > 0 && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>Clear this order</ClearForm>}
     </Gate>

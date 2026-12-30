@@ -1962,7 +1962,7 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
 - **A shared phone**: when someone else signs in on a phone that holds another person's queued sales, a notice says "2 sales
   from another person are waiting on this phone. They are sent when that person signs in here again." While online the phone
   tells the server in short, and a manager's sheet lists them under **Waiting on a phone**.
-- **Sign out** with sales waiting asks first: "3 sales are waiting to sync." with Sync now, Keep them and sign out, and Cancel.
+- **Sign out** with sales waiting asks first: "3 sales are waiting to sync." with Sync now, Keep them and sign out (Keep it and sign out for one), and Cancel.
   Kept sales go when the same person signs in on that phone again.
 - **Opened with no network**, the app shows the last person signed in on this phone, with Sell and the outbox working;
   the screens a shop reads every day show the figures last loaded (below). Back online, the session is restored or the sign-in
@@ -2040,8 +2040,13 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
 - **Fix** never writes over a form with work in it: "That form has other work in it. Save or clear it first, then tap Fix
   again." It is not shown when the server may hold the entry ("The server did not take this entry after ... tries" or "The
   server is still recording this entry"), and neither is **Discard**: only **Send again**, under the same key, with "This
-  may already be recorded. Send again to check; it is never recorded twice." An entry whose online answer was lost shows
-  the same after its first refusal; **Fix** and **Discard** appear once the server refuses it again.
+  may already be recorded. Send again to check; it is never recorded twice." An entry that had any try without
+  an answer shows the same after its first refusal; **Fix** and **Discard** appear once the server refuses it again.
+- **The form it was typed in** says at its top, in the tinted box, what the outbox has of it: "An expense of UGX 20,000 is waiting to be
+  sent.", or what it is and why it was not taken (issue #1734, ADR-251 decision 6; the day is there when it is not today). When it may
+  already be recorded **Send again** is the main button in place of Save. A note of one sent more than 6 days ago reads "An expense was
+  sent on 22 Dec. Check whether it was recorded before you enter it again." with **Remove this note**, which asks "Have you checked it?".
+  On Sell the box stands alone with **Start a new sale**, below **Send again** when that is offered.
 - A delivery opened from **Edit** is never kept on the phone, also one voided already that Edit enters again: offline it
   says "Changing a saved entry needs the internet.", and a connection lost during its save is an error on the form, as an
   edit's is.

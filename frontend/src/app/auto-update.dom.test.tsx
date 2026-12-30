@@ -1294,6 +1294,44 @@ describe('opened or come back to, with a service worker (#1519)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  // Asked in the review of #1738, for #1734.
+  it.each(['refuses', 'drops'])('a save without an answer whose mark the storage %s: the update waits for the person, who is told first', async (how) => {
+    const mod = await start();
+    const { keyIsRecorded } = await import('../api/sent-keys');
+    const real = Storage.prototype.setItem;
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (!key.startsWith('bms-key-sent:')) return real.call(this, key, value);
+      if (how === 'refuses') throw new DOMException('full', 'QuotaExceededError');
+    });
+    running.push(() => full.mockRestore());
+    keyIsRecorded('k');
+    act(() => mod.updater.workerChanged());
+    see('hidden');
+    await pass(30_000);
+    see('visible');
+    await pass(4 * 60_000);
+    expect(reload).not.toHaveBeenCalled();
+    const tap = () => act(() => void fireEvent.click(screen.getByRole('button', { name: 'Update now' })));
+    tap();
+    tap();
+    await pass(2_000);
+    expect(screen.getByText(mod.NOTICE_NO_ANSWER_HINT)).toBeTruthy();
+    expect(reload).not.toHaveBeenCalled();
+    tap();
+    await pass(5_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('a save without an answer whose mark is stored holds no update up: the next page finds the mark', async () => {
+    const mod = await start();
+    (await import('../api/sent-keys')).keyIsRecorded('k');
+    act(() => mod.updater.workerChanged());
+    see('hidden');
+    await pass(5_000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem('bms-key-sent:k')).not.toBeNull();
+  });
+
   it('a page that slept through two releases, neither announced, is found', async () => {
     const mod = await start();
     mark = { build: NEW, previous: '00000000000000c3', older: ['00000000000000c3', OLD] };

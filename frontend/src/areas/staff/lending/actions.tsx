@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PAYMENT_METHODS, lending, type Loan, type LoanTransaction, type PaymentMethod, type RepaymentResult } from '../../../api/lending';
 import { useStaff } from '../context';
-import { ClearForm, UnsureEntry } from '../retail/clear-form';
+import { ClearForm, SentEarlier, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { businessToday } from '../../../api/retail';
@@ -134,6 +134,7 @@ export function RepaymentForm({ loan, onDone }: { loan: Pick<Loan, 'id' | 'loan_
   });
   return (
     <form aria-label="Record a repayment" onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(); }}>
+      <SentEarlier formKey={key} />
       <SentBefore kind="repayment" on={sentBefore} />
       {loan.status === 'written_off' && <p className="alert alert-info">This loan is written off: the payment is recorded as a recovery.</p>}
       <label htmlFor="repay-amount">Amount ({loan.currency ?? 'UGX'})</label>
@@ -194,6 +195,7 @@ export function DisburseForm({ loan }: { loan: Loan }) {
   }
   return (
     <form aria-label="Disburse the loan" onSubmit={(e) => { e.preventDefault(); if (isIsoDate(draft.date) && !save.isPending) save.mutate(); }}>
+      <SentEarlier formKey={key} />
       <SentBefore kind="disbursement" on={sentBefore} />
       <p>
         Pays out <Amounts>{money(loan.approved_principal_minor, loan.currency)}</Amounts> to the member.
@@ -269,6 +271,7 @@ function ReasonForm({ id, label, submit, toastWords, what, draftName, send }: {
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (draft.trim() !== '' && !save.isPending) save.mutate(); }}>
+      <SentEarlier formKey={key} />
       <label htmlFor={id}>{label}</label>
       <textarea id={id} rows={2} maxLength={500} value={draft} onChange={(e) => setDraft(e.target.value)} />
       <Problem error={save.error} />

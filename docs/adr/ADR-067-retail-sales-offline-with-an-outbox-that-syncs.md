@@ -214,6 +214,7 @@ left, the branch, the period, the person's roles.
    new sign-in on the device aborts any pending sign-out call still running and clears the note, and a call that began
    before a sign-in never touches the note after it. Where the note cannot be kept, sign-out with no network is refused: "Connect to the
    internet to sign out."
+   Since issue #1734 (ADR-251) a form's save without an answer is asked about in the same dialog, never in a second one.
 10. **Status in the header.** A dot in the staff bar on every staff screen: green online, grey offline, amber while syncing,
     with the state in words beside it (Online, Offline, Syncing; never colour alone) and "3 waiting to sync" ("3 waiting" on a
     narrow screen) when the outbox is not empty and "1 failed" when one is failed. Tapping it opens a sheet
@@ -296,7 +297,8 @@ left, the branch, the period, the person's roles.
     saved already) is a refusal, not a retry, except `transaction_conflict` and `lock_timeout` (issue #1710): the server was
     busy with other work and saved nothing, so the entry goes again under its key like after a 5xx. (e) **Refused.** The entry stays on the phone with the server's words; it does
     not hold up the entries behind it and is never reported to a manager (the server has no record of it): its maker taps Fix
-    (its form opens on it with a new key), Send again, or Discard (asked first). Fix and Discard are not offered when the
+    (its form opens on it with a new key), Send again, or Discard (asked first). Fix and Discard leave a sign under its old id, so no tab sends it
+    again under the old key (ADR-251 decision 6). Fix and Discard are not offered when the
     server may hold the entry (it gave up after its tries, or was still recording it): a new key, or the entry discarded
     and typed again, could record it twice, so only Send again, under its own key, is, with "This may already be
     recorded. Send again to check; it is never recorded twice."; Fix and Discard are offered once the server has refused
@@ -305,7 +307,8 @@ left, the branch, the period, the person's roles.
     Discard appear once the server has refused the key again, after Send again. Two refusals is the accepted bound: the
     server stores no refused answer under a key, so in theory the request that went online could arrive later still, but
     by the second refusal it has been on the network for the 8 second wait, the outbox's first try and the person's Send
-    again, and a request that late is not expected. Fix opens the form the entry was
+    again, and a request that late is not expected. Since issue #1734 (ADR-251 decision 6) this is so after any try without an answer, the outbox's own too, and
+    for a sale: it is reported to a manager as one that may already be recorded. Fix opens the form the entry was
     made in, under that form's own draft name (Buy again on its purchase). A refusal that says the key was already used is neither: the first
     entry is saved, so no Fix and no Send again, only a new entry after a question, or Discard (issue #1576, ADR-152 decision 7). (f) **Who.** Whoever records one of these
     forms has offline support now, not only a seller: the outbox, the dot, the sign-out warning and the kept reads (ADR-116).

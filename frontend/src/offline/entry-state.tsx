@@ -10,19 +10,19 @@ import { WORDS } from '../app/glossary';
 import { Amounts } from '../components/Amounts';
 import { exponentOf, formatMinor, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
+import type { SettledHow } from './store';
 import { draftInProgress, restoreDraft } from '../areas/staff/retail/idempotency';
 import { DAY_FIELDS } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
-import { GAVE_UP_CODE, IN_PROGRESS_CODES, RENAMED_KINDS, VERSION_CONFLICT, heldWords, newItemRef, recordNoun, sinceWords, waitsOnWords, type OutboxItem } from './outbox';
+import { KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, newItemRef, recordNoun, sinceWords, waitsOnWords, type OutboxItem } from './outbox';
 
 // The state of an entry kept on the phone that is not a sale (issue #812, ADR-067 decision 13), as the sync sheet and the
 // form's Saved on this phone panel show it.
 
+export { KEY_REUSED_CODE, mayBeRecorded };
+
 /** Issue #1161 (ADR-174): the server's 403 for a new item from someone who may not see profit. */
 export const ADD_NEEDS_COST_CODE = 'add_item_needs_buying_prices';
-
-/** The first entry under the key is saved and this one is not (issue #1576): the server's own words for it say nothing to a shopkeeper. */
-export const KEY_REUSED_CODE = 'idempotency_key_reused';
 
 /**
  * The server's amount and day of an entry, when they are not what the phone shows beside it (issue #1740). An entry sent again
@@ -40,6 +40,19 @@ export function serverHasWords(item: OutboxItem): string {
 }
 
 /**
+ * Said wherever Send again stands beside it. It holds for all the outbox keeps, however late: the same key goes, and each of these routes knows it for
+ * good (ADR-249, whose table `entries.test.ts` reads for every kind).
+ */
+export const SEND_AGAIN_WORDS = 'This may already be recorded. Send again to check; it is never recorded twice.';
+/** An entry that was fixed or discarded, in this tab or another (issue #1734): nothing goes under its old key. */
+export const SETTLED_WORDS: Record<SettledHow, string> = {
+  fixed: 'This was put right already. Check whether it was recorded before you enter it again.',
+  discarded: 'This was discarded already, so it is not sent. Start a new entry if you still need it.',
+};
+/** For somebody who cannot send it again. */
+export const MAY_BE_RECORDED_WORDS = 'This may already be recorded, so check whether it was recorded before you enter it again.';
+
+/**
  * Waiting, sending, sent (or sent and waiting for an administrator, ADR-091), not recorded, or held for its maker (issue
  * #852, `name` theirs when known), in plain words.
  */
@@ -50,6 +63,7 @@ export function entryStateWords(item: OutboxItem, name?: string): string {
   if (since) return `Sent. ${sinceWords(since)}`;
   if (item.state === 'sent') return item.recorded?.waiting ? 'Sent. It waits for an administrator to approve it.' : 'Sent. It is recorded.';
   if (item.state === 'failed' && item.error?.code === KEY_REUSED_CODE) return retailMessage({ code: KEY_REUSED_CODE }, 422);
+  if (mayBeRecorded(item)) return SEND_AGAIN_WORDS;
   if (item.state === 'failed') return `Not recorded: ${item.error?.message ?? ''}`;
   if (item.state === 'sending') return 'Sending';
   return item.attempts > 0 ? `Waiting to try again: ${item.error?.message ?? ''}` : 'Waiting to be sent';
@@ -115,10 +129,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
   // A key already used is a certain answer (issue #1576): the first entry is there. Sent again it is refused again, and Fix would record the
   // same money twice without a word, so it opens as a new entry only after a question.
   const reused = item.error?.code === KEY_REUSED_CODE;
-  const maybeRecorded = !reused && (
-    item.error?.code === GAVE_UP_CODE ||
-    IN_PROGRESS_CODES.includes(item.error?.code ?? '') ||
-    (item.entry?.lost === true && (item.refusals ?? 0) < 2));
+  const maybeRecorded = mayBeRecorded(item);
   // A price change refused because the price moved on (fourth review of #1057): sent again it is refused again, so Send again
   // is not offered, and Fix opens the price as the server has it, so only online.
   const stalePrice = item.entry?.kind === 'price' && item.error?.code === VERSION_CONFLICT;
@@ -138,7 +149,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
     // A refused advance stays in the outbox while it is fixed (ADR-154), so a repayment kept after it keeps waiting; its form
     // saves the fixed one under the same temporary id and takes this one off then.
     if (item.entry?.kind !== 'advance' || reused) {
-      const back = await offline?.engine.takeBack(item.id);
+      const back = await offline?.engine.takeBack(item.id, 'fixed');
       if (!back) return;
     }
     // A count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
@@ -152,7 +163,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
     <>
       {maybeRecorded ? (
         <>
-          <p className="sync-reason">This may already be recorded. Send again to check; it is never recorded twice.</p>
+          <p className="sync-reason">{SEND_AGAIN_WORDS}</p>
           {/* The server's words, less a "Tap Fix ...": there is no Fix yet. */}
           <p className="muted">{item.error?.message.replace(/ Tap Fix .*$/, '')}</p>
         </>
@@ -175,7 +186,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
           <p>Discard this entry? It is not recorded and is not sent again.</p>
           {users > 0 && !reused && <p data-testid="discard-users">{users === 1 ? `1 sale or entry uses this ${recordNoun(item)}: the server refuses it too.` : `${users} sales and entries use this ${recordNoun(item)}: the server refuses them too.`}</p>}
           <div className="cluster">
-            <button type="button" className="btn-danger btn-sm" onClick={() => void offline?.engine.takeBack(item.id)}>
+            <button type="button" className="btn-danger btn-sm" onClick={() => void offline?.engine.takeBack(item.id, 'discarded')}>
               Discard
             </button>
             <button type="button" className="btn-ghost btn-sm" onClick={() => setAsking(false)}>

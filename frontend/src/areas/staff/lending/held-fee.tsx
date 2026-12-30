@@ -5,7 +5,7 @@ import { businessToday } from '../../../api/retail';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useStaff } from '../context';
-import { UnsureEntry } from '../retail/clear-form';
+import { SentEarlier, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { money } from './loan-state';
@@ -55,6 +55,7 @@ export function HeldFeePanel({ loan, held }: { loan: Loan; held: number }) {
   return (
     <section aria-label="Hand back the renewal fee" className="rt-card" role="region">
       <h2>Hand back <Amounts>{amount}</Amounts> to the member</h2>
+      <SentEarlier formKey={key} />
       <p>
         The renewal fee was taken for a renewal that did not go ahead. Give it back to the borrower and record it here; it has
         its own receipt.

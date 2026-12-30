@@ -11,7 +11,7 @@ import {
   EDIT_ALLOWED, EDIT_REFUSED, blankEdit, buildEditRequest, editBlocked, editFailureWords, editMovedOn, editProblem, editedWords, floorCheckLines, lineTotal, newTotal, type EditForm,
 } from './edit-sale-state';
 import { mayForget } from '../../../offline/keep-entry';
-import { MaybeSaved } from './clear-form';
+import { MaybeSaved, SentEarlier } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { PRICE_BELOW_COST, SALE_VOID, holdsAt } from './permissions';
 import { PRICE_FLOOR_BAND_CONFIRM, PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, useFloorChecks } from './price-floor-state';
@@ -173,7 +173,8 @@ export function EditSaleAction({ sale }: { sale: Sale }) {
   const settled = mayForget(send.error, key);
   return (
     <>
-    {!send.isPending && !settled && <MaybeSaved className="btn-ghost" onClear={() => { discard(); send.reset(); }} />}
+    <SentEarlier formKey={key} />
+    {!send.isPending && !settled && <MaybeSaved sentKey={key} error={send.error} onClear={() => { discard(); send.reset(); }} />}
     <EditSaleFormView
       sale={sale}
       form={draft}

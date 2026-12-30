@@ -5,7 +5,7 @@ import { businessToday, retail, type Product, type Transfer } from '../../../api
 import { branchLabel } from '../../../auth/branch';
 import { useStaff } from '../context';
 import { keepSent, sentAs } from '../../../api/sent-keys';
-import { ClearForm, dayNote } from './clear-form';
+import { ClearForm, SaveButton, SentEarlier, dayNote } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { ToStock } from './analytics-ui';
 import { parseQty, showQty } from './maths';
@@ -173,8 +173,10 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
   const entry = useEntryChecks('move', fromBranchId, warnings, () => save.mutate(), draft.lines);
 
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} newLabel="Move more stock" />;
+  const thisEntry = { save, formKey: key, onClear: () => { discard(); save.reset(); } };
   return (
     <form className="sale-form" onSubmit={(e) => { e.preventDefault(); if (!problem && !save.isPending) entry.check(); }}>
+      <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="stock move" />}
       {/* Issue #1407: on a phone the branch stands in the bar above; a move linked from another branch still names it. */}
       {(!phone || fromBranchId !== branch) && <p>From: {label(fromBranchId)}</p>}
@@ -246,16 +248,18 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
           <input id="transfer-note" maxLength={300} value={draft.note} onChange={(e) => update({ note: e.target.value })} />
         </FoldedRow>
         {(draft.lines.length > 0 || draft.toBranchId !== '') && (
-          <ClearForm row save={save} formKey={key} note={dayNote(body, draft.transferDate, today, entries.offlineMode, 'transfer_date')} onClear={() => { discard(); save.reset(); }} />
+          <ClearForm row {...thisEntry} note={dayNote(body, draft.transferDate, today, entries.offlineMode, 'transfer_date')} />
         )}
       </FoldedRows>
 
       {problem && draft.lines.length > 0 && <p>{problem}</p>}
       <Problem error={save.error} />
       <ActionBar>
-        <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={problem !== null} data-tour="transfer-save">
-          {sends ? 'Send stock' : 'Move stock'}
-        </BusyButton>
+        <SaveButton {...thisEntry} button={
+          <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={problem !== null} data-tour="transfer-save">
+            {sends ? 'Send stock' : 'Move stock'}
+          </BusyButton>
+        } />
       </ActionBar>
       {toast}
     </form>

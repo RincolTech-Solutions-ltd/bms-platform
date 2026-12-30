@@ -12,7 +12,7 @@ import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { EmptyState } from '../../../components/states';
 import { useStaff } from '../context';
-import { ClearForm } from './clear-form';
+import { ClearForm, SentEarlier } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import {
@@ -287,6 +287,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         if (!problem && !save.isPending) save.mutate();
       }}
     >
+      <SentEarlier formKey={key} />
       <fieldset data-tour="order-customer">
         <legend>Who ordered, and from where?</legend>
         <label htmlFor="order-phone">Phone number</label>

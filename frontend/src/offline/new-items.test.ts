@@ -4,7 +4,7 @@ import type { components } from '../api/schema';
 import { newItemsOf, withNewItems } from './catalogue';
 import { minorText } from './entry-state';
 import { offlineEntry } from './entries';
-import { applyOutcome, classifyEntry, inOrder, RECORD_KINDS, newItemRef, nextToSend, provisionalNumber, sendable, waiting, waitsOn, waitsOnWords, type OutboxItem } from './outbox';
+import { applyOutcome, classifyEntry, inOrder, mayBeRecorded, RECORD_KINDS, newItemRef, nextToSend, provisionalNumber, sendable, waiting, waitsOn, waitsOnWords, type OutboxItem } from './outbox';
 import { memoryStore, type Catalogue } from './store';
 import { SyncEngine, type Answer, type Decision, type SyncDeps } from './sync-engine';
 
@@ -187,6 +187,21 @@ describe('sending a new item and what uses it (#1055)', () => {
     const fixed = engine.snapshot().items.find((i) => i.id === REF);
     expect(fixed?.entry?.body).toEqual({ description: 'Test Offline Soap Bar', sell_minor: 1500, client_ref: REF });
     expect(engine.snapshot().items.every((i) => i.state === 'sent')).toBe(true);
+  });
+
+  it('put right after a try without an answer: what it says now was never sent before, so one refusal of it is certain', async () => {
+    let answer = async (): Promise<Answer> => { throw new TypeError('Failed to fetch'); };
+    const { engine } = setup(() => answer());
+    await engine.queue(newItem(1));
+    await engine.sync();
+    answer = async () => ({ status: 422, body: { code: 'validation_failed', detail: 'Check the fields.' } });
+    await engine.syncNow();
+    const now = () => engine.snapshot().items[0] as OutboxItem;
+    expect(mayBeRecorded(now())).toBe(true);
+    await engine.sendAgain(REF);
+    expect(mayBeRecorded(now())).toBe(false);
+    await engine.amendNewItem(REF, { body: { description: 'Test Offline Soap Bar', sell_minor: 1500 }, words: 'New item, Test Offline Soap Bar', newItem: shown(REF, 'Test Offline Soap Bar') });
+    expect([now().state, mayBeRecorded(now())]).toEqual(['failed', false]);
   });
 
   it('sends the item again under the same temporary id after a lost answer, so it is made once', async () => {

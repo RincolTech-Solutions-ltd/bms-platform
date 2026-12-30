@@ -1,3 +1,4 @@
+import { NO_ANSWER_TITLE, NO_ANSWER_WORDS } from '../../offline/sign-out-warning';
 import { QueryClientContext } from '@tanstack/react-query';
 import { type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
 import type { Me } from '../../api/client';
@@ -211,7 +212,7 @@ export function TopMenu({ me, onSignOut, onSignOutEverywhere, onMyDetails, busy,
  * Asks before Sign out everywhere (issue #647): it ends every session of the person, this device included, so a lost or lent
  * phone is refused on its next request. Sales still waiting on this phone stay here, as with Sign out.
  */
-export function SignOutEverywhere({ open, waiting, busy, onConfirm, onClose }: { open: boolean; waiting: number; busy: boolean; onConfirm: () => void; onClose: () => void }) {
+export function SignOutEverywhere({ open, waiting, noAnswer = false, busy, onConfirm, onClose }: { open: boolean; waiting: number; /** A save with no answer yet (issue #1734). */ noAnswer?: boolean; busy: boolean; onConfirm: () => void; onClose: () => void }) {
   return (
     <Sheet
       open={open}
@@ -231,6 +232,7 @@ export function SignOutEverywhere({ open, waiting, busy, onConfirm, onClose }: {
       <p>You are signed out on every phone and computer, this one too. Use it when a phone is lost or someone else may be using your account.</p>
       <p>You sign in again with your password.</p>
       {waiting > 0 && <p className="muted">{waiting === 1 ? '1 sale is' : `${waiting} sales are`} still on this phone. They stay here and are sent when you sign in here again.</p>}
+      {noAnswer && <p>{NO_ANSWER_TITLE}. {NO_ANSWER_WORDS}</p>}
     </Sheet>
   );
 }

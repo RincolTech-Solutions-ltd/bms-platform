@@ -5,8 +5,8 @@ import { api, problemOf } from '../api/client';
 import { BusyButton } from '../app/ui/BusyButton';
 import { useBackCloses } from '../app/back';
 import { money } from '../areas/staff/retail/ui';
-import { EntryState, makerName } from './entry-state';
-import { discarded, failedCount, heldWords, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
+import { EntryState, KEY_REUSED_CODE, MAY_BE_RECORDED_WORDS, SEND_AGAIN_WORDS, SETTLED_WORDS, entryStateWords, makerName, mayBeRecorded } from './entry-state';
+import { GAVE_UP_CODE, discarded, failedCount, heldWords, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 import { Amounts } from '../components/Amounts';
 
@@ -153,6 +153,7 @@ function SyncSheet({ online, onClose }: { online: boolean; onClose: () => void }
           Your sign-in has expired. Sign in again to send the waiting sales.
         </p>
       )}
+      {outbox.notSent && <p role="status">{SETTLED_WORDS[outbox.notSent]}</p>}
       {list.length === 0 ? (
         <p>Nothing is waiting to sync.</p>
       ) : (
@@ -217,13 +218,15 @@ function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
       </div>
       {failed ? (
         <>
-          <p className="sync-reason">Not recorded: {item.error?.message}</p>
-          <p className="muted">
-            {item.decision === 'retry' ? 'A manager asked for it to be sent again.' : 'A manager can have it sent again or discard it.'}
-          </p>
-          <button type="button" className="btn-sm" onClick={onAgain}>
-            Send again
-          </button>
+          <p className="sync-reason">{entryStateWords(item)}</p>
+          {mayBeRecorded(item) && <p className="muted">{item.error?.message}</p>}
+          {item.decision === 'retry' ? <p className="muted">A manager asked for it to be sent again.</p> : !mayBeRecorded(item) && <p className="muted">A manager can discard it.</p>}
+          {/* A key that was already used is only refused again (issue #1576). */}
+          {item.error?.code !== KEY_REUSED_CODE && (
+            <button type="button" className="btn-sm" onClick={onAgain}>
+              Send again
+            </button>
+          )}
         </>
       ) : item.state === 'held' ? (
         // Kept as it is for the person who made it, never typed again (issue #852).
@@ -339,7 +342,7 @@ function ManagerQueue() {
               <div>
                 {f.made_by_name ?? 'A seller'}, {f.occurred_at ? showWhen(f.occurred_at) : ''}, {METHOD_WORDS[f.payment_method ?? ''] ?? f.payment_method} <Amounts>{money(f.total_minor ?? 0)}</Amounts>
               </div>
-              <p className="sync-reason">Not recorded: {f.message}</p>
+              {f.code === GAVE_UP_CODE ? <><p className="sync-reason">{who === 'decide' && f.status !== 'retry' ? SEND_AGAIN_WORDS : MAY_BE_RECORDED_WORDS}</p><p className="muted">{f.message}</p></> : <p className="sync-reason">Not recorded: {f.message}</p>}
               {who === 'others' ? (
                 <p className="muted">Your own sale: another manager decides it. You can send it again from your phone.</p>
               ) : f.status === 'retry' && who === 'decide' ? (

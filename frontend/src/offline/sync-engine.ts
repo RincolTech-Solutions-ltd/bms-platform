@@ -1,5 +1,6 @@
 import { FORM_SLACK_MS, applyOutcome, formMayHold, classify, classifyEntry, dueAt, expired, inOrder, markDiscarded, newItemRef, nextToSend, requeue, sendable, type OutboxEntry, type OutboxItem, type SendOutcome } from './outbox';
-import type { OfflineStore } from './store';
+import { SENT_FOR_MS } from '../app/tab-work';
+import type { OfflineStore, SettledHow } from './store';
 import { ITEMS_SKIPPED_CODE, itemsSkipped } from './entries';
 import { nextStep } from './read-order';
 
@@ -55,6 +56,12 @@ export interface SyncDeps {
    * tests: there is one engine.
    */
   exclusive?(fn: () => Promise<void>): Promise<boolean>;
+  /** The phone has no network at all, so a request cannot have left it. */
+  noNetwork?(): boolean;
+  /** The time by the server's clock, while it is known. */
+  serverTime?(): number | undefined;
+  /** An item is off the phone: this or another tab fixed or discarded it (issue #1734). */
+  gone?(id: string): void;
 }
 
 /**
@@ -104,6 +111,10 @@ export interface SyncSnapshot {
   formHeld?: string[];
   /** The items sent since the app was opened, each with the step at which this app learnt of it (read-order.ts). */
   sentSteps?: Record<string, number>;
+  /** The entries that were fixed or discarded, by their old id (issue #1734): nothing goes under it any more. */
+  settled?: Record<string, SettledHow>;
+  /** What the last Send again met, when nothing was sent because its entry is settled. */
+  notSent?: SettledHow;
 }
 
 export class SyncEngine {
@@ -124,6 +135,9 @@ export class SyncEngine {
   /** The items a form of this tab wrote at save and still waits on (issue #844), known only in memory, so never stale. */
   private readonly formHeld = new Set<string>();
   private sentSteps: Record<string, number> = {};
+  private settledIds: Record<string, SettledHow> = {};
+  private notSent: SettledHow | undefined;
+  private sweptSigns = false;
   /** Sent already when the outbox was first read. */
   private sentBefore: Set<string> | null = null;
 
@@ -140,7 +154,7 @@ export class SyncEngine {
     for (const { id, state } of this.items) {
       if (state === 'sent' && this.sentSteps[id] === undefined && !this.sentBefore?.has(id)) this.sentSteps = { ...this.sentSteps, [id]: nextStep() };
     }
-    this.snap = { items: inOrder(this.items), syncing: this.syncing, needsSignIn: this.needsSignIn, formHeld: [...this.formHeld], sentSteps: this.sentSteps };
+    this.snap = { items: inOrder(this.items), syncing: this.syncing, needsSignIn: this.needsSignIn, formHeld: [...this.formHeld], sentSteps: this.sentSteps, settled: this.settledIds, notSent: this.notSent };
     this.listeners.forEach((l) => l());
   }
 
@@ -149,7 +163,9 @@ export class SyncEngine {
     const now = this.deps.now();
     const all = await this.deps.store.outbox(this.deps.scope);
     for (const old of all.filter((i) => expired(i, now))) await this.deps.store.deleteItem(old.id);
-    this.items = all.filter((i) => !expired(i, now));
+    // One read back as on its way: the app ended, or another tab sends it now, so nobody here knows what became of that try (issue #1734).
+    this.items = all.filter((i) => !expired(i, now)).map((i) => (i.state === 'sending' ? { ...i, lost: true, refusals: 0 } : i));
+    await this.readSigns();
     this.sentBefore ??= new Set(this.items.filter((i) => i.state === 'sent').map((i) => i.id));
     // Issue #844: a form's hold that has passed, or is further ahead than any form holds (the clock moved back), is stale
     // and goes. One still within its time stays: another tab's form may be waiting on it.
@@ -159,6 +175,21 @@ export class SyncEngine {
       this.items = this.items.map((i) => (i.id === stale.id ? cleared : i));
     }
     this.emit();
+  }
+
+  /** Reads which entries were fixed or discarded, here or in another tab, and takes away the signs that are past their time. */
+  private async readSigns(): Promise<void> {
+    const now = this.sweptSigns ? undefined : this.deps.serverTime?.();
+    if (now !== undefined) {
+      this.sweptSigns = true;
+      await this.deps.store.sweepSettled(now, SENT_FOR_MS);
+    }
+    const signs = await this.deps.store.settled(this.deps.scope);
+    this.settledIds = Object.fromEntries(Object.entries(signs).map(([id, s]) => [id, s.how]));
+    // One that a tab wrote back in the very moment it was taken off.
+    for (const { id } of this.items.filter((i) => this.settledIds[i.id])) await this.deps.store.deleteItem(id);
+    this.items = this.items.filter((i) => !this.settledIds[i.id]);
+    Object.keys(this.settledIds).forEach((id) => this.deps.gone?.(id));
   }
 
   private async save(item: OutboxItem): Promise<void> {
@@ -284,9 +315,43 @@ export class SyncEngine {
     }
   }
 
+  /** The item as the device has it now; one that was settled is not there, whatever another tab wrote in the same moment. */
+  private async onPhone(id: string): Promise<OutboxItem | undefined> {
+    const item = (await this.deps.store.outbox(this.deps.scope)).find((i) => i.id === id);
+    return (await this.deps.store.settled(this.deps.scope))[id] ? undefined : item;
+  }
+
+  /**
+   * Before a form sends under `id` (issue #1734): what became of its entry when it was fixed or discarded, in any tab and at any time. The outbox is
+   * read again when it changed since, so the form goes by what is there now.
+   */
+  async settledAs(id: string): Promise<SettledHow | undefined> {
+    const now = await this.onPhone(id);
+    const here = this.items.find((i) => i.id === id);
+    // Taken off with no sign, by a tab with the version before the signs.
+    if (!now && here?.state === 'failed') this.deps.gone?.(id);
+    if (now?.state !== here?.state || (!now && (await this.deps.store.settled(this.deps.scope))[id])) await this.load();
+    return this.settledIds[id];
+  }
+
+  /**
+   * The failed item as the device has it now, or undefined when another tab fixed, discarded or sent it meanwhile (issue #1734): then this tab
+   * reads the outbox again, so its screen shows how things stand and says why nothing was sent.
+   */
+  private async stillFailed(id: string): Promise<OutboxItem | undefined> {
+    this.notSent = undefined;
+    const item = await this.onPhone(id);
+    if (item?.state === 'failed') return item;
+    if (!item) this.deps.gone?.(id);
+    await this.load();
+    this.notSent = this.settledIds[id];
+    this.emit();
+    return undefined;
+  }
+
   /** A failed item sent again now, by its seller or because a manager asked. */
   async sendAgain(id: string): Promise<void> {
-    const item = this.items.find((i) => i.id === id && i.state === 'failed');
+    const item = await this.stillFailed(id);
     if (!item) return;
     await this.save(requeue(item, this.deps.now()));
     await this.sync();
@@ -295,12 +360,12 @@ export class SyncEngine {
   /**
    * A refused entry (not a sale) taken off the phone by the person who made it (issue #812): to fix it in its form, or to
    * discard it. No manager decides an entry: the server never heard of it. Returns the item, or undefined when it is not a
-   * refused entry.
+   * refused entry, or no longer one: another tab sent it again or took it off. What is taken off leaves its sign (issue #1734).
    */
-  async takeBack(id: string): Promise<OutboxItem | undefined> {
-    const item = this.items.find((i) => i.id === id && i.entry && i.state === 'failed');
-    if (!item) return undefined;
-    await this.drop(item.id);
+  async takeBack(id: string, how: SettledHow): Promise<OutboxItem | undefined> {
+    if (!this.items.some((i) => i.id === id && i.entry && i.state === 'failed')) return undefined;
+    const item = await this.deps.store.settle(this.deps.scope, id, { how, at: this.deps.serverTime?.() });
+    await this.load();
     return item;
   }
 
@@ -309,15 +374,16 @@ export class SyncEngine {
    * the sales and entries that use it still name it, and queued again in its own place in the order.
    */
   async amendNewItem(id: string, change: Pick<OutboxEntry, 'body' | 'words'> & Partial<Pick<OutboxEntry, 'newItem' | 'newRecord'>>): Promise<void> {
-    const item = this.items.find((i) => i.id === id && i.state === 'failed');
+    const item = await this.stillFailed(id);
     const ref = item ? newItemRef(item) : undefined;
     if (!item?.entry || !ref) return;
     const entry = { ...item.entry, ...change, body: { ...change.body, client_ref: ref } };
-    await this.save(requeue({ ...item, entry, error: undefined, refusals: 0 }, this.deps.now()));
+    await this.save(requeue({ ...item, entry, error: undefined, refusals: 0, lost: undefined }, this.deps.now()));
     await this.sync();
   }
 
   private async run(): Promise<void> {
+    this.notSent = undefined;
     do {
       this.again = false;
       if (this.dueNow) {
@@ -332,7 +398,7 @@ export class SyncEngine {
         const item = nextToSend(this.items, this.deps.now(), [...this.formHeld]);
         if (!item) break;
         // Read again just before it goes: a form (of this tab or another) may hold it or have taken it off meanwhile.
-        const fresh = (await this.deps.store.outbox(this.deps.scope)).find((i) => i.id === item.id);
+        const fresh = await this.onPhone(item.id);
         if (!fresh || this.formHeld.has(item.id) || formMayHold(fresh, this.deps.now()) || (fresh.state !== 'queued' && fresh.state !== 'sending')) {
           this.items = [...this.items.filter((i) => i.id !== item.id), ...(fresh ? [fresh] : [])];
           this.emit();
@@ -403,6 +469,8 @@ export class SyncEngine {
   }
 
   private async once(item: OutboxItem): Promise<SendOutcome> {
+    // Only a phone that knows it has no network is sure that nothing went out.
+    const unanswered = !this.deps.noNetwork?.();
     try {
       const answer = await this.deps.send(item);
       const outcome = item.entry ? classifyEntry(answer.status, answer.body, item.entry.kind) : classify(answer.status, answer.body);
@@ -413,7 +481,7 @@ export class SyncEngine {
       const skipped = item.entry?.kind === 'items' && outcome.kind === 'sent' ? itemsSkipped(item.entry, answer.body) : null;
       return skipped ? { kind: 'refused', code: ITEMS_SKIPPED_CODE, message: skipped.message, fix: skipped.fix } : outcome;
     } catch {
-      return { kind: 'retry', message: 'No connection to the server.' };
+      return { kind: 'retry', message: 'No connection to the server.', unanswered };
     }
   }
 

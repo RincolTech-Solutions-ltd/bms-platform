@@ -9,7 +9,7 @@ import { EmptyState } from '../../../components/states';
 import { useStaff } from '../context';
 import { PdfButton, openDocumentPdf } from './documents-ui';
 import { blankConvert, blankQuotation, buildConvertRequest, buildQuotationRequest, convertProblem, quotationProblem, type ConvertForm, type QuotationDraft } from './documents-state';
-import { ClearForm } from './clear-form';
+import { ClearForm, SentEarlier } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import { DOCUMENTS, DOCUMENT_ISSUE, PRICE_LISTS, PRICE_OVERRIDE, SALE_CREATE, UNITS, capabilityOn, holdsAt } from './permissions';
@@ -250,6 +250,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
         if (!problem && !save.isPending) save.mutate();
       }}
     >
+      <SentEarlier formKey={key} />
       <fieldset data-tour="quotation-buyer">
         <legend>Who is it for?</legend>
         <CustomerPicker id="quote-customer" label="Customer from the list" placeholder="Not on the list: type their name" customers={customers}

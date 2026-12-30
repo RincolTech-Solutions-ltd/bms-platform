@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { businessToday } from '../../../api/retail';
-import { keyMayBeRecorded } from '../../../api/sent-keys';
+import { forgetKey, keyMayBeRecorded } from '../../../api/sent-keys';
+import { sentEarlierFrom, sentFromDraft, tabWork, type SentEarlier } from '../../../app/tab-work';
 import { useUnsavedWork } from '../../../app/unsaved-work';
 
 /** A fresh key for one attempt at a money-moving write (chapter 7 section 7.8). */
@@ -13,7 +14,7 @@ export function newIdempotencyKey(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** Where a form's draft and its key are kept: this tab only, surviving a reload (#77). */
+/** Where a form's draft and its key are kept: in this tab, surviving a reload (#77), and beside it on the phone for the person's next tab (#1734). */
 export interface DraftStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -22,7 +23,7 @@ export interface DraftStore {
 
 function tabStore(): DraftStore | null {
   try {
-    return typeof sessionStorage === 'undefined' ? null : sessionStorage;
+    return typeof sessionStorage === 'undefined' ? null : tabWork;
   } catch {
     return null;
   }
@@ -37,8 +38,9 @@ export function loadDraft<T>(store: DraftStore | null, name: string, initial: T)
     const raw = store?.getItem(`retail-draft:${name}`);
     if (raw) {
       const saved = JSON.parse(raw) as Partial<Saved<T>>;
-      if (typeof saved.key === 'string' && saved.key !== '' && saved.draft !== undefined) {
-        return { key: saved.key, draft: saved.draft, ...(typeof saved.sent === 'string' && saved.sent !== '' ? { sent: saved.sent } : {}) };
+      const known = typeof saved.key === 'string' && saved.key !== '';
+      if (known && saved.draft !== undefined) {
+        return { key: saved.key!, draft: saved.draft, ...(typeof saved.sent === 'string' && saved.sent !== '' ? { sent: saved.sent } : {}) };
       }
     }
   } catch {
@@ -71,16 +73,27 @@ export function restoreDraft<T>(name: string, draft: T, store: DraftStore | null
   return true;
 }
 
+/** The form that has each key, so the parts it draws with its key find what went from it earlier. */
+const formOf = new Map<string, string>();
+export const formNameOf = (key: string): string | undefined => formOf.get(key);
+/** What went from the form of `key` more than 6 days ago with no answer (issue #1734). */
+export const sentEarlierBy = (key: string): SentEarlier[] => (tabStore() === null ? [] : sentEarlierFrom(formOf.get(key) ?? ''));
+/** The person has looked: nothing waits for its answer any more. What is typed in the form stays. */
+export function forgetSentEarlier({ key, name }: SentEarlier): void {
+  forgetKey(key);
+  dropDraft(tabStore(), name);
+}
+
 /** The event a form hears when the key in `detail` is on the phone with another entry, so its own draft needs a new one. */
 const KEY_SPENT = 'retail-key-spent';
 export function spendKey(key: string): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(KEY_SPENT, { detail: key }));
 }
 
-/** The form under `name` holds a draft with changes in this tab (kept beside the draft, whose shape stays as it was). */
+/** The form under `name` holds a draft with changes in this tab (kept beside the draft, whose shape stays as it was), or a save with no answer. */
 export function draftInProgress(name: string, store: DraftStore | null = tabStore()): boolean {
   try {
-    return store?.getItem(`retail-draft-busy:${name}`) === '1';
+    return store?.getItem(`retail-draft-busy:${name}`) === '1' || (store === tabWork && sentFromDraft(name).length > 0);
   } catch {
     return false;
   }
@@ -180,6 +193,7 @@ export function usePersistedDraft<T>(
   const [sentBefore, setSentBefore] = useState(start.sentBefore);
   // Only a draft whose key had already gone when it was restored: a key sent from this form went with a date no later than today.
   const [sentDraft, setSentDraft] = useState<T | null>(start.saved.sent ? start.saved.draft : null);
+  formOf.set(saved.key, name);
   const current = useRef(saved);
   current.current = saved;
   const done = useRef(false);
@@ -272,6 +286,8 @@ export function usePersistedDraft<T>(
     dropDraft(store, name);
   }, [store, name]);
   const discard = useCallback(() => {
+    // The person gave it up, after a question where it may be recorded: nothing waits for its answer any more.
+    [current.current.key, ...sentFromDraft(name)].forEach(forgetKey);
     done.current = false;
     setFinished(false);
     setMended(false);

@@ -114,7 +114,9 @@ export interface OutboxItem {
   firstServerTryAt?: number;
   /** Not sent before this time (epoch ms). */
   nextAttemptAt: number;
-  /** How many times the server refused this item under its key (issue #812: a lost entry is Fixed only after two). */
+  /** A try under its key got no answer, or none that says what became of it (issue #1734), so a first refusal after it is not final. */
+  lost?: boolean;
+  /** How many times the server refused this item under its key since a try without an answer (issue #812: a lost entry is Fixed only after two). */
   refusals?: number;
   /** The server's refusal of a failed item, or the last reason a try did not go through. */
   error?: { code?: string; message: string };
@@ -336,7 +338,8 @@ export const STALE_PRICE_WORDS =
 /** The answer to one try, as the engine reads it. */
 export type SendOutcome =
   | { kind: 'sent'; sale?: { id: string; saleNo: string }; recorded?: OutboxItem['recorded']; made?: Partial<Product> }
-  | { kind: 'retry'; code?: string; message: string; answered?: boolean }
+  /** `unanswered`: nobody knows whether the server took it. */
+  | { kind: 'retry'; code?: string; message: string; answered?: boolean; unanswered?: boolean }
   | { kind: 'auth' }
   | { kind: 'held' }
   | { kind: 'refused'; code?: string; message: string; fix?: OutboxEntry['fix'] };
@@ -368,7 +371,7 @@ export function classify(status: number, body: unknown): SendOutcome {
   // 426: this app is too old for the server (#576). The sale waits in the outbox for the new app, which sends it, and the answer
   // does not count towards giving up: the server never looked at the sale.
   if (status === 408 || status === 409 || status === 425 || status === 426 || status === 429 || status >= 500 || status === 0) {
-    return { kind: 'retry', message: b.detail ?? 'The server could not take it just now.', answered: status !== 0 && status !== 426 };
+    return { kind: 'retry', message: b.detail ?? 'The server could not take it just now.', answered: status !== 0 && status !== 426, unanswered: status === 0 || status === 408 || status >= 500 };
   }
   const fields = (b.errors ?? []).map((e) => e.message).filter(Boolean).join(' ');
   // A refusal whose field says what its detail says (403 date_not_today, issue #1041) is said once.
@@ -439,6 +442,16 @@ export function classifyEntry(status: number, body: unknown, kind?: EntryKind): 
   return read;
 }
 
+/** The first entry under the key is saved and this one is not (issue #1576): the server's own words for it say nothing to a shopkeeper. */
+export const KEY_REUSED_CODE = 'idempotency_key_reused';
+
+/**
+ * The server may have recorded it: it gave up answering, or was still recording. So it may when any try had no answer, the form's own or the
+ * outbox's, until the server has refused its key again after Send again (the lead's decision on the fourth review of #839; for a sale too since #1734).
+ */
+export const mayBeRecorded = (item: OutboxItem): boolean => item.state === 'failed' && !(item.error?.code === KEY_REUSED_CODE) && (
+  item.error?.code === GAVE_UP_CODE || IN_PROGRESS_CODES.includes(item.error?.code ?? '') || ((item.lost === true || item.entry?.lost === true) && (item.refusals ?? 0) < 2));
+
 /** The item after one try. */
 export function applyOutcome(item: OutboxItem, outcome: SendOutcome, now: number): OutboxItem {
   switch (outcome.kind) {
@@ -451,12 +464,14 @@ export function applyOutcome(item: OutboxItem, outcome: SendOutcome, now: number
     }
     case 'retry': {
       const attempts = item.attempts + 1;
+      const lost = outcome.unanswered ? { lost: true, refusals: 0 } : {};
       if (outcome.answered) {
         const serverTries = (item.serverTries ?? 0) + 1;
         const firstServerTryAt = item.firstServerTryAt ?? now;
         if (serverTries >= MAX_SERVER_TRIES || now - firstServerTryAt >= GIVE_UP_AFTER_MS) {
           return {
             ...item,
+            ...lost,
             state: 'failed',
             attempts,
             serverTries,
@@ -466,9 +481,9 @@ export function applyOutcome(item: OutboxItem, outcome: SendOutcome, now: number
             failureId: undefined,
           };
         }
-        return { ...item, state: 'queued', attempts, serverTries, firstServerTryAt, nextAttemptAt: now + backoff(attempts), error: { message: outcome.message } };
+        return { ...item, ...lost, state: 'queued', attempts, serverTries, firstServerTryAt, nextAttemptAt: now + backoff(attempts), error: { message: outcome.message } };
       }
-      return { ...item, state: 'queued', attempts, nextAttemptAt: now + backoff(attempts), error: { code: outcome.code, message: outcome.message } };
+      return { ...item, ...lost, state: 'queued', attempts, nextAttemptAt: now + backoff(attempts), error: { code: outcome.code, message: outcome.message } };
     }
     case 'auth':
       return { ...item, state: 'queued' };

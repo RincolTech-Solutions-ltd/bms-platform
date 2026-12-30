@@ -9,7 +9,7 @@ import { showDate } from '../../../app/ui/PeriodPicker';
 import { Segmented } from '../../../app/ui/Segmented';
 import { Sheet } from '../../../app/ui/Sheet';
 import { useStaff } from '../context';
-import { UnsureEntry } from '../retail/clear-form';
+import { SentEarlier, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { currencyOf, money } from './loan-state';
@@ -101,6 +101,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
           </>
         }
       >
+        <SentEarlier formKey={key} />
         <KeyFigure label={`${WHAT[draft.component]} to waive`} covers="one record" value={money(step.amountMinor ?? 0, c)}>
           <KeyFigureRow label="Still due now" value={money(step.dueMinor, c)} />
           {!again && <KeyFigureRow label="Still due after" value={money(step.dueMinor - (step.amountMinor ?? 0), c)} />}
@@ -149,6 +150,7 @@ export function WaiveItemSheet({ loan, row, memberName, onClose }: {
       }
     >
       <div ref={form} className="ln-waive">
+        <SentEarlier formKey={key} />
         <FieldsNeededNote />
         {unsure}
         <p className="ln-muted">

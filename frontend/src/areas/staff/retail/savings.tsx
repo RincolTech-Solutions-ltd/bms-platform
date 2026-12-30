@@ -14,7 +14,7 @@ import { monthLabel, voidOffered } from './cash-state';
 import { cashExport, DateField, Saved, VoidRow, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { CashRecords, useCashDays } from './cash-records';
 import { keepSent, sentAs, sentForms } from '../../../api/sent-keys';
-import { UnsureEntry } from './clear-form';
+import { SaveButton, SentEarlier, UnsureEntry } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, canSeeProfit, holds, savesAsSalesStaff } from './permissions';
 import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts, type SavingsPlan } from './savings-state';
@@ -181,8 +181,10 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   );
 
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
+  const thisEntry = { save, formKey: key, onClear: () => { discard(); save.reset(); } };
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
+      <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="savings record" />}
       {entries.offlineMode && !s && <Note>The day's figures are not saved on this phone. Open Savings once while online to save them.</Note>}
       {/* Issue #799: sales staff open days of this month only; the server refuses an earlier one too. */}
@@ -259,12 +261,14 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
         </>
       )}
       <Problem error={save.error} />
-      {!settled && <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} note={elsewhere.length > 0 ? `It was sent for ${elsewhere.map((d) => showDate(d)).join(' and ')}.` : undefined} />}
+      {!settled && <UnsureEntry {...thisEntry} note={elsewhere.length > 0 ? `It was sent for ${elsewhere.map((d) => showDate(d)).join(' and ')}.` : undefined} />}
       {/* With no amount typed the suggested one is saved, so that is the amount on the button. */}
       <ActionBar step={String(looks)}>
-        <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={blocked}>
-          <ActionWords amount={buttonAmount(blocked ? 0 : plan?.request.amount_minor ?? (profitView ? s?.suggested_minor : undefined))}>Save savings</ActionWords>
-        </BusyButton>
+        <SaveButton {...thisEntry} button={
+          <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={blocked}>
+            <ActionWords amount={buttonAmount(blocked ? 0 : plan?.request.amount_minor ?? (profitView ? s?.suggested_minor : undefined))}>Save savings</ActionWords>
+          </BusyButton>
+        } />
       </ActionBar>
 
     </form>

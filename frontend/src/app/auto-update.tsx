@@ -3,6 +3,7 @@ import { Toast } from '../areas/staff/retail/toast';
 import { claimReload, LEAVE_MS, lineWorks, loadFreshApp, loadOnTap, loadSaved, OFFLINE_MESSAGE, reloadClaimState, serverAnswers, UNSAVED_WORDS, useUnsavedWarning, type Loaded } from './stale-app';
 import { pageHasWork, watchPageWork } from './page-work';
 import { pageHoldsWork } from './screen-files';
+import { marksOnlyHere } from './tab-work';
 import { hasUnsavedWork } from './unsaved-work';
 import { appKnownOffline, askConnection } from '../offline/connectivity';
 import { buildInCharge, otherBuildSaved, pageBuild, replacedByWorker } from '../offline/readiness';
@@ -57,11 +58,16 @@ const UPDATE_NOW = 'Update now';
 export const PRELOAD_ERROR_WORDS = 'This screen could not open.';
 /** Shown briefly over a notice when its one button does nothing, so it never reads as broken (review of #1031). */
 export const NOTICE_BUSY_HINT = 'Finish what you are doing first.';
+/** A save without an answer that no storage took (#1734): said before a tap loads the page over it. */
+export const NOTICE_NO_ANSWER_HINT = 'A save has no answer yet. Check it first, or tap Update now again.';
 export const NOTICE_LATER_HINT = 'It will start in a moment.';
 export const PRELOAD_RETRY_HINT = 'Just updated a moment ago. Try again shortly.';
 /** With work in progress nothing updates by itself, so OFFLINE_MESSAGE would promise too much here. */
 export const PRELOAD_OFFLINE_HINT = 'You are offline. Try again when you are back online.';
 const HINT_MS = 3_000;
+/** Those words stay longer, and for the first second a tap is the second of a double one. */
+const NO_ANSWER_MS = 10_000;
+const READ_MS = 1_000;
 
 /** Sale or entry waiting to be sent, or no answer with the new page: why a reload with no service worker waits (#1425). */
 export type PageAnswer = 'ready' | 'waiting' | 'unreachable';
@@ -198,7 +204,8 @@ export function createUpdater(deps: UpdaterDeps) {
     applying = true;
     const asked = deps.ask?.() ?? null;
     const since = touches;
-    const untouched = () => touches === since;
+    // By itself also not over what began to stand on the page meanwhile, as in `trySoon`.
+    const untouched = () => touches === since && (tapped || !deps.kept?.());
     if (!asked) {
       // Asked for with Update now, a second tap calls nothing off; by itself, any touch does (#1519).
       announce(tapped ? () => true : untouched);
@@ -384,11 +391,11 @@ let hintHandle: ReturnType<typeof setTimeout> | undefined;
  * Flashes `text` over the notice or preload-error pill for a few seconds when its one button did nothing, so a tap never
  * reads as a broken button; only while that same notice is still the one showing, and only ever a flash, not a second one.
  */
-function flashHint(kind: 'notice' | 'preload-error', text: string): void {
+function flashHint(kind: 'notice' | 'preload-error', text: string, ms = HINT_MS): void {
   if (shown.kind !== kind) return;
   if (hintHandle !== undefined) clearTimeout(hintHandle);
   show({ kind, hint: text });
-  hintHandle = setTimeout(() => shown.kind === kind && show({ kind }), HINT_MS);
+  hintHandle = setTimeout(() => shown.kind === kind && show({ kind }), ms);
 }
 
 /**
@@ -474,7 +481,8 @@ export const updater = createUpdater({
     coverGone();
     window.stop?.();
   },
-  kept: pageHasWork,
+  // A save without an answer whose mark is stored holds nothing up: the next page finds it. One that no storage took would be forgotten (#1734).
+  kept: () => pageHasWork() || marksOnlyHere(),
   claim: () => claimReload(),
   claimState: () => reloadClaimState(),
   online: () => phoneIsWrong || isOnline(),
@@ -636,7 +644,7 @@ export async function workerTookOver(): Promise<void> {
 function goOn(): void {
   if (shown.kind !== 'forced' || shown.state === 'updating') return;
   const go = (phoneWrong: boolean) => {
-    if (hasUnsavedWork() || pageHasWork() || isTyping() || updater.writing > 0 || busy()) return;
+    if (pageHoldsWork() || isTyping() || updater.writing > 0 || busy()) return;
     getNewApp(undefined, phoneWrong);
   };
   if (isOnline()) go(false);
@@ -746,8 +754,18 @@ async function loadAgain(agreed: boolean, warn: () => void): Promise<void> {
   if (shown === mine) go(() => void loadSaved().then((r) => r === 'offline' && flashHint('preload-error', PRELOAD_OFFLINE_HINT)));
 }
 
+/** When a tap was told of a save without an answer. */
+let saidAt = 0;
+
 /** Update now on the notice. A phone that says it is offline is believed only once the server does not answer either (issue #1696). */
 async function updateNow(): Promise<void> {
+  if (marksOnlyHere()) {
+    if (shown.kind !== 'notice' || shown.hint !== NOTICE_NO_ANSWER_HINT) {
+      saidAt = performance.now();
+      return flashHint('notice', NOTICE_NO_ANSWER_HINT, NO_ANSWER_MS);
+    }
+    if (performance.now() - saidAt < READ_MS) return;
+  }
   const first = tryNow();
   if (first !== 'later' || isOnline()) return said(first);
   const mine = showAsking('notice');

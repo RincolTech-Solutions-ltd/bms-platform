@@ -1,11 +1,11 @@
 import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react';
 import { droppedConnection } from '../api/client';
 import { APP_UPDATING } from '../api/retail-errors';
-import { keyMayBeRecorded, refusedStatus } from '../api/sent-keys';
+import { keyMayBeRecorded, refusedStatus, SENT_EARLIER, SENT_EARLIER_WORDS, sentTooLongAgo } from '../api/sent-keys';
 import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
 import { DATE_FIELDS, DAY_FIELDS, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
-import { EntryState } from './entry-state';
+import { EntryState, SETTLED_WORDS } from './entry-state';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 import { waitsOn, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { newIdempotencyKey, spendKey } from '../areas/staff/retail/idempotency';
@@ -125,13 +125,28 @@ export function useEntrySave(): EntrySave {
         spendKey(item.key);
         throw new NotSaved(found);
       };
-      earlier();
+      // Fixed or discarded, in any tab and at any time (issue #1734): what was fixed went under a key of its own, so nothing goes under this one any more.
+      const failedBefore = offline.engine.snapshot().items.some((i) => i.id === item.id && i.state === 'failed');
+      const settled = await offline.engine.settledAs(item.id).catch(() => undefined);
+      if (settled) throw Object.assign(new Error(SETTLED_WORDS[settled]), { code: SENT_EARLIER });
+      const there = earlier();
+      // Taken off by a tab with the version before the signs.
+      if (failedBefore && !there) throw Object.assign(new Error(SENT_EARLIER_WORDS), { code: SENT_EARLIER });
       const queue = async () => { if (!(await offline.engine.queue(item))) item = earlier() ?? item; };
       const kept = async (): Promise<Kept> => {
         if (offline.connectivity.online()) void offline.engine.sync();
         setKept(item);
         return { kept: item };
       };
+      // Issue #1734: one that the outbox gave up, or that is too old to be sent from here, goes from the outbox, which is its owner, under its key.
+      // Nothing that is too old goes in it.
+      const tooOld = tried && sentTooLongAgo(spec.key);
+      if (there && (tooOld || there.state === 'failed')) {
+        item = there;
+        if (there.state === 'failed') void offline.engine.sendAgain(there.id);
+        return kept();
+      }
+      if (tooOld && !offline.connectivity.online()) throw Object.assign(new Error(SENT_EARLIER_WORDS), { code: SENT_EARLIER });
       // Issue #1055, review of #1056: an entry that names a new item added on this phone and not sent yet is never sent
       // before it, also online: it is kept on the phone, as made offline, and the outbox sends it after the item.
       if (offline.connectivity.online() && waitsOn(item, offline.engine.snapshot().items).length > 0) {
@@ -264,15 +279,16 @@ export function SentNotRead({ minor }: { minor: number }) {
 export function KeptOnPhone({ item, onNew, newLabel = 'Record another', onDone, note }: { item: OutboxItem; onNew: () => void; newLabel?: string; onDone?: () => void; /** What did not go with the entry, such as its photo (issue #1739): it stays here after the toast has gone. */ note?: string | null }) {
   const outbox = useOutbox();
   const now = outbox.items.find((i) => i.id === item.id) ?? item;
+  const settled = outbox.settled?.[item.id];
   return (
     <section aria-label="Saved on this phone" data-testid="kept-on-phone">
-      <h2>{now.state === 'sent' ? 'Sent' : 'Saved on this phone'}</h2>
+      <h2>{settled ? 'Not on this phone any more' : now.state === 'sent' ? 'Sent' : 'Saved on this phone'}</h2>
       <p>
         {now.entry?.words}
         <Amounts>{now.totalMinor > 0 ? `, ${money(now.totalMinor)}` : ''}</Amounts>
       </p>
-      <EntryState item={now} />
-      {note && now.state !== 'discarded' && <p className="alert alert-warning" data-testid="kept-photo-note">{note}</p>}
+      {settled ? <p role="status">{SETTLED_WORDS[settled]}</p> : <EntryState item={now} />}
+      {note && !settled && now.state !== 'discarded' && <p className="alert alert-warning" data-testid="kept-photo-note">{note}</p>}
       {/* A form on its own page (issue #1142, review of #1143): Done goes back to the list and is the main button. */}
       {onDone ? (
         <div className="stack">

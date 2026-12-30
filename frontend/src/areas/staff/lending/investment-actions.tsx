@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { PAYMENT_METHODS, type PaymentMethod } from '../../../api/lending';
 import { investments, type Investment, type InvestmentTransaction, type TransactionResult } from '../../../api/investments';
 import { useStaff } from '../context';
-import { UnsureEntry } from '../retail/clear-form';
+import { SentEarlier, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { instructionWords, investmentTxnWords, percent } from './investment-state';
@@ -67,6 +67,7 @@ export function FundForm({ inv }: { inv: Investment }) {
   if (save.data) return <Waiting executed={save.data.executed} done="Funded. The investment is active and its schedule is below." />;
   return (
     <form aria-label="Record funding" onSubmit={(e) => { e.preventDefault(); if (isIsoDate(draft.date) && !save.isPending) save.mutate(); }}>
+      <SentEarlier formKey={key} />
       <SentBefore kind="funding" on={sentBefore} />
       <p>
         Receives <Amounts>{money(inv.principal_minor, inv.currency)}</Amounts> from the member. Above the business's approval limit a checker
@@ -121,6 +122,7 @@ export function PayForm({ inv, kind }: { inv: Investment; kind: 'pay_return' | '
   }
   return (
     <form aria-label={kind === 'pay_return' ? 'Pay the return due' : 'Pay out at maturity'} onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(); }}>
+      <SentEarlier formKey={key} />
       <p>
         Pays <strong><Amounts>{money(amount, inv.currency)}</Amounts></strong> to the member today.
       </p>
@@ -158,6 +160,7 @@ export function RolloverForm({ inv, onDone }: { inv: Investment; onDone: (nextId
   });
   return (
     <form aria-label="Roll over" onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(); }}>
+      <SentEarlier formKey={key} />
       <p>A new investment starts on {inv.maturity_date} on the product's current terms, for {inv.term_months} months.</p>
       <fieldset>
         <legend>What rolls over</legend>
@@ -201,6 +204,7 @@ export function EarlyWithdrawalForm({ inv }: { inv: Investment }) {
   const c = q?.currency ?? inv.currency;
   return (
     <form aria-label="Early withdrawal" onSubmit={(e) => { e.preventDefault(); if (draft.reason.trim() !== '' && !save.isPending) save.mutate(); }}>
+      <SentEarlier formKey={key} />
       {quote.isPending && <p className="loading">Working out the early withdrawal</p>}
       <Problem error={quote.error} />
       {q && (
@@ -282,6 +286,7 @@ export function ReverseForm({ inv, txn }: { inv: Investment; txn: InvestmentTran
   if (save.data) return <Waiting executed={save.data.executed} done="Reversed." />;
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (draft.trim() !== '' && !save.isPending) save.mutate(); }}>
+      <SentEarlier formKey={key} />
       <label htmlFor={`reverse-${txn.id ?? ''}`}>Why reverse this {investmentTxnWords(txn.txn_type).toLowerCase()}?</label>
       <textarea id={`reverse-${txn.id ?? ''}`} rows={2} maxLength={500} value={draft} onChange={(e) => setDraft(e.target.value)} />
       <Problem error={save.error} />

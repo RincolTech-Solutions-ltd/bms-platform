@@ -6,7 +6,7 @@ import { lending } from '../../../api/lending';
 import { savings, type SavingsAccount } from '../../../api/savings';
 import { QrCode, useCopy } from '../../auth/steps';
 import { useStaff } from '../context';
-import { UnsureEntry } from '../retail/clear-form';
+import { SentEarlier, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { flagWords, isCancellable, isSettled, linkTextWords, pollDelay, statusWords, suggestedAmount, type CollectKind } from './collect-state';
@@ -129,6 +129,7 @@ export function CollectForm({ target }: { target: CollectTarget }) {
         if (valid && !start.isPending) start.mutate();
       }}
     >
+          <SentEarlier formKey={key} />
       <p className="field-hint">
         The payer pays on their own phone, by mobile money or card, into this business's own payment account. Nothing is recorded on
         {` ${target.intro} `}until the payment is confirmed.

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GIVE_UP_AFTER_MS, KEEP_SENT_MS, MAX_SERVER_TRIES, provisionalNumber, waiting, type OutboxItem } from './outbox';
+import { GIVE_UP_AFTER_MS, KEEP_SENT_MS, MAX_SERVER_TRIES, provisionalNumber, waiting, type OutboxItem, markDiscarded, mayBeRecorded } from './outbox';
 import { memoryStore } from './store';
 import { FORM_SLACK_MS, SyncEngine, type Answer, type Decision, type SyncDeps } from './sync-engine';
 
@@ -402,7 +402,7 @@ describe('the sync engine', () => {
       expect(held.refusals).toBeUndefined();
     }
     expect(deps.report).not.toHaveBeenCalled();
-    await expect(engine.takeBack('e')).resolves.toBeUndefined();
+    await expect(engine.takeBack('e', 'fixed')).resolves.toBeUndefined();
 
     // Another person is signed in now: nothing of this outbox goes, not the held items and not a new one.
     who = 'u2';
@@ -582,5 +582,190 @@ describe('something else answers in our server\'s place (ADR-222)', () => {
       await engine.sync();
     }
     expect(engine.snapshot().items[0]?.state).toBe('queued');
+  });
+});
+
+describe('sent again (issue #1734)', () => {
+  const refused = async (): Promise<Answer> => ({ status: 403, body: { code: 'forbidden', detail: 'Test refusal.' } });
+  const entry = { kind: 'expense', path: '/api/v1/retail/expenses', body: { amount_minor: 1000 }, words: 'Expense, Test' } as unknown as NonNullable<OutboxItem['entry']>;
+
+  /** Two tabs over one outbox, both showing the refused item. */
+  async function twoTabs(patch: Partial<OutboxItem>) {
+    const gone = vi.fn();
+    const one = setup(refused, { gone });
+    const two = new SyncEngine(one.deps);
+    await one.engine.queue(item('a', 1, patch));
+    await one.engine.sync();
+    await two.load();
+    expect(one.engine.snapshot().items[0]?.state).toBe('failed');
+    one.sent.length = 0;
+    return { ...one, two, gone };
+  }
+
+  it('one that another tab took off to fix is not sent from this one, which shows that it is gone', async () => {
+    const { engine, two, sent, store, gone } = await twoTabs({ entry, request: undefined });
+    expect((await two.takeBack('a', 'fixed'))?.id).toBe('a');
+    await engine.sendAgain('a');
+    expect(sent).toEqual([]);
+    expect(engine.snapshot().items).toEqual([]);
+    expect(await store.outbox(SCOPE)).toEqual([]);
+    expect(gone).toHaveBeenCalledWith('a');
+  });
+
+  it('one that is no longer failed in another tab, as after a discard, is not sent from this one, which shows how it stands', async () => {
+    const { engine, sent, store, gone } = await twoTabs({});
+    await store.putItem(markDiscarded((await store.outbox(SCOPE))[0]!, 1_000_000));
+    await engine.sendAgain('a');
+    expect(sent).toEqual([]);
+    expect(engine.snapshot().items.map((i) => i.state)).toEqual(['discarded']);
+    expect(gone).not.toHaveBeenCalled();
+  });
+
+  it.each([['a try without an answer', false, true], ['a try that never left the phone', true, false]])('refused after %s: is it perhaps recorded?', async (_, noNetwork, maybe) => {
+    let answer: () => Promise<Answer> = async () => { throw new TypeError('lost'); };
+    const { engine, deps } = setup(() => answer(), { noNetwork: () => noNetwork });
+    await engine.queue(item('a', 1));
+    await engine.sync();
+    answer = refused;
+    await engine.syncNow();
+    const now = () => engine.snapshot().items[0]!;
+    expect([now().state, mayBeRecorded(now())]).toEqual(['failed', maybe]);
+    // Refused once more under its key, it is certain.
+    await engine.sendAgain('a');
+    expect(mayBeRecorded(now())).toBe(false);
+    expect(deps.report).toHaveBeenCalled();
+  });
+
+  it('refused with no try before it: not recorded, for certain', async () => {
+    const { engine } = setup(refused);
+    await engine.queue(item('a', 1));
+    await engine.sync();
+    expect(mayBeRecorded(engine.snapshot().items[0]!)).toBe(false);
+  });
+
+  it('refused, then a try without an answer: the count of its refusals starts again, so the next one is not certain yet', async () => {
+    let answer = refused;
+    const { engine } = setup(() => answer());
+    await engine.queue(item('a', 1));
+    await engine.sync();
+    const now = () => engine.snapshot().items[0]!;
+    expect(mayBeRecorded(now())).toBe(false);
+    answer = async () => { throw new TypeError('lost'); };
+    await engine.sendAgain('a');
+    answer = refused;
+    await engine.syncNow();
+    expect([now().state, mayBeRecorded(now())]).toEqual(['failed', true]);
+    await engine.sendAgain('a');
+    expect([now().state, mayBeRecorded(now())]).toEqual(['failed', false]);
+  });
+
+  it('one read back as on its way, after the app ended, counts as a try without an answer: refused after it, it may be recorded', async () => {
+    const { engine, store } = setup(refused);
+    await store.putItem(item('a', 1, { state: 'sending', refusals: 1 }));
+    await engine.load();
+    await engine.sync();
+    const now = () => engine.snapshot().items[0]!;
+    expect([now().state, mayBeRecorded(now())]).toEqual(['failed', true]);
+    // The outbox keeps that, so it holds after the next start as well.
+    expect(mayBeRecorded((await store.outbox(SCOPE))[0]!)).toBe(true);
+    await engine.sendAgain('a');
+    expect([now().state, mayBeRecorded(now())]).toEqual(['failed', false]);
+  });
+
+  describe('an entry that was fixed or discarded leaves its sign', () => {
+    const refusedEntry = { entry, request: undefined };
+
+    it.each([
+      ['fixed', 'at once'], ['fixed', 'after this tab read the outbox again'], ['fixed', 'after a restart'],
+      ['discarded', 'at once'], ['discarded', 'after this tab read the outbox again'], ['discarded', 'after a restart'],
+    ] as const)('%s in another tab: Send again in this one, %s, sends nothing and says what happened', async (how, when) => {
+      const { engine, two, sent, store, deps } = await twoTabs(refusedEntry);
+      await two.takeBack('a', how);
+      const tab = when === 'after a restart' ? new SyncEngine(deps) : engine;
+      if (when !== 'at once') await tab.load();
+      await tab.sendAgain('a');
+      expect(sent).toEqual([]);
+      expect(tab.snapshot().notSent).toBe(how);
+      expect(await tab.settledAs('a')).toBe(how);
+      expect(await store.outbox(SCOPE)).toEqual([]);
+      // Said until the next run, no longer.
+      await tab.sync();
+      expect(tab.snapshot().notSent).toBeUndefined();
+      expect(sent).toEqual([]);
+    });
+
+    it('a form learns of it before it sends, though this tab has not read the outbox since', async () => {
+      const { engine, two } = await twoTabs(refusedEntry);
+      expect(await engine.settledAs('a')).toBeUndefined();
+      await two.takeBack('a', 'fixed');
+      expect(await engine.settledAs('a')).toBe('fixed');
+      expect(engine.snapshot().items).toEqual([]);
+      expect(await engine.settledAs('never-there')).toBeUndefined();
+    });
+
+    it('the other order: sent again here first, Fix and Discard in the other tab take nothing off and leave no sign', async () => {
+      let answer = refused;
+      const { engine, deps, store } = setup(() => answer());
+      const two = new SyncEngine(deps);
+      await engine.queue(item('a', 1, refusedEntry));
+      await engine.sync();
+      await two.load();
+      answer = async () => ok(item('a', 1));
+      await engine.sendAgain('a');
+      expect(await two.takeBack('a', 'fixed')).toBeUndefined();
+      expect(two.snapshot().items.map((i) => i.state)).toEqual(['sent']);
+      expect(await two.takeBack('a', 'discarded')).toBeUndefined();
+      expect(await store.settled(SCOPE)).toEqual({});
+    });
+
+    it('put right here under its own id after another tab discarded it: not sent, and said', async () => {
+      const added = { ...entry, kind: 'item', body: { client_ref: 'a' } } as unknown as NonNullable<OutboxItem['entry']>;
+      const { engine, two, sent, store } = await twoTabs({ entry: added, request: undefined });
+      await two.takeBack('a', 'discarded');
+      await engine.amendNewItem('a', { body: { description: 'Test Item 01' }, words: 'New item, Test Item 01' });
+      expect([sent, engine.snapshot().notSent, await store.outbox(SCOPE)]).toEqual([[], 'discarded', []]);
+    });
+
+    it('taken off in the very moment that this tab sends it again: it does not go, and leaves the phone', async () => {
+      const { engine, two, sent, store } = await twoTabs(refusedEntry);
+      const put = store.putItem;
+      // The other tab is between this one's reading and its writing back.
+      store.putItem = async (i) => {
+        store.putItem = put;
+        await two.takeBack('a', 'fixed');
+        await put(i);
+      };
+      await engine.sendAgain('a');
+      expect(sent).toEqual([]);
+      await engine.load();
+      expect(engine.snapshot().items).toEqual([]);
+      expect(await store.outbox(SCOPE)).toEqual([]);
+    });
+
+    it('nothing of the entry is in it, and it goes after 30 days by the server\'s clock, never by the phone\'s', async () => {
+      const DAY = 86_400_000;
+      let server: number | undefined;
+      const { engine, deps, store, tick } = setup(refused, { serverTime: () => server });
+      await engine.queue(item('a', 1, refusedEntry));
+      await engine.sync();
+      await engine.takeBack('a', 'discarded');
+      expect(await store.settled(SCOPE)).toEqual({ a: { how: 'discarded' } });
+      const opened = async () => {
+        const e = new SyncEngine(deps);
+        await e.load();
+        return e.snapshot().settled;
+      };
+      // The server is not heard: it stays, whatever the phone's clock says. Once it is heard, its days begin.
+      tick(400 * DAY);
+      expect(await opened()).toEqual({ a: 'discarded' });
+      server = 50 * DAY;
+      expect(await opened()).toEqual({ a: 'discarded' });
+      expect(await store.settled(SCOPE)).toEqual({ a: { how: 'discarded', at: 50 * DAY } });
+      server = 80 * DAY - 1;
+      expect(await opened()).toEqual({ a: 'discarded' });
+      server = 80 * DAY;
+      expect(await opened()).toEqual({});
+      expect(await store.settled(SCOPE)).toEqual({});
+    });
   });
 });

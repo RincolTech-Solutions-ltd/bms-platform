@@ -333,7 +333,8 @@ Server behaviour:
    status and body, and commit. Key row and business write commit or roll back together,
    so a failed request (any 4xx or 5xx) leaves no key behind and may be retried with the
    same key.
-5. Keys are kept 7 days.
+5. Keys are kept 7 days. So the app sends a save without an answer again only within 6 days of the first
+   try, by the `Date` header of the server's answers (issue #1734, ADR-251).
 6. For the routes whose entries a phone keeps and may send again later (issue #1740, ADR-249; `Idempotency.onceForGood`), what the
    key became is kept for good in `recorded_entries`. After the 7 days the same key answers with the record as it is now, voided or
    undone since included, with `Idempotent-Replayed: true`, and performs no work. Another person's key is still 422

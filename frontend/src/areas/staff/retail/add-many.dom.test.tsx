@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import { RetailError } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
+import { SENT_EARLIER, SENT_EARLIER_WORDS } from '../../../api/sent-keys';
 import { router as appRouter } from '../../../app/router';
 import type { OutboxItem } from '../../../offline/outbox';
 import { StaffContext } from '../context';
@@ -253,6 +254,24 @@ describe('Add many items', () => {
     await waitFor(() => expect(applies()).toHaveLength(2));
     expect(applies()[1]).toEqual(applies()[0]);
     expect((await screen.findByTestId('am-result')).textContent).toBe('1 item added.');
+  });
+
+  it('too old to be sent again (issue #1734) it keeps its key, so the list never goes under another by itself', async () => {
+    importProducts.mockImplementation(async (csv: string, dry: boolean) => {
+      if (!dry) throw new RetailError(SENT_EARLIER_WORDS, 409, SENT_EARLIER);
+      return answer(csv, dry);
+    });
+    open();
+    type('am-name-1', 'Test Kettle');
+    type('am-qty-1', '1');
+    type('am-cost-1', '100');
+    type('am-sell-1', '45000');
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(applies()).toHaveLength(1));
+    await waitFor(() => expect(saveButton()?.disabled).toBe(false));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(applies()).toHaveLength(2));
+    expect(applies()[1]?.[3]?.key).toBe(applies()[0]?.[3]?.key);
   });
 
   it('after a certain refusal says why, saves nothing and sends the next try under a new key', async () => {

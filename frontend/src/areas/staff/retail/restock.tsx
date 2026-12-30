@@ -7,7 +7,7 @@ import { branchLabel } from '../../../auth/branch';
 import { parseMinor } from '../../../components/money';
 import { useStaff } from '../context';
 import { keepSent, keyIsRecorded, sentAs } from '../../../api/sent-keys';
-import { ClearForm, dayNote } from './clear-form';
+import { ClearForm, SaveButton, SentEarlier, dayNote } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { lineTotalMinor, milliOf, parseQty, qtyString, showDate, showQty } from './maths';
 import { chosenUnitHint, listIsStale, redraftOf } from './restock-correct-state';
@@ -558,6 +558,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   // Issue #1407: on a phone the first box is the first item, and the day, today already, stands with how it was paid. A purchase
   // edited or entered again keeps its own day at the top, over the warning about it, and so does a draft of an earlier day.
   const dateLater = phone && !again && !oldDay;
+  const thisEntry = { save, formKey: key, onClear: () => { discard(); setReceipt(null); setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); } };
   return (
     <form
       className="sale-form"
@@ -566,6 +567,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       onClickCapture={(e) => { if (e.target instanceof Element && e.target.closest('[data-restock-save]')) setTried(true); }}
       onSubmitCapture={(e) => { if (e.target === e.currentTarget) setTried(true); }}
     >
+      <SentEarlier {...thisEntry} />
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="delivery" />}
       {!phone && <Note>{pricesChange('below')}</Note>}
       <FieldsNeededNote />
@@ -760,7 +762,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
           <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
         </FoldedRow>
         {lines.length > 0 && (
-          <ClearForm row save={save} formKey={key} note={dayNote(body, purchasedOn, today, entries.offlineMode, 'purchased_on')} onClear={() => { discard(); setReceipt(null); setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); }}>Clear this purchase</ClearForm>
+          <ClearForm row {...thisEntry} note={dayNote(body, purchasedOn, today, entries.offlineMode, 'purchased_on')}>Clear this purchase</ClearForm>
         )}
       </FoldedRows>
       <div data-tour="restock-supplier">
@@ -828,9 +830,11 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
           view when the supplier, the last field, is chosen; a delivery that cost nothing (free samples) shows no amount. The bar has
           the sale's look. data-restock-save is what the form's press capture looks for, never the tour anchor beside it. */}
       <ActionBar>
-        <BusyButton type="submit" className="rt-primary" data-tour="restock-save" data-restock-save="" busy={save.isPending} notReady={blocked}>
-          <ActionWords amount={buttonAmount(restockTotal(lines))}>{replaces ? 'Save changes' : 'Save the purchase'}</ActionWords>
-        </BusyButton>
+        <SaveButton {...thisEntry} button={
+          <BusyButton type="submit" className="rt-primary" data-tour="restock-save" data-restock-save="" busy={save.isPending} notReady={blocked}>
+            <ActionWords amount={buttonAmount(restockTotal(lines))}>{replaces ? 'Save changes' : 'Save the purchase'}</ActionWords>
+          </BusyButton>
+        } />
       </ActionBar>
 
       {toast}

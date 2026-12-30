@@ -7,7 +7,7 @@ import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Fiel
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { useStaff } from '../context';
-import { UnsureEntry } from '../retail/clear-form';
+import { SentEarlier, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { currencyOf, money, onToday } from './loan-state';
@@ -108,6 +108,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
     const q = review.data;
     return (
       <div className="ln-renew-review" aria-label="Check the renewal">
+        <SentEarlier formKey={key} />
         {review.isPending && <p className="loading">Working out the renewal</p>}
         <Problem error={review.error} />
         {q && (
@@ -179,6 +180,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
 
   return (
     <div ref={form} className="ln-renew">
+      <SentEarlier formKey={key} />
       <FieldsNeededNote />
       {unsure}
       <p className="ln-muted">

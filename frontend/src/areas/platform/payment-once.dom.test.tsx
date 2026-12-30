@@ -139,6 +139,25 @@ describe('a payment the operator enters again', () => {
     expect(server.payments.size).toBe(1);
   });
 
+  it('beside the note of one sent more than 6 days ago: it goes after a question that keeps what was typed, which goes under a key of its own', async () => {
+    sessionStorage.setItem('retail-draft:sent-earlier:k-old:platform-payment:t-1', JSON.stringify({ key: 'k-old' }));
+    sessionStorage.setItem('bms-key-sent:pay-k-old', String(-Date.now()));
+    show();
+    await open();
+    expect(screen.getByTestId('maybe-saved').textContent).toMatch(/^A payment was sent on \d+ [A-Z][a-z]+\. Check/);
+    fireEvent.change(amount(), { target: { value: '12,345' } });
+    press('Remove this note');
+    press('Yes, remove this note');
+    await waitFor(() => expect(screen.queryByTestId('maybe-saved')).toBeNull());
+    expect(amount().value).toBe('12,345');
+    press('Review');
+    fireEvent.change(reason(), { target: { value: 'Test: seen on the statement' } });
+    press('Yes, record it');
+    await recorded();
+    expect([...server.payments.keys()]).toHaveLength(1);
+    expect([...server.payments.keys()]).not.toContain('pay-k-old');
+  });
+
   it('is recorded once when the page was left and opened again', async () => {
     await sendAndClose({ status: 500, code: 'internal', after: true }, 'Test answer.');
     cleanup();

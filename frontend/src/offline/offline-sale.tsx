@@ -14,7 +14,8 @@ import { pricesAsOfWords, searchCatalogue } from './catalogue';
 import { useCatalogue, useOffline, useOutbox } from './offline-context';
 import { READING_AGAIN } from '../areas/staff/retail/item-lines';
 import { itemsScope, useReadingAgain, useStockKnown } from './item-figures';
-import type { OutboxItem } from './outbox';
+import { MAY_BE_RECORDED_WORDS } from './entry-state';
+import { mayBeRecorded, type OutboxItem } from './outbox';
 import { Amounts } from '../components/Amounts';
 
 // The sale screen with no network (issue #458, ADR-067 decision 3): items found in the copy on the phone, a note that the
@@ -142,7 +143,7 @@ export function ProvisionalReceipt({ item, onNew, note }: { item: OutboxItem; on
         </p>
       ) : now.state === 'failed' ? (
         <p role="alert" className="alert alert-danger">
-          The server did not record this sale: {now.error?.message} A manager can have it sent again or discard it.
+          {mayBeRecorded(now) ? MAY_BE_RECORDED_WORDS : 'The server did not record this sale:'} {now.error?.message}{!mayBeRecorded(now) && ' A manager can discard it.'}
         </p>
       ) : (
         !sent && <p className="muted">Saved on this phone, it will send when the connection is better.</p>

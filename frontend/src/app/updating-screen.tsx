@@ -5,7 +5,7 @@ import { standalone } from '../install/standalone';
 import { reviveWorker, stepAside } from '../offline/readiness';
 import { BusyButton } from './ui/BusyButton';
 import { APP_ICON, updateIcon } from './business-icon';
-import { draftInTab } from './draft-in-tab';
+import { draftWouldBeLost, unansweredInOtherTab } from './tab-work';
 import { LOOK_EVERY_MS, phoneIsFull, savedSoFar, SLOW_AFTER, STUCK_AFTER, useUpdateProgress, workerStillThere } from './update-progress';
 
 // The one screen of the app while it gets a new version (issue #1594, ADR-088 decision 9): the calm cover of #1519 with the bar and the
@@ -27,7 +27,7 @@ export const FULL_WORDS = 'The phone is full. Delete some photos or apps, then t
 /** Try again was pressed and nothing more came (issue #1717): the browser may have ended the saving, and only a full close lets it begin again. */
 export const CLOSE_APP_WORDS = 'Close the app fully, then open it again to finish the update.';
 export const CLOSE_BROWSER_WORDS = 'Close the browser fully, then open it again to finish the update.';
-/** Said before those two: a draft lasts through a page load, not through a full close. */
+/** Said before those two when a draft is not kept on the phone (tab-work.ts): then it lasts through a page load, not through a full close. */
 export const DRAFT_APP_WORDS = 'Something you typed is not saved. It will be lost if you close the app.';
 export const DRAFT_BROWSER_WORDS = 'Something you typed is not saved. It will be lost if you close the browser.';
 export const TRY_AGAIN = 'Try again';
@@ -37,15 +37,23 @@ export type UpdatingState = 'getting' | 'offline' | 'failed';
 
 const BEGUN_MS = 300;
 
+/** Try again was pressed since this page opened. An update that comes through loads another page, so it is of this update. */
+let triedHere = false;
+/** As a page just opened. */
+export const forgetTry = (): void => void (triedHere = false);
+
 /**
  * The words that ask to close the app, each in a line of its own, or null when closing it is no help or no good. With no new worker left its install
- * failed, and closing changes nothing. While a save has no answer the app must not be closed: this tab alone knows its key, so it could be recorded twice.
+ * failed, and closing changes nothing. While a save has no answer, in this tab or in another that is open, the app must not be closed. That is asked
+ * last: a save can begin while the rest is looked at.
  */
 async function closeWords(): Promise<string[] | null> {
-  if (somethingUnanswered() || !(await workerStillThere())) return null;
+  if (!(await workerStillThere())) return null;
+  const lost = await draftWouldBeLost();
+  if ((await unansweredInOtherTab()) || somethingUnanswered()) return null;
   const app = standalone();
   const close = app ? CLOSE_APP_WORDS : CLOSE_BROWSER_WORDS;
-  return draftInTab() ? [app ? DRAFT_APP_WORDS : DRAFT_BROWSER_WORDS, close] : [close];
+  return lost ? [app ? DRAFT_APP_WORDS : DRAFT_BROWSER_WORDS, close] : [close];
 }
 
 const watchNetwork = (changed: () => void) => {
@@ -114,8 +122,8 @@ export function UpdatingScreen({ state = 'getting', onTry, online = false }: { s
   const button = useRef<HTMLButtonElement>(null);
   const cover = useRef<HTMLDivElement>(null);
   const failed = state === 'failed';
-  /** Try again was pressed on this screen. */
-  const [tried, setTried] = useState(false);
+  /** Try again was pressed. It lasts as long as the page: the screen may close for words about unsaved work and open again (#1729). */
+  const [tried, setTried] = useState(triedHere);
   // Looked at after a failure too, since the worker may go on saving. Each new try begins with nothing seen, whoever starts it.
   const [round, setRound] = useState(0);
   const [hadFailed, setHadFailed] = useState(failed);
@@ -189,6 +197,7 @@ export function UpdatingScreen({ state = 'getting', onTry, online = false }: { s
   }, []);
 
   const tryAgain = () => {
+    triedHere = true;
     setTried(true);
     if (failed) return onTry?.();
     // The load of the last try is still running: a second one beside it would bring nothing more.

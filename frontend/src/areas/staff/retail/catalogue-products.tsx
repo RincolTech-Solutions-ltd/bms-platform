@@ -18,6 +18,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { formatMinor, parseMinor } from '../../../components/money';
 import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
 import { useOptionalStaff, useStaff } from '../context';
+import { tabWork } from '../../../app/tab-work';
 import { draftInProgress, loadDraft, newIdempotencyKey } from './idempotency';
 import { ChangeItem } from './change-item';
 import { ExistsPanel, SimilarPanel, existingOf, type ExistingItem } from './catalogue-names';
@@ -641,7 +642,7 @@ export const priceFixName = (userId: string, productId: string): string => `pric
 /** A refused price change put back by Fix (issue #1055): read once as the form opens, then cleared, or null. */
 function takeFixedPrice(name: string): PriceDraft | null {
   try {
-    const store = typeof sessionStorage === 'undefined' ? null : sessionStorage;
+    const store = typeof sessionStorage === 'undefined' ? null : tabWork;
     if (!store || !draftInProgress(name, store)) return null;
     const saved = loadDraft<PriceDraft | null>(store, name, null);
     store.removeItem(`retail-draft:${name}`);

@@ -3,9 +3,11 @@ import { createLazyRoute, Outlet, useNavigate } from '@tanstack/react-router';
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { api } from '../../api/client';
 import { platformMe } from '../../api/onboarding';
+import { saveWithoutAnswer, signedOutOfTab, useTabWork } from '../../app/tab-work';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { SideMenu, SideNav, useIsPhone } from '../../components/side-menu';
 import { getAccessToken, refreshSession, setAccessToken, setSessionScope, subscribe } from '../../auth/session';
+import { SignOutWarning } from '../../offline/sign-out-warning';
 import { TourProvider } from '../../tour/host';
 import { OPERATOR } from '../../tour/tours-operator';
 import { AREAS } from './operator-areas';
@@ -22,6 +24,7 @@ function PortalLayout() {
   const token = useSyncExternalStore(subscribe, getAccessToken);
   const [restoring, setRestoring] = useState(token === null);
   const [busy, setBusy] = useState(false);
+  const [askSignOut, setAskSignOut] = useState(0);
 
   useEffect(() => {
     setSessionScope('platform');
@@ -34,10 +37,16 @@ function PortalLayout() {
 
   const me = useQuery({ queryKey: ['platform-me', token], queryFn: platformMe, enabled: token !== null });
 
-  async function signOut() {
+  const person = me.data?.user_id;
+  const tabReady = useTabWork(person);
+
+  async function signOut(confirmed = false) {
+    // A payment with no answer is never signed out of without asking (issue #1734).
+    if (!confirmed && saveWithoutAnswer(person)) return setAskSignOut((n) => n + 1);
     setBusy(true);
     try {
       await api.POST('/api/v1/platform/auth/logout');
+      signedOutOfTab(person);
       setAccessToken(null);
       queryClient.clear();
       await navigate({ to: '/platform/sign-in' });
@@ -46,7 +55,7 @@ function PortalLayout() {
     }
   }
 
-  if (restoring || !me.data) {
+  if (restoring || !me.data || !tabReady) {
     return me.isError ? (
       <p role="alert" className="alert alert-danger">
         Could not load your profile. Sign in again.
@@ -63,6 +72,7 @@ function PortalLayout() {
     <TourProvider me={OPERATOR} saveProgress={false}>
       <PortalFrame name={me.data.full_name} busy={busy} onSignOut={() => void signOut()}>
         <Outlet />
+        <SignOutWarning ask={askSignOut} noAnswer={askSignOut > 0 && saveWithoutAnswer(person)} onSignOut={() => void signOut(true)} />
       </PortalFrame>
     </TourProvider>
   );

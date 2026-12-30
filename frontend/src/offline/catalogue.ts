@@ -289,5 +289,6 @@ export function offlineSale(args: {
     state: 'queued',
     attempts: 0,
     nextAttemptAt: now.getTime(),
+    ...(sent ? { lost: true } : {}),
   };
 }

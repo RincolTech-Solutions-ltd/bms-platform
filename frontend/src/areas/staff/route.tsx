@@ -7,6 +7,7 @@ import { backFromSignIn, movedTo, type ReturnTo } from '../../auth/return-to';
 import { forgetEveryAddName, setKeptAddPolicy } from '../../app/ui/EmptyChoice';
 import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, showsFor, setAccessToken, signedInUser, signedOutOnPurpose, subjectOf, subscribe } from '../../auth/session';
 import { onLineMoved, PING_EVERY_MS, REQUEST_DEADLINE_MS } from '../../offline/connectivity';
+import { saveWithoutAnswer, signedOutOfTab, useTabWork } from '../../app/tab-work';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
 import { dropKeptFor, useKeptSweep } from './lending/kept-form';
 import { SignOutWarning } from '../../offline/sign-out-warning';
@@ -276,6 +277,7 @@ function StaffLayout() {
   const profileNow = profileBase ?? patientProfile ?? undefined;
   const branch = active.branch ?? (patient && profileNow ? storedOrDefaultBranch(profileNow) : null);
   const ready = active.ready || (patient && profileNow !== undefined);
+  const tabReady = useTabWork(mock ? undefined : profileNow?.user_id);
   useBusinessZone(profileNow?.tenant_timezone);
   const { choose, toast: switchToast } = useBranchSwitch(profileNow, branch, active.choose);
   const signedIn = me.data !== undefined;
@@ -364,7 +366,8 @@ function StaffLayout() {
   // Issue #1032 must-fix: once patient, go on regardless of what is still not answering, `restoring` (a stalled
   // `lastProfile()` read) and `opening` (a stuck `useMainEntry`, which only ever clears on a live profile) included,
   // never only `profileNow` and `ready`; the saved branch's layout can still be switched to by hand once it is open.
-  if ((restoring || !profileNow || !ready || opening) && !(patient && profileNow !== undefined)) {
+  // Issue #1734: no form opens before what this person's closed tabs left is back in this one. It waits a few seconds at most by itself.
+  if (((restoring || !profileNow || !ready || opening) && !(patient && profileNow !== undefined)) || !tabReady) {
     if (me.isError) return <p role="alert" className="alert alert-danger">Could not load your profile.</p>;
     const label = patient && logoutPending() ? PATIENT_SIGNING_OUT_LABEL : loadingLabel;
     return <BrandLoader label={label} />;
@@ -379,7 +382,8 @@ function StaffLayout() {
   }
   async function signOut(confirmed = false, everywhere = false) {
     // ADR-067 decision 9: sales still on this phone are never signed out of without asking (Sign out everywhere asks in its sheet).
-    if (!confirmed && !everywhere && waitingNow(offline) > 0) {
+    // So is a save with no answer (issue #1734): one question for both.
+    if (!confirmed && !everywhere && (waitingNow(offline) > 0 || saveWithoutAnswer(profile.user_id))) {
       setAskSignOut((n) => n + 1);
       return;
     }
@@ -415,6 +419,7 @@ function StaffLayout() {
       // An unfinished member or loan application on this phone goes with the session (issue #1013, ADR-137). Only now, when nothing
       // that can fail is left: a sign-out that stops earlier leaves the person signed in with their draft and its form still writing.
       dropKeptFor(profile.user_id);
+      signedOutOfTab(profile.user_id);
       offline?.engine.stop();
       setAskEverywhere(false);
       setOfflineMe(null);
@@ -475,8 +480,8 @@ function StaffLayout() {
               ) : (
                 <Outlet />
               )}
-              <SignOutWarning ask={askSignOut} onSignOut={() => void signOut(true)} />
-              <SignOutEverywhere open={askEverywhere} waiting={waitingNow(offline)} busy={signingOut} onConfirm={() => void signOut(true, true)} onClose={() => setAskEverywhere(false)} />
+              <SignOutWarning ask={askSignOut} noAnswer={askSignOut > 0 && saveWithoutAnswer(profile.user_id)} onSignOut={() => void signOut(true)} />
+              <SignOutEverywhere open={askEverywhere} waiting={waitingNow(offline)} noAnswer={askEverywhere && saveWithoutAnswer(profile.user_id)} busy={signingOut} onConfirm={() => void signOut(true, true)} onClose={() => setAskEverywhere(false)} />
               <MyDetailsSheet me={profile} open={myDetails} onClose={() => setMyDetails(false)} />
               {switchToast}
             </div>
