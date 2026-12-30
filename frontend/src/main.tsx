@@ -7,6 +7,7 @@ import { AutoUpdateLayer, setWorkerRegistration, startAutoUpdate, workerTookOver
 import { startWithoutWorker } from './app/without-worker';
 import { router } from './app/router';
 import { DoneToast, doneToasts } from './areas/staff/retail/toast';
+import { startSweepingCustomers } from './areas/staff/retail/unanswered-customers';
 import { refusedForReason } from './areas/staff/retail/change-reasons';
 import { isLeaving } from './app/ui/still-here';
 import { followPages, followSaves } from './app/page-work';
@@ -57,6 +58,9 @@ startAutoUpdate(refreshing);
 // The app saves itself on the phone for a start with the data off, and asks to keep that storage once installed (#1053, ADR-150).
 const quiet = () => router.state.status === 'idle' && queryClient.isFetching() === 0;
 startOfflineSaving(quiet);
+
+// The names and phones of customers whose add got no answer go from the phone after a day (issue #1756).
+startSweepingCustomers();
 
 // An evening message's link (issue #1307, ADR-204): its token is kept for this tab and taken out of the address.
 keepEveningLink();

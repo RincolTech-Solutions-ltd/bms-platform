@@ -7,7 +7,7 @@ import { SEARCH_DELAY_MS, useSettledValue } from '../../../app/ui/useLiveSearch'
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { ListRow } from '../../../app/ui/ListRow';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
-import { RetailError, retail, type Product, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
+import { RetailError, retail, type Customer, type Product, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
 import { droppedConnection } from '../../../api/client';
 import { clashOf, retailMessage } from '../../../api/retail-errors';
 import { getAccessToken, refreshFailedOffline } from '../../../auth/session';
@@ -55,7 +55,8 @@ import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { FirstItemsCard, useNoItemsYet } from './first-items';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { BuyerLink, ScreenLink, useBuyerOpens } from './screen-link';
-import { CustomerPicker } from './customer-picker';
+import { CustomerFound, CustomerPicker, useNewCustomers } from './customer-picker';
+import { samePhone } from './unanswered-customers';
 import { PickViewSwitch, PictureGrid, usePickView, type PickView } from './sale-pictures';
 import { CashCustomerName } from './cash-customer';
 import { SaleLineCard } from './sale-line';
@@ -239,6 +240,15 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const keptCustomers = useKeptRecords('customer', phoneCustomers);
   const offlineCustomers = keptCustomers.length === 0 ? phoneCustomers : [...phoneCustomers, ...keptCustomers.map((r) => ({ id: r.id, name: r.name }))];
   const addCustomer = useRecordAdd('customer');
+  const newCustomers = useNewCustomers(key);
+  // What an answer finds here when it comes (issue #1756): the draft as it stands, or null once this form has gone.
+  const draftNow = useRef<SaleDraft | null>(draft);
+  useEffect(() => {
+    draftNow.current = draft;
+    return () => { draftNow.current = null; };
+  }, [draft]);
+  /** The name of this add still stands in the form and nobody is chosen: only then may its answer choose the customer. */
+  const stillHolds = (d: SaleDraft | null, name: string): d is SaleDraft => d !== null && d.sent === undefined && d.customerId === '' && d.newBuyerName.trim() === name;
   const [keptBuyer, setKeptBuyer] = useState('');
   // Review of #1058: one customer per tap however fast the taps (a second tap waits for the first), and a failure said plainly.
   const keepingBuyer = useRef(false);
@@ -247,9 +257,12 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     if (name === '' || keepingBuyer.current) return;
     keepingBuyer.current = true;
     try {
-      const a = await addCustomer({ body: { name }, shown: { name } }, (ref) => retail.createCustomer({ name, client_ref: ref }));
+      // Issue #1756: under the id it was sent with online, if it was, so the server makes one customer of both.
+      const sentAs = newCustomers.refFor(name, draft.newBuyerContact, true);
+      const a = await addCustomer({ body: { name }, shown: { name }, ref: sentAs }, (ref) => retail.createCustomer({ name, client_ref: ref }));
+      newCustomers.made(sentAs);
       setKeptBuyer(a.kept ? keptWords(a.kept) : `Customer ${name} added`);
-      setDraft((d) => ({ ...d, customerId: a.row.id ?? '', newBuyerName: '' }));
+      setDraft((d) => (stillHolds(d, name) ? { ...d, customerId: a.row.id ?? '', newBuyerName: '' } : d));
     } catch {
       setKeptBuyer(`${name} could not be added as a customer. Check the name and tap again.`);
     } finally {
@@ -439,15 +452,39 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     },
   });
 
+  // Issue #1756: the customer the server had under this add's id, with another phone than the one typed or of an earlier form: the person says who it is.
+  const [found, setFound] = useState<{ customer: Customer; name: string; typed: string; ref: string } | null>(null);
+  const chooseBuyer = (c: Customer, name: string, ref: string) => {
+    newCustomers.made(ref);
+    void queryClient.invalidateQueries({ queryKey: ['retail', 'customers'] });
+    setDraft((d) => (stillHolds(d, name) ? { ...d, customerId: c.id ?? '', newBuyerName: '', newBuyerContact: '' } : d));
+    setAddingBuyer(false);
+    setFound(null);
+  };
   const addBuyer = useMutation({
-    mutationFn: () => retail.createCustomer({ name: draft.newBuyerName.trim(), ...(draft.newBuyerContact.trim() ? { contact: draft.newBuyerContact.trim() } : {}) }),
-    onSuccess: (c) => {
-      void queryClient.invalidateQueries({ queryKey: ['retail', 'customers'] });
-      setDraft((d) => ({ ...d, customerId: c.id ?? '', newBuyerName: '', newBuyerContact: '' }));
-      setAddingBuyer(false);
+    mutationFn: async ({ name, contact, ref }: { name: string; contact: string; ref: string }) => {
+      const customer = await retail.createCustomer({ name, ...(contact ? { contact } : {}), client_ref: ref });
+      const d = draftNow.current;
+      const typed = d?.newBuyerContact.trim() ?? '';
+      const shown = stillHolds(d, name) && (d.method === 'credit' || wasOffline.current);
+      if (shown && newCustomers.isOurs(ref) && samePhone(typed, customer.contact)) return { is: 'chosen' as const, customer, typed };
+      return { is: shown && !wasOffline.current ? 'found' as const : 'listed' as const, customer, typed };
     },
-    meta: { success: (c: { name?: string }) => (c?.name ? `Customer ${c.name} added` : 'Customer added'), what: `The new customer ${draft.newBuyerName.trim()}` },
+    onSuccess: ({ is, customer, typed }, { name, contact, ref }) => {
+      if (is === 'chosen') return chooseBuyer(customer, name, ref);
+      void queryClient.invalidateQueries({ queryKey: ['retail', 'customers'] });
+      // While the form still holds the name the id stays with it, so the same add pressed again is this customer and no second one.
+      if (samePhone(contact, customer.contact) && draftNow.current !== null && !stillHolds(draftNow.current, name)) newCustomers.made(ref);
+      if (is === 'found') setFound({ customer, name, typed, ref });
+    },
+    meta: {
+      success: ({ is, customer: { name = '' } }: { is: 'chosen' | 'found' | 'listed'; customer: Customer }) =>
+        (is === 'found' ? null : is === 'chosen' ? `Customer ${name} added` : `${name} is now in your customers, but not chosen here.`),
+      what: `The new customer ${draft.newBuyerName.trim()}`,
+    },
   });
+  const addTyped = (name: string, contact: string) => addBuyer.mutate({ name, contact, ref: newCustomers.refFor(name, contact) });
+  const inDoubt = found !== null && stillHolds(draft, found.name) && samePhone(found.typed, draft.newBuyerContact) ? found : null;
   const update = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
   const setLine = (i: number, patch: { qty?: string; price?: string; typed?: boolean; reason?: string }) =>
     setDraft((d) => ({ ...d, lines: d.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));
@@ -757,6 +794,13 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       return d.method === 'credit' || d.customerId !== '' || d.newBuyerName.trim() === '' || (d.cashName ?? '').trim() !== '' ? d : { ...d, cashName: d.newBuyerName, newBuyerName: '' };
     });
   }, [offlineMode, locked, setDraft]);
+  // Issue #1756: the answer to Add customer may come once the offline fields stand there. It is chosen, and its name leaves the field,
+  // only while the field still holds that name, nobody is chosen and the sale has not gone.
+  const madeLate = (name: string, c: Customer) => {
+    if (!wasOffline.current || !stillHolds(draftNow.current, name)) return false;
+    setDraft((d) => (stillHolds(d, name) ? { ...d, customerId: c.id ?? '', newBuyerName: '' } : d));
+    return true;
+  };
   // Issue #353: each line against the item's own sales, said before saving, never blocking. Offline, or for a request already
   // sent, nothing is read or asked. Only a price the seller typed is compared with the last one; the item's or a list's price is
   // the owner's own.
@@ -1008,9 +1052,17 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
               <input id="buyer-name" value={draft.newBuyerName} onChange={(e) => update({ newBuyerName: e.target.value })} />
               <label htmlFor="buyer-contact">Phone (optional)</label>
               <input id="buyer-contact" inputMode="tel" value={draft.newBuyerContact} onChange={(e) => update({ newBuyerContact: e.target.value })} />
-              {accountsOn && (
+              {accountsOn && inDoubt && (
+                <CustomerFound key={inDoubt.ref} customer={inDoubt.customer} typed={inDoubt.typed} onUse={() => chooseBuyer(inDoubt.customer, inDoubt.name, inDoubt.ref)}
+                  onAnother={() => {
+                    newCustomers.made(inDoubt.ref);
+                    setFound(null);
+                    addTyped(inDoubt.name, inDoubt.typed);
+                  }} />
+              )}
+              {accountsOn && !inDoubt && (
                 <>
-                  <BusyButton type="button" className="rt-primary" busy={addBuyer.isPending} notReady={draft.newBuyerName.trim() === ''} onClick={() => addBuyer.mutate()}>
+                  <BusyButton type="button" className="rt-primary" busy={addBuyer.isPending} notReady={draft.newBuyerName.trim() === ''} onClick={() => addTyped(draft.newBuyerName.trim(), draft.newBuyerContact.trim())}>
                     Add this customer
                   </BusyButton>
                   <Problem error={addBuyer.error} />
@@ -1039,7 +1091,8 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           // One key for the customer online and offline (issue #1746): an open row stays open when one takes the other's place.
           <FoldedRow key="customer" label="Customer" tour="sale-customer" disabled={locked} forced={customers.isError} value={draft.customerId ? buyerName : 'None'}>
             <CustomerPicker id="price-customer" label="Customer (optional): sets the price list" placeholder="No customer"
-              customers={{ data: buyers, isError: customers.isError, refetch: customers.refetch }} value={draft.customerId} onChange={(customerId) => update({ customerId })}
+              customers={{ data: buyers, isError: customers.isError, refetch: customers.refetch }} value={draft.customerId}
+              onChange={(customerId) => update({ customerId })} newCustomers={newCustomers} onLate={madeLate}
               onTyped={(name) => { typedCustomer.current = name; }} />
           </FoldedRow>
         )}
