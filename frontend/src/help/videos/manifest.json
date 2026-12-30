@@ -1,17 +1,18 @@
 {
   "add-a-landed-cost": {
     "title": "How to add transport and clearing to a delivery",
-    "seconds": 59.6,
-    "bytes": 5838929,
-    "width": 824,
-    "height": 1800,
-    "version": "a74b3d9e",
+    "seconds": 63.9,
+    "bytes": 5882307,
+    "width": 888,
+    "height": 2024,
+    "version": "34b19ce5",
     "sha256": {
-      "mp4": "a74b3d9ef2517ac9e6dbf734c6f7f2198a0cb35de6ac33dfc5f12d4bf93f4586",
-      "jpg": "fb3bed127932b296e525602e3c9a7867dd814ab572804077cac0b4df3e0fd623",
-      "vtt": "dbedec9142c04acfdb7e90c7b75d70ac7cac550586a6a2ec74ad56eed7ea6122"
+      "mp4": "34b19ce5ce56a8605ede2e6784d69e194a9a8455fd534b28bf662c75725985de",
+      "jpg": "3fbc028fd4bb6b8f3c4b2c89397b09e3077f058d19b2ce09a0f86947f7ec9ee3",
+      "vtt": "deb1f545f7bdaa8f4263d9b7635fabd9da81a95cd03e67d20b240aa8e7b81fb0"
     },
     "transcript": [
+      "How do I add transport and clearing to a delivery?",
       "Transport and clearing make goods cost more than the supplier's price.",
       "Tap Retail at the bottom, tap Landed costs, then New landed cost.",
       "Choose who is owed, here the forwarder, Swift Clearing and Forwarding.",
@@ -32,17 +33,18 @@
   },
   "add-a-price-list": {
     "title": "How to add a price list and its prices",
-    "seconds": 63.9,
-    "bytes": 5224153,
-    "width": 824,
-    "height": 1800,
-    "version": "6e5ae2ed",
+    "seconds": 59.1,
+    "bytes": 5272601,
+    "width": 888,
+    "height": 2024,
+    "version": "29759073",
     "sha256": {
-      "mp4": "6e5ae2edd045d3d73f238401ceae0b26a1d43554b1998683503d3de6d6a12384",
-      "jpg": "ba07f19a79aed9d256fdfaa416de6bcda53fc88fa3d83b20973ab91e50d9b791",
-      "vtt": "153c876d675d0a70bc52939fff615c3152a044aab819dec16165213eb77cce71"
+      "mp4": "2975907310fddfa1eaca966d71411d769dd66e643d6301ade2a072f22dca7fc7",
+      "jpg": "a40be9c45befe57e5a4a7c0de6c4300d0e1d8e282dcd2374c23878b3ff785a12",
+      "vtt": "d7fbfd0aa43180c856cc70b620e8d075a05ef00c7552ed237f40ec216cbedfd3"
     },
     "transcript": [
+      "How do I add a price list and its prices?",
       "A price list gives some customers their own prices.",
       "Tap Retail at the bottom, and tap Price lists.",
       "This business has a retail and a wholesale list.",
@@ -63,17 +65,18 @@
   },
   "add-an-item": {
     "title": "How to add an item",
-    "seconds": 47.6,
-    "bytes": 3786989,
-    "width": 824,
-    "height": 1800,
-    "version": "93acb620",
+    "seconds": 51.2,
+    "bytes": 4445862,
+    "width": 888,
+    "height": 2024,
+    "version": "a55b3c7f",
     "sha256": {
-      "mp4": "93acb620216d3793c8a43254946ff5780e8bce245a43f916db7759bd9ed96425",
-      "jpg": "004a8e875d6ba345a97a79442bd269fc0c5d575f21bbb3258ac80bcddd77359a",
-      "vtt": "fbd6330c4f3ec11adf99b9bcb2f100d0cf24d5c711c5570dae1e2c0eb8e5972a"
+      "mp4": "a55b3c7f1071cda158162b18a1fc7b69cebaa056159a71b5474915e2d0b30e99",
+      "jpg": "2857d61bd6dde5588596cfe63263e6d0ead56cab1d1192565f898969f48733ae",
+      "vtt": "9f104b5e52ba7259b90c4e7b796b573ebf0b94e72536140176bd2124f33d5ace"
     },
     "transcript": [
+      "How do I add an item, and where does its item code come from?",
       "Add an item inside its category.",
       "Open the menu, and tap Items and categories.",
       "Tap Categories, then Open on the category.",
@@ -92,17 +95,18 @@
   },
   "add-an-item-quickly": {
     "title": "How to add your first item",
-    "seconds": 49,
-    "bytes": 3622265,
-    "width": 824,
-    "height": 1800,
-    "version": "2d91380f",
+    "seconds": 51.8,
+    "bytes": 4182114,
+    "width": 888,
+    "height": 2024,
+    "version": "e09d5c50",
     "sha256": {
-      "mp4": "2d91380f83fd34d78fae9801faab5ea1e82c92dcc3ff3a996d09cc43d2dacfce",
-      "jpg": "64af9f4015d42a172a40e89154cc3c3bfda93a1f2cf2ecef04c88b2bf818642a",
-      "vtt": "9c2a7b86d9046bfd816229e7eb6847773fa7a88fe42711117423b4fc207ab1ac"
+      "mp4": "e09d5c508967eab210bd15e3c907c3fb20bcb9f2e9a99c64dc99618e128e1c1a",
+      "jpg": "7236bf2795f7f731853ec9b6220bdb5a42e45efa5bb66aec971358ffbf93c10d",
+      "vtt": "70e037d78e29190727a1701802215563cc93044be9dc3a1c8d144fc8e48277b9"
     },
     "transcript": [
+      "How do I add an item quickly?",
       "A new shop has no items yet.",
       "On Retail, tap Add your first item.",
       "Quick add opens.",
@@ -113,7 +117,7 @@
       "It is chosen at once, and what you typed stays.",
       "Type what you paid for one piece, and the price you sell one at.",
       "Type how many pieces you have.",
-      "Paid with starts on Stock I had before using the app, for goods already on your shelf.",
+      "How is it paid starts on Stock I had before using the app, for goods already on your shelf.",
       "Tap Add.",
       "The item is added, with its stock.",
       "Tap Add another for the next item, or Sell it to sell it."
@@ -121,20 +125,21 @@
   },
   "add-an-item-with-sizes": {
     "title": "How to add an item with sizes and colours",
-    "seconds": 67.3,
-    "bytes": 5888133,
-    "width": 824,
-    "height": 1800,
-    "version": "597b428a",
+    "seconds": 71.7,
+    "bytes": 6954000,
+    "width": 888,
+    "height": 2024,
+    "version": "fe77569a",
     "sha256": {
-      "mp4": "597b428a475bf9d74fdb2b6b3c776d90d28c72ececca6503bf0653eb63c8fa19",
-      "jpg": "08b777eea11a6b297414d209bfc8ca9bade16016670ee44121c42d23061a07e4",
-      "vtt": "dbeacde50ab3250e1127732ba576171c677a775f6eb1da48c2d2ab9c3a7081e9"
+      "mp4": "fe77569a1e813bfdac1e9b828640adc80d5ffa607615245e0b6d88dac47d1f98",
+      "jpg": "a541e49bd478cfb13ab983891f382a30e6f48cc5438c70d7463e414054d6786d",
+      "vtt": "ffde55869d2ec2ec0e41896f05af656d121000486c5857c3d10f989a141bffa2"
     },
     "transcript": [
+      "How do I add an item with sizes and colours?",
       "One romper comes in three sizes and two colours.",
       "Add it once, with all of them.",
-      "On Items, tap Add an item.",
+      "On Items, tap Quick add, then Add an item with more details.",
       "Choose the category.",
       "Here, Baby clothes.",
       "Type the name, without the size or the colour.",
@@ -157,17 +162,18 @@
   },
   "appraise-a-loan-application": {
     "title": "How to appraise a loan application",
-    "seconds": 49.2,
-    "bytes": 4192966,
-    "width": 824,
-    "height": 1800,
-    "version": "d008f22a",
+    "seconds": 54.9,
+    "bytes": 4855946,
+    "width": 888,
+    "height": 2024,
+    "version": "ba342959",
     "sha256": {
-      "mp4": "d008f22ac41277d3894de581cf89a0c24c6944e2d30750da33e8b293ff3ee4c2",
-      "jpg": "c1bc6697aca9767d752b205d3d27588ca0d8b71b051b9448a5b07e8528a4346e",
-      "vtt": "b0af33de9e2d93ed325eafee03cc68f18810aa72af4d07d8060355e2bbbd6d07"
+      "mp4": "ba342959bf317dab3db9a6da4a54457a944dbd82a8e2c99a754bc86e9dc716a0",
+      "jpg": "d91f63e83bdbd3638be369ed8d52216cb238fb331e5aa46c63e4b0b88f5e2c0b",
+      "vtt": "572a14775b4d4e6f416bc303b7b0422dfca73d0e10cd960d19e8e5958dbdb1db"
     },
     "transcript": [
+      "How do I appraise a loan application?",
       "Applications sent for appraisal wait under Submitted.",
       "Tap More, then Loans, and choose Submitted under Status.",
       "Tap it.",
@@ -183,26 +189,27 @@
   },
   "buy-stock": {
     "title": "How to record stock you bought",
-    "seconds": 61.5,
-    "bytes": 5032862,
-    "width": 824,
-    "height": 1800,
-    "version": "48fafdc5",
+    "seconds": 62.5,
+    "bytes": 5275028,
+    "width": 888,
+    "height": 2024,
+    "version": "a93f4ebe",
     "sha256": {
-      "mp4": "48fafdc5eca5fa5f6130cfbcc44ab4f1ddcd9f2f93d92053242197cb2efacfb7",
-      "jpg": "0c3e7766c861aacbaa494bb0ceaa824b9173204c0f1982a22ffe6cbc7ed92452",
-      "vtt": "59f0246afc9d5c5f8ce147413774dab0f3a840e40bfaac0dc128898e27f05abb"
+      "mp4": "a93f4ebeaedbeac356b69b1c90374890cd1d98f82fe5a05daf08530d87aca95c",
+      "jpg": "4da223a1a2d8b637646b00985d29f79155389df824423cf90d798bce306ddbef",
+      "vtt": "6b09cffef8e7f5dce3cda77a32837b24a1f6dfed925ca54545977d53a6062c7f"
     },
     "transcript": [
+      "How do I record stock I bought?",
       "When goods arrive from a supplier, record them on Buy stock.",
       "Open the menu, and tap Buy stock.",
-      "Tap Find an item.",
+      "Tap the search box.",
       "Type part of its name, and tap it.",
       "Type the buying price of one piece, and the selling price.",
       "Type how many you bought for each branch.",
       "Here, 24 for the shop.",
       "Under it you see the stock now, and after this purchase.",
-      "Choose Paid how.",
+      "Tap how it is paid.",
       "This supplier was paid in cash.",
       "Now tap Save the purchase.",
       "Every purchase needs a supplier, so the app asks you to choose one.",
@@ -216,21 +223,22 @@
   },
   "buy-stock-in-sizes": {
     "title": "How to buy stock in sizes",
-    "seconds": 60.7,
-    "bytes": 5865855,
-    "width": 824,
-    "height": 1800,
-    "version": "d3d08bfa",
+    "seconds": 61.4,
+    "bytes": 6297764,
+    "width": 888,
+    "height": 2024,
+    "version": "0daeb0e2",
     "sha256": {
-      "mp4": "d3d08bfa34d43abccd66918141c5f22d411bad63750ff2523af27264a167e1a8",
-      "jpg": "3dc956bb5a50e3274bfb1b829cf63d07682b57e514eeff07a80f4819d4334272",
-      "vtt": "e7d588fe309d47f3086d3a18ea402fdbd1921ec678f24167dac6c6ce13e9d319"
+      "mp4": "0daeb0e215adc54dbe61dd28c8b7bf31d0c45fb1e170c4706699be2f3105edb8",
+      "jpg": "f752634e3f64c0c3b846104a005893b2f1d03e22f2c5c613d57b6e71847c47c2",
+      "vtt": "284cd37138d2e9742f2fd726e8e37edc270771ede8e60b473ca6a104b6a87e18"
     },
     "transcript": [
+      "How do I record stock I bought in sizes and colours?",
       "New T-shirts arrived from the supplier, in two sizes.",
       "Open the menu, and tap Buy stock.",
       "Each size and colour is a line of its own.",
-      "Tap Find an item, type the name and the size, and tap the colour.",
+      "Tap the search box, type the name and the size, and tap the colour.",
       "Here, T-shirt, M, black.",
       "The prices come from the item.",
       "Type how many you bought for the shop.",
@@ -238,7 +246,7 @@
       "Add the next size the same way.",
       "T-shirt, extra large, red.",
       "There are none left at all, so buy 12 of these too.",
-      "Choose Paid how, here cash.",
+      "Tap how it is paid, here cash.",
       "Tap Choose the supplier, type to find it, and tap it.",
       "Check the two lines, and tap Save the purchase.",
       "Tap My stock.",
@@ -247,21 +255,22 @@
   },
   "change-a-members-details": {
     "title": "How to change a member's details",
-    "seconds": 41.5,
-    "bytes": 3057606,
-    "width": 824,
-    "height": 1800,
-    "version": "60af9901",
+    "seconds": 46.8,
+    "bytes": 4090872,
+    "width": 888,
+    "height": 2024,
+    "version": "32f7ff2c",
     "sha256": {
-      "mp4": "60af9901ad35e394099377c45c53b972fc1acf87b44c00f2c4d4fe56f9f248d0",
-      "jpg": "4e536a7b25927b4c339d96932d3442fc7794373c4552a5b53641a4669ab52526",
-      "vtt": "daa426c9c4146dd04b36ead72ac1582c83879b32dcee28592223c996e72f452b"
+      "mp4": "32f7ff2c6cd26f3ebab68aa4b11244ec59feb5bde2ff1a2032d00cc7a6939897",
+      "jpg": "e81feae10e899e8299caac9ca28479e845a8d85cb29e0089dac4d0b62b668a36",
+      "vtt": "1255962e37f507e9ba41ac2f6ce2c6ce9cd5905c0de284a1e5f6f223726d9eec"
     },
     "transcript": [
+      "How do I change a member's details?",
       "Nakato Sarah has a new phone number, and her market stall now brings in more.",
       "Tap More at the bottom, then Members.",
       "Type part of her name, her member number or her phone, and tap her name.",
-      "Her page shows what is saved now.",
+      "Further down her page, About the member shows what is saved now.",
       "Tap Change details.",
       "Type over the phone number with the new one, and change her usual income a month to 1,100,000.",
       "Tap Save changes.",
@@ -272,17 +281,18 @@
   },
   "change-an-application": {
     "title": "How to change a loan application",
-    "seconds": 42.8,
-    "bytes": 3316604,
-    "width": 824,
-    "height": 1800,
-    "version": "1ea41072",
+    "seconds": 46.2,
+    "bytes": 4100850,
+    "width": 888,
+    "height": 2024,
+    "version": "96ddc50e",
     "sha256": {
-      "mp4": "1ea410720d4b177ddc93701ff4e4a5cc5cef9d53e7544cebb029994f024a3490",
-      "jpg": "a9342fa85dd9525daeb2ad5960cc2bd9e16fd1ac4066af465cf3b5b5ca75ba5d",
-      "vtt": "3758c162a50c498fbb3670edb7668ac20aebe9aeb69dfbdd717920a50627b6f6"
+      "mp4": "96ddc50ee6b4c657d8b6a1e562563fffa7bbdf4d0d8c253ba5bd1da84f605405",
+      "jpg": "920e6fde7411269f2132992e206b2bbfa1739c634055a17072656c595aa11a2c",
+      "vtt": "654172a6180d6cfa667be28e2c05fcb12d07a63eb4b2f5965ea36414058f8b95"
     },
     "transcript": [
+      "How do I change a loan application?",
       "An application not sent yet is a draft.",
       "Tap More, then Loans, and choose Draft under Status.",
       "Tap it.",
@@ -297,17 +307,18 @@
   },
   "change-or-release-collateral": {
     "title": "How to change or give back collateral",
-    "seconds": 44.6,
-    "bytes": 3271223,
-    "width": 824,
-    "height": 1800,
-    "version": "ffdaf028",
+    "seconds": 42,
+    "bytes": 3281780,
+    "width": 888,
+    "height": 2024,
+    "version": "1e702beb",
     "sha256": {
-      "mp4": "ffdaf0283bc79f79e308c3d498c7b1960b8cb32d360b92982b8502ae462ef56f",
-      "jpg": "cb1abca0ef264efc9cc19b8b9873562b8aecaebea4bc277c5d86fb92a56b9f15",
-      "vtt": "306ac4fd0921caf0a865a4a4e6e353fbce36e65ae2f498bbe202b32257ad50fe"
+      "mp4": "1e702beb7f608ee4c55516520aa930c19fbd2ab0b19bd99bf32fae7734faa8e6",
+      "jpg": "8668e296db5cea58be238449851aaba13190621e13310c1045ea93188107de6a",
+      "vtt": "ffc9a9cc4902330c991119f5ccef5ae4ff446ac0a659d119b2631176ea5b7dcf"
     },
     "transcript": [
+      "How do I change or give back collateral?",
       "Tumusiime Ronald paid his loan in full, and comes for his land title.",
       "Tap More, then Members, then Collateral at the top.",
       "Every item shows who holds it and what it is worth.",
@@ -320,17 +331,18 @@
   },
   "check-a-members-details": {
     "title": "How to check a new member's details",
-    "seconds": 34.8,
-    "bytes": 2565785,
-    "width": 824,
-    "height": 1800,
-    "version": "76b41214",
+    "seconds": 39.8,
+    "bytes": 3504184,
+    "width": 888,
+    "height": 2024,
+    "version": "b8eacd64",
     "sha256": {
-      "mp4": "76b412142f8aecfa7fe4b18110343737ed3e89aeaa4842872fea68ab6fba1f91",
-      "jpg": "e6b3019281791301110335709b7285630ce947070e3936010245828b4de7647e",
-      "vtt": "64c511b9a54f5696922c5c6488fa2ea62b94890f659ada3b3ebe91746a6f0049"
+      "mp4": "b8eacd64e9d7b9d21482fac9ad59536af2aea35094146ef6e90b49189ad43340",
+      "jpg": "4d8ac2c2342854eb5452484ee9eb03db771f2ee2031cbee98880abdd54fb16b5",
+      "vtt": "83e58cebe45bfc774e7608a7b740156ecea851e5f8f6e4376e08ec47949ff97e"
     },
     "transcript": [
+      "How do I check a new member's details?",
       "Before a new member can borrow, a branch manager checks the details against the ID.",
       "Tap More, then Members.",
       "A member whose details are complete says Waiting to be checked.",
@@ -343,47 +355,54 @@
   },
   "close-the-day": {
     "title": "How to close the day",
-    "seconds": 47.3,
-    "bytes": 4077752,
-    "width": 824,
-    "height": 1800,
-    "version": "13064769",
+    "seconds": 53.5,
+    "bytes": 4377299,
+    "width": 888,
+    "height": 2024,
+    "version": "69d86c8a",
     "sha256": {
-      "mp4": "130647697c337325ab9a970b0c40bec5ed0f6d4d181f8523c473c93c8ffdafe0",
-      "jpg": "a894845583f7d52c33db53548ae85e85d621776c0b08ab0930250a488a2dbcb8",
-      "vtt": "8e3f8d960ffa647c32a6ae98e77407e698073540a1e533a5523269eccbdad60d"
+      "mp4": "69d86c8a04c18778d59bc39a9cc9f8093282c0d9f2f074b112c4b2341e2032cc",
+      "jpg": "f460ceb413275e44abcc2648f7f7140c5b3f0c8758f9addcc86f5b6cd23e4926",
+      "vtt": "f3d6737473469fb9efbd9320f3b904bdc397cfdc6638c48ebaa558d324aac246"
     },
     "transcript": [
-      "At the end of the day, check the cash, set aside the savings, and record the cash you bank.",
-      "Open the menu, and tap Cash book, under Money.",
-      "The cash summary goes shop, year, month, then day, each row with its cash in, cash out and closing cash.",
-      "The day opens onto every line, from the opening cash to the closing cash.",
-      "On Savings, tap the round plus at the bottom.",
+      "How do I close the day?",
+      "At the end of the day, one page says what is left to do.",
+      "On Home, tap Close the day.",
+      "The top says how many things are left today.",
+      "Each one is a row you can tap.",
+      "Tap Set the savings aside.",
       "Check the amount to set aside for the day.",
-      "Then tap Save savings.",
-      "On Banking, tap the round plus, and look at the cash expected.",
+      "Then tap Save savings, and Done.",
+      "Back on Close the day, the savings are done and the banking is next.",
+      "Tap Bank the cash, and look at the cash expected.",
       "Type the amount you took to the bank, and tap Save banking.",
       "The banking is saved, and it says it matches what was expected.",
-      "Tap Done to go back to the list."
+      "Tap Done, and you are back on Close the day.",
+      "Last, tap Count the cash.",
+      "The Cash book opens on today.",
+      "The big figure is the cash that should be in the shop.",
+      "Count the cash and see that it agrees."
     ]
   },
   "collect-a-repayment-by-mobile-money": {
     "title": "How to collect a repayment by mobile money or card",
-    "seconds": 43.5,
-    "bytes": 3509383,
-    "width": 824,
-    "height": 1800,
-    "version": "d43ca312",
+    "seconds": 50.7,
+    "bytes": 4868892,
+    "width": 888,
+    "height": 2024,
+    "version": "9fa9633d",
     "sha256": {
-      "mp4": "d43ca312d2b919582d6c85c5f5df3bbc6b92e65fb11c59d5a980b4f61ee69a6a",
-      "jpg": "10fa4447513ed62bc86ff3cdc990d90705e0b7aba78ed2308ad36092c0588028",
-      "vtt": "abdf424bf907014ccfb930ea63e3afe149d0e9bb4803ebef4f1088c768e09c0b"
+      "mp4": "9fa9633d31bbe78a5f7878eef3e7f7b7ed775c8132cee3673cc1ad96911f28aa",
+      "jpg": "cb337f31ccb67da0205f883810bf0e1e0a9c150d0fe99faa61240392ff98ee97",
+      "vtt": "ee94982659a198fee5f64697e35b6ab9d7afcd71a88e2e9a11540659a42debd0"
     },
     "transcript": [
+      "How do I collect a repayment by mobile money or card?",
       "Kyomuhendo Annet is at her farm and wants to pay one month by mobile money.",
       "On Loans, find her loan and open it.",
-      "Tap Collect by mobile money or card.",
-      "The arrears are offered first; change the amount to what she will pay, 295,000.",
+      "Tap More, then Collect by mobile money or card.",
+      "What is late is offered first; change the amount to what she will pay, 295,000.",
       "Type the number she will pay from, and tap Make the payment link.",
       "Someone at the office can scan the code.",
       "Annet is far away, so tap Send the link by text message.",
@@ -394,17 +413,18 @@
   },
   "count-stock": {
     "title": "How to count stock",
-    "seconds": 50.5,
-    "bytes": 3478428,
-    "width": 824,
-    "height": 1800,
-    "version": "28304d3e",
+    "seconds": 54.9,
+    "bytes": 3876133,
+    "width": 888,
+    "height": 2024,
+    "version": "400cdaf9",
     "sha256": {
-      "mp4": "28304d3e5534df960249f497be91ff375039ccca6e8bdc26e4ab5088a98843c8",
-      "jpg": "377dc4f7cf5e8356b8fbe4b28e71715fa213b131101a16db3aa4d6bbc2bfad66",
-      "vtt": "38582b533f652597d7b308485e3710804717b04f440df129752376f3278b9da0"
+      "mp4": "400cdaf92e0ce3a9a4edfd5e656f6a0e7b31ecf5642fc30ff2b3422537fb21a6",
+      "jpg": "75e11ea49421379cbbcea1329465786edf9a6df8387ec3500c2a8e4d849b35cf",
+      "vtt": "d98fea3db0e52a4f0f49d1c1093c84f91e19457fea55c4d397da36f8231240e6"
     },
     "transcript": [
+      "How do I count stock?",
       "Count what is on the shelf, and enter it.",
       "Open the menu, and tap Count stock, under Stock.",
       "Find each item by typing part of its name, and tap it.",
@@ -413,6 +433,7 @@
       "There are 10 bags on the shelf.",
       "The app holds 12, so it says 2 fewer than the app.",
       "Use my count corrects the stock to your count when you save.",
+      "Go back to the list.",
       "Counted only some items today?",
       "Tap Review the count.",
       "The app asks about the items you did not count.",
@@ -426,29 +447,30 @@
   },
   "count-stock-by-size": {
     "title": "How to count stock by size",
-    "seconds": 59.5,
-    "bytes": 5314504,
-    "width": 824,
-    "height": 1800,
-    "version": "2c7bd42a",
+    "seconds": 62.3,
+    "bytes": 5274013,
+    "width": 888,
+    "height": 2024,
+    "version": "039a6e9f",
     "sha256": {
-      "mp4": "2c7bd42a1c507e557d5717b2764efc2db55fe142bca945ee0eeda93ee66242ed",
-      "jpg": "5bdb0b9bbfd4c9f2b31a71f236258657e2c799a746e18661821931a40447935a",
-      "vtt": "b53119194389340f2ca388dea93e28e50de4cc9db56fec23664e40356138e820"
+      "mp4": "039a6e9f78c70eac697b7589658c400795ff0b99d507b1799cc37343d2f5710e",
+      "jpg": "ec37f9a4584474d1f16dce1faa4d000fb7d9ac16348111845fe69ba1a0799e18",
+      "vtt": "faf2d81a2cd9435d9682df9cf2c3285fbda4a72a4cf1173008ba68c89155fb80"
     },
     "transcript": [
+      "How do I count stock by size?",
       "Count each size and colour on its own, the way they sit on the shelf.",
       "Open the menu, and tap Count stock.",
-      "Tap Find an item, and type the name and the size.",
+      "Tap the search box, and type the name and the size.",
       "Here, bodysuit 0 to 3 months.",
       "Tap the white one.",
       "Type how many you counted of that size and colour.",
       "There are 10 on the shelf.",
       "The app holds 12, so it says 2 fewer than the app.",
       "Tap Use my count.",
-      "Count the next colour of the same size.",
+      "Go back to the list, and count the next colour of the same size.",
       "The pink one: 2 on the shelf, the same as the app.",
-      "Tap Review the count.",
+      "Go back to the list, and tap Review the count.",
       "The sizes you did not count stay as they are.",
       "Tap Review the count anyway.",
       "You see the size and colour that differs.",
@@ -459,17 +481,18 @@
   },
   "decide-a-loan-application": {
     "title": "How to approve or decline a loan application",
-    "seconds": 44,
-    "bytes": 3536685,
-    "width": 824,
-    "height": 1800,
-    "version": "c8f14681",
+    "seconds": 47.2,
+    "bytes": 4321981,
+    "width": 888,
+    "height": 2024,
+    "version": "18f2e7b4",
     "sha256": {
-      "mp4": "c8f146811d5872c552c3d4c61e5441f7251534d2fa2fd027c93b859f1ebaa54e",
-      "jpg": "7eb4282ee5e9a1c65e5ce6ff5df6d9611ff54f3d57face80fee76147d25ae9dd",
-      "vtt": "a42b03726669778f66f3a99140c5d7207ccc008d8cb5894eed8a8f28a11aa013"
+      "mp4": "18f2e7b49c2f69af25fa12d3c103abb7062610ec3fbf3e190f0c3e237fedab34",
+      "jpg": "423fd934b7ca035d1abbb2973487cef1a1a959c9080482ba92cfa77b06f7af2a",
+      "vtt": "85a9d01f1ca03b5b67577cf4794a2c59511461bc43d0ffa0ad69421b7b441673"
     },
     "transcript": [
+      "How do I appraise and approve a loan application?",
       "An appraised application waits for a decision.",
       "Tap More, then Loans, and choose Appraised under Status.",
       "Achieng Lillian asks for 900,000 for her salon.",
@@ -484,17 +507,18 @@
   },
   "disburse-a-loan": {
     "title": "How to pay out an approved loan",
-    "seconds": 35.4,
-    "bytes": 2486401,
-    "width": 824,
-    "height": 1800,
-    "version": "b5c3e4e6",
+    "seconds": 43.2,
+    "bytes": 3999004,
+    "width": 888,
+    "height": 2024,
+    "version": "66c2e2ad",
     "sha256": {
-      "mp4": "b5c3e4e65d3bd5ad7a97accb8abbb1282375fe209c118ee3eb3e254f357ed3e9",
-      "jpg": "0a338ef314115ae9610187a59d0bdfb53345555928dc97c74252720a424efeeb",
-      "vtt": "a543e91dbabb21b62d27dd074c66a13f830f5f5e73a38fd521debfd293aac702"
+      "mp4": "66c2e2ad429becffbbfd1063be247c68d1f0bef7e95d95cf43b24563ab3dad37",
+      "jpg": "d6e1d0c093d3302eca5e05e53adbba86dceeef5be650cef34bef162807f342b1",
+      "vtt": "4842e633c0686c0e7d0cf26a7bda856523defb613f72a054848de3a921aea74b"
     },
     "transcript": [
+      "How do I pay out an approved loan?",
       "An approved loan is ready to pay out.",
       "Tap More, then Loans, and choose Approved under Status.",
       "Tap it.",
@@ -506,46 +530,73 @@
       "The loan is now active, and its schedule of 10 monthly payments is set from today."
     ]
   },
-  "find-a-loan": {
-    "title": "How to find a loan and see what is due",
-    "seconds": 38.3,
-    "bytes": 3109834,
-    "width": 824,
-    "height": 1800,
-    "version": "c31b45bc",
+  "download-my-data": {
+    "title": "How to download all your data to Excel",
+    "seconds": 40.3,
+    "bytes": 3806604,
+    "width": 888,
+    "height": 2024,
+    "version": "246cbc5d",
     "sha256": {
-      "mp4": "c31b45bcbddfa5e4889e98788addfa0b0d5fe77d29e2fd6fc80a47e5140d7ca2",
-      "jpg": "d043322def09e165efb53e0f5e3326813211b3ac4162967e29c6ee495dcda250",
-      "vtt": "34ec67ada0f76e0f665876af45e931c7facf1d11e054ff766e9dd5914b786b6b"
+      "mp4": "246cbc5dfa91cf15b5d8ec23ce0f32cfea0aed44addf361f06be32589078fab1",
+      "jpg": "85934d49d8fb50961b00881c11ad7ef7775933c657a14ce90f88ef4502729b78",
+      "vtt": "8bdc12b62a30f7ea947b00cd5e0fd750d188d7a31b6266a83e4674121a1f14e9"
     },
     "transcript": [
+      "How do I download my data to Excel?",
+      "To take all your data with you, open the menu, and tap Download all my data, under Business.",
+      "Choose the period: this month, last month, this year, or all time.",
+      "Stock is always as it is today.",
+      "Tap Get my data in Excel.",
+      "Every table of the business goes into one file, a sheet each.",
+      "The card says how long it takes, often about thirty seconds.",
+      "You can leave the page; the app tells you when it is ready.",
+      "When it is ready, the save starts by itself.",
+      "Later, tap Save to my phone to save it again."
+    ]
+  },
+  "find-a-loan": {
+    "title": "How to find a loan and see what is due",
+    "seconds": 43.4,
+    "bytes": 4016387,
+    "width": 888,
+    "height": 2024,
+    "version": "a7702a72",
+    "sha256": {
+      "mp4": "a7702a725bfbe93ab32c55c2d4debc726aacd2c9f71032f567893649d446f217",
+      "jpg": "aadae877fc5aec158de16daa04bb4fc3a935c5ad0c7d03fdf2d0fe882b2b93c2",
+      "vtt": "ae155416491896dbfb27485eb35cfb57db0222a7b7c70b035e1d2f36685f6168"
+    },
+    "transcript": [
+      "How do I find a loan and see what is due?",
       "A member comes in to ask what he owes.",
       "Tap More at the bottom, then Loans.",
       "Type part of his name, his member number, his phone or the loan number.",
       "Here, Okello.",
       "Each loan shows what is still owed and whether it is late.",
-      "This one is 18 days past due.",
+      "This one is 18 days late.",
       "Tap the loan.",
-      "Its balances show what is outstanding, the arrears and the next due date.",
+      "Its balances show what is still to pay, what is late and the next due date.",
       "Under Schedule, every instalment.",
-      "The three weeks he missed are marked Overdue.",
+      "The three weeks he missed are marked Late.",
       "Under Transactions, every payment with its date and receipt number.",
       "Now you can tell him exactly what to bring."
     ]
   },
   "freeze-a-savings-account": {
     "title": "How to freeze, unfreeze or close a savings account",
-    "seconds": 54,
-    "bytes": 4715454,
-    "width": 824,
-    "height": 1800,
-    "version": "11fe3001",
+    "seconds": 50.5,
+    "bytes": 4388852,
+    "width": 888,
+    "height": 2024,
+    "version": "38c03d9c",
     "sha256": {
-      "mp4": "11fe30019ffdafc26e1e823d622cf36f6a71d187faa2a52171888b22569b54ed",
-      "jpg": "753f990df377722ca3a7b51415e2bf9348dac17976723cbb9109c9ea2bf2a972",
-      "vtt": "94a0820447838780150b34944f270ab5f44df031f59fa6896d2523713678ef76"
+      "mp4": "38c03d9cee337df44fed56df3138df5652a3899fb83a6d1f8ff71e06f2d5a860",
+      "jpg": "d705c5c6a2f5b4c6227a876d11c3b18b49175211e3f7f925b62fbfc6365f231a",
+      "vtt": "e477ceb458d33ca40bfd8df3c5616d6d42209e24e144d4b93eb7cb19510b8d9b"
     },
     "transcript": [
+      "How do I freeze, unfreeze or close a savings account?",
       "Achieng Lillian phones to say she lost her passbook.",
       "Freeze her account so no one can take money out.",
       "Tap More, then Savings, and find her account.",
@@ -561,17 +612,18 @@
   },
   "getting-your-shop-ready": {
     "title": "How to get your shop ready: your first item and your first sale",
-    "seconds": 49.1,
-    "bytes": 3966469,
-    "width": 824,
-    "height": 1800,
-    "version": "7e41de61",
+    "seconds": 51.6,
+    "bytes": 4543151,
+    "width": 888,
+    "height": 2024,
+    "version": "8b3be1ea",
     "sha256": {
-      "mp4": "7e41de61305cc5b68f2de9ecdc26d387a89b9e74ecee13f5bb55d29fc1800e9f",
-      "jpg": "25b406006cf3ce938ad905b6f126dd36e5c68a3661a581f0d31b8de70aee2ada",
-      "vtt": "5246e5144a0173c8ec1a62197bbc637c46d522a50c5e165df439e73ce1ec646b"
+      "mp4": "8b3be1eaa72faaebf109e49dd18b96b8601d4cffdae3143ff70f5165cc208fb7",
+      "jpg": "6908d3ffd6f759a5e8047f7301d3430220142a6c9a7076156ccd684e06730b26",
+      "vtt": "49c23578ea10321ed1fca58d44a59259df32944b1344fa94b90dfef49dde4a80"
     },
     "transcript": [
+      "How do I get my shop ready to sell?",
       "A new shop has no items, so Sell finds nothing.",
       "Add your first item, then sell it.",
       "Tap Add your first item.",
@@ -582,7 +634,7 @@
       "The item is added.",
       "Tap Sell it.",
       "The sale opens with the item on it, one piece at its price.",
-      "Tap Cash, and type the money the customer gave you.",
+      "Tap Cash, then Work out the change, and type the money the customer gave you.",
       "The change shows in large figures.",
       "Tap Record sale.",
       "Your first sale is saved, with the change to give.",
@@ -591,17 +643,18 @@
   },
   "hand-back-a-renewal-fee": {
     "title": "How to hand back a renewal fee",
-    "seconds": 30.3,
-    "bytes": 2619327,
-    "width": 824,
-    "height": 1800,
-    "version": "e4385f4d",
+    "seconds": 35.2,
+    "bytes": 3199666,
+    "width": 888,
+    "height": 2024,
+    "version": "a7336de6",
     "sha256": {
-      "mp4": "e4385f4dff95d0df31a12775949b9b9034244217221166b29117dc2340a4b94f",
-      "jpg": "fc22ade883641e0570d4fc3c576a91e9a9fe3835a9e09c5e8d75581f4c13b40f",
-      "vtt": "2a77a9028569e48f92401bbb2b428a71290b25a09c02809a95c0616b5fb4a7a6"
+      "mp4": "a7336de6722bf76e52a77421064520d8bb68032e0ee39fa68e02e53ee445f5fd",
+      "jpg": "8ea09478c147271de02c98fa051e89b39a435ba09a1d82918412a7e8fffa115e",
+      "vtt": "6cfc90d43b330551a0bca134bd31c74a7f64d2507ce0ed4a5f20230f6efa7ee6"
     },
     "transcript": [
+      "How do I hand back a renewal fee?",
       "When a renewal is not approved, the member gets the renewal fee back.",
       "Home lists the loans holding one, under Renewal fees to hand back.",
       "Tap the loan.",
@@ -611,19 +664,47 @@
       "Give him the receipt."
     ]
   },
-  "invite-someone": {
-    "title": "How to invite someone to use the app",
-    "seconds": 36,
-    "bytes": 2696545,
-    "width": 824,
-    "height": 1800,
-    "version": "f2339211",
+  "how-much-is-my-stock-worth": {
+    "title": "How much is my stock worth?",
+    "seconds": 58.6,
+    "bytes": 5604065,
+    "width": 888,
+    "height": 2024,
+    "version": "82c5167d",
     "sha256": {
-      "mp4": "f23392114a7cb79ca9c51b3c615d9dc64a27e6d9d9b0e3843cd58ac0c7b1a0b8",
-      "jpg": "415e2bfc6aaf9baadd8ba573cbd4b23633d0ab7a1ba439eef2338238ff17aea0",
-      "vtt": "f43c23207b982e55f655c3deb2a70213e2058ec30d405979a872dfa28e7366cb"
+      "mp4": "82c5167d19cb97bd94db85a933599eba3bb48c603fb260688913181b55934975",
+      "jpg": "f78d59bca23210439eef64a8878f1607bfb28c99a7dacdcab6651502ab9e1c1c",
+      "vtt": "1a416553bf7f799bb86b4efe0929bee311c8409164fdf17a2ca4a9d67953dca5"
     },
     "transcript": [
+      "How much is my stock worth?",
+      "To see what your stock is worth, tap Retail at the bottom, and under Reports, tap What my stock is worth.",
+      "Each shop has a card.",
+      "At the top, the profit made so far this month.",
+      "Main Shop made 450,000, and 35,000 of it today.",
+      "Under it, what the stock is worth.",
+      "Main Shop's stock cost you 1,167,100.",
+      "At your prices it sells for 1,578,000, so you expect 410,900 more profit.",
+      "The last card adds up every shop.",
+      "All your stock cost 3,104,300, and sells for 4,236,000.",
+      "To see the items behind it, tap a shop under By category and item, then a category.",
+      "Here, Main Shop, then Food."
+    ]
+  },
+  "invite-someone": {
+    "title": "How to invite someone to use the app",
+    "seconds": 38,
+    "bytes": 3269232,
+    "width": 888,
+    "height": 2024,
+    "version": "3ef5a94a",
+    "sha256": {
+      "mp4": "3ef5a94a59a288ceb21cc55dd40d69514a89a85a099f55ea0842c6bf503d6aaf",
+      "jpg": "4466edcc117678adf274b8a02bc9b3a4c48e7299554d82c8fdc54345032d69aa",
+      "vtt": "a10c922a299e2e4ac78602770866143f507768a06b1830409907f84b77f49716"
+    },
+    "transcript": [
+      "How do I invite someone to use BMS?",
       "You invite a person with their phone number.",
       "Open the menu, and tap Staff, under Business.",
       "Tap Invite someone.",
@@ -640,17 +721,18 @@
   },
   "loan-application": {
     "title": "How to record a loan application",
-    "seconds": 54.2,
-    "bytes": 4043292,
-    "width": 824,
-    "height": 1800,
-    "version": "4b2a7c0c",
+    "seconds": 54.4,
+    "bytes": 4321972,
+    "width": 888,
+    "height": 2024,
+    "version": "13a31dcc",
     "sha256": {
-      "mp4": "4b2a7c0c4b9b53eacbb0ffbd670dc1bec6138ca33adea2653ed7c66508c787ea",
-      "jpg": "d859b2c1422329b5664264cc07c82727ea6e6f80af3f458505c4ca70969cfac6",
-      "vtt": "694df543ad853ec33934b3e563686f2018a07bdc3a95d70cc2d6e037c1ffc3f7"
+      "mp4": "13a31dcc43d7e8dfa02f089cd9d49cbc9970c68eb1a147c0851a2f90ad89cee9",
+      "jpg": "b0165f053d7596296804f958fafbcfbd33a962227cf0c0e17d05275e17dc98d6",
+      "vtt": "83d94df3b3a6f26e0f75ebdad9a8db47f8ddb6e95c312be635fe88c7ebb5be9e"
     },
     "transcript": [
+      "How do I record a loan application?",
       "A member asks for a loan.",
       "Tap More at the bottom, then Loans, then New loan application.",
       "Type part of the member's name, number or phone, and tap them.",
@@ -667,17 +749,18 @@
   },
   "make-a-purchase-order": {
     "title": "How to make a purchase order",
-    "seconds": 62.9,
-    "bytes": 5595736,
-    "width": 824,
-    "height": 1800,
-    "version": "acecfa3a",
+    "seconds": 55.3,
+    "bytes": 4925965,
+    "width": 888,
+    "height": 2024,
+    "version": "cd3ac961",
     "sha256": {
-      "mp4": "acecfa3a0c40c77a113393035fe42423eef0382282198f32ff2f182cb19c56a9",
-      "jpg": "5314bf13e71ba72e069ac49b88ee368239f867ad935bd0c9441d99267f07a639",
-      "vtt": "02064f0e12a5defb8831b9bef92bbe6118760ca78d294c43b301c5c22d3c15d2"
+      "mp4": "cd3ac9618f6d42bcbe961280f7194d54b44fe4bba8384f4a3e5697676d8f7a69",
+      "jpg": "32fdd2019c847c7bac76382d4ddc7dad2e9a73158b283c8196a32e507bf335fb",
+      "vtt": "53823021e0d7c8065198b3b4e88b95bb97c107ff517adc6e4e28e9d705b73cd2"
     },
     "transcript": [
+      "How do I make a purchase order?",
       "An order tells a supplier what you want, and at what cost.",
       "Tap Retail at the bottom, tap Purchase orders, then New purchase order.",
       "Choose the supplier, here Eastern Soap Industries, and where the goods should come: Main Depot.",
@@ -693,25 +776,27 @@
   },
   "make-a-quotation": {
     "title": "How to quote a customer and turn the quote into an invoice",
-    "seconds": 80.8,
-    "bytes": 7188876,
-    "width": 824,
-    "height": 1800,
-    "version": "0813e5fd",
+    "seconds": 77.9,
+    "bytes": 6832922,
+    "width": 888,
+    "height": 2024,
+    "version": "33876cdb",
     "sha256": {
-      "mp4": "0813e5fd11faf13c264d8765522718bd50aff68edc7aab4b0a77262b3ad126ce",
-      "jpg": "3c1f66bfe26833f7caee812a960a7262f7947d76f1513d4182fea38453cf4a62",
-      "vtt": "48e972d57f66aab01f2be82d14743373a02c25fdfa4da2d1225a93913e379803"
+      "mp4": "33876cdbb09842659ee02aafb2d12ea851d013576c3373083f17210f6e4c0b19",
+      "jpg": "6a663c7baee2d5642c9dad1d9f6bbec1445e774da013bccbe843446d9ad81a7d",
+      "vtt": "c4f128a4a9c191732d5f24699a42df87e13006067f3cf882edb89f6823c4fa57"
     },
     "transcript": [
+      "How do I quote a customer and turn the quote into an invoice?",
       "A shop asks for prices before it buys.",
       "Tap Retail at the bottom, tap Quotations, then New quotation.",
       "Choose the customer, here Kato General Store.",
       "The quoted prices come from its price list.",
       "They are offered until the date shown.",
-      "Find each item and choose carton.",
+      "Find each item and tap By the carton.",
       "Here, 5 cartons of cooking oil.",
-      "Add 4 cartons of sugar the same way.",
+      "Add the next item the same way.",
+      "Find the sugar, tap By the carton, and type 4 cartons.",
       "Tap Save quotation.",
       "It gets its number, at the customer's wholesale prices: 782,000.",
       "No stock is held for it.",
@@ -719,23 +804,24 @@
       "Under Make it a sale, choose how it is paid: on credit.",
       "Keep the quoted prices, and tick Also make the invoice.",
       "Tap Make the sale.",
-      "The quotation stays here, marked Made into sale, with the sale on Kato's account and its numbered invoice.",
+      "The quotation stays here, marked Made into a sale, with the sale on Kato's account and its numbered invoice.",
       "Later, under Show, choose Made into a sale to find it again, with the sale it made."
     ]
   },
   "move-stock-store-to-shop": {
     "title": "How to move stock from the store to the shop",
-    "seconds": 41.6,
-    "bytes": 3265950,
-    "width": 824,
-    "height": 1800,
-    "version": "f755a991",
+    "seconds": 45.5,
+    "bytes": 3336034,
+    "width": 888,
+    "height": 2024,
+    "version": "3436de84",
     "sha256": {
-      "mp4": "f755a99190339dd1f789a9e56dd3993d741f9c2fd9e345241a26df89e5dbe635",
-      "jpg": "1ab0d6b5e40a645e15fe3b454080933165d8f8c974f76144833c4951f0acd380",
-      "vtt": "a53783b6c7ebcd6a6e91d2fdde93b44af8c2ded6dba86ee8b5ba0a48988a14c0"
+      "mp4": "3436de846357392e776b4fda5f832b241b7a272e8a87104eea496a4d6e06b74c",
+      "jpg": "81ea0c8fadd31e946e39a29473ebe28e53677800569a58b1248fb5d5c8666c71",
+      "vtt": "b117efd994d49fb37290ab621dcb3da77b33e9de4ebdaa76664c027f227f7468"
     },
     "transcript": [
+      "How do I move stock from a store to a shop?",
       "Stock leaves from the branch you are working in.",
       "So first open the menu, and use Switch branch to choose the store.",
       "Then tap Move stock, under Stock.",
@@ -753,17 +839,18 @@
   },
   "name-your-shop": {
     "title": "How to name your shop",
-    "seconds": 34.7,
-    "bytes": 2383655,
-    "width": 824,
-    "height": 1800,
-    "version": "a419637f",
+    "seconds": 41.1,
+    "bytes": 2780695,
+    "width": 888,
+    "height": 2024,
+    "version": "76636830",
     "sha256": {
-      "mp4": "a419637fb620e606a65d91dac5a0c626fcccbd739f4f4938a30ec8ba75cc0c92",
-      "jpg": "b0f1046fff0763976d7382a9a13da9344bf73082f1c8429603021fca2c09227e",
-      "vtt": "f0634796246054da5f6599b97430b4c5acc0265da71fa1bbae43e250d713d4c7"
+      "mp4": "76636830f4dc1da0376ff652fd1b399fc538d1a9fc8b662365cf9df4fafb5574",
+      "jpg": "d82ff96fb5623e1a458d215df5a05d1bab88a1e8bf1ded7933575f7183b94107",
+      "vtt": "44287fe2b89b4f0ab294906a334f89d383b3992b7d4f90d5d2afdb620350cded"
     },
     "transcript": [
+      "How do I name my shop?",
       "A new business starts with only Head Office, the office.",
       "Before anything else, the app asks you to name your shop.",
       "Your items and sales go there.",
@@ -779,17 +866,18 @@
   },
   "open-a-customer-account": {
     "title": "How to open a customer account with a credit limit",
-    "seconds": 41.2,
-    "bytes": 3410867,
-    "width": 824,
-    "height": 1800,
-    "version": "97bf757c",
+    "seconds": 46.4,
+    "bytes": 3637431,
+    "width": 888,
+    "height": 2024,
+    "version": "68bc4edb",
     "sha256": {
-      "mp4": "97bf757cf49c93e5fa1cedf318ca648630dc891613caa56a1ef597f9f67775fe",
-      "jpg": "a7048adcc294064d50767c25c2168ae3e1971bacd620a4db33aab7f4d5a75a9b",
-      "vtt": "6c0b042e277580045b5789757fe6c138a20d298c477542fa52ef7c97140c63a7"
+      "mp4": "68bc4edb56233ad7553b29cd4de1c8794861bd3b5de0dcb7449889d063f92269",
+      "jpg": "fd88f142862f7faa122b1e7e96732f34bdf05e1f3250c726a570d8a136836f4e",
+      "vtt": "a779c312d9e36ac6d4ad721e52228fdff81b3ad516779436ad0fa55cf15cef67"
     },
     "transcript": [
+      "How do I open a customer account with a credit limit?",
       "A hotel wants to buy on account.",
       "On Customers who owe, tap Add a customer.",
       "Type the name, here Lakeview Hotel, and a phone number.",
@@ -804,20 +892,21 @@
   },
   "open-a-savings-account": {
     "title": "How to open a savings account for a member",
-    "seconds": 48.9,
-    "bytes": 3973006,
-    "width": 824,
-    "height": 1800,
-    "version": "c5e6bf7c",
+    "seconds": 51.1,
+    "bytes": 4395595,
+    "width": 888,
+    "height": 2024,
+    "version": "dd82dba2",
     "sha256": {
-      "mp4": "c5e6bf7c5084d135babc101d6645476499874c616c3e5059f297884209df8fdf",
-      "jpg": "53d2f820f4b9f1913733d040b00801e9fee8434188dfdd74bbfefebf5f92566b",
-      "vtt": "e98276f206302ee93c429014152940d5e7ab43efd1278116b73cecd4024d762c"
+      "mp4": "dd82dba286319df8a956fc2c21be86c3232a85184d462229603f4c12055f33e0",
+      "jpg": "59bfbd2931804fb3ff1cf24e43724ce864e1189f1aea96de6fc165078df17a8a",
+      "vtt": "9781d8a9ef1cede635b2b6ca0fa796a7cf775942a6408234961fd26db65a2208"
     },
     "transcript": [
+      "How do I open a savings account for a member?",
       "Wasswa Isaac, a carpenter, wants to start saving with the group.",
       "Tap More, then Members, and type his name.",
-      "On his page, tap Savings.",
+      "On his page, under Savings, tap All savings.",
       "He has no account yet.",
       "Tap Open a savings account and choose the product, here Ordinary savings.",
       "Under it, the smallest first deposit: 20,000.",
@@ -830,17 +919,18 @@
   },
   "pay-an-investment-return": {
     "title": "How to pay an investment return",
-    "seconds": 41.6,
-    "bytes": 3520296,
-    "width": 824,
-    "height": 1800,
-    "version": "5a80c44b",
+    "seconds": 44.9,
+    "bytes": 4367561,
+    "width": 888,
+    "height": 2024,
+    "version": "8a264881",
     "sha256": {
-      "mp4": "5a80c44bf45a0ae84a48ca0153d33d907dd0602ef25f4f672495d26f81264457",
-      "jpg": "b26bc67afed8a7fb75f6506a55d0cbf6a14d31dba2249ca89513afab14e68270",
-      "vtt": "60353e7cdd035d540434e62899d71c54a1c770b4ac7848e95c08c68e70a95efd"
+      "mp4": "8a26488134c4f1e9dd0e111ab588435514b7127f6c7aec1fa6c8c71412736df6",
+      "jpg": "e1b7f42df97e65bdd0f5dd1e10ff75c6ff84fdb7f758c8d794dae0f1bf98b2ea",
+      "vtt": "26c30144dd1a47e0a9c656701a8c30b0b6b03723e73ac0d968a00dbe1c20d5b0"
     },
     "transcript": [
+      "How do I pay an investment's return?",
       "Ssemakula Peter has 10,000,000 shillings on a 12-month deposit that pays its return every month.",
       "Tap More at the bottom, then Investments.",
       "An investment with money to pay says Return due.",
@@ -855,43 +945,45 @@
   },
   "pay-off-a-loan-early": {
     "title": "How to pay off a loan early",
-    "seconds": 39.7,
-    "bytes": 2969116,
-    "width": 824,
-    "height": 1800,
-    "version": "52622d6a",
+    "seconds": 42.3,
+    "bytes": 3894088,
+    "width": 888,
+    "height": 2024,
+    "version": "029c41cd",
     "sha256": {
-      "mp4": "52622d6ae54f15050a202a7600ba93d5484bd2975690ee8da59d36000c459cae",
-      "jpg": "54a4ade575b2d5d5c4c95457abd62f08a00ca73e0f175c8801233be77c9e6115",
-      "vtt": "491525558ac79c15bfa728149a71ed72a735e49f0fa0abe556b2899fa6a2c8a8"
+      "mp4": "029c41cd1030de03bdcca045dbff0fc34072cb6a52062d7497eddac362f4e1db",
+      "jpg": "1e7c49009148e30e3eaff08d61790db7cd8d90281a8364525b910ee8be4df6cf",
+      "vtt": "47fe08995d78c4904ef513fd1720755fa819c83d72432e16278c4afa4680d9a3"
     },
     "transcript": [
+      "How do I pay off a loan early?",
       "Nakato Sarah sold well this season and wants to clear her business loan early.",
       "Find her loan and open it.",
-      "Tap Payoff quote.",
+      "Tap More, then Payoff quote.",
       "It shows what she pays to close the loan today.",
       "She owes the principal and this month's interest.",
       "The interest of the later months is taken off as a rebate.",
       "She pays 836,000.",
       "When she pays, tap Record repayment, type 836,000 and choose how she paid.",
       "Tap Record repayment.",
-      "Nothing is outstanding, and the loan is closed.",
+      "Nothing is left to pay, and the loan is closed.",
       "Give her the receipt number."
     ]
   },
   "pay-out-a-savings-withdrawal": {
     "title": "How to pay out a savings withdrawal",
-    "seconds": 46.7,
-    "bytes": 4181670,
-    "width": 824,
-    "height": 1800,
-    "version": "7dbb5cb7",
+    "seconds": 48.9,
+    "bytes": 4468100,
+    "width": 888,
+    "height": 2024,
+    "version": "d5564779",
     "sha256": {
-      "mp4": "7dbb5cb7cbf0c81633a949209b912b58a902632dd6e7d2b8088cba67ca2627e8",
-      "jpg": "d517b6742383a6b78f302d5cbf87482d1c7fe318b51f1141b2b559e5f7830857",
-      "vtt": "ebeac17e1988b19aae78a72f60d654b2ae6c2152087c64f32a35fb81db3b4225"
+      "mp4": "d5564779ac672b17c37a81b0bf705d7697caa783d1d16f826bee8cb31246d18d",
+      "jpg": "1690bd1beddf22730d00cb88b069a1e27fc9b158871a851f47412421926fc4d3",
+      "vtt": "08c7482a9239cc555feaa6ecf2ee24a9fbb152cb3c699bb78cc6ba56b8c8634b"
     },
     "transcript": [
+      "How do I pay out a savings withdrawal?",
       "Ssemakula Peter wants 200,000 shillings from his savings to buy cement for his shop.",
       "Tap More, then Savings, and find his account.",
       "Can be paid out now is the balance less the minimum the account keeps and the withdrawal fee.",
@@ -907,22 +999,23 @@
   },
   "print-a-savings-statement": {
     "title": "How to print a member's savings statement",
-    "seconds": 39.5,
-    "bytes": 2981210,
-    "width": 824,
-    "height": 1800,
-    "version": "c4947a8b",
+    "seconds": 42.9,
+    "bytes": 4256429,
+    "width": 888,
+    "height": 2024,
+    "version": "8f4009c4",
     "sha256": {
-      "mp4": "c4947a8b04c1db244d05566023ccb38a7a0fa95d4fa10f1f035a6b54d340232f",
-      "jpg": "8999f6cd0d81d22276ae2de4f5410526b8692ac0f9179f8014bf328173e4d0c9",
-      "vtt": "6f2795acddf7798044008e8cfef6f3cbba947e77f5f0c5aad63d007baee16b4b"
+      "mp4": "8f4009c491dccb86f5ea1fac5fbd66d7e59d5ae25cb051cf8f189242a0c9840d",
+      "jpg": "c544c2d01e9365e13d08437d34abda033cb8481061f62f04cd86e3bfcd105520",
+      "vtt": "14bdc518a638f3285ab939004ee18c75c8e0cf3e88f97f17c61df375ff39f83c"
     },
     "transcript": [
+      "How do I print a member's savings statement?",
       "Tumusiime Ronald, a teacher, asks for a statement of his school fees savings.",
       "Tap More, then Savings, and find his account.",
       "Tap Statement.",
       "It shows the last three months.",
-      "To show other days, tap the dates at the top, or Month or Week.",
+      "To show other days, tap the days beside the title.",
       "The member, the account and the dates are under it.",
       "It starts with the opening balance.",
       "Then every deposit and interest payment, with the receipt number and the balance after it.",
@@ -932,17 +1025,18 @@
   },
   "print-an-investment-certificate": {
     "title": "How to print an investment certificate",
-    "seconds": 38.9,
-    "bytes": 3620081,
-    "width": 824,
-    "height": 1800,
-    "version": "8a1bfd1d",
+    "seconds": 43.1,
+    "bytes": 4238576,
+    "width": 888,
+    "height": 2024,
+    "version": "2594ac63",
     "sha256": {
-      "mp4": "8a1bfd1d095c26d38c6ee1c6a19052aa951d1817a079399482c816d1a4c29a3b",
-      "jpg": "4340ace8561c2218528629163822a92aea870b7f03c08e67f30dafd618407c41",
-      "vtt": "d75435815d07e50fefa929d31f57a7d8fda1c1a4c04eb9a0a325a3914775fa89"
+      "mp4": "2594ac637bb8e147a53829589cd5a92a23b7838fc05cbeff480081da6dd8386b",
+      "jpg": "5e8eb2da3e6c7c0286fbefc8c4c9d575a1315decbd7974d2482bfb3b5e91680b",
+      "vtt": "05a3d7e9a3833ab5a8b754aa1e557a2241a6c5b07bb2375d473c1f8b341e7848"
     },
     "transcript": [
+      "How do I print an investment certificate?",
       "Ssemakula Peter asks for the certificate of his deposit.",
       "Tap More at the bottom, then Investments.",
       "Type part of his name, his member number or the account number, and tap the investment.",
@@ -954,17 +1048,18 @@
   },
   "put-customers-in-a-group": {
     "title": "How to give a group of customers a price list",
-    "seconds": 47.1,
-    "bytes": 4155770,
-    "width": 824,
-    "height": 1800,
-    "version": "9ca50d53",
+    "seconds": 51,
+    "bytes": 4263598,
+    "width": 888,
+    "height": 2024,
+    "version": "b7bcd2c5",
     "sha256": {
-      "mp4": "9ca50d53d135e2306cd5078e9aae646ec5f5a3e8db7e43a0be000ad46adba383",
-      "jpg": "fdc2ccb11bcbb174a1cd661571153dcd274d387ac8d290bd4b3185f00e6a9df7",
-      "vtt": "bfdcbda77443f904204e04e436be1aa3610f1e3e95578c9411ec7042ebc4a8e4"
+      "mp4": "b7bcd2c552e96ea3f666689d2ba1d144458f817c5904a49f46760308b4379512",
+      "jpg": "8a57d8aafba503767d4211f7bbe98904b6dce04e1b4b89a0c3c50fa0043066c9",
+      "vtt": "38b6ec8e6e42ab64acfac4928297e112f680421c9b4fa7e57d27356c828b32fd"
     },
     "transcript": [
+      "How do I give a group of customers a price list?",
       "Customers that pay the same prices go in a group, and the group gets a price list.",
       "Tap Retail at the bottom, and tap Customer groups.",
       "Tap Add a customer group, and type its name.",
@@ -984,17 +1079,18 @@
   },
   "receive-goods-against-an-order": {
     "title": "How to receive goods against a purchase order",
-    "seconds": 47.5,
-    "bytes": 4550105,
-    "width": 824,
-    "height": 1800,
-    "version": "c60a89c3",
+    "seconds": 52.2,
+    "bytes": 5146074,
+    "width": 888,
+    "height": 2024,
+    "version": "5c3bd7f8",
     "sha256": {
-      "mp4": "c60a89c37863d8eb33e567c6c7f18a9b55923c1bb0d9175b157087f01782ebbc",
-      "jpg": "306e3991b3de10c9623a01f1bdc9436161380c01f28fb40da6d060fceb8f7246",
-      "vtt": "02dc9b742986edb524d4a96b5a15a901b968190177b181ee0e3a26e3c06c4599"
+      "mp4": "5c3bd7f81de05da88d4a4fb82908ee6866965104ace15f2433df79aebcca9feb",
+      "jpg": "0bde30431d97e8c5e3ca77aab36dfd3540fa9d7f52d6fc8d2d636052b1959481",
+      "vtt": "8f3e5559706accb67eb9caba0e20f08a9c41d6cba925e12a9326451a6d487410"
     },
     "transcript": [
+      "How do I receive goods against a purchase order?",
       "The soda and water from Lakeside Beverages arrived.",
       "Tap Retail at the bottom, tap Purchase orders, and open the order.",
       "Tap Receive goods.",
@@ -1011,53 +1107,54 @@
   },
   "record-a-loan-repayment": {
     "title": "How to record a loan repayment",
-    "seconds": 39.6,
-    "bytes": 3177523,
-    "width": 824,
-    "height": 1800,
-    "version": "8ed6db23",
+    "seconds": 44.4,
+    "bytes": 4006876,
+    "width": 888,
+    "height": 2024,
+    "version": "dd62b1a0",
     "sha256": {
-      "mp4": "8ed6db23faa05be294e272c19fe346b4b4eb46ba04d72cc872e90b710aff7b69",
-      "jpg": "fa00957dc2d3bc9b01ae33e76319ecee4612fa2134114956d4c71746b32c65eb",
-      "vtt": "6726c7e2847139fa6c7290866165c8081369aeb7ad034f8d0f6cc6538094b36a"
+      "mp4": "dd62b1a08cfc5c5045773c1569e2ae494cb9dad50a5a2a4e565da8c08afc067b",
+      "jpg": "10754ab43c84f397f748d7a9437520bef6bff3a4edf1bc96603667d00797e599",
+      "vtt": "7a3e71b3ec7693191d7da3236cb4eca82185047a0c538349359db1cda4f67ff6"
     },
     "transcript": [
+      "How do I record a loan repayment?",
       "Okello Moses brings 240,000 for his weekly boda boda loan.",
       "On Loans, type his name and tap his loan.",
-      "He is three weeks behind, 360,000 in arrears.",
+      "He is three weeks behind, 360,000 late.",
       "Tap Record repayment.",
       "Type the amount he gave you, 240,000.",
       "The date is today.",
       "Choose how he paid, here cash.",
       "Tap Record repayment.",
       "The receipt number shows, and where the money went: interest first, then principal, oldest week first.",
-      "The arrears are now 120,000, one week.",
+      "Only one week is late now, 120,000.",
       "Give him the receipt number, and remind him of the next week."
     ]
   },
   "record-a-sale": {
     "title": "How to record a sale",
     "seconds": 52.9,
-    "bytes": 4242715,
-    "width": 824,
-    "height": 1800,
-    "version": "f3cf9530",
+    "bytes": 4613679,
+    "width": 888,
+    "height": 2024,
+    "version": "d2ee2cc1",
     "sha256": {
-      "mp4": "f3cf9530a4e47a8d2675a604aa909d54b9ca70fd6128129805c4cf208028f32d",
-      "jpg": "18445866950c2664e0ddc04cfc41d1c4e3f51b5ecd9efe5e6d5289c32bdf42ee",
-      "vtt": "bef633ae01e6ec3cbd3f01d00adcd300440b634d922ced3979284959d6847321"
+      "mp4": "d2ee2cc12f8900c7c6e9486d656e63ccb84bc4c85448c5e62308062b3313625d",
+      "jpg": "9e1c720fe2af9e30008af4553b5355dba67ef2304e63e88a19b46dcf90e89e5d",
+      "vtt": "76e31e1149df0407fe9206a3f84319a0c746b525b0c5a3a8351e752452f0e7f7"
     },
     "transcript": [
-      "This video shows how to record a sale.",
+      "How do I record a sale?",
       "Tap Sell, at the bottom of the screen.",
-      "Tap Find an item.",
+      "Tap the search box.",
       "Type part of the item name, then tap the item.",
       "The item is on the sale.",
       "The customer wants two, so tap the plus button.",
       "Add more items the same way.",
       "Here we add a packet of sugar.",
       "Choose how the customer pays.",
-      "For cash, type the money the customer gave you.",
+      "For cash, tap Work out the change, and type the money the customer gave you.",
       "The change shows in large figures.",
       "Check the total, then tap Record sale.",
       "The sale is saved.",
@@ -1068,17 +1165,18 @@
   },
   "record-a-supplier-credit": {
     "title": "How to record a supplier credit note",
-    "seconds": 44.7,
-    "bytes": 4413640,
-    "width": 824,
-    "height": 1800,
-    "version": "4fa23c79",
+    "seconds": 47.3,
+    "bytes": 4469776,
+    "width": 888,
+    "height": 2024,
+    "version": "ed56a453",
     "sha256": {
-      "mp4": "4fa23c79666f6979ca959a086b4dc6c17a6b5f164061f63fc3f4a89a3f48a244",
-      "jpg": "0fce8b7249392df58dd84b95413e7bd4c38ae6c75e106c607013c47fe839affd",
-      "vtt": "a9fead80863cec51c5e60793a4e8ee8aeb49adde7e9744d460b1265a03021189"
+      "mp4": "ed56a453639328d65f7dc915539fe33c7956f35b245325e9e52678072df92f62",
+      "jpg": "9df8906b83666b2b4e0ab577a181e0e8e78f49cae7f287afea056282d638d48c",
+      "vtt": "ca9e4eb722cedb4e4c11d083d569d6c5cd91da68602b8688654ee0bc52eff182"
     },
     "transcript": [
+      "How do I record a supplier credit note?",
       "Two cartons of soap came crushed, and the supplier gave a credit note.",
       "Tap Retail at the bottom, and tap Supplier credit notes.",
       "Find the supplier invoice the credit is against.",
@@ -1092,17 +1190,18 @@
   },
   "record-a-supplier-invoice": {
     "title": "How to record a supplier invoice",
-    "seconds": 44.4,
-    "bytes": 4308473,
-    "width": 824,
-    "height": 1800,
-    "version": "f7f6b84b",
+    "seconds": 47.1,
+    "bytes": 4559490,
+    "width": 888,
+    "height": 2024,
+    "version": "4463027f",
     "sha256": {
-      "mp4": "f7f6b84b5802af453e1d7afe559405888b50b97710edfee307e9d4ca4078c6ba",
-      "jpg": "11fcd978008eb78db5b94856a15b24ca566c8381cd170a06bb2ca9e7de32b03c",
-      "vtt": "b5881bdb0e20c47b0715414a8750e56a1fd505b4c77111f50e6929eabae5e71d"
+      "mp4": "4463027f3c8f10b73ee23222bf1b25ced49b4cc0d53a0403c043ce867b8ecbc2",
+      "jpg": "38536e49e3c5eb5c4a8871f6df54d558d5bca962e6d691b1fd1641e1f5a0ac37",
+      "vtt": "f499866c645fc2e714f6e45f489980cc2d47b39b28a2443cc88cdfddab4220da"
     },
     "transcript": [
+      "How do I record a supplier invoice?",
       "The invoice for the sugar and oil came.",
       "Tap Retail at the bottom, tap Supplier invoices, then New supplier invoice.",
       "Choose the supplier, here Valley Foods Distributors.",
@@ -1117,17 +1216,18 @@
   },
   "register-a-member": {
     "title": "How to register a new member",
-    "seconds": 65.1,
-    "bytes": 4555384,
-    "width": 824,
-    "height": 1800,
-    "version": "0579f01e",
+    "seconds": 60.1,
+    "bytes": 4735063,
+    "width": 888,
+    "height": 2024,
+    "version": "96d6f9ca",
     "sha256": {
-      "mp4": "0579f01e28d91e58df6a411199eda34c3aa74613f5b6d4b99c6ecc299de10452",
-      "jpg": "4004e552deab79d0365c71339039e3f7d252b9cf2b560af8e7ce76228e0bcda1",
-      "vtt": "626274a0b589fc090c29bc6d9ae6545c1d6e9919e111483d7201a80ec5fc4b03"
+      "mp4": "96d6f9ca26a3964b7f1d5a4dbbfc18a0be65e61e6b4a8e0dd0dbe9cda95f3098",
+      "jpg": "8575fe6b59a9968b602b27f3fe20801d8ca9ee063465ac3c77681859241faf83",
+      "vtt": "6a5b903af3d6668b2979347cddc2393f20c1f3a10e850f93f233bea83fc54483"
     },
     "transcript": [
+      "How do I register a new member?",
       "A new member wants to join the group.",
       "Tap More at the bottom, then Members, and tap Add a member.",
       "The branch is already chosen.",
@@ -1146,17 +1246,18 @@
   },
   "register-collateral": {
     "title": "How to register collateral for a loan",
-    "seconds": 49.5,
-    "bytes": 3471423,
-    "width": 824,
-    "height": 1800,
-    "version": "339b1b99",
+    "seconds": 49.6,
+    "bytes": 4082370,
+    "width": 888,
+    "height": 2024,
+    "version": "766128cd",
     "sha256": {
-      "mp4": "339b1b99f64d2dc2bd3118537c0d14c9e0e15d30cfbef231a2fe52568a510169",
-      "jpg": "34697cdc850c4944036b2332a1b7816c276476bf6c6bf8dca9cf7b8f403a5508",
-      "vtt": "0822a691280bfd0ed83a3ce29299f3ffb68ebc01fd50dae47ee6adeb5e512ec0"
+      "mp4": "766128cd88561bbb97e12f6aad1040e2f2d43b7c21d24c9c998df544fc30c894",
+      "jpg": "8528589cccc7bed1c59ebcfcddf7e2c3aa156b1e55cd838b22eaebbced29ec1f",
+      "vtt": "b5a322534c302faad35cc1cb5fe505dba2923200e7f2ee5e8602a1cc26a68250"
     },
     "transcript": [
+      "How do I register collateral for a loan?",
       "Ssemakula Peter brings the land title for his business loan.",
       "Tap More, then Members, and open his page.",
       "Under Collateral, tap Register collateral for this member.",
@@ -1172,21 +1273,22 @@
   },
   "renew-a-loan": {
     "title": "How to renew a loan",
-    "seconds": 53.5,
-    "bytes": 4488477,
-    "width": 824,
-    "height": 1800,
-    "version": "0fd7df69",
+    "seconds": 55.4,
+    "bytes": 5680528,
+    "width": 888,
+    "height": 2024,
+    "version": "747072bd",
     "sha256": {
-      "mp4": "0fd7df69af6969639c651b0f2b2b72042c3616b17dcf340388e1f769f51876e9",
-      "jpg": "1cc3a366370ac8684537537c37b141aebd3c5dfd62760a1629e1ad0eb5719772",
-      "vtt": "18c859e77eab3cf9863b356716dab011eb334ba84176e537e3da35d338487972"
+      "mp4": "747072bdb080b2acf0222e03aacdd5cbd735e1c9f79a32fb360b51657cef44f3",
+      "jpg": "5925270fb4829ab39f0cb36bf894734357b91491466cac13877ce5794e7e0793",
+      "vtt": "862e13dc1bb40ffa7f34533fb578ae4b5cc3aeebf3b726edaf88e8f1bf2df3de"
     },
     "transcript": [
+      "How do I renew a loan?",
       "Byaruhanga Fred has paid half of his business loan on time.",
       "He wants to pay this month's interest and borrow the rest again over six months.",
       "Open his loan.",
-      "Tap Renew.",
+      "Tap More, then Renew.",
       "The interest due now is 72,000, and 1,200,000 of principal is still owed.",
       "Type what he pays now, 72,000, paid in cash.",
       "Then the new term, 6 months, and why.",
@@ -1198,17 +1300,18 @@
   },
   "reverse-a-repayment": {
     "title": "How to reverse a repayment entered wrongly",
-    "seconds": 37,
-    "bytes": 2435599,
-    "width": 824,
-    "height": 1800,
-    "version": "c88a6897",
+    "seconds": 41.6,
+    "bytes": 3794932,
+    "width": 888,
+    "height": 2024,
+    "version": "7046ebd3",
     "sha256": {
-      "mp4": "c88a689766a30b1e82a5cc0615869b444c290fadb4ed0401d55e5cb02049be20",
-      "jpg": "435c420c0431913a63580086be3ff1a2e0b1486450e7b5707e0d475130751d2e",
-      "vtt": "5fb9eaef203a2b062093b8f487934c72827a7eeed06503f21d445ab1b88f72bb"
+      "mp4": "7046ebd31c08f26649195b84742c6e73c00300b88da66d120f4bdf4c61b387db",
+      "jpg": "bbab5b5c6057be7b44fd7ed945b82ee251de2476e544f7d79b3b5039d16cfe9f",
+      "vtt": "a799ca4918820b216c426d6b00c0c748327866f86e1056503457dc0cb8722f6c"
     },
     "transcript": [
+      "How do I reverse a repayment entered wrongly?",
       "This morning a payment of 220,000 was recorded twice on Tumusiime Ronald's school fees loan.",
       "Find his loan and open it.",
       "Under Transactions, the newest payment is at the top.",
@@ -1223,17 +1326,18 @@
   },
   "roll-over-an-investment": {
     "title": "How to pay out or roll over an investment at maturity",
-    "seconds": 50.7,
-    "bytes": 4225973,
-    "width": 824,
-    "height": 1800,
-    "version": "898bbab8",
+    "seconds": 55.8,
+    "bytes": 5220234,
+    "width": 888,
+    "height": 2024,
+    "version": "039fc1b9",
     "sha256": {
-      "mp4": "898bbab8a62a84a60b0f8e1550fadd67db361c79ea88badf95556662ea47ba8a",
-      "jpg": "3e862fafe2a4f572dc4d34c7a8250e6fbafcfdd3ac738173230611a06e366d03",
-      "vtt": "317a0daaa676d47e25726a900f18b9dc3694cc94b3174980600836963ca8d175"
+      "mp4": "039fc1b911e17400300515007bf064a22f730933eb06d0088884cdcec4c6569d",
+      "jpg": "53b4736b6f04e0fd10cc2f743f03ba754b8e5609c2fc0bbc9c4514034bc4209a",
+      "vtt": "aa50badcb0c90616eb53f6db4567ba90b45a184fd990afe9d57f97a2999dbf19"
     },
     "transcript": [
+      "How do I pay out or roll over an investment at maturity?",
       "To see what falls due, tap More at the bottom, then Investments, then Maturities.",
       "At the top, the money needed: matured and not yet paid, then within 7 days, 30 days and 90 days.",
       "Plan the cash from it.",
@@ -1249,17 +1353,18 @@
   },
   "see-how-my-lending-is-doing": {
     "title": "How to see how your lending is doing",
-    "seconds": 66.1,
-    "bytes": 5519929,
-    "width": 824,
-    "height": 1800,
-    "version": "b906015a",
+    "seconds": 71.4,
+    "bytes": 7064393,
+    "width": 888,
+    "height": 2024,
+    "version": "176ae451",
     "sha256": {
-      "mp4": "b906015a4fb899ed1a857ec295d5a955b780987cbdb927eb772020b261165471",
-      "jpg": "b33277250e5de921e2d201c1c232a78f3b3207c12905d0f9f09d9908f2aaa8db",
-      "vtt": "18b6d5f2447d72c6ffe650155d4bcb24cc50b18e4ff70e1900abe9a1109822d7"
+      "mp4": "176ae45160cba0f0aeeb09202359e2e41f534dec4a02269323da07c8aad25a87",
+      "jpg": "5ae92795adc77aedf2a5fb5092935fe9048a534b206d71ba77ec1824608a9457",
+      "vtt": "e1b95697ad0a7517a2e363729ceaeaf479d6179941e6e885aeed193c3e6d0e6d"
     },
     "transcript": [
+      "How do I see how my lending is doing?",
       "How my lending is doing opens from Reports, or from the Lending card on Home.",
       "At the top, the loan book today.",
       "Across both branches, 7,100,000 is out on loan, and 8,891,000 is still to collect with the interest.",
@@ -1278,17 +1383,18 @@
   },
   "see-my-profit-by-year-month-and-day": {
     "title": "How do I see my profit by year, month and day?",
-    "seconds": 42.8,
-    "bytes": 4940832,
-    "width": 824,
-    "height": 1800,
-    "version": "ee4cb0d6",
+    "seconds": 47.9,
+    "bytes": 6333701,
+    "width": 888,
+    "height": 2024,
+    "version": "5ce14231",
     "sha256": {
-      "mp4": "ee4cb0d6e519a941ae9ebda9d674569c39d1e9932912cb275fce0c3a03891d33",
-      "jpg": "ccf978f65ecdc34a73d7fbed56af3640a878143313d9e88fb187b90d4de49ff4",
-      "vtt": "e2ceae7d9dc872f124bbf86ac7b409930b6dc6399eb8d390a291c46710633c99"
+      "mp4": "5ce142311a72e5ad3064ce74bed670e113bdef15697b93b5aecead4915dddc3b",
+      "jpg": "c274f3bd67e52759196e25817281519756e4a45b0adf2835a1225ab6fce30926",
+      "vtt": "b340e7e999acc83c38db7a2e90f648a622aed3c3a547b527a523b8572e0f957c"
     },
     "transcript": [
+      "How do I see my profit by year, month and day?",
       "To see your profit over time, tap Retail at the bottom, and under Reports, tap What my stock is worth.",
       "On a card, tap See it by year, month and day.",
       "Each bar is a year of profit.",
@@ -1304,17 +1410,18 @@
   },
   "see-who-owes-by-age": {
     "title": "How to see who owes and for how long",
-    "seconds": 42,
-    "bytes": 3908382,
-    "width": 824,
-    "height": 1800,
-    "version": "67be6008",
+    "seconds": 47.4,
+    "bytes": 4721496,
+    "width": 888,
+    "height": 2024,
+    "version": "d0456e55",
     "sha256": {
-      "mp4": "67be60082d4f6680f8da298f15150983adc845285915f9e16371ea40f505155d",
-      "jpg": "c10a16aeac0f79b40f8718fd7ac207a3924d1ed8e21eaf962a12faebf0af7f2d",
-      "vtt": "86584824dca6bfa8113271c3c50060a58d1b06156dc14f22acb01168047112ae"
+      "mp4": "d0456e55da96c2f33185ce22b4a9cf1fae6c405c7ae4247c8ca23b9c50543de0",
+      "jpg": "08ca82d6d6e6fa8dd69ab862d09189ff98a855cb793dbca46b0105d257e40f7e",
+      "vtt": "de9e79f54fa2c705e487e829dcfd12a6210c97b9da52acf932f18fe9c60dc611"
     },
     "transcript": [
+      "How do I see who owes and for how long?",
       "To see who owes, and for how long, tap Retail at the bottom, and tap Customer ageing.",
       "At the top is what every customer owes together, 1,274,000.",
       "Under Ageing, the same money by how late it is.",
@@ -1328,17 +1435,18 @@
   },
   "sell-a-size-and-colour": {
     "title": "How to sell a size and colour",
-    "seconds": 57.5,
-    "bytes": 4902102,
-    "width": 824,
-    "height": 1800,
-    "version": "e204765a",
+    "seconds": 62.2,
+    "bytes": 5465785,
+    "width": 888,
+    "height": 2024,
+    "version": "000b4869",
     "sha256": {
-      "mp4": "e204765abec2ddf877cc8b08965be08ed352ff903448566bc4a27fd2474be985",
-      "jpg": "395295016e798ec885f69f1d079f42f07e360e547219c672fb9e924283c03761",
-      "vtt": "3a5c77abbb39cee0854ef6b5b3541f03260660d50b415b0595dc7b990dbdc046"
+      "mp4": "000b4869af938e8d97ba6b4eae2a1d1d55afdaf1bdad725b974861eb1edc96bb",
+      "jpg": "bc3442a56724b950b1e74572329d91cdc69d3dc1f6e366e618989558ecb978dd",
+      "vtt": "bece9275ab0cef449102fcabbbd4fa354a9cbdc7c48cd68702f6f26668e3b0be"
     },
     "transcript": [
+      "How do I sell a size and colour?",
       "You can sell by the photo of the item.",
       "Tap Sell, at the bottom of the screen, then tap Pictures.",
       "Each item shows once, with its photo.",
@@ -1353,7 +1461,7 @@
       "Add the next item the same way.",
       "A pink bodysuit for a newborn, size 0 to 3 months.",
       "The customer pays cash.",
-      "Type the money you got.",
+      "Tap Work out the change, and type the money you got.",
       "The change shows in large figures.",
       "Check the total, 25,000, then tap Record sale.",
       "The sale is saved.",
@@ -1363,32 +1471,33 @@
   },
   "sell-at-a-price-list": {
     "title": "How to sell by the carton and by the piece at a price list",
-    "seconds": 65.8,
-    "bytes": 5669042,
-    "width": 824,
-    "height": 1800,
-    "version": "e33f8f15",
+    "seconds": 67.8,
+    "bytes": 6611938,
+    "width": 888,
+    "height": 2024,
+    "version": "a140d186",
     "sha256": {
-      "mp4": "e33f8f15f9ff2aecb68b37ed17bddd3a80af161b965355d155290b1d8d6db3f2",
-      "jpg": "4cc0f760f68a0f942656fc92498d6dfabe1f15b9e1d776f43a623f65b98a9ebf",
-      "vtt": "8beb5e7acce369eec53e7ee303b940f7879a21dc7ea766c986543219eaa41870"
+      "mp4": "a140d18655bb243e7d9175440391618aea2176ac1dea5d2bf7fc984c1ab713cc",
+      "jpg": "30167f0cad70da752fe39649589d69c73b32724f815cbc72c49adbd3a866606d",
+      "vtt": "6aed63380995cb8058b05e2a9639f9111ed8bc3f486742dbddfee015a87d4856"
     },
     "transcript": [
+      "How do I sell by the carton and by the piece at a price list?",
       "Tap Sell.",
-      "Choose the customer first: the customer sets the prices.",
+      "Tap Customer and choose who is buying: the customer sets the prices.",
       "Here, Kato General Store, a shop that buys at wholesale prices.",
-      "Tap Find an item, type its name, and tap it.",
+      "Tap the search box, type the name of the item, and tap it.",
       "Here, soda.",
-      "Its price comes from the wholesale list.",
-      "Under Sell by, choose carton.",
+      "Under each unit is its price on the wholesale list.",
+      "Tap By the carton.",
       "Type how many cartons, 5.",
       "One carton is 20,000 on this list.",
       "The shop also wants 6 loose sodas.",
       "Find soda again.",
       "It comes on its own line, in pieces, at 900 each.",
-      "To sell at another list for this one sale, choose it under Price list for this sale.",
+      "To sell at another list for this one sale, tap it under Prices for this sale.",
       "On Retail, the carton is 23,000.",
-      "This customer pays wholesale, so choose The customer's own list again.",
+      "This customer pays wholesale, so tap Wholesale again.",
       "The total is 105,400.",
       "The shop pays cash.",
       "Tap Cash, then tap Record sale.",
@@ -1397,24 +1506,25 @@
   },
   "sell-on-account": {
     "title": "How to sell on account within the credit limit",
-    "seconds": 59.5,
-    "bytes": 4941837,
-    "width": 824,
-    "height": 1800,
-    "version": "f34a4eb4",
+    "seconds": 62.3,
+    "bytes": 5545070,
+    "width": 888,
+    "height": 2024,
+    "version": "94d89e07",
     "sha256": {
-      "mp4": "f34a4eb4b742f655ddae5dced69f0e71a3f5cf01b54b5ff463037673aeeb96f7",
-      "jpg": "a3a4e14f9002d6a24c07c289aa2ee44a1eef1d4dd1fd2f750660311009eb30cb",
-      "vtt": "e707d8e45e4dc9e1a447785ba18ddcfc37cd8410b0ac653f3b6337c632f8f68a"
+      "mp4": "94d89e0717756acbc370be3009943d1c8cf9caee887548a20b59c369b5d10b4d",
+      "jpg": "164f7e0e9358102a83fb08b36679f6ec1f8d1c8347c8e533dc6e783cfd1beaad",
+      "vtt": "432596eb136ddadb0ba1de1b46c41a50f8ef818f2866da2b92667219643eec2d"
     },
     "transcript": [
+      "How do I sell on account within the credit limit?",
       "A shop with an account can buy now and pay later, up to its credit limit.",
-      "Tap Sell, and choose the customer.",
+      "Tap Sell, tap Customer, and choose who is buying.",
       "Here, Sunrise Kiosk.",
       "Find the item, here soda.",
-      "Sell by the carton, and type 4 cartons.",
+      "Tap By the carton, and type 4 cartons.",
       "That is 80,000.",
-      "Under How is it paid, tap Credit, pay later.",
+      "Under How is it paid, tap Credit.",
       "The customer's credit limit and payment terms show under the name.",
       "Tap Record sale.",
       "Sunrise Kiosk already owes 240,000 of its 300,000 limit, so this sale goes 20,000 above it.",
@@ -1428,17 +1538,18 @@
   },
   "sell-or-buy-in-cartons": {
     "title": "How to add a carton to an item and buy by the carton",
-    "seconds": 53.3,
-    "bytes": 4552222,
-    "width": 824,
-    "height": 1800,
-    "version": "1866986e",
+    "seconds": 55.3,
+    "bytes": 5056942,
+    "width": 888,
+    "height": 2024,
+    "version": "b35e1da3",
     "sha256": {
-      "mp4": "1866986e4efa56c12fdd14b525275f70fc527f331136b1b5f7c4b84441a71da4",
-      "jpg": "d47d763756adb0781cb1e325ba0151e3dd3cddf8f0c4f9bd787267126938a98c",
-      "vtt": "3fdca07d89896c462ea9017ffc0cf30f043ebde84ee637e5f0f3350059efe67c"
+      "mp4": "b35e1da39a8eacf8f89fa127b6d71bafa7ad3e6c76a574244c4981076036cc0a",
+      "jpg": "dae1b4579980979add88b9b3f6e9ae7a734ca3f4b6a835b9de31bee052b50ef6",
+      "vtt": "3151cf1b700162948035c084797ab8d7d6c7af390d7ec08132edd500084e5756"
     },
     "transcript": [
+      "How do I sell or buy in cartons?",
       "An item can be bought or sold in cartons, while its stock is kept in pieces.",
       "On Items, tap the item.",
       "Here, washing powder.",
@@ -1458,17 +1569,18 @@
   },
   "sell-packs-at-their-own-price": {
     "title": "How to sell a carton at its own price",
-    "seconds": 70.1,
-    "bytes": 5717632,
-    "width": 824,
-    "height": 1800,
-    "version": "f68b0656",
+    "seconds": 76.6,
+    "bytes": 6938181,
+    "width": 888,
+    "height": 2024,
+    "version": "c722b8da",
     "sha256": {
-      "mp4": "f68b06564b9f71d0e479f0d98c9c62c3422940e9f4f8cbe1b1a44465c244a09a",
-      "jpg": "8abbb263e29bd73be8a46b88fe4d1e56497b3ef59d5137dfb13e90705a336cd4",
-      "vtt": "e5013047e0d61fccaf994c32ae3272a895631cf3e98bc152649fa50719cc77e0"
+      "mp4": "c722b8da54c363f0dcb7b36835612c3e8f6d2346c85ed67d2a2f5d949e038240",
+      "jpg": "10283f4dd162c8130460e6f68ae68c7bc89ff6c44cb978bf9d72d971f1e69a91",
+      "vtt": "f37d662affd05e6f28f820970f957f2cd9f6640d74b1b14ee10d34d9fdf3f411"
     },
     "transcript": [
+      "How do I sell in a box and in pieces at different prices?",
       "A carton or a box can have its own price.",
       "Open the menu, and tap Cartons and boxes, under Prices and packs.",
       "Tap the item.",
@@ -1481,9 +1593,10 @@
       "Then tap Add it.",
       "The table shows the carton, with its size and its own price.",
       "Now sell it.",
-      "On Sell, find the item, and choose carton in Sell by.",
+      "On Sell, find the item, and tap By the carton.",
       "The sale takes the carton price.",
       "A common mistake is a carton price that is too low.",
+      "Tap the amount to open the price.",
       "If you type 90,000, the app says no.",
       "It is below the minimum profit set by the owner.",
       "Type the carton price again, 115,000.",
@@ -1493,17 +1606,18 @@
   },
   "set-up-investment-products": {
     "title": "How to set up an investment product",
-    "seconds": 41.9,
-    "bytes": 4024184,
-    "width": 824,
-    "height": 1800,
-    "version": "ba40e6c4",
+    "seconds": 46.8,
+    "bytes": 4300089,
+    "width": 888,
+    "height": 2024,
+    "version": "ed9e50f8",
     "sha256": {
-      "mp4": "ba40e6c4e1fa3399e345ddc5cb000df3a8a4123de1348496b5188776a54ee5b1",
-      "jpg": "ec39d80efa3ad34a7f56857d32f968e1f6966794c9faca0f3033a319fd917feb",
-      "vtt": "541d0e1b23309449c428da758c1a38ea523f9596b03fc4724936a7b8aa393b0b"
+      "mp4": "ed9e50f84b0f0721e3145e88a4d5e40d6ccd9bf1befb1de72143f7697a42df2a",
+      "jpg": "30aa585a1f4c2f41a349d2b57eb6017a3ffdfafe671b35b3684bc1ca13be1035",
+      "vtt": "fd2a2c1423aa95594b1af7cd7bd6ae3f4ccf9dacf156dd26a7d1c3d0a2aa296e"
     },
     "transcript": [
+      "How do I set up an investment product?",
       "The group wants a short 3-month deposit.",
       "Tap More at the bottom, then Investments, then Products setup.",
       "Tap New product.",
@@ -1519,17 +1633,18 @@
   },
   "set-up-savings-products": {
     "title": "How to set up savings products",
-    "seconds": 38.1,
-    "bytes": 3190244,
-    "width": 824,
-    "height": 1800,
-    "version": "2b9b76de",
+    "seconds": 41.8,
+    "bytes": 3454123,
+    "width": 888,
+    "height": 2024,
+    "version": "7f9a36ee",
     "sha256": {
-      "mp4": "2b9b76dee7786fd3a2a0b74a236d0e318ba1e68f5369ccf2b4fc665a153158ae",
-      "jpg": "a3e46a56c6b3345ec4c40eeb59bc3e5cab428d241c791bb95016861d88167c39",
-      "vtt": "92830f6a52a76ee3da4544b86adff868b994d8138cbe9e8a038032fac8d37d78"
+      "mp4": "7f9a36ee071456340578b84915e2f6ad1db4d35c6b51ceb3122786588189b923",
+      "jpg": "1a314b0344d3e82fea91673ecea56d9fe029ef6d3d46c73742fb45dfa22eda3a",
+      "vtt": "541ca54530c4abb456ee7a7233ee1ddbb0a47e0bd39730b7d7a281f574803777"
     },
     "transcript": [
+      "How do I set up savings products?",
       "The group wants a Christmas savings club, where members save all year and take it out in December.",
       "Tap More, then Savings, then Products.",
       "Each product shows its interest, the balance it keeps and its fee.",
@@ -1543,41 +1658,44 @@
   },
   "sizes-running-out": {
     "title": "How to see what sizes are running out",
-    "seconds": 34.8,
-    "bytes": 3083306,
-    "width": 824,
-    "height": 1800,
-    "version": "bbb20004",
+    "seconds": 41.4,
+    "bytes": 3480723,
+    "width": 888,
+    "height": 2024,
+    "version": "2ed8a41d",
     "sha256": {
-      "mp4": "bbb200040642507bcf356bf5d5225fed63796ca297b344df71a26384715470f3",
-      "jpg": "00b31bcdd4aebecd323294831f9ebf01158a524df25497c179d641d803a143a7",
-      "vtt": "b19d3711284023c50d8614c0759cbb7e6f297e1e1d4d0fa3547ebd005aeee455"
+      "mp4": "2ed8a41df8de03ed53b66292eca145eb2cf80fa9d34f5bd68435aafb135d3c13",
+      "jpg": "c0e4e4b54902f34c3c3d2d0da1e518d5836dd56faef34830a3cff18cd4616234",
+      "vtt": "8c2b6622045103239b9af312058524f757baedff572e1f9f93e18c706948b3c7"
     },
     "transcript": [
+      "How do I see what sizes are running out?",
       "Every size and colour has its own stock, so you see which ones are running out.",
-      "On My stock, tap Low stock.",
+      "On My stock, tap Low.",
+      "The number says how many.",
       "The list shows each size and colour with 10 or fewer left, here or at the store, and the ones that are out.",
       "To see one item, type its name.",
       "Here, T-shirt.",
       "The black one in M has 3 left, and the red one in extra large has none.",
-      "Tap Out of stock to see only the sizes you have none of at all.",
-      "Write these sizes down for your supplier, and when they come, record them on Buy stock."
+      "Tap Out to see only the sizes you have none of at all.",
+      "Write these sizes down for your supplier, and when they come, record them on Buy stock, in the menu."
     ]
   },
   "stop-text-messages-to-a-member": {
     "title": "How to stop reminders or text messages to a member",
-    "seconds": 38.3,
-    "bytes": 2476181,
-    "width": 824,
-    "height": 1800,
-    "version": "cce00a61",
+    "seconds": 43.5,
+    "bytes": 3585610,
+    "width": 888,
+    "height": 2024,
+    "version": "eea2e2b0",
     "sha256": {
-      "mp4": "cce00a610c959fb024f8a9cd6344bff1106806b0db461dd5999fdfbdc53245bc",
-      "jpg": "8c2719ebf066e52b32acb4388d1ef3fa9b7cda5ccc492c27ddacca19ee028baf",
-      "vtt": "12e127367728585c0617092de782d79f76a5b6c5e8199499b2e2749a01e3bddb"
+      "mp4": "eea2e2b0fece7e649289c7bb3aea3ccfe66809980c7b28935d7ac2b174306f9d",
+      "jpg": "3b82588fdac176c3e7e60334d22ad0aa3fd6c6f0b891649ed68b1b918ac8c600",
+      "vtt": "d5b06abeb8b7363c4af2055495c30a52dd881e9ac2c1499485887b78182e6d41"
     },
     "transcript": [
-      "Achieng Lillian asks the group to stop sending her reminders.",
+      "How do I stop reminders or text messages to a member?",
+      "Nakato Sarah asks the group to stop sending her reminders.",
       "Tap More, then Members, and open her page.",
       "At the bottom of her page, Text messages says what she gets now.",
       "Today she gets every text message.",
@@ -1590,17 +1708,18 @@
   },
   "take-a-new-investment": {
     "title": "How to take a new investment and fund it",
-    "seconds": 47.7,
-    "bytes": 4005054,
-    "width": 824,
-    "height": 1800,
-    "version": "67c38ba5",
+    "seconds": 51.6,
+    "bytes": 4815976,
+    "width": 888,
+    "height": 2024,
+    "version": "fa2eb2b4",
     "sha256": {
-      "mp4": "67c38ba5353b32734bef89e3287fd64f8bcfaab0823a37577f9a24564fc2f38e",
-      "jpg": "675707668a5d21dc30b7889bd3ad87fab6d2012fae776540ab5ca2d563bbc345",
-      "vtt": "a06f43477262daba9cfad2cb77dcc665a9464174f508d40228b4d3b001ce2a5d"
+      "mp4": "fa2eb2b40a46a8a393e7506619f581c00b4d2c802e536b4ef95774afabec7bc1",
+      "jpg": "d21ed4b79fad8a445a5b9d35528a2e67d7b70c2cb1283aee786504a7ed475623",
+      "vtt": "fde3abe69d0946f7ac0e21fbbac14eecabbd33f00a8e06a47089722753d8565b"
     },
     "transcript": [
+      "How do I take a new investment and fund it?",
       "Achieng Lillian wants to put 2,000,000 shillings on a fixed deposit.",
       "Tap More at the bottom, then Investments, then New investment.",
       "Type part of her name or her member number, and tap her name.",
@@ -1615,25 +1734,28 @@
   },
   "take-a-payment-on-account": {
     "title": "How to take a payment on a customer account",
-    "seconds": 49.6,
-    "bytes": 4537269,
-    "width": 824,
-    "height": 1800,
-    "version": "ec56dd24",
+    "seconds": 56.9,
+    "bytes": 5406149,
+    "width": 888,
+    "height": 2024,
+    "version": "550e425b",
     "sha256": {
-      "mp4": "ec56dd2499b272ad08878e7dfdf37ab12f3f12d94bb21aa97703972a72ddf90c",
-      "jpg": "bcf2a2a33e9c2d01c2a60ec7ca9cd5bcde0124b54d1e130f78f97d0fd3d9f206",
-      "vtt": "32a364a5f110fee5fe1244cac65d46797ec83a7848b9ae74ec07ed3dcef9d940"
+      "mp4": "550e425b48146ceab2d01da405b4a90d07f044c4c46bbfdb2ba3a9759fdda44d",
+      "jpg": "f654c956c564ed2628b97684b1dbfd43826547c947ad262c0034324981946f85",
+      "vtt": "2c4ae4d50141885aa51656efa05872a60a701156fe9bcce13fa682054207bd60"
     },
     "transcript": [
+      "How do I take a payment on a customer account?",
       "A shop that buys on account pays later, often for several sales at once.",
       "Tap Retail at the bottom, and tap Customer accounts.",
       "Find the customer, here Kato General Store, which owes 600,000.",
       "Tap Open account.",
-      "Under Take a payment, choose the branch that got the money, type the amount, here 500,000, and choose how it was paid: mobile money.",
+      "Tap Record payment.",
+      "Choose the branch that got the money, type the amount, here 500,000, and choose how it was paid: mobile money.",
       "Tick Choose which sales it pays.",
       "Put 400,000 on the older sale, and the other 100,000 on the newer one.",
       "Tap Save payment.",
+      "You are back on the account.",
       "The customer now owes 100,000, and the older sale is paid in full.",
       "The payment is under Payments taken, with the sales it paid and how much went to each.",
       "It is on the statement too."
@@ -1641,17 +1763,18 @@
   },
   "take-a-savings-deposit": {
     "title": "How to take a savings deposit",
-    "seconds": 46.5,
-    "bytes": 3959129,
-    "width": 824,
-    "height": 1800,
-    "version": "9ce1614d",
+    "seconds": 48.8,
+    "bytes": 4354565,
+    "width": 888,
+    "height": 2024,
+    "version": "1f7ce227",
     "sha256": {
-      "mp4": "9ce1614d17a85108d3374d1a856cc769b3dc17b73e2990695912d8bd3e74e9d6",
-      "jpg": "c7dbe7bc2661b358532e2008faa170ed36dfd8f6a5034621a4f5b20efcebb284",
-      "vtt": "766e160160140d4b006116a5fa284d514c6ab9e2d56da0e83126a964019b6055"
+      "mp4": "1f7ce227809227efc4b5bb153f9f2cc132885d202cc04c43adff398137bc3c7a",
+      "jpg": "3f3f5b7b434d6b15c7e5ed65f6df49daa61660d9fb566b763cf56c5dc467338f",
+      "vtt": "7c49e59493c3a6fa63ebcbefdd6e4f2555c64c32bd5769e9d6bab09b8f8bf521"
     },
     "transcript": [
+      "How do I take a savings deposit?",
       "Nakato Sarah has brought 50,000 shillings to save.",
       "Tap More, then Savings, and type her name.",
       "Her account opens with its balance, and what can be paid out now.",
@@ -1669,17 +1792,18 @@
   },
   "waive-fee-or-interest": {
     "title": "How to waive interest or a fee",
-    "seconds": 45.6,
-    "bytes": 3266755,
-    "width": 824,
-    "height": 1800,
-    "version": "7ebaf630",
+    "seconds": 49.3,
+    "bytes": 4340163,
+    "width": 888,
+    "height": 2024,
+    "version": "888a3746",
     "sha256": {
-      "mp4": "7ebaf630dc0bbb3217d660edf287bd51c4bebd676dab02e39c14bb71616569ae",
-      "jpg": "e17f199d1cd10f4d43c11d8658608e191e2f731c37b70732a6832a77a0bd0bf8",
-      "vtt": "a66d5cd35ef73782f97c36a1e03dd147ee61e08a923071a942e843a4ca5a0337"
+      "mp4": "888a374617d0bdc2e494e9594b3dd22de3dff3344be5cfbfe7dbd2c1797cac1e",
+      "jpg": "4e5c36108a3df11b6158ae5189d545e81b28e8f684722065cf50a5e84b35c2bc",
+      "vtt": "e076749aa12ac8c0d1870b326390d7fd92617d88ddc3c815c448c33731090727"
     },
     "transcript": [
+      "How do I waive interest or a fee?",
       "Dry weather spoiled Kyomuhendo Annet's maize, and the committee agreed to waive one month's interest.",
       "Open her loan.",
       "Under Schedule, each instalment with interest or fees still due has a Waive button.",
@@ -1690,46 +1814,49 @@
       "Tap Send waiver.",
       "Principal is never waived.",
       "Tap Done.",
-      "Her arrears are 45,000 less, 840,000."
+      "She was 885,000 late.",
+      "Now it is 840,000, less by the 45,000 you waived."
     ]
   },
   "what-is-loans-to-watch": {
     "title": "What Loans to watch tells you",
-    "seconds": 43.1,
-    "bytes": 3704627,
-    "width": 824,
-    "height": 1800,
-    "version": "500c1ca4",
+    "seconds": 47.2,
+    "bytes": 4332711,
+    "width": 888,
+    "height": 2024,
+    "version": "a30fb74e",
     "sha256": {
-      "mp4": "500c1ca4f1b2195eda711f9d75ea10ede820fbb038c2540cfd7a36fa4fb8402d",
-      "jpg": "68c2b741b5798836264e91c3229d2548c547080695eb0775a6329406108a9bda",
-      "vtt": "b4bda3cb09fa63a5095117b6bd7dfb531489ba9cea02aa601c7a77e1f6c6d226"
+      "mp4": "a30fb74ec86dd03c834e198932f1a3ad78228426643a538ec02fd77c75e5c078",
+      "jpg": "25794075ef7536f4eb5cdb214f77300275d6b29c7e861caae3d691689c7a4854",
+      "vtt": "458232a5e355359db8c6e1c3ae6c99cdd6e64c40e7b3a88433a6492083e1ccb3"
     },
     "transcript": [
-      "Loans to watch is a short list on Home of the loans worth a look this week, before they become arrears.",
+      "What is 'Loans to watch'?",
+      "Loans to watch is a short list on Home of the loans worth a look this week, before they fall behind.",
       "Only the owner and the people who read the lending reports see it.",
       "Each line says what was found, in plain words, with the money at risk on the right.",
       "The line with the most money at risk comes first.",
       "Under each line, how soon to look at it: Look at this first, Look at this soon, or Keep an eye on it.",
       "Tap a line to open the loan behind it.",
       "Kyomuhendo Annet has missed three monthly instalments, so 885,000 is late.",
-      "Her loan is 70 days past due.",
+      "Her loan is 70 days late.",
       "Call her or visit her this week, and agree how she will catch up."
     ]
   },
   "withdraw-an-investment-early": {
     "title": "How to withdraw an investment early",
-    "seconds": 48.6,
-    "bytes": 3910465,
-    "width": 824,
-    "height": 1800,
-    "version": "06e64e4d",
+    "seconds": 49.4,
+    "bytes": 4953199,
+    "width": 888,
+    "height": 2024,
+    "version": "81f12d68",
     "sha256": {
-      "mp4": "06e64e4d7970ca260c98e7084271322eb756980c523442aad303571a03597b84",
-      "jpg": "c56cc22ece0822f5a18638c177d80817546257a8f1bf2370adfe337ddfd5d874",
-      "vtt": "f117d6849183bdbf2238cca75e0ed14f6f5299428b6a957cbd8b269b0bdaa30d"
+      "mp4": "81f12d68ca5a6bb1d1696c6b71a25eec8df8debb24ab232aca7cb65365ba58e1",
+      "jpg": "89e2fbdbbb0941e8acc6269c24f3595cb662556bf2ea6a0b4d97171b702c74fb",
+      "vtt": "81f53eddb533c5fedaf38441fa49d45200c964ee84986ccd73abef3a0b770a60"
     },
     "transcript": [
+      "How do I withdraw an investment early?",
       "Wasswa Isaac put 1,500,000 shillings on a 6-month deposit two months ago, and now needs it back.",
       "Tap More, then Investments.",
       "Type part of his name and tap his investment.",
@@ -1743,21 +1870,22 @@
   },
   "write-off-a-loan": {
     "title": "How to write off a loan",
-    "seconds": 38.2,
-    "bytes": 2976095,
-    "width": 824,
-    "height": 1800,
-    "version": "6fd40d5e",
+    "seconds": 37,
+    "bytes": 3456529,
+    "width": 888,
+    "height": 2024,
+    "version": "98a65afd",
     "sha256": {
-      "mp4": "6fd40d5eef951f5140b7b455d851400a7b49c7fcd9ae921a870f126d5ba18e02",
-      "jpg": "dfeaf0b1476a2bcfe74ba077672f621c8d265be81855bb2abd02916c45d02a92",
-      "vtt": "c092149eef2e77983e5227c8185ab7cdbe1a740471e4a3c7fb4d42f5b8f05fae"
+      "mp4": "98a65afdf71740766eaef01068eb653dbad2ad18f8408a222a4312c8cdbf339d",
+      "jpg": "c09ec1a71cfc9924e2892db3748d819d0a222df91bdac8faf77bffcbf9918e3f",
+      "vtt": "a9677f1dd903305a4252d0d76b138512518f3afba987519a12defe74c04275fb"
     },
     "transcript": [
+      "How do I write off a loan?",
       "Kyomuhendo Annet has paid nothing for nine months, and her guarantor cannot pay either.",
       "Open her loan.",
       "Writing off is the last step, after every visit and call.",
-      "Tap Request write-off.",
+      "Tap More, then Request write-off.",
       "Say why, so the committee and the auditor can read it later.",
       "Tap Request write-off.",
       "It waits on Approvals for a second person.",

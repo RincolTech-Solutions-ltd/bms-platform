@@ -47,7 +47,7 @@ function script(id: string): Script {
 // has not shipped) waits here too.
 // The lending videos of slice 3 (issue #1197), How my lending is doing among them, are recorded and published, and so is the profit
 // drill (#1297).
-const NOT_YET_RECORDED: string[] = ['how-much-is-my-stock-worth', 'download-my-data'];
+const NOT_YET_RECORDED: string[] = [];
 
 describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
   it('has a script next to the articles for each video, each naming a real article, and the first three of the issue', () => {
