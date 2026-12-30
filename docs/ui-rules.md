@@ -672,7 +672,10 @@ back to what opened it.
     (`.amount`, `app/ui/amounts.css`); `money()` and `formatMinor()` stay plain text for a message, a label or a file. Where a row is
     short of room the amount goes under its name or label, and the main figure gets smaller, never cut. The figures under a row are label
     and amount pairs, `Figures` (`app/ui/Figures.tsx`): label left and amount right, or `columns` with each label above its amount;
-    never a sentence in a narrow column. A big figure stands in a box that is its container and
+    never a sentence in a narrow column. A label with its "?" stands at the left and its amount at the right, on one line and one baseline, and
+    every row of such a list is as tall as the 48px of the "?", with one or without (issue #1776, `app/ui/amounts.css`,
+    `layout/figure-rows.layout.test.ts`); the amount goes under its label only where the two do not fit. A main figure with a "?" puts both
+    its label and what it covers beside it (`.key-figure-head`). A big figure stands in a box that is its container and
     takes its size from it (`cqi`), so ten digits and a minus fit with text 1.3 times larger, and never below the text beside it. Figures
     in cards beside each other keep their size and follow the person's text size: a card whose figure does not fit takes the row. `components/amounts-guard.test.ts` reads the
     screens, the offline ones too, and fails on an amount drawn bare, a helper's or a constant's words included, and

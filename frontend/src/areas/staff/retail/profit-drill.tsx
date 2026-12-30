@@ -117,7 +117,7 @@ function Line({ tip, minor, strong = false, minus = false, children }: { tip: He
   return (
     <div className={strong ? 'pd-line pd-line-total' : 'pd-line'} data-testid={`pd-${tip}`}>
       <dt>{label} <HelpTip tip={tip} /></dt>
-      <dd className="num"><Amounts>{amount}</Amounts></dd>
+      <dd className="num"><span className="nowrap"><Amounts>{amount}</Amounts></span></dd>
       {children}
     </div>
   );

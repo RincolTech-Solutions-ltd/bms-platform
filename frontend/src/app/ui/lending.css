@@ -512,7 +512,7 @@
 }
 
 .lp-card-title {
-  margin: 0 0 var(--space-2);
+  margin: 0;
   font-size: var(--text-lg);
 }
 
@@ -533,23 +533,13 @@
   margin: 0 0 var(--space-4);
 }
 
+/* How its lines stand is in amounts.css, with the other rows that have a "?". */
 .lp-line {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: var(--space-4);
-  padding: var(--space-2) 0;
   border-top: 1px solid var(--color-border);
 }
 
 .lp-line dt {
   color: var(--color-text-muted);
-}
-
-.lp-line dd {
-  margin: 0;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
 }
 
 .lp-line-total dt,
@@ -718,7 +708,6 @@
 
 .ln-still .key-figure-value {
   font-size: var(--text-3xl);
-  text-align: left;
 }
 
 .ln-head .num {
