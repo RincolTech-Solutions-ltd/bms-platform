@@ -39,6 +39,7 @@ const { NEVER_ONLINE, StocktakePage } = await import('../areas/staff/retail/stoc
 const { COUNT_FIX_DRAFT } = await import('../areas/staff/retail/count-save-state');
 const { VoidAction } = await import('../areas/staff/retail/cash-ui');
 const { OfflineProvider } = await import('./offline-context');
+const { offlineEntry } = await import('./entries');
 const { EntryState } = await import('./entry-state');
 const { testOffline } = await import('./test-kit');
 const { rememberOnline } = await import('./connectivity');
@@ -347,6 +348,20 @@ describe('an advance kept on the phone, repaid there (issue #1055, ADR-154)', ()
       await offline?.engine.syncNow();
     });
     expect(api.sends.map((s) => s.entry?.kind)).toEqual(['advance', 'repayment']);
+  });
+
+  it('a refused advance put right in its form was fixed, not discarded, for any tab that still has it (issue #1734)', async () => {
+    const offline = testOffline(admin, { online: false })!;
+    const draft = { date: today, partyId: 'o1', takenById: '', principal: '30000', purpose: '', clientRef: 'ref-1' };
+    const body = { branch_id: branch, party_id: 'o1', principal_minor: 20_000, client_ref: 'ref-1' };
+    const refused = offlineEntry({ kind: 'advance', key: 'k-old', scope: offline.scope, branchId: branch, branchName: 'Test Shop A', body, now: new Date() });
+    await offline.engine.queue({ ...refused, state: 'failed', error: { code: 'validation_failed', message: 'Test refusal.' } });
+    sessionStorage.setItem(`retail-draft:advance:${uid}:${branch}`, JSON.stringify({ key: 'k-new', draft }));
+    mount(<AdvanceForm branchId={branch} />, offline);
+    submit('Save advance');
+    await screen.findByTestId('kept-on-phone');
+    await waitFor(() => expect(offline.engine.snapshot().items.map((i) => i.id)).toEqual(['k-new']));
+    expect(offline.engine.snapshot().settled).toEqual({ 'k-old': 'fixed' });
   });
 });
 

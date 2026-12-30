@@ -61,13 +61,15 @@ const MINIMUM: Record<number, RegExp> = { 1: /^Store 1/, 2: /^St/ };
 
 // The sync sign in each state it can show: on a phone it is the dot and the number waiting alone, its name the words, and with nothing
 // to say it is not there.
-const SYNC = [
+const SYNC: [sync: string, waiting: number, name: string | null, shows: string, failed?: number][] = [
   ['online', 0, null, ''],
   ['online', 3, 'Online, 3 waiting to sync', '3'],
   ['offline', 0, 'Offline', ''],
   ['offline', 3, 'Offline, 3 waiting to sync', '3'],
   ['syncing', 3, 'Syncing, 3 waiting to sync', '3'],
-] as const;
+  // Issue #1762: how many failed, not how many wait.
+  ['online', 3, '2 entries need your attention, Online, 1 waiting to sync', '2', 2],
+];
 
 /** Every target of the bar: on screen, 48px each way, at least 7.5px (8 less rounding) from the next, in the order Tab takes. */
 async function checkTargets(page: Page, width: number) {
@@ -91,10 +93,10 @@ async function checkTargets(page: Page, width: number) {
 
 describe.each([360, 390, 412])('the one-row bar at %ipx wide', (width) => {
   describe.each([1, 2])('at font scale %i', (font) => {
-    it.each(SYNC)('keeps the shop readable with the sync sign %s and %i waiting', async (sync, waiting, name, shows) => {
+    it.each(SYNC)('keeps the shop readable with the sync sign %s and %i waiting', async (sync, waiting, name, shows, failed = 0) => {
       const page = await browser.newPage({ viewport: { width, height: 700 }, hasTouch: true, isMobile: true });
       const title = page.locator('.staff-bar-top .top-title-words');
-      await openLayout(page, `layout/header.html?font=${font}&ask=1&sync=${sync}&waiting=${waiting}&branch=${encodeURIComponent('Store 1 140025')}`, title);
+      await openLayout(page, `layout/header.html?font=${font}&ask=1&sync=${sync}&waiting=${waiting}&failed=${failed}&branch=${encodeURIComponent('Store 1 140025')}`, title);
       const button = page.locator('.staff-bar-top .sync-button');
       if (name === null) expect(await button.count()).toBe(0);
       else {

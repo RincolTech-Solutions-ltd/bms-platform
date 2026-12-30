@@ -1170,6 +1170,44 @@ img.menu-shop-logo {
   background: var(--color-warning);
 }
 
+/* Something failed (issue #1762): the warning icon in place of the dot, on the button and before the heading of the sheet. */
+.sync-attention {
+  color: var(--color-danger);
+}
+
+span.sync-attention:has(> svg) {
+  flex: none;
+  display: inline-flex;
+}
+
+.sync-attention > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.sync-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.sync-title .sync-attention > svg {
+  width: 24px;
+  height: 24px;
+}
+
+.sync-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-1) 0 0;
+}
+
+.sync-line > .sync-dot {
+  flex: none;
+}
+
 .sync-word,
 .sync-count {
   font-size: var(--text-sm);

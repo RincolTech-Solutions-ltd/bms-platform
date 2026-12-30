@@ -742,6 +742,47 @@ describe('sent again (issue #1734)', () => {
       expect(await store.outbox(SCOPE)).toEqual([]);
     });
 
+    it('each reading tells the forms of it, also a tab that never showed the entry', async () => {
+      const { two, deps, gone } = await twoTabs(refusedEntry);
+      await two.takeBack('a', 'fixed');
+      gone.mockClear();
+      await new SyncEngine(deps).load();
+      expect(gone.mock.calls).toEqual([['a']]);
+    });
+
+    it('the phone cannot read just after it was taken off: the entry is still given back for its form, and this tab knows', async () => {
+      const { engine, store, gone } = await twoTabs(refusedEntry);
+      const { outbox } = store;
+      const settle = store.settle;
+      store.settle = async (...of) => {
+        const item = await settle(...of);
+        store.outbox = async () => { throw new Error('Test storage error.'); };
+        return item;
+      };
+      expect((await engine.takeBack('a', 'fixed'))?.entry?.body).toEqual({ amount_minor: 1000 });
+      expect([engine.snapshot().items, engine.snapshot().settled]).toEqual([[], { a: 'fixed' }]);
+      expect(gone).toHaveBeenCalledWith('a');
+      store.outbox = outbox;
+      await engine.load();
+      expect(engine.snapshot().settled).toEqual({ a: 'fixed' });
+    });
+
+    it('the sign cannot be written: said to who asked, and the entry stays as it was', async () => {
+      const { engine, store } = await twoTabs(refusedEntry);
+      store.settle = async () => { throw new Error('The phone is full.'); };
+      await expect(engine.takeBack('a', 'fixed')).rejects.toThrow('The phone is full.');
+      expect(engine.snapshot().items.map((i) => i.state)).toEqual(['failed']);
+    });
+
+    it('old signs that cannot be cleaned up stop no sync', async () => {
+      const { engine, store, sent } = setup(async (i) => ok(i), { serverTime: () => 1_000 });
+      store.sweepSettled = async () => { throw new Error('The phone is full.'); };
+      await store.putItem(item('a', 1));
+      await engine.load();
+      await engine.sync();
+      expect(sent).toEqual(['a:key-a']);
+    });
+
     it('nothing of the entry is in it, and it goes after 30 days by the server\'s clock, never by the phone\'s', async () => {
       const DAY = 86_400_000;
       let server: number | undefined;

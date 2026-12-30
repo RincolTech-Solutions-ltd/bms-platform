@@ -55,7 +55,8 @@ One thing must never happen: one payment sent from two places, or under two keys
    - **Another tab may have settled it.** Fix and Discard leave a sign under the old id, "put right" or "discarded", in the same transaction that takes the entry off the phone. It is in the
      outbox's own database, so every tab finds it, whenever it reads the outbox and also after a restart. Before Send again, and before Save, the tab looks for it: nothing goes under that id any
      more, and the form or the list says what happened ("This was put right already. Check whether it was recorded before you enter it again."). The sign holds nothing of the entry, only the id, which of the two, and
-     when. It goes after the same 30 days by the server's clock. Only a refused entry can be taken off, so when one tab sends it again first, Fix and Discard in the other do nothing and that tab shows how it stands.
+     when. It goes after the same 30 days by the server's clock. When the phone
+     cannot write it, Fix and Discard say "This could not be changed. Try again.", and the entry stays. Only a refused entry can be taken off, so when one tab sends it again first, Fix and Discard in the other do nothing and that tab shows how it stands.
    - **A try that the end of the app cut off** counts as one without an answer: an entry read back as being sent may be recorded, whatever the next answer is.
    - The age counts from when the key first went, by the server's clock (the `Date` header of its answers), never by the phone's. Between two answers the
      time is known within bounds only. The mark is given the earliest it can be, counted on by the clock of the page, which nobody can move. The age is
