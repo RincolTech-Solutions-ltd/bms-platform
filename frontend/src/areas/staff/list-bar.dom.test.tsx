@@ -146,10 +146,14 @@ describe('the one-row bar of a phone list', () => {
     // The button that opened it is out of sight, so the focus is on the menu's own.
     await waitFor(() => expect(document.activeElement).toBe(account));
     fireEvent.click(account);
+    const sheet = document.querySelector('dialog.sync-sheet') as HTMLDialogElement;
+    let before: Element | null = null;
+    sheet.showModal = () => { before = document.activeElement; sheet.setAttribute('open', ''); };
     fireEvent.click(within(panel).getByRole('button', { name: 'Sales waiting on phones' }));
-    expect(document.querySelector('dialog.sync-sheet')?.hasAttribute('open')).toBe(true);
+    expect(sheet.hasAttribute('open')).toBe(true);
     // The row is out of sight by now: the browser gives the focus back to what had it before the dialog, the menu's own button.
-    expect(document.activeElement).toBe(account);
+    expect(before).toBe(account);
+    expect(document.activeElement?.id).toBe('sync-title');
   });
 
   it('shows the sync sign only when something is wrong or waiting', () => {

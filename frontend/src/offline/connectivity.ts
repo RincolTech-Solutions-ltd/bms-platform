@@ -4,6 +4,7 @@
 // a row, counts as offline, since on a weak mobile connection a slow answer means a sale would hang.
 
 import { notOurServer } from './reach';
+import { lookAtWorker } from './readiness';
 
 export interface Connectivity {
   online(): boolean;
@@ -172,6 +173,7 @@ export function createConnectivity(deps: ConnectivityDeps): Connectivity {
   const miss = () => {
     if (!deps.navigatorOnline()) return set(false);
     reqMisses += 1;
+    void lookAtWorker();
     if (reqMisses >= 2) set(false);
   };
   // Never believed over the browser's own offline event: a captive portal or a cached fallback answering a request
@@ -190,6 +192,8 @@ export function createConnectivity(deps: ConnectivityDeps): Connectivity {
       set(false);
       return false;
     }
+    // Asked beside the ping, for the words alone (issue #1760).
+    void lookAtWorker();
     const ping = () => answerWithin(deps.ping(), PING_TIMEOUT_MS);
     let ok = false;
     try {

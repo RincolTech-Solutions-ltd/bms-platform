@@ -314,6 +314,11 @@ export function waitingWords(count: number): string {
   return count === 0 ? '' : `${count} waiting to sync`;
 }
 
+/** "2 entries need your attention" (issue #1762), or an empty string when none was refused or given up. */
+export function attentionWords(failed: number): string {
+  return failed === 0 ? '' : failed === 1 ? '1 entry needs your attention' : `${failed} entries need your attention`;
+}
+
 /** 409 codes that mean an earlier request for the same sale has not finished yet (issue #769, ADR-067 decision 4). */
 export const IN_PROGRESS_CODES = ['idempotency_in_progress', 'client_sale_in_progress'];
 

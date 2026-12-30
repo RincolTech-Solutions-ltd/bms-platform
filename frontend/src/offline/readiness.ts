@@ -81,6 +81,39 @@ export async function reviveWorker(asked = inCharge()): Promise<Asked> {
   return inCharge() === asked ? 'stuck' : 'replaced';
 }
 
+/** Whether the worker in charge answers nothing (issue #1760): then nothing reaches the server, and nobody knows how the internet is. */
+let silent = false;
+const hearsOfIt = new Set<() => void>();
+let looking: Promise<void> | null = null;
+
+/** Only for words. What is kept on the phone goes by the app's connectivity alone, which is off with a dead worker as with a dead line. */
+export const workerIsSilent = (): boolean => silent;
+export function onWorkerSilent(changed: () => void): () => void {
+  hearsOfIt.add(changed);
+  return () => void hearsOfIt.delete(changed);
+}
+
+/**
+ * Asks the worker in charge, without the network, whether it is there. One that says nothing for WHICH_BUILD_MS is called silent, and asked a few
+ * times more, since a slow phone may take longer to start it. Asked with every ping, so it is known before two late pings say offline.
+ */
+export function lookAtWorker(): Promise<void> {
+  const say = (now: boolean) => {
+    if (now === silent) return;
+    silent = now;
+    if (now) navigator.serviceWorker?.addEventListener?.('controllerchange', () => void lookAtWorker(), { once: true });
+    hearsOfIt.forEach((changed) => changed());
+  };
+  return (looking ??= (async () => {
+    for (let times = 0; times < 4; times += 1) {
+      const worker = inCharge();
+      const answers = !worker || (await buildOf(worker)) !== '';
+      say(!answers);
+      if (answers) return;
+    }
+  })().finally(() => (looking = null)));
+}
+
 /** Ends when the new worker is in charge, or when nobody waits for it any more. */
 async function putNewWorker(dead: ServiceWorker): Promise<void> {
   // The next tap may ask for it again: with no internet it cannot be fetched.

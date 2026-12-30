@@ -182,7 +182,8 @@ export class SyncEngine {
     const now = this.sweptSigns ? undefined : this.deps.serverTime?.();
     if (now !== undefined) {
       this.sweptSigns = true;
-      await this.deps.store.sweepSettled(now, SENT_FOR_MS);
+      // Old signs do no harm, so a clean-up that fails, as on a full phone, stops nothing: the next start tries it again.
+      await this.deps.store.sweepSettled(now, SENT_FOR_MS).catch(() => undefined);
     }
     const signs = await this.deps.store.settled(this.deps.scope);
     this.settledIds = Object.fromEntries(Object.entries(signs).map(([id, s]) => [id, s.how]));
@@ -360,12 +361,23 @@ export class SyncEngine {
   /**
    * A refused entry (not a sale) taken off the phone by the person who made it (issue #812): to fix it in its form, or to
    * discard it. No manager decides an entry: the server never heard of it. Returns the item, or undefined when it is not a
-   * refused entry, or no longer one: another tab sent it again or took it off. What is taken off leaves its sign (issue #1734).
+   * refused entry, or no longer one: another tab sent it again or took it off. What is taken off leaves its sign (issue #1734); when the phone
+   * cannot write that it rejects, and the entry stays.
    */
   async takeBack(id: string, how: SettledHow): Promise<OutboxItem | undefined> {
     if (!this.items.some((i) => i.id === id && i.entry && i.state === 'failed')) return undefined;
     const item = await this.deps.store.settle(this.deps.scope, id, { how, at: this.deps.serverTime?.() });
-    await this.load();
+    try {
+      await this.load();
+    } catch {
+      // It is off the phone, so what was typed is here alone and must reach its form, whatever the phone can read just now.
+      if (item) {
+        this.settledIds = { ...this.settledIds, [id]: how };
+        this.items = this.items.filter((i) => i.id !== id);
+        this.deps.gone?.(id);
+        this.emit();
+      }
+    }
     return item;
   }
 

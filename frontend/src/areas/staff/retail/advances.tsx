@@ -124,7 +124,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
   // waiting; the fixed one, under the same temporary id, now takes its place.
   const fixed = (by: string) => {
     for (const old of offline?.engine.snapshot().items ?? []) {
-      if (old.entry?.kind === 'advance' && old.state === 'failed' && old.id !== by && old.entry.body.client_ref === ref) void offline?.engine.takeBack(old.id, 'fixed');
+      if (old.entry?.kind === 'advance' && old.state === 'failed' && old.id !== by && old.entry.body.client_ref === ref) void offline?.engine.takeBack(old.id, 'fixed').catch(() => undefined);
     }
   };
   // success-screen: the Saved panel replaces the form

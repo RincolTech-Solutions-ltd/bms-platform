@@ -17,7 +17,7 @@ import { layoutRouter, trailRouter } from './router';
 // The page header.layout.test.ts lays out in a real browser (issue #603): the staff top bar of an owner on Prices and stock, with
 // a long branch name, on a laptop the Ask button (?ask=1: Ask BMS on; its name is How do I...? either way) and its New dot, under the app's own stylesheets.
 // ?font= scales the root font size as a phone's large text setting does. Since issue #605 the bar also holds the sync
-// indicator of a person who sells offline (?sync= online, offline or syncing; ?waiting= the sales queued) and the branch (?branch=).
+// indicator of a person who sells offline (?sync= online, offline or syncing; ?waiting= the sales queued, ?failed= how many of them failed) and the branch (?branch=).
 // Issue #1505: ?branch= and ?code= name the shop at the top of the side menu, and ?trail=1 stands on Add expense, four pages deep.
 // Issue #1526: ?export=1 puts a page's Export in the phone's bar, and ?shops=1 is a business of one shop.
 // Every name is invented.
@@ -49,7 +49,7 @@ const queued = Array.from({ length: Number(query.get('waiting') ?? '0') }, (_, i
   totalMinor: 12000,
   lines: [],
   provisionalNo: `OFF-0000050${i}`,
-  state: 'queued',
+  state: i < Number(query.get('failed') ?? '0') ? 'failed' : 'queued',
   attempts: 0,
   nextAttemptAt: 0,
 }));
