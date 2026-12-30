@@ -18,7 +18,7 @@ export declare function vttTime(t: number): string;
 export declare function vtt(cues: { text: string; start: number; end: number }[]): string;
 export declare function articleTitle(id: string): string;
 export declare function stepLength(lengths: number[]): number;
-export declare function pace(recorded: number, lengths: number[]): { length: number; starts: number[]; speed: number };
+export declare function pace(recorded: number, lengths: number[], last?: boolean): { length: number; starts: number[]; speed: number };
 interface Frame { file: string; start: number; seconds: number }
 interface Mark { start: number; end: number }
 export declare function retime(frames: Frame[], from: Mark[], to: Mark[]): Frame[];

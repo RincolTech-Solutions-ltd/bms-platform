@@ -115,12 +115,14 @@ export function stepLength(lengths) {
 
 /**
  * How a step of `recorded` seconds plays: its length in the video, where each sentence starts in it, and how many times faster its
- * picture runs. The words are spread over the step, so the voice goes with what is done; never more than 3 s of silence.
+ * picture runs. The words are spread over the step, so the voice goes with what is done; never more than 3 s of silence. After the
+ * `last` step comes the closing, which is silent: its slack goes between its sentences, not after them.
  */
-export function pace(recorded, lengths) {
+export function pace(recorded, lengths, last = false) {
   const least = stepLength(lengths);
-  const length = Math.min(Math.max(least, recorded), least + SPREAD * lengths.length);
-  const more = (length - least) / lengths.length;
+  const slots = last ? lengths.length - 1 : lengths.length;
+  const length = Math.min(Math.max(least, recorded), least + SPREAD * slots);
+  const more = slots ? (length - least) / slots : 0;
   let at = LEAD;
   const starts = lengths.map((l) => {
     const start = at;
@@ -403,7 +405,7 @@ async function record(browser, base, script, voices, work) {
 /** Puts the picture together, lays the voice under it and encodes one video; returns its length, size and transcript. */
 function compose(id, recording, voices, parts, work) {
   // Each step plays at the pace of its words; the frames move with it.
-  const paces = recording.marks.map((m, i) => pace(m.end - m.start, voices.steps[i].map((v) => v.length)));
+  const paces = recording.marks.map((m, i) => pace(m.end - m.start, voices.steps[i].map((v) => v.length), i === recording.marks.length - 1));
   let at = 0;
   const marks = paces.map((p) => ({ start: at, end: (at += p.length) }));
   const total = at;
@@ -493,7 +495,7 @@ async function main() {
               continue;
             }
             log(`${id}: composing ${recording.frames.length} frames`);
-            const slow = recording.marks.map((m, i) => ({ i, p: pace(m.end - m.start, voices.steps[i].map((v) => v.length)) })).filter(({ p }) => p.speed > FASTEST);
+            const slow = recording.marks.map((m, i) => ({ i, p: pace(m.end - m.start, voices.steps[i].map((v) => v.length), i === recording.marks.length - 1) })).filter(({ p }) => p.speed > FASTEST);
             for (const { i, p } of slow) problems.push(`${id}: step ${i + 1} (${script.steps[i].caption}) would play ${p.speed.toFixed(1)} times faster: it has too much to do for its words`);
             const parts = await drawParts(browser, { title, captions: script.steps.map((s) => s.caption), outcome: script.outcome }, work);
             const made = compose(id, recording, voices, parts, work);

@@ -17,7 +17,7 @@ import { LENDING_GROUP, balancesOf, createBook } from './lending-book.mjs';
 import { comparedWith, periodsOf } from './lending.mjs';
 import { KINDS, pictureSvg } from './pictures.mjs';
 import { STAGING_TENANTS, runMark, secretNames, stagingUrl, summary } from './walkthrough.mjs';
-import { BUSINESS, FASTEST, GAP, LEAD, SPREAD, TAIL, UNSAID, VOICE, articleTitle, pace, problemsOf, retime, sentences, spans, stepLength, timeline, vtt, vttTime } from './record.mjs';
+import { BUSINESS, CLOSING, FASTEST, GAP, LEAD, SPREAD, TAIL, UNSAID, VOICE, articleTitle, pace, problemsOf, retime, sentences, spans, stepLength, timeline, vtt, vttTime } from './record.mjs';
 import manifest from './manifest.json';
 
 // The how-to videos (issue #1098, ADR-162): every video script sits next to its article and has a recorded video; the videos stay
@@ -289,6 +289,10 @@ describe('the recorder', () => {
       expect(length * speed).toBeCloseTo(recorded);
     }
     expect(GAP + SPREAD).toBeLessThan(3);
+    // The closing card is silent, so the last step ends soon after its last words and spreads its slack before them.
+    const end = pace(6, [2, 1.5], true);
+    expect(end.length - ((end.starts[1] ?? 0) + 1.5) + CLOSING).toBeLessThan(3);
+    expect(end.length).toBe(6);
     // A step with far too much to do for its words is refused by the recorder.
     expect(pace(25, [2, 1.5]).speed).toBeGreaterThan(FASTEST);
   });
