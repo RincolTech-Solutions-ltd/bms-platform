@@ -308,6 +308,19 @@ describe('what the cover says while the page loads (#1622)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('a storage that keeps nothing and says nothing: the load cannot be counted, so the button and no load (#1607)', () => {
+    coverStays();
+    firstPaint();
+    network(false);
+    scriptFails();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => undefined);
+    network(true);
+    vi.advanceTimersByTime(61_000);
+    expect(reload).not.toHaveBeenCalled();
+    expect(says()).toBe('opening failed');
+    vi.restoreAllMocks();
+  });
+
   it('never stands for good: after three minutes with no screen it gives the button', () => {
     document.getElementById('root')!.innerHTML = '';
     coverStays();

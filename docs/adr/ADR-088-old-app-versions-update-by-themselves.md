@@ -345,8 +345,9 @@ commit time as well.
       tab by the name of its file (`bms.notSavedLoad`), so another build begins anew. When the page comes back without that screen it says "This page did not load. Check your
       internet, then try again." with Load the page again, and nothing more by itself. The count goes when the screen opens. A file that comes after the screen that stands in for it was shown has
       opened nothing and does not count, and a load that did not happen (no internet after all, something typed) is not counted. A browser that keeps nothing gets the button from the start,
-      since loads that cannot be counted are never made by themselves (as with the one load a minute).
-      With something unsaved on the page it does not load by itself once the internet is back, so it then says "The internet is back. Tap Load the page again." The button is there in every state, and no count holds a tap back.
+      since loads that cannot be counted are never made by themselves (as with the one load a minute). A full storage is such a browser too: it takes what is as long as what it has and refuses what is longer, so the longer list itself is
+      written and read back before the load, and before the words promise one. The same holds for the build that a browser with no service worker was loaded for (decision 5) and for the minute that the cover counts (decision 10).
+      With something unsaved on the page, or a save that has no answer yet, whose request the load would cut off, it does not load by itself once the internet is back, nor does the page for a new version; it then says "The internet is back. Tap Load the page again." The button is there in every state, and no count holds a tap back.
     - **Said before anything is lost (added by #1677).** When only a page load is left and something on the page is unsaved, Try again does not load it: it says
       "The app must load again to open this page. Anything you have not saved may be lost." with Load the page again, which does. For a second after
       the words appear a tap does nothing, and a key held down counts once, so a double tap cannot load the page before they are read. The words go when the work
