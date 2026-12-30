@@ -145,6 +145,68 @@ it('a browser that keeps nothing: page loads cannot be counted, so the button fr
   expect(reload).not.toHaveBeenCalled();
 });
 
+/** A storage with no room: it takes what is no longer than what it has, and refuses the rest aloud or without a word. */
+function noRoom(silent: boolean) {
+  const real = Storage.prototype.setItem;
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+    if (value.length <= (this.getItem(key) ?? '').length) return real.call(this, key, value);
+    if (!silent) throw new DOMException('full', 'QuotaExceededError');
+  });
+}
+
+it.each([
+  ['refuses only what is longer', () => noRoom(false)],
+  ['refuses it without a word', () => noRoom(true)],
+  ['drops every write without a word', () => void vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => undefined)],
+])('a storage that %s, page after page: never a load by itself, the button from the start, and a tap loads', async (_what, fill) => {
+  // Every tab has the key from the first screen that opened, on main and here before.
+  sessionStorage.setItem('bms.notSavedLoad', '[]');
+  fill();
+  for (let page = 0; page < 6; page++) {
+    await begins();
+    expect(says()).toBe(BUTTON);
+    await answersAgain();
+    expect(reload).not.toHaveBeenCalled();
+  }
+  await tap();
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('the storage fills up while the screen stands: it is not loaded, and the button stays', async () => {
+  await begins();
+  expect(says()).toBe(WAITS);
+  noRoom(false);
+  await answersAgain();
+  expect(reload).not.toHaveBeenCalled();
+  expect(says()).toBe(BUTTON);
+});
+
+it.each(['before the internet is back', 'while the server is asked'])('a save without an answer, sent %s: no load by itself, the words say to tap; once it is answered the page opens by itself', async (when) => {
+  await begins();
+  const { markSent } = await import('../api/sent-keys');
+  let answered: (a: unknown) => void = () => undefined;
+  const send = () => void markSent('key-1', () => new Promise((done) => (answered = done)));
+  const usual = globalThis.fetch;
+  let build: (r: Response) => void = () => undefined;
+  if (when === 'before the internet is back') send();
+  else vi.stubGlobal('fetch', (path: string) => (path === '/app-build.json' ? new Promise<Response>((done) => (build = done)) : usual(path)));
+  answers = true;
+  await pass(31_000);
+  if (when === 'while the server is asked') {
+    send();
+    vi.stubGlobal('fetch', usual);
+    build(Response.json({ build: OWN }));
+  }
+  await pass(1_000);
+  expect(says()).toBe(BACK);
+  await pass(61_000);
+  expect(reload).not.toHaveBeenCalled();
+  expect(says()).toBe(BACK);
+  answered({ response: new Response('{}') });
+  await pass(61_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
 const BACK = 'The internet is back. Tap Load the page again.Load the page again';
 const UNSAVED = 'The app must load again to open this page. Anything you have not saved may be lost.Load the page again';
 const typed = async (on: boolean) => (await import('./unsaved-work')).setUnsavedWork('a form', on);

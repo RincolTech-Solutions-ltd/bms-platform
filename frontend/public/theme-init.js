@@ -153,7 +153,12 @@
       var left = 0;
       try {
         left = Math.min(60000, 60000 - (Date.now() - Number(window.sessionStorage.getItem('bms.staleReloadAt') || 0)));
-        if (left <= 0) window.sessionStorage.setItem('bms.staleReloadAt', String(Date.now()));
+        if (left <= 0) {
+          var now = String(Date.now());
+          window.sessionStorage.setItem('bms.staleReloadAt', now);
+          // One that is not kept is not counted, and would go round and round.
+          if (window.sessionStorage.getItem('bms.staleReloadAt') !== now) return fail();
+        }
       } catch (e) {
         return fail();
       }

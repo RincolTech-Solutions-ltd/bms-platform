@@ -49,8 +49,17 @@ const TRIED = 'bms.triedBuild';
  * although /index.html is new: the page would then come back old, find the same build and reload at every safe moment for ever.
  */
 function tried(): boolean {
+  if (found === null) return false;
   try {
-    return found !== null && window.sessionStorage.getItem(TRIED) === found;
+    const store = window.sessionStorage;
+    const had = store.getItem(TRIED);
+    if (had === found) return true;
+    // Written, read and taken back: a full storage may still count the minute and refuse this one (issue #1607).
+    store.setItem(TRIED, found);
+    const counts = store.getItem(TRIED) === found;
+    if (had === null) store.removeItem(TRIED);
+    else store.setItem(TRIED, had);
+    return !counts;
   } catch {
     // Where storage is refused no reload can be counted, so none is made (claimReload).
     return true;
