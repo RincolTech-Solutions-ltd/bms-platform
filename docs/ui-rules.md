@@ -528,7 +528,7 @@ back to what opened it.
 ## A how-to video at the top of a help article (issue #1098)
 
 47. An article with a how-to video (ADR-162) shows it right under its title and before Ask BMS and the steps, through the one
-    `HelpVideo` block (`areas/staff/help/video.tsx`, `help.css`): the video's poster, at most 360px wide and never taller than what shows between the top bar and the tabs, in its own shape (issue #1773, `layout/help-video.layout.test.ts`),
+    `HelpVideo` block (`areas/staff/help/video.tsx`, `help.css`): the video's poster, at most 360px wide and no taller than what shows between the top bar and the tabs, in its own shape, but never narrower than 240px or its column, so on a small or sideways phone it scrolls (issue #1773, `layout/help-video.layout.test.ts`),
     with the native controls, tap to play, played inside the page (`playsInline`), never `autoplay` (with or without sound),
     never `loop`, and `preload="none"` so nothing of it loads before the tap. It carries the English captions track, off until turned on
     (the captions are burned in, so on by default they would show twice), and a title; under it one muted line says what it is and how long ("Video: How to record a sale, 46 s. Tap to play. It needs
