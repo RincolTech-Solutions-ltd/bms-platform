@@ -52,6 +52,9 @@ export function withUnit(line: DraftLine, unitId: string): DraftLine {
   return { ...line, unitId: next, price: String(defaultPrice(line.product, next)), typed: false, reason: undefined };
 }
 
+/** A customer whose add was sent and not answered yet: the name, and the temporary id it goes under each time (issue #1756). */
+export interface NewCustomer { name: string; ref: string }
+
 export interface Draft {
   branchId: string;
   method: SalePayment;
@@ -69,6 +72,7 @@ export interface Draft {
    */
   cashName?: string;
   cashPhone?: string;
+  newCustomers?: NewCustomer[];
   lines: DraftLine[];
 }
 

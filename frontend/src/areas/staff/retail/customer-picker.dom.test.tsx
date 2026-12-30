@@ -20,18 +20,21 @@ vi.mock('../../../api/retail', async (original) => {
   return { ...real, retail: { ...real.retail, createCustomer: (...a: unknown[]) => createCustomer(...a) } };
 });
 
-const { CustomerPicker } = await import('./customer-picker');
+const { CustomerPicker, useNewCustomers } = await import('./customer-picker');
+const { usePersistedDraft } = await import('./idempotency');
 
 const list: Customer[] = [{ id: 'b1', name: 'Test Customer 01' }];
 
 function Harness({ customers }: { customers: Customer[] }) {
   const [value, setValue] = useState('');
   const [note, setNote] = useState('');
+  const { draft, setDraft } = usePersistedDraft<{ newCustomers?: { name: string; ref: string }[] }>('test-form', {});
+  const newCustomers = useNewCustomers(draft, setDraft);
   return (
     <form onSubmit={(e) => e.preventDefault()}>
       <label htmlFor="note">Note</label>
       <input id="note" value={note} onChange={(e) => setNote(e.target.value)} />
-      <CustomerPicker id="cust" label="Customer" placeholder="No customer" customers={{ data: customers, isError: false, refetch: () => undefined }} value={value} onChange={setValue} />
+      <CustomerPicker id="cust" label="Customer" placeholder="No customer" customers={{ data: customers, isError: false, refetch: () => undefined }} value={value} onChange={setValue} newCustomers={newCustomers} />
       <output data-testid="chosen">{value}</output>
     </form>
   );
@@ -53,6 +56,8 @@ const withoutCustomers = (): Me => {
 afterEach(() => {
   cleanup();
   createCustomer.mockReset();
+  sessionStorage.clear();
+  localStorage.clear();
 });
 
 describe('the customer picker (issue #688)', () => {
@@ -68,7 +73,7 @@ describe('the customer picker (issue #688)', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: 'Add customer' }));
     await waitFor(() => expect(screen.getByTestId('chosen').textContent).toBe('b9'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(createCustomer).toHaveBeenCalledWith({ name: 'Test Customer 09' });
+    expect(createCustomer).toHaveBeenCalledWith({ name: 'Test Customer 09', client_ref: expect.stringMatching(/^[0-9a-f-]{36}$/) as string });
     expect((screen.getByLabelText(/^Customer/) as HTMLSelectElement).selectedOptions[0]?.text).toBe('Test Customer 09');
     expect((screen.getByLabelText('Note') as HTMLInputElement).value).toBe('Deliver on Friday');
   });
@@ -90,5 +95,54 @@ describe('the customer picker (issue #688)', () => {
     open(list, withoutCustomers());
     const select = screen.getByLabelText(/^Customer/) as HTMLSelectElement;
     expect([...select.options].map((o) => o.text)).toEqual(['No customer', 'Test Customer 01']);
+  });
+});
+
+// Issue #1756: the server tells one customer sent twice by its temporary id alone, so a save with no answer goes under the same one again.
+describe('a new customer whose save got no answer (issue #1756)', () => {
+  const lost = () => createCustomer.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+  const refs = () => createCustomer.mock.calls.map((c) => (c[0] as { client_ref?: string }).client_ref);
+  const sheetNow = () => screen.findByRole('dialog', { name: 'Add a customer' });
+  async function add(name: string) {
+    if (!screen.queryByRole('dialog')) fireEvent.change(screen.getByLabelText(/^Customer/), { target: { value: ADD_CHOICE } });
+    const sheet = await sheetNow();
+    fireEvent.change(within(sheet).getByLabelText(/^Name of the new customer/), { target: { value: name } });
+    const before = createCustomer.mock.calls.length;
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add customer' }));
+    await waitFor(() => expect(createCustomer).toHaveBeenCalledTimes(before + 1));
+  }
+
+  it('goes under one id when it is sent again, also from a sheet opened again and in an app opened again', async () => {
+    open(list);
+    lost();
+    await add('Test Customer 09');
+    await screen.findByText('Failed to fetch');
+    lost();
+    await add('Test Customer 09');
+    await screen.findByText('Failed to fetch');
+    fireEvent.click(within(await sheetNow()).getByRole('button', { name: 'Cancel' }));
+    lost();
+    await add('Test Customer 09');
+    await screen.findByText('Failed to fetch');
+    cleanup();
+    open(list);
+    createCustomer.mockResolvedValueOnce({ id: 'b9', name: 'Test Customer 09' });
+    await add('Test Customer 09');
+    await waitFor(() => expect(screen.getByTestId('chosen').textContent).toBe('b9'));
+    expect(refs()[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new Set(refs()).size).toBe(1);
+  });
+
+  it('another name is another customer, and so is the same name once the first was made', async () => {
+    open(list);
+    lost();
+    await add('Test Customer 08');
+    await screen.findByText('Failed to fetch');
+    for (const id of ['b9', 'b10']) {
+      createCustomer.mockResolvedValueOnce({ id, name: 'Test Customer 09' });
+      await add('Test Customer 09');
+      await waitFor(() => expect(screen.getByTestId('chosen').textContent).toBe(id));
+    }
+    expect(new Set(refs()).size).toBe(3);
   });
 });

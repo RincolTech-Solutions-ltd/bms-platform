@@ -7,7 +7,7 @@ import { SEARCH_DELAY_MS, useSettledValue } from '../../../app/ui/useLiveSearch'
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { ListRow } from '../../../app/ui/ListRow';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
-import { RetailError, retail, type Product, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
+import { RetailError, retail, type Customer, type Product, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
 import { droppedConnection } from '../../../api/client';
 import { clashOf, retailMessage } from '../../../api/retail-errors';
 import { getAccessToken, refreshFailedOffline } from '../../../auth/session';
@@ -55,7 +55,7 @@ import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { FirstItemsCard, useNoItemsYet } from './first-items';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { BuyerLink, ScreenLink, useBuyerOpens } from './screen-link';
-import { CustomerPicker } from './customer-picker';
+import { CustomerPicker, useNewCustomers } from './customer-picker';
 import { PickViewSwitch, PictureGrid, usePickView, type PickView } from './sale-pictures';
 import { CashCustomerName } from './cash-customer';
 import { SaleLineCard } from './sale-line';
@@ -238,6 +238,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const keptCustomers = useKeptRecords('customer', phoneCustomers);
   const offlineCustomers = keptCustomers.length === 0 ? phoneCustomers : [...phoneCustomers, ...keptCustomers.map((r) => ({ id: r.id, name: r.name }))];
   const addCustomer = useRecordAdd('customer');
+  const newCustomers = useNewCustomers(draft, setDraft);
   const [keptBuyer, setKeptBuyer] = useState('');
   // Review of #1058: one customer per tap however fast the taps (a second tap waits for the first), and a failure said plainly.
   const keepingBuyer = useRef(false);
@@ -246,7 +247,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     if (name === '' || keepingBuyer.current) return;
     keepingBuyer.current = true;
     try {
-      const a = await addCustomer({ body: { name }, shown: { name } }, (ref) => retail.createCustomer({ name, client_ref: ref }));
+      // Issue #1756: under the id it was sent with online, if it was, so the server makes one customer of both.
+      const a = await addCustomer({ body: { name }, shown: { name }, ref: newCustomers.refFor(name) }, (ref) => retail.createCustomer({ name, client_ref: ref }));
+      newCustomers.made(name);
       setKeptBuyer(a.kept ? keptWords(a.kept) : `Customer ${name} added`);
       setDraft((d) => ({ ...d, customerId: a.row.id ?? '', newBuyerName: '' }));
     } catch {
@@ -439,8 +442,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   });
 
   const addBuyer = useMutation({
-    mutationFn: () => retail.createCustomer({ name: draft.newBuyerName.trim(), ...(draft.newBuyerContact.trim() ? { contact: draft.newBuyerContact.trim() } : {}) }),
-    onSuccess: (c) => {
+    mutationFn: (name: string) => retail.createCustomer({ name, ...(draft.newBuyerContact.trim() ? { contact: draft.newBuyerContact.trim() } : {}), client_ref: newCustomers.refFor(name) }),
+    onSuccess: (c, name) => {
+      newCustomers.made(name);
       void queryClient.invalidateQueries({ queryKey: ['retail', 'customers'] });
       setDraft((d) => ({ ...d, customerId: c.id ?? '', newBuyerName: '', newBuyerContact: '' }));
       setAddingBuyer(false);
@@ -756,6 +760,12 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       return d.method === 'credit' || d.customerId !== '' || d.newBuyerName.trim() === '' || (d.cashName ?? '').trim() !== '' ? d : { ...d, cashName: d.newBuyerName, newBuyerName: '' };
     });
   }, [offlineMode, locked, setDraft]);
+  // Issue #1756: the answer to Add customer may come once the offline fields stand there. It is chosen, and its name leaves the field, unless
+  // the person has chosen or typed another meanwhile, or the sale has gone.
+  const madeLate = (name: string, c: Customer) => {
+    if (!wasOffline.current) return;
+    setDraft((d) => (d.sent !== undefined || d.customerId !== '' || d.newBuyerName.trim() !== name ? d : { ...d, customerId: c.id ?? '', newBuyerName: '' }));
+  };
   // Issue #353: each line against the item's own sales, said before saving, never blocking. Offline, or for a request already
   // sent, nothing is read or asked. Only a price the seller typed is compared with the last one; the item's or a list's price is
   // the owner's own.
@@ -1009,7 +1019,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
               <input id="buyer-contact" inputMode="tel" value={draft.newBuyerContact} onChange={(e) => update({ newBuyerContact: e.target.value })} />
               {accountsOn && (
                 <>
-                  <BusyButton type="button" className="rt-primary" busy={addBuyer.isPending} notReady={draft.newBuyerName.trim() === ''} onClick={() => addBuyer.mutate()}>
+                  <BusyButton type="button" className="rt-primary" busy={addBuyer.isPending} notReady={draft.newBuyerName.trim() === ''} onClick={() => addBuyer.mutate(draft.newBuyerName.trim())}>
                     Add this customer
                   </BusyButton>
                   <Problem error={addBuyer.error} />
@@ -1038,7 +1048,8 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           // One key for the customer online and offline (issue #1746): an open row stays open when one takes the other's place.
           <FoldedRow key="customer" label="Customer" tour="sale-customer" disabled={locked} forced={customers.isError} value={draft.customerId ? buyerName : 'None'}>
             <CustomerPicker id="price-customer" label="Customer (optional): sets the price list" placeholder="No customer"
-              customers={{ data: buyers, isError: customers.isError, refetch: customers.refetch }} value={draft.customerId} onChange={(customerId) => update({ customerId })}
+              customers={{ data: buyers, isError: customers.isError, refetch: customers.refetch }} value={draft.customerId}
+              onChange={(customerId) => { if (!wasOffline.current) update({ customerId }); }} newCustomers={newCustomers} onMade={madeLate}
               onTyped={(name) => { typedCustomer.current = name; }} />
           </FoldedRow>
         )}
