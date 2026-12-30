@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { businessToday } from '../../../api/retail';
-import { forgetKey, keyMayBeRecorded } from '../../../api/sent-keys';
+import { forgetKey, keyMayBeRecorded, onlyToCheck } from '../../../api/sent-keys';
 import { sentFromDraft, tabWork } from '../../../app/tab-work';
 import { useUnsavedWork } from '../../../app/unsaved-work';
 
@@ -39,8 +39,8 @@ export function loadDraft<T>(store: DraftStore | null, name: string, initial: T)
     if (raw) {
       const saved = JSON.parse(raw) as Partial<Saved<T>>;
       const known = typeof saved.key === 'string' && saved.key !== '';
-      // Sent more than 6 days ago with no answer: only its key is left, so that the form can say so (app/tab-work.ts).
-      if (known && saved.draft === undefined && store === tabWork) return { key: saved.key!, draft: initial };
+      // Sent more than 6 days ago with no answer: only its key is left, so that the form can say so (app/tab-work.ts). Answered since, it is spent.
+      if (known && saved.draft === undefined && store === tabWork && sentFromDraft(name).length > 0) return { key: saved.key!, draft: initial };
       if (known && saved.draft !== undefined) {
         return { key: saved.key!, draft: saved.draft, ...(typeof saved.sent === 'string' && saved.sent !== '' ? { sent: saved.sent } : {}) };
       }
@@ -276,6 +276,8 @@ export function usePersistedDraft<T>(
     dropDraft(store, name);
   }, [store, name]);
   const discard = useCallback(() => {
+    // Of a save whose content is gone (issue #1734) nothing is in the form: what is there was typed since, and stays.
+    const next = onlyToCheck(current.current.key) ? latest.current : blank;
     // The person gave it up, after a question where it may be recorded: nothing waits for its answer any more.
     [current.current.key, ...sentFromDraft(name)].forEach(forgetKey);
     done.current = false;
@@ -284,7 +286,7 @@ export function usePersistedDraft<T>(
     setSentBefore(null);
     setSentDraft(null);
     dropDraft(store, name);
-    setSaved({ key: newIdempotencyKey(), draft: blank });
+    setSaved({ key: newIdempotencyKey(), draft: next });
   }, [store, name, blank]);
   return {
     key: saved.key, draft: saved.draft, setDraft, finish, discard, sending, handTo, putBack, mended, unmend, sent: saved.sent !== undefined, sentBefore,

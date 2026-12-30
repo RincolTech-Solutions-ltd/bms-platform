@@ -3,7 +3,19 @@ import { Answers } from '../../../app/ui/ActionBar';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { ListRow } from '../../../app/ui/ListRow';
 import { SENT_EARLIER, SENT_EARLIER_WORDS, sentTooLongAgo } from '../../../api/sent-keys';
+import { EntryState, entryStateWords } from '../../../offline/entry-state';
 import { mayForget } from '../../../offline/keep-entry';
+import { useOutbox } from '../../../offline/offline-context';
+import type { OutboxItem } from '../../../offline/outbox';
+
+/**
+ * What the outbox holds under a form's key (issue #1734): it is sent from there however old it is, so the form asks nobody to check it or to enter it
+ * again, and says how it stands in the outbox's own words. Not while the form itself waits for its answer.
+ */
+export function useHeldInOutbox(key: string): OutboxItem | undefined {
+  const { items, formHeld } = useOutbox();
+  return items.find((i) => i.id === key && i.state !== 'discarded' && !formHeld?.includes(i.id));
+}
 
 /** What a money form says while what was sent may be recorded (issue #1571), and the way to a new entry, which asks first as Sell does. */
 export function MaybeSaved({ onClear, sentKey, error, row = false, className, reused = false, note, children = 'Start again' }: {
@@ -21,6 +33,18 @@ export function MaybeSaved({ onClear, sentKey, error, row = false, className, re
   children?: string;
 }) {
   const [asking, setAsking] = useState(false);
+  const held = useHeldInOutbox(sentKey);
+  const start = (onClick: () => void) => (row
+    ? <ListRow title={children} tone="danger" chevron={false} onClick={onClick} />
+    : <button type="button" className={className} onClick={onClick}>{children}</button>);
+  if (held) {
+    return (
+      <div className="stack" data-testid="maybe-saved">
+        <div role="status">{held.entry ? <EntryState item={held} /> : <p className="muted">{entryStateWords(held)}</p>}</div>
+        {start(onClear)}
+      </div>
+    );
+  }
   const old = sentTooLongAgo(sentKey);
   const said = reused || (old && (error as { code?: string } | null | undefined)?.code === SENT_EARLIER);
   return (
@@ -34,11 +58,7 @@ export function MaybeSaved({ onClear, sentKey, error, row = false, className, re
             <button type="button" onClick={() => setAsking(false)}>Keep it</button>
           </Answers>
         </div>
-      ) : row ? (
-        <ListRow title={children} tone="danger" chevron={false} onClick={() => setAsking(true)} />
-      ) : (
-        <button type="button" className={className} onClick={() => setAsking(true)}>{children}</button>
-      )}
+      ) : start(() => setAsking(true))}
     </div>
   );
 }

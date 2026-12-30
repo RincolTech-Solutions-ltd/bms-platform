@@ -106,6 +106,21 @@ it('a form cleared by the person forgets its key: nothing waits for its answer a
   expect(somethingUnanswered()).toBe(false);
 });
 
+it('what was typed after only the key was left stays when the person starts again, under a new key', () => {
+  sessionStorage.setItem('retail-draft:expense:x', JSON.stringify({ key: 'k-old' }));
+  sessionStorage.setItem('bms-key-sent:k-old', String(-(Date.now() - 7 * 86_400_000)));
+  const { result } = renderHook(() => usePersistedDraft('expense:x', { amount: '' }));
+  expect([result.current.key, result.current.draft]).toEqual(['k-old', { amount: '' }]);
+  act(() => result.current.setDraft({ amount: '700' }));
+  act(() => result.current.discard());
+  expect(result.current.key).not.toBe('k-old');
+  expect(result.current.draft).toEqual({ amount: '700' });
+  expect(keyMayBeRecorded('k-old')).toBe(false);
+  // The next time there is nothing to keep it for.
+  act(() => result.current.discard());
+  expect(result.current.draft).toEqual({ amount: '' });
+});
+
 it.each([[5, 1], [6.1, 0]])('with no internet, one sent %s days ago: %s of it goes to the outbox', async (days, entries) => {
   const me = mockMe('admin');
   const branchId = me.branches?.[0]?.id ?? '';

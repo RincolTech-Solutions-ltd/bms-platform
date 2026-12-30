@@ -21,7 +21,7 @@ import { mayForget, useRecordAdd } from '../../../offline/keep-entry';
 import { OfflineNote, OfflineProductPicker, ProvisionalReceipt } from '../../../offline/offline-sale';
 import { newItemRef, type OutboxItem } from '../../../offline/outbox';
 import { onlyToCheck } from '../../../api/sent-keys';
-import { MaybeSaved } from './clear-form';
+import { MaybeSaved, useHeldInOutbox } from './clear-form';
 import { newIdempotencyKey } from './idempotency';
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
@@ -821,6 +821,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       onQueued?.(item, receipt !== null);
     },
   });
+  const inOutbox = useHeldInOutbox(key);
   const clear = () => {
     // Issue #656: a tick still asked goes with the sale, and a draft made for it is discarded; offline the sale waits.
     if (holdsDraft()) {
@@ -845,8 +846,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const overBy = accountsOn && draft.method === 'credit' ? exceededBy(save.error) : null;
   const canOverride = holdsAt(me, CREDIT_OVERRIDE, branchId);
 
-  // Sent more than 6 days ago with no answer (issue #1734): what was sold is no longer on the phone, and nothing else goes under its key.
-  if (onlyToCheck(key)) return <MaybeSaved className="btn-ghost" sentKey={key} onClear={clear}>Start a new sale</MaybeSaved>;
+  // Issue #1734: the outbox has this sale and sends it; or it was sent more than 6 days ago with no answer, what was sold is no longer on the
+  // phone, and nothing else goes under its key.
+  if (onlyToCheck(key) || (inOutbox && !save.isPending && !keep.isPending)) return <MaybeSaved className="btn-ghost" sentKey={key} onClear={clear}>Start a new sale</MaybeSaved>;
 
   return (
     <form

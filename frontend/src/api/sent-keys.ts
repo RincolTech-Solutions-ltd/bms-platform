@@ -134,6 +134,17 @@ export function somethingUnanswered(): boolean {
   }
 }
 
+/** Keys the outbox is sending. It is the owner of what it holds, so what a form of the same key may do is not asked (issue #1734). */
+const owned = new Set<string>();
+export async function sentByOutbox<T>(key: string, send: () => Promise<T>): Promise<T> {
+  owned.add(key);
+  try {
+    return await send();
+  } finally {
+    owned.delete(key);
+  }
+}
+
 /** Keys being sent, one of whose tries got no certain answer: the client sends once more by itself (ADR-083). */
 const lost = new Set<string>();
 export function tryWasLost(key: string): void {
@@ -149,7 +160,7 @@ export function tryWasLost(key: string): void {
  */
 export async function markSent<T>(key: string, send: () => Promise<T>): Promise<T> {
   const before = keyMayBeRecorded(key);
-  if (before && heldByForm(key)) {
+  if (before && !owned.has(key) && heldByForm(key)) {
     // Asked when it is not known, when a clock was moved since, and before an entry is called too old.
     const doubt = () => serverTimeInDoubt() || sentTooLongAgo(key);
     if (serverNow() === null || doubt()) await learnServerTime();

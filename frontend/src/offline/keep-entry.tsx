@@ -107,8 +107,6 @@ export function useEntrySave(): EntrySave {
       // So may it when an earlier try from the form is unsure (issue #1576), with or without the internet now: it goes with the body it first
       // had, its chosen day in it, or the server would call it another entry, or date it the day it was sent again.
       const tried = keyMayBeRecorded(spec.key);
-      // Too old to be sent again it does not go to the outbox either (issue #1734), which would send it all the same.
-      if (tried && !offline.connectivity.online() && sentTooLongAgo(spec.key)) throw Object.assign(new Error(SENT_EARLIER_WORDS), { code: SENT_EARLIER });
       const make = (lost = tried || offline.connectivity.online()) => offlineEntry({
         ...spec, branchName: branchName(spec.branchId), scope: offline.scope, now: madeAt, onlineAsOf: spec.onlineAsOf ?? lastOnline(offline.catalogue?.pricesAsOf), lost,
       });
@@ -127,13 +125,21 @@ export function useEntrySave(): EntrySave {
         spendKey(item.key);
         throw new NotSaved(found);
       };
-      earlier();
+      const there = earlier();
       const queue = async () => { if (!(await offline.engine.queue(item))) item = earlier() ?? item; };
       const kept = async (): Promise<Kept> => {
         if (offline.connectivity.online()) void offline.engine.sync();
         setKept(item);
         return { kept: item };
       };
+      // Too old to be sent again from here (issue #1734). What the outbox has already it sends all the same; nothing more goes in it.
+      if (tried && sentTooLongAgo(spec.key)) {
+        if (there) {
+          item = there;
+          return kept();
+        }
+        if (!offline.connectivity.online()) throw Object.assign(new Error(SENT_EARLIER_WORDS), { code: SENT_EARLIER });
+      }
       // Issue #1055, review of #1056: an entry that names a new item added on this phone and not sent yet is never sent
       // before it, also online: it is kept on the phone, as made offline, and the outbox sends it after the item.
       if (offline.connectivity.online() && waitsOn(item, offline.engine.snapshot().items).length > 0) {

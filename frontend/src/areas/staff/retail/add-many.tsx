@@ -25,7 +25,7 @@ import {
 import { CategoryPicker } from './category-picker';
 import { existsText, type ExistingItem } from './catalogue-names';
 import { SENT_EARLIER, sentTooLongAgo } from '../../../api/sent-keys';
-import { MaybeSaved } from './clear-form';
+import { MaybeSaved, useHeldInOutbox } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { branchesWhere, holdsAt } from './permissions';
 import { ADD_NEEDS_COST, HAD_BEFORE, NO_COUNT_HERE, NO_PLACE, PAID_WITH, notSureLine, pieceUnit, readLastGroup, writeLastGroup, type PaidWith } from './quick-add';
@@ -205,6 +205,7 @@ function AddManyFields() {
   };
 
   const stillHere = useStillHere();
+  const inOutbox = useHeldInOutbox(draft.listKey ?? draftKey);
   const save = useMutation({
     // An entry kept on the phone is said by the toast itself (doneToasts); a saved list says how many were added.
     meta: { success: (done: ImportResult) => resultLine((done?.added ?? 0) + (done?.stock_added ?? 0), 0).replace(/\.$/, ''), what: 'The list of items', key: (plan: Plan) => plan.key },
@@ -423,7 +424,7 @@ function AddManyFields() {
       {result && <p role="status" className={`alert ${result.startsWith('0 ') ? 'alert-warning' : 'alert-success'}`} data-testid="am-result">{result}</p>}
       {keptItem && <EntryState item={keptItem} />}
       {notSure && <p role="alert" className="alert alert-warning" data-testid="am-not-sure">{notSureLine(SAVE)}</p>}
-      {!save.isPending && sentTooLongAgo(draft.listKey ?? draftKey) && (
+      {!save.isPending && (inOutbox || sentTooLongAgo(draft.listKey ?? draftKey)) && (
         <MaybeSaved className="btn-ghost" sentKey={draft.listKey ?? draftKey} onClear={() => { discard(); setRefusal(null); save.reset(); }}>Start a new list</MaybeSaved>
       )}
       <Problem error={refusal instanceof RetailError || refusal instanceof Error ? refusal : null} />

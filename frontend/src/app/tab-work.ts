@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { serverNow } from '../api/server-time';
+import { serverNow, serverTimeInDoubt } from '../api/server-time';
 
 // What a tab holds that a closed app would lose (issue #1734, ADR-251): the drafts of the money forms, their keys, and what went out under
 // a key with no certain answer. The tab works on sessionStorage as before. Beside it one record for each tab stands in localStorage, under
@@ -38,8 +38,8 @@ interface Item {
   /** The draft and its key as the form keeps them (idempotency.ts). */
   draft: string;
   busy: boolean;
-  /** When the record first held it, by the phone. */
-  at: number;
+  /** When the server was first heard with it here, as a draft or, once it was sent, as a save without an answer: by the server's clock. */
+  at?: number;
   /** What went out from it with no certain answer: the key, its mark, and the bodies that went (api/sent-keys.ts). */
   sent?: { key: string; mark: string; bodies?: string }[];
 }
@@ -141,8 +141,14 @@ let me: { id: string; person: string; out: string; release: () => void } | null 
 let allKept = false;
 /** The record as last written, so a change of nothing writes nothing. */
 let last: string | null = null;
-/** When each draft was first kept, by its key. */
+/** `at` of each entry here. Sent, it counts anew. */
 const since = new Map<string, number>();
+const sinceOf = (i: Pick<Item, 'key' | 'sent'>): string => (i.sent ? MARK : '') + i.key;
+function keepSince(i: Item): void {
+  if (i.at !== undefined) since.set(sinceOf(i), i.at);
+}
+/** The time of the server, while it is known. */
+const timeNow = (): number | undefined => (serverTimeInDoubt() ? undefined : (serverNow() ?? undefined));
 /** Goes up when the person of this tab leaves it: an answer that comes later is not of the next one. */
 let epoch = 0;
 export const tabEpoch = (): number => epoch;
@@ -183,9 +189,11 @@ function itemsHere(): Item[] {
     });
     const busy = get(store, BUSY + name) === '1';
     if (sent.length === 0 && !busy) continue;
-    const at = since.get(key) ?? Date.now();
-    since.set(key, at);
-    items.push({ name, key, draft, busy, at, ...(sent.length === 0 ? {} : { sent }) });
+    const item: Item = { name, key, draft, busy, ...(sent.length === 0 ? {} : { sent }) };
+    const at = since.get(sinceOf(item)) ?? timeNow();
+    if (at !== undefined) item.at = at;
+    keepSince(item);
+    items.push(item);
   }
   return items;
 }
@@ -229,7 +237,7 @@ function giveMarks(name: string, item: Item): boolean {
       if (at < 0) sent.push(s);
       else sent[at] = { ...s, ...sent[at], mark: older(sent[at]!.mark, s.mark) };
     }
-    return { ...i, sent };
+    return { ...i, sent, at: i.sent ? i.at : item.at };
   });
   return writeRecord(name, { ...record, items, open: true });
 }
@@ -297,7 +305,7 @@ function clearHere(): void {
 /** Whether the tab has it now: with no room for the draft it is not taken over. */
 function putHere(i: Item): boolean {
   const store = session();
-  since.set(i.key, i.at);
+  keepSince(i);
   // The marks first: a draft without its mark would look as if it had never been sent.
   for (const s of i.sent ?? []) {
     putMark(MARK + s.key, s.mark);
@@ -320,33 +328,26 @@ export const NO_TIME = '1';
 /** The mark of a save whose content is gone from the phone: its time with a minus, so it counts as too old wherever it is read. */
 export const isCleared = (mark: string | null): boolean => mark !== null && Number(mark) <= 0;
 
-/** How long ago the save of `i` first went: by the server's clock, else by the phone's. What lies in the future is too old to be sent again. */
-function ageOf(i: Item): number {
-  const now = serverNow();
-  const byPhone = Date.now() - i.at;
-  const times = (i.sent ?? []).map((s) => Math.abs(Number(s.mark))).filter((t) => t > Number(NO_TIME));
-  const age = now === null || times.length === 0 ? Number.NEGATIVE_INFINITY : now - Math.min(...times);
-  if (age >= -60_000) return age;
-  const ahead = byPhone < -60_000 || (times.length > 0 && now !== null);
-  return ahead ? KEY_GOOD_MS : Math.max(byPhone, 0);
-}
-
 /** Only that it was sent, from which form and when. Nothing that was typed. */
 function onlyThatItWent(i: Item): Item {
   const own = (i.sent ?? []).filter((s) => s.key.endsWith(i.key));
   // A list goes under a key it holds beside its own; without its content that one is all there is.
   const sent = (own.length > 0 ? own : (i.sent ?? []).slice(0, 1)).map((s) => ({ key: s.key, mark: String(-Math.abs(Number(s.mark))) }));
   const key = own.length > 0 ? i.key : sent[0]!.key;
-  return { name: i.name, key, draft: JSON.stringify({ key }), busy: true, at: i.at, sent };
+  return { name: i.name, key, draft: JSON.stringify({ key }), busy: false, at: i.at, sent };
 }
 
-/** What may still be kept of `i`: a draft for a day; a save without an answer as it is for 6 days, then only that it went; null for nothing. */
+/**
+ * What may still be kept of `i`: a draft for a day; a save without an answer as it is for 6 days, then only that it went, until day 30; null for
+ * nothing. Counted from when the server was first heard with it here. While the server is not heard nothing goes: no clock of the phone decides.
+ */
 function stillKept(i: Item): Item | null {
-  if (!i.sent) return Date.now() - i.at < DRAFT_FOR_MS && i.at <= Date.now() + 60_000 ? i : null;
-  const age = ageOf(i);
-  // Not forgotten while the server is not heard: the clock of the phone can be wrong.
-  if (age >= SENT_FOR_MS && serverNow() !== null) return null;
-  return age >= KEY_GOOD_MS ? onlyThatItWent(i) : i;
+  const now = timeNow();
+  if (now === undefined) return i;
+  const at = i.at ?? now;
+  if (now - at >= (i.sent ? SENT_FOR_MS : DRAFT_FOR_MS)) return null;
+  if (i.sent && now - at >= KEY_GOOD_MS) return onlyThatItWent({ ...i, at });
+  return i.at === undefined ? { ...i, at } : i;
 }
 
 /** Takes over what a tab of the same person left. Its lock and the hand-over's are held, and nothing in here waits. */
@@ -357,7 +358,7 @@ function takeOver(name: string): void {
   const elsewhere = new Map(recordNames().filter((n) => n !== name).flatMap((n) => readRecord(n)?.items.map((i) => [i.key, n] as const) ?? []));
   const taken: Item[] = [];
   const stays: Item[] = [];
-  for (const item of found.items.flatMap((i) => stillKept(i) ?? []).sort((a, b) => Number(b.sent !== undefined) - Number(a.sent !== undefined) || b.at - a.at)) {
+  for (const item of found.items.flatMap((i) => stillKept(i) ?? []).sort((a, b) => Number(b.sent !== undefined) - Number(a.sent !== undefined))) {
     // A tab that died in the middle of a hand-over left it in two records: the other one counts, with the marks of both.
     const other = elsewhere.get(item.key);
     if (other !== undefined) {
@@ -484,7 +485,7 @@ async function settle(l: LockManager, person: string, late: () => boolean): Prom
   gone.forEach(takeAway);
   for (const i of record?.items ?? []) {
     // How long a draft has been kept goes on over a page load, and so does a mark that the page before could only keep in its record.
-    since.set(i.key, i.at);
+    keepSince(i);
     if (keyOf(get(session(), DRAFT + i.name) ?? '') === i.key) for (const s of i.sent ?? []) if (markAt(s.key) === null) putMark(MARK + s.key, s.mark);
   }
   for (const i of late() ? [] : itemsHere().filter((x) => x.sent)) {
@@ -585,8 +586,8 @@ export async function draftWouldBeLost(): Promise<boolean> {
 export const sentFromDraft = (name: string): string[] => itemsHere().find((i) => i.name === name)?.sent?.map((s) => s.key) ?? [];
 
 /**
- * Whether a form of this tab holds `key` and the server knows the entry by it alone. The outbox sends its entries under theirs and has its own
- * rules, and a sale has a number of its own that the server never forgets (ADR-067 decision 5), as long as the phone knows what was sold.
+ * Whether a form of this tab holds `key` and the server knows the entry by it alone. A sale has a number of its own that the server never forgets
+ * (ADR-067 decision 5), as long as the phone knows what was sold.
  */
 export const heldByForm = (key: string): boolean => itemsHere().some((i) => (!i.name.startsWith('sale:') || isCleared(markAt(key))) && i.sent?.some((s) => s.key === key));
 

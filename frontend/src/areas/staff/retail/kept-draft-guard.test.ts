@@ -11,10 +11,7 @@ import { describe, expect, it } from 'vitest';
 const AREAS = fileURLToPath(new URL('../../', import.meta.url));
 
 /** Components that say it in another way, or that hand the key to a part of theirs that says it: why. */
-const SAYS_ITSELF: Record<string, string> = {
-  'staff/retail/add-many.tsx AddManyFields': 'the list is locked and says so, and Save sends exactly it again; an item of the same name is never a second real one',
-  'staff/retail/sale.tsx SaleForm': 'the button reads Try again, and Clear this sale asks first (ADR-067 decision 5)',
-};
+const SAYS_ITSELF: Record<string, string> = {};
 
 const withoutComments = (source: string): string => source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1');
 

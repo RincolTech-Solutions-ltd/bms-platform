@@ -35,6 +35,8 @@ class Store implements Storage {
 /** The browser's locks: one holder for each name, the others wait in turn; a tab that ends gives back all it holds and asks nothing more. */
 class Locks {
   held = new Map<string, { tab: number; free: () => void }>();
+  /** How long each request takes, as on a browser that is slow to start. */
+  slow = 0;
   waiting: { name: string; tab: number; go: () => void }[] = [];
   of(tab: number) {
     const take = async (name: string, run: (lock: unknown) => unknown) => {
@@ -49,7 +51,8 @@ class Locks {
     };
     return {
       query: async () => ({ held: [...this.held.keys()].map((name) => ({ name })), pending: [] }),
-      request: (name: string, options: { ifAvailable?: boolean; signal?: AbortSignal }, run: (lock: unknown) => unknown) => {
+      request: async (name: string, options: { ifAvailable?: boolean; signal?: AbortSignal }, run: (lock: unknown) => unknown) => {
+        if (this.slow > 0) await new Promise((r) => setTimeout(r, this.slow));
         if (!this.held.has(name)) return take(name, run);
         if (options.ifAvailable) return Promise.resolve(run(null));
         return new Promise((resolve, reject) => {
@@ -176,12 +179,14 @@ describe('a closed tab', () => {
   it('gives a draft back for a day, and a save without an answer for longer', async () => {
     const one = await openTab();
     await one.settle(A);
+    hear(one, Date.now());
     one.type('expense:a:1', 'k-typed', { amount: '500' });
     one.type('withdrawal:a:1', 'k-lost', { amount: '900' });
     await one.lose('k-lost');
     one.close();
     vi.setSystemTime(Date.now() + 25 * HOUR);
     const two = await openTab();
+    hear(two, Date.now());
     await two.settle(A);
     expect(two.keys()).toEqual(['k-lost']);
     vi.useRealTimers();
@@ -190,16 +195,19 @@ describe('a closed tab', () => {
   it('keeps the first hour of a draft over a page load, so typing on never makes it last longer', async () => {
     const start = Date.now();
     const one = await openTab();
+    hear(one, start);
     await one.settle(A);
     one.type('expense:a:1', 'k', { amount: '5' });
     one.close();
     vi.setSystemTime(start + 20 * HOUR);
     const again = await openTab(one.session);
+    hear(again, start + 20 * HOUR);
     await again.settle(A);
     again.type('expense:a:1', 'k', { amount: '55' });
     again.close();
     vi.setSystemTime(start + 25 * HOUR);
     const two = await openTab();
+    hear(two, start + 25 * HOUR);
     await two.settle(A);
     expect(two.keys()).toEqual([]);
   });
@@ -208,16 +216,19 @@ describe('a closed tab', () => {
 it('a draft handed from tab to tab is as old as it was', async () => {
   const start = Date.now();
   const one = await openTab();
+  hear(one, start);
   await one.settle(A);
   one.type('expense:a:1', 'k', { amount: '5' });
   one.close();
   vi.setSystemTime(start + 20 * HOUR);
   const two = await openTab();
+  hear(two, start + 20 * HOUR);
   await two.settle(A);
   expect(two.keys()).toEqual(['k']);
   two.close();
   vi.setSystemTime(start + 25 * HOUR);
   const three = await openTab();
+  hear(three, start + 25 * HOUR);
   await three.settle(A);
   expect(three.keys()).toEqual([]);
 });
@@ -852,7 +863,7 @@ describe('how long a save without an answer is kept', () => {
   const DAY = 24 * HOUR;
   /** Sent at T0 from three forms, in a tab that closed. */
   async function sent() {
-    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
     vi.setSystemTime(T0);
     const one = await openTab();
     await one.settle(A);
@@ -920,6 +931,75 @@ describe('how long a save without an answer is kept', () => {
     expect(tab.sent.keyMayBeRecorded('k')).toBe(true);
   });
 
+  // The review of #1761: no clock of the phone decides, and nothing goes before the server is heard.
+  it.each([-400, -40, 40])('one made before the server was heard, on a phone whose clock was %s days wrong and is then put right: its 30 days begin when it is', async (wrong) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0 + wrong * DAY);
+    const one = await openTab();
+    await one.settle(A);
+    one.type('withdrawal:a:1', 'k', { purpose: 'Test Person 01' });
+    await one.lose('k');
+    one.close();
+    const soon = await openAt(T0 + 10 * 60_000);
+    expect(soon.draft('withdrawal:a:1')).toEqual({ key: 'k', draft: { purpose: 'Test Person 01' } });
+    expect(soon.sent.sentTooLongAgo('k')).toBe(true);
+    soon.close();
+    const after = await openAt(T0 + 29 * DAY);
+    expect(all(after.session)).not.toContain('Test ');
+    expect([after.keys(), after.sent.onlyToCheck('k')]).toEqual([['k'], true]);
+    after.close();
+    expect((await openAt(T0 + 31 * DAY)).keys()).toEqual([]);
+  });
+
+  it.each([['back 10 minutes', -10 * 60_000], ['forward 30 days', 30 * DAY]])('opened with no internet after the clock was put %s: what was typed a minute ago is there, sent or not', async (_how, moved) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    const one = await openTab();
+    hear(one, T0);
+    await one.settle(A);
+    one.type('expense:a:1', 'k-typed', { note: 'Test Person 01' });
+    one.type('withdrawal:a:1', 'k-lost', { note: 'Test Person 02' });
+    await one.lose('k-lost');
+    one.close();
+    vi.setSystemTime(T0 + 60_000 + moved);
+    const two = await openTab();
+    await two.settle(A);
+    expect(two.draft('expense:a:1')?.draft).toEqual({ note: 'Test Person 01' });
+    expect(two.draft('withdrawal:a:1')?.draft).toEqual({ note: 'Test Person 02' });
+    two.close();
+    // The next start at which the server is heard decides, by its clock.
+    const three = await openAt(T0 + 25 * HOUR);
+    expect(three.keys()).toEqual(['k-lost']);
+  });
+
+  it('counted from when it was sent, not from when its draft was begun', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    const one = await openTab();
+    hear(one, T0);
+    await one.settle(A);
+    one.type('withdrawal:a:1', 'k', { note: 'Test Person 01' });
+    vi.setSystemTime(T0 + 5 * DAY);
+    hear(one, T0 + 5 * DAY);
+    await one.lose('k');
+    one.close();
+    expect(all((await openAt(T0 + 10 * DAY)).session)).toContain('Test Person 01');
+  });
+
+  it('a draft that was never sent stays in its own tab as long as that lives, and no other tab gets it after a day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    const one = await openTab();
+    hear(one, T0);
+    await one.settle(A);
+    one.type('expense:a:1', 'k', { amount: '5' });
+    one.close();
+    const woken = await openAt(T0 + 3 * DAY, A, one.session);
+    expect(woken.keys()).toEqual(['k']);
+    woken.close();
+    expect((await openAt(T0 + 3 * DAY)).keys()).toEqual([]);
+  });
+
   it('with no room for it in the tab of another person, nothing that was typed is left there', async () => {
     const one = await openTab();
     await one.settle(A);
@@ -943,4 +1023,66 @@ it('a form cleared by the person leaves no mark behind, also of a key made from 
   one.sent.forgetKey('pay-k1');
   expect(one.sent.somethingUnanswered()).toBe(false);
   expect(one.work.saveWithoutAnswer(A)).toBe(false);
+});
+
+describe('a start that takes longer than 3 seconds', () => {
+  const T0 = Date.parse('2026-12-01T08:00:00Z');
+  const DAY = 24 * HOUR;
+  /** The tab of `session` opens `days` after T0 in a browser that takes 3.3 seconds for each lock; its forms are open after 3. */
+  async function slowly(days: number, session?: Store) {
+    vi.setSystemTime(T0 + days * DAY);
+    const tab = await openTab(session);
+    hear(tab, T0 + days * DAY);
+    locks.slow = 3300;
+    const forms = tab.settle(A);
+    await vi.advanceTimersByTimeAsync(3000);
+    await forms;
+    const opened = [...tab.session.map].filter(([k]) => k !== 'bms-tab');
+    await vi.advanceTimersByTimeAsync(30_000);
+    locks.slow = 0;
+    tab.use();
+    return { tab, opened, now: [...tab.session.map].filter(([k]) => k !== 'bms-tab') };
+  }
+  async function left() {
+    vi.useFakeTimers({ toFake: ['Date', 'performance', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(T0);
+    const one = await openTab();
+    hear(one, T0);
+    await one.settle(A);
+    one.type('withdrawal:a:1', 'k', { note: 'Test Person 01' });
+    await one.lose('k');
+    one.close();
+    return one;
+  }
+
+  it('changes nothing under the open forms: not what this tab holds, though it is over 6 days old', async () => {
+    const one = await left();
+    const { opened, now, tab } = await slowly(7, one.session);
+    expect(tab.draft('withdrawal:a:1')?.draft).toEqual({ note: 'Test Person 01' });
+    expect(now).toEqual(opened);
+  });
+
+  it('nor what another tab took over meanwhile: the form stays open with its draft', async () => {
+    const one = await left();
+    const asleep = new Store();
+    asleep.map = new Map(one.session.map);
+    vi.setSystemTime(T0 + HOUR);
+    const two = await openTab();
+    hear(two, T0 + HOUR);
+    await two.settle(A);
+    expect(two.keys()).toEqual(['k']);
+    const { opened, now, tab } = await slowly(1, asleep);
+    expect(tab.keys()).toEqual(['k']);
+    expect(now).toEqual(opened);
+  });
+
+  it('and brings nothing in: what a closed tab left waits for the next start', async () => {
+    await left();
+    const { tab } = await slowly(1);
+    expect(tab.keys()).toEqual([]);
+    tab.close();
+    const next = await openTab();
+    await next.settle(A);
+    expect(next.keys()).toEqual(['k']);
+  });
 });
