@@ -11,7 +11,7 @@ import { SettingRow } from '../../../app/ui/SettingRow';
 import { Hint } from '../../../app/ui/Hint';
 import { InstallPanel } from '../../../install/InstallPrompt';
 import { isIosDevice } from '../../../install/install';
-import { type PushState, createPush } from '../../../push/push';
+import { PushFailed, type PushState, blockedHelp, createPush } from '../../../push/push';
 
 // Notifications (ADR-050). For the person using this device: install BMS as an app, choose how it looks (issue #452), and turn on notifications
 // for the things that need them (a sale voided, a write-off made alone, an approval limit raised, stock sent to their branch, an
@@ -23,6 +23,8 @@ const defaultPush = createPush();
 
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong. Try again.');
 
+const isOn = (state: PushState | undefined) => state === 'on';
+
 /** What the switch says about this device, in plain words. */
 export function stateWords(state: PushState | undefined, ios: boolean): string {
   switch (state) {
@@ -31,7 +33,7 @@ export function stateWords(state: PushState | undefined, ios: boolean): string {
     case 'off':
       return 'Off. Turn it on to hear when something needs you.';
     case 'blocked':
-      return 'Blocked. This browser was told not to show notifications from BMS. Allow them in the browser settings for this site, then come back here.';
+      return `Blocked. ${blockedHelp(ios)}`;
     case 'not_offered':
       return 'Notifications are not switched on for BMS here yet. Ask your administrator.';
     case 'unsupported':
@@ -46,20 +48,30 @@ export function stateWords(state: PushState | undefined, ios: boolean): string {
 export function PushToggle({ push = defaultPush }: { push?: ReturnType<typeof createPush> }) {
   const queryClient = useQueryClient();
   const state = useQuery({ queryKey: ['push-state'], queryFn: () => push.state(), retry: false });
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
   // busy-exempt: the switch sends it on change and says Working itself
   const change = useMutation({
-    mutationFn: (on: boolean) => (on ? push.enable() : push.disable()),
+    mutationFn: ({ work }: { on: boolean; work: Promise<PushState> }) => work,
     onSuccess: (next) => {
       setError(null);
       queryClient.setQueryData(['push-state'], next);
       void queryClient.invalidateQueries({ queryKey: ['push-devices'] });
     },
-    onError: (e) => setError(messageOf(e)),
-    meta: { success: (_: unknown, on: boolean) => (on ? 'Notifications turned on' : 'Notifications turned off'), what: 'The change to notifications on this phone' },
+    onError: (e) => {
+      setError(e);
+      void queryClient.invalidateQueries({ queryKey: ['push-state'] });
+    },
+    meta: { success: (next: PushState, { on }: { on: boolean }) => (on !== isOn(next) ? null : on ? 'Notifications turned on' : 'Notifications turned off'), what: 'The change to notifications on this phone' },
   });
+  // Started here and not by the mutation, which waits a moment first: the browser's question must come inside the tap (issue #1779).
+  const start = (on: boolean) => {
+    if (change.isPending) return;
+    const work = on ? push.enable() : push.disable();
+    work.catch(() => undefined);
+    change.mutate({ on, work });
+  };
   const current = state.data;
-  const on = current === 'on';
+  const on = isOn(current);
   // Only a state the person can change shows an enabled switch: blocked, unsupported and not offered are explained instead.
   const usable = current === 'on' || current === 'off';
   return (
@@ -69,16 +81,22 @@ export function PushToggle({ push = defaultPush }: { push?: ReturnType<typeof cr
         role="switch"
         checked={on}
         disabled={!usable || change.isPending}
-        onChange={(e) => change.mutate(e.target.checked)}
+        onChange={(e) => start(e.target.checked)}
         aria-describedby="push-state-words"
       />
       <p id="push-state-words" role="status">
-        {change.isPending ? 'Working.' : state.isError ? 'Could not check this device. Reload the page.' : stateWords(current, isIosDevice())}
+        {change.isPending ? 'Working. This can take up to a minute.' : state.isError ? 'Could not check this device. Reload the page.' : stateWords(current, isIosDevice())}
       </p>
-      {error && (
-        <p role="alert" className="alert alert-danger">
-          {error}
-        </p>
+      {error && !change.isPending && (
+        <div className="alert alert-danger alert-stack">
+          <div role="alert">
+            {error instanceof PushFailed && <strong>{error.title} </strong>}
+            {messageOf(error)}
+          </div>
+          <BusyButton type="button" className="btn-sm" busy={change.isPending} onClick={() => start(change.variables?.on ?? true)}>
+            Try again
+          </BusyButton>
+        </div>
       )}
     </div>
   );

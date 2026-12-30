@@ -682,3 +682,19 @@ table.ask-sides-lines tbody td {
 .ask-line .link-row {
   margin-bottom: var(--space-4);
 }
+
+/* The card that offers notifications (issue #1779): one gap between its parts and no margins of their own, so nothing but its padding
+   stands round the buttons. Its last word has Close beside it, not on a line of its own. */
+.notify-card {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.notify-card :is(h2, p) {
+  margin: 0;
+}
+
+.notify-card-done {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}

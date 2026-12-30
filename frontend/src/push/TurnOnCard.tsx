@@ -1,19 +1,20 @@
 import { Link } from '@tanstack/react-router';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { BusyButton } from '../app/ui/BusyButton';
-import { getServerState, getState, subscribe } from '../install/install';
-import { type PushState, createPush } from './push';
+import { getServerState, getState, isIosDevice, subscribe } from '../install/install';
+import { PushFailed, type PushState, blockedHelp, createPush } from './push';
 import { dueToAsk, readAsk, recordDone, recordNotNow } from './turn-on';
 
 // "Get told when something needs you?" (issue #412, ADR-057). A one-tap card in the staff area, shown the first time someone opens
 // the installed app or right after they accept the install, while this device can have notifications and does not yet. The Turn on
 // button is the tap a browser requires before it may ask for permission: nothing is asked when the card appears. Not now asks again
 // after a few days, at most a few times (turn-on.ts). Once allowed, the staff area re-registers the device quietly on every visit
-// (push.sync), so the card is not needed again. The Notifications page keeps its own switch, unchanged.
+// (push.sync), so the card is not needed again. The Notifications page keeps its own switch. A try that did not go through stays on
+// the card with what to do and Try again (issue #1779); left like that, the card asks again the next time the app opens.
 
 const defaultPush = createPush();
 
-type Push = Pick<ReturnType<typeof createPush>, 'state' | 'turnOn'>;
+type Push = Pick<ReturnType<typeof createPush>, 'state' | 'enable'>;
 
 export function TurnOnCard({ push = defaultPush, now = () => Date.now() }: { push?: Push; now?: () => number }) {
   const install = useSyncExternalStore(subscribe, getState, getServerState);
@@ -21,7 +22,8 @@ export function TurnOnCard({ push = defaultPush, now = () => Date.now() }: { pus
   const [asking, setAsking] = useState(() => dueToAsk(readAsk(), now()));
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ title: string; help: string } | null>(null);
+  const [failed, setFailed] = useState<{ title: string; help: string } | null>(null);
 
   useEffect(() => {
     if (!moment || !asking) return;
@@ -42,13 +44,14 @@ export function TurnOnCard({ push = defaultPush, now = () => Date.now() }: { pus
 
   if (done) {
     return (
-      <aside className="card stack" aria-label="Notifications" data-tour="turn-on-card">
-        <p role="status">{done}</p>
-        <p className="cluster">
-          <button type="button" className="btn-ghost btn-sm" onClick={() => setDone(null)}>
-            Close
-          </button>
-        </p>
+      <aside className="card notify-card notify-card-done" aria-label="Notifications" data-tour="turn-on-card">
+        <div role="status">
+          <p><strong>{done.title}</strong></p>
+          <p>{done.help}</p>
+        </div>
+        <button type="button" className="btn-ghost btn-sm" onClick={() => setDone(null)}>
+          Close
+        </button>
       </aside>
     );
   }
@@ -57,22 +60,22 @@ export function TurnOnCard({ push = defaultPush, now = () => Date.now() }: { pus
   async function turnOn() {
     setBusy(true);
     try {
-      const next = await push.turnOn();
+      // The first thing in the tap: enable asks the browser's question before it waits for anything.
+      const next = await push.enable();
       if (next === 'on') {
         recordDone();
-        setDone('Notifications are on. This device will tell you when something needs you.');
+        setDone({ title: 'Notifications are on.', help: 'This device will tell you when something needs you.' });
       } else if (next === 'blocked') {
         recordDone();
-        setDone('The browser said no. You can allow notifications later in the browser settings, then turn them on in Notifications.');
+        setDone({ title: 'Notifications are blocked on this device.', help: blockedHelp(isIosDevice()) });
       } else {
         // The question was closed without an answer: the same as Not now.
         recordNotNow(now());
       }
       setAsking(false);
-    } catch {
-      recordNotNow(now());
-      setAsking(false);
-      setDone('Could not turn notifications on. You can try again in Notifications.');
+    } catch (e) {
+      const why = e instanceof PushFailed ? e : new PushFailed('phone', e);
+      setFailed({ title: why.title, help: why.message });
     } finally {
       setBusy(false);
     }
@@ -84,22 +87,26 @@ export function TurnOnCard({ push = defaultPush, now = () => Date.now() }: { pus
   }
 
   return (
-    <aside className="card stack" aria-labelledby="turn-on-title" data-tour="turn-on-card">
-      <h2 id="turn-on-title">Get told when something needs you?</h2>
-      <p>
-        A new order for your shop, an order you took on its way or delivered, stock running low, credit payments to collect, and the day's
-        sales at closing. A notification never shows a customer's name, a phone number or an amount.
-      </p>
-      <p className="cluster">
+    <aside className="card notify-card" aria-labelledby="turn-on-title" data-tour="turn-on-card">
+      <h2 id="turn-on-title">{failed ? failed.title : 'Get told when something needs you?'}</h2>
+      {failed ? (
+        <p role="alert">{failed.help}</p>
+      ) : (
+        <p>
+          A new order for your shop, an order you took on its way or delivered, stock running low, credit payments to collect, and the day's
+          sales at closing. A notification never shows a customer's name, a phone number or an amount.
+        </p>
+      )}
+      <div className="cluster">
         <BusyButton type="button" className="btn-primary" busy={busy} onClick={() => void turnOn()}>
-          Turn on
+          {failed ? 'Try again' : 'Turn on'}
         </BusyButton>
         <button type="button" /* busy-exempt: not now is local only and waits for turn on */ className="btn-ghost" disabled={busy} onClick={notNow}>
           Not now
         </button>
-      </p>
-      <p className="hint">
-        You can change this any time in <Link to="/staff/notifications">Notifications</Link>.
+      </div>
+      <p className="hint" role="status">
+        {busy ? 'This can take up to a minute.' : <>You can change this any time in <Link to="/staff/notifications">Notifications</Link>.</>}
       </p>
     </aside>
   );

@@ -37,6 +37,9 @@ stay and work again when keys are set (with the old pair; a new pair needs the r
 - No notification arrives: check the outbox failed list in the operator portal for `push` rows. `no_device` means the person has no
   device; `no_deliverable_device` means every device was rejected (a key mismatch after a rotation); a row that stays pending is being retried.
 - A device is removed by itself when its push service says it is gone (404 or 410). A rejected device is kept.
+- A person says that turning on failed: the app says it only when the server gave no answer and its list has no new device, or when a step
+  before that stopped (issue #1779). The browser console of that device has the step: `question`, `worker`, `phone`, `no_answer` or
+  `refused`, with the kind of error. It is not sent to the server. Try again carries on from where it stopped.
 - Logs carry the outbox id, counts and the push service's status only: never an endpoint, a key or the text.
 - The service worker file `/push-sw.js` is served `no-cache`; if handlers look stale after a deploy, hard refresh the installed app once.
 
