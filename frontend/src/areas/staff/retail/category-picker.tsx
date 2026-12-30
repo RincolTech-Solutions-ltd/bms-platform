@@ -354,8 +354,10 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
   };
   const added = (row: Category, chosen: boolean) =>
     keep(row, chosen ? `Added the ${thing} ${row.name ?? ''}.${row.code_prefix ? ` Its item codes start with ${row.code_prefix}.` : ''}` : notChosen(row.name, things), chosen);
-  const chose = (row: Category, on: boolean, chosen: boolean) =>
-    (on ? keep(row, chosen ? `Switched ${row.name ?? ''} on and chose it.` : `${row.name ?? ''} is switched on again, but not chosen here.`, chosen) : pick(row.id ?? ''));
+  const chose = (row: Category, on: boolean, chosen: boolean) => {
+    if (!on) pick(row.id ?? '');
+    else keep(row, chosen ? `Switched ${row.name ?? ''} on and chose it.` : `${row.name ?? ''} is switched on again, but not chosen here.`, chosen);
+  };
   // The shared add sheet (issue #688); `added` and `chose` choose the category, so `done` only closes the sheet.
   const add = useAddInPlace({ thing, onAdded: () => undefined, form: (done, cancel) => (
     <AddCategory id={id} thing={thing} initial={addName} existing={all.data ?? choicesList} onCancel={cancel} keeps={keeps} canAsk={(me.permissions ?? []).includes(MANAGE)}
@@ -369,7 +371,10 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
         setKept(row);
         pick(row.id ?? '');
       }}
-      onChoose={(row, on) => chose(row, on, done({ value: row.id ?? '', label: row.name ?? '' }))} />
+      onChoose={(row, on) => {
+        const chosen = done({ value: row.id ?? '', label: row.name ?? '' });
+        chose(row, on, chosen);
+      }} />
   ) });
   // The list closes and the field holds the focus, which the add sheet gives back when it closes.
   const startAdd = (name: string) => { setAddName(name); setOpen(false); document.getElementById(id)?.focus(); add.open(); };

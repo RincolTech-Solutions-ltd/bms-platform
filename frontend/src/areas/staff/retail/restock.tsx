@@ -14,7 +14,7 @@ import { chosenUnitHint, listIsStale, redraftOf } from './restock-correct-state'
 import { Gate, Money, Note, Problem, ProductPicker, money, useProfitAccess, buttonAmount } from './ui';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
-import { ScreenToast, useSayDone, useItemAdded } from './toast';
+import { ScreenToast, useSayDone, useSayLate, useItemAdded } from './toast';
 import { BACKDATE, PROFIT, TRANSFER, UNITS, canUse, capabilityOn, forForm, holdsAt } from './permissions';
 import { entryDate } from './cash-state';
 import { DateField } from './cash-ui';
@@ -329,6 +329,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   edited?: Purchase;
 }) {
   const sayDone = useSayDone();
+  const sayLate = useSayLate();
   // Issue #1739: said on the panel of the delivery kept on the phone too, which stays when the toast has gone.
   const [photoLeft, setPhotoLeft] = useState(false);
   const { me, branch } = useStaff();
@@ -816,7 +817,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                 queryClient.setQueryData<Supplier[]>(['retail', 'suppliers'], (was) => was && [...was.filter((y) => y.id !== x.id), x]);
                 void queryClient.invalidateQueries({ queryKey: ['retail', 'suppliers'] });
                 const chosen = done({ value: x.id ?? '', label: x.name ?? '' });
-                show(chosen ? `Added the supplier ${x.name ?? ''}.` : notChosen(x.name, 'suppliers'), chosen ? 'success' : 'info');
+                if (chosen) show(`Added the supplier ${x.name ?? ''}.`, 'success');
+                else sayLate(notChosen(x.name, 'suppliers'));
               },
             }}
           />

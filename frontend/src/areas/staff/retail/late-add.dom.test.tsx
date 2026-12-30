@@ -197,7 +197,7 @@ describe('an add with no sheet of its own, answered after it was closed', () => 
     fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[0]!);
     vi.spyOn(retail, 'listCustomerGroups').mockResolvedValue([row('x9', 'Test Nine')] as never);
     await group.answer(row('x9', 'Test Nine'));
-    expect((await screen.findByLabelText('Customer group') as HTMLSelectElement).value).toBe('');
+    expect((await screen.findByRole('combobox', { name: 'Customer group' }) as HTMLSelectElement).value).toBe('');
     expect(said()).toContain('Test Nine is now in your customer groups, but not chosen here.');
   });
 

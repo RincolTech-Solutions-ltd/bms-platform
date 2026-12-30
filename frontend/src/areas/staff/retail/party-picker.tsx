@@ -50,6 +50,7 @@ function AddParty({ id, addable, thing, keeps, onAdded, onCancel }: {
   // chosen at once; a switch back on (ADR-147) needs the server's list, so it is only ever sent online.
   const addRecord = useRecordAdd('party');
   const open = useOnScreen();
+  const late = (party: CashParty, switchOn: boolean) => (switchOn ? `${party.name ?? ''} is switched on again, but not chosen here.` : notChosen(party.name, 'list'));
   const add = useMutation({
     mutationFn: async (switchOn: boolean): Promise<CashParty & { keptWords?: string }> => {
       if (switchOn) return retail.createCashParty({ name: name.trim(), kind, switch_on: true });
@@ -71,7 +72,7 @@ function AddParty({ id, addable, thing, keeps, onAdded, onCancel }: {
       }
       setOff(e instanceof RetailError && e.code === 'party_switched_off' ? e.problem : undefined);
     },
-    meta: { success: (party: CashParty & { keptWords?: string }, switchOn: boolean) => party.keptWords ?? (!open() ? (switchOn ? `${party.name ?? ''} is switched on again, but not chosen here.` : notChosen(party.name, 'list')) : party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list'), what: 'The new name on the list' },
+    meta: { success: (party: CashParty & { keptWords?: string }, switchOn: boolean) => party.keptWords ?? (!open() ? late(party, switchOn) : party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list'), what: 'The new name on the list' },
   });
   const edited = () => { setOff(undefined); add.reset(); };
   const offName = typeof off?.existing_name === 'string' ? off.existing_name : name.trim();
