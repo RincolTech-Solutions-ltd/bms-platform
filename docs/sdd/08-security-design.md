@@ -973,8 +973,9 @@ Notes:
   Issue #1628 (ADR-243 decision 12): the check of wholesale prices while typed needs `retail.pricelist.manage`, names the lowest price under
   the same rule, answers nothing to a cost from a caller without `retail.profit.read`, and shares the limit of the live check.
   Issue #1787: on a line priced from a price list with no band set of its own, `retail.price.override` lets a seller type a price above the one in the
-  list and not below it; `retail.price.edit` lets its holder go down to the cost. The refusal names the price in the list to anyone, as the line shows it
-  already, and never the cost. No permission is added.
+  list and not below it; `retail.price.edit` lets its holder go down to the cost. Off the list the same seller is held to the lowest price
+  the owner's lists have. The refusal names the price in the list the line is priced from to anyone, as the line shows it already; that of a list the sale does not
+  use only to a holder of `retail.pricelist.use` or `retail.pricelist.manage`; and never the cost. No permission is added.
   Issue #1145 (ADR-171 decision 3): Prices to check (`GET /retail/prices/to-check`) needs `retail.price.edit`, the permission
   of the price change it leads to, and `retail.profit.read`, because every row shows the cost it checked and the lowest price
   allowed; without both the route answers 403, the page is closed and the done screens show no note. Update prices is the

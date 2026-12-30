@@ -1018,7 +1018,13 @@ final class SalesApi {
             @Schema(
                     description = "Issue #1073: the day the line is priced at, as the sale is; Edit this sale sends"
                             + " the sale's date. Defaults to today; never in the future")
-            LocalDate saleDate) {}
+            LocalDate saleDate,
+
+            @Schema(
+                    description =
+                            "Issue #1787: true for a line of a sale being corrected whose quantity changed and whose price"
+                                    + " stays; a price the owner had for that quantity on the sale's day is then enough")
+            Boolean keptPrice) {}
 
     @Schema(
             name = "RetailPriceFloorCheckResult",
@@ -1033,14 +1039,17 @@ final class SalesApi {
                             "minimum_profit when a band applies (cost plus the band's minimum profit), above_cost when"
                                     + " none does (the price must be above cost). A line priced from a list with no band"
                                     + " set of its own (issue #1787): list_price for staff (the price in the list),"
-                                    + " at_cost for a holder of retail.price.edit or when that price is below the cost",
-                    allowableValues = {"minimum_profit", "above_cost", "list_price", "at_cost"})
+                                    + " at_cost for a holder of retail.price.edit or when that price is below the cost."
+                                    + " owner_price for staff on a line not priced from a list: the lowest price the"
+                                    + " owner's lists have for the item, or its own selling price if less",
+                    allowableValues = {"minimum_profit", "above_cost", "list_price", "at_cost", "owner_price"})
             String rule,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(
                     description = "The lowest price allowed per unit sold, sent only when ok is false: to anyone under"
                             + " list_price, under minimum_profit and at_cost to a caller with"
-                            + " retail.profit.read at the branch")
+                            + " retail.profit.read at the branch, under owner_price to a caller who may use or manage"
+                            + " price lists or when it is the item's own selling price")
             Long lowestPriceMinor) {}
 }

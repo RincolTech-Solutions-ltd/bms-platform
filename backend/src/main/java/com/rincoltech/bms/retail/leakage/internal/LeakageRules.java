@@ -653,7 +653,8 @@ final class LeakageRules {
                     "/staff/retail/margins",
                     n -> n.shop(branchId) + ": " + items.size()
                             + (items.size() == 1 ? " item was" : " items were")
-                            + " sold below cost or the minimum profit in the last 4 weeks, " + m.of(floor)
+                            + " sold below cost, the minimum profit or your list price in the last 4 weeks, "
+                            + m.of(floor)
                             + " under the lowest allowed prices"
                             + (cost > 0 ? ", " + m.of(cost) + " of it below cost" : "")
                             + (oneTop ? "; the most was " + top.item() + ", " + m.of(top.belowFloorMinor()) : "")

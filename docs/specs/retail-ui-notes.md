@@ -2526,10 +2526,12 @@ picker says so), 27 (`DataPicker`), 30 (the live field error). Tests: `profit-ba
 ## A wholesale price is the least staff may sell at (issue #1787, ADR-020 amendment, FR-RET-153)
 
 There is no control for it. Under the wholesale boxes, on Quick add, Buy stock and an item's Change sheet, one quiet line says "Staff cannot sell below these
-prices."; it is left out for a list with a minimum profit of its own. A price too low is said under its box, before the server answers only to whoever may see
+prices."; it is left out for a list with a minimum profit of its own, and until that is known (someone who may not read the bands never sees it). A price too low is said under its box, before the server answers only to whoever may see
 profit ("This is below the buying price, UGX 700."), then "Too low to sell at: the lowest price allowed is UGX 700." On Sell and Edit this sale the
 words under the price are "The selling price is too low. The lowest price in this price list is UGX 7,000." for staff, and name the buying price only to
-whoever may see it; the confirm for `retail.price.below_cost` then reads "Sell below the price in the list anyway". A refused save shows the server's own words.
+whoever may see it; the confirm for `retail.price.below_cost` then reads "Sell below the price in the list anyway". On a line
+not priced from a list they are "The selling price is too low. The lowest price allowed is UGX 7,000.", or "The selling price is below the lowest price the
+owner allows." for someone who may not see the lists. Edit this sale asks only about lines that changed. A refused save shows the server's own words.
 In Retail settings General and each set are `FoldedRow`s that say what is set and whom it is for; a row with an
 error stays open, and Undo beside Save takes typed changes back. One line there says "These do not apply to wholesale and other price lists without a set of their own." Rules touched: 17 (plain words), 25, 30, rows and not cards. Tests: `wholesale-item-page.dom.test.tsx`,
 `wholesale-prices.dom.test.tsx`, `sale-price-floor.dom.test.tsx`, `profit-bands.dom.test.tsx`, `profit-bands-state.test.ts`, `layout/profit-bands.layout.test.ts`.

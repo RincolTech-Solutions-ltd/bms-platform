@@ -6,9 +6,11 @@ import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import com.rincoltech.bms.retail.catalogue.RetailPricing;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.GroupRef;
+import com.rincoltech.bms.retail.catalogue.RetailPricing.LimitingList;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.ListedPrice;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.PriceListRef;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Customer;
@@ -39,6 +41,7 @@ import org.springframework.stereotype.Component;
 class SalesPricing {
 
     static final String USE = "retail.pricelist.use";
+    static final String MANAGE = "retail.pricelist.manage";
     static final String OVERRIDE = "retail.price.override";
     static final int MIN_REASON = 5;
 
@@ -189,6 +192,11 @@ class SalesPricing {
         return "list".equals(now.source()) && now.priceMinor() == charged ? now : onTheDay;
     }
 
+    /** The list as it is, for a caller who found it usable. */
+    Chosen named(UUID listId) {
+        return active(listId, "request");
+    }
+
     /** Whether this business has the list, switched on or off, for this seller or not (issue #1613). */
     boolean known(UUID listId) {
         return pricing.priceList(listId).isPresent();
@@ -203,9 +211,27 @@ class SalesPricing {
             return false;
         }
         LocalDate today = today();
-        LocalDate since = pricesAsOf == null
-                ? today
-                : pricesAsOf.atZone(tenant.profile().timezone()).toLocalDate();
+        return hadPrice(
+                listId,
+                sold,
+                charged,
+                pricesAsOf == null
+                        ? today
+                        : pricesAsOf.atZone(tenant.profile().timezone()).toLocalDate(),
+                today);
+    }
+
+    /**
+     * Whether the price of a line that is being corrected, whose quantity changed and whose price did not, was one the owner had
+     * for the new quantity on the day of the sale (issue #1787): in the list, or the item's own ({@code ownThen}, or the one of now).
+     */
+    boolean stoodThen(Chosen list, Sold sold, long price, LocalDate day, long ownThen) {
+        return price == ownThen
+                || price == sold.retailMinor()
+                || list != null && hadPrice(list.id(), sold, price, day, day);
+    }
+
+    private boolean hadPrice(UUID listId, Sold sold, long charged, LocalDate since, LocalDate today) {
         return pricing.hadPrice(listId, sold.productId(), sold.unitId(), sold.qty(), charged, since, today)
                 || sold.pack() != null
                         && pricing.hadPriceFromPiece(
@@ -277,26 +303,51 @@ class SalesPricing {
     /** The same for staff: the price in the list for this unit at this quantity. */
     static final String LIST_PRICE = "list_price";
 
+    /** For staff on a line not priced from a list: the lowest price the owner's lists have for it, or the item's own if less. */
+    static final String OWNER_PRICE = "owner_price";
+
     /**
      * What a price is held to: whether it is enough, by which rule, and the least one of what the line is sold in may cost
-     * (null when the rule is above_cost). Under list_price that is a price the seller sees anyway; under the other rules it
-     * tells the cost, so the caller names it only to someone who may see profit.
+     * (null when the rule is above_cost). {@code named}: that figure is a price this seller may see. Otherwise it tells the cost, or a
+     * price of a list the seller may not open, so the caller names a cost only to someone who may see profit and the other to nobody.
      */
-    record Held(boolean ok, String rule, Long lowestMinor) {}
+    record Held(boolean ok, String rule, Long lowestMinor, boolean named) {
+
+        /** A rule of the cost: what it comes to is named only to a reader of profit. */
+        Held(boolean ok, String rule, Long lowestMinor) {
+            this(ok, rule, lowestMinor, false);
+        }
+
+        /** Whether the figure may be named to someone who does or does not see profit. */
+        boolean mayName(boolean seesProfit) {
+            return lowestMinor != null && (named || seesProfit && !OWNER_PRICE.equals(rule));
+        }
+    }
 
     /**
      * The one rule of the sale, of an order or a quotation, of an offline sale and of the live check (issues #1022, #1064, #1787).
-     * {@code d} is how the line is priced, null while price lists are off. A line not priced from a list, or priced from one with
-     * bands of its own, is held to the bands. One priced from any other list is held to the price in that list, as resolved
+     * {@code d} is how the line is priced, null for no list. A line priced from a list with bands of its own is held to those. A line
+     * not priced from a list is held to the bands and, for staff, to the lowest price the owner's lists have for it
+     * ({@link #ownersLowest}), whichever is more. One priced from any other list is held to the price in that list, as resolved
      * for this unit and quantity: a break of the list for this quantity, a pack that follows the piece. That is so for staff
      * and as long as that price is itself not below the cost; otherwise to the cost. A pack that follows a piece priced at the
      * cost can round to less than the cost of its pieces; the owner's price stands then.
      * {@code asSaved}: a phone with no network charged a price it had saved, so it is held to the cost only.
+     * {@code on} is the day the line is priced at.
      */
-    Held hold(UUID branch, Sold sold, long priceMinor, long costMinor, Decision d, boolean asSaved) {
+    Held hold(UUID branch, Sold sold, long priceMinor, long costMinor, Decision d, boolean asSaved, LocalDate on) {
         UUID listId = d != null && "list".equals(d.source()) ? d.listId() : null;
         Long floor = pricing.profitFloorMinor(costMinor, sold.productId(), listId);
         boolean ok = clears(sold, priceMinor, costMinor, floor);
+        if (listId == null && !asSaved && !mayGoBelowListPrice(branch)) {
+            Long least = ownersLowest(sold, priceMinor, on);
+            // Where that price is itself under the bands, or not above the cost, those are the higher limit.
+            if (least != null && clears(sold, least, costMinor, floor)) {
+                Principal who = CurrentPrincipal.require();
+                boolean named = least == sold.retailMinor() || who.may(USE, branch) || who.may(MANAGE, branch);
+                return new Held(false, OWNER_PRICE, least, named);
+            }
+        }
         if (listId == null || floor == null || pricing.hasOwnMinimum(listId)) {
             return new Held(
                     ok, floor == null ? ABOVE_COST : MINIMUM_PROFIT, floor == null ? null : lowest(sold, floor));
@@ -304,12 +355,47 @@ class SalesPricing {
         boolean stands =
                 clears(sold, d.priceMinor(), costMinor, floor) || d.pieceMinor() != null && d.pieceMinor() >= floor;
         if (stands && !asSaved && !mayGoBelowListPrice(branch)) {
-            return new Held(priceMinor >= d.priceMinor(), LIST_PRICE, d.priceMinor());
+            return new Held(priceMinor >= d.priceMinor(), LIST_PRICE, d.priceMinor(), true);
         }
         long lowest = lowest(sold, floor);
         return stands
                 ? new Held(ok || priceMinor >= d.priceMinor(), AT_COST, Math.min(lowest, d.priceMinor()))
                 : new Held(ok, AT_COST, lowest);
+    }
+
+    /**
+     * The least staff may type for a line that is not priced from a list, when {@code typedMinor} is below it, else null (issue
+     * #1787): the lowest price the owner's lists have for this unit and quantity on the day, and never more than the
+     * item's own selling price, which always sells. Only lists that are on and have no bands of their own count. A list given to a customer or
+     * a group holds their price, which must not lower the limit for everybody, so it counts only when no other list has a price
+     * for the item. Null while price lists are off.
+     */
+    private Long ownersLowest(Sold sold, long typedMinor, LocalDate on) {
+        boolean ownSet = sold.retailMinor() > 0;
+        if (ownSet && typedMinor >= sold.retailMinor() || !on()) {
+            return null;
+        }
+        Long forAll = null;
+        Long forSome = null;
+        for (LimitingList l : pricing.limitingLists(sold.productId())) {
+            Decision d = priceIn(l.id(), sold, on);
+            boolean listed = "list".equals(d.source());
+            // A pack held at its lower retail price costs that much from the list too.
+            if (!listed && d.pieceMinor() == null) {
+                continue;
+            }
+            if (l.given()) {
+                forSome = forSome == null ? d.priceMinor() : Math.min(forSome, d.priceMinor());
+            } else {
+                forAll = forAll == null ? d.priceMinor() : Math.min(forAll, d.priceMinor());
+            }
+        }
+        Long lowest = forAll != null ? forAll : forSome;
+        if (lowest == null) {
+            return null;
+        }
+        long least = ownSet ? Math.min(lowest, sold.retailMinor()) : lowest;
+        return typedMinor < least ? least : null;
     }
 
     /**

@@ -24,6 +24,8 @@ A price list is a group of prices, like Wholesale, not one item. To give an item
 
 A price in a list can be any price from the buying price up. Staff cannot sell below it when they sell from that list. With a price for 10 or more, the lower price counts from 10 on.
 
+On a sale without a list, staff cannot type less than the lowest price your lists have for the item. A list you gave to one customer or group is left out there, unless no other list has a price for the item.
+
 Typed a wrong price? Add the right one the same way: it takes over at once, also on the same day. **End** stops a price that started today at once; an older price ends after today.
 
 **End** asks first, and says what the item sells at after that.

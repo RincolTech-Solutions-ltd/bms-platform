@@ -16,7 +16,7 @@ One button changes how many you have, the name, the selling price and the wholes
 
 Do you sell wholesale too? Tap **Wholesale prices** under the selling price. Change the prices you want, or empty a box to take that price off, then tap **Save**. A package left empty follows the wholesale price of one piece. A new selling price never changes the wholesale prices, and a new wholesale price never changes the selling price. A price that is too low to sell at is said under its box. At the sale, the average buying price of the shop decides what is too low. Only someone who may change price lists sees this row.
 
-A wholesale price can be any price from the buying price up. The minimum profit in **Retail settings** is for retail prices and does not stop it. Staff cannot sell below the wholesale price you set. If you change prices yourself, you can go lower at a sale, down to the buying price.
+A wholesale price can be any price from the buying price up. The minimum profit in **Retail settings** is for retail prices and does not stop it. Staff cannot type a price below the wholesale price at a sale, also when Wholesale is not chosen. If the item's own selling price is lower, they can still sell at that. If you change prices yourself, you can go lower.
 
 > The buying price is not typed here. It is the average of what you paid for the stock in that shop, so it changes when you buy, and your past profit stays right. Paid a different price? Correct the purchase in **Past purchases**.
 

@@ -324,6 +324,31 @@ describe('the minimum profit floor (issue #1022)', () => {
     await waitFor(() => expect(editSale).toHaveBeenCalledTimes(1));
   });
 
+  it('puts right how a sale was paid without a word about its prices, whatever the price in the list is now (issue #1787)', async () => {
+    checkPriceFloor.mockResolvedValue({ ok: false, rule: 'list_price', lowest_price_minor: 30_000 });
+    editSale.mockResolvedValue({ ...gg2, id: 's2', sale_no: 'RS00000002' });
+    screenOf(admin, <EditSaleAction sale={gg2} />);
+    open();
+    fireEvent.click(screen.getByRole('radio', { name: 'Bank' }));
+    fireEvent.change(why(), { target: { value: 'Paid at the bank' } });
+    await new Promise((done) => setTimeout(done, 500));
+    expect(checkPriceFloor).not.toHaveBeenCalled();
+    expect(ready(save())).toBe(true);
+    fireEvent.submit(screen.getByRole('form', { name: 'Edit this sale' }));
+    await waitFor(() => expect(editSale).toHaveBeenCalledTimes(1));
+  });
+
+  it('says that a price is below what the owner allows, without the figure for someone who may not see it (issue #1787)', async () => {
+    checkPriceFloor.mockResolvedValue({ ok: false, rule: 'owner_price' });
+    screenOf(belowCostHolder, <EditSaleAction sale={gg2} />);
+    open();
+    fireEvent.change(price(), { target: { value: '100' } });
+    fireEvent.change(why(), { target: { value: 'Wrong price typed' } });
+    await waitFor(() => expect(screen.getByTestId('edit-price-floor-0').textContent).toBe('The selling price is below the lowest price the owner allows.'));
+    fireEvent.submit(screen.getByRole('form', { name: 'Edit this sale' }));
+    expect(await screen.findByRole('button', { name: 'Sell below the lowest price anyway' })).toBeTruthy();
+  });
+
   it('names the lowest price allowed when the server sends it (issue #1064)', async () => {
     checkPriceFloor.mockResolvedValue({ ok: false, rule: 'minimum_profit', lowest_price_minor: 12500 });
     screenOf(admin, <EditSaleAction sale={gg2} />);

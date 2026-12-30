@@ -14,8 +14,10 @@ A minimum profit stops a sale at a retail price that is too low. You say how muc
 3. Tap **Save profit bands**.
 4. Should cables, for example, have other amounts? Tap **Add a set**, give it a name and its amounts, and choose the categories that use it. Tap **Save profit bands**.
 
-What about wholesale? A price you set in Wholesale, or in another price list, is not held to these amounts. You can set any price from the buying price up, and staff cannot sell below it. There is nothing to switch off.
+What about wholesale? A price you set in Wholesale, or in another price list, is not held to these amounts. You can set any price from the buying price up, and staff cannot type less at a sale, with or without the list. There is nothing to switch off.
 
 > Do you want a minimum profit on a price list too? Add a set and choose the list under **Price lists that use** it. Then the set decides how low a sale from that list can go, for staff too.
 
 > An item with no price in the list is sold at its own selling price, and the minimum profit counts for it.
+
+> Is an item's own selling price lower than its wholesale price? Then staff can sell at that lower price. Change it on the item if it is a mistake.

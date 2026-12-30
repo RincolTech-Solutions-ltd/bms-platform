@@ -37,8 +37,8 @@ export interface Wholesale {
   nowOf: (productId: string | undefined) => PricesNow | undefined;
   /** The units it has a price for only from a larger quantity. */
   fromOf: (productId: string | undefined) => PricedFrom;
-  /** The list has a minimum profit of its own, which staff are held to instead of the prices in it (issue #1787). */
-  ownMinimum: boolean;
+  /** The prices in this list are the least staff may sell at: it is known to have no minimum profit of its own (issue #1787). */
+  leastForStaff: boolean;
 }
 
 /** The list the prices of this form go in, and what `items` have in it now: from the server, or from the phone with no internet. */
@@ -61,7 +61,8 @@ export function useWholesale(chosen: string | undefined, items: readonly Pick<Pr
     : listState(server, (read.data?.length ?? 0) > 0, chosen);
   const list = state.kind === 'one' ? state.list : undefined;
   const bands = useQuery({ queryKey: ['retail', 'profit-bands'], queryFn: () => retail.profitBands(), enabled: on && !offlineMode && holds(me, PRICE_EDIT), retry: false });
-  const ownMinimum = list !== undefined && (bands.data?.sets?.some((s) => s.price_list_ids?.includes(list.id)) ?? false);
+  // Said only when it is known: a list that is still to be made has no set, and one with a set is judged by that set.
+  const leastForStaff = state.kind === 'new' || Boolean(list?.made) || (list !== undefined && bands.data !== undefined && !bands.data.sets?.some((s) => s.price_list_ids?.includes(list.id)));
   const added = new Set(outbox.map(newItemRef).filter((r): r is string => r !== undefined));
   const asked = useQueries({
     queries: items.map((p) => ({
@@ -88,7 +89,7 @@ export function useWholesale(chosen: string | undefined, items: readonly Pick<Pr
     const held = state.kind === 'new' ? undefined : rowsOf(productId);
     return held ? pricedFrom(held.rows, held.own, today) : {};
   };
-  return { on, state, unread: offlineMode ? WHOLESALE_UNREAD : read.isError ? WHOLESALE_FAILED : 'Reading the price lists.', send: listToSend(state, refInUse(outbox) ?? own.current), nowOf, fromOf, ownMinimum };
+  return { on, state, unread: offlineMode ? WHOLESALE_UNREAD : read.isError ? WHOLESALE_FAILED : 'Reading the price lists.', send: listToSend(state, refInUse(outbox) ?? own.current), nowOf, fromOf, leastForStaff };
 }
 
 export const WHOLESALE_PRICES = 'Wholesale prices';
@@ -215,7 +216,7 @@ export function WholesaleRow({ id, wholesale, item, units, typed, now, onTyped, 
           />
         );
       })}
-      {ready && !wholesale.ownMinimum && <p className="hint" data-testid={`${id}-wholesale-least`}>{WHOLESALE_LEAST}</p>}
+      {ready && wholesale.leastForStaff && <p className="hint" data-testid={`${id}-wholesale-least`}>{WHOLESALE_LEAST}</p>}
     </FoldedRow>
   );
 }

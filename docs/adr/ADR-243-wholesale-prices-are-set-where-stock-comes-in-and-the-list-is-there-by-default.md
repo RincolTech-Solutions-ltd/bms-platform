@@ -90,7 +90,8 @@ phone kept no list.
 14. **A wholesale price is held to the buying price, and staff may not sell below it (issue #1787).** Decision 12 judged a typed price by the list's
    bands, else the category's, else the general ones. Now a list with no set of its own is judged by the cost alone, and one still to be made too.
    One line under the prices says "Staff cannot sell below these prices.", on Quick add, Buy stock and the item's page alike; it is left out for a
-   list with a set of its own, where the set decides. There is nothing to switch. The rule is ADR-020 decision 5, the amendment of 31 Dec 2026.
+   list with a set of its own, where the set decides, and until that is known. It holds for a sale made without the list too; where the item's own selling
+   price is lower, that one sells. There is nothing to switch. The rule is ADR-020 decision 5, the amendment of 31 Dec 2026.
 
 ## Consequences
 

@@ -237,7 +237,7 @@ describe('the wholesale prices on the page of an item', () => {
     const id = await priced(4_400);
     const s = await open();
     await openRow(s);
-    expect(s.getByText('Staff cannot sell below these prices.')).toBeTruthy();
+    expect(await s.findByText('Staff cannot sell below these prices.')).toBeTruthy();
     expect(s.queryByRole('checkbox')).toBeNull();
     cleanup();
     await shop.changeProfitBands((await shop.profitBands()).version ?? 1, { bands: [], sets: [{ name: 'Test set', bands: [{ from_cost_minor: 0, min_profit_minor: 100 }], category_ids: [], price_list_ids: [id] }] });
@@ -247,6 +247,15 @@ describe('the wholesale prices on the page of an item', () => {
     // Such a list is judged by its own amounts, as before.
     type(box(again), String((bulb.cost_minor ?? 0) + 50));
     expect(await again.findByText(`Too low to sell at: the lowest price allowed is UGX ${((bulb.cost_minor ?? 0) + 100).toLocaleString('en-US')}.`)).toBeTruthy();
+  });
+
+  it('does not say it before it is known whether the list has a minimum profit of its own (issue #1787)', async () => {
+    await priced(4_400);
+    vi.spyOn(shop, 'profitBands').mockRejectedValue(new Error('no answer'));
+    const s = await open();
+    await openRow(s);
+    await waitFor(() => expect(shop.profitBands).toHaveBeenCalled());
+    expect(s.queryByText('Staff cannot sell below these prices.')).toBeNull();
   });
 
   it('waits when the list a price was typed for is switched off meanwhile, until the person says where it goes', async () => {

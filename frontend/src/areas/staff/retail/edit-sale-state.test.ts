@@ -15,6 +15,8 @@ const gg2: Sale = {
   paid_minor: 20000,
   lines: [{ id: 'l1', line_no: 1, product_id: 'p1', description: 'Test Item gg2', qty: '1.000', unit_price_minor: 20000, line_total_minor: 20000 }],
 };
+/** The form with another price typed on every line, so each is asked about. */
+const dearer = (form: ReturnType<typeof blankEdit>) => ({ ...form, lines: form.lines.map((l) => ({ ...l, price: '12345' })) });
 const withReason = (form: ReturnType<typeof blankEdit>) => ({ ...form, reason: 'Wrong price typed' });
 
 describe('the form a sale starts with', () => {
@@ -163,7 +165,7 @@ describe('the live floor check of an edited sale (issue #1064)', () => {
         { ...gg2.lines![0]!, line_no: 2, product_id: 'p2', price: { source: 'retail' } },
       ],
     };
-    const asked = floorCheckLines(blankEdit(sale), sale);
+    const asked = floorCheckLines(dearer(blankEdit(sale)), sale);
     expect(asked[0]).toMatchObject({ product_id: 'p1', price_list_id: 'wholesale' });
     expect(asked[1]).toMatchObject({ product_id: 'p2' });
     expect(asked[1]).not.toHaveProperty('price_list_id');
@@ -171,8 +173,23 @@ describe('the live floor check of an edited sale (issue #1064)', () => {
 
   it('asks at the sale\'s own date for the sale\'s buyer, as the edit is priced (issue #1073)', () => {
     const sale: Sale = { ...gg2, customer_id: 'c1', lines: [{ ...gg2.lines![0]!, line_no: 1, product_id: 'p1', price: { source: 'list', price_list_id: 'wholesale' } }] };
-    expect(floorCheckLines(blankEdit(sale), sale)[0]).toMatchObject({ product_id: 'p1', price_list_id: 'wholesale', customer_id: 'c1', sale_date: '2026-12-03' });
+    expect(floorCheckLines(dearer(blankEdit(sale)), sale)[0]).toMatchObject({ product_id: 'p1', price_list_id: 'wholesale', customer_id: 'c1', sale_date: '2026-12-03' });
     // A walk-in sale sends no buyer.
-    expect(floorCheckLines(blankEdit(gg2), gg2)[0]).not.toHaveProperty('customer_id');
+    expect(floorCheckLines(dearer(blankEdit(gg2)), gg2)[0]).not.toHaveProperty('customer_id');
+  });
+
+  it('leaves out a line nobody touched, and says when only the quantity changed (issue #1787)', () => {
+    const line = (source: 'list' | 'retail' | 'override') => ({ ...gg2.lines![0]!, price: { source, price_list_id: 'wholesale' } });
+    const sale: Sale = { ...gg2, lines: [line('list')] };
+    const start = blankEdit(sale);
+    // Only how it was paid: nothing is asked, whatever the price in the list is now.
+    expect(floorCheckLines(start, sale)).toEqual([null]);
+    expect(floorCheckLines({ lines: [{ ...start.lines[0]!, qty: '1.0' }] }, sale)).toEqual([null]);
+    const more = { lines: [{ ...start.lines[0]!, qty: '2' }] };
+    expect(floorCheckLines(more, sale)[0]).toMatchObject({ qty: '2', price_minor: 20000, kept_price: true });
+    expect(floorCheckLines(more, { ...gg2, lines: [line('override')] })[0]).toMatchObject({ kept_price: true });
+    // The item's own price stays good for any quantity.
+    expect(floorCheckLines(more, { ...gg2, lines: [line('retail')] })).toEqual([null]);
+    expect(floorCheckLines({ lines: [{ lineNo: 1, qty: '2', price: '19000' }] }, sale)[0]).not.toHaveProperty('kept_price');
   });
 });

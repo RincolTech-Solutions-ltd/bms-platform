@@ -601,4 +601,342 @@ class RetailListPriceFloorIT extends IntegrationTest {
         assertThat(rows.get(0).get("product_id").asString()).isEqualTo(item.toString());
         assertThat(rows.get(0).get("lowest_price_minor").asLong()).isEqualTo(5_300);
     }
+
+    // ---- a line not priced from the list ----------------------------------------------------
+
+    ResponseEntity<JsonNode> walkIn(UUID product, UUID unit, String qty, Long minor, String perms) {
+        return post("/sales", cash(null, null, line(product, unit, qty, minor)), perms);
+    }
+
+    @Test
+    void leavingTheListOffTheSaleDoesNotGoRoundIt() {
+        UUID item = item("ROUND", 5_000, 9_000);
+        price(item, 7_000);
+        assertThat(refused(walkIn(item, piece, "1", 6_999L, STAFF)))
+                .isEqualTo("The selling price on line 1 is too low. The lowest price allowed is UGX 7,000.");
+        assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(7_000);
+        created(walkIn(item, piece, "1", 7_000L, STAFF));
+        // Whoever sets prices has the retail rule there, as before, and retail.price.below_cost none.
+        created(walkIn(item, piece, "1", 5_300L, OWNER));
+        refused(walkIn(item, piece, "1", 5_299L, OWNER));
+        created(walkIn(item, piece, "1", 4_000L, BELOW_COST));
+    }
+
+    @Test
+    void aSellerWhoMayNotSeeTheListsIsNotToldThePrice() {
+        String plain = STAFF.replace(",retail.pricelist.use", "") + ",retail.profit.read";
+        UUID item = item("UNSEEN", 5_000, 9_000);
+        price(item, 7_000);
+        assertThat(refused(walkIn(item, piece, "1", 6_999L, plain)))
+                .isEqualTo("The selling price on line 1 is below the lowest price the owner allows.");
+        JsonNode said = live(null, null, item, piece, "1", 6_999, plain);
+        assertThat(said.get("rule").asString()).isEqualTo("owner_price");
+        assertThat(said.has("lowest_price_minor")).isFalse();
+    }
+
+    @Test
+    void theItemsOwnPriceAlwaysSellsAlsoUnderTheWholesalePrice() {
+        UUID item = item("UNDER", 5_000, 6_000);
+        price(item, 7_000);
+        String plain = STAFF.replace(",retail.pricelist.use", "");
+        created(walkIn(item, piece, "1", null, plain));
+        created(walkIn(item, piece, "1", 6_500L, plain));
+        // Its own price is no secret, so it is named.
+        assertThat(refused(walkIn(item, piece, "1", 5_999L, plain))).contains("The lowest price allowed is UGX 6,000.");
+    }
+
+    @Test
+    void theMinimumProfitStaysTheLimitWhereItIsHigher() {
+        UUID item = item("HIGHER", 5_000, 9_000);
+        price(item, 5_100);
+        assertThat(refused(walkIn(item, piece, "1", 5_299L, STAFF)))
+                .isEqualTo("The selling price on line 1 is below the minimum profit set by the owner.");
+        created(walkIn(item, piece, "1", 5_300L, STAFF));
+    }
+
+    @Test
+    void packagesAndQuantityBreaksCountOffTheListToo() {
+        UUID item = item("ROUND-BREAK", 5_000, 9_000);
+        price(item, 7_000);
+        price(wholesale, item, piece, "10", 6_000);
+        assertThat(lowest(null, null, item, piece, "9", "owner_price", STAFF)).isEqualTo(7_000);
+        assertThat(lowest(null, null, item, piece, "10", "owner_price", STAFF)).isEqualTo(6_000);
+        UUID follows = cable("ROUND-FOLLOWS", 5_000, 9_000, "100", null);
+        price(follows, 7_000);
+        assertThat(lowest(null, null, follows, roll, "1", "owner_price", STAFF)).isEqualTo(700_000);
+        UUID own = cable("ROUND-OWN", 5_000, 9_000, "100", null);
+        price(wholesale, own, roll, "0", 650_000);
+        assertThat(lowest(null, null, own, roll, "1", "owner_price", STAFF)).isEqualTo(650_000);
+        // Its own retail price for the roll is lower than what follows from the piece.
+        UUID capped = cable("ROUND-CAPPED", 5_000, 9_000, "100", 600_000L);
+        price(capped, 7_000);
+        assertThat(lowest(null, null, capped, roll, "1", "owner_price", STAFF)).isEqualTo(600_000);
+        assertThat(lowest(wholesale, null, capped, roll, "1", "owner_price", STAFF))
+                .isEqualTo(600_000);
+    }
+
+    @Test
+    void onlyListsForEverybodyLowerTheLimit() {
+        UUID item = item("WHICH", 5_000, 9_000);
+        price(item, 7_000);
+        UUID one = list("Test One Buyer");
+        UUID some = list("Test Some Buyers");
+        buyer("Test Buyer 01", "price_list_id", one);
+        api.post("/customer-groups", Map.of("name", "Test Group", "price_list_id", some), OWNER);
+        price(one, item, piece, "0", 5_500);
+        price(some, item, piece, "0", 6_000);
+        assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(7_000);
+        // A second list for everybody: the lowest counts.
+        UUID other = list("Test Other");
+        price(other, item, piece, "0", 6_500);
+        assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(6_500);
+        // One with a set of its own is judged by that set, and says nothing about other sales.
+        bands(500L, set("Test Set", 100, List.of(), List.of(other)));
+        assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(7_000);
+    }
+
+    @Test
+    void aListOnlyOneCustomerOrGroupHasCountsWhenThereIsNoOther() {
+        UUID item = item("ONLY-ONE", 5_000, 9_000);
+        UUID one = list("Test One Buyer");
+        buyer("Test Buyer 01", "price_list_id", one);
+        price(one, item, piece, "0", 6_000);
+        assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(6_000);
+    }
+
+    @Test
+    void theListNamedWholesaleIsForEverybodyAlsoWhenACustomerHasIt() {
+        UUID named = list("Wholesale");
+        UUID one = list("Test One Buyer");
+        buyer("Test Buyer 01", "price_list_id", named);
+        buyer("Test Buyer 02", "price_list_id", one);
+        UUID item = item("NAMED", 5_000, 9_000);
+        price(named, item, piece, "0", 7_000);
+        price(one, item, piece, "0", 6_000);
+        assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(7_000);
+    }
+
+    void switchOff(UUID list) {
+        String path = "/price-lists/" + list;
+        ok(api.call(
+                HttpMethod.PATCH,
+                path,
+                Map.of("active", false),
+                OWNER,
+                "*",
+                Map.of("If-Match", api.get(path, OWNER).getHeaders().getETag())));
+    }
+
+    @Test
+    void aListOrPriceListsSwitchedOffHoldNothing() {
+        UUID item = item("OFF", 5_000, 9_000);
+        price(item, 7_000);
+        UUID other = list("Test Other");
+        price(other, item, piece, "0", 8_000);
+        switchOff(wholesale);
+        assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(8_000);
+        put("/settings/capabilities", "core.settings.manage", Map.of("units", true, "price_lists", false));
+        created(walkIn(item, piece, "1", 5_300L, STAFF));
+        assertThat(refused(walkIn(item, piece, "1", 5_299L, STAFF))).contains("minimum profit");
+    }
+
+    /** A price that applied only from two days ago to yesterday. */
+    void ended(UUID product, long minor, LocalDate today) {
+        TestDatabase.owner()
+                .sql("INSERT INTO retail_price_list_items (id, tenant_id, price_list_id, product_id, unit_id, min_qty,"
+                        + " price_minor, valid_from, valid_to) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)")
+                .params(
+                        UUID.randomUUID(),
+                        t.tenantId(),
+                        wholesale,
+                        product,
+                        piece,
+                        minor,
+                        java.sql.Date.valueOf(today.minusDays(2)),
+                        java.sql.Date.valueOf(today.minusDays(1)))
+                .update();
+    }
+
+    @Test
+    void aPriceCountsOnItsOwnDaysOnly() {
+        LocalDate today = LocalDate.now(BusinessClock.DEFAULT_ZONE);
+        UUID item = item("DAYS", 5_000, 9_000);
+        ended(item, 7_000, today);
+        // Over: the retail rule, from the list or not.
+        assertThat(live(wholesale, null, item, piece, "1", 5_300, STAFF)
+                        .get("ok")
+                        .asBoolean())
+                .isTrue();
+        assertThat(live(null, null, item, piece, "1", 5_300, STAFF).get("ok").asBoolean())
+                .isTrue();
+        for (UUID list : new UUID[] {wholesale, null}) {
+            JsonNode then = ok(api.post(
+                    "/sales/price-floor-check",
+                    body(
+                            "branch_id",
+                            t.headOffice(),
+                            "product_id",
+                            item,
+                            "qty",
+                            "1",
+                            "price_minor",
+                            6_999,
+                            "price_list_id",
+                            list,
+                            "sale_date",
+                            today.minusDays(1).toString()),
+                    STAFF));
+            assertThat(then.get("ok").asBoolean()).isFalse();
+            assertThat(then.get("lowest_price_minor").asLong()).isEqualTo(7_000);
+        }
+    }
+
+    @Test
+    void aQuotationAnOrderAndAnOfflineSaleOffTheListAreHeldTooAndTheOfflineOneIsCounted() {
+        UUID item = item("ROUND-PAPERS", 5_000, 9_000);
+        price(item, 7_000);
+        UUID customer = RetailTestSupport.id(api.post("/customers", Map.of("name", "Test Buyer 01"), ADMIN));
+        LocalDate today = LocalDate.now(BusinessClock.DEFAULT_ZONE);
+        List<Map<String, Object>> lines = List.of(line(item, piece, "1", 6_999L));
+        assertThat(refused(post(
+                        "/quotations",
+                        body(
+                                "branch_id",
+                                t.headOffice(),
+                                "customer_id",
+                                customer,
+                                "valid_until",
+                                today.plusDays(7).toString(),
+                                "lines",
+                                lines),
+                        STAFF)))
+                .contains("UGX 7,000");
+        assertThat(refused(post(
+                        "/orders",
+                        body(
+                                "branch_id",
+                                t.headOffice(),
+                                "source",
+                                "whatsapp",
+                                "customer_id",
+                                customer,
+                                "delivery_place",
+                                "Test Place, Plot 1",
+                                "delivery_date",
+                                today.toString(),
+                                "delivery_fee_minor",
+                                0,
+                                "lines",
+                                lines),
+                        STAFF)))
+                .contains("UGX 7,000");
+        // Sold at the item's own price it brings in more, which does not make good the one sold for less.
+        created(walkIn(item, piece, "100", null, STAFF));
+        assertThat(belowFloor()).isEmpty();
+        Instant midnight = today.atStartOfDay(BusinessClock.DEFAULT_ZONE).toInstant();
+        Instant before = Instant.now().minus(Duration.ofMinutes(30));
+        String at = (before.isBefore(midnight) ? midnight : before).toString();
+        for (UUID list : new UUID[] {null, wholesale}) {
+            Map<String, Object> sale = cash(
+                    list, null, body("product_id", item, "unit_id", piece, "qty", "20", "unit_price_minor", 6_000));
+            sale.put("client_sale_id", UUID.randomUUID());
+            sale.put("occurred_at", at);
+            sale.put("recorded_offline", true);
+            sale.put("prices_as_of", at);
+            assertThat(tooLow(post("/sales", sale, STAFF)))
+                    .singleElement()
+                    .asString()
+                    .contains(list == null ? "below the lowest price the owner allows" : "below the price in");
+        }
+        assertThat(belowFloor())
+                .singleElement()
+                .asString()
+                .contains("1 item was", "UGX 40,000")
+                .doesNotContain("of it below cost");
+    }
+
+    // ---- editing a sale ---------------------------------------------------------------------
+
+    static final String EDITOR = STAFF + ",retail.sale.void";
+
+    ResponseEntity<JsonNode> edit(JsonNode sale, Map<String, Object> change, String method, String perms) {
+        Map<String, Object> l = new LinkedHashMap<>(change);
+        l.put("line_no", 1);
+        return post(
+                "/sales/" + sale.get("id").asString() + "/edit",
+                body("reason", REASON, "payment_method", method, "lines", List.of(l)),
+                perms);
+    }
+
+    JsonNode kept(UUID product, String qty, long minor, String perms) {
+        return ok(api.post(
+                "/sales/price-floor-check",
+                body(
+                        "branch_id",
+                        t.headOffice(),
+                        "product_id",
+                        product,
+                        "qty",
+                        qty,
+                        "price_minor",
+                        minor,
+                        "price_list_id",
+                        wholesale,
+                        "kept_price",
+                        true),
+                perms));
+    }
+
+    @Test
+    void anEditCannotKeepTheBreakOfALargerQuantity() {
+        UUID item = item("EDIT-BREAK", 5_000, 9_000);
+        price(item, 7_000);
+        price(wholesale, item, piece, "10", 6_000);
+        JsonNode sale = created(sell(item, piece, "10", null, STAFF));
+        assertThat(refused(edit(sale, Map.of("qty", "1"), null, EDITOR))).contains("UGX 7,000");
+        assertThat(kept(item, "1", 6_000, EDITOR).get("ok").asBoolean()).isFalse();
+        // Still at the break, and at the price for one.
+        JsonNode fewer = created(edit(sale, Map.of("qty", "12"), null, EDITOR));
+        created(edit(fewer, Map.of("qty", "1", "unit_price_minor", 7_000), null, EDITOR));
+    }
+
+    @Test
+    void howASaleWasPaidIsCorrectedWhateverItsPrice() {
+        UUID item = item("EDIT-PAID", 5_000, 9_000);
+        price(item, 7_000);
+        JsonNode sale = created(sell(item, 6_000L, OWNER));
+        JsonNode paid = created(edit(sale, Map.of(), "bank", EDITOR));
+        assertThat(paid.get("total_minor").asLong()).isEqualTo(6_000);
+        // The same price for another quantity is a new decision, which is not theirs.
+        refused(edit(paid, Map.of("qty", "2"), null, EDITOR));
+        created(edit(paid, Map.of("qty", "2"), null, OWNER + ",retail.sale.void"));
+    }
+
+    @Test
+    void aPriceRaisedTheSameDayDoesNotStopACorrection() {
+        UUID item = item("EDIT-RAISED", 5_000, 9_000);
+        price(item, 6_000);
+        JsonNode sale = created(sell(item, piece, "3", null, STAFF));
+        ok(api.call(
+                HttpMethod.PUT,
+                "/products/" + item + "/wholesale-prices",
+                Map.of("wholesale_list_id", wholesale, "wholesale_prices", List.of(Map.of("price_minor", 7_000))),
+                OWNER,
+                "*",
+                Map.of("Idempotency-Key", UUID.randomUUID().toString())));
+        refused(sell(item, 6_000L, STAFF));
+        assertThat(kept(item, "2", 6_000, EDITOR).get("ok").asBoolean()).isTrue();
+        assertThat(kept(item, "2", 5_999, EDITOR).get("ok").asBoolean()).isFalse();
+        JsonNode paid = created(edit(sale, Map.of(), "bank", EDITOR));
+        created(edit(paid, Map.of("qty", "2"), null, EDITOR));
+    }
+
+    @Test
+    void anEditOffTheListIsHeldToTheListToo() {
+        UUID item = item("EDIT-ROUND", 5_000, 9_000);
+        price(item, 7_000);
+        JsonNode sale = created(walkIn(item, piece, "2", null, STAFF));
+        refused(edit(sale, Map.of("unit_price_minor", 6_999), null, EDITOR));
+        created(edit(sale, Map.of("qty", "3"), null, EDITOR));
+    }
 }

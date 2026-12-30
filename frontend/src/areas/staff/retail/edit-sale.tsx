@@ -46,7 +46,7 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
   floorChecking?: boolean;
   /** Issue #1064: per line, the words under a refused price, by the rule the server applied; the old words when absent. */
   floorWords?: (string | null)[];
-  /** Issue #1064: a minimum profit band refused at least one line, so the confirm says minimum profit, not buying price. */
+  /** Issues #1064 and #1787: the words of the button that saves it all the same, by the rule that refused the first refused line. */
   floorConfirm?: string;
   /** Issue #1022: retail.price.below_cost at the sale's branch; still needs one more confirm, never silently bypassed. */
   mayBelowCost?: boolean;

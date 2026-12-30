@@ -11,7 +11,8 @@ import { money } from './ui';
 // buying price" (that is not the rule): they name the lowest price allowed when the server sent it (only to a caller
 // who may see profit), otherwise only that the price is below the owner's minimum profit.
 // Issue #1787: a line priced from a price list with no set of its own is held to the price in the list (`list_price`, named to anyone, who
-// sees it on the line already) or, for whoever may go below that, to the buying price (`at_cost`).
+// sees it on the line already) or, for whoever may go below that, to the buying price (`at_cost`). A price typed on a line that is not priced
+// from a list is held for staff to the lowest price the owner's lists have (`owner_price`), named only to whoever may see it.
 
 export const PRICE_FLOOR_DELAY_MS = 300;
 export const PRICE_FLOOR_MESSAGE = 'The selling price is too low. It must be above the buying price.';
@@ -22,6 +23,8 @@ export const PRICE_FLOOR_CONFIRM = 'Sell below the buying price anyway';
 export const PRICE_FLOOR_BAND_MESSAGE = 'The selling price is below the minimum profit set by the owner.';
 export const PRICE_FLOOR_BAND_CONFIRM = 'Sell below the minimum profit anyway';
 export const PRICE_FLOOR_LIST_CONFIRM = 'Sell below the price in the list anyway';
+export const PRICE_FLOOR_OWNER_MESSAGE = 'The selling price is below the lowest price the owner allows.';
+export const PRICE_FLOOR_OWNER_CONFIRM = 'Sell below the lowest price anyway';
 
 /** The words under a refused price, by the rule the server applied (issue #1064). */
 export function floorWords(result: Pick<PriceFloorCheckResult, 'rule' | 'lowest_price_minor'> | null | undefined): string {
@@ -29,12 +32,13 @@ export function floorWords(result: Pick<PriceFloorCheckResult, 'rule' | 'lowest_
   if (!result || rule === undefined || rule === 'above_cost') return PRICE_FLOOR_MESSAGE;
   const lowest = result.lowest_price_minor;
   if (lowest !== undefined) return `The selling price is too low. The lowest price ${rule === 'list_price' ? 'in this price list' : 'allowed'} is ${money(lowest)}.`;
+  if (rule === 'owner_price') return PRICE_FLOOR_OWNER_MESSAGE;
   return rule === 'minimum_profit' ? PRICE_FLOOR_BAND_MESSAGE : rule === 'at_cost' ? 'The selling price is below the buying price.' : 'The selling price is below the price in the list.';
 }
 
 /** What a holder of retail.price.below_cost confirms, by the first rule that refused a line. */
 function confirmWords(rule: PriceFloorCheckResult['rule']): string {
-  return rule === 'minimum_profit' ? PRICE_FLOOR_BAND_CONFIRM : rule === 'list_price' ? PRICE_FLOOR_LIST_CONFIRM : PRICE_FLOOR_CONFIRM;
+  return rule === 'minimum_profit' ? PRICE_FLOOR_BAND_CONFIRM : rule === 'list_price' ? PRICE_FLOOR_LIST_CONFIRM : rule === 'owner_price' ? PRICE_FLOOR_OWNER_CONFIRM : PRICE_FLOOR_CONFIRM;
 }
 
 export type FloorCheckLine = Omit<PriceFloorCheckRequest, 'branch_id'>;

@@ -360,6 +360,18 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         // Issue #1787: priced from a list with no set of its own, the price in it is the least a seller may ask.
         if (hit && !ownSet(hit.list.id)) return body.price_minor >= hit.price ? { ok: true, rule: 'list_price' } : { ok: false, rule: 'list_price', lowest_price_minor: hit.price };
         const floor = floorFor(costPerPiece, env.category?.(body.product_id), hit?.list.id);
+        // Issue #1787: off a list a typed price is held to the lowest one the lists have (the mock counts every list), and never above the item's own.
+        if (!hit && env.on()) {
+          const unit = pack ? body.unit_id : undefined;
+          const own = retailOf(p, pack);
+          const found = lists.filter((l) => l.active !== false && !ownSet(l.id)).flatMap((l) => {
+            const at = resolveFor(undefined, l.id, body.product_id, unit, body.qty, body.sale_date ?? env.today());
+            return at ? [at.price] : [];
+          });
+          const least = found.length === 0 ? undefined : Math.min(own, ...found);
+          const under = Math.round((floor ?? costPerPiece + 1) * Number(pack?.factor ?? '1'));
+          if (least !== undefined && least >= under && body.price_minor < least) return { ok: false, rule: 'owner_price', lowest_price_minor: least };
+        }
         // Issue #1064: the rule that applied. The mock has no session, so it answers as to a seller who may not see profit:
         // never the lowest price allowed (the server sends it only with retail.profit.read); a test of the owner's words
         // stubs the answer with it.

@@ -3250,7 +3250,7 @@ switched off or unknown, as the sale does. The one argument form is replaced to 
 foreign key of `band_set_id` is added `NOT VALID`: every existing row is null, and the validation scan would run under forced
 row-level security with no tenant bound.
 
-Issue #1787 (migration `V205`): `bms_retail_profit_band_set_in` and `bms_retail_profit_floor_in` are replaced; no table and no row changes. With a price
+Issue #1787 (migration `V205`): `bms_retail_profit_band_set_in` and `bms_retail_profit_floor_in` are replaced and `retail_sale_clashes` gets `least_total_minor` (nullable: what a line sold offline below the owner's price would have come to at it; never a figure of the cost; null for every other clash); no row changes. With a price
 list given, only that list's own set is looked for; a list without one answers the cost itself, so a price equal to it is enough. With no list the
 category's set, else the general bands, as before. Who may sell below the price in the list is judged in Java (`SalesPricing.hold`), not in SQL.
 

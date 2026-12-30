@@ -414,7 +414,12 @@ class SalesService {
     }
 
     /** A clash found while recording a sale made offline, written once the sale exists (ADR-067 decision 7). */
-    record PendingClash(Integer lineNo, UUID productId, String kind, String words) {}
+    record PendingClash(Integer lineNo, UUID productId, String kind, String words, Long leastTotalMinor) {
+
+        PendingClash(Integer lineNo, UUID productId, String kind, String words) {
+            this(lineNo, productId, kind, words, null);
+        }
+    }
 
     /** FR-RET-04, FR-RET-05, FR-RET-11. */
     Sale record(SaleRequest r) {
@@ -425,13 +430,14 @@ class SalesService {
      * A line sold at a price agreed before: how that price was chosen ({@code source}, and for a changed price who changed it).
      * {@code kept}, when not null, is written on the sale line as it is, so a changed price is measured from the price it was
      * changed from and never from today's (issue #1660). {@code needsNoListPrice}: a strict list without a price for the item
-     * does not refuse the line (issue #1656).
+     * does not refuse the line (issue #1656). {@code qtyChanged}: the price was agreed for another quantity, so it is held as a
+     * new one is, unless the owner had it for the new quantity on that day (issue #1787).
      */
-    record Agreement(String source, UUID overriddenBy, LinePricing kept, boolean needsNoListPrice) {
+    record Agreement(String source, UUID overriddenBy, LinePricing kept, boolean needsNoListPrice, boolean qtyChanged) {
 
         /** A line of a sale being corrected, whose price stays. */
-        Agreement(String source, UUID overriddenBy, LinePricing kept) {
-            this(source, overriddenBy, kept, false);
+        Agreement(String source, UUID overriddenBy, LinePricing kept, boolean qtyChanged) {
+            this(source, overriddenBy, kept, false, qtyChanged);
         }
 
         /**
@@ -445,7 +451,8 @@ class SalesService {
                     l.priceSource(),
                     l.overriddenBy(),
                     changed ? (inPieces ? perPiece(l) : l.pricing()) : null,
-                    l.unitPriceMinor() > 0 || changed || "list".equals(l.priceSource()));
+                    l.unitPriceMinor() > 0 || changed || "list".equals(l.priceSource()),
+                    false);
         }
 
         /** How a line ordered in a pack was priced, per piece: worked out as its own price per piece is. */
@@ -730,7 +737,8 @@ class SalesService {
         }
         audit.record(AuditLog.Entry.created("retail.sale.created", SALE, id, branch, after));
         if (offline && !clashes.isEmpty()) {
-            clashes.forEach(c -> repo.insertClash(id, branch, c.lineNo(), c.productId(), c.kind(), c.words()));
+            clashes.forEach(c ->
+                    repo.insertClash(id, branch, c.lineNo(), c.productId(), c.kind(), c.words(), c.leastTotalMinor()));
             // The administrators and the branch's managers with a device are told, once per sale (ADR-050, ADR-067).
             events.publishEvent(new PushNotice(
                     "retail.sale_clash",
@@ -1031,7 +1039,10 @@ class SalesService {
             }
             // ADR-079: the line keeps the branch's average cost per base unit at the moment of sale.
             long cost = stock.averageCost(branch, p.id());
-            if (!agreed) {
+            if (!agreed
+                    || agreement.qtyChanged()
+                            && !"retail".equals(agreement.source())
+                            && !pricing.stoodThen(list, sold, price, saleDate, ownPriceOn(p, pack, saleDate))) {
                 toHold.add(new ToHold(i + 1, sold, price, cost, decided, offlinePrice == OfflinePrice.PHONE));
             }
             if (pack != null) {
@@ -1085,10 +1096,13 @@ class SalesService {
         // category's, else the general bands), and the lowest price allowed is named only to a reader of profit
         // (retail.profit.read). A line on a list sale that falls back to the item's own selling price is not priced
         // from the list, so it keeps the item's own rule (the decision of 12 Dec 2026 on #1067). Issue #1787: a line
-        // priced from a list with no bands of its own is held to the price in that list (SalesPricing#hold).
+        // priced from a list with no bands of its own is held to the price in that list, and a price typed off a list
+        // to
+        // the lowest the owner's lists have as well (SalesPricing#hold).
         if (!principal.may("retail.price.below_cost", branch)) {
             for (ToHold l : toHold) {
-                Held held = pricing.hold(branch, l.sold(), l.priceMinor(), l.costMinor(), l.decided(), l.asSaved());
+                Held held = pricing.hold(
+                        branch, l.sold(), l.priceMinor(), l.costMinor(), l.decided(), l.asSaved(), saleDate);
                 if (held.ok()) {
                     continue;
                 }
@@ -1102,9 +1116,16 @@ class SalesService {
                                         case SalesPricing.MINIMUM_PROFIT ->
                                             " is below the minimum profit set by the owner";
                                         case SalesPricing.LIST_PRICE -> " is below the price in " + list.name();
+                                        case SalesPricing.OWNER_PRICE -> " is below the lowest price the owner allows";
                                         default -> " is too low";
                                     }
-                                    + "; the offline sale is recorded at the price the customer paid."));
+                                    + "; the offline sale is recorded at the price the customer paid.",
+                            // What the line comes to at the owner's price, for Where money is leaking; never a figure
+                            // of the cost.
+                            List.of(SalesPricing.LIST_PRICE, SalesPricing.OWNER_PRICE)
+                                            .contains(held.rule())
+                                    ? Quantities.value(l.sold().qty(), held.lowestMinor())
+                                    : null));
                 } else {
                     throw ApiException.rule(
                             "price_below_cost",
@@ -1118,6 +1139,14 @@ class SalesService {
             }
         }
         return new Priced(list, lines);
+    }
+
+    /** The item's own selling price of this unit at the end of a day, for a line sold on it. */
+    private long ownPriceOn(ProductSnapshot p, PackUnit pack, LocalDate day) {
+        long then = catalogue.sellMinorAt(
+                p.id(),
+                day.plusDays(1).atStartOfDay(tenant.profile().timezone()).toInstant());
+        return pack == null ? then : walkInPrice(then, pack);
     }
 
     /** A line whose price is held to the rules: not one whose price was agreed before. {@code asSaved}: as the phone had it. */
@@ -1221,6 +1250,10 @@ class SalesService {
             case SalesPricing.LIST_PRICE ->
                 line + " is too low. The lowest price allowed is " + money(held.lowestMinor(), currency)
                         + ", the price in " + list + ".";
+            case SalesPricing.OWNER_PRICE ->
+                held.named()
+                        ? line + " is too low. The lowest price allowed is " + money(held.lowestMinor(), currency) + "."
+                        : line + " is below the lowest price the owner allows.";
             default ->
                 mayCost
                         ? line + " is too low. The lowest price allowed is " + money(held.lowestMinor(), currency) + "."
@@ -1456,13 +1489,23 @@ class SalesService {
         Decision decided = r.priceListId() != null && pricing.on() && pricing.usable(branch, r.priceListId(), buyer)
                 ? pricing.priceIn(r.priceListId(), sold, pricedOn)
                 : null;
-        Held held = pricing.hold(branch, sold, r.priceMinor(), cost, decided, false);
+        Held held = pricing.hold(branch, sold, r.priceMinor(), cost, decided, false, pricedOn);
+        // Issue #1787: a line being corrected keeps a price the owner had for the new quantity on the day of the sale.
+        if (!held.ok()
+                && Boolean.TRUE.equals(r.keptPrice())
+                && pricing.stoodThen(
+                        decided == null ? null : pricing.named(r.priceListId()),
+                        sold,
+                        r.priceMinor(),
+                        pricedOn,
+                        ownPriceOn(p, unit.pack(), pricedOn))) {
+            return new PriceFloorCheckResult(true, held.rule(), null);
+        }
         // The lowest price allowed only to a caller who may see profit, and only when the price fails: it is the cost
-        // plus the band, so anyone who knows the band could work the cost out from it. The price in the list is on the
-        // line already, so it is named to anyone (issue #1787).
-        boolean name = !held.ok()
-                && (SalesPricing.LIST_PRICE.equals(held.rule())
-                        || CurrentPrincipal.require().may(PROFIT_READ, branch));
+        // plus the band, so anyone who knows the band could work the cost out from it. A price of the owner's is named
+        // to
+        // whoever may see it (issue #1787).
+        boolean name = !held.ok() && held.mayName(CurrentPrincipal.require().may(PROFIT_READ, branch));
         return new PriceFloorCheckResult(held.ok(), held.rule(), name ? held.lowestMinor() : null);
     }
 
@@ -1815,9 +1858,10 @@ class SalesService {
             long price = c == null || c.unitPriceMinor() == null ? oldPrice : c.unitPriceMinor();
             boolean priceChanged = price != oldPrice;
             changed |= priceChanged || qty.compareTo(oldQty) != 0;
-            // A line whose price stays is the price already agreed: it is not priced or checked as a new one again, but
-            // its
-            // stock is. A line whose price changes meets every rule of a sale, with the edit's reason as its reason.
+            // A line whose price stays is the price already agreed: it is not priced as a new one again, but its stock
+            // is
+            // checked, and when its quantity changed the least it may be sold at (issue #1787). A line whose price
+            // changes meets every rule of a sale, with the edit's reason as its reason.
             requests.add(new SaleLineRequest(l.productId(), qty, price, l.saleUnitId(), priceChanged ? reason : null));
             // A line whose price stays keeps how it was priced: the override, its reason and who made it (issue #1010).
             LinePricing how = kept.get(l.lineNo());
@@ -1825,7 +1869,10 @@ class SalesService {
                     priceChanged
                             ? null
                             : new Agreement(
-                                    how == null ? null : how.source(), how == null ? null : how.overriddenBy(), how));
+                                    how == null ? null : how.source(),
+                                    how == null ? null : how.overriddenBy(),
+                                    how,
+                                    qty.compareTo(oldQty) != 0));
             before.add(editLineAudit(l.lineNo(), l.productId(), oldQty, oldPrice));
             after.add(editLineAudit(l.lineNo(), l.productId(), qty, price));
         }

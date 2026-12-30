@@ -460,12 +460,14 @@ class SalesRepository {
                 .update();
     }
 
-    void insertClash(UUID saleId, UUID branchId, Integer lineNo, UUID productId, String kind, String words) {
+    void insertClash(
+            UUID saleId, UUID branchId, Integer lineNo, UUID productId, String kind, String words, Long leastTotal) {
         jdbc.sql("""
-                        INSERT INTO retail_sale_clashes (id, tenant_id, sale_id, branch_id, line_no, product_id, kind, words)
-                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?)
+                        INSERT INTO retail_sale_clashes (id, tenant_id, sale_id, branch_id, line_no, product_id, kind, words,
+                            least_total_minor)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?)
                         """)
-                .params(UUID.randomUUID(), saleId, branchId, lineNo, productId, kind, words)
+                .params(UUID.randomUUID(), saleId, branchId, lineNo, productId, kind, words, leastTotal)
                 .update();
     }
 

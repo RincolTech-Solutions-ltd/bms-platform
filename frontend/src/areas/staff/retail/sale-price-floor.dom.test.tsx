@@ -144,6 +144,23 @@ describe('a line priced from a price list with no set of its own (issue #1787)',
     expect(result.current.confirm).toBe('Sell below the price in the list anyway');
   });
 
+  it('holds a price typed without the list to the lowest one the lists have, and never above the item\'s own', async () => {
+    await retail.changeCapabilities({ price_lists: true }, (await retail.capabilities()).version);
+    const list = await retail.openWholesaleList();
+    const [lamp] = await retail.listProducts({ query: LAMP });
+    const listed = (minor: number) => retail.addPriceListItem(list.id ?? '', { product_id: lamp?.id ?? '', unit_id: lamp?.unit_id ?? '', price_minor: minor, min_qty: minor === 5000 ? '0' : '10' });
+    await listed(5000);
+    await listed(6500);
+    const ask = (minor: number, qty = '1') => retail.checkPriceFloor({ branch_id: BRANCH, product_id: lamp?.id ?? '', qty, price_minor: minor });
+    expect(await ask(4999)).toEqual({ ok: false, rule: 'owner_price', lowest_price_minor: 5000 });
+    expect((await ask(5000)).ok).toBe(true);
+    // From 10 on the list asks 6,500, over the item's own 6,000, which always sells.
+    expect(await ask(5999, '10')).toEqual({ ok: false, rule: 'owner_price', lowest_price_minor: 6000 });
+    expect((await ask(6000, '10')).ok).toBe(true);
+    expect(floorWords({ rule: 'owner_price', lowest_price_minor: 5000 })).toBe('The selling price is too low. The lowest price allowed is UGX 5,000.');
+    expect(floorWords({ rule: 'owner_price' })).toBe('The selling price is below the lowest price the owner allows.');
+  });
+
   it('is held to the buying price for whoever may go below the list, in those words', () => {
     expect(floorWords({ rule: 'at_cost', lowest_price_minor: 3500 })).toBe('The selling price is too low. The lowest price allowed is UGX 3,500.');
     expect(floorWords({ rule: 'at_cost' })).toBe('The selling price is below the buying price.');

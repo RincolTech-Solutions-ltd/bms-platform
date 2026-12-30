@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.catalogue;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -77,6 +78,15 @@ public interface RetailPricing {
      * own decision, held only to the cost.
      */
     boolean hasOwnMinimum(UUID priceListId);
+
+    /**
+     * The lists whose price for this product is the least staff may type (issue #1787): switched on, with an item for the product
+     * and with no minimum profit bands of their own.
+     */
+    List<LimitingList> limitingLists(UUID productId);
+
+    /** {@code given}: the list of a customer or of a group that is on, and not the one named Wholesale, which is for everybody. */
+    record LimitingList(UUID id, boolean given) {}
 
     /** A list: {@code strict} refuses a product that is not in it instead of falling back to the retail price. */
     record PriceListRef(UUID id, String name, boolean strict, boolean active) {}

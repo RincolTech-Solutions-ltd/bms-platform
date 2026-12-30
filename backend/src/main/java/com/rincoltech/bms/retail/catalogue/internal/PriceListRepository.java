@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.catalogue.internal;
 
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
+import com.rincoltech.bms.retail.catalogue.RetailPricing.LimitingList;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.ListedPrice;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.Group;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.Item;
@@ -187,6 +188,27 @@ class PriceListRepository {
                 .param(listId)
                 .query(Boolean.class)
                 .single();
+    }
+
+    /** As {@link com.rincoltech.bms.retail.catalogue.RetailPricing#limitingLists}; {@code everybodys} is never a given list. */
+    List<LimitingList> limitingLists(UUID productId, String everybodys) {
+        return jdbc.sql("""
+                        SELECT l.id,
+                               lower(l.name) <> lower(:everybodys)
+                                 AND (EXISTS (SELECT 1 FROM retail_customers c WHERE c.price_list_id = l.id)
+                                   OR EXISTS (SELECT 1 FROM retail_customer_groups g WHERE g.price_list_id = l.id AND g.active))
+                                 AS given
+                          FROM retail_price_lists l
+                         WHERE l.active
+                           AND EXISTS (SELECT 1 FROM retail_price_list_items i
+                                        WHERE i.price_list_id = l.id AND i.product_id = :product)
+                           AND bms_retail_profit_band_set_in(NULL::uuid, l.id) IS NULL
+                         ORDER BY l.id
+                        """)
+                .param("everybodys", everybodys)
+                .param("product", productId)
+                .query((rs, n) -> new LimitingList(rs.getObject("id", UUID.class), rs.getBoolean("given")))
+                .list();
     }
 
     /** The cost flag is computed here and removed by the service for a caller who may not see profit. */

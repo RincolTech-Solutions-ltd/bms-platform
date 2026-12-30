@@ -2,7 +2,7 @@
 -- profit of the general bands and of a category does not hold it. A list with no set of its own is held to the buying price: its floor is
 -- the cost, and a price equal to it is allowed. A list with a set of its own keeps that set, as before.
 --
--- The rule stays in the two functions of V200, which every reader asks. No table and no row changes. The signatures stay, so the release
+-- The rule stays in the two functions of V200, which every reader asks. No row changes. The signatures stay, so the release
 -- before runs on them; until it is replaced it lets whoever may change a price at the sale go down to the cost on a line priced from such a
 -- list, since the price in the list as the least for staff is held by the new release (SalesPricing).
 
@@ -42,3 +42,9 @@ LANGUAGE sql STABLE AS $$
               LIMIT 1))
         END
 $$;
+
+-- What a line sold offline would have come to at the owner's price, when it was sold for less: Where money is leaking counts the
+-- difference. Null for every clash before this and for every other kind. It is never a figure of the cost. A column with no default is a
+-- catalogue change, and the release before does not name it.
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE retail_sale_clashes ADD COLUMN least_total_minor bigint CHECK (least_total_minor >= 0);

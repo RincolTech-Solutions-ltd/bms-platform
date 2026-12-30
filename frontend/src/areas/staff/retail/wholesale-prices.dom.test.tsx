@@ -151,7 +151,7 @@ describe('Quick add', () => {
     await waitFor(() => expect(check.mock.calls.at(-1)?.[0]).toMatchObject({ category_id: category, cost_minor: 700, prices: [{ price_minor: 700 }] }));
     await settle();
     expect(screen.queryByText(/^Too low/)).toBeNull();
-    expect(screen.getByText('Staff cannot sell below these prices.')).toBeTruthy();
+    expect(await screen.findByText('Staff cannot sell below these prices.')).toBeTruthy();
     await add();
   });
 
