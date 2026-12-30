@@ -325,3 +325,21 @@ describe.each([360, 412])('the offline banner at %ipx wide', (width) => {
     await page.close();
   });
 });
+
+// Issue #1762: the browser gives the focus of a sheet to its first button, which with large text is far below the heading that says what is wrong.
+describe('the list of what waits on a small phone', () => {
+  it.each([1, 2])('opens at its heading, font scale %i', async (font) => {
+    const page = await browser.newPage({ viewport: { width: 320, height: 420 }, hasTouch: true, isMobile: true });
+    await openLayout(page, `layout/header.html?font=${font}&waiting=3&failed=2`, page.locator('.sync-button'));
+    await page.locator('.sync-button').click();
+    const sheet = page.locator('.sync-sheet');
+    await settle(sheet);
+    expect(await sheet.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    expect(await page.evaluate(() => document.activeElement?.id)).toBe('sync-title');
+    expect(await sheet.evaluate((el) => el.scrollTop)).toBe(0);
+    const [title, box] = [(await page.locator('#sync-title').boundingBox()) as Box, (await sheet.boundingBox()) as Box];
+    expect(title.y).toBeGreaterThanOrEqual(box.y);
+    expect(title.y + title.height).toBeLessThanOrEqual(420);
+    await page.close();
+  });
+});

@@ -221,6 +221,29 @@ describe('the sheet', () => {
     expect(await screen.findByRole('heading', { name: 'Nothing is waiting to sync' })).toBeTruthy();
   });
 
+  const EXPENSE = { kind: 'expense', path: '/api/v1/retail/expenses', body: { amount_minor: 500 }, words: 'Expense, Test' } as unknown as OutboxItem['entry'];
+  const REFUSED = { state: 'failed', error: { code: 'forbidden', message: 'Test refusal.' } } as const;
+  it.each([
+    ['a refused sale alone', [item('a', 1, REFUSED)], 'Check again', '', false],
+    ['a refused sale and a refused entry', [item('a', 1, REFUSED), item('b', 2, { ...REFUSED, entry: EXPENSE })], 'Check again', '', false],
+    ['refused entries alone, which no manager decides', [item('b', 2, { ...REFUSED, entry: EXPENSE })], 'Sync now', 'btn-primary', true],
+    ['a refused sale and one that waits', [item('a', 1, REFUSED), item('c', 3, { attempts: 1, nextAttemptAt: Date.now() + 60_000 })], 'Sync now', 'btn-primary', false],
+  ])('with %s, the button says what it does (issue #1762)', async (_, items, name, look, off) => {
+    const decisions = vi.fn(async (ids: string[]) => ids.map((id) => ({ id: 'f1', client_sale_id: id, status: 'discarded' as const })));
+    const offline = testOffline(seller, { online: true, deps: { decisions, report: async (i: OutboxItem) => ({ id: 'f1', client_sale_id: i.id, status: 'open' as const }) } });
+    if (!offline) throw new Error('a seller sells offline');
+    await withItems(offline, items);
+    show(offline);
+    fireEvent.click(screen.getByRole('button', { name: /needs? your attention/ }));
+    // Read from its heading on, also where the first button is far below it.
+    expect(document.activeElement?.id).toBe('sync-title');
+    const button = screen.getAllByRole('button', { name: /^(Check again|Sync now)$/ }) as HTMLButtonElement[];
+    expect(button.map((b) => [b.textContent, b.className, b.disabled])).toEqual([[name, look, off]]);
+    if (name !== 'Check again') return;
+    await act(async () => void fireEvent.click(button[0]!));
+    await waitFor(() => expect(offline.engine.snapshot().items.find((i) => i.id === 'a')?.state).toBe('discarded'));
+  });
+
   it('gives a sale whose key was already used no Send again, which would be refused each time (issue #1734)', async () => {
     const offline = testOffline(seller, { online: true });
     if (!offline) throw new Error('a seller sells offline');

@@ -1958,7 +1958,8 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   offline, amber sending, always with the word **Online**, **Offline** or **Syncing** beside it (below 430 px the dot and the number waiting alone, "3", in every state, issue #605), and "3 waiting to sync" ("3 waiting" at 480 px and below); the button's name says it all. While an entry
   failed it is a warning icon with how many need attention ("2 need attention", "2 failed" at 480 px and below, "2" below 430 px; issue #1762). Its sheet
   says in its heading how the entries stand ("2 entries need your attention", "3 entries are waiting to sync", "Nothing is waiting to sync") and **Online** or **Offline** below it. It lists the failed and
-  then the waiting sales, a short explanation below them, **Sync now** and, for a failed one, **Send again**. A manager (`retail.offline.resolve`: administrators and
+  then the waiting sales, a short explanation below them, **Sync now** and, for a failed one, **Send again**. It opens at its heading. When all of them failed there is nothing to send: with a failed sale among them the button is an
+  outlined **Check again**, which reads what a manager decided, else **Sync now** is switched off. A manager (`retail.offline.resolve`: administrators and
   Supervisors) also sees the sales other phones could not record, with **Send it again** and **Discard** (a reason of at least 5
   characters, never recorded, audited), and the open clashes with **Mark resolved** and a note.
 - **A shared phone**: when someone else signs in on a phone that holds another person's queued sales, a notice says "2 sales

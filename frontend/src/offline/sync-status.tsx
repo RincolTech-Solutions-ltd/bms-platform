@@ -78,6 +78,8 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
   const [shown, setShown] = useState(false);
   const show = () => {
     openSheet(sheet.current);
+    // The browser gives the focus to the first button, far down the list with large text, and scrolls there: the heading is read first.
+    sheet.current?.querySelector<HTMLElement>('#sync-title')?.focus();
     setShown(true);
   };
   const hide = () => {
@@ -166,13 +168,17 @@ function SyncSheet({ online, onClose }: { online: boolean; onClose: () => void }
   // What needs somebody stands first, then what goes by itself, each oldest first.
   const list = waiting(outbox.items, outbox.formHeld).sort((a, b) => Number(b.state === 'failed') - Number(a.state === 'failed'));
   const state = dotState(online, outbox.syncing);
+  // Sync now sends no failed entry. What managers decided about a failed sale is read by a run alone, so with nothing else to send the button asks
+  // for that; about an entry no manager decides.
+  const nothingToSend = list.length === failed;
+  const check = nothingToSend && list.some((i) => !i.entry);
   const gone = discarded(outbox.items);
   const sent = sentEntries(outbox.items);
   if (!offline) return null;
   return (
     <div className="stack">
       <div>
-        <h2 id="sync-title" className="sync-title">
+        <h2 id="sync-title" className="sync-title" tabIndex={-1}>
           {failed > 0 && <span className="sync-attention" aria-hidden="true">{icons.error}</span>}
           {sheetTitle(list.length, failed)}
         </h2>
@@ -221,8 +227,8 @@ function SyncSheet({ online, onClose }: { online: boolean; onClose: () => void }
         Changing a saved entry needs the internet.
       </p>
       <div className="form-actions">
-        <button type="button" className="btn-primary" disabled={!online || outbox.syncing || list.length === 0} onClick={() => void offline.engine.syncNow()}>
-          {outbox.syncing ? 'Syncing' : 'Sync now'}
+        <button type="button" className={check ? undefined : 'btn-primary'} disabled={!online || outbox.syncing || (nothingToSend && !check)} onClick={() => void offline.engine.syncNow()}>
+          {outbox.syncing ? 'Syncing' : check ? 'Check again' : 'Sync now'}
         </button>
         <button type="button" className="btn-ghost" onClick={onClose}>
           Close
