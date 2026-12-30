@@ -63,9 +63,7 @@ export default {
       caption: 'The carton and its price',
       say: 'The table shows the carton, with its size and its own price.',
       async run(d) {
-        await d.hide();
-        await d.scrollTo(d.page.getByRole('button', { name: 'Change the carton pack' }).first());
-        await d.pause(900);
+        await d.show(d.page.getByRole('button', { name: 'Change the carton pack' }).first());
       },
       async after(d) {
         await d.go('/staff/retail/sale');
@@ -88,7 +86,7 @@ export default {
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /edit price$/ }).first());
         await d.type(d.page.getByLabel(/^Selling price/).first(), '90000');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.pause(500);
         await d.scrollTo(d.page.getByText(/below the minimum profit/).first());
         await d.hide();
@@ -100,7 +98,7 @@ export default {
       say: 'Type the carton price again, 115,000. Then tap Record sale.',
       async run(d) {
         await d.type(d.page.getByLabel(/^Selling price/).first(), '115000');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.pause(600);
         await d.tap(d.page.locator('[data-tour="sale-save"]'), { scroll: false });
         await d.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
@@ -111,7 +109,7 @@ export default {
       caption: 'Sold at its own price',
       say: 'The carton is sold at its own price, 115,000.',
       async run(d) {
-        await d.pause(1500);
+        await d.show(d.page.locator('main').getByText('UGX 115,000').first());
       },
     },
   ],

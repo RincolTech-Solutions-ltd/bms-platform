@@ -94,6 +94,8 @@ export async function practiceRoutes(context, seed = 'demo-shop') {
   // Where money is leaking (ADR-195) finds nothing in a tidy shop.
   await context.route(/\/api\/v1\/retail\/leakage(\?|$)/, (route) => route.fulfill({ json: { currency: 'UGX', recent_from: day(29), recent_to: day(), base_from: day(119), base_to: day(30), findings: [], write_up: { lines: [] } } }));
   await context.route(/\/api\/v1\/retail\/reports\/item-by-shop/, (route) => route.fulfill({ json: itemByShop() }));
+  // The lowest stock to keep, worked out from the sales (My stock, Low): the levels of the seed stand.
+  await context.route(/\/api\/v1\/retail\/stock\/minimum-suggestions/, (route) => route.fulfill({ json: { branch_id: MAIN, can_set: true, window_days: 60, items: [] } }));
   // Names while an item is typed (ADR-186): the names of the videos are right already.
   await context.route(/\/api\/v1\/retail\/naming\/suggestions/, (route) => route.fulfill({ json: { checks: [], ai: [], ai_status: 'off' } }));
 }

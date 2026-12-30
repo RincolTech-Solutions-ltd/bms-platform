@@ -43,9 +43,7 @@ export default {
       caption: 'What is left to do',
       say: 'The top says how many things are left today. Each one is a row you can tap.',
       async run(d) {
-        await d.scrollTo(d.page.locator('[data-tour="close-day-left"]'));
-        await d.hide();
-        await d.pause(900);
+        await d.show(d.page.locator('[data-tour="close-day-left"]'));
       },
     },
     {
@@ -96,9 +94,7 @@ export default {
         await d.tap(d.page.getByRole('link', { name: /^Count the cash/ }));
         const day = d.page.locator('[data-tour="cash-day-answer"]').first();
         await day.waitFor({ state: 'visible' });
-        await d.scrollTo(day);
-        await d.hide();
-        await d.pause(900);
+        await d.show(day);
       },
     },
   ],

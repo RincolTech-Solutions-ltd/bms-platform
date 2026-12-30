@@ -1,7 +1,7 @@
 // How-to video and walkthrough test: stop reminders to a member who asked, while receipts still go (walkthrough suite slice 3,
 // issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/stop-text-messages-to-a-member.md. Each
 // step has a short `caption`, the words `say` and `run`, which really taps in the app while they are said; `d.see` checks what must
-// show. Achieng Lillian, who runs a hair salon, is in the made-up lending-group seed (lending-book.mjs).
+// show. Nakato Sarah is in the made-up lending-group seed (lending-book.mjs).
 
 import { LENDINGDEMO_SKIP, lendingRoutes, openFromMore } from './lending.mjs';
 import { openMember } from './lending-members.mjs';
@@ -19,11 +19,11 @@ export default {
   steps: [
     {
       caption: 'Open the member',
-      say: 'Achieng Lillian asks the group to stop sending her reminders. Tap More, then Members, and open her page.',
+      say: 'Nakato Sarah asks the group to stop sending her reminders. Tap More, then Members, and open her page.',
       async run(d) {
         await d.pause(900);
         await openFromMore(d, 'Members');
-        await openMember(d, 'Achieng', 'Achieng Lillian');
+        await openMember(d, 'Nakato', 'Nakato Sarah');
       },
     },
     {

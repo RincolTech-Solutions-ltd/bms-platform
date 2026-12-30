@@ -44,7 +44,7 @@ export default {
       async run(d) {
         const opening = d.page.getByRole('list', { name: 'Statement lines' }).getByText('Opening balance');
         await d.scrollTo(opening);
-        await d.show(opening);
+        await d.show(opening.locator('xpath=ancestor::li[1]'));
       },
     },
     {

@@ -55,6 +55,8 @@ export default {
     },
     {
       caption: 'Name and phone number',
+      // The app says this until the whole number is typed.
+      meant: /Use a Uganda mobile number/,
       say: 'Type the full name, and the phone number.',
       async run(d) {
         await d.type(d.page.getByLabel('Full name'), 'Grace Seller');
@@ -88,8 +90,7 @@ export default {
       caption: 'Send the link',
       say: 'Copy the link, or tap Send on WhatsApp. The link is shown only now, and it works once.',
       async run(d) {
-        await d.scrollTo(d.page.getByRole('button', { name: /Send on WhatsApp/ }).or(d.page.getByRole('link', { name: /Send on WhatsApp/ })).first());
-        await d.pause(1200);
+        await d.show(d.page.getByRole('button', { name: /Send on WhatsApp/ }).or(d.page.getByRole('link', { name: /Send on WhatsApp/ })).first());
       },
     },
   ],

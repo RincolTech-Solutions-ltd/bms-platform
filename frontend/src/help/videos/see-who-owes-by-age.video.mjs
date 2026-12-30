@@ -53,8 +53,7 @@ export default {
       async run(d) {
         await d.type(d.page.getByLabel('Find a buyer in this list'), 'kato');
         await d.see(d.page.locator('main').getByText('Kato General Store').first(), 'Kato is found');
-        await d.scrollTo(d.page.locator('main').getByText('Kato General Store').first());
-        await d.pause(1500);
+        await d.show(d.page.locator('main').getByText('Kato General Store').first());
       },
     },
   ],

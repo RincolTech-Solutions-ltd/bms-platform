@@ -51,7 +51,7 @@ export default {
       say: 'Tap Check the renewal. 1,200,000 moves to a new loan of 6 months, and the renewal fee of 20,000 is taken with the interest.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'Check the renewal' }));
-        const moved = d.page.getByText('Moves to the new loan');
+        const moved = d.page.locator('.key-figure').filter({ hasText: 'Moves to the new loan' });
         await d.see(moved, 'the review shows what moves to the new loan');
         await d.show(moved);
       },

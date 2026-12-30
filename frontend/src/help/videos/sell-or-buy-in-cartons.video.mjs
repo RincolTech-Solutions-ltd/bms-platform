@@ -45,9 +45,7 @@ export default {
       caption: 'The carton is on the item',
       say: 'The carton is on the item.',
       async run(d) {
-        await d.hide();
-        await d.scrollTo(d.page.getByRole('button', { name: 'Change the carton pack' }).first());
-        await d.pause(900);
+        await d.show(d.page.getByRole('button', { name: 'Change the carton pack' }).first());
       },
       async after(d) {
         await d.go('/staff/retail/restock');
@@ -68,7 +66,7 @@ export default {
       say: 'Type how many cartons you bought for the shop. Here, 5.',
       async run(d) {
         await d.type(d.page.getByLabel('Main Shop (MS)', { exact: true }), '5');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.pause(600);
       },
     },
@@ -76,9 +74,7 @@ export default {
       caption: 'Stock is still in pieces',
       say: 'Under it you see the stock after this purchase. 5 cartons of 20 are 100 more pieces, so 36 become 136. Stock is still kept in pieces.',
       async run(d) {
-        await d.hide();
-        await d.scrollTo(d.page.getByText(/after this 136/).first());
-        await d.pause(900);
+        await d.show(d.page.getByText(/after this 136/).first());
       },
     },
   ],

@@ -37,7 +37,7 @@ export default {
       say: 'Type how many you counted of that size and colour. There are 10 on the shelf.',
       async run(d) {
         await d.type(d.page.getByLabel('Baby bodysuit (0-3m, White) (piece)', { exact: true }), '10');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.pause(600);
       },
     },
@@ -59,7 +59,7 @@ export default {
         await d.type(d.page.locator('.ip-box input'), 'bodysuit 0-3m', { clear: false });
         await d.tap(option(d.page, 'Baby bodysuit (0-3m, Pink)'), { scroll: false });
         await d.type(d.page.getByLabel('Baby bodysuit (0-3m, Pink) (piece)', { exact: true }), '2');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.see(d.page.getByText('Matches the app').first(), 'the pink count matches the app');
       },
     },
@@ -85,7 +85,7 @@ export default {
       async run(d) {
         await d.hide();
         await d.see('Stock updated', 'the count is saved');
-        await d.pause(1200);
+        await d.show(d.page.getByText(/^Stock updated/).first());
       },
     },
   ],

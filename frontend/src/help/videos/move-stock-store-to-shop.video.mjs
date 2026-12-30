@@ -56,8 +56,7 @@ export default {
       async run(d) {
         await d.type(d.page.getByLabel(/^Quantity/).first(), '200');
         await d.tap(d.page.getByRole('button', { name: 'Move stock', exact: true }));
-        await d.hide();
-        await d.pause(600);
+        await d.show(d.page.getByText(/Only 96 pieces in stock/).first());
       },
     },
     {
@@ -66,7 +65,7 @@ export default {
       say: 'The shop needs 24, so type 24.',
       async run(d) {
         await d.type(d.page.getByLabel(/^Quantity/).first(), '24');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.pause(500);
       },
     },
@@ -75,8 +74,7 @@ export default {
       say: 'Tap Move stock. The page says Stock moved, from the store to the shop, and how many.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'Move stock', exact: true }));
-        await d.hide();
-        await d.pause(1200);
+        await d.show(d.page.getByRole('heading', { name: 'Stock moved' }).first());
       },
     },
   ],

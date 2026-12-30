@@ -85,7 +85,7 @@ export default {
         await d.scrollTo(button);
         await d.tap(button);
         await d.see(d.page.getByText(/Cash collected is not income/), 'the explanation shows');
-        await d.pause(1500);
+        await d.show(d.page.getByText(/Cash collected is not income/).first());
       },
     },
   ],

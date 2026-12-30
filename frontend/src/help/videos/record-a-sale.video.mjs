@@ -79,8 +79,7 @@ export default {
       say: 'The receipt lists each item the customer bought.',
       async run(d) {
         await d.see(d.page.getByText(/sugar 1kg packet/i).last(), 'the receipt lists the sugar');
-        await d.scrollTo(d.page.getByText(/sugar 1kg packet/i).last());
-        await d.pause(1500);
+        await d.show(d.page.getByText(/sugar 1kg packet/i).last());
       },
     },
   ],

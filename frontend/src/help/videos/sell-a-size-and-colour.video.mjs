@@ -89,8 +89,7 @@ export default {
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'View receipt' }));
         await d.see(d.page.getByText('Baby bodysuit (0-3m, Pink)').last(), 'the receipt names the size and colour');
-        await d.scrollTo(d.page.getByText('Baby bodysuit (0-3m, Pink)').last());
-        await d.pause(1500);
+        await d.show(d.page.getByText('Baby bodysuit (0-3m, Pink)').last());
       },
     },
   ],

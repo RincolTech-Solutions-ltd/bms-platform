@@ -6,6 +6,9 @@
 const RUN = '00000000-0000-4000-8000-00000000e001';
 const DOC = '00000000-0000-4000-8000-00000000e0d1';
 
+// Whether the file is made: the step that says it is being prepared ends first, so the picture goes with the words.
+let made = false;
+
 export default {
   article: 'download-my-data',
   title: 'How to download all your data to Excel',
@@ -14,6 +17,7 @@ export default {
   stagingSkip: 'making the file is real work on the staging server and the save is a download; the mock shows the same screens',
   async routes(context) {
     let asked = 0;
+    made = false;
     const run = (status) => ({
       id: RUN, report_key: 'core.data_export', title: 'Download my data', format: 'xlsx', status, params: { period: 'this_month' }, as_of: new Date().toISOString().slice(0, 10),
       snapshot_at: null, requested_at: new Date(asked).toISOString(), started_at: new Date(asked).toISOString(),
@@ -21,8 +25,7 @@ export default {
       size_bytes: status === 'ready' ? 48_640 : null, document_id: status === 'ready' ? DOC : null,
       expires_at: status === 'ready' ? new Date(asked + 30 * 86400000).toISOString() : null, expired: false, cancel_requested: false, error: null,
     });
-    // The file is ready six seconds after it was asked for: the card says preparing, then saves it by itself.
-    const latest = () => (asked === 0 ? null : run(Date.now() - asked < 6000 ? 'running' : 'ready'));
+    const latest = () => (asked === 0 ? null : run(made ? 'ready' : 'running'));
     await context.route(/\/api\/v1\/settings(\?|$)/, (route) =>
       route.fulfill({ json: { version: 1, display_name: 'Mango Tree Shop', display_name_set: true, setup_dismissed: true } }));
     await context.route(/\/api\/v1\/data-export(\?|$)/, (route) => {
@@ -58,8 +61,7 @@ export default {
       say: 'Choose the period: this month, last month, this year, or all time. Stock is always as it is today.',
       async run(d) {
         await d.see(d.page.getByLabel('Period'), 'the card offers the period');
-        await d.scrollTo(d.page.getByLabel('Period'));
-        await d.pause(1200);
+        await d.show(d.page.getByLabel('Period'));
       },
     },
     {
@@ -74,7 +76,12 @@ export default {
       say: 'The card says how long it takes, often about thirty seconds. You can leave the page; the app tells you when it is ready.',
       async run(d) {
         await d.see(/Preparing your Excel file, about 30 seconds/, 'the card says the file is being prepared');
-        await d.pause(2500);
+        await d.show(d.page.getByText(/Preparing your Excel file/).first());
+      },
+      // Hidden: the thirty seconds the real file takes are not filmed.
+      async after(d) {
+        made = true;
+        await d.see(d.page.getByRole('button', { name: 'Save to my phone' }), 'the ready file offers Save to my phone');
       },
     },
     {
@@ -82,11 +89,7 @@ export default {
       say: 'When it is ready, the save starts by itself. Later, tap Save to my phone to save it again.',
       async run(d) {
         await d.see(d.page.getByRole('button', { name: 'Save to my phone' }), 'the ready file offers Save to my phone');
-        await d.scrollTo(d.page.getByRole('button', { name: 'Save to my phone' }));
-        await d.hide();
-        // The ready file stays on screen longer than the words of this step, so the video reaches the recorder's 30 seconds (it
-        // came out at 28): a pause inside a step lengthens the video only where it outlasts the step's voice.
-        await d.pause(9000);
+        await d.show(d.page.getByRole('button', { name: 'Save to my phone' }));
       },
     },
   ],

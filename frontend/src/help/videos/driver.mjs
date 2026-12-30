@@ -19,7 +19,7 @@ import { BLUE } from './frame.mjs';
 import { pictureSvg, pngOf } from './pictures.mjs';
 
 /** Words that say a screen is not ready. The app writes "Loading" and "Searching" with what it loads after it. */
-export const WAITING = /^\s*(Loading|Searching|Checking the)\b/;
+export const WAITING = /^\s*(Loading|Searching|Checking the (loans|prices|selling price|internet))\b/;
 /** Words that say something went wrong; "Not here." is the answer of the recorder for a call no practice data answers. */
 export const BROKEN = /^\s*(Not here\.|Something went wrong|(The [\w ]+ )?[Cc]ould not (be )?(load|read|reach)|No internet|Page not found)/;
 
@@ -40,7 +40,7 @@ export const OVERLAY = `() => {
   // What a person sees as the control: a field's rounded box and not the bare input inside it, a choice's label and not its hidden
   // radio button. Words with no box of their own are ringed as words, not as the whole width of their line.
   const drawn = (el) => { const c = getComputedStyle(el);
-    return (parseFloat(c.borderTopWidth) > 0 && c.borderTopStyle !== 'none' && !/, 0\\)$|transparent/.test(c.borderTopColor)) ||
+    return (parseFloat(c.borderTopWidth) > 0 && parseFloat(c.borderLeftWidth) > 0 && c.borderTopStyle !== 'none' && !/, 0\\)$|transparent/.test(c.borderTopColor)) ||
       (!/, 0\\)$|transparent/.test(c.backgroundColor)) || c.boxShadow !== 'none'; };
   const round = (el) => parseFloat(getComputedStyle(el).borderTopLeftRadius) > 0;
   const shape = (el) => {
@@ -49,6 +49,8 @@ export const OVERLAY = `() => {
       const own = el.getBoundingClientRect();
       if (label && (own.width < 12 || Number(getComputedStyle(el).opacity) < 0.05 || round(label))) return label;
     }
+    // One choice of a row of choices is ringed itself, chosen or not, never the whole row.
+    if (el.getAttribute('role') === 'radio') return el;
     const r = el.getBoundingClientRect();
     const own = drawn(el) && round(el);
     if (el.matches('input, select, textarea, button, a, [role=combobox]')) {
@@ -61,6 +63,9 @@ export const OVERLAY = `() => {
       return el;
     }
     if (own) return el;
+    // A figure with its warning sign is one thing: the whole answer of its row.
+    const answer = el.closest('dd');
+    if (answer && answer.getBoundingClientRect().height <= r.height + 14) return answer;
     // Words beside their figure on one line (Change to give, UGX 1,000) are ringed with it: the line, or the box that holds only it.
     let line = el;
     for (let up = el.parentElement, i = 0; up && i < 3; up = up.parentElement, i += 1) {
@@ -96,6 +101,9 @@ export const OVERLAY = `() => {
       radius = Math.max(radius, 10);
     }
     radius = Math.min(radius, r.h / 2);
+    // A control at the very edge of the screen (the tabs at the bottom) is ringed up to that edge, not past it.
+    if (r.y + r.h <= innerHeight + 1 && r.y + r.h + gap > innerHeight - 1) r.h = innerHeight - 1 - gap - r.y;
+    if (r.y >= -1 && r.y < gap + 1) { r.h -= gap + 1 - r.y; r.y = gap + 1; }
     return { x: r.x - gap, y: r.y - gap, w: r.w + 2 * gap, h: r.h + 2 * gap, radius: radius + gap, inner: r };
   };
 
@@ -153,7 +161,7 @@ export const OVERLAY = `() => {
   const waiting = ${WAITING}, broken = ${BROKEN};
   const trouble = () => {
     if (!document.body) return null;
-    for (const e of document.querySelectorAll('.skeleton-rows, .loading')) if (seen(e)) return ['waiting', 'Loading'];
+    for (const e of document.querySelectorAll('.skeleton-rows, .loading')) if (seen(e)) return ['waiting', words(e) || 'Loading'];
     for (const e of document.querySelectorAll('.alert-danger, .toast-error, .field-error')) if (seen(e)) return ['error', (e.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 160)];
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -279,6 +287,23 @@ export function driver(page, { mode = 'video', run = '' } = {}) {
     if (wrong.length > 0) faults.push(...wrong);
   };
 
+  /** Scrolls so that all of several targets stand on the screen, when one of them does not yet: their middle in the middle. */
+  const gather = async (targets) => {
+    const els = [];
+    for (const t of targets) els.push(await t.elementHandle());
+    const moved = await page.evaluate((all) => {
+      if (all.every((el) => window.__wt.clearOf(el))) return false;
+      const boxes = all.map((el) => el.getBoundingClientRect());
+      const top = Math.min(...boxes.map((b) => b.top)), bottom = Math.max(...boxes.map((b) => b.bottom));
+      window.scrollBy({ top: (top + bottom) / 2 - (window.innerHeight - 90) / 2, behavior: 'smooth' });
+      return true;
+    }, els);
+    if (moved) {
+      await pause(page, 500);
+      await d.still(targets[0]);
+    }
+  };
+
   const d = {
     page,
     mode,
@@ -360,14 +385,17 @@ export function driver(page, { mode = 'video', run = '' } = {}) {
       }
     },
 
-    /** Rings `target`, glides the mark onto it and taps softly: what every tap, typing and choice starts with. */
-    async point(target, { scroll = true } = {}) {
+    /**
+     * Rings `target`, glides the mark onto it and taps softly: what every tap, typing and choice starts with. `around` is ringed in
+     * its place where the control is a few words in a line that a person reads as one thing.
+     */
+    async point(target, { scroll = true, around = target } = {}) {
       // A ring left by `show` belongs to what was said before: clear it first.
       await tidy();
       await target.waitFor({ state: 'visible' });
-      if (scroll) await d.scrollTo(target);
+      if (scroll) await d.scrollTo(around);
       else await d.still(target);
-      await ring([target]);
+      await ring([around]);
       if (!test) await target.evaluate((el) => window.__wt?.finger(el));
       await pause(page, 750);
       await wt(() => window.__wt?.ripple());
@@ -399,6 +427,11 @@ export function driver(page, { mode = 'video', run = '' } = {}) {
       await tidy();
     },
 
+    /** Leaves the field typed in, so what the app says of it shows, and no other control takes its place. */
+    async leave() {
+      await page.evaluate(() => document.activeElement?.blur());
+    },
+
     /** Chooses an option of a native select after a tap on it, as a phone shows its own list. */
     async choose(target, label, opts = {}) {
       await d.point(target, opts);
@@ -414,6 +447,7 @@ export function driver(page, { mode = 'video', run = '' } = {}) {
       await tidy();
       for (const t of targets) await t.waitFor({ state: 'visible' });
       await d.scrollTo(targets[0]);
+      if (!test && targets.length > 1) await gather(targets);
       await ring(targets);
       await pause(page, 1200);
     },

@@ -94,7 +94,7 @@ export default {
         await d.tap(d.page.getByRole('button', { name: /Main Shop/ }).first());
         await d.tap(d.page.getByRole('button', { name: /Food/ }).first());
         await d.see(d.page.locator('main').getByText('Rice 5kg bag').first(), 'the rice is listed under Food');
-        await d.pause(1500);
+        await d.show(d.page.locator('main').getByText('Rice 5kg bag').first());
       },
     },
   ],

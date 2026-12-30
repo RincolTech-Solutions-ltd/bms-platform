@@ -35,7 +35,8 @@ export default {
       caption: 'Open the loan',
       say: 'Tap the loan. Byaruhanga Fred paid 20,000 for a renewal that did not go ahead.',
       async run(d) {
-        await d.tap(d.page.getByRole('article', { name: 'Renewal fees to hand back' }).getByRole('link', { name: 'LN000205' }));
+        const line = d.page.getByRole('article', { name: 'Renewal fees to hand back' }).getByRole('listitem').filter({ hasText: 'LN000205' });
+        await d.tap(line.getByRole('link', { name: 'LN000205' }), { around: line });
         await d.see(d.page.getByRole('heading', { name: /Hand back UGX 20,000 to the member/ }), 'the loan says to hand back 20,000');
       },
     },

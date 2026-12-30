@@ -71,7 +71,8 @@ export default {
         await d.tap(save(d.page), { scroll: false });
         await d.see(d.page.getByRole('button', { name: 'View receipt' }), 'the credit sale is saved');
         await d.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
-        await d.pause(1500);
+        await d.pause(600);
+        await d.show(d.page.getByRole('heading', { name: 'Sale saved' }).first());
       },
     },
   ],

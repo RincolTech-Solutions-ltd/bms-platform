@@ -44,14 +44,14 @@ export default {
       async run(d) {
         const urgent = finding(d.page, 'Kyomuhendo Annet').getByText('Look at this first');
         await d.see(urgent, 'the farming loan says Look at this first');
-        await d.show(urgent);
+        await d.show(finding(d.page, 'Kyomuhendo Annet'));
       },
     },
     {
       caption: 'Open the loan behind it',
       say: 'Tap a line to open the loan behind it. Kyomuhendo Annet has missed three monthly instalments, so 885,000 is late.',
       async run(d) {
-        await d.tap(finding(d.page, 'Kyomuhendo Annet').getByRole('link'));
+        await d.tap(finding(d.page, 'Kyomuhendo Annet').getByRole('link'), { around: finding(d.page, 'Kyomuhendo Annet') });
         await d.see(balance(d.page, 'Late').getByText('UGX 885,000'), 'the loan shows 885,000 in arrears');
         await d.show(balance(d.page, 'Late'));
       },

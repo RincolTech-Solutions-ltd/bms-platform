@@ -45,7 +45,7 @@ export default {
         await sellBy(d, 0, /^By the carton/);
         await d.type(d.page.locator('#qty-0'), '5');
         await d.see(d.page.getByTestId('line-total-0').getByText('100,000'), '5 cartons are 100,000');
-        await d.show(d.page.getByTestId('line-total-0'));
+        await d.show(d.page.getByTestId('line-total-0').locator('xpath=..'));
       },
     },
     {
@@ -55,7 +55,7 @@ export default {
         await pick(d, itemPicker(d.page), 'soda', 'Soda 300ml');
         await d.type(d.page.locator('#qty-1'), '6');
         await d.see(d.page.getByTestId('line-total-1').getByText('5,400'), '6 pieces are 5,400');
-        await d.show(d.page.getByTestId('line-total-1'));
+        await d.show(d.page.getByTestId('line-total-1').locator('xpath=..'));
       },
     },
     {
@@ -84,7 +84,8 @@ export default {
         await d.tap(save(d.page), { scroll: false });
         await d.see(d.page.getByRole('button', { name: 'View receipt' }), 'the sale is saved');
         await d.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
-        await d.pause(1500);
+        await d.pause(600);
+        await d.show(d.page.getByRole('heading', { name: 'Sale saved' }).first());
       },
     },
   ],

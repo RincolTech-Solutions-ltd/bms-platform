@@ -73,8 +73,7 @@ export default {
       say: 'The app says it is added as STT-0001. The item is in the category list, with its code, and the code never changes.',
       async run(d) {
         await d.pause(600);
-        await d.scrollTo(d.page.getByText(/^STT-0001,/).first());
-        await d.pause(1200);
+        await d.show(d.page.getByText(/^STT-0001,/).first());
       },
     },
   ],

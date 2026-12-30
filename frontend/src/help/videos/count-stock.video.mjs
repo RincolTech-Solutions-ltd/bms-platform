@@ -35,7 +35,7 @@ export default {
       say: 'Type how many you counted. There are 10 bags on the shelf.',
       async run(d) {
         await d.type(d.page.getByLabel('Rice 5kg bag (piece)', { exact: true }), '10');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.pause(600);
       },
     },
@@ -75,7 +75,7 @@ export default {
       async run(d) {
         await d.hide();
         await d.see('Stock updated', 'the count is saved');
-        await d.pause(1200);
+        await d.show(d.page.getByText(/^Stock updated/).first());
       },
     },
   ],

@@ -39,7 +39,7 @@ export default {
       say: 'The prices come from the item. Type how many you bought for the shop. Here, 12.',
       async run(d) {
         await d.type(d.page.getByLabel('Main Shop (MS)', { exact: true }).last(), '12');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.pause(600);
       },
     },
@@ -51,7 +51,7 @@ export default {
         await d.type(search(d.page), 't-shirt xl', { clear: false });
         await d.tap(option(d.page, 'T-shirt (XL, Red)'), { scroll: false });
         await d.type(d.page.getByLabel('Main Shop (MS)', { exact: true }).last(), '12');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.pause(600);
       },
     },
@@ -83,7 +83,7 @@ export default {
         const row = d.page.locator('main').getByText('T-shirt (M, Black)').first();
         await d.scrollTo(row);
         await d.see(d.page.locator('main').locator('article, li, .rt-card, section').filter({ hasText: 'T-shirt (M, Black)' }).filter({ hasText: /15 pieces/ }).first(), 'the black T-shirt in M now has 15');
-        await d.pause(1500);
+        await d.show(d.page.locator('main button.stock-row').filter({ hasText: 'T-shirt (M, Black)' }).or(row).first());
       },
     },
   ],

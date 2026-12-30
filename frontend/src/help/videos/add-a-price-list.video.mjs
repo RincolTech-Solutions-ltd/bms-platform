@@ -74,7 +74,7 @@ export default {
         await d.type(d.page.getByLabel('Price for one piece'), '850');
         await d.tap(d.page.getByRole('button', { name: 'Save price' }));
         await d.see(d.page.locator('main').getByText('850').first(), 'the piece price is in the list');
-        await d.pause(1200);
+        await d.show(d.page.locator('main').getByText('850').first());
       },
     },
   ],

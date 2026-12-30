@@ -49,10 +49,10 @@ export default {
     },
     {
       caption: 'Buy them on Buy stock',
-      say: 'Write these sizes down for your supplier, and when they come, record them on Buy stock.',
+      say: 'Write these sizes down for your supplier, and when they come, record them on Buy stock, in the menu.',
       async run(d) {
-        await d.hide();
-        await d.pause(1500);
+        await d.tap(d.page.getByRole('button', { name: 'Menu', exact: true }), { scroll: false });
+        await d.show(d.page.locator('.side-menu-drawer, .side-menu').getByRole('link', { name: 'Buy stock', exact: true }).first());
       },
     },
   ],

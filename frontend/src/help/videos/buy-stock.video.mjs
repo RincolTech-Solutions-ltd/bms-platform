@@ -43,7 +43,7 @@ export default {
       say: 'Type how many you bought for each branch. Here, 24 for the shop. Under it you see the stock now, and after this purchase.',
       async run(d) {
         await d.type(d.page.getByLabel('Main Shop (MS)', { exact: true }), '24');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.pause(600);
       },
     },
@@ -60,7 +60,7 @@ export default {
       say: 'Now tap Save the purchase. Every purchase needs a supplier, so the app asks you to choose one.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /^Save the purchase/ }).first(), { scroll: false });
-        await d.pause(900);
+        await d.show(d.page.getByRole('button', { name: /Choose the supplier/ }).first());
       },
     },
     {
@@ -90,8 +90,7 @@ export default {
         await d.tap(d.page.locator('main').getByRole('button', { name: 'My stock', exact: true }).or(d.page.locator('main').getByRole('link', { name: 'My stock', exact: true })).first());
         await d.hide();
         await d.see(d.page.getByText('Cooking oil 1 litre').first(), 'the cooking oil is on My stock');
-        await d.scrollTo(d.page.getByText('Cooking oil 1 litre').first());
-        await d.pause(1500);
+        await d.show(d.page.locator('main button.stock-row').filter({ hasText: 'Cooking oil 1 litre' }).first());
       },
     },
   ],
