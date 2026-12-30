@@ -53,6 +53,7 @@ const { KEPT_NOTE } = await import('../areas/staff/retail/new-item-here');
 const { PHOTO_NOT_KEPT } = await import('../areas/staff/retail/item-photo');
 const { OfflineProvider } = await import('./offline-context');
 const { testOffline } = await import('./test-kit');
+const { DoneToast } = await import('../areas/staff/retail/toast');
 const { markDropped } = await import('../api/client');
 const { setAccessToken } = await import('../auth/session');
 
@@ -84,7 +85,7 @@ function sell(online: boolean, me = admin) {
   // The shop is chosen in a select beside the page, as in the side menu.
   const at = (shop: string) => (
     <QueryClientProvider client={client}>
-      <select aria-label="Shop in use" /><StaffContext.Provider value={{ me, branch: shop }}><OfflineProvider value={phone}><RecordSale /></OfflineProvider></StaffContext.Provider>
+      <select aria-label="Shop in use" /><StaffContext.Provider value={{ me, branch: shop }}><OfflineProvider value={phone}><RecordSale /><DoneToast /></OfflineProvider></StaffContext.Provider>
     </QueryClientProvider>
   );
   const { rerender } = render(at(branch));
@@ -473,6 +474,8 @@ describe('one new customer on Sell, however often it is sent (issue #1756)', () 
     await waitFor(() => expect(offlineName()?.value).toBe('Test Customer 10'));
     await answer({ id: 'b9', name: NAME });
     expect(offlineName()?.value).toBe('Test Customer 10');
+    expect(await screen.findAllByText(`${NAME} is now in your customers, but not chosen here.`)).not.toHaveLength(0);
+    expect(screen.queryByText(`Added the customer ${NAME}.`)).toBeNull();
   });
 
   it('a late answer leaves another customer kept offline on the sale, also once the network is back', async () => {
@@ -488,6 +491,19 @@ describe('one new customer on Sell, however often it is sent (issue #1756)', () 
     expect(picker.value).toBe(kept);
     await answer({ id: 'b9', name: NAME });
     expect((screen.getByLabelText(/^Customer \(optional\)/) as HTMLSelectElement).value).toBe(kept);
+  });
+
+  it('a name kept offline without a phone never goes under the id of an earlier visit', async () => {
+    const first = await sent();
+    await first.lose();
+    cleanup();
+    sessionStorage.clear();
+    const { phone } = sell(false, wholesaler);
+    fireEvent.click(await row());
+    fireEvent.change(offlineName() as HTMLInputElement, { target: { value: NAME } });
+    fireEvent.click(await toKeep(NAME));
+    await waitFor(() => expect(phone.engine.snapshot().items).toHaveLength(1));
+    expect(phone.engine.snapshot().items[0]?.id).not.toBe(first.ref);
   });
 
   it('the id outlives the sale it was sent from, until its add is answered', async () => {
@@ -553,10 +569,31 @@ describe('one new customer on Sell, however often it is sent (issue #1756)', () 
       return screen.findByTestId('customer-found');
     }
 
+    it('asks about the add of an earlier visit, also without phones: the debt is never put on the first one unasked', async () => {
+      let ok: (c: unknown) => void = () => undefined;
+      createCustomer.mockImplementationOnce(() => new Promise((yes) => { ok = yes; }));
+      await open();
+      await press();
+      // Leaves Sell before the answer.
+      cleanup();
+      await act(async () => ok({ id: 'b9', name: NAME }));
+      sessionStorage.clear();
+      createCustomer.mockResolvedValueOnce({ id: 'b9', name: NAME }).mockResolvedValueOnce({ id: 'b10', name: NAME });
+      await open();
+      await press();
+      const question = await screen.findByTestId('customer-found');
+      expect(refs()[1]).toBe(refs()[0]);
+      expect(buyer()).toBeNull();
+      fireEvent.click(within(question).getByRole('button', { name: 'Add another customer' }));
+      await waitFor(() => expect(buyer()?.value).toBe('b10'));
+      expect(refs()[2]).not.toBe(refs()[1]);
+    });
+
     it('says whose phone was found and lets the person use that customer', async () => {
       const question = await corrected();
       expect(question.textContent).toContain(`Already in your customers: ${NAME}, 0772 000 111.`);
       expect(question.textContent).toContain('You typed 0701 000 222. Is it the same person?');
+      expect(question.textContent).toContain('If you use this customer, the number 0772 000 111 stays.');
       expect(refs()[1]).toBe(refs()[0]);
       expect(buyer()).toBeNull();
       fireEvent.click(within(question).getByRole('button', { name: 'Use this customer' }));

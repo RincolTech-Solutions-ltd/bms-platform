@@ -21,20 +21,26 @@ vi.mock('../../../api/retail', async (original) => {
   return { ...real, retail: { ...real.retail, createCustomer: (...a: unknown[]) => createCustomer(...a) } };
 });
 
-const { CustomerPicker } = await import('./customer-picker');
+const { CustomerPicker, useNewCustomers } = await import('./customer-picker');
 const { ScreenToast } = await import('./toast');
-const { forgetUnansweredCustomers, newCustomersOf, samePhone } = await import('./unanswered-customers');
+const { forgetUnansweredCustomers, newCustomersOf: storeOf, samePhone, startSweepingCustomers } = await import('./unanswered-customers');
+const { newIdempotencyKey } = await import('./idempotency');
+const newCustomersOf = (userId: string) => storeOf(userId, newIdempotencyKey);
 
 const list: Customer[] = [{ id: 'b1', name: 'Test Customer 01' }];
 
 function Harness({ customers }: { customers: Customer[] }) {
+  // The key of the entry on the form: Next sale starts another one on the same form.
+  const [key, setKey] = useState('k1');
+  const newCustomers = useNewCustomers(key);
   const [value, setValue] = useState('');
   const [note, setNote] = useState('');
   return (
     <form onSubmit={(e) => e.preventDefault()}>
       <label htmlFor="note">Note</label>
       <input id="note" value={note} onChange={(e) => setNote(e.target.value)} />
-      <CustomerPicker id="cust" label="Customer" placeholder="No customer" customers={{ data: customers, isError: false, refetch: () => undefined }} value={value} onChange={setValue} />
+      <CustomerPicker id="cust" label="Customer" placeholder="No customer" customers={{ data: customers, isError: false, refetch: () => undefined }} value={value} onChange={setValue} newCustomers={newCustomers} />
+      <button type="button" onClick={() => { setKey('k2'); setValue(''); }}>Next sale</button>
       <output data-testid="chosen">{value}</output>
     </form>
   );
@@ -113,7 +119,7 @@ describe('a new customer whose save got no answer (issue #1756)', () => {
     await waitFor(() => expect(createCustomer).toHaveBeenCalledTimes(before + 1));
   }
 
-  it('goes under one id when it is sent again, also from a sheet opened again and in an app opened again', async () => {
+  it('goes under one id when it is sent again, also from a sheet opened again', async () => {
     open(list);
     lost();
     await add('Test Customer 09');
@@ -125,13 +131,35 @@ describe('a new customer whose save got no answer (issue #1756)', () => {
     lost();
     await add('Test Customer 09');
     await screen.findByText('Failed to fetch');
-    cleanup();
-    open(list);
     createCustomer.mockResolvedValueOnce({ id: 'b9', name: 'Test Customer 09' });
     await add('Test Customer 09');
     await waitFor(() => expect(screen.getByTestId('chosen').textContent).toBe('b9'));
     expect(refs()[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(new Set(refs()).size).toBe(1);
+  });
+
+  it.each(['the app opened again', 'the next sale on the same form'])('is asked about in %s, also without phones', async (later) => {
+    open(list);
+    lost();
+    await add('Test Customer 09');
+    await screen.findByText('Failed to fetch');
+    if (later === 'the app opened again') {
+      cleanup();
+      open(list);
+    } else {
+      fireEvent.click(within(await sheetNow()).getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Next sale' }));
+    }
+    createCustomer.mockResolvedValueOnce({ id: 'b9', name: 'Test Customer 09' }).mockResolvedValueOnce({ id: 'b10', name: 'Test Customer 09' });
+    await add('Test Customer 09');
+    const question = await screen.findByTestId('customer-found');
+    expect(question.textContent).toContain('Already in your customers: Test Customer 09, no phone.You typed no phone. Is it the same person?');
+    expect(question.textContent).not.toContain('If you use');
+    expect(refs()[1]).toBe(refs()[0]);
+    expect(screen.getByTestId('chosen').textContent).toBe('');
+    fireEvent.click(within(question).getByRole('button', { name: 'Add another customer' }));
+    await waitFor(() => expect(screen.getByTestId('chosen').textContent).toBe('b10'));
+    expect(refs()[2]).not.toBe(refs()[1]);
   });
 
   it('another name is another customer, and so is the same name once the first was made', async () => {
@@ -230,6 +258,7 @@ describe('the ids of the adds with no answer (issue #1756)', () => {
     const ref = mine.refFor('Test Customer 09', '0772000111');
     expect(mine.refFor('Test Customer 09', '+256 772 000 111', true)).toBe(ref);
     expect(mine.refFor('Test Customer 09', '0701000222', true)).not.toBe(ref);
+    expect(newCustomersOf('u1').refFor('Test Customer 09', '0772000111', true)).toBe(ref);
     expect(newCustomersOf('u2').refFor('Test Customer 09', '0772000111')).not.toBe(ref);
     const other = newCustomersOf('u3');
     const sent = other.refFor('Test Customer 09', '0772000111');
@@ -237,6 +266,14 @@ describe('the ids of the adds with no answer (issue #1756)', () => {
     // Sent with both: nobody knows which one the server has.
     expect(other.refFor('Test Customer 09', '0701000222', true)).not.toBe(sent);
     expect(other.refFor('Test Customer 09', '0772000111', true)).not.toBe(sent);
+  });
+
+  it('kept offline without a phone, takes the id of its own form only', () => {
+    const mine = newCustomersOf('u1');
+    const ref = mine.refFor('Test Customer 09', '');
+    expect(mine.refFor('Test Customer 09', '', true)).toBe(ref);
+    expect(newCustomersOf('u1').refFor('Test Customer 09', '', true)).not.toBe(ref);
+    expect(newCustomersOf('u1').isOurs(ref)).toBe(false);
   });
 
   it('is kept for the page when the phone takes nothing', () => {
@@ -261,6 +298,14 @@ describe('the ids of the adds with no answer (issue #1756)', () => {
       expect(mine.waits(ref)).toBe(true);
       vi.setSystemTime(new Date('2026-12-31T08:01:00Z'));
       expect(mine.waits(ref)).toBe(false);
+      expect(JSON.stringify(localStorage)).not.toContain('Test Customer 09');
+      newCustomersOf('u4').refFor('Test Customer 04', '0772000111');
+      vi.setSystemTime(new Date('2027-01-01T07:30:00Z'));
+      startSweepingCustomers();
+      expect(JSON.stringify(localStorage)).toContain('Test Customer 04');
+      vi.advanceTimersByTime(60 * 60_000);
+      expect(JSON.stringify(localStorage)).not.toContain('Test Customer 04');
+      vi.setSystemTime(new Date('2027-01-01T09:00:00Z'));
       const next = mine.refFor('Test Customer 09', '');
       forgetUnansweredCustomers('u1');
       expect(mine.waits(next)).toBe(false);

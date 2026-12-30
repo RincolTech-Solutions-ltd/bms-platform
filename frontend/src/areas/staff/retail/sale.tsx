@@ -240,7 +240,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const keptCustomers = useKeptRecords('customer', phoneCustomers);
   const offlineCustomers = keptCustomers.length === 0 ? phoneCustomers : [...phoneCustomers, ...keptCustomers.map((r) => ({ id: r.id, name: r.name }))];
   const addCustomer = useRecordAdd('customer');
-  const newCustomers = useNewCustomers();
+  const newCustomers = useNewCustomers(key);
   // What an answer finds here when it comes (issue #1756): the draft as it stands, or null once this form has gone.
   const draftNow = useRef<SaleDraft | null>(draft);
   useEffect(() => {
@@ -452,7 +452,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     },
   });
 
-  // Issue #1756: the customer the server had under this add's id, with another phone than the one typed: the person says who it is.
+  // Issue #1756: the customer the server had under this add's id, with another phone than the one typed or of an earlier form: the person says who it is.
   const [found, setFound] = useState<{ customer: Customer; name: string; typed: string; ref: string } | null>(null);
   const chooseBuyer = (c: Customer, name: string, ref: string) => {
     newCustomers.made(ref);
@@ -467,7 +467,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       const d = draftNow.current;
       const typed = d?.newBuyerContact.trim() ?? '';
       const shown = stillHolds(d, name) && (d.method === 'credit' || wasOffline.current);
-      if (shown && samePhone(typed, customer.contact)) return { is: 'chosen' as const, customer, typed };
+      if (shown && newCustomers.isOurs(ref) && samePhone(typed, customer.contact)) return { is: 'chosen' as const, customer, typed };
       return { is: shown && !wasOffline.current ? 'found' as const : 'listed' as const, customer, typed };
     },
     onSuccess: ({ is, customer, typed }, { name, contact, ref }) => {
@@ -1092,7 +1092,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           <FoldedRow key="customer" label="Customer" tour="sale-customer" disabled={locked} forced={customers.isError} value={draft.customerId ? buyerName : 'None'}>
             <CustomerPicker id="price-customer" label="Customer (optional): sets the price list" placeholder="No customer"
               customers={{ data: buyers, isError: customers.isError, refetch: customers.refetch }} value={draft.customerId}
-              onChange={(customerId) => update({ customerId })} onLate={madeLate}
+              onChange={(customerId) => update({ customerId })} newCustomers={newCustomers} onLate={madeLate}
               onTyped={(name) => { typedCustomer.current = name; }} />
           </FoldedRow>
         )}

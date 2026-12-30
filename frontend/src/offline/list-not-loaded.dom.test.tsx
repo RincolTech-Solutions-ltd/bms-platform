@@ -11,6 +11,7 @@ import { DataPickerWithAdd } from '../app/ui/PickerWithAdd';
 import { StaffContext } from '../areas/staff/context';
 import { CategoryPicker } from '../areas/staff/retail/category-picker';
 import { CustomerPicker } from '../areas/staff/retail/customer-picker';
+import { newCustomersOf } from '../areas/staff/retail/unanswered-customers';
 import { NewItemHere } from '../areas/staff/retail/new-item-here';
 import { RestockForm } from '../areas/staff/retail/restock';
 import { SupplierField, useSuppliers } from '../areas/staff/retail/purchasing-ui';
@@ -92,7 +93,7 @@ function BuyStockSupplier() {
 }
 function Customers() {
   const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers() });
-  return <CustomerPicker id="customer" label="Customer" placeholder="No customer" customers={customers} value="" onChange={() => undefined} quietWhenEmpty />;
+  return <CustomerPicker id="customer" label="Customer" placeholder="No customer" customers={customers} value="" onChange={() => undefined} newCustomers={newCustomersOf('u1', () => 'ref-1')} quietWhenEmpty />;
 }
 
 const FIELDS: [string, string, () => ReactElement][] = [

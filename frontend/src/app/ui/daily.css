@@ -174,6 +174,9 @@
 .customer-found {
   margin-top: var(--space-3);
 }
+.customer-found .one-line {
+  white-space: nowrap;
+}
 
 .sale-form .price-list-own {
   margin: var(--space-2) 0 0;

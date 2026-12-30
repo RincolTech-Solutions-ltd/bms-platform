@@ -57,14 +57,18 @@ the temporary ids on the server:
    A customer is sent under one id however often its add is pressed (issue #1756): + Add a customer on Sell, orders and quotations,
    Add this customer on a credit sale, and the one Sell keeps offline. The phone keeps the id with the name and the phone number it was
    sent with, for each person and beside the forms, so it is the same after the sheet was closed, the sale was saved or cleared, or the
-   app was opened again. It goes when the add is answered, after a day, or at a sign-out. Another name is another customer, and so is
-   the same name once the first was made.
+   app was opened again. It goes when its add is answered in the form, or at a sign-out. After a day it is not used any more, and the
+   name and the number leave the phone at the next read, at the start of the app or within the hour while the app is open. Another name
+   is another customer, and so is the same name once the first was chosen.
    An answer belongs to its own add. It chooses the customer only while the sheet that sent it is open, or while Sell's field still
    holds that name and nobody is chosen; otherwise the customer is only in the list, and the app says so. It never ends the id of
-   another add. When the answer has another phone than the one typed (the last nine digits, as the server finds a number), Sell shows
-   the customer it found and asks: use this customer, or add another one with the typed phone, under a new id. The server makes that
-   second one, since a customer may share a name. Offline nobody can be asked, so a name kept there takes the id only of an add sent
-   with the same phone.
+   another add.
+   The app asks "Use this customer" or "Add another customer" (under a new id) in two cases: the answer has another phone than the one
+   typed (the last nine digits, as the server finds a number), and always, also without phones, when the id was made by an earlier form,
+   sale or visit, since the buyer may be another person of that name and a debt must not go to the wrong one. Only an id made in the open
+   form for the sale on it goes straight through. The server makes the second customer, since a customer may share a name. Offline
+   nobody can be asked: a name with a phone takes the id of an add sent with the same phone, and a name without one only an id of the
+   open form. A second customer is the smaller mistake.
 4. **Resolved by the server, before anything else.** `POST /retail/products` resolves a temporary `category_id` and `unit_id`;
    `POST /retail/quick-add` the same; `POST /retail/expenses` a temporary `party_id`; `POST /retail/advances` a temporary
    `party_id` and `taken_by_party_id`; `POST /retail/purchases` a temporary `supplier_id`; `POST /retail/sales` a temporary

@@ -25,6 +25,8 @@ describe.each([[360, 1, 'light'], [360, 1, 'dark'], [360, 1.5, 'light']] as cons
     const above = (await page.locator('#p').boundingBox())!;
     const outer = (await box.boundingBox())!;
     expect(outer.y).toBeGreaterThanOrEqual(above.y + above.height + 8);
+    // Each number stands on one line, also in large text.
+    expect(await box.locator('.one-line').evaluateAll((all) => all.map((n) => n.getClientRects().length))).toEqual([1, 1, 1]);
     for (const name of ['Use this customer', 'Add another customer']) {
       const b = (await box.getByRole('button', { name }).boundingBox())!;
       expect(b.height, name).toBeGreaterThanOrEqual(44);
