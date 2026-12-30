@@ -25,7 +25,7 @@ const { hearServerTime } = await import('../api/server-time');
 const { settleTab } = await import('../app/tab-work');
 const { StaffContext } = await import('../areas/staff/context');
 const { usePersistedDraft } = await import('../areas/staff/retail/idempotency');
-const { UnsureEntry, useHeldInOutbox } = await import('../areas/staff/retail/clear-form');
+const { SaveButton, SentEarlier, UnsureEntry, useHeldInOutbox } = await import('../areas/staff/retail/clear-form');
 const { RecordSale } = await import('../areas/staff/retail/sale');
 const { setAccessToken } = await import('../auth/session');
 const { useEntrySave } = await import('./keep-entry');
@@ -73,10 +73,13 @@ const expense = { kind: 'expense', path: '/api/v1/retail/expenses', body: { amou
 
 function Form({ name }: { name: string }) {
   const { key, draft, setDraft, discard } = usePersistedDraft(name, { amount: '' });
+  const thisEntry = { save: { isPending: false, error: null }, formKey: key, onClear: discard };
   return (
     <>
+      <SentEarlier {...thisEntry} />
       <input aria-label="Amount" value={draft.amount} onChange={(e) => setDraft({ amount: e.target.value })} />
-      <UnsureEntry save={{ isPending: false, error: null }} formKey={key} onClear={discard} />
+      <UnsureEntry {...thisEntry} />
+      <SaveButton {...thisEntry} button={<button type="submit">Save expense</button>} />
       <p data-testid="key">{key}</p>
     </>
   );
@@ -109,33 +112,48 @@ async function giveUp(offline: Awaited<ReturnType<typeof openedAfter>>['offline'
   for (let n = 0; n < 8; n++) await act(async () => offline.engine.syncNow());
   expect(offline.engine.snapshot().items.find((i) => i.id === 'k-first')).toMatchObject({ state: 'failed', error: { code: 'not_taken_after_retries' } });
 }
-/** The way to a new entry asks first; the person keeps it as it is. */
-function asksFirst(name: string) {
+/** The way to a new entry asks first; the person keeps it as it is. A note goes alone, so it asks only whether they looked. */
+function asksFirst(name: string, note = false) {
   fireEvent.click(screen.getByRole('button', { name }));
-  expect(screen.getByTestId('confirm-clear').textContent).toContain('Look first whether it was saved.');
+  if (note) expect(screen.getByTestId('confirm-note').textContent).toBe('Have you checked it?Yes, remove this noteKeep it');
+  else expect(screen.getByTestId('confirm-clear').textContent).toContain('Look first whether it was saved.');
+  expect(document.querySelector('.btn-danger') === null).toBe(note);
   fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
 }
+
+const OLD_ONE = /^\d+ [A-Z][a-z]+$/;
+/** "from 23 Dec": the day the entry was made, by itself. */
+const dayIn = (text: string | null) => / from (\d+ [A-Z][a-z]+)\b/.exec(text ?? '')?.[1] ?? '';
 
 it.each([1, 7])('a sale of %s days ago: Sell says that it waits, the outbox sends it once and the next one after it, and Sell is ready for a new sale', async (days) => {
   const { offline, show } = await openedAfter(days, SALE);
   show(<RecordSale />);
-  expect(await screen.findByText('Waiting to be sent')).toBeTruthy();
+  const says = (await screen.findByTestId('maybe-saved')).textContent;
+  expect(says).toMatch(/^A sale of UGX 500 from .* is waiting to be sent\.$/);
+  expect(dayIn(says)).toMatch(OLD_ONE);
+  // Search or Pictures does nothing here, and the way on is the main button.
+  expect(screen.queryByText('Pictures')).toBeNull();
+  expect(button('Start a new sale')?.className).toBe('rt-primary');
   expect(document.body.textContent).not.toContain(SENT_EARLIER_WORDS);
   expect(document.body.textContent).not.toMatch(/may or may not|check whether/);
   await act(async () => offline.engine.sync());
   expect(posts()).toEqual(['k-first', 'k-second']);
   expect(states(offline)).toEqual([['k-first', 'sent'], ['k-second', 'sent']]);
-  if (days < 6) fireEvent.click(screen.getByRole('button', { name: 'Start a new sale' }));
+  if (days < 6) {
+    expect(screen.getByRole('status').textContent).toMatch(/^A sale of UGX 500 from .* is sent\. It is recorded\./);
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new sale' }));
+  }
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Find an item by name, code or category' })).toBeTruthy());
   expect(screen.queryByTestId('confirm-clear')).toBeNull();
+  expect(screen.getByText('Pictures')).toBeTruthy();
   expect(sessionStorage.getItem(`retail-draft:${SALE}`)).not.toContain('k-first');
 });
 
 it.each([1, 7])('an expense of %s days ago: the form says that it waits, and starts a new entry at one tap', async (days) => {
   const { offline, show } = await openedAfter(days, 'expense:x', expense);
   show(<Form name="expense:x" />);
-  expect(screen.getByRole('status').textContent).toBe('Waiting to be sent');
-  fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+  expect(screen.getByRole('status').textContent).toMatch(/^An expense of UGX 500 from .* is waiting to be sent\.$/);
+  fireEvent.click(screen.getByRole('button', { name: days < 6 ? 'Start again' : 'Remove this note' }));
   expect(screen.queryByTestId('confirm-clear')).toBeNull();
   expect(screen.getByTestId('key').textContent).not.toBe('k-first');
   await act(async () => offline.engine.sync());
@@ -147,9 +165,10 @@ it.each([1, 7])('a sale of %s days ago that the outbox gave up: it may be record
   const { offline, show } = await openedAfter(days, SALE);
   show(<RecordSale />);
   await giveUp(offline);
-  expect((await screen.findByTestId('maybe-saved')).textContent).toContain('This may already be recorded, so check whether it was recorded before you enter it again.');
+  expect((await screen.findByTestId('maybe-saved')).textContent).toMatch(/^A sale of UGX 500 from .*This may already be recorded\. Send again to check; it is never recorded twice\.$/);
   expect(document.body.textContent).not.toContain('Not recorded');
-  asksFirst('Start a new sale');
+  expect([button('Send again')?.className, button('Start a new sale')?.className]).toEqual(['rt-primary', 'btn-block']);
+  asksFirst('Start a new sale', days > 6);
   answer(201, { id: 'made', sale_no: 'RS00000001' });
   network.mockClear();
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Send again' })));
@@ -163,8 +182,10 @@ it.each([1, 7])('an expense of %s days ago that the outbox gave up: the same', a
   const { offline, show } = await openedAfter(days, 'expense:x', expense);
   show(<Form name="expense:x" />);
   await giveUp(offline);
-  expect(screen.getByRole('status').textContent).toBe('This may already be recorded, so check whether it was recorded before you enter it again.');
-  asksFirst('Start again');
+  expect(screen.getByRole('status').textContent).toBe('This may already be recorded. Send again to check; it is never recorded twice.');
+  // One main button: Send again until the person answered, and Save where the form is free for another entry.
+  expect([button('Save expense') === null, button('Send again')?.className]).toEqual(days < 6 ? [true, 'rt-primary'] : [false, '']);
+  asksFirst(days < 6 ? 'Start again' : 'Remove this note', days > 6);
   expect(button('Send again')).toBeTruthy();
 });
 
@@ -174,7 +195,59 @@ it.each([['sale', 1], ['sale', 7], ['expense', 1], ['expense', 7]] as const)('a 
   show(kind === 'sale' ? <RecordSale /> : <Form name="expense:x" />);
   await act(async () => offline.engine.sync());
   await waitFor(() => expect(screen.getByTestId('maybe-saved').textContent).toContain('Not recorded: Test refusal.'));
-  asksFirst(kind === 'sale' ? 'Start a new sale' : 'Start again');
+  asksFirst(kind === 'sale' ? 'Start a new sale' : days < 6 ? 'Start again' : 'Remove this note', days > 6);
+});
+
+it.each(['sale', 'expense'] as const)('a %s whose key the server has for another entry: no Send again, which would be refused each time', async (kind) => {
+  answer(422, { code: 'idempotency_key_reused', detail: 'Test refusal.' });
+  const { offline, show } = await openedAfter(1, kind === 'sale' ? SALE : 'expense:x', kind === 'sale' ? undefined : expense);
+  show(kind === 'sale' ? <RecordSale /> : <Form name="expense:x" />);
+  await act(async () => offline.engine.sync());
+  await waitFor(() => expect(offline.engine.snapshot().items.find((i) => i.id === 'k-first')?.state).toBe('failed'));
+  expect(button('Send again')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: kind === 'sale' ? 'Start a new sale' : 'Start again' }));
+  expect(screen.getByTestId('confirm-clear').textContent).toContain('The first one is saved.');
+});
+
+it('fixed or discarded in another tab meanwhile: Send again sends nothing, and neither does Save; the form says to check it', async () => {
+  const { offline, show } = await openedAfter(1, 'expense:x', expense);
+  show(<Form name="expense:x" />);
+  await giveUp(offline);
+  await offline.store.deleteItem('k-first');
+  network.mockClear();
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Send again' })));
+  await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/^An expense was sent on \d+ [A-Z][a-z]+\. Check whether it was recorded before you enter it again\.$/));
+  expect(button('Save expense')).toBeTruthy();
+  expect(posts()).not.toContain('k-first');
+  asksFirst('Start again');
+});
+
+it('saved again from a form whose given-up entry another tab took off: nothing goes under the old key', async () => {
+  const { offline } = await openedAfter(1, 'expense:x', expense);
+  await giveUp(offline);
+  await offline.store.deleteItem('k-first');
+  const { result, send } = saver(offline);
+  await expect(result.current.save({ kind: 'expense', body: expense.body, key: 'k-first', branchId: branch, detail: 'Test' } as never, send)).rejects.toThrow(SENT_EARLIER_WORDS);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('two notes on Sell: selling again takes two taps, and both are gone', async () => {
+  hearServerTime(new Date().toUTCString());
+  for (const k of ['k-one', 'k-two']) {
+    sessionStorage.setItem(`retail-draft:sent-earlier:${k}:${SALE}`, JSON.stringify({ key: k }));
+    sessionStorage.setItem(`bms-key-sent:${k}`, String(-(Date.now() - 7 * DAY)));
+  }
+  const offline = testOffline(me)!;
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <StaffContext.Provider value={{ me, branch }}><OfflineProvider value={offline}><RecordSale /></OfflineProvider></StaffContext.Provider>
+    </QueryClientProvider>,
+  );
+  expect((await screen.findAllByText(/^A sale was sent on \d+ [A-Z][a-z]+\. Check whether it was recorded before you enter it again\.$/)).length).toBe(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Start a new sale' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, remove this note' }));
+  await waitFor(() => expect(screen.getByRole('combobox', { name: 'Find an item by name, code or category' })).toBeTruthy());
+  expect(Object.keys(sessionStorage).join()).not.toContain('sent-earlier');
 });
 
 it('the list of what waits says the same of a sale that was given up, and keeps the reason', async () => {
@@ -183,7 +256,8 @@ it('the list of what waits says the same of a sale that was given up, and keeps 
   const { SyncStatus } = await import('./sync-status');
   show(<SyncStatus />);
   fireEvent.click(screen.getAllByRole('button')[0]!);
-  expect((await screen.findAllByText('This may already be recorded, so check whether it was recorded before you enter it again.')).length).toBeGreaterThan(0);
+  expect((await screen.findAllByText('This may already be recorded. Send again to check; it is never recorded twice.')).length).toBeGreaterThan(0);
+  expect(document.body.textContent).not.toContain('A manager can');
   expect(document.body.textContent).toContain('The server did not take this sale after 8 tries');
   expect(document.body.textContent).not.toContain('Not recorded');
 });

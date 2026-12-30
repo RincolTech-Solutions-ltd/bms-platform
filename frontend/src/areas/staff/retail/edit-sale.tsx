@@ -174,7 +174,7 @@ export function EditSaleAction({ sale }: { sale: Sale }) {
   return (
     <>
     <SentEarlier formKey={key} />
-    {!send.isPending && !settled && <MaybeSaved className="btn-ghost" sentKey={key} error={send.error} onClear={() => { discard(); send.reset(); }} />}
+    {!send.isPending && !settled && <MaybeSaved sentKey={key} error={send.error} onClear={() => { discard(); send.reset(); }} />}
     <EditSaleFormView
       sale={sale}
       form={draft}

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Me } from '../api/client';
+import { api, type Me } from '../api/client';
 import { mockMe } from '../api/retail-mock';
 import { OfflineProvider, isAdmin } from './offline-context';
 import { provisionalNumber, type OutboxItem } from './outbox';
@@ -148,7 +148,7 @@ describe('the sheet', () => {
     const list = await screen.findByRole('list', { name: 'Waiting to sync' });
     expect(list.textContent).toContain('Waiting to try again: No connection to the server.');
     expect(list.textContent).toContain('Not recorded: The period 2026-9 is closed.');
-    expect(list.textContent).toContain('A manager can have it sent again or discard it.');
+    expect(list.textContent).toContain('A manager can discard it.');
 
     // The older sale still backs off, so the one sent again waits its turn behind it.
     await act(async () => {
@@ -274,6 +274,30 @@ describe('signing out with a save that has no answer (issue #1734)', () => {
     await withItems(offline, [item('a', 1), item('b', 2)].slice(0, count));
     show(offline, <SignOutWarning ask={1} onSignOut={vi.fn()} />);
     await waitFor(() => expect(screen.getByTestId('sign-out-warning').textContent).toBe(words));
+  });
+});
+
+describe('the list of a manager (issue #1734)', () => {
+  it.each([
+    ['not_taken_after_retries', 'open', 'This may already be recorded. Send again to check; it is never recorded twice.'],
+    // Nothing to press here while the seller's phone has to send it.
+    ['not_taken_after_retries', 'retry', 'This may already be recorded, so check whether it was recorded before you enter it again.'],
+    ['period_closed', 'open', 'Not recorded: Test words of the server.'],
+  ])('of a sale another phone could not record: %s, %s', async (code, status, words) => {
+    vi.spyOn(api, 'GET').mockImplementation((async (path: string) => ({
+      data: { items: path.endsWith('/offline-failures') ? [{ id: 'f1', code, status, message: 'Test words of the server.', made_by: 'other', made_by_name: 'Test Seller', total_minor: 500, payment_method: 'cash' }] : [] },
+      response: new Response(null, { status: 200 }),
+    })) as never);
+    const offline = testOffline({ ...mockMe('admin'), permissions: [...(mockMe('admin').permissions ?? []), 'retail.offline.resolve'] } as Me, { online: true });
+    if (!offline) throw new Error('an owner sells offline');
+    await withItems(offline, [item('a', 1)]);
+    show(offline);
+    fireEvent.click(screen.getByRole('button', { name: /waiting to sync/ }));
+    const list = await screen.findByRole('list', { name: 'Sales other phones could not record' });
+    expect(list.querySelector('.sync-reason')?.textContent).toBe(words);
+    expect(list.textContent).toContain('Test words of the server.');
+    expect(within(list).queryByRole('button', { name: 'Send it again' }) !== null).toBe(status === 'open');
+    vi.restoreAllMocks();
   });
 });
 

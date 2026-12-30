@@ -289,6 +289,7 @@ export function ReceiveAgainstOrderPage() {
       {kept && <SizesKeptNote kept={kept} />}
       {order.data && (open || checking) && !kept && (
         <>
+          <SentEarlier formKey={key} />
           <ReceiveFormView form={form} blind={false} order={order.data} suppliers={[]} branches={branches} busy={save.isPending} error={save.error} onChange={(f) => setDraft(() => f)} onSubmit={() => save.mutate()} />
           <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
         </>

@@ -10,7 +10,7 @@ import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { qtyString, showQty } from './maths';
-import { UnsureEntry } from './clear-form';
+import { SentEarlier, UnsureEntry } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { SALE_RETURN, branchesWhere, canOpenAccount, canUse, holdsAt, sellingBranches } from './permissions';
 import {
@@ -282,6 +282,7 @@ export function ReturnNewPage() {
       {s && s.status !== 'voided' && holdsAt(me, SALE_RETURN, s.branch_id) && (
         <>
           {!phone && about}
+          <SentEarlier formKey={key} />
           <ReturnFormView
             key={key}
             sale={s}

@@ -13,16 +13,15 @@ import { useOptionalStaff } from '../areas/staff/context';
 import { draftInProgress, restoreDraft } from '../areas/staff/retail/idempotency';
 import { DAY_FIELDS } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
-import { GAVE_UP_CODE, IN_PROGRESS_CODES, RENAMED_KINDS, VERSION_CONFLICT, heldWords, newItemRef, recordNoun, sinceWords, waitsOnWords, type OutboxItem } from './outbox';
+import { KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, newItemRef, recordNoun, sinceWords, waitsOnWords, type OutboxItem } from './outbox';
 
 // The state of an entry kept on the phone that is not a sale (issue #812, ADR-067 decision 13), as the sync sheet and the
 // form's Saved on this phone panel show it.
 
+export { KEY_REUSED_CODE, mayBeRecorded };
+
 /** Issue #1161 (ADR-174): the server's 403 for a new item from someone who may not see profit. */
 export const ADD_NEEDS_COST_CODE = 'add_item_needs_buying_prices';
-
-/** The first entry under the key is saved and this one is not (issue #1576): the server's own words for it say nothing to a shopkeeper. */
-export const KEY_REUSED_CODE = 'idempotency_key_reused';
 
 /**
  * The server's amount and day of an entry, when they are not what the phone shows beside it (issue #1740). An entry sent again
@@ -40,11 +39,11 @@ export function serverHasWords(item: OutboxItem): string {
 }
 
 /**
- * The server may have recorded it: it gave up answering, or was still recording. So it may for an entry sent online first whose answer was lost, until the
- * server has refused its key again after Send again (the lead's decision on the fourth review of #839).
+ * Said wherever Send again stands beside it. It holds for all the outbox keeps, however late: the same key goes, and each of these routes knows it for
+ * good (ADR-249, whose table `entries.test.ts` reads for every kind).
  */
-export const mayBeRecorded = (item: OutboxItem): boolean => item.state === 'failed' && !(item.error?.code === KEY_REUSED_CODE) && (
-  item.error?.code === GAVE_UP_CODE || IN_PROGRESS_CODES.includes(item.error?.code ?? '') || (item.entry?.lost === true && (item.refusals ?? 0) < 2));
+export const SEND_AGAIN_WORDS = 'This may already be recorded. Send again to check; it is never recorded twice.';
+/** For somebody who cannot send it again. */
 export const MAY_BE_RECORDED_WORDS = 'This may already be recorded, so check whether it was recorded before you enter it again.';
 
 /**
@@ -58,7 +57,7 @@ export function entryStateWords(item: OutboxItem, name?: string): string {
   if (since) return `Sent. ${sinceWords(since)}`;
   if (item.state === 'sent') return item.recorded?.waiting ? 'Sent. It waits for an administrator to approve it.' : 'Sent. It is recorded.';
   if (item.state === 'failed' && item.error?.code === KEY_REUSED_CODE) return retailMessage({ code: KEY_REUSED_CODE }, 422);
-  if (mayBeRecorded(item)) return MAY_BE_RECORDED_WORDS;
+  if (mayBeRecorded(item)) return SEND_AGAIN_WORDS;
   if (item.state === 'failed') return `Not recorded: ${item.error?.message ?? ''}`;
   if (item.state === 'sending') return 'Sending';
   return item.attempts > 0 ? `Waiting to try again: ${item.error?.message ?? ''}` : 'Waiting to be sent';
@@ -158,7 +157,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
     <>
       {maybeRecorded ? (
         <>
-          <p className="sync-reason">This may already be recorded. Send again to check; it is never recorded twice.</p>
+          <p className="sync-reason">{SEND_AGAIN_WORDS}</p>
           {/* The server's words, less a "Tap Fix ...": there is no Fix yet. */}
           <p className="muted">{item.error?.message.replace(/ Tap Fix .*$/, '')}</p>
         </>

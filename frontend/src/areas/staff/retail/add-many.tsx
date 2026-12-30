@@ -25,7 +25,7 @@ import {
 import { CategoryPicker } from './category-picker';
 import { existsText, type ExistingItem } from './catalogue-names';
 import { SENT_EARLIER, sentTooLongAgo } from '../../../api/sent-keys';
-import { MaybeSaved, SentEarlier, useHeldInOutbox } from './clear-form';
+import { MaybeSaved, SaveButton, SentEarlier } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { branchesWhere, holdsAt } from './permissions';
 import { ADD_NEEDS_COST, HAD_BEFORE, NO_COUNT_HERE, NO_PLACE, PAID_WITH, notSureLine, pieceUnit, readLastGroup, writeLastGroup, type PaidWith } from './quick-add';
@@ -205,7 +205,7 @@ function AddManyFields() {
   };
 
   const stillHere = useStillHere();
-  const inOutbox = useHeldInOutbox(draft.listKey ?? draftKey);
+  const listKey = draft.listKey ?? draftKey;
   const save = useMutation({
     // An entry kept on the phone is said by the toast itself (doneToasts); a saved list says how many were added.
     meta: { success: (done: ImportResult) => resultLine((done?.added ?? 0) + (done?.stock_added ?? 0), 0).replace(/\.$/, ''), what: 'The list of items', key: (plan: Plan) => plan.key },
@@ -361,8 +361,10 @@ function AddManyFields() {
     }
   };
 
+  const thisEntry = { save, formKey: draftKey, heldKey: listKey, onClear: () => { discard(); setRefusal(null); save.reset(); }, children: 'Start a new list' };
   return (
     <form className="stack am-form" onSubmit={(e) => void submit(e)} noValidate aria-label={ADD_MANY} onKeyDown={onKey}>
+      <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="list" />}
       {mayCount ? (
         <AddsTo id="am-where" lead="Stock goes to" value={where} places={places} onChoose={held ? undefined : (id) => setDraft((d) => ({ ...d, where: id }))} />
@@ -424,10 +426,7 @@ function AddManyFields() {
       {result && <p role="status" className={`alert ${result.startsWith('0 ') ? 'alert-warning' : 'alert-success'}`} data-testid="am-result">{result}</p>}
       {keptItem && <EntryState item={keptItem} />}
       {notSure && <p role="alert" className="alert alert-warning" data-testid="am-not-sure">{notSureLine(SAVE)}</p>}
-      <SentEarlier formKey={draftKey}>Start a new list</SentEarlier>
-      {!save.isPending && (inOutbox || sentTooLongAgo(draft.listKey ?? draftKey)) && (
-        <MaybeSaved className="btn-ghost" sentKey={draft.listKey ?? draftKey} onClear={() => { discard(); setRefusal(null); save.reset(); }}>Start a new list</MaybeSaved>
-      )}
+      {!save.isPending && sentTooLongAgo(listKey) && <MaybeSaved sentKey={listKey} onClear={thisEntry.onClear}>{thisEntry.children}</MaybeSaved>}
       <Problem error={refusal instanceof RetailError || refusal instanceof Error ? refusal : null} />
       <ActionBar testId="am-save-bar">
         <p className="hint am-count" data-tour="add-many-save" data-testid="am-count">
@@ -436,7 +435,7 @@ function AddManyFields() {
             <span data-testid="am-paid-total">{'. '}<span className="num"><Amounts>{money(totalMinor)}</Amounts></span>{paidWith === 'credit' ? ` owed for ${whereName}` : ` out of ${paidWith === 'cash' ? 'Cash' : 'Mobile money'} at ${whereName}`}</span>
           )}
         </p>
-        <BusyButton busy={save.isPending || checking} type="submit" className="rt-primary">{SAVE}</BusyButton>
+        <SaveButton {...thisEntry} button={<BusyButton busy={save.isPending || checking} type="submit" className="rt-primary">{SAVE}</BusyButton>} />
       </ActionBar>
     </form>
   );

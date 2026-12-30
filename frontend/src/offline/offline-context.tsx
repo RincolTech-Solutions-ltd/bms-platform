@@ -1,7 +1,7 @@
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { api, type Me } from '../api/client';
-import { sentByOutbox } from '../api/sent-keys';
+import { onlyToCheck, sentByOutbox } from '../api/sent-keys';
 import { LIST_PRICE_KEYS, retail } from '../api/retail';
 import { getAccessToken, refreshFailedOffline, refreshSession, signedInUser, subscribe as onToken } from '../auth/session';
 import { onListsChanged, smallReadsFirst, type ListChange } from '../api/saved-items';
@@ -9,7 +9,7 @@ import { REFRESH_EVERY_MS, readPriceLists, refreshCatalogue, withNewItems, withQ
 import { browserConnectivity, type Connectivity } from './connectivity';
 import { sayDone } from '../areas/staff/retail/toast';
 import { sentWords } from './entries';
-import { formMayHold, isMoneyOwed, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
+import { GAVE_UP_CODE, formMayHold, isMoneyOwed, mayBeRecorded, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { figuresOf } from './item-figures';
 import { keepsPriceLists, listToRead, savedPriceOf, withKeptPrices, withListChange, type SavedPriceList } from './price-lists';
 import { followReads, nextStep, readAgain } from './read-order';
@@ -269,6 +269,8 @@ export function browserServices(): OfflineServices {
       signedInAs: signedInUser,
       refreshSession,
       refreshUnreachable: refreshFailedOffline,
+      noNetwork: () => navigator.onLine === false,
+      gone: onlyToCheck,
       serverUp: async () => !refreshFailedOffline() && (await connectivity.check()),
       // Two tabs of the app never send the same outbox at once.
       exclusive: browserTabLock(`bms-offline-sync:${scope}`),
@@ -295,7 +297,8 @@ export function browserServices(): OfflineServices {
             total_minor: item.totalMinor,
             // The generated type of an open JSON object is narrower than any real body; the server takes the sale request as is.
             request: item.request as never,
-            code: (item.error?.code ?? 'refused').slice(0, 60),
+            // A manager is not told "Not recorded" either of a sale that may be (issue #1734).
+            code: mayBeRecorded(item) ? GAVE_UP_CODE : (item.error?.code ?? 'refused').slice(0, 60),
             message: (item.error?.message ?? 'Refused by the server.').slice(0, 500),
           },
         });

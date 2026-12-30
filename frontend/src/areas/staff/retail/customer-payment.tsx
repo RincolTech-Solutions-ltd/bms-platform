@@ -32,7 +32,7 @@ import {
 } from './account-state';
 import { useLeave } from './cash-ui';
 import { daysTo, dueWords } from './credit-buyers-state';
-import { MaybeSaved, SentEarlier } from './clear-form';
+import { MaybeSaved, SaveButton, SentEarlier, type EntryOf } from './clear-form';
 import { draftInProgress, usePersistedDraft, withChoices } from './idempotency';
 import { keptForCustomer, keptOnSale, lessKept } from './kept-payments';
 import { showDate } from './maths';
@@ -78,13 +78,15 @@ export function NotHereNote({ imported, elsewhere }: NotHere) {
  * sales; the form shows where the money would go before anything is saved. Imported sales are not offered (they were
  * never posted to the ledger and are paid on their own).
  */
-export function PaymentPanel({ form, open, branches, today, busy, error, shopOf, onChange, onSubmit }: {
+export function PaymentPanel({ form, open, branches, today, busy, error, entry, shopOf, onChange, onSubmit }: {
   form: PaymentForm;
   open: readonly OpenSale[];
   branches: { id?: string; name?: string; code?: string }[];
   today: string;
   busy?: boolean;
   error?: unknown;
+  /** What the outbox may hold of it (issue #1734). */
+  entry?: EntryOf;
   /** Names the shop of a sale, where the customer owes in more than one. */
   shopOf?: (branchId: string | undefined) => string;
   onChange: (form: PaymentForm) => void;
@@ -101,6 +103,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, shopOf,
     onChange({ ...form, rows: [...form.rows.filter((r) => r.saleId !== saleId), { saleId, text }] });
   const shops = new Set(payable.map((s) => s.branch_id));
   const at = (saleId: string) => (shopOf && shops.size > 1 ? `, ${shopOf(open.find((s) => s.sale_id === saleId)?.branch_id)}` : '');
+  const save = <BusyButton busy={busy ?? false} type="submit" className="rt-primary" notReady={problem !== null}><ActionWords amount={buttonAmount(parseMinor(form.amount, RETAIL_CURRENCY))}>Save payment</ActionWords></BusyButton>;
   return (
     <form className="stack" aria-label="Record a payment" data-tour="customer-pay-form" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }}>
       <p className="hint">Up to <Amounts>{money(allocatableMinor(open))}</Amounts> can be paid here.</p>
@@ -141,7 +144,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, shopOf,
       {problem && amountText !== '' && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
       <ActionBar>
-        <BusyButton busy={busy ?? false} type="submit" className="rt-primary" notReady={problem !== null}><ActionWords amount={buttonAmount(parseMinor(form.amount, RETAIL_CURRENCY))}>Save payment</ActionWords></BusyButton>
+        {entry ? <SaveButton {...entry} button={save} /> : save}
       </ActionBar>
     </form>
   );
@@ -225,15 +228,16 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   if (otherwise) return <SharedOtherwise parts={otherwise} shopOf={shopOf} onDone={onDone} />;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} newLabel="Take another payment" onDone={onDone} />;
   if (payableSales(mine).length === 0) return <EmptyState text={nothing} />;
+  const thisEntry = { save: pay, formKey: key, onClear: () => { discard(); pay.reset(); }, children: 'This is a new payment' };
   return (
     <>
+      <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="payment" />}
-      <SentEarlier formKey={key}>This is a new payment</SentEarlier>
       {!pay.isPending && (draft.tried !== undefined || !mayForget(pay.error, key)) && (
-        <MaybeSaved className="btn-ghost" sentKey={key} error={pay.error} onClear={() => { discard(); pay.reset(); }}>This is a new payment</MaybeSaved>
+        <MaybeSaved sentKey={key} error={pay.error} onClear={thisEntry.onClear}>{thisEntry.children}</MaybeSaved>
       )}
       <PaymentPanel
-        form={form} open={mine} branches={branches} today={today} busy={pay.isPending} error={payFailureWords(pay.error, false)} shopOf={shopOf}
+        entry={thisEntry} form={form} open={mine} branches={branches} today={today} busy={pay.isPending} error={payFailureWords(pay.error, false)} shopOf={shopOf}
         onChange={(next) => setDraft((d) => withChoices(d, form, next))}
         onSubmit={() => {
           if (sending.current) return;

@@ -38,16 +38,22 @@ One thing must never happen: one payment sent from two places, or under two keys
      an answer. While it is not heard, or a clock of the phone was moved since, nothing goes and nothing begins: the next start at which it is heard decides. So a wrong clock,
      or one put right, never empties a form that was typed a minute ago, and never makes the app forget a save.
 6. **After 6 days a save is not sent again.** The server keeps a key for 7 days. After that it would record a payment a second time on every route but those of ADR-249, such as a
-   loan repayment or a member's savings. The app has one rule for all of them. The form then says
-   "This was sent earlier, so check whether it was recorded before you enter it again." Offline it does not go to the outbox either.
-   - **What is left is a note beside the form, not in it.** The note keeps the old key. The form is free and has a key of its own from the start, so what is typed
-     there is an entry of its own, whatever becomes of the old one and whether the form is left meanwhile. The note stands above Save. Its button asks first, then takes the note
-     away, and what was typed stays. Sell shows the note alone until the cashier has answered it. A form can have more than one note.
+   loan repayment or a member's savings. The app has one rule for all of them. The form then says what it was and when,
+   "An expense was sent on 22 Dec. Check whether it was recorded before you enter it again." The amount is gone by then, so it is not said. Offline it does not go to the outbox either.
+   - **What is left is a note at the top of the form, not in it.** The note keeps the old key. The form is free and has a key of its own from the start, so what is typed
+     there is an entry of its own, whatever becomes of the old one and whether the form is left meanwhile. The note is the app's tinted warning, read before
+     anything is typed. Its button asks "Have you checked it?", then takes the note away with all that is stored of it, and what was typed stays, so the question has no red button.
+     Sell shows the note alone until the cashier has answered it, with Start a new sale as its main button: two taps, however many notes there are. A form can have more than one note.
    - **The outbox is the owner of what it holds.** An app that dies while a save is on its way leaves it twice under one key: in the outbox and in the form. What
-     the outbox sends is not asked how old it is, and the form says how it stands there. While it waits, is being sent or is sent, a new entry takes one tap. When the server
-     refused it, or the outbox gave it up after 8 tries, the form offers Send again (the same key) and asks before a new entry. After it gave up nobody knows whether the first try
-     was recorded, so no screen says "Not recorded" then, but "This may already be recorded, so check whether it was recorded before you enter it again." Save in a form that
-     still holds such an entry has the outbox send it again, so none is left behind that Fix would later record under a new key.
+     the outbox sends is not asked how old it is, and the form says at its top what it is and how it stands there ("A sale of UGX 45,000 is waiting to be sent."). While it waits, is being sent or is
+     sent, a new entry takes one tap. When the server refused it, or the outbox gave it up after 8 tries, the form offers Send again (the same key) and asks before a new entry.
+   - **"Not recorded" only when it is certain.** After a try with no answer, or with an answer that does not say what became of it (408 or 5xx), nobody knows whether it was recorded. The
+     screens then say "This may already be recorded. Send again to check; it is never recorded twice.", until the server has refused the key twice since (the bound of ADR-067
+     decision 13(e), now for a sale and for the outbox's own tries too). Send again is the main button of such a form, in place of Save, until the person answers or starts a new entry. One
+     that was refused for certain keeps Save, since it can be put right in the form. Save there has the outbox send it again, so none is left behind that Fix would later record under a new key.
+     The promise holds for every route the outbox uses, since each records an entry once for good (ADR-249). A form's own save outside the outbox does not have it, and has the 6 days.
+   - **Another tab may have settled it.** Before Send again, and before Save sends such an entry again, the tab reads the outbox as it is stored. When the entry is gone (put right or discarded
+     there) nothing is sent: its key is marked as one that is only to be checked, and the form says so. When it is no longer refused, the form shows how it stands.
    - The age counts from when the key first went, by the server's clock (the `Date` header of its answers), never by the phone's. Between two answers the
      time is known within bounds only. The mark is given the earliest it can be, counted on by the clock of the page, which nobody can move. The age is
      judged by the latest it can be, by whichever clock says that more has passed. The next answer puts both right.
@@ -84,6 +90,8 @@ The first screen waits for the take-over, a few milliseconds as a rule and 3 sec
 - A start that takes over 3 seconds (a browser slow to give its locks). The forms are open by then, so nothing is changed under them: what the tab holds stays, and
   what closed tabs left waits for the next start. If another tab took an entry over while this one slept, its key is then in two open tabs, and a mark set by the other
   is not seen here. That is accepted: it takes a tab that the phone ended, another one opened meanwhile, and a slow start, and within 7 days the server still knows the key.
+- A form that is open while another tab puts its entry right or discards it learns of it when Send again or Save is tapped, not before.
+- After a try without an answer Fix and Discard of a refused entry come one Send again later than before.
 - A tab that is open does not get what another leaves when it closes; the next start does.
 - A tab with the old version writes no record, so the others do not know of its saves until it has the new one.
 - A mark whose form is gone (a screen that keeps its key in memory only) ends with the tab, and nothing can send it again.

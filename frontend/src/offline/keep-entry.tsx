@@ -125,7 +125,12 @@ export function useEntrySave(): EntrySave {
         spendKey(item.key);
         throw new NotSaved(found);
       };
-      const there = earlier();
+      let there = earlier();
+      // Another tab may have fixed or discarded it meanwhile (issue #1734): what was fixed went under a key of its own, so this one goes no more.
+      if (there?.state === 'failed' && !(await offline.engine.stillFailed(there.id))) {
+        there = earlier();
+        if (!there) throw Object.assign(new Error(SENT_EARLIER_WORDS), { code: SENT_EARLIER });
+      }
       const queue = async () => { if (!(await offline.engine.queue(item))) item = earlier() ?? item; };
       const kept = async (): Promise<Kept> => {
         if (offline.connectivity.online()) void offline.engine.sync();

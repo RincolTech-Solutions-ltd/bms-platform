@@ -75,6 +75,7 @@ export function restoreDraft<T>(name: string, draft: T, store: DraftStore | null
 
 /** The form that has each key, so the parts it draws with its key find what went from it earlier. */
 const formOf = new Map<string, string>();
+export const formNameOf = (key: string): string | undefined => formOf.get(key);
 /** What went from the form of `key` more than 6 days ago with no answer (issue #1734). */
 export const sentEarlierBy = (key: string): SentEarlier[] => (tabStore() === null ? [] : sentEarlierFrom(formOf.get(key) ?? ''));
 /** The person has looked: nothing waits for its answer any more. What is typed in the form stays. */

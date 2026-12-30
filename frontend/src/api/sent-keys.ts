@@ -109,6 +109,12 @@ export function sentTooLongAgo(key: string): boolean {
   return now - Number(sent) >= KEY_GOOD_MS || now - Number(sent) < -60_000;
 }
 
+/** When `key` went, by the server's clock; null when that is not known. Also of a save whose content is gone from the phone. */
+export function sentOn(key: string): number | null {
+  const mark = storedMark(key);
+  return mark === null || Math.abs(Number(mark)) <= Number(NO_TIME) ? null : Math.abs(Number(mark));
+}
+
 /** The server says that `key` was already used, for this very entry on another route: it is recorded, whatever the next request is told (#1604). */
 export const keyIsRecorded = (key: string): void => mark(key, true);
 
@@ -120,6 +126,15 @@ export function keyMayBeRecorded(key: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * What a form still has of `key` was fixed or discarded in another tab (issue #1734): it is not sent again under it, since what was fixed went under a key
+ * of its own. The form says to check it, as for one that is too old.
+ */
+export function onlyToCheck(key: string): void {
+  const sent = storedMark(key);
+  if (sent !== null) tabWork.setItem(MARK + key, String(-Math.abs(Number(sent))));
 }
 
 /** Whether anything went out from this tab with no certain answer (#1717). For every open tab: `unansweredInOtherTab` (app/tab-work.ts) beside it. */

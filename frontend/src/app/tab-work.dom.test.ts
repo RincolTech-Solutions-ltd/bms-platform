@@ -906,7 +906,7 @@ describe('how long a save without an answer is kept', () => {
     const form = loadDraft(after.work.tabWork, 'withdrawal:a:1', { purpose: '' });
     expect(form.draft).toEqual({ purpose: '' });
     expect(form.key).not.toBe('k');
-    expect(after.work.sentEarlierFrom('withdrawal:a:1')).toEqual([{ key: 'k', name: 'sent-earlier:k:withdrawal:a:1' }]);
+    expect(after.work.sentEarlierFrom('withdrawal:a:1')).toEqual([{ key: 'k', name: 'sent-earlier:k:withdrawal:a:1', form: 'withdrawal:a:1' }]);
     expect(after.work.sentEarlierFrom('platform-payment:t1').map((n) => n.key)).toEqual(['pay-k2']);
     expect(after.work.sentEarlierFrom('add-many:a').map((n) => n.key)).toEqual(['k-list']);
     expect(draftInProgress('withdrawal:a:1', after.work.tabWork)).toBe(false);

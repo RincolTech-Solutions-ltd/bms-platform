@@ -113,6 +113,8 @@ function putMark(key: string, value: string): void {
 function dropMark(key: string): void {
   drop(session(), key);
   onlyHere.delete(key);
+  // The note of an answered save holds nothing but its key.
+  namesOf(session()).filter((n) => n.startsWith(`${DRAFT}${NOTE}${key.slice(MARK.length)}:`)).forEach((n) => drop(session(), n));
 }
 /** The older of two marks for one key: the server counts from the first time it went. */
 const older = (a: string | null, b: string): string => (a !== null && Number(a) <= Number(b) ? a : b);
@@ -334,10 +336,10 @@ export const isCleared = (mark: string | null): boolean => mark !== null && Numb
  */
 const NOTE = 'sent-earlier:';
 const noteName = (key: string, form: string): string => `${NOTE}${key}:${form}`;
-export interface SentEarlier { key: string; name: string }
+export interface SentEarlier { key: string; name: string; form: string }
 /** The notes beside the form `form`, by the key each went under. */
 export const sentEarlierFrom = (form: string): SentEarlier[] =>
-  itemsHere().filter((i) => i.name === noteName(i.key, form)).flatMap((i) => (i.sent ?? []).map((s) => ({ key: s.key, name: i.name })));
+  itemsHere().filter((i) => i.name === noteName(i.key, form)).flatMap((i) => (i.sent ?? []).map((s) => ({ key: s.key, name: i.name, form })));
 
 /** Only that it was sent, from which form and when. Nothing that was typed. */
 function onlyThatItWent(i: Item): Item {

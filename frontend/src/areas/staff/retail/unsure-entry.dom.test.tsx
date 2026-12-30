@@ -10,7 +10,7 @@ import { RetailError, businessToday, daysBefore, retail, type Advance, type Expe
 import { retailMessage } from '../../../api/retail-errors';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import type { SavingsAccount, SavingsTransaction } from '../../../api/savings';
-import { markSent, SENT_EARLIER_WORDS } from '../../../api/sent-keys';
+import { markSent } from '../../../api/sent-keys';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { StaffContext } from '../context';
 import { DisburseForm, ReverseForm as ReversePayment, WriteOffForm } from '../lending/actions';
@@ -146,16 +146,17 @@ describe('a money form without Clear', () => {
     expect(screen.queryByRole('button', { name: button })).toBeNull();
   });
 
-  it.each(FORMS)('$form: sent more than 6 days ago, with nothing typed left on the phone: it says to check it (#1734)', async ({ name, button = 'Start again', node, path, at, before }) => {
+  it.each(FORMS)('$form: sent more than 6 days ago, with nothing typed left on the phone: it says what to check (#1734)', async ({ name, node, path, at, before }) => {
     before?.();
     sessionStorage.setItem(`retail-draft:sent-earlier:key-1:${name}`, JSON.stringify({ key: 'key-1' }));
     sessionStorage.setItem('bms-key-sent:key-1', String(-Date.now()));
     show(node(), path, at);
-    expect((await screen.findByTestId('maybe-saved', undefined, wait)).textContent).toContain(SENT_EARLIER_WORDS);
-    press(button);
-    press('Clear it');
+    expect((await screen.findByTestId('maybe-saved', undefined, wait)).textContent).toMatch(/^An? [a-z -]+ was sent on \d+ [A-Z][a-z]+\. Check whether it was recorded before you enter it again\./);
+    press('Remove this note');
+    press('Yes, remove this note');
     await waitFor(() => expect(screen.queryByTestId('maybe-saved')).toBeNull());
     expect(sessionStorage.getItem('bms-key-sent:key-1')).toBeNull();
+    expect(Object.keys(sessionStorage).filter((k) => k.includes('sent-earlier'))).toEqual([]);
   });
 
   it('says nothing while nothing was sent', async () => {

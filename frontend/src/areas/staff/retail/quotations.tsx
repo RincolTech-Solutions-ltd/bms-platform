@@ -250,6 +250,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
         if (!problem && !save.isPending) save.mutate();
       }}
     >
+      <SentEarlier formKey={key} />
       <fieldset data-tour="quotation-buyer">
         <legend>Who is it for?</legend>
         <CustomerPicker id="quote-customer" label="Customer from the list" placeholder="Not on the list: type their name" customers={customers}
@@ -305,7 +306,6 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
       <p className="rt-total" aria-live="polite" data-testid="quote-total"><Amounts>{unpriced ? "Priced from the customer's list when saved" : pricing?.checking ? 'Checking the prices' : unknown ? 'The total is not known yet' : `Total ${money(total)}`}</Amounts></p>
       <Hint full>Stock is not reserved. A price list, if the buyer has one, prices the items as it would on a sale.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
-      <SentEarlier formKey={key} />
       <Problem error={save.error} />
       <ActionBar>
         <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={problem !== null} data-tour="quotation-save">

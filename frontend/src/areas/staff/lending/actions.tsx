@@ -134,6 +134,7 @@ export function RepaymentForm({ loan, onDone }: { loan: Pick<Loan, 'id' | 'loan_
   });
   return (
     <form aria-label="Record a repayment" onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(); }}>
+      <SentEarlier formKey={key} />
       <SentBefore kind="repayment" on={sentBefore} />
       {loan.status === 'written_off' && <p className="alert alert-info">This loan is written off: the payment is recorded as a recovery.</p>}
       <label htmlFor="repay-amount">Amount ({loan.currency ?? 'UGX'})</label>
@@ -146,7 +147,6 @@ export function RepaymentForm({ loan, onDone }: { loan: Pick<Loan, 'id' | 'loan_
       {mended && <DateReset />}
       <HowPaid id="repay-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="repay-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
-      <SentEarlier formKey={key} />
       <Problem error={save.error} />
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!valid}>
@@ -195,6 +195,7 @@ export function DisburseForm({ loan }: { loan: Loan }) {
   }
   return (
     <form aria-label="Disburse the loan" onSubmit={(e) => { e.preventDefault(); if (isIsoDate(draft.date) && !save.isPending) save.mutate(); }}>
+      <SentEarlier formKey={key} />
       <SentBefore kind="disbursement" on={sentBefore} />
       <p>
         Pays out <Amounts>{money(loan.approved_principal_minor, loan.currency)}</Amounts> to the member.
@@ -270,6 +271,7 @@ function ReasonForm({ id, label, submit, toastWords, what, draftName, send }: {
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (draft.trim() !== '' && !save.isPending) save.mutate(); }}>
+      <SentEarlier formKey={key} />
       <label htmlFor={id}>{label}</label>
       <textarea id={id} rows={2} maxLength={500} value={draft} onChange={(e) => setDraft(e.target.value)} />
       <Problem error={save.error} />

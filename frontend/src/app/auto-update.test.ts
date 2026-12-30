@@ -449,6 +449,7 @@ describe('the offline sales outbox', () => {
       kind: 'retry',
       message: 'A new version of the app is ready.',
       answered: false,
+      unanswered: false,
     });
   });
 });

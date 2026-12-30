@@ -3,7 +3,7 @@ import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { retail, type Product, type Usage, type UsageRequest } from '../../../api/retail';
 import { useStaff } from '../context';
-import { ClearForm, SentEarlier } from './clear-form';
+import { ClearForm, SaveButton, SentEarlier } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { parseQty, qtyString } from './maths';
 import { BranchRequired, Gate, Problem, ProductPicker, useIsPhone, useStockingBranch } from './ui';
@@ -152,8 +152,10 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
   const valid = lines.length > 0 && reasonGiven(reasonsAsked, reason.trim() !== '') && lines.every((l) => usageQtyProblem(l.qty) === null);
 
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} note={photoLeft ? RECEIPT_KEPT_NOTE : null} />;
+  const thisEntry = { save, formKey: key, onClear: () => { discard(); setReceipt(null); setPhotoRefused(false); save.reset(); } };
   return (
     <form className="sale-form" onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(); }}>
+      <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="usage or damage record" />}
 
       <Segmented label="What happened?" heading equal arrowsChoose tour="usage-kind" value={kind} onChange={setKind} options={KINDS} />
@@ -184,18 +186,19 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
       <ReasonField id="usage-reason" label="Reason" value={reason} onChange={setReason} asked={reasonsAsked} />
       </div>
 
-      <SentEarlier formKey={key} />
       <FoldedRows label="More about this record">
         <FoldedRow label="Receipt photo" forced={photoRefused} value={receiptRowValue(receipt, entries.offlineMode)}>
           <ReceiptPhotoChoice id="usage-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
         </FoldedRow>
         {(lines.length > 0 || reason !== '') && (
-          <ClearForm row save={save} formKey={key} onClear={() => { discard(); setReceipt(null); setPhotoRefused(false); save.reset(); }} />
+          <ClearForm row {...thisEntry} />
         )}
       </FoldedRows>
       <Problem error={save.error} />
       <ActionBar>
-        <BusyButton type="submit" className="rt-primary" data-tour="usage-save" busy={save.isPending} notReady={!valid}>{kind === 'damaged' ? 'Record damage' : 'Record usage'}</BusyButton>
+        <SaveButton {...thisEntry} button={
+          <BusyButton type="submit" className="rt-primary" data-tour="usage-save" busy={save.isPending} notReady={!valid}>{kind === 'damaged' ? 'Record damage' : 'Record usage'}</BusyButton>
+        } />
       </ActionBar>
       {toast}
     </form>

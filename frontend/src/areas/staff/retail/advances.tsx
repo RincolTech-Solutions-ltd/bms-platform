@@ -22,7 +22,7 @@ import { CashRecords, useCashDays, usePlace } from './cash-records';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { dayName } from './sales-days-state';
 import { keepSent, sentAs } from '../../../api/sent-keys';
-import { UnsureEntry, dayNote } from './clear-form';
+import { SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { useRecordAddress } from './record-address';
 import { PartyPicker, useCashParties } from './party-picker';
@@ -164,8 +164,10 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
   const blocked = draft.partyId === '' || minor === null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
   const update = (patch: Partial<AdvanceDraft>) => setDraft((d) => ({ ...d, ...patch }));
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
+  const thisEntry = { save, formKey: key, onClear: () => { discard(); save.reset(); }, children: 'This is a new advance' };
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
+      <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="advance" />}
       {!entries.offlineMode && <DateField id="advance-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
       <PartyPicker
@@ -183,11 +185,13 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       <input id="advance-purpose" maxLength={300} value={draft.purpose} onChange={(e) => update({ purpose: e.target.value })} />
       <p className="hint">The money is taken out of this shop's till.</p>
       <Problem error={save.error} />
-      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} note={dayNote(body, draft.date, today, entries.offlineMode)}>This is a new advance</UnsureEntry>
+      <UnsureEntry {...thisEntry} note={dayNote(body, draft.date, today, entries.offlineMode)} />
       <ActionBar>
-        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
-          <ActionWords amount={buttonAmount(minor)}>Save advance</ActionWords>
-        </BusyButton>
+        <SaveButton {...thisEntry} button={
+          <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
+            <ActionWords amount={buttonAmount(minor)}>Save advance</ActionWords>
+          </BusyButton>
+        } />
       </ActionBar>
     </form>
   );
@@ -273,8 +277,10 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
     goTo(id);
   };
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
+  const thisEntry = { save, formKey: key, onClear: () => { discard(); save.reset(); }, children: 'This is a new repayment' };
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
+      <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="repayment" />}
       {entries.offlineMode && <p className="hint" data-testid="repay-offline-list">Offline you repay an advance this phone last loaded, or one saved on this phone: that repayment is sent after the advance.</p>}
       {!canList && <p role="note" className="alert alert-info">You need access to the advances list to choose an advance to repay.</p>}
@@ -301,11 +307,13 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       {!entries.offlineMode && <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
       <p className="hint">The money goes into this shop's till or account.</p>
       <Problem error={save.error} />
-      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} note={dayNote(again ?? built, draft.date, today, entries.offlineMode, 'paid_on')}>This is a new repayment</UnsureEntry>
+      <UnsureEntry {...thisEntry} note={dayNote(again ?? built, draft.date, today, entries.offlineMode, 'paid_on')} />
       <ActionBar>
-        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
-          <ActionWords amount={buttonAmount(problem === null ? amountOrNull(draft.amount) : 0)}>Save repayment</ActionWords>
-        </BusyButton>
+        <SaveButton {...thisEntry} button={
+          <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
+            <ActionWords amount={buttonAmount(problem === null ? amountOrNull(draft.amount) : 0)}>Save repayment</ActionWords>
+          </BusyButton>
+        } />
       </ActionBar>
     </form>
   );

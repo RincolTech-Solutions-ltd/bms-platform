@@ -14,7 +14,7 @@ import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useEffect, useRef, useState } from 'react';
 import { businessToday, retail, type Purchase, type PurchasesSummary } from '../../../api/retail';
 import { useStaff } from '../context';
-import { UnsureEntry } from './clear-form';
+import { SentEarlier, UnsureEntry } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import { holdsAt, PURCHASE_CREATE } from './permissions';
@@ -77,6 +77,7 @@ export function CorrectPanel({ purchase, onDone, onCancel }: { purchase: Purchas
   };
   return (
     <form className="stack" aria-label="Correct this purchase" onSubmit={(e) => { e.preventDefault(); press(true); }}>
+      <SentEarlier formKey={key} />
       <p className="hint" data-testid="void-warning">
         Voiding takes the stock this purchase added back out, reverses what it posted and puts the prices back if nothing has changed them since.
         The purchase stays in this list, marked Voided. If fewer than its quantity are left at a branch it cannot be voided: use Change on the item in My stock instead.

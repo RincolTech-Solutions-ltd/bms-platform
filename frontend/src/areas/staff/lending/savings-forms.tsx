@@ -141,6 +141,7 @@ export function MoneyForm({ account, kind, onDone }: { account: SavingsAccount; 
   const id = `sv-${kind}`;
   return (
     <form aria-label={`Record a ${label.toLowerCase()}`} onSubmit={(e) => { e.preventDefault(); if (valid) setConfirming(true); }}>
+      <SentEarlier formKey={key} />
       <label htmlFor={`${id}-amount`}>Amount ({account.currency ?? 'UGX'})</label>
       <input id={`${id}-amount`} inputMode="decimal" value={draft.amount} onChange={(e) => update({ amount: e.target.value })}
         aria-invalid={(draft.amount !== '' && amountMinor === null) || tooMuch} aria-describedby={`${id}-hint`} />
@@ -150,7 +151,6 @@ export function MoneyForm({ account, kind, onDone }: { account: SavingsAccount; 
       <HowPaid id={`${id}-method`} ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <label htmlFor={`${id}-ref`}>Reference (optional)</label>
       <input id={`${id}-ref`} maxLength={100} value={draft.reference} onChange={(e) => update({ reference: e.target.value })} autoComplete="off" />
-      <SentEarlier formKey={key} />
       <ActionBar>
         <button type="submit" className="rt-primary" disabled={!valid}>
           <ActionWords amount={amountMinor ? money(amountMinor, account.currency) : undefined}>{`Review ${label.toLowerCase()}`}</ActionWords>
@@ -194,6 +194,7 @@ export function CloseForm({ account }: { account: SavingsAccount }) {
   if (confirming) {
     return (
       <section aria-label="Confirm the closure" className="sv-confirm">
+        <SentEarlier formKey={key} />
         <h3>Close {account.account_no}</h3>
         <ul>
           <li>Interest to yesterday is added first.</li>
@@ -216,6 +217,7 @@ export function CloseForm({ account }: { account: SavingsAccount }) {
   }
   return (
     <form aria-label="Close the account" onSubmit={(e) => { e.preventDefault(); setConfirming(true); }}>
+      <SentEarlier formKey={key} />
       <HowPaid id="sv-close-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => setDraft((d) => ({ ...d, method: m }))} />
       <label htmlFor="sv-close-reason">Reason (optional)</label>
       <textarea id="sv-close-reason" rows={2} maxLength={500} value={draft.reason} onChange={(e) => setDraft((d) => ({ ...d, reason: e.target.value }))} />
@@ -273,6 +275,7 @@ export function ReverseSavingsForm({ account, txn }: { account: SavingsAccount; 
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (draft.trim() !== '' && !save.isPending) save.mutate(); }}>
+      <SentEarlier formKey={key} />
       <label htmlFor={`sv-reverse-${txn.id ?? ''}`}>Why reverse {txn.receipt_no ?? 'this transaction'}?</label>
       <textarea id={`sv-reverse-${txn.id ?? ''}`} rows={2} maxLength={500} value={draft} onChange={(e) => setDraft(e.target.value)} />
       {txn.txn_type === 'withdrawal' && <p className="field-hint">Its withdrawal fee is reversed with it.</p>}

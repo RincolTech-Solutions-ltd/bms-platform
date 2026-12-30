@@ -139,15 +139,15 @@ describe('a payment the operator enters again', () => {
     expect(server.payments.size).toBe(1);
   });
 
-  it('beside the note of one sent more than 6 days ago: This is a new payment asks first and keeps what was typed, which goes under a key of its own', async () => {
+  it('beside the note of one sent more than 6 days ago: it goes after a question that keeps what was typed, which goes under a key of its own', async () => {
     sessionStorage.setItem('retail-draft:sent-earlier:k-old:platform-payment:t-1', JSON.stringify({ key: 'k-old' }));
     sessionStorage.setItem('bms-key-sent:pay-k-old', String(-Date.now()));
     show();
     await open();
-    expect(screen.getByTestId('maybe-saved').textContent).toContain('This was sent earlier');
+    expect(screen.getByTestId('maybe-saved').textContent).toMatch(/^A payment was sent on \d+ [A-Z][a-z]+\. Check/);
     fireEvent.change(amount(), { target: { value: '12,345' } });
-    press('This is a new payment');
-    press('Clear it');
+    press('Remove this note');
+    press('Yes, remove this note');
     await waitFor(() => expect(screen.queryByTestId('maybe-saved')).toBeNull());
     expect(amount().value).toBe('12,345');
     press('Review');

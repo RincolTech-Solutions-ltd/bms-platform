@@ -287,6 +287,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         if (!problem && !save.isPending) save.mutate();
       }}
     >
+      <SentEarlier formKey={key} />
       <fieldset data-tour="order-customer">
         <legend>Who ordered, and from where?</legend>
         <label htmlFor="order-phone">Phone number</label>
@@ -359,7 +360,6 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
       </div>
       <Hint full>Saving keeps these items aside, so they are not sold at the till. Nothing is paid until the order is delivered.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
-      <SentEarlier formKey={key} />
       <Problem error={save.error} />
       <ActionBar aside={delivering}>
         <BusyButton busy={save.isPending} type="submit" className={delivering ? undefined : 'rt-primary'} notReady={problem !== null} data-tour="order-save">

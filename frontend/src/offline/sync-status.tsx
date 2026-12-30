@@ -5,7 +5,7 @@ import { api, problemOf } from '../api/client';
 import { BusyButton } from '../app/ui/BusyButton';
 import { useBackCloses } from '../app/back';
 import { money } from '../areas/staff/retail/ui';
-import { EntryState, MAY_BE_RECORDED_WORDS, entryStateWords, makerName, mayBeRecorded } from './entry-state';
+import { EntryState, MAY_BE_RECORDED_WORDS, SEND_AGAIN_WORDS, entryStateWords, makerName, mayBeRecorded } from './entry-state';
 import { GAVE_UP_CODE, discarded, failedCount, heldWords, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 import { Amounts } from '../components/Amounts';
@@ -219,9 +219,7 @@ function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
         <>
           <p className="sync-reason">{entryStateWords(item)}</p>
           {mayBeRecorded(item) && <p className="muted">{item.error?.message}</p>}
-          <p className="muted">
-            {item.decision === 'retry' ? 'A manager asked for it to be sent again.' : 'A manager can have it sent again or discard it.'}
-          </p>
+          {item.decision === 'retry' ? <p className="muted">A manager asked for it to be sent again.</p> : !mayBeRecorded(item) && <p className="muted">A manager can discard it.</p>}
           <button type="button" className="btn-sm" onClick={onAgain}>
             Send again
           </button>
@@ -340,7 +338,7 @@ function ManagerQueue() {
               <div>
                 {f.made_by_name ?? 'A seller'}, {f.occurred_at ? showWhen(f.occurred_at) : ''}, {METHOD_WORDS[f.payment_method ?? ''] ?? f.payment_method} <Amounts>{money(f.total_minor ?? 0)}</Amounts>
               </div>
-              {f.code === GAVE_UP_CODE ? <><p className="sync-reason">{MAY_BE_RECORDED_WORDS}</p><p className="muted">{f.message}</p></> : <p className="sync-reason">Not recorded: {f.message}</p>}
+              {f.code === GAVE_UP_CODE ? <><p className="sync-reason">{who === 'decide' && f.status !== 'retry' ? SEND_AGAIN_WORDS : MAY_BE_RECORDED_WORDS}</p><p className="muted">{f.message}</p></> : <p className="sync-reason">Not recorded: {f.message}</p>}
               {who === 'others' ? (
                 <p className="muted">Your own sale: another manager decides it. You can send it again from your phone.</p>
               ) : f.status === 'retry' && who === 'decide' ? (

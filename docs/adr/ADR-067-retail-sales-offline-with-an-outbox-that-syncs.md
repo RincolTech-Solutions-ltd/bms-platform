@@ -306,7 +306,8 @@ left, the branch, the period, the person's roles.
     Discard appear once the server has refused the key again, after Send again. Two refusals is the accepted bound: the
     server stores no refused answer under a key, so in theory the request that went online could arrive later still, but
     by the second refusal it has been on the network for the 8 second wait, the outbox's first try and the person's Send
-    again, and a request that late is not expected. Fix opens the form the entry was
+    again, and a request that late is not expected. Since issue #1734 (ADR-251 decision 6) this is so after any try without an answer, the outbox's own too, and
+    for a sale: it is reported to a manager as one that may already be recorded. Fix opens the form the entry was
     made in, under that form's own draft name (Buy again on its purchase). A refusal that says the key was already used is neither: the first
     entry is saved, so no Fix and no Send again, only a new entry after a question, or Discard (issue #1576, ADR-152 decision 7). (f) **Who.** Whoever records one of these
     forms has offline support now, not only a seller: the outbox, the dot, the sign-out warning and the kept reads (ADR-116).

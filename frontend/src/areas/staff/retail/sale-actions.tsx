@@ -7,7 +7,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { useWhileHere } from '../../../app/ui/still-here';
 import { useStaff } from '../context';
 import { draftInProgress, usePersistedDraft, withChoices } from './idempotency';
-import { MaybeSaved, SentEarlier } from './clear-form';
+import { MaybeSaved, SaveButton, SentEarlier, type EntryOf } from './clear-form';
 import { keptOnSale } from './kept-payments';
 import { PaymentFields } from './payment-fields';
 import { CREDIT_WRITE_OFF, SALE_VOID, holdsAt } from './permissions';
@@ -32,7 +32,7 @@ import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 const SALE_CREATE = 'retail.sale.create';
 
 /** The payment form: amount (the balance to start with), how it was paid and the date. `full` fixes the amount at the whole balance; `bar`: the form of its page, so its button is in the bar at the bottom. */
-export function PayFormView({ sale, today, form, full, bar = false, busy, error, todayOnly, onChange, onSubmit, onCancel }: {
+export function PayFormView({ sale, today, form, full, bar = false, busy, error, entry, todayOnly, onChange, onSubmit, onCancel }: {
   sale: Sale;
   today: string;
   /** Under the rule "when the buyer pays" a payment counts on the day it is entered, so it is dated today (ADR-043). */
@@ -42,6 +42,8 @@ export function PayFormView({ sale, today, form, full, bar = false, busy, error,
   bar?: boolean;
   busy?: boolean;
   error?: unknown;
+  /** What the outbox may hold of it (issue #1734). */
+  entry?: EntryOf;
   onChange: (form: PayForm) => void;
   onSubmit: () => void;
   onCancel: () => void;
@@ -56,6 +58,7 @@ export function PayFormView({ sale, today, form, full, bar = false, busy, error,
       {bar ? <ActionWords amount={buttonAmount(parseMinor(shown.amount, RETAIL_CURRENCY))}>{save}</ActionWords> : save}
     </BusyButton>
   );
+  const main = entry ? <SaveButton {...entry} button={send} /> : send;
   return (
     <form
       className="stack"
@@ -69,7 +72,7 @@ export function PayFormView({ sale, today, form, full, bar = false, busy, error,
       <PaymentFields id={id} value={shown} today={today} from={sale.sale_date} todayOnly={todayOnly} fixedAmount={full} noteId="pay-today-only" onChange={(change) => onChange({ ...form, ...change })} />
       {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
       <Problem error={error} />
-      {bar ? <ActionBar>{cancel}{send}</ActionBar> : <p className="cluster">{send}{cancel}</p>}
+      {bar ? <ActionBar>{cancel}{main}</ActionBar> : <p className="cluster">{main}{cancel}</p>}
     </form>
   );
 }
@@ -140,12 +143,14 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
   const settled = !draft.tried && mayForget(send.error, key);
   // An amount that was typed is never changed here, whatever the balance does: one above it is refused in words (`payProblem`).
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { entries.another(); onDone(); }} newLabel="Done" />;
+  const thisEntry = { save: send, formKey: key, onClear: () => { discard(); send.reset(); }, children: 'This is a new payment' };
   return (
     <>
+    <SentEarlier {...thisEntry} />
     {entries.offlineMode && <OfflineFormNote what="payment" />}
-    <SentEarlier formKey={key}>This is a new payment</SentEarlier>
-    {!send.isPending && !settled && <MaybeSaved className="btn-ghost" sentKey={key} error={send.error} onClear={() => { discard(); send.reset(); }}>This is a new payment</MaybeSaved>}
+    {!send.isPending && !settled && <MaybeSaved sentKey={key} error={send.error} onClear={thisEntry.onClear}>{thisEntry.children}</MaybeSaved>}
     <PayFormView
+      entry={thisEntry}
       sale={sale}
       today={today}
       form={form}
@@ -369,7 +374,7 @@ export function WriteOffSaleAction({ sale }: { sale: Sale }) {
   return (
     <>
     <SentEarlier formKey={key} />
-    {!send.isPending && !settled && <MaybeSaved className="btn-ghost" sentKey={key} error={send.error} onClear={() => { discard(); send.reset(); }} />}
+    {!send.isPending && !settled && <MaybeSaved sentKey={key} error={send.error} onClear={() => { discard(); send.reset(); }} />}
     <WriteOffFormView
       owed={writeOffAmount(sale)}
       fee={sale.delivery_fee_owed_minor ?? 0}

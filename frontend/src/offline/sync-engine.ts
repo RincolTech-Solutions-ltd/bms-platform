@@ -55,6 +55,10 @@ export interface SyncDeps {
    * tests: there is one engine.
    */
   exclusive?(fn: () => Promise<void>): Promise<boolean>;
+  /** The phone has no network at all, so a request cannot have left it. */
+  noNetwork?(): boolean;
+  /** An item this tab still showed is off the phone: another tab fixed or discarded it (issue #1734). */
+  gone?(id: string): void;
 }
 
 /**
@@ -284,9 +288,22 @@ export class SyncEngine {
     }
   }
 
+  /**
+   * The failed item as the device has it now, or undefined when another tab fixed, discarded or sent it meanwhile (issue #1734): then this tab
+   * reads the outbox again, so its screen shows how things stand.
+   */
+  async stillFailed(id: string): Promise<OutboxItem | undefined> {
+    const item = (await this.deps.store.outbox(this.deps.scope)).find((i) => i.id === id);
+    if (item?.state === 'failed') return item;
+    if (!item) this.deps.gone?.(id);
+    await this.load();
+    return undefined;
+  }
+
   /** A failed item sent again now, by its seller or because a manager asked. */
   async sendAgain(id: string): Promise<void> {
-    const item = this.items.find((i) => i.id === id && i.state === 'failed');
+    if (!this.items.some((i) => i.id === id && i.state === 'failed')) return;
+    const item = await this.stillFailed(id);
     if (!item) return;
     await this.save(requeue(item, this.deps.now()));
     await this.sync();
@@ -313,7 +330,7 @@ export class SyncEngine {
     const ref = item ? newItemRef(item) : undefined;
     if (!item?.entry || !ref) return;
     const entry = { ...item.entry, ...change, body: { ...change.body, client_ref: ref } };
-    await this.save(requeue({ ...item, entry, error: undefined, refusals: 0 }, this.deps.now()));
+    await this.save(requeue({ ...item, entry, error: undefined, refusals: 0, lost: undefined }, this.deps.now()));
     await this.sync();
   }
 
@@ -403,6 +420,8 @@ export class SyncEngine {
   }
 
   private async once(item: OutboxItem): Promise<SendOutcome> {
+    // Only a phone that knows it has no network is sure that nothing went out.
+    const unanswered = !this.deps.noNetwork?.();
     try {
       const answer = await this.deps.send(item);
       const outcome = item.entry ? classifyEntry(answer.status, answer.body, item.entry.kind) : classify(answer.status, answer.body);
@@ -413,7 +432,7 @@ export class SyncEngine {
       const skipped = item.entry?.kind === 'items' && outcome.kind === 'sent' ? itemsSkipped(item.entry, answer.body) : null;
       return skipped ? { kind: 'refused', code: ITEMS_SKIPPED_CODE, message: skipped.message, fix: skipped.fix } : outcome;
     } catch {
-      return { kind: 'retry', message: 'No connection to the server.' };
+      return { kind: 'retry', message: 'No connection to the server.', unanswered };
     }
   }
 

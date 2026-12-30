@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GIVE_UP_AFTER_MS, KEEP_SENT_MS, MAX_SERVER_TRIES, provisionalNumber, waiting, type OutboxItem } from './outbox';
+import { GIVE_UP_AFTER_MS, KEEP_SENT_MS, MAX_SERVER_TRIES, provisionalNumber, waiting, type OutboxItem, markDiscarded, mayBeRecorded } from './outbox';
 import { memoryStore } from './store';
 import { FORM_SLACK_MS, SyncEngine, type Answer, type Decision, type SyncDeps } from './sync-engine';
 
@@ -582,5 +582,64 @@ describe('something else answers in our server\'s place (ADR-222)', () => {
       await engine.sync();
     }
     expect(engine.snapshot().items[0]?.state).toBe('queued');
+  });
+});
+
+describe('sent again (issue #1734)', () => {
+  const refused = async (): Promise<Answer> => ({ status: 403, body: { code: 'forbidden', detail: 'Test refusal.' } });
+  const entry = { kind: 'expense', path: '/api/v1/retail/expenses', body: { amount_minor: 1000 }, words: 'Expense, Test' } as unknown as NonNullable<OutboxItem['entry']>;
+
+  /** Two tabs over one outbox, both showing the refused item. */
+  async function twoTabs(patch: Partial<OutboxItem>) {
+    const gone = vi.fn();
+    const one = setup(refused, { gone });
+    const two = new SyncEngine(one.deps);
+    await one.engine.queue(item('a', 1, patch));
+    await one.engine.sync();
+    await two.load();
+    expect(one.engine.snapshot().items[0]?.state).toBe('failed');
+    one.sent.length = 0;
+    return { ...one, two, gone };
+  }
+
+  it('one that another tab took off to fix is not sent from this one, which shows that it is gone', async () => {
+    const { engine, two, sent, store, gone } = await twoTabs({ entry, request: undefined });
+    expect((await two.takeBack('a'))?.id).toBe('a');
+    await engine.sendAgain('a');
+    expect(sent).toEqual([]);
+    expect(engine.snapshot().items).toEqual([]);
+    expect(await store.outbox(SCOPE)).toEqual([]);
+    expect(gone).toHaveBeenCalledWith('a');
+  });
+
+  it('one that is no longer failed in another tab, as after a discard, is not sent from this one, which shows how it stands', async () => {
+    const { engine, sent, store, gone } = await twoTabs({});
+    await store.putItem(markDiscarded((await store.outbox(SCOPE))[0]!, 1_000_000));
+    await engine.sendAgain('a');
+    expect(sent).toEqual([]);
+    expect(engine.snapshot().items.map((i) => i.state)).toEqual(['discarded']);
+    expect(gone).not.toHaveBeenCalled();
+  });
+
+  it.each([['a try without an answer', false, true], ['a try that never left the phone', true, false]])('refused after %s: is it perhaps recorded?', async (_, noNetwork, maybe) => {
+    let answer: () => Promise<Answer> = async () => { throw new TypeError('lost'); };
+    const { engine, deps } = setup(() => answer(), { noNetwork: () => noNetwork });
+    await engine.queue(item('a', 1));
+    await engine.sync();
+    answer = refused;
+    await engine.syncNow();
+    const now = () => engine.snapshot().items[0]!;
+    expect([now().state, mayBeRecorded(now())]).toEqual(['failed', maybe]);
+    // Refused once more under its key, it is certain.
+    await engine.sendAgain('a');
+    expect(mayBeRecorded(now())).toBe(false);
+    expect(deps.report).toHaveBeenCalled();
+  });
+
+  it('refused with no try before it: not recorded, for certain', async () => {
+    const { engine } = setup(refused);
+    await engine.queue(item('a', 1));
+    await engine.sync();
+    expect(mayBeRecorded(engine.snapshot().items[0]!)).toBe(false);
   });
 });

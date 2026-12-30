@@ -17,10 +17,10 @@ import { useCatalogue, useKeptRecords, useOffline, useOnline, useOutbox } from '
 import { listPrice, listRefOf, listsToOffer, realListId, resolvedHere } from '../../../offline/price-lists';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keptWords } from '../../../offline/entries';
-import { mayForget, useRecordAdd } from '../../../offline/keep-entry';
+import { mayForget, useRecordAdd, useKeptShown } from '../../../offline/keep-entry';
 import { OfflineNote, OfflineProductPicker, ProvisionalReceipt } from '../../../offline/offline-sale';
 import { newItemRef, type OutboxItem } from '../../../offline/outbox';
-import { MaybeSaved, useHeldInOutbox, useSentEarlier } from './clear-form';
+import { SaleFirst, useHeldInOutbox, useSentEarlier } from './clear-form';
 import { newIdempotencyKey } from './idempotency';
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
@@ -196,7 +196,7 @@ export function CreditLimitRefusal({ overBy, customer, confirm, reasonNeeded, ca
 /** `lines` (issue #1502): the lines as they were priced when it was sent, so the amount shown stays the amount of that request. */
 type SaleDraft = Draft & { sent?: { body: SaleRequest; at: string; pricesAt?: string; lines?: Draft['lines'] } };
 
-export function SaleForm({ branchId, branchName = '', pickView = 'search', onSaved, onQueued, startItem, onStarted }: {
+export function SaleForm({ branchId, branchName = '', pickView = 'search', onSaved, onQueued, startItem, onStarted, onFirst }: {
   branchId: string;
   /** Search or Pictures, chosen beside the screen's title (issue #1502). */
   pickView?: PickView;
@@ -209,6 +209,8 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   /** ADR-067: the sale was kept on this phone to send later. */
   /** The sale is kept on the phone; `photoLeft` when a photo had been chosen for it, which stayed behind (issue #1739). */
   onQueued?: (item: OutboxItem, photoLeft: boolean) => void;
+  /** Told while the form shows only what became of an earlier sale, so the page hides what does nothing then. */
+  onFirst?: (shown: boolean) => void;
 }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
@@ -821,7 +823,11 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     },
   });
   const inOutbox = useHeldInOutbox(key);
-  const earlier = useSentEarlier(key, 'Start a new sale');
+  const heldHere = save.isPending || keep.isPending ? undefined : inOutbox;
+  const { notes, forget } = useSentEarlier(key);
+  // Issue #1734: an earlier sale to look for, or this one in the outbox. That is all Sell shows until the cashier starts a new one.
+  const first = notes.length > 0 || heldHere !== undefined;
+  useKeptShown(first, onFirst);
   const clear = () => {
     // Issue #656: a tick still asked goes with the sale, and a draft made for it is discarded; offline the sale waits.
     if (holdsDraft()) {
@@ -846,10 +852,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const overBy = accountsOn && draft.method === 'credit' ? exceededBy(save.error) : null;
   const canOverride = holdsAt(me, CREDIT_OVERRIDE, branchId);
 
-  // Issue #1734: a sale of more than 6 days ago with no answer is looked for first, then the next one starts.
-  if (earlier) return earlier;
-  // The outbox has this sale: it goes from there.
-  if (inOutbox && !save.isPending && !keep.isPending) return <MaybeSaved className="btn-ghost" sentKey={key} onClear={clear}>Start a new sale</MaybeSaved>;
+  if (first) return <SaleFirst notes={notes} held={heldHere} forget={forget} onClear={clear} />;
 
   return (
     <form
@@ -1337,6 +1340,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
   const elsewhere = !dropped && round === 0 && !!startItem && !!startBranch && startBranch !== branchId;
   const noItems = useNoItemsYet();
   const [pickView, setPickView] = usePickView();
+  const [first, setFirst] = useState(false);
   const selling = branchId !== null && !waiting && !store && !queued && !sale;
   useEffect(() => { if (selling) setDrawnAt(branchId); }, [selling, branchId]);
   // The receipt of the sale just made, with its number, stays until the cashier starts the next sale or leaves (#576, ADR-088).
@@ -1344,7 +1348,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
   return (
     <Gate screen="sale" title="Sell"
       // Issue #1196 (ADR-184): Search or Pictures, kept per phone and in the address; beside the title since issue #1502.
-      head={selling ? <PickViewSwitch view={pickView} onChange={setPickView} /> : undefined}>
+      head={selling && !first ? <PickViewSwitch view={pickView} onChange={setPickView} /> : undefined}>
       {branchId === null ? (
         <BranchRequired permissions={needsOf('sale')} stocking />
       ) : waiting ? (
@@ -1373,7 +1377,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
           <FirstItemsCard />
           {!noItems && <NoStockHere branchId={branchId} />}
           {elsewhere && startBranch && <StartElsewhere branchId={startBranch} onDrop={() => { setDropped(true); onStarted?.(); }} />}
-          <SaleForm key={`${branchId}-${round}`} branchId={branchId} branchName={branchName} pickView={pickView} onSaved={(s, r) => { setSale(s); setReceived(r); }} onQueued={(item, photoLeft) => setQueued({ item, photoLeft })}
+          <SaleForm key={`${branchId}-${round}`} branchId={branchId} branchName={branchName} pickView={pickView} onFirst={setFirst} onSaved={(s, r) => { setSale(s); setReceived(r); }} onQueued={(item, photoLeft) => setQueued({ item, photoLeft })}
             // Sell it names the branch its stock was added at: the item waits until that branch is the one in use, so it is never looked
             // up (and the address cleared) at the branch the sale opened with before the switch landed.
             startItem={!dropped && round === 0 && (!startBranch || startBranch === branchId) ? startItem : undefined} onStarted={onStarted} />

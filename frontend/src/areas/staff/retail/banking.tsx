@@ -16,7 +16,7 @@ import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, voidO
 import { cashExport, DateField, ImportedBadge, Saved, VoidRow, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
 import { CashRecords, useCashDays } from './cash-records';
 import { keepSent, sentAs } from '../../../api/sent-keys';
-import { UnsureEntry, dayNote } from './clear-form';
+import { SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
 import { earlierCash } from './close-day-state';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, branchesWhere, holds, needsOf, sellingBranches } from './permissions';
@@ -197,8 +197,10 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       {expected.data && <ExpectedFigures expected={expected.data} date={entry.day} />}
     </>
   );
+  const thisEntry = { save, formKey: key, onClear: startNew, children: 'This is a new banking' };
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
+      <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="banking" />}
       {!entries.offlineMode && <DateField id="banking-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => setDraft((d) => ({ ...d, date, amount: null }))} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
       {(notCounted.length > 0 || !!others) && <BankingsNotCounted items={notCounted} others={others ?? 0} />}
@@ -211,11 +213,13 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       <label htmlFor="banking-reference">Bank reference (optional)</label>
       <input id="banking-reference" maxLength={100} value={draft.reference} onChange={(e) => setDraft((d) => ({ ...d, reference: e.target.value }))} />
       <Problem error={save.error} />
-      <UnsureEntry save={save} formKey={key} onClear={startNew} note={dayNote(body, draft.date, today, entries.offlineMode)}>This is a new banking</UnsureEntry>
+      <UnsureEntry {...thisEntry} note={dayNote(body, draft.date, today, entries.offlineMode)} />
       <ActionBar>
-        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
-          <ActionWords amount={buttonAmount(minor)}>Save banking</ActionWords>
-        </BusyButton>
+        <SaveButton {...thisEntry} button={
+          <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
+            <ActionWords amount={buttonAmount(minor)}>Save banking</ActionWords>
+          </BusyButton>
+        } />
       </ActionBar>
     </form>
   );

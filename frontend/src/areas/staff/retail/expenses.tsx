@@ -26,7 +26,7 @@ import {
 } from './expenses-state';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keepSent, sentAs } from '../../../api/sent-keys';
-import { UnsureEntry, dayNote } from './clear-form';
+import { SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
@@ -168,8 +168,10 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   const editOffline = replaces !== undefined && entries.offlineMode;
   const blocked = plan.problem !== null || save.isPending || editOffline || needsNetwork;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} note={keptPhoto.current ? RECEIPT_KEPT_NOTE : null} />;
+  const thisEntry = { save, formKey: key, onClear: () => { discard(); setReceipt(null); sentReceipt.current = null; save.reset(); }, children: replaces ? 'Start again' : 'This is a new expense' };
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
+      <SentEarlier {...thisEntry} />
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="expense" />}
       <DateField id="expense-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />
       {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash book for {showDate(entry.day)}</ScreenLink></p>}
@@ -234,11 +236,13 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       {needsNetwork && <p role="alert" className="rt-flag">{PAID_FROM_NEEDS_NETWORK}</p>}
       {left && plan.problem && draft.categoryId !== '' && draft.amount.trim() !== '' && <p role="alert" className="rt-flag">{plan.problem}</p>}
       <Problem error={save.error} />
-      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); setReceipt(null); sentReceipt.current = null; save.reset(); }} note={dayNote(plan.request, draft.date, today, false)}>{replaces ? 'Start again' : 'This is a new expense'}</UnsureEntry>
+      <UnsureEntry {...thisEntry} note={dayNote(plan.request, draft.date, today, false)} />
       <ActionBar>
-        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
-          <ActionWords amount={buttonAmount(plan.request?.amount_minor)}>{replaces ? 'Save changes' : 'Save expense'}</ActionWords>
-        </BusyButton>
+        <SaveButton {...thisEntry} button={
+          <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
+            <ActionWords amount={buttonAmount(plan.request?.amount_minor)}>{replaces ? 'Save changes' : 'Save expense'}</ActionWords>
+          </BusyButton>
+        } />
         {onCancel && <button type="button" /* busy-exempt: cancel waits for the save */ className="btn-ghost" disabled={save.isPending} onClick={onCancel}>Cancel</button>}
       </ActionBar>
     </form>

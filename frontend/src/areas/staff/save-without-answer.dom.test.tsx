@@ -13,7 +13,7 @@ import { useEntrySave } from '../../offline/keep-entry';
 import { OfflineProvider } from '../../offline/offline-context';
 import { testOffline } from '../../offline/test-kit';
 import { StaffContext } from './context';
-import { UnsureEntry } from './retail/clear-form';
+import { SentEarlier, UnsureEntry } from './retail/clear-form';
 import { usePersistedDraft } from './retail/idempotency';
 
 // Issue #1734 (ADR-251) in the staff shell: a save without an answer that a closed tab left is there before any screen opens, sign-out asks about it and
@@ -87,7 +87,7 @@ it('the form of one that is too old says to check it, and no longer that sending
   sessionStorage.setItem('retail-draft:expense:x', JSON.stringify({ key: 'k-old', draft: {} }));
   sessionStorage.setItem('bms-key-sent:k-old', String(Date.now() - 6.1 * 86_400_000));
   render(<UnsureEntry save={{ isPending: false, error: null }} formKey="k-old" onClear={() => undefined} />);
-  expect(screen.getByRole('status').textContent).toBe(SENT_EARLIER_WORDS);
+  expect(screen.getByRole('status').textContent).toMatch(/^This was sent on \d+ [A-Z][a-z]+\. Check whether it was recorded before you enter it again\.$/);
   expect(document.body.textContent).not.toContain('never saved twice');
   // The way to a new entry asks first, as before.
   fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
@@ -111,16 +111,16 @@ it('what is typed beside the note of an earlier save is an entry of its own, and
   sessionStorage.setItem('bms-key-sent:k-old', String(-(Date.now() - 7 * 86_400_000)));
   function Form() {
     const { key, draft, setDraft, discard } = usePersistedDraft('expense:x', { amount: '' });
-    return <><input aria-label="Amount" value={draft.amount} onChange={(e) => setDraft({ amount: e.target.value })} /><UnsureEntry save={{ isPending: false, error: null }} formKey={key} onClear={discard} /></>;
+    return <><SentEarlier formKey={key} /><input aria-label="Amount" value={draft.amount} onChange={(e) => setDraft({ amount: e.target.value })} /><UnsureEntry save={{ isPending: false, error: null }} formKey={key} onClear={discard} /></>;
   }
   render(<Form />);
   fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '700' } });
   const stored = JSON.parse(sessionStorage.getItem('retail-draft:expense:x') ?? '{}') as { key: string; draft: object };
   expect(stored.draft).toEqual({ amount: '700' });
   expect(stored.key).not.toBe('k-old');
-  expect(screen.getByRole('status').textContent).toBe(SENT_EARLIER_WORDS);
-  fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Clear it' }));
+  expect(screen.getByRole('status').textContent).toMatch(/^An expense was sent on \d+ [A-Z][a-z]+\. Check whether it was recorded before you enter it again\.$/);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove this note' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Yes, remove this note' }));
   expect(screen.queryByTestId('maybe-saved')).toBeNull();
   expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('700');
   expect(keyMayBeRecorded('k-old')).toBe(false);

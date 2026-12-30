@@ -8,7 +8,7 @@ import { cashExport, DateField, Saved, VoidRow, Warnings, useEntryDate, useLeftB
 import { CashRecords, useCashDays } from './cash-records';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keepSent, sentAs } from '../../../api/sent-keys';
-import { UnsureEntry, dayNote } from './clear-form';
+import { SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { CASHBOOK_READ, holds, needsOf } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
@@ -68,8 +68,10 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
   // Offline the date is the phone's (issue #812), so the owner's earlier day and its reason are not asked.
   const blocked = minor === null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
+  const thisEntry = { save, formKey: key, onClear: () => { discard(); save.reset(); }, children: 'This is a new withdrawal' };
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
+      <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="withdrawal" />}
       {!entries.offlineMode && <DateField id="withdrawal-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => setDraft((d) => ({ ...d, date }))} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
       <label htmlFor="withdrawal-amount">Amount withdrawn</label>
@@ -79,11 +81,13 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
       <input id="withdrawal-purpose" maxLength={200} value={draft.purpose} onChange={(e) => setDraft((d) => ({ ...d, purpose: e.target.value }))} />
       <p className="hint">The cash goes into this shop's till.</p>
       <Problem error={save.error} />
-      <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} note={dayNote(body, draft.date, today, entries.offlineMode)}>This is a new withdrawal</UnsureEntry>
+      <UnsureEntry {...thisEntry} note={dayNote(body, draft.date, today, entries.offlineMode)} />
       <ActionBar>
-        <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={blocked}>
-          <ActionWords amount={buttonAmount(minor)}>Save withdrawal</ActionWords>
-        </BusyButton>
+        <SaveButton {...thisEntry} button={
+          <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={blocked}>
+            <ActionWords amount={buttonAmount(minor)}>Save withdrawal</ActionWords>
+          </BusyButton>
+        } />
       </ActionBar>
 
     </form>
