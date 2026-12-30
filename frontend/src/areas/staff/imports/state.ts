@@ -1,5 +1,6 @@
 import type { ImportJob, Reconciliation, ReconciliationCheck, ReconciliationItem, SignOffRun } from '../../../api/imports';
 import { formatMinor } from '../../../components/money';
+import { showWhen } from '../../../api/business-day';
 import { showDate } from '../../../app/ui/PeriodPicker';
 
 // Imports to sign off (issue #134, spec sections 3.9 and 3.10): the words and figures of the screen, kept apart so they are
@@ -21,6 +22,14 @@ export function figure(value: string | undefined, unit: string | undefined, curr
     return /^-?\d+$/.test(v) && Number.isSafeInteger(n) ? formatMinor(n, currency) : `${currency} ${grouped(v)}`;
   }
   return grouped(v);
+}
+
+/**
+ * A fact of a section as a person reads it. A decision of the review says when it was made as the server writes it, since that text is part
+ * of the document that is hashed and signed; only the page puts the moment in words, in the business's own time, Kampala unless set otherwise (issue #1774). What was typed stays as it was typed.
+ */
+export function factWords(value: string | undefined, currency: string): string {
+  return figure(value, 'count', currency).replace(/^(\S+ by \S+ at )(\d{4}-\d{2}-\d{2}T[\d:.]+Z)(?=; before )/, (_, by: string, at: string) => by + showWhen(at));
 }
 
 /** Why a difference is explained, in plain words. */

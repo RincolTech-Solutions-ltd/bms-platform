@@ -36,6 +36,14 @@ describe('a date on a screen', () => {
     ["<p>{[x.name, x.due_date].filter(Boolean).join(', ')}</p>", 'x.due_date'],
     ["<p>{'Due ' + x.due_date}</p>", 'x.due_date'],
     ['<p>{x.late && x.due_date}</p>', 'x.due_date'],
+    // The usual ways to show a fact and a time (review of #1775).
+    ['<Fact label="Due" value={x.due_date} />', 'x.due_date'],
+    ["{ label: 'Due', value: x.due_date }", 'x.due_date'],
+    ['(from: string, to: string) => `${from} to ${to}`', 'to'],
+    ['({ from, to }: Days) => <p>{from} to {to}</p>', 'from'],
+    ['<p>{String(x.due_date)}</p>', 'x.due_date'],
+    ['<p>{x.due_date.toString()}</p>', 'x.due_date'],
+    ['<p>{`${x.due_date}`}</p>', 'x.due_date'],
   ])('is found raw in %s', (jsx, text) => {
     expect(raw(`const x = ${jsx};`)).toContain(text);
   });
@@ -51,6 +59,10 @@ describe('a date on a screen', () => {
       'const x = <p>Due {showDate(x.due_date)}</p>;',
       'const since = showDate(c.effective_from);\nconst p = <p>{since}</p>;',
       'const x = <DateField label="Date" value={form.date} min={x.due_date} onChange={go} />;',
+      'const x = <input value={x.due_date} />;',
+      'const days = rows.map((r) => ({ value: r.due_date, label: showDate(r.due_date) }));',
+      'const x = <Fact label="Due" value={showDate(x.due_date)} />;',
+      '// date-ok: whenSaved gives it in words\nconst when = ` on ${x.created_at}`;\nconst p = <p>Saved{when}</p>;',
       'const url = `/report?from=${range.from}&to=${range.to}`;',
       'const t = Date.parse(`${x.due_date}T00:00:00Z`);',
       'const name = `statement-${x.issue_date}.pdf`;',

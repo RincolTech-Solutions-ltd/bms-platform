@@ -65,6 +65,7 @@ export function arrivedShort(t: Transfer): boolean {
 export function ShortageWarning({ from }: { from: string }) {
   return (
     <p className="hint" role="note">
+      {/* date-ok: the name of the shop it was sent from */}
       Some of this stock never arrived. Undoing this move puts all of what was sent back into the stock of {from}, the missing
       items too. Count the stock there afterwards.
     </p>

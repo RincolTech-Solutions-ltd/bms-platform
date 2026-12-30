@@ -53,7 +53,7 @@ back to what opened it.
    A text the server writes uses `Locale.ENGLISH`, never `Locale.UK` or none (issue #1699), and puts a day in with
    `DayWords` (`kernel`), never a `LocalDate` joined on as it is. A person never reads 2026-12-29 (issue #1774); that form is for a
    machine: an input's value, the API, a file name, a CSV cell, an audit entry. `components/dates-guard.test.ts` reads every screen
-   and fails on a date of the API put in it, in a label or in a sentence without a formatter; where the text is in words already,
+   and fails on a date of the API put in it, beside its label or in a sentence without a formatter, but cannot see a sentence the server wrote; where the text is in words already,
    `// date-ok:` with the reason says so.
 9. At most 4 text sizes plus 1 display size, and 2 weights.
 

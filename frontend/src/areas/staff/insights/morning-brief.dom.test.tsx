@@ -168,7 +168,7 @@ describe('the morning brief', () => {
     load.mockResolvedValue({ ...brief, summary: old });
     shell(<MorningBriefCard />);
     const line = await screen.findByText(says(old));
-    expect(line.previousElementSibling?.tagName).toBe('OL');
+    expect(line.closest('p')?.previousElementSibling?.tagName).toBe('OL');
   });
 
   it('is one line on a day that needs nothing', async () => {

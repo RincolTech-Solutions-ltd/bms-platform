@@ -185,6 +185,7 @@ export function openItemPicker(id: string, from: OpenFrom = {}): boolean {
   const anchor = [...document.querySelectorAll<HTMLElement>('[data-item-picker]')].find((el) => el.dataset.itemPicker === id);
   if (!anchor) return false;
   // The picker takes the event (preventDefault) only when it opens.
+  // date-ok: where it was opened from, for the picker
   return !anchor.dispatchEvent(new CustomEvent<OpenFrom>(OPEN_EVENT, { detail: from, cancelable: true }));
 }
 

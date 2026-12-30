@@ -377,7 +377,10 @@ describe('owner dashboard', () => {
     expect(html).toContain('UGX 1,500');
     expect(html).toContain('Profit today');
     expect(html).toContain('UGX 1,200');
-    expect(html.indexOf('Today, 2026-10-07')).toBeLessThan(html.indexOf('data-tour="home-range"'));
+    const [today, range] = [html.indexOf('Today, 7 Oct 2026'), html.indexOf('data-tour="home-range"')];
+    expect(today).toBeGreaterThan(-1);
+    expect(range).toBeGreaterThan(-1);
+    expect(today).toBeLessThan(range);
   });
 
   it('keeps the Today card for a caller without profit read, with no profit in it', () => {

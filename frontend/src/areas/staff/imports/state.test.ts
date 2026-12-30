@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Reconciliation } from '../../../api/imports';
-import { figure, grouped, itemPlace, reasonWords, runState, signOffProblem } from './state';
+import { factWords, figure, grouped, itemPlace, reasonWords, runState, signOffProblem } from './state';
 
 // The words and figures of Imports to sign off (issue #134): exact decimals grouped and never rounded, money through the one
 // formatter, and the first thing missing before a sign-off. Fabricated figures.
@@ -19,6 +19,21 @@ describe('figures', () => {
     expect(figure('123456789012345678901', 'minor', 'UGX')).toBe('UGX 123,456,789,012,345,678,901');
     expect(figure('1.5', 'qty', 'UGX')).toBe('1.5');
     expect(figure(undefined, 'rows', 'UGX')).toBe('0');
+  });
+});
+
+describe('a decision made in the review', () => {
+  const by = 'fix by 00000000-0000-4000-8000-000000000001 at ';
+
+  it('says when in words, in Kampala time, and leaves what was typed (issue #1774)', () => {
+    expect(factWords(`${by}2026-12-28T21:30:59.123456Z; before 5; after 6; note: seen at 2026-12-01T08:00:00Z; before noon`, 'UGX'))
+      .toBe(`${by}29 Dec 2026, 00:30; before 5; after 6; note: seen at 2026-12-01T08:00:00Z; before noon`);
+    expect(factWords(`${by}2026-12-28T06:05:00Z; before 2026-12-01; after 2026-12-02`, 'UGX')).toBe(`${by}28 Dec 2026, 09:05; before 2026-12-01; after 2026-12-02`);
+  });
+
+  it('leaves every other fact as it is, a number grouped', () => {
+    expect(factWords('12345', 'UGX')).toBe('12,345');
+    expect(factWords('Main, opening stock: debits 5, credits 5', 'UGX')).toBe('Main, opening stock: debits 5, credits 5');
   });
 });
 

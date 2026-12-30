@@ -29,6 +29,7 @@ export type SinceRecorded = 'voided' | 'undone' | 'reversed' | 'cancelled' | 'no
 
 /** The same in words, after "Sent.": the server had the entry already, so it is neither refused nor recorded twice. */
 export function sinceWords(since: SinceRecorded): string {
+  // date-ok: a word, voided or cancelled
   return since === 'not approved' ? 'It was not approved, so it is not recorded.' : `It was recorded before and has been ${since} since.`;
 }
 

@@ -9,6 +9,8 @@ const html = (text: string) => renderToStaticMarkup(<Amounts>{text}</Amounts>);
 describe('Amounts (issue #1409)', () => {
   it('keeps each amount in a sentence whole and leaves the words to wrap', () => {
     expect(html('Owes UGX 9,000 of UGX 12,500.')).toBe('<span>Owes <span class="amount">UGX 9,000</span> of <span class="amount">UGX 12,500</span>.</span>');
+    // Words with no amount get nothing around them, a number between them included.
+    expect(renderToStaticMarkup(<Amounts>The last {7} days.</Amounts>)).toBe('The last 7 days.');
     expect(html('KES 1,250.50')).toBe('<span class="amount">KES 1,250.50</span>');
     expect(html('-UGX 500')).toBe('<span class="amount">-UGX 500</span>');
     expect(html('Nothing owed')).toBe('Nothing owed');

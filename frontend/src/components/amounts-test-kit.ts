@@ -4,7 +4,10 @@ import { renderToStaticMarkup as staticMarkup, renderToString as string } from '
 // The markup of a screen for a test that reads its words (issue #1409): the wrapper that keeps an amount on one line is taken off, so
 // "<strong>UGX 9,000</strong>" is still found as it reads. Amounts.test.tsx reads the wrapper itself.
 
-export const plain = (html: string): string => html.replace(/<span class="amount">([^<]*)<\/span>/g, '$1');
+export const plain = (html: string): string => html
+  // A sentence with an amount is one span of its own (issue #1774); a span with only the amount in it is the page's.
+  .replace(/<span>((?:[^<]|<!-- -->|<span class="amount">[^<]*<\/span>)*)<\/span>/g, (all, text: string) => (/^<span class="amount">[^<]*<\/span>$|^[^<]*$/.test(text) ? all : text))
+  .replace(/<span class="amount">([^<]*)<\/span>/g, '$1');
 
 export const renderToString = (element: ReactElement): string => plain(string(element));
 export const renderToStaticMarkup = (element: ReactElement): string => plain(staticMarkup(element));

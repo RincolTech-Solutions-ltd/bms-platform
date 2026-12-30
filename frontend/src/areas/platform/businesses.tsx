@@ -6,7 +6,7 @@ import { type Business, listBusinesses, type SubscriptionStatus } from '../../ap
 import { Breadcrumbs } from '../../components/breadcrumbs';
 import { TourButton } from './operator-parts';
 import {
-  formatDay,
+  formatDayOf,
   formatMoment,
   MODULES,
   businessTypeLabel,
@@ -46,7 +46,7 @@ export function BusinessCards({ items, today }: { items: Business[]; today: stri
               {businessTypeLabel(b) && <span>Kind of business: {businessTypeLabel(b)}</span>}
               <span>Owner: {b.owner_email ?? 'not set'}</span>
               <span>Last sign-in: {b.last_sign_in_at ? formatMoment(b.last_sign_in_at) : 'never'}</span>
-              <span>Since {formatDay(b.created_at)}</span>
+              <span>Since {formatDayOf(b.created_at)}</span>
             </p>
             {b.address && (
               <p className="ln-muted wrap-anywhere">

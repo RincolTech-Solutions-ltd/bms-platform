@@ -12,9 +12,11 @@ export function dateFields(schema: string): Set<string> {
 }
 
 /** A name the app itself gives a day. */
-const DAY_NAME = /^(?:day|date|today|yesterday|tomorrow|iso|asOf)$|[a-z](?:Date|Day)$/;
-/** An attribute, or a field of an object, whose text a person reads or hears; any other is for the machine (value, min, from, key). */
+const DAY_NAME = /^(?:day|date|today|yesterday|tomorrow|iso|asOf|from|to|since|until)$|[a-z](?:Date|Day)$/;
+/** An attribute, or a field of an object, whose text a person reads or hears; any other is for the machine (min, from, key). */
 const SAID = /^(?:label|title|hint|note|text|words|line|sub|meta|detail|message|covers|days|place|head|heading|summary|caption|alt|placeholder|description|aria-label|aria-description)$/;
+/** `value` is read beside its label (`<Fact label="Due" value={...} />`, `{ label: 'Due', value: ... }`), but in a field it is the machine's. */
+const FIELD = /^(?:input|select|option|textarea|button|progress|meter)$|(?:Field|Fields|Input|Box|Picker|PickRows|Select|Segmented|Provider|Tabs|Radio|Choice|Choices)$/;
 /** `date-ok: why`, on the line or the one above it: words already, under a name the contract uses for a date. */
 const OK = /date-ok: \S/;
 const OR = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.PlusToken]);
@@ -36,10 +38,10 @@ export class DateText {
       for (const n of this.rawIn(e)) found.set(n, { line: file.getLineAndCharacterOfPosition(n.getStart(file)).line + 1, text: n.getText(file) });
     };
     const visit = (n: ts.Node) => {
-      if (ts.isJsxExpression(n) && (!ts.isJsxAttribute(n.parent) || SAID.test(n.parent.name.getText(file)))) say(n.expression);
+      if (ts.isJsxExpression(n) && (!ts.isJsxAttribute(n.parent) || saidIn(n.parent, file))) say(n.expression);
       // Words with a space in them are a sentence; `${from}~${to}` and `${day}T00:00:00Z` are for the machine.
       if (ts.isTemplateExpression(n) && [n.head, ...n.templateSpans.map((s) => s.literal)].some((t) => /\s/.test(t.text))) n.templateSpans.forEach((s) => say(s.expression));
-      if (ts.isPropertyAssignment(n) && SAID.test(n.name.getText(file))) say(n.initializer);
+      if (ts.isPropertyAssignment(n) && (SAID.test(n.name.getText(file)) || (n.name.getText(file) === 'value' && labelled(n.parent, file)))) say(n.initializer);
       if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.PlusToken && [n.left, n.right].some((s) => ts.isStringLiteralLike(s) && /\s/.test(s.text))) say(n);
       if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'join' && n.arguments[0] && ts.isStringLiteralLike(n.arguments[0]) && /\s/.test(n.arguments[0].text)) {
         listed(n.expression.expression).forEach(say);
@@ -48,8 +50,7 @@ export class DateText {
     };
     visit(file);
     const lines = source.split('\n');
-    const exempt = (line: number) => OK.test(lines[line - 1] ?? '') || OK.test(lines[line - 2] ?? '');
-    return [...found.values()].filter((r) => !exempt(r.line)).sort((a, b) => a.line - b.line);
+    return [...found.values()].filter((r) => !exempt(lines, r.line)).sort((a, b) => a.line - b.line);
   }
 
   /** The dates in the text of an expression that nothing has put in words. */
@@ -62,11 +63,14 @@ export class DateText {
       if (e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) return of(e.right);
       return OR.has(e.operatorToken.kind) ? [...of(e.left), ...of(e.right)] : [];
     }
+    // String(x) and `${x}` change nothing of it.
+    if (ts.isTemplateExpression(e)) return e.templateSpans.flatMap((s) => of(s.expression));
+    if (ts.isCallExpression(e) && e.expression.getText() === 'String') return of(e.arguments[0] as ts.Expression);
     // Cutting the text of a date leaves it as the server wrote it, but for its clock time (from the 11th letter) and its year alone.
     if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression)) {
       const { name, expression } = e.expression;
       const [from, to] = e.arguments.map((a) => a.getText());
-      if (name.text === 'replace' || name.text === 'trim' || (/^(?:slice|substring)$/.test(name.text) && from === '0' && to !== '4')) return of(expression);
+      if (name.text === 'replace' || name.text === 'trim' || name.text === 'toString' || (/^(?:slice|substring)$/.test(name.text) && from === '0' && to !== '4')) return of(expression);
       return [];
     }
     // `error.fields.to` is the server's words about the field, not its day.
@@ -75,8 +79,24 @@ export class DateText {
     const made = madeFrom(e);
     if (made === undefined) return [];
     if (made === null) return DAY_NAME.test(e.text) || (this.fields.has(e.text) && e.text.includes('_')) ? [e] : [];
-    return of(made).length > 0 ? [e] : [];
+    // A constant marked as words already is words wherever it is used.
+    const at = made.getSourceFile();
+    return !exempt(at.text.split('\n'), at.getLineAndCharacterOfPosition(made.getStart(at)).line + 1) && of(made).length > 0 ? [e] : [];
   }
+}
+
+const exempt = (lines: string[], line: number) => OK.test(lines[line - 1] ?? '') || OK.test(lines[line - 2] ?? '');
+
+/** Whether a person reads or hears this attribute. */
+function saidIn(a: ts.JsxAttribute, file: ts.SourceFile): boolean {
+  const name = a.name.getText(file);
+  return SAID.test(name) || (name === 'value' && !FIELD.test(a.parent.parent.tagName.getText(file)));
+}
+
+/** A label with its value, as a row of facts has them; `{ value, label }` with the value first is a choice, whose value goes to the machine. */
+function labelled(o: ts.ObjectLiteralExpression, file: ts.SourceFile): boolean {
+  const names = o.properties.map((p) => p.name?.getText(file));
+  return names.includes('label') && names.indexOf('label') < names.indexOf('value');
 }
 
 /** The items of a list that is joined to a line, through the filter that drops the empty ones. */

@@ -10,8 +10,8 @@ const parts = (text: string): ReactNode[] =>
   // split() with one group gives the words at even places and the amounts at odd ones.
   text.split(AMOUNT).flatMap((part, i) => (part === '' ? [] : [i % 2 === 1 ? <span key={i} className="amount">{part}</span> : part]));
 
-/** A sentence is one piece of its box: in a button or an alert, which lay their parts side by side, its words would else stand in columns beside its amount and run out (issue #1774). */
-const sentence = (pieces: ReactNode[]): ReactNode => (pieces.length > 1 ? <span>{pieces}</span> : pieces[0] ?? null);
+/** A sentence is one piece of its box: in a button or an alert, which lay their parts side by side, its words would else stand in columns beside its amount and run out (issue #1774). Words alone stay as they are. */
+const sentence = (pieces: ReactNode[]): ReactNode => (pieces.length > 1 && pieces.some((p) => typeof p === 'object') ? <span>{pieces}</span> : <>{pieces}</>);
 
 /**
  * One amount with its currency small beside the figure (issue #1502): the big figure of a line, a row or a button. Its text is still

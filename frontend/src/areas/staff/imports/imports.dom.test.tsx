@@ -483,6 +483,14 @@ describe('imports to sign off', () => {
     expect(await screen.findByText(/Left out: fab-till-roll.csv, line 9, left out in the review \(TYPE_INVALID\), 1/)).toBeTruthy();
   });
 
+  it('says in words when a decision of the review was made (issue #1774)', async () => {
+    view = { ...recon(true), sections: [{ key: 'review', title: 'Decisions made in the review', facts: [{ label: 'fab-till-roll.csv line 4, fix on qty', value: 'fix by u-1 at 2026-12-28T21:30:59Z; before 5; after 6' }], checks: [], items: [] }] };
+    show(admin);
+    fireEvent.click(await screen.findByRole('button', { name: /Imported on/ }));
+    expect(await screen.findByText('fix by u-1 at 29 Dec 2026, 00:30; before 5; after 6')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
+  });
+
   it('says so to someone without the sign-off permission', async () => {
     show({ ...mockMe('admin'), permissions: ['core.imports.manage'] } as Me);
     expect(await screen.findByText(/You do not have access to the imports to sign off/)).toBeTruthy();

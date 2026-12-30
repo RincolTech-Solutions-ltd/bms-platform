@@ -23,5 +23,8 @@ describe('the made-up shop', () => {
     expect(await sellingStockApi.quiet('b1')).toMatchObject({ branch_id: 'b1', items: [], more: false });
     expect(await retailLeakage.report()).toMatchObject({ findings: [], write_up: { lines: [] } });
     expect(fetched).not.toHaveBeenCalled();
+    // The shop itself loads beside its parts: wait for it, so nothing is still loading when the file ends.
+    await (await import('./retail')).loadRetailMock();
+    await vi.dynamicImportSettled();
   });
 });
