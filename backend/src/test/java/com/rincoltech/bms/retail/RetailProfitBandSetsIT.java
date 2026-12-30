@@ -582,7 +582,8 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         // The live check.
         assertThat(ok(check(cable, 5_000, plain, SELLER))).isTrue();
         assertThat(ok(check(drill, 5_100, plain, SELLER))).isTrue();
-        JsonNode owner = check(drill, 4_999, plain, ADMIN).getBody();
+        JsonNode owner =
+                check(drill, 4_999, plain, ADMIN + ",retail.pricelist.use").getBody();
         assertThat(owner.get("ok").asBoolean()).isFalse();
         assertThat(owner.get("rule").asString()).isEqualTo("at_cost");
         assertThat(owner.get("lowest_price_minor").asLong()).isEqualTo(5_000);

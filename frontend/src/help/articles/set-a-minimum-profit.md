@@ -5,7 +5,7 @@ order: 28
 module: retail
 needs: retail.price.edit
 screens: /staff/retail/settings
-words: minimum profit, least profit, lowest price, too low, too low to sell at, band, bands, set, sets, wholesale, staff sell below, below the buying price, margin
+words: minimum profit, least profit, lowest price, too low, too low to sell at, band, bands, set, sets, wholesale, staff sell below, below the buying price
 ---
 A minimum profit stops a sale at a retail price that is too low. You say how much profit an item must bring at least, by what it cost you. Without it, a sale only has to be above the buying price.
 

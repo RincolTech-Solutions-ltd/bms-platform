@@ -26117,7 +26117,7 @@ export interface components {
             description?: string;
             /**
              * Format: int64
-             * @description As on the price list: the lowest price allowed, when below_cost and a minimum profit applies
+             * @description As on the price list: the lowest price allowed, when below_cost
              */
             lowest_price_minor?: number;
             /** @description True when the price sent was not saved: it was kept on a phone with no network and the price was set or taken off after that. What is given is the price as it stays */

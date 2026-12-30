@@ -30706,7 +30706,7 @@
             "type" : "string"
           },
           "lowest_price_minor" : {
-            "description" : "As on the price list: the lowest price allowed, when below_cost and a minimum profit applies",
+            "description" : "As on the price list: the lowest price allowed, when below_cost",
             "format" : "int64",
             "type" : "integer"
           },
