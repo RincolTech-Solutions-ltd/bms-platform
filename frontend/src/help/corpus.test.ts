@@ -87,6 +87,8 @@ const PICTURES_PENDING = ['take-goods-back', 'change-quantity-name-or-price', 's
   'ask-your-business',
   // Who owes me (issue #1509) ships as text first; its pictures follow with the walkthrough of the redesigned lists.
   'see-who-owes-me',
+  // Turning notifications on or off (issue #1782) ships as text first.
+  'turn-notifications-off',
   // Minimum profit (issue #1787) ships as text first.
   'set-a-minimum-profit'];
 

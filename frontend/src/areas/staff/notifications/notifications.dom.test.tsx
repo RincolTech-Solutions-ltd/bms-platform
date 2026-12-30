@@ -14,8 +14,7 @@ const ready = (b: unknown) => !(b as HTMLButtonElement).disabled && (b as HTMLEl
 // are fakes.
 
 const list = vi.fn();
-const remove = vi.fn();
-vi.mock('../../../api/push', () => ({ pushApi: { list: (...a: unknown[]) => list(...a), remove: (...a: unknown[]) => remove(...a), config: vi.fn() }, PushError: class extends Error {} }));
+vi.mock('../../../api/push', () => ({ pushApi: { list: (...a: unknown[]) => list(...a), config: vi.fn() }, PushError: class extends Error {} }));
 
 type Push = ReturnType<typeof createPush>;
 
@@ -26,6 +25,7 @@ function fakePush(state: PushState) {
     disable: vi.fn(() => Promise.resolve<PushState>('off')),
     sync: vi.fn(() => Promise.resolve()),
     forget: vi.fn(() => Promise.resolve()),
+    remove: vi.fn((id: string) => Promise.resolve(void id)),
   };
   return push as unknown as Push & typeof push;
 }
@@ -44,7 +44,6 @@ const toggle = () => screen.getByRole('switch', { name: /Notifications on this d
 
 beforeEach(() => {
   list.mockReset().mockResolvedValue([]);
-  remove.mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(cleanup);
@@ -112,18 +111,46 @@ describe('the switch', () => {
   });
 });
 
+describe('a device that could not be checked (issue #1782)', () => {
+  it('is not said to be off, and is checked again in the same place', async () => {
+    const push = fakePush('on');
+    push.state.mockRejectedValueOnce(new PushFailed('no_answer'));
+    await show(push);
+    expect(await screen.findByText('Could not check this device. Check your internet, then try again.')).toBeTruthy();
+    expect(toggle().disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(toggle().checked).toBe(true));
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+});
+
 describe('the devices', () => {
   it('lists the caller devices by label with no address or key, and removes one on a tap', async () => {
     list.mockResolvedValue([
       { id: 'd1', label: 'Chrome on Android', created_at: '2026-10-01T08:00:00Z', last_used_at: '2026-10-19T09:30:00Z' },
       { id: 'd2', label: 'Safari on iPhone or iPad', created_at: '2026-10-05T08:00:00Z' },
     ]);
-    await show(fakePush('on'));
+    const push = fakePush('on');
+    await show(push);
     expect(await screen.findByText('Chrome on Android')).toBeTruthy();
     expect(screen.getByText('Safari on iPhone or iPad')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/https:|endpoint|p256dh/);
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0] as HTMLElement);
-    await waitFor(() => expect(remove).toHaveBeenCalledWith('d1'));
+    // Through the push code and not the bare route, so that this device stays off (issue #1782).
+    await waitFor(() => expect(push.remove).toHaveBeenCalledWith('d1'));
+  });
+
+  it('says what is so when a device could not be removed, reads the list again and offers Try again there', async () => {
+    list.mockResolvedValue([{ id: 'd1', label: 'Chrome on Android', created_at: '2026-10-01T08:00:00Z' }]);
+    const push = fakePush('on');
+    push.remove.mockRejectedValueOnce(new PushFailed('no_answer', null, 'remove'));
+    await show(push);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('The device is not removed yet. Check your internet, then try again.'));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(push.remove).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
   it('says so when no device is registered, and points to the switch above it (issue #933, rule 3)', async () => {

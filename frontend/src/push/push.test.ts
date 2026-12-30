@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type PushApi, PushError } from '../api/push';
-import { AGAIN_MS, LOOK_MS, PushFailed, QUESTION_MS, READY_MS, TRIES, TRY_MS, type PushEnv, type PushSubscriptionLike, blockedHelp, browserEnv, createPush, keyBytes } from './push';
+import { AGAIN_MS, LISTED_MS, LOOK_MS, PushFailed, QUESTION_MS, READY_MS, TRIES, TRY_MS, type PushEnv, type PushSubscriptionLike, blockedHelp, browserEnv, createPush, keyBytes } from './push';
 
 // The rules of "Notifications on this device" (ADR-050), with a fake browser and a fake server: the permission question is asked
 // only by enable(), first of all in the tap, never by state() or sync(); a refusal is a state and not an error; a subscription made under an old server key
@@ -51,7 +51,11 @@ function setup(over: { permission?: NotificationPermission; granted?: Notificati
   return { push: createPush(env, api), env, api, subscribe, requestPermission, made };
 }
 
+/** What the device keeps between two openings of the app. */
+let kept: Map<string, string>;
 beforeEach(async () => {
+  kept = new Map();
+  vi.stubGlobal('localStorage', { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => kept.set(k, v), removeItem: (k: string) => kept.delete(k) });
   // What the module keeps of this device goes with a sign-out.
   await setup().push.forget();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -394,13 +398,240 @@ describe('the worker of the page', () => {
 
 describe('the words', () => {
   it('are short, plain sentences with no dash', () => {
-    for (const step of ['question', 'no_answer', 'refused', 'worker', 'phone', 'off'] as const) {
+    for (const step of ['question', 'no_answer', 'refused', 'worker', 'phone'] as const) {
       const failed = new PushFailed(step);
-      for (const line of [failed.title, failed.message, blockedHelp(true), blockedHelp(false)]) {
+      expect(failed.message).not.toContain('phone');
+      for (const line of [failed.title, new PushFailed(step, null, 'off').title, new PushFailed(step, null, 'remove').title, failed.message, blockedHelp(true), blockedHelp(false)]) {
         expect(line.length).toBeLessThanOrEqual(90);
         expect(line).toMatch(/^[A-Z][^.]*\.$/);
         expect(line).not.toMatch(/[-\u2013\u2014]/);
       }
     }
+  });
+});
+
+describe('off and removed hold (issue #1782)', () => {
+  /** The PushError of the app that is open: each opening loads the code anew. */
+  let Refusal = PushError;
+  const LOST = () => Promise.reject(new TypeError('Load failed'));
+
+  /** One device on for one person: a browser and a server that both keep what they are told, so the app can be opened again. */
+  function phone(over: { drops?: boolean } = {}) {
+    const rows = new Map([['mine', 'https://push.example.test/one'], ['laptop', 'https://push.example.test/two']]);
+    let held: PushSubscriptionLike | null = null;
+    const hold = (endpoint: string) => {
+      const made = subscription(endpoint);
+      made.unsubscribe = () => {
+        if (over.drops === false) return Promise.reject(new DOMException('x', 'NetworkError'));
+        held = null;
+        return Promise.resolve(true);
+      };
+      held = made;
+      return made;
+    };
+    hold('https://push.example.test/one');
+    let made = 0;
+    const env: PushEnv = {
+      supported: () => true,
+      permission: () => 'granted',
+      requestPermission: () => Promise.resolve('granted'),
+      registration: () => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(held), subscribe: () => Promise.resolve(hold(`https://push.example.test/new${++made}`)) } }),
+    };
+    const api = {
+      config: vi.fn(() => Promise.resolve({ enabled: true, publicKey: KEY })),
+      list: vi.fn<PushApi['list']>(() => Promise.resolve([...rows.keys()].map((id) => ({ id })))),
+      subscribe: vi.fn<PushApi['subscribe']>((sent) => {
+        const id = [...rows].find(([, endpoint]) => endpoint === sent.endpoint)?.[0] ?? `row${rows.size + 1}`;
+        rows.set(id, sent.endpoint);
+        return Promise.resolve({ id });
+      }),
+      unsubscribe: vi.fn<PushApi['unsubscribe']>((endpoint) => {
+        for (const [id, one] of rows) if (one === endpoint) rows.delete(id);
+        return Promise.resolve();
+      }),
+      remove: vi.fn<PushApi['remove']>((id) => (rows.delete(id) ? Promise.resolve() : Promise.reject(new Refusal('The resource does not exist.', 'not_found')))),
+    };
+    /** Opens the app: nothing is left of the last time but what the browser and the device's storage hold. */
+    const open = async () => {
+      vi.resetModules();
+      const fresh = await import('./push');
+      Refusal = (await import('../api/push')).PushError;
+      const push = fresh.createPush(env, api);
+      await push.sync();
+      return push;
+    };
+    const works = { ...api, unsubscribe: api.unsubscribe.getMockImplementation()! };
+    return { rows, api, works, open, held: () => held };
+  }
+  /** Runs `work` with the clock moved on to its end. */
+  async function ended<T>(work: Promise<T>): Promise<{ value?: T; error?: unknown }> {
+    let end: { value?: T; error?: unknown } | undefined;
+    work.then((value) => (end = { value }), (error: unknown) => (end = { error }));
+    for (let i = 0; i < 1500 && !end; i++) await vi.advanceTimersByTimeAsync(100);
+    if (!end) throw new Error('never ended');
+    return end;
+  }
+  beforeEach(() => vi.useFakeTimers());
+
+  it('is off when the server removed the device and every answer was lost, and stays off when the app opens again', async () => {
+    const { open, api, rows, held } = phone();
+    const push = await open();
+    expect(await push.state()).toBe('on');
+    const does = api.unsubscribe.getMockImplementation()!;
+    api.unsubscribe.mockImplementation((what) => does(what).then(LOST));
+    expect(await ended(push.disable())).toEqual({ value: 'off' });
+    expect(await push.state()).toBe('off');
+    expect(held()).toBeNull();
+    api.subscribe.mockClear();
+    expect(await (await open()).state()).toBe('off');
+    expect(api.subscribe).not.toHaveBeenCalled();
+    expect([...rows.keys()]).toEqual(['laptop']);
+  });
+
+  it('is off with no internet at all, and the next open tells the server', async () => {
+    const { open, api, works, rows } = phone();
+    const push = await open();
+    api.unsubscribe.mockImplementation(LOST);
+    expect(await ended(push.disable())).toEqual({ value: 'off' });
+    expect(rows.has('mine')).toBe(true);
+    api.unsubscribe.mockImplementation(works.unsubscribe);
+    expect(await (await open()).state()).toBe('off');
+    expect(rows.has('mine')).toBe(false);
+    // Done once: the open after that has nothing left to tell.
+    api.unsubscribe.mockClear();
+    await open();
+    expect(api.unsubscribe).not.toHaveBeenCalled();
+    expect([...kept.keys()]).toEqual([]);
+  });
+
+  it('holds when the browser would not let go of its subscription', async () => {
+    const { open, api, rows, held } = phone({ drops: false });
+    expect(await ended((await open()).disable())).toEqual({ value: 'off' });
+    expect(held()).not.toBeNull();
+    api.subscribe.mockClear();
+    expect(await (await open()).state()).toBe('off');
+    expect(api.subscribe).not.toHaveBeenCalled();
+    expect(rows.has('mine')).toBe(false);
+  });
+
+  it('says that it is not off only when the browser kept it and the server still has it, with the cause', async () => {
+    const { open, api } = phone({ drops: false });
+    const push = await open();
+    api.unsubscribe.mockImplementation(LOST);
+    const { error } = await ended(push.disable());
+    expect(error).toMatchObject({ title: 'Notifications are not off yet.', message: 'Check your internet, then try again.', code: 'off:no_answer:TypeError' });
+    expect(console.error).toHaveBeenCalledWith('Notifications not turned off', 'off:no_answer:TypeError');
+    expect(await push.state()).toBe('on');
+    // A refusal is not the internet.
+    api.unsubscribe.mockImplementation(() => Promise.reject(new Refusal('x', 'internal_error')));
+    expect((await ended(push.disable())).error).toMatchObject({ code: 'off:refused:internal_error', message: 'Try again, and tell us in Send feedback if it goes on.' });
+  });
+
+  it('can be turned on again after it was turned off, and is on at the next open', async () => {
+    const { open, api, works } = phone();
+    const push = await open();
+    api.unsubscribe.mockImplementation(LOST);
+    await ended(push.disable());
+    api.unsubscribe.mockImplementation(works.unsubscribe);
+    expect(await ended(push.enable())).toEqual({ value: 'on' });
+    // The address of before is not left behind in the list.
+    expect(api.unsubscribe).toHaveBeenLastCalledWith('https://push.example.test/one');
+    expect(await (await open()).state()).toBe('on');
+  });
+
+  it('removes this device for good, and no other', async () => {
+    const { open, api, rows, held } = phone();
+    await ended((await open()).remove('mine'));
+    expect(rows.has('mine')).toBe(false);
+    expect(held()).toBeNull();
+    api.subscribe.mockClear();
+    const again = await open();
+    expect(api.subscribe).not.toHaveBeenCalled();
+    expect(await again.state()).toBe('off');
+    expect([...rows.keys()]).toEqual(['laptop']);
+  });
+
+  it('removes another device and leaves this one on', async () => {
+    const { open, rows } = phone();
+    await ended((await open()).remove('laptop'));
+    expect(await (await open()).state()).toBe('on');
+    expect([...rows.keys()]).toEqual(['mine']);
+  });
+
+  it.each(['mine', 'laptop'])('has removed %s when the answers were lost', async (id) => {
+    const { open, api, rows } = phone();
+    const push = await open();
+    const does = api.remove.getMockImplementation()!;
+    api.remove.mockImplementationOnce((what) => does(what).then(LOST));
+    expect(await ended(push.remove(id))).toEqual({ value: undefined });
+    expect(rows.has(id)).toBe(false);
+    // The second try hears that there is no such device: that is what was asked for.
+    expect(api.remove).toHaveBeenCalledTimes(2);
+  });
+
+  it('says that a device is not removed when the server still has it', async () => {
+    const { open, api } = phone();
+    const push = await open();
+    api.remove.mockImplementation(LOST);
+    expect((await ended(push.remove('laptop'))).error).toMatchObject({ title: 'The device is not removed yet.', code: 'remove:no_answer:TypeError' });
+  });
+
+  it('finds out which device this is before it removes one, when the id is not kept here', async () => {
+    const { open, api, held } = phone();
+    api.subscribe.mockImplementationOnce(LOST);
+    const push = await open();
+    expect(kept.has('bms.push.device')).toBe(false);
+    await ended(push.remove('mine'));
+    expect(held()).toBeNull();
+    expect(await (await open()).state()).toBe('off');
+  });
+
+  it('never says Off of a device that may be on: it asks once more, and then says that it could not check', async () => {
+    const { open, api } = phone();
+    api.subscribe.mockImplementationOnce(LOST);
+    expect(await (await open()).state()).toBe('on');
+    kept.clear();
+    api.subscribe.mockImplementation(LOST);
+    await expect((await open()).state()).rejects.toMatchObject({ code: 'no_answer' });
+    // With no device in the list there is no doubt.
+    api.list.mockResolvedValue([]);
+    expect(await (await open()).state()).toBe('off');
+  });
+
+  it('turned off while the browser still makes a subscription, it does not register it, now or at the next open', async () => {
+    const { push, env, api, subscribe, made } = setup({ permission: 'granted', existing: subscription('https://push.example.test/stale', new Uint8Array([1, 2, 3])) });
+    let held: PushSubscriptionLike | null = await (await env.registration())!.pushManager.getSubscription();
+    held!.unsubscribe = () => Promise.resolve(((held = null), true));
+    let give!: () => void;
+    subscribe.mockImplementation(() => new Promise((r) => (give = () => r((held = made)))));
+    env.registration = () => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(held), subscribe } });
+    made.unsubscribe = () => Promise.resolve(((held = null), true));
+    const quiet = push.sync();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await ended(push.disable())).toEqual({ value: 'off' });
+    give();
+    await quiet;
+    expect(api.subscribe).not.toHaveBeenCalled();
+    await push.sync();
+    expect(api.subscribe).not.toHaveBeenCalled();
+    expect(held).toBeNull();
+  });
+
+  it('gives a slow push service longer than 2 seconds when the key of the server changed', async () => {
+    const { push, api, subscribe } = setup({ permission: 'granted', existing: subscription('https://push.example.test/stale', new Uint8Array([1, 2, 3])) });
+    const make = subscribe.getMockImplementation()!;
+    subscribe.mockImplementation((options) => new Promise((r) => setTimeout(r, 6_000)).then(() => make(options)));
+    await ended(push.sync());
+    expect(api.subscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not take a device turned on elsewhere for this one, hours after a try that failed', async () => {
+    const { push, api } = setup({ permission: 'granted' });
+    api.subscribe = vi.fn(LOST);
+    api.list = vi.fn(() => Promise.resolve([{ id: 'another' }]));
+    expect((await ended(push.enable())).error).toBeInstanceOf(PushFailed);
+    await vi.advanceTimersByTimeAsync(LISTED_MS);
+    api.list = vi.fn(() => Promise.resolve([{ id: 'another' }, { id: 'laptop' }]));
+    expect((await ended(push.enable())).error).toBeInstanceOf(PushFailed);
   });
 });
