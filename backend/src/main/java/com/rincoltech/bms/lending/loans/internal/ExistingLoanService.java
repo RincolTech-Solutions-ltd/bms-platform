@@ -14,6 +14,7 @@ import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.lending.loans.internal.ExistingLoanApi.ExistingLoan;
 import com.rincoltech.bms.lending.loans.internal.ExistingLoanApi.ExistingLoanPage;
@@ -219,8 +220,8 @@ class ExistingLoanService {
             problems.add(new FieldProblem(
                     "disbursement_date",
                     "disbursement_not_before_go_live",
-                    "Only a loan disbursed before the go-live date (" + live + ") is brought in; record a new loan"
-                            + " the usual way."));
+                    "Only a loan disbursed before the go-live date (" + DayWords.of(live)
+                            + ") is brought in; record a new loan" + " the usual way."));
         } else if (d.disbursementDate().isAfter(today)) {
             problems.add(new FieldProblem("disbursement_date", "value_date_in_future", "Today or earlier."));
         }
@@ -232,8 +233,8 @@ class ExistingLoanService {
                 problems.add(new FieldProblem(
                         field,
                         "repayment_not_before_go_live",
-                        "A repayment on or after the go-live date (" + live + ") is recorded as a normal repayment"
-                                + " once the loan is approved."));
+                        "A repayment on or after the go-live date (" + DayWords.of(live)
+                                + ") is recorded as a normal repayment" + " once the loan is approved."));
             } else if (line.valueDate().isAfter(today)) {
                 problems.add(new FieldProblem(field, "value_date_in_future", "Today or earlier."));
             }
@@ -378,7 +379,7 @@ class ExistingLoanService {
             throw new RequestSupersededException(
                     "go_live_changed",
                     "Go-live date changed",
-                    "The go-live date is now " + live + ", not " + f.goLiveOn()
+                    "The go-live date is now " + DayWords.of(live) + ", not " + DayWords.of(f.goLiveOn())
                             + " as when the loan was recorded. This request is closed; ask for approval again to check"
                             + " the loan against the new date.",
                     Map.of());

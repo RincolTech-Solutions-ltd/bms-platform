@@ -3,6 +3,8 @@ package com.rincoltech.bms.core.ai.internal;
 import com.rincoltech.bms.core.ai.AiGateway.Reason;
 import com.rincoltech.bms.core.notifications.Outbox;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.DayWords;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
@@ -74,11 +76,11 @@ class AiFailureAlert implements InfoContributor {
                 return;
             }
         }
-        String day = clock.today(BusinessClock.DEFAULT_ZONE).toString();
+        LocalDate day = clock.today(BusinessClock.DEFAULT_ZONE);
         log.error("ai assistant answers refused again and again purpose={} rule={}", purpose, rule);
         tell(
                 REFUSED_TEMPLATE,
-                Map.of("day", day, "purpose", purpose, "rule", rule),
+                Map.of("day", DayWords.of(day), "purpose", purpose, "rule", rule),
                 REFUSED_TEMPLATE + ":" + purpose + ":" + day);
     }
 
@@ -108,11 +110,11 @@ class AiFailureAlert implements InfoContributor {
                 return;
             }
         }
-        String day = clock.today(BusinessClock.DEFAULT_ZONE).toString();
+        LocalDate day = clock.today(BusinessClock.DEFAULT_ZONE);
         log.error("ai assistant failing on every call purpose={} reason={}", purpose, reason.code());
         tell(
                 TEMPLATE,
-                Map.of("day", day, "purpose", purpose, "reason", reason.code()),
+                Map.of("day", DayWords.of(day), "purpose", purpose, "reason", reason.code()),
                 TEMPLATE + ":" + reason.code() + ":" + day);
     }
 

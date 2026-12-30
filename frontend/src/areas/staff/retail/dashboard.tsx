@@ -112,7 +112,7 @@ export function DashboardView({ data, nameOf, choice = DEFAULT_RANGE, onChoice, 
   const withProfit = data.profit_visible === true;
   const todayCard = (
     <>
-      <h2 id="today-title">Today, {data.date}</h2>
+      <h2 id="today-title">Today, {showDate(data.date)}</h2>
       <Covers of={data.covers} days={asOf(data.date)} />
       <ul className="an-stats" aria-labelledby="today-title" data-testid="today-card">
         {onPayment ? (

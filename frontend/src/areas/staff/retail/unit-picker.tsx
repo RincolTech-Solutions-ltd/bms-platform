@@ -3,10 +3,10 @@ import { useContext } from 'react';
 import { retail, type Unit } from '../../../api/retail';
 import { AddByName } from '../../../app/ui/EmptyChoice';
 import { HelpTip } from '../../../app/ui/HelpTip';
-import { PickerWithAdd } from '../../../app/ui/PickerWithAdd';
+import { PickerWithAdd, nowOnPhone, lateWords, nowIn } from '../../../app/ui/PickerWithAdd';
 import { WORDS } from '../../../app/glossary';
 import { useStaff } from '../context';
-import { ScreenToast } from './toast';
+import { ScreenToast, useSayLate } from './toast';
 import { orExistingUnit, unitAddedText, type AddedUnit } from './units-state';
 import { keptWords } from '../../../offline/entries';
 import { useRecordAdd } from '../../../offline/keep-entry';
@@ -48,6 +48,7 @@ export function UnitPicker({ id, units: listed, loading, load, value, onChange, 
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const screenToast = useContext(ScreenToast);
+  const sayLate = useSayLate();
   const kept = useKeptRecords('unit', listed, keeps);
   const units: Unit[] = kept.length === 0 ? listed : [...listed, ...kept.map((r) => ({ id: r.id, name: r.name, active: true }))];
   const addRecord = useRecordAdd('unit');
@@ -81,21 +82,24 @@ export function UnitPicker({ id, units: listed, loading, load, value, onChange, 
             name: 'Name of the new unit',
             send: 'Add unit',
             maxLength: 50,
-            create: async (name): Promise<AddedUnit & { kept?: boolean }> => {
+            create: async (name): Promise<AddedUnit & { kept?: string }> => {
               if (!keeps) return orExistingUnit(retail.createUnit(name));
-              const added = await orExistingUnit(addRecord({ body: { name }, shown: { name } }, (ref) => retail.createUnit(name, undefined, ref)).then((a) => {
-                if (a.kept) screenToast?.(keptWords(a.kept), 'info');
-                return a.kept ? { ...a.row, kept: true } : a.row;
-              }));
+              const added = await orExistingUnit(addRecord({ body: { name }, shown: { name } }, (ref) => retail.createUnit(name, undefined, ref)).then((a) => (a.kept ? { ...a.row, kept: keptWords(a.kept) } : a.row)));
               return added;
             },
-            onAdded: (unit: AddedUnit & { kept?: boolean }) => {
+            onAdded: (unit: AddedUnit & { kept?: string }) => {
               // Kept on the phone (issue #1055): listed from the outbox until it is sent, never put in the server's list.
-              if (unit.kept) return done({ value: unit.id ?? '', label: unit.name ?? '' });
+              if (unit.kept) {
+                const is = done({ value: unit.id ?? '', label: unit.name ?? '' });
+                if (is === 'chosen') screenToast?.(unit.kept, 'info');
+                else sayLate(lateWords(is, nowOnPhone(unit.name)));
+                return;
+              }
               if (!unit.reused) queryClient.setQueryData<Unit[]>(UNITS, (was) => was && [...was.filter((u) => u.id !== unit.id), unit]);
               void queryClient.invalidateQueries({ queryKey: UNITS });
-              screenToast?.(unitAddedText(unit), 'success');
-              done({ value: unit.id ?? '', label: unit.name ?? '' });
+              const is = done({ value: unit.id ?? '', label: unit.name ?? '' });
+              if (is === 'chosen') screenToast?.(unitAddedText(unit), 'success');
+              else sayLate(lateWords(is, nowIn(unit.name, 'units')));
             },
           }}
         />

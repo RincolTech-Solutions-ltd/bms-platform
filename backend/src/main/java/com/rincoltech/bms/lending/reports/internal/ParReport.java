@@ -3,6 +3,7 @@ package com.rincoltech.bms.lending.reports.internal;
 import com.rincoltech.bms.core.reporting.ReportOutput;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.lending.insights.InsightsFigures;
 import com.rincoltech.bms.lending.insights.InsightsFigures.ParBucket;
 import com.rincoltech.bms.lending.insights.InsightsFigures.ParFigures;
@@ -70,7 +71,7 @@ class ParReport extends PortfolioReport {
         ParGroupBy by = groupBy(prepared);
         ParFigures f = figures.par(scope(prepared), by, out::checkpoint);
         out.note("Figures read from the "
-                + (f.source().equals("live") ? "loan tables" : "nightly snapshot of " + f.asAt()) + ".");
+                + (f.source().equals("live") ? "loan tables" : "nightly snapshot of " + DayWords.of(f.asAt())) + ".");
         PastDate.note(out, f.source().equals("live"));
         out.note("Only active loans are counted; written-off loans are not.");
 

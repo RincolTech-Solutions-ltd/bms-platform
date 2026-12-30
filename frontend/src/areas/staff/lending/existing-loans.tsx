@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { DateField } from '../../../app/ui/DateField';
+import { DateField, showDate } from '../../../app/ui/DateField';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { useIsPhone } from '../../../components/side-menu';
 import { ExistingLoanError, existingLoans, type ExistingLoan, type ExistingLoansApi, type ExistingLoanSummary, type RecordExistingLoanRequest } from '../../../api/existing-loans';
@@ -52,7 +52,7 @@ export function ExistingLoanView({ loan }: { loan: ExistingLoan }) {
           <dt>Days overdue</dt>
           <dd>{p.days_past_due ?? 0}</dd>
           <dt>Next due</dt>
-          <dd>{p.next_due_date ?? 'Nothing more'}</dd>
+          <dd>{p.next_due_date ? showDate(p.next_due_date) : 'Nothing more'}</dd>
           <dt>Repaid so far</dt>
           <dd><Amounts>{money(p.total_paid_minor, c)}</Amounts></dd>
         </dl>
@@ -68,7 +68,7 @@ export function ExistingLoanView({ loan }: { loan: ExistingLoan }) {
             {(loan.schedule ?? []).map((i) => (
               <tr key={i.no}>
                 <td>{i.no}</td>
-                <td>{i.due_date}</td>
+                <td>{showDate(i.due_date)}</td>
                 <td className="num">{money(i.principal_due_minor, c)}</td>
                 <td className="num">{money(i.interest_due_minor, c)}</td>
                 <td className="num">{money(i.paid_minor, c)}</td>
@@ -260,7 +260,7 @@ function WaitingRow({ loan, api }: { loan: ExistingLoanSummary; api: ExistingLoa
     <li className="rt-card stack">
       <p>
         <Link to="/staff/lending/loans/$loanId" params={{ loanId: loan.loan_id ?? '' }}><strong>{loan.loan_no}</strong></Link>
-        {' '}{loan.member_no}{loan.register_ref ? `, register ${loan.register_ref}` : ''}, given out {loan.disbursement_date}
+        {' '}{loan.member_no}{loan.register_ref ? `, register ${loan.register_ref}` : ''}, given out {showDate(loan.disbursement_date)}
       </p>
       <p>{loan.approval_request_id ? 'Waiting for a second person in the approvals inbox.' : 'Not sent for approval: the last request was rejected, expired or changed.'}</p>
       {!loan.approval_request_id && (

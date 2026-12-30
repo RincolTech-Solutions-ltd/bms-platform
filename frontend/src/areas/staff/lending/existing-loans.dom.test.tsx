@@ -128,7 +128,7 @@ describe('recording an existing loan', () => {
       repayments: [{ value_date: '2026-02-15', amount_minor: 520_000, payment_method_key: 'cash', note: 'Receipt 101' }],
     });
     expect(screen.getByText('47')).toBeTruthy();
-    expect(screen.getAllByText('2026-03-15').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('15 Mar 2026').length).toBeGreaterThan(0);
     // A change after the check hides the record button until the loan is checked again.
     type(/^Amount paid/, '500,000');
     expect(screen.queryByRole('button', { name: /Record and send/ })).toBeNull();
@@ -292,7 +292,7 @@ describe('recording an existing loan', () => {
     expect(screen.getByText(/^You do not have access to this page\. The owner or an administrator/)).toBeTruthy();
     cleanup();
     mount(<ExistingLoansPage api={fakeApi()} />);
-    await screen.findByText(/The go-live date is 2026-04-01/);
+    await screen.findByText(/The go-live date is 1 Apr 2026/);
     expect(screen.getByRole('link', { name: /Import many loans/ }).getAttribute('href')).toBe('/staff/lending/existing-loans/import');
   });
 });
@@ -450,7 +450,7 @@ describe('recording an existing loan on a phone (issue #1407)', () => {
 
   it('starts with the member, and keeps the go-live date, the import and the loans waiting on the page', async () => {
     mount(<ExistingLoansPage api={fakeApi()} />);
-    const goLive = await screen.findByText(/The go-live date is 2026-04-01/);
+    const goLive = await screen.findByText(/The go-live date is 1 Apr 2026/);
     const after = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(after(screen.getByLabelText(/^Find the member/), goLive)).toBe(true);
     expect(after(el('el-disbursement-date'), goLive)).toBe(true);

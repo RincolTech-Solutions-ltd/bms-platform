@@ -5,6 +5,7 @@ import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.lending.loans.internal.LoanRepository.Loan;
 import com.rincoltech.bms.lending.loans.internal.RenewalApi.FeeRefundRequest;
@@ -81,7 +82,7 @@ class RenewalFeeRefunds {
                     if (latest != null && r.valueDate().isBefore(latest)) {
                         throw ApiException.rule(
                                 "before_latest_transaction",
-                                "The date is before the loan's latest transaction (" + latest + ").");
+                                "The date is before the loan's latest transaction (" + DayWords.of(latest) + ").");
                     }
                     UUID txn = fees.refund(
                             loan,

@@ -8,6 +8,7 @@ import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.lending.collateral.CollateralLookup;
 import com.rincoltech.bms.lending.loans.LoanServicing;
 import com.rincoltech.bms.lending.loans.internal.LoanBooks.Leg;
@@ -326,7 +327,7 @@ class LoanServicer implements LoanServicing {
         if (b.lastRepaymentOn() != null && valueDate.isBefore(b.lastRepaymentOn())) {
             throw ApiException.rule(
                     "before_last_repayment",
-                    "The value date is before the loan's latest repayment (" + b.lastRepaymentOn() + ").");
+                    "The value date is before the loan's latest repayment (" + DayWords.of(b.lastRepaymentOn()) + ").");
         }
         books.methodAccount(paymentMethodKey, loan.branchId());
     }

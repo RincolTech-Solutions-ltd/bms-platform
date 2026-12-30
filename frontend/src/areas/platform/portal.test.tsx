@@ -108,6 +108,13 @@ describe('the applications queue (FR-ONB-05)', () => {
     expect(html).toContain('<th scope="col">Status</th>');
   });
 
+  it('gives the day of an application in Kampala, not in UTC (issue #1774)', async () => {
+    // 00:30 on 29 Dec in Kampala is still 28 Dec in UTC.
+    const html = await inRouter(<ApplicationsTable items={[{ ...application, created_at: '2026-12-28T21:30:00Z' }]} counts={counts} filter="open" onFilter={noop} />);
+    expect(html).toContain('<td>29 Dec 2026</td>');
+    expect(html).not.toContain('28 Dec 2026');
+  });
+
   it('says when a filter has nothing', async () => {
     expect(await inRouter(<ApplicationsTable items={[]} counts={counts} filter="expired" onFilter={noop} />)).toContain(
       'No applications here.',

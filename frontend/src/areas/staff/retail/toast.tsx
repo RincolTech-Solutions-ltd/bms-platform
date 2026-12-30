@@ -1,5 +1,5 @@
 import { MutationCache, useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { icons } from '../../../components/icons';
 import { announceToSheet } from '../../../app/ui/announce';
@@ -212,7 +212,7 @@ declare module '@tanstack/react-query' {
   }
 }
 
-type Done = { message: string; undo?: () => Promise<unknown> };
+type Done = { message: string; undo?: () => Promise<unknown>; tone: 'success' | 'info' };
 
 const doneListeners = new Set<(done: Done) => void>();
 
@@ -239,16 +239,16 @@ onPersonLeft(() => {
   setLate([]);
 });
 
-/** Says in the app's DoneToast that a write worked, with Undo when `undo` is given. After an answer, use {@link useSayDone}: it knows who sent it. */
-export function sayDone(message: string, undo?: () => Promise<unknown>): void {
-  doneListeners.forEach((hear) => hear({ message, undo }));
+/** Says in the app's DoneToast that a write worked, with Undo when `undo` is given. `info` has no green check, for one that chose nothing (issue #1756). After an answer, use {@link useSayDone}: it knows who sent it. */
+export function sayDone(message: string, undo?: () => Promise<unknown>, tone: Done['tone'] = 'success'): void {
+  doneListeners.forEach((hear) => hear({ message, undo, tone }));
 }
 
 /** `sayDone` for an answer still to come, taken as the request is sent: it says nothing once that person has left this phone. */
 export function doneTeller(): typeof sayDone {
   const by = person;
-  return (message, undo) => {
-    if (by === person) sayDone(message, undo);
+  return (message, undo, tone) => {
+    if (by === person) sayDone(message, undo, tone);
   };
 }
 
@@ -257,6 +257,17 @@ export function useSayDone(): typeof sayDone {
   // Taken as the form opens: a form still drawn while its person signs out is drawn again, but stays theirs.
   const [say] = useState(doneTeller);
   return say;
+}
+
+/** For an answer that came after its add sheet was closed (issue #1771): the screen's own toast, or the app's where the screen gives none; null says nothing. */
+export function useSayLate(): (message: string | null) => void {
+  const screen = useContext(ScreenToast);
+  const app = useSayDone();
+  return (message) => {
+    if (message === null) return;
+    if (screen) screen(message, 'info');
+    else app(message, undefined, 'info');
+  };
 }
 
 /** The server's own refusal: nothing was saved. Anything else (no answer, a 5xx, the app updating, a key still being worked on) may have been. */
@@ -369,7 +380,7 @@ export function DoneToast() {
   const newest = failed.at(-1);
   const shows = toast !== null || newest !== undefined;
   useEffect(() => {
-    const hear = ({ message, undo }: Done) => {
+    const hear = ({ message, undo, tone }: Done) => {
       let pressed = false;
       const run = () => {
         if (pressed || !undo) return;
@@ -383,7 +394,7 @@ export function DoneToast() {
           )
           .finally(() => void client.invalidateQueries());
       };
-      show(message, 'success', undo ? { label: 'Undo', run } : undefined);
+      show(message, tone, undo ? { label: 'Undo', run } : undefined);
     };
     doneListeners.add(hear);
     return () => {

@@ -193,14 +193,14 @@ export type RecordAdded<T> = { row: T; kept: null } | { row: NewRecord; kept: Ou
  * sheet, on a screen whose routes name it by a temporary id. Each add gets a new temporary id (`client_ref`), sent online too,
  * so a lost answer sent again from the outbox makes the record once. Offline, or when the network drops with no answer, the
  * record is kept on the phone and answered as its picker shows it, under its temporary id, so it is chosen at once; what is
- * saved with it names that id and is sent after it.
+ * saved with it names that id and is sent after it. `ref`: the id it was already sent under, for one whose answer was lost (issue #1756).
  */
 export function useRecordAdd(kind: EntryKind) {
   const entries = useEntrySave();
   const branch = useOptionalStaff()?.branch ?? '';
   return useCallback(
-    async <T,>(spec: { body: Record<string, unknown>; shown: Omit<NewRecord, 'id'>; title?: string }, send: (clientRef: string) => Promise<T>): Promise<RecordAdded<T>> => {
-      const clientRef = newIdempotencyKey();
+    async <T,>(spec: { body: Record<string, unknown>; shown: Omit<NewRecord, 'id'>; title?: string; ref?: string }, send: (clientRef: string) => Promise<T>): Promise<RecordAdded<T>> => {
+      const clientRef = spec.ref ?? newIdempotencyKey();
       const newRecord: NewRecord = { ...spec.shown, id: clientRef };
       const answer = await entries.save(
         { kind, body: { ...spec.body, client_ref: clientRef }, key: clientRef, branchId: branch, detail: spec.shown.name, newRecord, ...(spec.title ? { title: spec.title } : {}) },

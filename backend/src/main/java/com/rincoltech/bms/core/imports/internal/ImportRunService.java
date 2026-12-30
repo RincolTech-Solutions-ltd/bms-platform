@@ -16,6 +16,7 @@ import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.ImportedRecords;
 import com.rincoltech.bms.kernel.LiveRecordProbe;
 import com.rincoltech.bms.kernel.TenantContext;
@@ -932,7 +933,7 @@ class ImportRunService implements ImportRuns {
                 Map<String, String> params = new LinkedHashMap<>();
                 params.put("run", runId.toString());
                 params.put("business", business.slug());
-                params.put("day", local.toLocalDate().toString());
+                params.put("day", DayWords.of(local.toLocalDate()));
                 // The business's time with its zone, so no operator reads it as their own (review of 09d09be).
                 params.put("time", local.toLocalTime() + " " + local.getZone().getId());
                 params.put("reason", stopSentence(code));

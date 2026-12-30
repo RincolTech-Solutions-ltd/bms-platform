@@ -230,7 +230,7 @@ class LendingParReportIT extends LendingBookSupport {
         JsonNode file = mapper.readTree(
                 download(book.t(), user, PAR_PERMS, run.get("document_id").asString()));
         assertThat(file.get("parameters").get("as_at").asString()).isEqualTo("2026-10-08");
-        assertThat(file.get("notes").toString()).contains("nightly snapshot of 2026-10-08");
+        assertThat(file.get("notes").toString()).contains("nightly snapshot of 8 Oct 2026");
         assertThat(rows(table(file, "par"))).containsExactly("[\"All loans\",6,10000000,1860000,1800,800,300,300]");
     }
 
@@ -350,7 +350,7 @@ class LendingParReportIT extends LendingBookSupport {
         // is
         // 61 to 90; none is over 30 apart from the last (PAR 30 = PAR 60 = 3.0 percent), none over 90.
         assertThat(rows(table(file, "par"))).containsExactly("[\"All loans\",6,10000000,1860000,1800,300,300,0]");
-        assertThat(file.get("notes").toString()).contains("nightly snapshot of 2026-10-07");
+        assertThat(file.get("notes").toString()).contains("nightly snapshot of 7 Oct 2026");
         assertThat(run.get("as_of").asString()).isEqualTo("2026-10-07");
         // A date in the future is refused when asked.
         ResponseEntity<JsonNode> future =

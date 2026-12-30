@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DataPicker } from './DataPicker';
 import { EmptyChoice, UnreadNote, unreadWords, useNetworkUp, forgetAddName, keptAddNameToReopen, keptAddPolicy } from './EmptyChoice';
+import { useOnScreen } from './edit-form';
 import { Field } from './Field';
 import { Sheet } from './Sheet';
 
@@ -19,6 +20,26 @@ export const ADD_CHOICE = '+add';
 /** What the add option says: "+ Add a group". */
 export const addChoice = (thing: string) => `+ Add a ${thing}`;
 
+/**
+ * What became of a record just added. `chosen`: its sheet was open. Its answer came after that sheet was closed: `listed`, and the form
+ * keeps what it has; `already`, that very record was chosen meanwhile; `gone`, the form is not there any more.
+ */
+export type Outcome = 'chosen' | 'listed' | 'already' | 'gone';
+
+/** What became of a record whose answer came late, by what the form has chosen then. */
+export function useLateOutcome(value: string): (id: string | undefined) => Outcome {
+  const onScreen = useOnScreen();
+  const now = useRef(value);
+  now.current = value;
+  return (id) => (now.current !== '' && now.current === id ? 'already' : onScreen() ? 'listed' : 'gone');
+}
+
+export const nowIn = (name: string | undefined, things: string) => `${name ?? ''} is now in your ${things}`;
+export const nowOnPhone = (name: string | undefined) => `${name ?? ''} is saved on this phone`;
+
+/** The words for a late record, or null when there is nothing to say: `what` is what became of it, such as {@link nowIn}. */
+export const lateWords = (is: Outcome, what: string): string | null => (is === 'listed' ? `${what}, but not chosen here.` : is === 'gone' ? `${what}.` : null);
+
 /** A record just added, as the picker shows it. */
 export interface Picked {
   value: string;
@@ -28,29 +49,47 @@ export interface Picked {
 /**
  * The add sheet of a picker. `form` draws the fields of the new record; it calls `done` with the record once it is saved (the
  * sheet closes and `onAdded` chooses it) or `cancel`. Render `sheet` next to the picker and call `open` from its add option.
+ * An answer chooses only while the sheet that sent it is open: `done` after that changes nothing, also when the sheet was
+ * opened again since, and answers what became of the record, so the form can say it (issue #1771).
  */
-export function useAddInPlace({ thing, form, onAdded, keep, onClosed }: {
+export function useAddInPlace({ thing, value, form, onAdded, keep, onClosed }: {
   thing: string;
+  /** What the form has chosen now. */
+  value: string;
   /** The key the sheet's AddByName keeps its name under: a name kept there opens the sheet again (issue #1348). */
   keep?: string;
-  form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
+  form: (done: (row: Picked) => Outcome, cancel: () => void) => ReactNode;
   onAdded: (row: Picked) => void;
   /** The person closed the sheet or added the record; not told when the picker itself goes (issue #1746). */
   onClosed?: () => void;
 }): { open: () => void; sheet: ReactNode } {
   // Opened again by a kept name only on the return from a sign-in (issue #1348, review of #1350).
-  const [open, setOpen] = useState(() => keptAddNameToReopen(keep) !== null);
-  const done = (row: Picked) => {
-    setOpen(false);
+  // Each opening of the sheet has its own number, 0 while it is closed; `now` is the one an answer finds when it comes.
+  const [opening, setOpening] = useState(() => (keptAddNameToReopen(keep) !== null ? 1 : 0));
+  const now = useRef(opening);
+  const last = useRef(opening);
+  const show = (next: number) => {
+    now.current = next;
+    setOpening(next);
+  };
+  const late = useLateOutcome(value);
+  const done = (row: Picked): Outcome => {
+    if (opening === 0 || now.current !== opening) return late(row.value);
+    show(0);
     onClosed?.();
     onAdded(row);
+    return 'chosen';
   };
   // Every way of closing the sheet forgets the kept name: Cancel, its X, Escape and the backdrop.
   const close = () => {
     forgetAddName(keep);
-    setOpen(false);
+    show(0);
     onClosed?.();
   };
+  useEffect(() => {
+    now.current = opening;
+    return () => { now.current = 0; };
+  }, [opening]);
   // Left while the session is alive (a route change): forgotten too. Left because the session ended: kept for the sign-in.
   useEffect(() => () => {
     if (!keptAddPolicy().keepOnLeave()) forgetAddName(keep);
@@ -58,11 +97,11 @@ export function useAddInPlace({ thing, form, onAdded, keep, onClosed }: {
   // Keyed, so a picker that draws its field another way once its list arrives (an empty list, then a list) keeps the sheet and
   // what is typed in it, wherever it stands among the picker's parts.
   const sheet = (
-    <Sheet key="add-in-place" open={open} onClose={close} title={`Add a ${thing}`}>
-      {open && form(done, close)}
+    <Sheet key="add-in-place" open={opening !== 0} onClose={close} title={`Add a ${thing}`}>
+      {opening !== 0 && form(done, close)}
     </Sheet>
   );
-  return { open: () => setOpen(true), sheet };
+  return { open: () => show(last.current += 1), sheet };
 }
 
 /**
@@ -87,7 +126,7 @@ export function PickerWithAdd({ id, label, thing, things = `${thing}s`, options,
   placeholder: string;
   /** The permission of the full add screen; without it the add option is hidden. */
   canAdd: boolean;
-  form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
+  form: (done: (row: Picked) => Outcome, cancel: () => void) => ReactNode;
   /** Keeps the add sheet's typed name for this tab under this key (issue #1348); see useAddInPlace. */
   keep?: string;
   /** See useAddInPlace. */
@@ -115,7 +154,7 @@ export function PickerWithAdd({ id, label, thing, things = `${thing}s`, options,
   // On a laptop an arrow key on a closed select changes its value at once: arrowing past the last record must not open the add
   // sheet by accident (review of #691). The add opens from a click, a tap, or Enter in the open list.
   const arrowing = useRef(false);
-  const add = useAddInPlace({ thing, form, keep, onClosed, onAdded: (row) => { setKept(row); onChange(row.value); } });
+  const add = useAddInPlace({ thing, value, form, keep, onClosed, onAdded: (row) => { setKept(row); onChange(row.value); } });
   const list = kept && !options.some((o) => o.value === kept.value) ? [...options, kept] : options;
   // `loading` is "never read here", and only then does a failed read matter: a list the phone holds, an empty one too, stays in use
   // (issue #1584). Until it is read there is no add, and what was added on this phone is offered beside the words saying why.
@@ -187,7 +226,7 @@ export function DataPickerWithAdd({ id, label, thing, things, options, value, on
   placeholder: string;
   /** The permission of the full add screen; without it the add row is hidden. */
   canAdd: boolean;
-  form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
+  form: (done: (row: Picked) => Outcome, cancel: () => void) => ReactNode;
   /** Keeps the add sheet's typed name for this tab under this key (issue #1348); see useAddInPlace. */
   keep?: string;
   error?: string | null;
@@ -203,7 +242,7 @@ export function DataPickerWithAdd({ id, label, thing, things, options, value, on
 }) {
   const [kept, setKept] = useState<Picked | null>(null);
   const all = kept && !options.some((o) => o.value === kept.value) ? [...options, kept] : options;
-  const add = useAddInPlace({ thing, form, keep, onAdded: (row) => { setKept(row); onChange(row.value); } });
+  const add = useAddInPlace({ thing, value, form, keep, onAdded: (row) => { setKept(row); onChange(row.value); } });
   // As PickerWithAdd: `loading` is "never read here" (issue #1584).
   const online = useNetworkUp();
   const failed = loading && load.isError;

@@ -23,6 +23,7 @@ import { Skeleton } from '../../../app/ui/Skeleton';
 import { useCrumbTail } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
 import {
+  factWords,
   figure,
   itemPlace,
   notTied,
@@ -326,7 +327,7 @@ function SectionCard({ section, currency, ticked, canTick, onTick }: {
       {(section.facts ?? []).length > 0 && (
         <dl className="recon-figures">
           {(section.facts ?? []).map((f) => (
-            <FigureLine key={f.label} label={f.label ?? ''} value={figure(f.value, 'count', currency)} />
+            <FigureLine key={f.label} label={f.label ?? ''} value={factWords(f.value, currency)} />
           ))}
         </dl>
       )}

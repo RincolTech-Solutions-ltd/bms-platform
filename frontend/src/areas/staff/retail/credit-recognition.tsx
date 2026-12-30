@@ -6,6 +6,7 @@ import { Problem, changeFailureText, reloadIfStale } from './ui';
 import { Hint } from '../../../app/ui/Hint';
 import { SettingRow } from '../../../app/ui/SettingRow';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { showDate } from './maths';
 
 // How credit sales count (ADR-043, issue #340): when the sale is made (today's way, the default) or when the buyer pays.
 // A money setting, so a choice is read back in plain words and confirmed before it is saved. The server audits the old and
@@ -47,11 +48,12 @@ export const startDay = (today: string = businessToday()): string => daysBefore(
  */
 export function recognitionSentences(from: CreditRecognition, to: CreditRecognition, day: string = startDay()): string[] {
   if (from === to) return [];
+  const starts = showDate(day);
   if (to === 'on_payment') {
     return [
-      `From ${day} (tomorrow) on, a credit sale stays out of Received money, Profit and the daily savings until the buyer pays. It shows as On credit.`,
+      `From ${starts} (tomorrow) on, a credit sale stays out of Received money, Profit and the daily savings until the buyer pays. It shows as On credit.`,
       'When the buyer pays, that money counts on the day it is entered, with its share of the sale profit. A part payment gives part of the profit. A payment is then dated today.',
-      `Credit sales dated before ${day} keep counting the way they did: their profit stays on the day of the sale, and payments on them add nothing.`,
+      `Credit sales dated before ${starts} keep counting the way they did: their profit stays on the day of the sale, and payments on them add nothing.`,
       'Stock still goes down when the sale is made. Your accounts do not change. Savings already saved are not changed.',
       'Once it has started this cannot be switched off from here. If it was a mistake, ask Rincol support.',
     ];
@@ -93,8 +95,8 @@ export function CreditRecognitionSetting({ read, onSaved }: { read: Capabilities
       {since && (
         <p className="hint" data-testid="credit-since">
           {pending
-            ? `This rule will stand from ${since}. Until then you can cancel it by choosing When the sale is made. Credit sales made before then count the way they did.`
-            : `This rule has stood since ${since}. Credit sales made before then count the way they did.`}
+            ? `This rule will stand from ${showDate(since)}. Until then you can cancel it by choosing When the sale is made. Credit sales made before then count the way they did.`
+            : `This rule has stood since ${showDate(since)}. Credit sales made before then count the way they did.`}
         </p>
       )}
       {started && <p className="hint" data-testid="credit-one-way">{CANNOT_SWITCH_OFF}</p>}

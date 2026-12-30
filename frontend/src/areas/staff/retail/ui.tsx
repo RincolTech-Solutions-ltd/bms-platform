@@ -150,6 +150,12 @@ export function Problem({ error }: { error: unknown }) {
   return <p role="alert" className="alert alert-danger">{errorWords(error)}</p>;
 }
 
+/**
+ * True when the server says this is not for the person, or is not there. A part of a page that the person did not ask for is then left
+ * out, never a red box under a page that works (issue #1774, docs/ui-rules.md rule 21); any other failure is said by Problem.
+ */
+export const partLeftOut = (error: unknown): boolean => error instanceof RetailError && (error.status === 403 || error.status === 404);
+
 // The screens that are one form to fill in: they keep the readable width of a form, at the same left edge as every page (issue #1505).
 const FORM_SCREENS: ReadonlySet<RetailScreen> = new Set<RetailScreen>([
   'quickAdd', 'restock', 'usage', 'transfer', 'recordSavings', 'recordBanking', 'recordExpense', 'recordWithdrawal', 'recordAdvance', 'repayAdvance', 'shopSetup',

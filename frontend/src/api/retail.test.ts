@@ -38,6 +38,13 @@ describe('real retail client', () => {
     expect(await request.json()).toEqual({ branch_id: 'b1', payment_method: 'cash', lines: [{ product_id: 'p1', qty: '1.000' }] });
   });
 
+  it('says of a new customer whether the server made it now (201) or had it already (200), issue #1756', async () => {
+    for (const [status, replayed] of [[201, false], [200, true]] as const) {
+      network.mockImplementationOnce(async () => json(status, { id: 'b9', name: 'Test Customer 09' }));
+      expect(await retail.createCustomer({ name: 'Test Customer 09', client_ref: 'r1' })).toEqual({ id: 'b9', name: 'Test Customer 09', replayed });
+    }
+  });
+
   it('asks for stock and reports with the real query parameters', async () => {
     network.mockImplementation(async () => json(200, { items: [], rows: [] }));
     await retail.listStock({ branchId: 'b1', query: 'led', negativeOnly: true });

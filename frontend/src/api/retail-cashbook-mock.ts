@@ -402,7 +402,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
         if (env.waiting('retail_expense', body.amount_minor)) refuse(422, 'edit_needs_approval', 'This amount needs an administrator\'s approval, so it cannot be edited in place. Delete the expense and record it again.');
         const fresh = base(old?.branch_id, body.business_date, 'x');
         const was = expenseRow(voidIt(old, 'Edited: entered again with the changes'));
-        const link = `Replaces the ${was.item_name?.trim() || 'expense'} entry of ${was.business_date ?? ''}, edited.`;
+        const link = `Replaces the ${was.item_name?.trim() || 'expense'} entry of ${showDate(was.business_date)}, edited.`;
         // Past 500 characters the typed part is cut, never the link (issue #838).
         const own = body.explanation?.trim().slice(0, 500 - link.length - 1).trimEnd();
         const explanation = own ? `${own} ${link}` : link;

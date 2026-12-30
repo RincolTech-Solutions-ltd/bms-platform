@@ -54,6 +54,25 @@ the temporary ids on the server:
    that makes the record. The same `client_ref` again answers 200 with the record already made and `Idempotent-Replayed: true`.
    A `client_ref` that is a record's own id, or another kind's temporary id, is refused (422 `client_ref_taken`). The record is
    made by every rule of an online add (a name already in the list is refused, and the person renames it on the phone).
+   A customer is sent under one id however often its add is pressed (issue #1756): + Add a customer on Sell, orders and quotations,
+   Add this customer on a credit sale, and the one Sell keeps offline. The phone keeps the id with the name and the phone number it was
+   sent with, for each person and beside the forms, so it is the same after the sheet was closed, the sale was saved or cleared, or the
+   app was opened again. It goes when its customer is chosen or the person says it is another one, and at a sign-out. A day after its
+   last press it is not used any more, and the name and the number leave the phone at the next read, at the start of the app or within
+   the hour while the app is open. Another name is another customer, and so is the same name once the first was chosen.
+   The server's answer decides what happens then. 201, made now: the customer is chosen, no question. 200, the server had it already:
+   the app asks "Use this customer" or "Add another customer" (under a new id), with or without phones, since the buyer may be another
+   person of that name and a debt must not go to the wrong one. The one exception is the same person pressing again: the name and the
+   phone stood untouched in the form since the press that made the id, nobody else was chosen, and the
+   customer has the phone typed. Then the customer is chosen unasked.
+   Any typing in them, Pick an existing customer, another customer chosen, the sheet closed, the sale sent or cleared, or the screen
+   left ends that. So when another buyer comes in the open form, also one of the same name and also with the lines taken off by hand,
+   the first one's customer is asked about and never chosen for them. What the app cannot see is a next buyer for whom nobody touches
+   the name that stands there: the form still says the first one, and so does the sale.
+   An answer chooses, or asks, only while the form is as it was at its press; otherwise the customer is only in the list, and the app
+   says so, without a green check, unless that customer was chosen meanwhile. The server makes the second customer, since a customer may
+   share a name. Offline nobody can be asked: the id is used again only for the same press, or for a name with the same phone; otherwise
+   it is a new one. A phone typed on a credit sale is dropped once a name is typed in the offline field, which does not show it. A second customer is the smaller mistake.
 4. **Resolved by the server, before anything else.** `POST /retail/products` resolves a temporary `category_id` and `unit_id`;
    `POST /retail/quick-add` the same; `POST /retail/expenses` a temporary `party_id`; `POST /retail/advances` a temporary
    `party_id` and `taken_by_party_id`; `POST /retail/purchases` a temporary `supplier_id`; `POST /retail/sales` a temporary

@@ -44,6 +44,7 @@ vi.mock('../../../api/retail', async (original) => {
   return { ...real, retail: { ...real.retail, updateProduct: (...a: unknown[]) => updateProduct(...a) } };
 });
 
+const { RetailError } = await import('../../../api/retail');
 const { NotSellingList, SuggestedMinimums, acceptedWords } = await import('./not-selling');
 const { exportsClient } = await import('../../../app/ui/ExportButton');
 const { DoneToast, doneToasts } = await import('./toast');
@@ -182,6 +183,20 @@ describe('Not selling lately', () => {
 });
 
 describe('Suggested minimums', () => {
+  it('are left out, never a red box, when the server has none for this person (issue #1774)', async () => {
+    suggestions.mockRejectedValue(new RetailError('Not here.', 404));
+    on(<SuggestedMinimums branchId="b1" />);
+    await waitFor(() => expect(screen.queryByLabelText('Loading suggested minimums')).toBeNull());
+    expect(suggestions).toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('still say a failure that is one', async () => {
+    suggestions.mockRejectedValue(new RetailError('The suggestions could not be read.', 500));
+    on(<SuggestedMinimums branchId="b1" />);
+    expect((await screen.findByRole('alert')).textContent).toBe('The suggestions could not be read.');
+  });
+
   it('shows what each item sold, its minimum now and the suggestion', async () => {
     suggestions.mockResolvedValue(suggested);
     on(<SuggestedMinimums branchId="b1" />);

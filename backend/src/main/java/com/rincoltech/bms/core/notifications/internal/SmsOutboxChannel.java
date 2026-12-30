@@ -4,6 +4,7 @@ import com.rincoltech.bms.core.jobs.TenantJobs;
 import com.rincoltech.bms.core.notifications.Outbox;
 import com.rincoltech.bms.core.notifications.internal.SmsConfiguration.SmsProviderRef;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Masking;
 import com.rincoltech.bms.kernel.PhoneNumbers;
 import java.sql.Timestamp;
@@ -158,12 +159,12 @@ final class SmsOutboxChannel implements OutboxChannel {
                     // Paying businesses are silent too, so the operator hears at this start, at most once a day for
                     // the same configuration (never a daily reminder), in the same transaction: a refusal is never
                     // recorded without its alert. No id goes in it.
-                    String day = now.atZone(ZONE).toLocalDate().toString();
+                    LocalDate day = now.atZone(ZONE).toLocalDate();
                     outbox.enqueue(new Outbox.Message(
                             Outbox.TELEGRAM,
                             Outbox.OPERATOR_CHAT,
                             "sms.named_refused",
-                            Map.of("day", day, "count", String.valueOf(answer[1])),
+                            Map.of("day", DayWords.of(day), "count", String.valueOf(answer[1])),
                             "sms.named_refused:" + scope.substring(0, 16) + ":" + day));
                 }
                 return answer;
@@ -301,7 +302,7 @@ final class SmsOutboxChannel implements OutboxChannel {
         }
     }
 
-    private record Alert(String scope, String state, long cap, String day) {}
+    private record Alert(String scope, String state, long cap, LocalDate day) {}
 
     private record Existing(UUID id, String status, String failureReason) {}
 
@@ -427,7 +428,7 @@ final class SmsOutboxChannel implements OutboxChannel {
             overMonth = transactional ? monthCount >= 2L * config.monthlyCap() : monthCount >= config.monthlyCap();
         }
         String tenantScope = "tenant " + row.tenantId();
-        String day = today.toString();
+        LocalDate day = today;
         warn(alerts, tenantScope, tenantCount, tenantCap, day);
         warn(alerts, "platform", platformCount, platformCap, day);
 
@@ -508,7 +509,7 @@ final class SmsOutboxChannel implements OutboxChannel {
     }
 
     /** An operator alert at 80 percent of a cap and again when it is reached (once each per day). */
-    private static void warn(List<Alert> alerts, String scope, long count, long cap, String day) {
+    private static void warn(List<Alert> alerts, String scope, long count, long cap, LocalDate day) {
         if (cap == 0 || count * 100 >= cap * 80) {
             alerts.add(new Alert(scope, count >= cap ? "100 percent" : "80 percent", cap, day));
         }
@@ -638,7 +639,7 @@ final class SmsOutboxChannel implements OutboxChannel {
                         Outbox.OPERATOR_CHAT,
                         "sms.cap_alert",
                         Map.of(
-                                "day", alert.day(),
+                                "day", DayWords.of(alert.day()),
                                 "scope", alert.scope(),
                                 "state", alert.state(),
                                 "cap", String.valueOf(alert.cap())),
@@ -660,14 +661,14 @@ final class SmsOutboxChannel implements OutboxChannel {
             return;
         }
         ZonedDateTime now = clock.now().atZone(ZONE);
-        String day = now.toLocalDate().toString();
-        String once = PROVIDER_REFUSED.equals(reason) ? day + ":" + now.getHour() : day;
+        LocalDate day = now.toLocalDate();
+        String once = PROVIDER_REFUSED.equals(reason) ? day + ":" + now.getHour() : day.toString();
         try {
             transactions.executeWithoutResult(tx -> outbox.enqueue(new Outbox.Message(
                     Outbox.TELEGRAM,
                     Outbox.OPERATOR_CHAT,
                     "sms.provider_alert",
-                    Map.of("day", day, "reason", reason),
+                    Map.of("day", DayWords.of(day), "reason", reason),
                     "sms.provider_alert:" + reason + ":" + once)));
         } catch (RuntimeException e) {
             log.warn("SMS provider alert not queued: {}", e.getClass().getSimpleName());

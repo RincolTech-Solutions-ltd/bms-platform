@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 // is shown. Only when the refresh is refused does the sheet show the sign-in message. Fabricated suppliers and tokens.
 
 const server = vi.hoisted(() => {
-  const state = { refreshOk: true, refreshes: 0, supplierPosts: 0 };
+  const state = { refreshOk: true, refreshes: 0, supplierPosts: 0, held: null as Promise<void> | null };
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'Bms-Build': 'test' } });
   const Base = globalThis.Request;
   globalThis.Request = class extends Base {
@@ -27,6 +27,7 @@ const server = vi.hoisted(() => {
     if (request.headers.get('Authorization') !== 'Bearer h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s') return json(401, { code: 'token_expired' });
     if (path === '/api/v1/retail/suppliers' && request.method === 'POST') {
       state.supplierPosts += 1;
+      if (state.held) await state.held;
       return json(201, { id: 's7', name: 'Test Supplier 07', active: true });
     }
     if (path === '/api/v1/retail/suppliers') return json(200, { items: [{ id: 's1', name: 'Test Supplier 01', active: true }] });
@@ -87,6 +88,7 @@ afterEach(() => {
   server.refreshOk = true;
   server.refreshes = 0;
   server.supplierPosts = 0;
+  server.held = null;
 });
 
 describe('Add a supplier with an expired access token (issue #1347)', () => {
@@ -126,6 +128,27 @@ describe('Add a supplier with an expired access token (issue #1347)', () => {
     openForm({ ...mockMe('admin'), user_id: '00000000-0000-4000-8000-0000000000f9' });
     await screen.findByRole('option', { name: 'Test Supplier 01' });
     expect(screen.queryByRole('dialog', { name: 'Add a supplier' })).toBeNull();
+  });
+
+  // Issue #1771: the session ends while the add is on its way, and the answer comes after the screen has gone.
+  it.each([['the name that was sent, whose supplier was made', false], ['another name typed since, which is still kept', true]])('back from a sign-in, %s', async (_what, typedSince) => {
+    let answer: () => void = () => undefined;
+    server.held = new Promise((yes) => { answer = yes; });
+    const sheet = await addSupplier();
+    await waitFor(() => expect(server.supplierPosts).toBe(1));
+    if (typedSince) fireEvent.change(within(sheet).getByLabelText(/^Name of the new supplier/), { target: { value: 'Test Supplier 08' } });
+    sentToSignIn({ to: '/staff/retail/purchase-orders', search: {} });
+    setAccessToken(null);
+    cleanup();
+    expect(Object.values({ ...sessionStorage })).toContain(typedSince ? 'Test Supplier 08' : 'Test Supplier 07');
+    await act(async () => { answer(); await new Promise((r) => setTimeout(r, 20)); });
+    setAccessToken('h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s');
+    await openMainAddress(async () => undefined);
+    openForm();
+    await screen.findByRole('option', { name: 'Test Supplier 01', hidden: true });
+    if (!typedSince) return expect(screen.queryByRole('dialog', { name: 'Add a supplier' })).toBeNull();
+    const again = await screen.findByRole('dialog', { name: 'Add a supplier' });
+    expect((within(again).getByLabelText(/^Name of the new supplier/) as HTMLInputElement).value).toBe('Test Supplier 08');
   });
 
   it('never opens the sheet by itself without a sign-in, and forgets a stale name', async () => {

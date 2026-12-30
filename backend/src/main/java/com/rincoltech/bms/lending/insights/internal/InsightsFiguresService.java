@@ -3,6 +3,7 @@ package com.rincoltech.bms.lending.insights.internal;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.lending.insights.InsightsFigures;
 import com.rincoltech.bms.lending.insights.internal.Positions.Position;
@@ -160,7 +161,7 @@ class InsightsFiguresService implements InsightsFigures {
             if (!positions.snapshotTaken(s.to())) {
                 throw ApiException.rule(
                         "report_stale_as_of",
-                        "The date of this report (" + s.to()
+                        "The date of this report (" + DayWords.of(s.to())
                                 + ") passed before it was made and its snapshot is not written"
                                 + " yet. Ask for it again once the nightly snapshot has run, or for today's date.");
             }
@@ -169,7 +170,7 @@ class InsightsFiguresService implements InsightsFigures {
         if (!live && !positions.snapshotTaken(s.to())) {
             throw ApiException.rule(
                     "snapshot_unavailable",
-                    "No snapshot of the loan book exists for " + s.to() + ". Pick a later date.");
+                    "No snapshot of the loan book exists for " + DayWords.of(s.to()) + ". Pick a later date.");
         }
         long[] seen = {0};
         java.util.function.Consumer<Position> counted = l -> {

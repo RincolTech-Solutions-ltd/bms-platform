@@ -15,6 +15,7 @@ import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { useNavigateHere } from '../../../app/ui/still-here';
+import { showDate } from '../../../app/ui/DateField';
 
 // The subscribe form (FR-INV-02): choose the member, the product, the amount and the term, see the
 // return schedule the server works out for them (R-INV-1 to R-INV-4), record the member's maturity
@@ -143,7 +144,7 @@ export function SubscribeForm({ member, products }: { member: { id: string; labe
       {p && (
         <dl className="ln-facts" aria-label="Return if funded today">
           <dt>Matures</dt>
-          <dd>{p.maturity_date}</dd>
+          <dd>{showDate(p.maturity_date)}</dd>
           <dt>Agreed return</dt>
           <dd><Amounts>{money(p.agreed_return_minor, p.currency)}</Amounts></dd>
           <dt className="ln-strong">Value at maturity</dt>

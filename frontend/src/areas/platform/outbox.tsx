@@ -3,6 +3,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { PageTitle } from '../../app/ui/PageFrame';
 import { BusyButton } from '../../app/ui/BusyButton';
 import { type OutboxStatus, outboxStatus, retryOutbox } from '../../api/onboarding';
+import { formatMoment } from './operator-state';
 
 // Messages the senders could not deliver (FR-NTF-09): three failed attempts each. Recipients are
 // masked by the API; no message text is shown. "Send again" puts a row back in the queue.
@@ -59,7 +60,7 @@ export function OutboxView({ status, busyId, onRetry }: { status: OutboxStatus; 
                 <td>{f.channel}</td>
                 <td>{f.recipient}</td>
                 <td>{f.last_error}</td>
-                <td>{f.failed_at?.slice(0, 16).replace('T', ' ')}</td>
+                <td>{formatMoment(f.failed_at)}</td>
                 <td>
                   <BusyButton type="button" busy={busyId !== null && busyId === f.id} disabled={busyId !== null} onClick={() => onRetry(f.id ?? '')}>
                     Send again
@@ -92,7 +93,7 @@ export function OutboxView({ status, busyId, onRetry }: { status: OutboxStatus; 
                 <td>{BOUNCE_WORDS[b.kind ?? ''] ?? (b.bounce_type === 'Permanent' ? 'Bounced, address does not work' : 'Bounced')}</td>
                 <td>{TEMPLATE_LABEL[(b.template_key ?? '').replace(/_/g, '.')] ?? b.template_key ?? 'Email'}</td>
                 <td>{b.recipient_domain}</td>
-                <td>{b.occurred_at?.slice(0, 16).replace('T', ' ')}</td>
+                <td>{formatMoment(b.occurred_at)}</td>
               </tr>
             ))}
           </tbody>

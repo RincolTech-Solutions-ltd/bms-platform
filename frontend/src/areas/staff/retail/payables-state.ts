@@ -5,7 +5,7 @@ import {
 } from '../../../api/retail';
 import { WORDS } from '../../../app/glossary';
 import { formatMinor, parseMinor } from '../../../components/money';
-import { lineTotalMinor, milliOf, parseQty, qtyString, showQty } from './maths';
+import { lineTotalMinor, milliOf, parseQty, qtyString, showQty, showDate } from './maths';
 import { qtyWords } from './units-state';
 import { MIN_REASON } from './account-state';
 
@@ -294,10 +294,10 @@ export function statementLineWords(l: SupplierStatementLine): string {
 
 /** The statement as plain text to send to the supplier: the dates, the opening balance, each line with the balance after it, the closing balance. */
 export function statementText(st: SupplierStatement, businessName = ''): string {
-  const head = [`Statement for ${st.supplier_name ?? ''}${businessName ? ` from ${businessName}` : ''}`, `${st.from} to ${st.to}`, `Owed at the start: ${money(st.opening_minor ?? 0)}`];
+  const head = [`Statement for ${st.supplier_name ?? ''}${businessName ? ` from ${businessName}` : ''}`, `${showDate(st.from)} to ${showDate(st.to)}`, `Owed at the start: ${money(st.opening_minor ?? 0)}`];
   const lines = (st.lines ?? []).map((l) => {
     const amount = (l.increase_minor ?? 0) > 0 ? `+${money(l.increase_minor ?? 0)}` : `-${money(l.decrease_minor ?? 0)}`;
-    return `${l.date} ${statementLineWords(l)} ${amount}, owed ${money(l.balance_minor ?? 0)}`;
+    return `${showDate(l.date)} ${statementLineWords(l)} ${amount}, owed ${money(l.balance_minor ?? 0)}`;
   });
   return [...head, ...lines, `Owed at the end: ${money(st.closing_minor ?? 0)}`].join('\n');
 }

@@ -11,6 +11,7 @@ import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
@@ -178,7 +179,8 @@ class ReceiptsService {
                 problems.add(new FieldProblem(
                         "received_on",
                         "before_order",
-                        "A receipt cannot be dated before its order, which is dated " + order.orderedOn() + "."));
+                        "A receipt cannot be dated before its order, which is dated " + DayWords.of(order.orderedOn())
+                                + "."));
             }
             if (r.supplierId() != null && !r.supplierId().equals(order.supplierId())) {
                 problems.add(new FieldProblem("supplier_id", "invalid", "The supplier is the order's supplier."));

@@ -7,6 +7,7 @@ import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.lending.members.MemberLookup;
 import com.rincoltech.bms.lending.members.MemberLookup.MemberSummary;
 import com.rincoltech.bms.lending.savings.SavingsServicing;
@@ -753,7 +754,7 @@ class SavingsServicer implements SavingsServicing {
                     a.branchId(),
                     entryDate,
                     a.accountNo(),
-                    "Savings interest " + from + " to " + to,
+                    "Savings interest " + DayWords.of(from) + " to " + DayWords.of(to),
                     txnId,
                     a.id(),
                     SavingsBooks.INTEREST_EXPENSE,
@@ -774,7 +775,7 @@ class SavingsServicer implements SavingsServicing {
                     null,
                     null,
                     null,
-                    "Interest " + from + " to " + to,
+                    "Interest " + DayWords.of(from) + " to " + DayWords.of(to),
                     null,
                     null,
                     entry.entryId(),
@@ -832,7 +833,7 @@ class SavingsServicer implements SavingsServicing {
         if (a.balancesThrough() != null && !valueDate.isAfter(a.balancesThrough())) {
             throw ApiException.rule(
                     "value_date_closed",
-                    "The end of day has run for " + a.balancesThrough() + "; date the movement after it.");
+                    "The end of day has run for " + DayWords.of(a.balancesThrough()) + "; date the movement after it.");
         }
     }
 

@@ -1,5 +1,5 @@
 import { useId, useState, type ChangeEvent, type FocusEvent, type ReactNode } from 'react';
-import { businessToday, daysBefore } from '../../api/business-day';
+import { businessToday, daysBefore, showDate as dateWords } from '../../api/business-day';
 import { icons } from '../../components/icons';
 import { useBusinessToday } from './useBusinessToday';
 
@@ -16,12 +16,9 @@ import { useBusinessToday } from './useBusinessToday';
 // reports an empty value with badInput set; that is not passed on, so the row keeps its day, and the input is left as it is, so the
 // parts already typed stay. Left half typed, it goes back to the day the row says. The words follow the day past midnight.
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** The one date formatter: "6 Oct 2026" from "2026-10-06", with no hyphen for a narrow row to break at and no timezone shift. */
-export function showDate(iso: string | undefined): string {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
-  return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1] ?? m[2]} ${m[1]}` : (iso ?? '');
+/** A day in words, "6 Oct 2026" from "2026-10-06" or from a moment that starts with it, by the one formatter (api/business-day.ts); other text as it is. */
+export function showDate(iso: string | null | undefined): string {
+  return dateWords(iso) || (iso ?? '');
 }
 
 /** Opens the calendar of a date input clicked with a mouse or trackpad; a browser without showPicker, or one that refuses it, is left as is. */

@@ -9,6 +9,7 @@ import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, ref
 import { onLineMoved, PING_EVERY_MS, REQUEST_DEADLINE_MS } from '../../offline/connectivity';
 import { saveWithoutAnswer, signedOutOfTab, useTabWork } from '../../app/tab-work';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
+import { forgetUnansweredCustomers } from './retail/unanswered-customers';
 import { dropKeptFor, useKeptSweep } from './lending/kept-form';
 import { useNotTheInternet } from '../../offline/not-the-internet';
 import { SignOutWarning } from '../../offline/sign-out-warning';
@@ -425,6 +426,7 @@ function StaffLayout() {
       // that can fail is left: a sign-out that stops earlier leaves the person signed in with their draft and its form still writing.
       dropKeptFor(profile.user_id);
       signedOutOfTab(profile.user_id);
+      forgetUnansweredCustomers(profile.user_id);
       offline?.engine.stop();
       setAskEverywhere(false);
       setOfflineMe(null);

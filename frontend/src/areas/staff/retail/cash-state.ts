@@ -188,6 +188,7 @@ export function cashGroups<T extends CashRowLike>(rows: T[], level: string, sel:
       }
       case 'year': g = { key: y, label: y, from: `${y}-01-01`, to: `${y}-12-31` }; break;
       case 'month': g = { key: `${y}-${m}`, label: monthLabel(date), from: `${y}-${m}-01`, to: `${y}-${m}-${String(lastDay(Number(y), Number(m))).padStart(2, '0')}` }; break;
+      // date-ok: a day is drawn by periodTitle from its key; this label only sorts it
       default: g = { key: date, label: date, from: date, to: date };
     }
     const at = groups.get(g.key) ?? { ...g, rows: [] };

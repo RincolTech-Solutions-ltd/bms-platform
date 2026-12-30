@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { askConnection } from '../../offline/connectivity';
 import { notTheInternet, useNotTheInternet } from '../../offline/not-the-internet';
 import { BusyButton } from './BusyButton';
+import { useOnScreen } from './edit-form';
 import { Field } from './Field';
 import { useWhileHere } from './still-here';
 
@@ -154,7 +155,8 @@ export interface AddInline<T> {
   /** The button that sends it, such as "Add unit". */
   send: string;
   create: (name: string) => Promise<T>;
-  onAdded: (row: T) => void;
+  /** `open` is false when the person closed this form before the answer came: then the row is only listed, never chosen. */
+  onAdded: (row: T, open: boolean) => void;
   maxLength?: number;
   /** Told at each key what is typed, for a screen that must not lose it when the network goes (issue #1746). */
   onTyped?: (name: string) => void;
@@ -207,6 +209,7 @@ export function AddByName<T>({ id, title, add, onCancel, keep }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const trimmed = name.trim();
+  const onScreen = useOnScreen();
   const submit = async () => {
     if (trimmed === '') {
       setShowErrors(true);
@@ -218,8 +221,10 @@ export function AddByName<T>({ id, title, add, onCancel, keep }: {
     setError(null);
     try {
       const row = await add.create(trimmed);
-      keepAddName(keep, null);
-      add.onAdded(row);
+      // Closed since, the name kept under `keep` may already be of the sheet opened again. The one that was sent is made, so it goes:
+      // after a sign-in it would open the sheet for a record that is there already.
+      if (onScreen() || keptAddName(keep) === name) keepAddName(keep, null);
+      add.onAdded(row, onScreen());
     } catch (e) {
       setError(e);
     } finally {
@@ -284,7 +289,7 @@ export function EmptyChoice<T>({ id, label, text, ask, add, required = false, lo
   const [adding, setAdding] = useState(false);
   const needed = required ? { 'data-needed': '' } : {};
   if (add && isInline(add) && adding) {
-    return <AddByName id={id} title={add.label} add={{ ...add, onAdded: (row) => { setAdding(false); add.onAdded(row); } }} onCancel={() => setAdding(false)} />;
+    return <AddByName id={id} title={add.label} add={{ ...add, onAdded: (row, open) => { if (open) setAdding(false); add.onAdded(row, open); } }} onCancel={() => setAdding(false)} />;
   }
   return (
     <div className="field empty-choice" data-empty-choice="" data-testid={`${id}-empty`} {...(label !== undefined ? { role: 'group', 'aria-labelledby': `${id}-label` } : {})}>

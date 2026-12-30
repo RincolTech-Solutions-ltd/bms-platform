@@ -10,6 +10,7 @@ import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.purchasing.internal.PaymentsApi.Allocation;
@@ -137,7 +138,7 @@ class PaymentsService {
         if (r.method().equals("cash") && repo.cashBankedFrom(branch, paidOn)) {
             throw ApiException.rule(
                     "cash_day_banked",
-                    "The cash of " + paidOn
+                    "The cash of " + DayWords.of(paidOn)
                             + " at this branch is already banked (by a banking on that day or later), so a"
                             + " cash payment cannot be dated that day. Choose mobile money or bank if it was paid that way.");
         }
@@ -227,7 +228,8 @@ class PaymentsService {
                 throw ApiException.rule(
                         "payment_exceeds_open",
                         "This supplier is owed " + owed + " on open invoices and stock bought on credit"
-                                + (paidOn.isBefore(today) ? " on " + paidOn : "") + ", so " + r.amountMinor()
+                                + (paidOn.isBefore(today) ? " on " + DayWords.of(paidOn) : "") + ", so "
+                                + r.amountMinor()
                                 + " cannot be paid. A payment is always allocated to something that is owed.");
             }
         }

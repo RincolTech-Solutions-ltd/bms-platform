@@ -31,6 +31,7 @@ export function countedWhen(at: string | undefined, zone: string, now: number = 
   const t = Date.parse(at ?? '');
   if (Number.isNaN(t)) return '';
   const w = whenSaved(t, zone, now);
+  // date-ok: whenSaved gives the day in words
   return w.day === 'today' ? `today at ${w.time}` : `on ${w.day} at ${w.time}`;
 }
 

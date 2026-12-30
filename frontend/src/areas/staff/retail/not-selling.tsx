@@ -9,7 +9,7 @@ import { showDate } from '../../../app/ui/DateField';
 import { EmptyState, SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { holds } from './permissions';
-import { ItemPageLink, Problem } from './ui';
+import { ItemPageLink, Problem, partLeftOut } from './ui';
 
 // Issue #1289 (ADR-203): the low stock badge counts only items that sold at the shop within the selling window. These are the
 // two lists that go with it on My stock. Not selling lately: the quiet items, with their stock, to hide until they sell again
@@ -177,7 +177,7 @@ export function SuggestedMinimums({ branchId }: { branchId: string }) {
     meta: { success: (_done: unknown, { qty }: { qty: string }) => `Minimum set to ${showLevel(qty)}`, what: ({ row }: { row: MinimumSuggestion }) => `The minimum of ${row.description ?? 'the item'}` },
   });
   if (list.isPending) return <SkeletonList label="Loading suggested minimums" />;
-  if (!list.data) return <Problem error={list.error} />;
+  if (!list.data) return partLeftOut(list.error) ? null : <Problem error={list.error} />;
   const data = list.data;
   const items = data.items ?? [];
   return (

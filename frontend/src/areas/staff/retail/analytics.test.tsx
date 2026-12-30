@@ -368,7 +368,7 @@ describe('owner dashboard', () => {
 
   it('keeps the Today card above the range picker: today, cash against credit and profit for a profit reader', () => {
     const html = renderToString(<DashboardView data={full} nameOf={nameOf} choice={{ period: '7d' }} />);
-    expect(html).toContain('Today, 2026-10-07');
+    expect(html).toContain('Today, 7 Oct 2026');
     expect(html).toContain('Sales today');
     expect(html).toContain('UGX 3,600');
     expect(html).toContain('Cash and mobile money');
@@ -377,12 +377,15 @@ describe('owner dashboard', () => {
     expect(html).toContain('UGX 1,500');
     expect(html).toContain('Profit today');
     expect(html).toContain('UGX 1,200');
-    expect(html.indexOf('Today, 2026-10-07')).toBeLessThan(html.indexOf('data-tour="home-range"'));
+    const [today, range] = [html.indexOf('Today, 7 Oct 2026'), html.indexOf('data-tour="home-range"')];
+    expect(today).toBeGreaterThan(-1);
+    expect(range).toBeGreaterThan(-1);
+    expect(today).toBeLessThan(range);
   });
 
   it('keeps the Today card for a caller without profit read, with no profit in it', () => {
     const html = renderToString(<DashboardView data={seller()} nameOf={nameOf} choice={{ period: '7d' }} />);
-    expect(html).toContain('Today, 2026-10-07');
+    expect(html).toContain('Today, 7 Oct 2026');
     expect(html).toContain('Cash and mobile money');
     expect(html).toContain('UGX 3,600');
     expect(html).not.toContain('Profit today');

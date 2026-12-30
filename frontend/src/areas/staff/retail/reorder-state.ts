@@ -1,5 +1,6 @@
 import { qtyWords } from './units-state';
 import type { Reorder, ReorderBuildLine, ReorderLine } from '../../../api/reorder';
+import { showDate } from '../../../api/business-day';
 
 // The words and the order lines of the Running out page (issue #1150, ADR-177), pure so they are tested on their own.
 
@@ -143,6 +144,6 @@ export function madeHides(made: readonly MadeOrders<unknown>[], scope: MakeScope
 export function orderCaption(order: { order_no?: string; supplier_name?: string; expected_on?: string }, business?: string): string {
   const to = order.supplier_name ? `Hello ${order.supplier_name}, ` : 'Hello, ';
   const from = business ? ` from ${business}` : '';
-  const when = order.expected_on ? ` We would like it by ${order.expected_on}.` : '';
+  const when = order.expected_on ? ` We would like it by ${showDate(order.expected_on)}.` : '';
   return `${to}here is our order ${order.order_no ?? ''}${from}.${when} Please confirm what you can deliver.`.replace(/\s+\./g, '.');
 }
