@@ -1,6 +1,9 @@
-// Issue #1756: a customer whose add was sent and not answered yet, with the temporary id it goes under each time (ADR-153). They
+// Issue #1756: a customer whose add was sent and not chosen yet, with the temporary id it goes under each time (ADR-153). They
 // stand beside the forms and not in a form's draft, so a saved or cleared sale, another form and the app opened again all find
-// them. Each person has their own on the phone. They go when the add is answered, after a day, and at a sign-out.
+// them. Each person has their own on the phone. They go when the customer is chosen, a day after the last press, and at a sign-out.
+//
+// The one rule. The server's answer decides: a customer made now is chosen, and one it already had is asked about. It is not asked
+// only when the same person pressed again: the name and phone stood untouched since the press that made the id.
 
 interface Unanswered { name: string; phone: string; ref: string; at: number }
 
@@ -60,37 +63,47 @@ function write(userId: string, list: Unanswered[]): void {
 /** At a sign-out: the names go from the phone with the session. */
 export const forgetUnansweredCustomers = (userId: string | undefined): void => write(userId ?? '', []);
 
+/** One press of Add, sent under `ref`. `mine`: this name and phone, as they stand in the form, made the id. */
+export interface Press { ref: string; name: string; phone: string; mine: boolean }
+
 export interface NewCustomers {
   /**
-   * The id to send this customer under: the one an add of the same name still waits under, or a new one. One sent with another phone is
-   * taken too, since the person may be correcting it, and the answer then shows whose phone it has. `exact` is for a customer kept
-   * offline, where nobody can be asked: it takes one sent with the same phone, and one with no phone only of this form.
+   * Add was pressed. The press that still stands untouched is the same one again. Otherwise an add of this name that waits goes under its
+   * id, since the answer is then asked about; `offline` nobody can be asked, so only with the same phone. Otherwise the id is new.
    */
-  refFor: (name: string, phone: string, exact?: boolean) => string;
-  /** This add was answered, and only this one. */
-  made: (ref: string) => void;
-  waits: (ref: string) => boolean;
-  /** This open form made the id. One of an earlier form or visit may be of another person of that name, so its answer is always asked about. */
-  isOurs: (ref: string) => boolean;
+  press: (name: string, phone: string, offline?: boolean) => Press;
+  /** The name or phone was typed in, another customer chosen, or the sheet, the sale or the screen left: no press stands any more. */
+  touched: () => void;
+  /** The form is as it was at this press: only then may its answer choose the customer, or ask. */
+  stands: (press: Press) => boolean;
+  /** The person has this customer now, or said it is another one: the id is used up. */
+  settled: (ref: string) => void;
+  /** Whether an answer that chose nothing is worth words: not once its customer was chosen, nor while a newer press waits under the same id. */
+  isNews: (press: Press) => boolean;
 }
 
-/** `ours`: the ids made in the open form, as long as it is on the same sale, order or quotation. */
-export function newCustomersOf(userId: string, newId: () => string, ours: () => Set<string> = ((own) => () => own)(new Set<string>())): NewCustomers {
+/** `form` holds the press that stands in the open form. */
+export function newCustomersOf(userId: string, newId: () => string, form: { press: Press | null } = { press: null }): NewCustomers {
   return {
-    refFor: (name, phone, exact = false) => {
+    press: (name, phone, offline = false) => {
       const list = read(userId);
       const plain = plainPhone(phone);
       const same = list.filter((c) => c.name === name);
-      const own = (c: Unanswered) => ours().has(c.ref);
-      const alike = same.filter((c) => c.phone === plain);
-      const sent = alike.find(own) ?? (exact ? (plain === '' ? undefined : alike[0]) : alike[0] ?? same.find(own) ?? same[0]);
-      const next = sent ? { ...sent, phone: sent.phone === plain ? plain : UNSURE } : { name, phone: plain, ref: newId(), at: Date.now() };
-      if (!sent) ours().add(next.ref);
-      write(userId, [...list.filter((c) => c.ref !== next.ref), next]);
-      return next.ref;
+      const again = form.press?.name === name && samePhone(form.press.phone, phone) ? form.press : null;
+      const sent = again ? undefined : same.find((c) => c.phone === plain && !(offline && plain === '')) ?? (offline ? undefined : same[0]);
+      const press = again ?? { ref: sent?.ref ?? newId(), name, phone, mine: sent === undefined };
+      const before = list.find((c) => c.ref === press.ref);
+      const next = { name, phone: before && before.phone !== plain ? UNSURE : plain, ref: press.ref, at: Date.now() };
+      write(userId, [...list.filter((c) => c.ref !== press.ref), next]);
+      form.press = press;
+      return press;
     },
-    made: (ref) => write(userId, read(userId).filter((c) => c.ref !== ref)),
-    waits: (ref) => read(userId).some((c) => c.ref === ref),
-    isOurs: (ref) => ours().has(ref),
+    touched: () => { form.press = null; },
+    stands: (press) => form.press === press,
+    settled: (ref) => {
+      if (form.press?.ref === ref) form.press = null;
+      write(userId, read(userId).filter((c) => c.ref !== ref));
+    },
+    isNews: (press) => read(userId).some((c) => c.ref === press.ref) && (form.press === press || form.press?.ref !== press.ref),
   };
 }

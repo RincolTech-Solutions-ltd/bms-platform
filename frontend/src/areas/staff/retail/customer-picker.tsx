@@ -9,7 +9,7 @@ import { newIdempotencyKey } from './idempotency';
 import { canUse } from './permissions';
 import { ScreenToast, useSayDone } from './toast';
 import { Problem } from './ui';
-import { newCustomersOf, samePhone, type NewCustomers } from './unanswered-customers';
+import { newCustomersOf, samePhone, type NewCustomers, type Press } from './unanswered-customers';
 
 // A customer chosen from the list on a sale, an order or a quotation (issue #688): the list ends with "+ Add a customer" for
 // whoever may add customers (the Customers screen's permission), which adds one by name in a sheet over the form and chooses
@@ -17,24 +17,21 @@ import { newCustomersOf, samePhone, type NewCustomers } from './unanswered-custo
 
 const CUSTOMERS = ['retail', 'customers'];
 
-/**
- * The temporary ids of the customers this person added that are not answered yet (issue #1756), for the form of `formKey`. A form that
- * goes on to the next sale has a new key, and what it sent before is then of an earlier one.
- */
+/** What this person's adds of customers go under (issue #1756), for the form of `formKey`: a form that goes on to the next sale has a new key. */
 export function useNewCustomers(formKey: string): NewCustomers {
   const { me } = useStaff();
   const userId = me.user_id ?? '';
-  const form = useRef({ key: formKey, ours: new Set<string>() });
-  if (form.current.key !== formKey) form.current = { key: formKey, ours: new Set() };
-  return useMemo(() => newCustomersOf(userId, newIdempotencyKey, () => form.current.ours), [userId]);
+  const form = useRef<{ key: string; press: Press | null }>({ key: formKey, press: null });
+  if (form.current.key !== formKey) Object.assign(form.current, { key: formKey, press: null });
+  return useMemo(() => newCustomersOf(userId, newIdempotencyKey, form.current), [userId]);
 }
 
 /** A number stays on one line; other words a person typed as the contact may break. */
 const Contact = ({ text }: { text: string }) => (/^[+\d\s()-]{1,20}$/.test(text) ? <span className="one-line">{text}</span> : <>{text}</>);
 
 /**
- * The server answered with the customer of an earlier add (issue #1756): its phone is not the one typed, or the add was of an earlier form.
- * It may be the same person or another one of that name, so the person decides. `typed`: the phone typed, or empty.
+ * The server already had a customer under this add's id (issue #1756). It may be the same person or another one of that name, so the
+ * person decides. `typed`: the phone typed, or empty.
  */
 export function CustomerFound({ customer, typed, onUse, onAnother }: { customer: Customer; typed: string; onUse: () => void; onAnother: () => unknown }) {
   const [busy, setBusy] = useState(false);
@@ -70,8 +67,8 @@ export function CustomerFound({ customer, typed, onUse, onAnother }: { customer:
   );
 }
 
-/** An answer with the add it belongs to. */
-interface Answer { customer: Customer; name: string; ref: string }
+/** An answer with the press it belongs to. */
+interface Answer { customer: Customer & { replayed?: boolean }; press: Press }
 
 export function CustomerPicker({ id, label, placeholder, customers, value, onChange, hint, quietWhenEmpty = false, onTyped, newCustomers, onLate }: {
   id: string;
@@ -88,10 +85,10 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
   /** Of the form this picker is in. */
   newCustomers: NewCustomers;
   /**
-   * The answer came after its sheet was closed or this picker has gone: the name that was sent, and the customer. True when the form took
-   * the customer for a name it still holds; otherwise the customer is only in the list (issue #1756).
+   * This picker went before the answer came, with the name standing in the form as it was sent. True when the form took the customer;
+   * otherwise the customer is only in the list (issue #1756).
    */
-  onLate?: (name: string, customer: Customer) => boolean;
+  onLate?: (customer: Customer) => boolean;
   /**
    * The customer is optional and a typed name is enough (an order, a quotation): with no customers the select offers only
    * "+ Add a customer", never the empty line, and with no way to add one the field is left out, as before #688. It is never
@@ -103,43 +100,47 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
   const queryClient = useQueryClient();
   // The screen's own toast, or the app's where the screen gives none (Sell, orders, quotations).
   const appToast = useSayDone();
-  const screenToast = useContext(ScreenToast) ?? ((text: string) => appToast(text));
+  const screenToast = useContext(ScreenToast) ?? ((text: string, tone: 'success' | 'info') => appToast(text, undefined, tone));
   const canAdd = canUse(me, 'buyers');
-  // The add the open sheet sent last: only its answer may choose a customer (issue #1756).
-  const sent = useRef<string | null>(null);
+  // As they are when an answer comes.
+  const now = useRef({ here: true, value });
+  now.current.value = value;
+  useEffect(() => {
+    now.current.here = true;
+    return () => { now.current.here = false; };
+  }, []);
   const [found, setFound] = useState<Answer | null>(null);
-  useEffect(() => () => { sent.current = null; }, []);
   const create = async (name: string): Promise<Answer> => {
-    const ref = newCustomers.refFor(name, '');
-    sent.current = ref;
-    return { customer: await retail.createCustomer({ name, client_ref: ref }), name, ref };
+    const press = newCustomers.press(name, '');
+    return { customer: await retail.createCustomer({ name, client_ref: press.ref }), press };
   };
-  const listed = ({ customer: c, ref }: Answer) => {
-    newCustomers.made(ref);
+  const listed = (c: Customer) => {
     queryClient.setQueryData<Customer[]>(CUSTOMERS, (was) => was && [...was.filter((x) => x.id !== c.id), c]);
     void queryClient.invalidateQueries({ queryKey: CUSTOMERS });
   };
-  const choose = (answer: Answer, done: (row: Picked) => void, said = 'Added') => {
-    const { customer: c } = answer;
-    listed(answer);
+  const choose = ({ customer: c, press }: Answer, done: (row: Picked) => void, said = 'Added') => {
+    newCustomers.settled(press.ref);
+    listed(c);
     screenToast(`${said} the customer ${c.name ?? ''}.`, 'success');
     done({ value: c.id ?? '', label: c.name ?? '' });
   };
   const answered = (answer: Answer, done: (row: Picked) => void) => {
-    const { customer: c, name, ref } = answer;
-    // No phone is typed here, so one in the answer is of a customer added before. So may be any answer to an id of an earlier form.
-    const certain = newCustomers.isOurs(ref) && samePhone('', c.contact);
-    if (sent.current === ref) {
-      if (certain) choose(answer, done);
+    const { customer: c, press } = answer;
+    const sure = c.replayed !== true || press.mine;
+    const { here, value: chosen } = now.current;
+    const stands = newCustomers.stands(press);
+    if (stands && here) {
+      if (sure) choose(answer, done);
       else setFound(answer);
       return;
     }
-    // Answered or kept offline already, by the same add sent again.
-    const waited = newCustomers.waits(ref);
-    listed(answer);
-    if (!waited) return;
-    const taken = certain && onLate?.(name, c) === true;
-    screenToast(taken ? `Added the customer ${c.name ?? ''}.` : `${c.name ?? ''} is now in your customers, but not chosen here.`, taken ? 'success' : 'info');
+    listed(c);
+    if (stands && sure && onLate?.(c) === true) {
+      newCustomers.settled(press.ref);
+      screenToast(`Added the customer ${c.name ?? ''}.`, 'success');
+    } else if (newCustomers.isNews(press) && chosen !== c.id) {
+      screenToast(`${c.name ?? ''} is now in your customers${here ? ', but not chosen here' : ''}.`, 'info');
+    }
   };
   if (quietWhenEmpty && !canAdd && customers.data !== undefined && customers.data.length === 0) return null;
   return (
@@ -149,12 +150,12 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
       thing="customer"
       options={(customers.data ?? []).map((c) => ({ value: c.id ?? '', label: c.name ?? '' }))}
       value={value}
-      onChange={onChange}
+      onChange={(customerId) => { newCustomers.touched(); onChange(customerId); }}
       placeholder={placeholder}
       canAdd={canAdd}
       addOnlyWhenEmpty={quietWhenEmpty}
       hint={hint}
-      onClosed={() => { sent.current = null; setFound(null); onTyped?.(''); }}
+      onClosed={() => { newCustomers.touched(); setFound(null); onTyped?.(''); }}
       loading={customers.data === undefined}
       load={customers}
       empty="No customers yet."
@@ -165,8 +166,8 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
           typed=""
           onUse={() => choose(found, done, 'Chose')}
           onAnother={async () => {
-            newCustomers.made(found.ref);
-            answered(await create(found.name), done);
+            newCustomers.settled(found.press.ref);
+            answered(await create(found.press.name), done);
           }}
         />
       ) : (
@@ -178,7 +179,7 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
             name: 'Name of the new customer',
             send: 'Add customer',
             maxLength: 200,
-            onTyped,
+            onTyped: (name) => { newCustomers.touched(); onTyped?.(name); },
             create,
             onAdded: (answer: Answer) => answered(answer, done),
           }}

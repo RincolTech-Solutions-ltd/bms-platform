@@ -23,6 +23,10 @@ const createStocktake = vi.fn();
 const createCustomer = vi.fn();
 const branchRoles = vi.fn();
 const scanned = vi.fn();
+/** What the search finds. */
+let shelf: Product[] = [];
+/** The customers saved on the phone. */
+let onPhone: { id: string; name: string }[] = [];
 vi.mock('../api/retail', async (original) => {
   const real = await original<typeof import('../api/retail')>();
   return {
@@ -33,7 +37,7 @@ vi.mock('../api/retail', async (original) => {
       listUnits: () => Promise.resolve([{ id: 'u1', name: 'piece', active: true, product_count: 1, version: 1 }]),
       similarProducts: () => Promise.resolve({ exact: [], similar: [] }),
       nameHints: () => Promise.resolve({ items: [], categories: [] }),
-      listProducts: () => Promise.resolve([]),
+      listProducts: () => Promise.resolve(shelf),
       listCustomers: () => Promise.resolve([{ id: 'k1', name: 'Test Customer 01' }]),
       branchRoles: () => branchRoles(),
       findByBarcode: (...a: unknown[]) => scanned(...a),
@@ -74,12 +78,14 @@ afterEach(() => {
   createCustomer.mockReset();
   branchRoles.mockReset();
   scanned.mockReset();
+  shelf = [];
+  onPhone = [];
   sessionStorage.clear();
   localStorage.clear();
 });
 
 function sell(online: boolean, me = admin) {
-  const phone = testOffline(me, { online, catalogue });
+  const phone = testOffline(me, { online, catalogue: { ...catalogue, customers: onPhone } });
   if (!phone) throw new Error('an administrator sells offline');
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // The shop is chosen in a select beside the page, as in the side menu.
@@ -442,7 +448,7 @@ describe('one new customer on Sell, however often it is sent (issue #1756)', () 
 
   it('a credit sale sends the customer it adds under one id too', async () => {
     const onCredit = { ...admin, module_capabilities: { ...admin.module_capabilities, retail: ['customer_accounts'] } };
-    createCustomer.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ id: 'b9', name: NAME });
+    createCustomer.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ id: 'b9', name: NAME, replayed: true });
     sell(true, onCredit);
     fireEvent.click(await screen.findByRole('radio', { name: /credit/i }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add a new customer' }));
@@ -455,6 +461,8 @@ describe('one new customer on Sell, however often it is sent (issue #1756)', () 
     const refs = createCustomer.mock.calls.map((c) => (c[0] as { client_ref?: string }).client_ref);
     expect(refs[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(refs[1]).toBe(refs[0]);
+    await waitFor(() => expect((screen.getByLabelText('Customer') as HTMLSelectElement).value).toBe('b9'));
+    expect(screen.queryByTestId('customer-found')).toBeNull();
   });
 
   const toKeep = (name: string) => screen.findByRole('button', { name: `Keep ${name} as a new customer` });
@@ -474,8 +482,65 @@ describe('one new customer on Sell, however often it is sent (issue #1756)', () 
     await waitFor(() => expect(offlineName()?.value).toBe('Test Customer 10'));
     await answer({ id: 'b9', name: NAME });
     expect(offlineName()?.value).toBe('Test Customer 10');
-    expect(await screen.findAllByText(`${NAME} is now in your customers, but not chosen here.`)).not.toHaveLength(0);
+    expect(await screen.findAllByText(`${NAME} is now in your customers.`)).not.toHaveLength(0);
     expect(screen.queryByText(`Added the customer ${NAME}.`)).toBeNull();
+  });
+
+  it('a late answer leaves the customer chosen from those on the phone', async () => {
+    onPhone = [{ id: 'k1', name: 'Test Customer 01' }];
+    const { net, answer } = await sent();
+    net(false);
+    await waitFor(() => expect(offlineName()?.value).toBe(NAME));
+    const saved = () => screen.getByLabelText('Customer saved on this phone') as HTMLSelectElement;
+    fireEvent.change(saved(), { target: { value: 'k1' } });
+    await answer({ id: 'b9', name: NAME, replayed: false });
+    expect(saved().value).toBe('k1');
+  });
+
+  it('a late answer leaves the receipt name changed while the network was back', async () => {
+    const { net, answer } = await sent();
+    net(false);
+    await waitFor(() => expect(offlineName()?.value).toBe(NAME));
+    net(true);
+    fireEvent.click(await screen.findByRole('button', { name: /^Name on the receipt/ }));
+    fireEvent.change(await screen.findByLabelText('Customer name (optional)'), { target: { value: 'Test Customer 10' } });
+    net(false);
+    await waitFor(() => expect(offlineName()?.value).toBe('Test Customer 10'));
+    await answer({ id: 'b9', name: NAME, replayed: false });
+    expect(offlineName()?.value).toBe('Test Customer 10');
+  });
+
+  it('a late answer leaves another buyer whose name stood on the sale before the add', async () => {
+    const both = { ...admin, module_capabilities: { ...admin.module_capabilities, retail: ['price_lists', 'customer_accounts'] } };
+    let ok: (c: unknown) => void = () => undefined;
+    createCustomer.mockImplementationOnce(() => new Promise((yes) => { ok = yes; }));
+    const { net } = sell(true, both);
+    fireEvent.click(await screen.findByRole('radio', { name: /credit/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a new customer' }));
+    fireEvent.change(screen.getByLabelText('Customer name'), { target: { value: 'Test Customer 10' } });
+    fireEvent.click(screen.getByRole('radio', { name: /cash/i }));
+    fireEvent.click(await row());
+    fireEvent.change(await screen.findByLabelText(/^Customer \(optional\)/), { target: { value: ADD_CHOICE } });
+    const sheet = await screen.findByRole('dialog', { name: 'Add a customer' });
+    fireEvent.change(within(sheet).getByLabelText(/^Name of the new customer/), { target: { value: NAME } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add customer' }));
+    await waitFor(() => expect(createCustomer).toHaveBeenCalledTimes(1));
+    net(false);
+    await waitFor(() => expect(offlineName()?.value).toBe('Test Customer 10'));
+    await act(async () => ok({ id: 'b9', name: NAME, replayed: false }));
+    expect(offlineName()?.value).toBe('Test Customer 10');
+  });
+
+  it('a name emptied and typed again offline is the next buyer, under another id', async () => {
+    const { net, lose, phone, ref } = await sent();
+    net(false);
+    await lose();
+    await waitFor(() => expect(offlineName()?.value).toBe(NAME));
+    fireEvent.change(offlineName() as HTMLInputElement, { target: { value: '' } });
+    fireEvent.change(offlineName() as HTMLInputElement, { target: { value: NAME } });
+    fireEvent.click(await toKeep(NAME));
+    await waitFor(() => expect(phone.engine.snapshot().items).toHaveLength(1));
+    expect(phone.engine.snapshot().items[0]?.id).not.toBe(ref);
   });
 
   it('a late answer leaves another customer kept offline on the sale, also once the network is back', async () => {
@@ -554,14 +619,15 @@ describe('one new customer on Sell, however often it is sent (issue #1756)', () 
     }
     const buyer = () => screen.queryByLabelText('Customer') as HTMLSelectElement | null;
     async function open() {
-      sell(true, onCredit);
+      const page = sell(true, onCredit);
       fireEvent.click(await screen.findByRole('radio', { name: /credit/i }));
       await fields();
+      return page;
     }
     /** Sent with one phone and no answer, then with another; the server has it with the first. */
     async function corrected() {
       await open();
-      createCustomer.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ id: 'b9', name: NAME, contact: '0772 000 111' });
+      createCustomer.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ id: 'b9', name: NAME, contact: '0772 000 111', replayed: true });
       number('0772 000 111');
       await press();
       number('0701 000 222');
@@ -578,7 +644,7 @@ describe('one new customer on Sell, however often it is sent (issue #1756)', () 
       cleanup();
       await act(async () => ok({ id: 'b9', name: NAME }));
       sessionStorage.clear();
-      createCustomer.mockResolvedValueOnce({ id: 'b9', name: NAME }).mockResolvedValueOnce({ id: 'b10', name: NAME });
+      createCustomer.mockResolvedValueOnce({ id: 'b9', name: NAME, replayed: true }).mockResolvedValueOnce({ id: 'b10', name: NAME });
       await open();
       await press();
       const question = await screen.findByTestId('customer-found');
@@ -603,7 +669,7 @@ describe('one new customer on Sell, however often it is sent (issue #1756)', () 
 
     it('or adds another one with the typed phone, under one id of its own', async () => {
       const question = await corrected();
-      createCustomer.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ id: 'b10', name: NAME, contact: '0701 000 222' });
+      createCustomer.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ id: 'b10', name: NAME, contact: '0701 000 222', replayed: true });
       fireEvent.click(within(question).getByRole('button', { name: 'Add another customer' }));
       await waitFor(() => expect(createCustomer).toHaveBeenCalledTimes(3));
       await press();
@@ -623,6 +689,112 @@ describe('one new customer on Sell, however often it is sent (issue #1756)', () 
       await press();
       await waitFor(() => expect(buyer()?.value).toBe('b10'));
       expect(refs()[1]).not.toBe(refs()[0]);
+    });
+
+    const lost = () => createCustomer.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const pickExisting = () => fireEvent.click(screen.getByRole('button', { name: 'Pick an existing customer' }));
+    const typeName = (value: string) => fireEvent.change(screen.getByLabelText('Customer name'), { target: { value } });
+    /** An add that waits for its answer. */
+    async function waiting() {
+      let ok: (c: unknown) => void = () => undefined;
+      createCustomer.mockImplementationOnce(() => new Promise((yes) => { ok = yes; }));
+      await press();
+      return (c: unknown) => act(async () => ok(c));
+    }
+
+    it.each([
+      ['Pick an existing customer was pressed', async () => { pickExisting(); await fields(); }],
+      ['the name was typed again', async () => { typeName(''); typeName(NAME); }],
+      ['the phone was typed and taken out', async () => { number('0701 000 222'); number(''); }],
+    ])('asks who the next buyer of that name is once %s', async (_way, next) => {
+      await open();
+      lost();
+      await press();
+      await next();
+      createCustomer.mockResolvedValueOnce({ id: 'b9', name: NAME, replayed: true });
+      await press();
+      expect(await screen.findByTestId('customer-found')).toBeTruthy();
+      expect(refs()[1]).toBe(refs()[0]);
+      expect(buyer()).toBeNull();
+      // The question goes with the name it is about.
+      typeName('Test Customer 10');
+      expect(screen.queryByTestId('customer-found')).toBeNull();
+    });
+
+    it('asks who the next buyer of that name is when the lines were removed, not the sale cleared', async () => {
+      shelf = [rope];
+      await open();
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'Test Rope' } });
+      fireEvent.click(await screen.findByRole('option', { name: /Test Rope 5m/ }));
+      await waitFor(() => expect(lines()).toHaveLength(1));
+      lost();
+      await press();
+      fireEvent.click(screen.getByRole('button', { name: 'Remove Test Rope 5m' }));
+      await waitFor(() => expect(lines()).toHaveLength(0));
+      typeName('');
+      typeName(NAME);
+      createCustomer.mockResolvedValueOnce({ id: 'b9', name: NAME, replayed: true });
+      await press();
+      expect(await screen.findByTestId('customer-found')).toBeTruthy();
+      expect(buyer()).toBeNull();
+    });
+
+    it('asks nothing about an add of an earlier visit that never reached the server', async () => {
+      await open();
+      lost();
+      await press();
+      cleanup();
+      sessionStorage.clear();
+      createCustomer.mockResolvedValueOnce({ id: 'b9', name: NAME, replayed: false });
+      await open();
+      await press();
+      await waitFor(() => expect(buyer()?.value).toBe('b9'));
+      expect(refs()[1]).toBe(refs()[0]);
+    });
+
+    it('a late answer leaves the same name typed again for the next buyer', async () => {
+      await open();
+      const answer = await waiting();
+      pickExisting();
+      await fields();
+      await answer({ id: 'b9', name: NAME, replayed: false });
+      expect((screen.getByLabelText('Customer name') as HTMLInputElement).value).toBe(NAME);
+      expect(buyer()).toBeNull();
+      const said = await screen.findByText(`${NAME} is now in your customers, but not chosen here.`);
+      expect(said.closest('.toast')?.className).toContain('toast-info');
+    });
+
+    it('a late answer changes nothing on a sale that was sent meanwhile', async () => {
+      shelf = [rope];
+      const page = await open();
+      const answer = await waiting();
+      fireEvent.click(screen.getByRole('radio', { name: /cash/i }));
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'Test Rope' } });
+      fireEvent.click(await screen.findByRole('option', { name: /Test Rope 5m/ }));
+      await waitFor(() => expect(lines()).toHaveLength(1));
+      // The session is over, so the sale stays on the form as it was sent.
+      setAccessToken(null);
+      fireEvent.click(screen.getByRole('button', { name: /^Record sale/ }));
+      await screen.findByTestId('lost-answer');
+      page.net(false);
+      await answer({ id: 'b9', name: NAME, replayed: false });
+      expect(screen.queryByText(`Customer ${NAME} added`)).toBeNull();
+      expect(await screen.findByText(`${NAME} is now in your customers, but not chosen here.`)).toBeTruthy();
+    });
+
+    it('a late answer of an earlier visit says nothing once that customer was chosen', async () => {
+      await open();
+      const answer = await waiting();
+      cleanup();
+      sessionStorage.clear();
+      createCustomer.mockResolvedValueOnce({ id: 'b9', name: NAME, replayed: true });
+      await open();
+      await press();
+      fireEvent.click(within(await screen.findByTestId('customer-found')).getByRole('button', { name: 'Use this customer' }));
+      await waitFor(() => expect(buyer()?.value).toBe('b9'));
+      await answer({ id: 'b9', name: NAME, replayed: false });
+      expect(screen.queryByText(new RegExp('is now in your customers'))).toBeNull();
+      expect(buyer()?.value).toBe('b9');
     });
 
     it('a late answer leaves the customer chosen from the list meanwhile', async () => {
