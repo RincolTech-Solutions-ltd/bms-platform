@@ -27,7 +27,7 @@ for (const [kind, w, h] of [['new', 888, 2024], ['old', 824, 1800]] as const) {
         await openLayout(page, `layout/help-video.html?w=${w}&h=${h}${tabs ? '&tabs=1' : ''}`, video);
         await settle(video);
         const box = await video.evaluate((el) => ({
-          w: el.clientWidth, h: el.clientHeight, all: el.getBoundingClientRect(), column: el.parentElement!.clientWidth, page: document.documentElement.scrollWidth,
+          w: el.clientWidth, h: el.clientHeight, all: el.getBoundingClientRect(), column: el.closest('figure')!.clientWidth, page: document.documentElement.scrollWidth,
         }));
         const room = height - BAR - tabs;
         expect(Math.abs(box.h - (box.w * h) / w), 'its own shape').toBeLessThanOrEqual(3);
