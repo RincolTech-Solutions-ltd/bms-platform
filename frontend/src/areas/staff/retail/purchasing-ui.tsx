@@ -5,7 +5,7 @@ import { useCallback, useContext, useRef, useState, useSyncExternalStore, type R
 import { retail, type Supplier } from '../../../api/retail';
 import { AddByName, EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { useSayLate } from './toast';
-import { PickerWithAdd, notChosen } from '../../../app/ui/PickerWithAdd';
+import { PickerWithAdd, lateWords, nowIn } from '../../../app/ui/PickerWithAdd';
 import { useOptionalStaff } from '../context';
 import { canUse } from './permissions';
 import { branchLabel } from '../../../auth/branch';
@@ -163,7 +163,7 @@ export function SupplierField({ id, label = 'Supplier', value, suppliers, disabl
           onAdded: (supplier: Supplier) => {
             queryClient?.setQueryData<Supplier[]>(['retail', 'suppliers'], (was) => was && [...was.filter((s) => s.id !== supplier.id), supplier]);
             void queryClient?.invalidateQueries({ queryKey: ['retail', 'suppliers'] });
-            if (!done({ value: supplier.id ?? '', label: supplier.name ?? '' })) say(notChosen(supplier.name, 'suppliers'));
+            say(lateWords(done({ value: supplier.id ?? '', label: supplier.name ?? '' }), nowIn(supplier.name, 'suppliers')));
           },
         }} />
       )}

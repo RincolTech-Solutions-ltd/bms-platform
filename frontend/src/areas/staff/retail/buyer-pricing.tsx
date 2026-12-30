@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { retail, type Customer } from '../../../api/retail';
 import { useStaff } from '../context';
-import { notChosen } from '../../../app/ui/PickerWithAdd';
+import { lateWords, nowIn, useLateOutcome } from '../../../app/ui/PickerWithAdd';
 import { useSayLate } from './toast';
 import { PRICELIST_MANAGE, PRICE_LISTS, capabilityOn, holds } from './permissions';
 import { ChangedMeanwhile, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
@@ -26,6 +26,7 @@ export function BuyerPricing({ row, onSaved, onRead }: { row: Customer; onSaved?
   const form = useEditForm<Customer>();
   const { from } = form;
   const [groupId, setGroupId] = useState('');
+  const late = useLateOutcome(groupId);
   const [listId, setListId] = useState('');
   const [filled, setFilled] = useState(0);
   if (from && filled !== form.round) {
@@ -71,7 +72,7 @@ export function BuyerPricing({ row, onSaved, onRead }: { row: Customer; onSaved?
               onAdded: (group, open) => {
                 void queryClient.invalidateQueries({ queryKey: ['retail', 'customer-groups'] });
                 if (open) setGroupId(group.id ?? '');
-                else say(notChosen(group.name, 'customer groups'));
+                else say(lateWords(late(group.id), nowIn(group.name, 'customer groups')));
               },
             }} />
           ) : (

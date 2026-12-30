@@ -259,11 +259,15 @@ export function useSayDone(): typeof sayDone {
   return say;
 }
 
-/** For an answer that came after its add sheet was closed (issue #1771): the screen's own toast, or the app's where the screen gives none. */
-export function useSayLate(): (message: string) => void {
+/** For an answer that came after its add sheet was closed (issue #1771): the screen's own toast, or the app's where the screen gives none; null says nothing. */
+export function useSayLate(): (message: string | null) => void {
   const screen = useContext(ScreenToast);
   const app = useSayDone();
-  return (message) => (screen ? screen(message, 'info') : app(message, undefined, 'info'));
+  return (message) => {
+    if (message === null) return;
+    if (screen) screen(message, 'info');
+    else app(message, undefined, 'info');
+  };
 }
 
 /** The server's own refusal: nothing was saved. Anything else (no answer, a 5xx, the app updating, a key still being worked on) may have been. */

@@ -4,7 +4,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { retail, type CashParty, type Category, type ExpenseCategory, type Supplier, type Unit } from '../../../api/retail';
+import { markDropped } from '../../../api/client';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
+import { OfflineProvider } from '../../../offline/offline-context';
+import { testOffline } from '../../../offline/test-kit';
 import { ADD_CHOICE } from '../../../app/ui/PickerWithAdd';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { pickChoice } from '../../../test-utils/item-picker';
@@ -34,6 +37,8 @@ const branch = me.branches?.[0]?.id ?? '';
 const toast = vi.fn();
 /** Whether the screen gives its parts a toast of its own. */
 let ownToast = true;
+/** The phone keeps entries, for the tests where its network goes. */
+let phone: ReturnType<typeof testOffline> = null;
 const row = (id: string, name: string) => ({ id, name, active: true, version: 1 });
 
 beforeEach(() => {
@@ -43,6 +48,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   toast.mockReset();
+  phone = null;
   sessionStorage.clear();
   localStorage.clear();
   vi.restoreAllMocks();
@@ -53,16 +59,22 @@ function draw(node: ReactElement, seed: (client: QueryClient) => void = () => un
   seed(client);
   render(
     <QueryClientProvider client={client}>
-      <StaffContext.Provider value={{ me, branch }}><ScreenToast.Provider value={ownToast ? toast : null}>{node}</ScreenToast.Provider><DoneToast /></StaffContext.Provider>
+      <StaffContext.Provider value={{ me, branch }}><ScreenToast.Provider value={ownToast ? toast : null}><OfflineProvider value={phone}>{node}</OfflineProvider></ScreenToast.Provider><DoneToast /></StaffContext.Provider>
     </QueryClientProvider>,
   );
 }
 
 /** The route `name` answers only when told to. */
 function waiting(name: 'createCategory' | 'createUnit' | 'createSupplier' | 'createCashParty' | 'createExpenseItem' | 'createCustomerGroup') {
-  let ok: (row: unknown) => void = () => undefined;
-  const spy = vi.spyOn(retail, name).mockImplementation((() => new Promise((yes) => { ok = yes; })) as never);
-  return { sent: () => waitFor(() => expect(spy).toHaveBeenCalledTimes(1)), answer: (made: unknown) => act(async () => { ok(made); await new Promise((r) => setTimeout(r, 0)); }) };
+  const sends: { ok: (row: unknown) => void; lost: (e: Error) => void }[] = [];
+  const spy = vi.spyOn(retail, name).mockImplementation((() => new Promise((ok, lost) => { sends.push({ ok, lost }); })) as never);
+  const after = (act_: () => void) => act(async () => { act_(); await new Promise((r) => setTimeout(r, 0)); });
+  return {
+    sent: (n = 1) => waitFor(() => expect(spy).toHaveBeenCalledTimes(n)),
+    /** `n`: which send is answered, the first one unless said. */
+    answer: (made: unknown, n = 1) => after(() => sends[n - 1]?.ok(made)),
+    lose: () => after(() => sends[0]?.lost(markDropped(new TypeError('Failed to fetch')))),
+  };
 }
 
 /** What the app said, in the screen's own toast or the app's. */
@@ -97,13 +109,13 @@ const buying = fromPicker(/^Supplier/);
 const SHEETS: [string, Sheet][] = [
   ['category', {
     route: 'createCategory', title: 'Add a category', name: /^Name of the new category/, send: 'Add category', second: 'x2', now: chosen,
-    open: () => draw(<Holds>{(v, set) => <CategoryPicker id="c" categories={[row('x1', 'Test One'), row('x2', 'Test Two')] as Category[]} value={v} onChange={set} />}</Holds>),
+    open: () => draw(<Holds>{(v, set) => <CategoryPicker id="c" categories={[row('x1', 'Test One'), row('x2', 'Test Two')] as Category[]} value={v} onChange={set} keeps />}</Holds>),
     add: async () => { fireEvent.click(screen.getByRole('combobox', { name: /^Category/ })); fireEvent.click(await screen.findByRole('button', { name: '+ Add a category' })); },
     other: async () => { fireEvent.click(screen.getByRole('combobox', { name: /^Category/ })); fireEvent.click(await screen.findByRole('option', { name: 'Test Two' })); },
   }],
   ['unit', {
     route: 'createUnit', title: 'Add a unit', name: /^Name of the new unit/, send: 'Add unit', second: 'x2', ...fromSelect(/^Single unit/),
-    open: () => draw(<Holds>{(v, set) => <UnitPicker id="u" units={[row('x1', 'one'), row('x2', 'two')] as Unit[]} loading={false} value={v} onChange={set} error={null} showError={false} />}</Holds>),
+    open: () => draw(<Holds>{(v, set) => <UnitPicker id="u" units={[row('x1', 'one'), row('x2', 'two')] as Unit[]} loading={false} value={v} onChange={set} error={null} showError={false} keeps />}</Holds>),
   }],
   ['supplier of an order or invoice', {
     route: 'createSupplier', title: 'Add a supplier', name: /^Name of the new supplier/, send: 'Add supplier', second: 'x2', ...fromSelect(/^Supplier/),
@@ -122,7 +134,7 @@ const SHEETS: [string, Sheet][] = [
   }],
   ['beneficiary', {
     route: 'createCashParty', title: 'Add a beneficiary', name: /^Name$/, send: 'Add to the list', second: 'x2', now: chosen, add: () => party.tap('+ Add a beneficiary'), other: () => party.tap('Test Two'),
-    open: () => draw(<Holds>{(v, set) => <PartyPicker id="p" label="Beneficiary" kinds={['other']} thing="beneficiary" noneLabel="No beneficiary" optional value={v} onChange={set}
+    open: () => draw(<Holds>{(v, set) => <PartyPicker id="p" label="Beneficiary" kinds={['other']} thing="beneficiary" noneLabel="No beneficiary" optional keeps value={v} onChange={set}
       parties={[{ ...row('x1', 'Test One'), kind: 'other' }, { ...row('x2', 'Test Two'), kind: 'other' }] as CashParty[]} />}</Holds>),
   }],
 ];
@@ -130,15 +142,21 @@ const SHEETS: [string, Sheet][] = [
 describe.each(SHEETS)('the add sheet of a %s, answered after it was closed', (_, s) => {
   beforeEach(() => { ownToast = true; });
   const sheet = () => screen.findByRole('dialog', { name: s.title });
-  async function sentAndClosed() {
-    const route = waiting(s.route);
-    s.open();
+  async function send(route: ReturnType<typeof waiting>, n: number) {
     await s.add();
     fireEvent.change(within(await sheet()).getByLabelText(s.name), { target: { value: 'Test Nine' } });
     fireEvent.click(within(await sheet()).getByRole('button', { name: s.send }));
-    await route.sent();
+    await route.sent(n);
+  }
+  async function closedAfter(route: ReturnType<typeof waiting>) {
+    s.open();
+    await send(route, 1);
     fireEvent.click(within(await sheet()).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: s.title })).toBeNull());
+  }
+  async function sentAndClosed() {
+    const route = waiting(s.route);
+    await closedAfter(route);
     return () => route.answer(row('x9', 'Test Nine'));
   }
 
@@ -154,6 +172,32 @@ describe.each(SHEETS)('the add sheet of a %s, answered after it was closed', (_,
     // Never with the green check of something chosen.
     expect(own ? toast.mock.calls.at(-1)?.[1] : document.querySelector('.toast')?.className).toContain('info');
     expect(said()).not.toContain('Added the');
+  });
+
+  it.each([true, false])('says nothing of the record that was chosen meanwhile (the screen has its own toast: %s)', async (own) => {
+    ownToast = own;
+    const route = waiting(s.route);
+    await closedAfter(route);
+    await send(route, 2);
+    await route.answer(row('x9', 'Test Nine'), 2);
+    await waitFor(() => expect(s.now()).toMatch(/x9|Test Nine/));
+    await route.answer(row('x9', 'Test Nine'));
+    expect(s.now()).toMatch(/x9|Test Nine/);
+    expect(said()).not.toMatch(/not chosen here|is now in your/);
+  });
+
+  // The supplier of an order or invoice is only ever added online.
+  if (!(s.route === 'createSupplier' && s.now === chosen)) it('kept on the phone once the network has gone, says it was not chosen', async () => {
+    phone = testOffline(me, { online: true });
+    const route = waiting(s.route);
+    await closedAfter(route);
+    await s.other();
+    act(() => phone?.connectivity.set(false));
+    await route.lose();
+    await waitFor(() => expect(phone?.engine.snapshot().items).toHaveLength(1));
+    await waitFor(() => expect(said()).toContain('Test Nine is saved on this phone, but not chosen here.'));
+    expect(said()).not.toContain('Test Nine saved on this phone.');
+    expect(s.now()).toContain(s.second);
   });
 
   it('leaves the sheet that was opened again, with what is typed in it', async () => {
@@ -185,6 +229,28 @@ describe('an add with no sheet of its own, answered after it was closed', () => 
     expect(screen.getByTestId('expense-item-chosen').textContent).toBe('Chosen: Test Fuel');
     expect(said()).toContain('Test Nine is now in your expense items, but not chosen here.');
     await pickChoice('Item', 'Test Nine');
+  });
+
+  it('an expense item that was chosen meanwhile is not called not chosen', async () => {
+    const route = waiting('createExpenseItem');
+    const item = (id: string, name: string) => ({ ...row(id, name), requires_explanation: false });
+    vi.spyOn(retail, 'listExpenseCategories').mockImplementation(() => new Promise(() => undefined));
+    draw(<ExpenseForm branchId={branch} />, (c) => c.setQueryData(['retail', 'expense-categories', true], [{ ...row('c1', 'Test Transport'), items: [item('i1', 'Test Fuel')] }] as ExpenseCategory[]));
+    await pickChoice('Category', 'Test Transport');
+    const send = async (n: number) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add a new item' }));
+      fireEvent.change(screen.getByLabelText(/Name of the new item/), { target: { value: 'Test Nine' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add to the list' }));
+      await route.sent(n);
+    };
+    await send(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await send(2);
+    await route.answer(item('i9', 'Test Nine'), 2);
+    expect(screen.getByTestId('expense-item-chosen').textContent).toBe('Chosen: Test Nine');
+    await route.answer(item('i9', 'Test Nine'));
+    expect(screen.getByTestId('expense-item-chosen').textContent).toBe('Chosen: Test Nine');
+    expect(said()).not.toMatch(/not chosen here|is now in your/);
   });
 
   it('a customer group is not chosen', async () => {
@@ -226,6 +292,8 @@ describe('an add with no sheet of its own, answered after it was closed', () => 
     fireEvent.click(screen.getByRole('button', { name: 'Another part', hidden: true }));
     await route.answer(row('x9', 'nine'));
     expect(chosen()).toBe('x1');
+    // The form has gone, so nothing is said of what it has chosen.
+    expect(said()).toContain('nine is now in your units.');
   });
 
   it('the unit a pack holds stays the one chosen meanwhile', async () => {

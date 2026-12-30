@@ -33,7 +33,7 @@ import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsA
 import { AddButton, ScreenLink } from './screen-link';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { hasEarlierStep, readParam, useAddressText, useAddressValue, writeParams } from '../../../app/back';
-import { notChosen } from '../../../app/ui/PickerWithAdd';
+import { lateWords, nowIn, useLateOutcome } from '../../../app/ui/PickerWithAdd';
 import { useSayDone, useSayLate, useToast } from './toast';
 import { BranchRequired, Gate, Problem, WaitingForApproval, money, useBranchName, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
@@ -150,6 +150,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   // A name the category has already picks that item; the new one goes into the list at once and is chosen.
   const [addingItem, setAddingItem] = useState(false);
   const say = useSayLate();
+  const late = useLateOutcome(draft.itemId);
   // The server also asks for retail.till.close on every cash book route (ADR-055), so the screen never offers less.
   const addItem: AddInline<ExpenseItem> | null = draft.categoryId !== '' && holdsAt(me, EXPENSE_RECORD, branchId) && holds(me, TILL) ? {
     label: 'Add a new item', name: 'Name of the new item', send: 'Add to the list', maxLength: 100,
@@ -163,7 +164,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       return row;
     },
     onAdded: (row, open) => {
-      if (!open) return say(notChosen(row.name, 'expense items'));
+      if (!open) return say(lateWords(late(row.id), nowIn(row.name, 'expense items')));
       setDraft((d) => (d.categoryId === draft.categoryId ? { ...d, itemId: row.id ?? '', explanation: '' } : d));
     },
   } : null;

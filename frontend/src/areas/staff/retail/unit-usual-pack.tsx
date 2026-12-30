@@ -7,7 +7,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { Segmented } from '../../../app/ui/Segmented';
 import { Sheet } from '../../../app/ui/Sheet';
 import { retail, type Unit, type UsualPackRequest } from '../../../api/retail';
-import { notChosen } from '../../../app/ui/PickerWithAdd';
+import { lateWords, nowIn, useLateOutcome } from '../../../app/ui/PickerWithAdd';
 import { useSayLate } from './toast';
 import { PURPOSES, asPurpose, factorProblem, type Purpose } from './catalogue-packs';
 import { showQty } from './maths';
@@ -81,6 +81,7 @@ export function UsualPackSheet({ unit, units, onClose, onSaved }: {
   const [picked, setOfUnitId] = useState(had?.of_unit_id ?? '');
   // Review of #637: a smaller unit that is no longer a choice (switched off, or a pack now) counts as not chosen.
   const ofUnitId = choices.some((u) => u.id === picked) ? picked : '';
+  const late = useLateOutcome(picked);
   const [size, setSize] = useState(unit.fixed_count ? String(unit.fixed_count) : had?.size ? showQty(had.size) : '');
   const [purpose, setPurpose] = useState<Purpose>(asPurpose(had?.purpose));
   const [sent, setSent] = useState(false);
@@ -154,7 +155,7 @@ export function UsualPackSheet({ unit, units, onClose, onSaved }: {
               }),
               onAdded: (added, open) => {
                 if (open) setOfUnitId(added.id ?? '');
-                else say(notChosen(added.name, 'units'));
+                else say(lateWords(late(added.id), nowIn(added.name, 'units')));
                 void queryClient.invalidateQueries({ queryKey: ['retail', 'catalogue', 'units'] });
               },
             }}

@@ -221,8 +221,9 @@ export function AddByName<T>({ id, title, add, onCancel, keep }: {
     setError(null);
     try {
       const row = await add.create(trimmed);
-      // Closed since, the name kept under `keep` may already be of the sheet opened again.
-      if (onScreen()) keepAddName(keep, null);
+      // Closed since, the name kept under `keep` may already be of the sheet opened again. The one that was sent is made, so it goes:
+      // after a sign-in it would open the sheet for a record that is there already.
+      if (onScreen() || keptAddName(keep) === name) keepAddName(keep, null);
       add.onAdded(row, onScreen());
     } catch (e) {
       setError(e);

@@ -9,7 +9,7 @@ import { DataPicker } from '../../../app/ui/DataPicker';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { useSayLate } from './toast';
 import { useOnScreen } from '../../../app/ui/edit-form';
-import { addChoice, notChosen, useAddInPlace, type Picked } from '../../../app/ui/PickerWithAdd';
+import { addChoice, nowOnPhone, lateWords, nowIn, useAddInPlace, type Outcome, type Picked } from '../../../app/ui/PickerWithAdd';
 import { Segmented } from '../../../app/ui/Segmented';
 import { plural } from '../../../app/glossary';
 import { keptWords } from '../../../offline/entries';
@@ -37,7 +37,8 @@ function AddParty({ id, addable, thing, keeps, onAdded, onCancel }: {
   /** The party in the screen's words, for what the outbox calls it: "New beneficiary, Test Porter". */
   thing: string;
   addable: CashPartyKind[];
-  onAdded: (row: CashParty) => void;
+  /** Answers what became of it. */
+  onAdded: (row: CashParty) => Outcome;
   onCancel: () => void;
 }) {
   const [name, setName] = useState('');
@@ -52,7 +53,10 @@ function AddParty({ id, addable, thing, keeps, onAdded, onCancel }: {
   const addRecord = useRecordAdd('party');
   const open = useOnScreen();
   const sayLate = useSayLate();
-  const late = (party: CashParty, switchOn: boolean) => (switchOn ? `${party.name ?? ''} is switched on again, but not chosen here.` : notChosen(party.name, 'list'));
+  const added = (party: CashParty & { keptWords?: string }, switchOn: boolean) => {
+    const what = party.keptWords ? nowOnPhone(party.name) : switchOn ? `${party.name ?? ''} is switched on again` : nowIn(party.name, 'list');
+    sayLate(lateWords(onAdded(party), what));
+  };
   const add = useMutation({
     mutationFn: async (switchOn: boolean): Promise<CashParty & { keptWords?: string }> => {
       if (switchOn) return retail.createCashParty({ name: name.trim(), kind, switch_on: true });
@@ -63,21 +67,18 @@ function AddParty({ id, addable, thing, keeps, onAdded, onCancel }: {
       );
       return a.kept ? { ...a.row, keptWords: keptWords(a.kept) } : a.row;
     },
-    onSuccess: (party, switchOn) => {
-      if (!open() && !party.keptWords) sayLate(late(party, switchOn));
-      onAdded(party);
-    },
+    onSuccess: added,
     onError: (e, switchOn) => {
       // Two managers pressing Switch on at once (the review of #1040): the second finds the party on already and is
       // answered duplicate_party, but the party it asked for is now usable, so it is chosen as if this switch had won.
       const id = off?.existing_id;
       if (switchOn && e instanceof RetailError && e.code === 'duplicate_party' && typeof id === 'string') {
-        onAdded({ id, name: typeof off?.existing_name === 'string' ? off.existing_name : name.trim(), kind, active: true });
+        added({ id, name: typeof off?.existing_name === 'string' ? off.existing_name : name.trim(), kind, active: true }, true);
         return;
       }
       setOff(e instanceof RetailError && e.code === 'party_switched_off' ? e.problem : undefined);
     },
-    meta: { success: (party: CashParty & { keptWords?: string }, switchOn: boolean) => party.keptWords ?? (!open() ? null : party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list'), what: 'The new name on the list' },
+    meta: { success: (party: CashParty & { keptWords?: string }, switchOn: boolean) => (!open() ? null : party.keptWords ?? (party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list')), what: 'The new name on the list' },
   });
   const edited = () => { setOff(undefined); add.reset(); };
   const offName = typeof off?.existing_name === 'string' ? off.existing_name : name.trim();
@@ -164,6 +165,7 @@ export function PartyPicker({ id, label, parties, loading = false, load, kinds, 
   const options = kept && !offered.some((p) => p.id === kept.value) ? [...offered.map(toChoice), kept] : offered.map(toChoice);
   const add = useAddInPlace({
     thing,
+    value,
     onAdded: (row) => { setKept(row); onChange(row.value); },
     form: (done, cancel) => (
       <AddParty
@@ -174,7 +176,7 @@ export function PartyPicker({ id, label, parties, loading = false, load, kinds, 
         onCancel={cancel}
         onAdded={(row) => {
           void queryClient.invalidateQueries({ queryKey: ['retail', 'cash-parties'] });
-          done({ value: row.id ?? '', label: row.name ?? '' });
+          return done({ value: row.id ?? '', label: row.name ?? '' });
         }}
       />
     ),

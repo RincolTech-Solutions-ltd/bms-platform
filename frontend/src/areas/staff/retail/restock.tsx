@@ -39,7 +39,7 @@ import { Stepper } from '../../../app/ui/Stepper';
 import { entryWarnings, type EntryWarning } from './entry-checks-state';
 import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { AddByName } from '../../../app/ui/EmptyChoice';
-import { DataPickerWithAdd, notChosen } from '../../../app/ui/PickerWithAdd';
+import { DataPickerWithAdd, nowOnPhone, lateWords, nowIn } from '../../../app/ui/PickerWithAdd';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave, useRecordAdd } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { asOfWords, useSavedStock, type SavedStock } from '../../../offline/saved-stock';
@@ -811,14 +811,16 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
               onAdded: (x: Supplier & { keptWords?: string }) => {
                 // Kept on the phone (issue #1055): listed from the outbox until it is sent, never put in the server's list.
                 if (x.keptWords) {
-                  show(x.keptWords, 'info');
-                  return void done({ value: x.id ?? '', label: x.name ?? '' });
+                  const is = done({ value: x.id ?? '', label: x.name ?? '' });
+                  if (is === 'chosen') show(x.keptWords, 'info');
+                  else sayLate(lateWords(is, nowOnPhone(x.name)));
+                  return;
                 }
                 queryClient.setQueryData<Supplier[]>(['retail', 'suppliers'], (was) => was && [...was.filter((y) => y.id !== x.id), x]);
                 void queryClient.invalidateQueries({ queryKey: ['retail', 'suppliers'] });
-                const chosen = done({ value: x.id ?? '', label: x.name ?? '' });
-                if (chosen) show(`Added the supplier ${x.name ?? ''}.`, 'success');
-                else sayLate(notChosen(x.name, 'suppliers'));
+                const is = done({ value: x.id ?? '', label: x.name ?? '' });
+                if (is === 'chosen') show(`Added the supplier ${x.name ?? ''}.`, 'success');
+                else sayLate(lateWords(is, nowIn(x.name, 'suppliers')));
               },
             }}
           />
