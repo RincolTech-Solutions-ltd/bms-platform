@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.sales.internal;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Kept;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
@@ -400,13 +401,14 @@ class AccountsService {
 
     @Transactional
     Outcome<AccountPayment> pay(String idempotencyKey, UUID customerId, PaymentRequest r) {
-        return idempotency.once(
+        return idempotency.onceForGood(
                 idempotencyKey,
                 "POST",
                 CUSTOMERS + "/" + customerId + "/payments",
                 // The key covers the request without its offline block (ADR-067 decision 13, issue #1055).
                 r.forKey(),
                 AccountPayment.class,
+                Kept.record(AccountPayment::id, id -> asItIsNow(customerId, id)),
                 () -> recordPayment(customerId, r));
     }
 
@@ -702,12 +704,13 @@ class AccountsService {
 
     @Transactional
     Outcome<AccountPayment> reverse(String idempotencyKey, UUID customerId, UUID receiptId, ReverseRequest r) {
-        return idempotency.once(
+        return idempotency.onceForGood(
                 idempotencyKey,
                 "POST",
                 CUSTOMERS + "/" + customerId + "/payments/" + receiptId + "/reverse",
                 r,
                 AccountPayment.class,
+                Kept.record(AccountPayment::id, id -> asItIsNow(customerId, id)),
                 () -> reverseReceipt(customerId, receiptId, r));
     }
 
@@ -803,10 +806,14 @@ class AccountsService {
                 receipt.branchId(),
                 Map.of("status", "posted"),
                 Map.of("status", "reversed", "reason", reason, "amount_minor", receipt.amountMinor())));
-        Receipt done = repo.receipt(receiptId, customerId, false).orElseThrow();
+        return asItIsNow(customerId, receiptId);
+    }
+
+    /** A payment on account as it stands, reversed or not, with every sale it paid. */
+    private AccountPayment asItIsNow(UUID customerId, UUID receiptId) {
         return view(
-                done,
-                parts.stream()
+                repo.receipt(receiptId, customerId, false).orElseThrow(),
+                repo.allAllocations(receiptId).stream()
                         .map(a -> new Allocation(
                                 a.saleId(), a.saleNo(), a.branchId(), a.amountMinor(), a.salePaymentId()))
                         .toList());

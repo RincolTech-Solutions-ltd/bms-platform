@@ -3,7 +3,7 @@ import { useBackCloses } from '../app/back';
 import { waiting } from './outbox';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 
-// Sign-out with sales still on the phone (issue #458, ADR-067 decision 9): it asks first. Sync now sends them; Keep them and
+// Sign-out with sales still on the phone (issue #458, ADR-067 decision 9): it asks first. Sync now sends them; Keep them (or it) and
 // sign out leaves them in this person's outbox on this phone, sent when the same person signs in here again. A save with no answer
 // (issue #1734) is asked about in the same dialog: it stays too, for the same person alone.
 
@@ -23,6 +23,7 @@ export function SignOutWarning({ ask, noAnswer = false, onSignOut }: { ask: numb
   const dialog = useRef<HTMLDialogElement>(null);
   // Every item on the phone, one a form still waits on too, as `waitingNow` counts it (issue #844).
   const count = waiting(outbox.items).length;
+  const one = count === 1;
 
   // Open or not, for the phone's Back (issue #1075): the question closes first and the person stays signed in.
   const [shown, setShown] = useState(false);
@@ -69,9 +70,9 @@ export function SignOutWarning({ ask, noAnswer = false, onSignOut }: { ask: numb
   return (
     <dialog ref={dialog} className="sheet" aria-labelledby="sign-out-title" data-testid="sign-out-warning" onClose={() => setShown(false)}>
       <div className="stack">
-        <h2 id="sign-out-title">Sales are still on this phone</h2>
-        <p>{waitingSentence(count)} They have not reached the server yet.</p>
-        <p className="muted">If you sign out, they stay on this phone. They are sent when you sign in here again.</p>
+        <h2 id="sign-out-title">{one ? 'A sale is still on this phone' : 'Sales are still on this phone'}</h2>
+        <p>{waitingSentence(count)} {one ? 'It has' : 'They have'} not reached the server yet.</p>
+        <p className="muted">{one ? 'If you sign out, it stays on this phone. It is sent when you sign in here again.' : 'If you sign out, they stay on this phone. They are sent when you sign in here again.'}</p>
         {noAnswer && (
           <p>
             {NO_ANSWER_TITLE}. {NO_ANSWER_WORDS}
@@ -93,7 +94,7 @@ export function SignOutWarning({ ask, noAnswer = false, onSignOut }: { ask: numb
             type="button"
             onClick={signOut}
           >
-            Keep them and sign out
+            {one ? 'Keep it and sign out' : 'Keep them and sign out'}
           </button>
           <button type="button" className="btn-ghost" onClick={close}>
             Cancel

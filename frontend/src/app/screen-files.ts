@@ -24,10 +24,12 @@ const inTrouble = (status: number) => (status >= 502 && status <= 504) || (statu
 const AT_A_TIME = 6;
 /** How long one file may take to begin, and then to end. */
 const FILE_MS = 30_000;
-/** A screen not here after this long has its worker asked whether it lives: on a slow line it says so at once. */
+/** A screen not here after this long has its worker asked whether it lives, and again as often: on a slow line it says so at once. */
 const WORKER_LOOK_MS = 5_000;
-/** How long the screen may still take to come once a new worker is there. */
+/** How long the screen may still take to come once a new worker is there; and how often it is looked whether there is one. */
 const AFTER_NEW_MS = 1_000;
+/** An import may take this long, whoever it was asked through. Then it is taken for one that never ends, so that nobody waits without an end. */
+const IMPORT_MS = 5 * 60_000;
 /** How long the server may take to say which build it serves. */
 const BUILD_MS = 5_000;
 /** Asks the worker for the server's copy instead of its own (public/offline-sw.js). */
@@ -57,8 +59,9 @@ export class ScreenFileLost extends Error {
     cause?: unknown,
     /** The try ended because the server could not be reached. */
     readonly offline = false,
-    /** What stands in the way when it is no lost file: the page has to load again and holds unsaved work, or the browser says it cannot read the screen. */
-    readonly why: 'unsaved' | 'not read' | null = null,
+    /** What stands in the way when it is no lost file: the page has to load again and holds unsaved work, or the browser says it cannot read the
+     * screen; for a part of a page, which never loads the page itself: the page has to load again. */
+    readonly why: 'unsaved' | 'not read' | 'part' | null = null,
     /** The server answered when the try ended, so the words do not blame the internet (issue #1747). */
     readonly serverThere = false,
   ) {
@@ -66,9 +69,9 @@ export class ScreenFileLost extends Error {
   }
 }
 
-/** The worker that the browser asked for this screen was dead (issue #1747). A new one is there, but WebKit never ends what waited for the old
- * one, so the import hangs for as long as the page lives and only a page load opens the screen. */
-class WorkerWasDead extends Error {}
+/** The import of a screen does not end (issue #1747): the worker that the browser asked was dead. A new one is there, but WebKit never ends what
+ * waited for the old one, so the import hangs for as long as the page lives and only a page load opens the screen. */
+class NeverEnds extends Error {}
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -95,6 +98,8 @@ if (typeof document !== 'undefined') {
 interface ScreenFiles {
   own: string;
   all: Set<string>;
+  /** Its import does not end, and the browser would only join it to that when asked again. */
+  hangs?: boolean;
 }
 /** Each screen asked for on this page, by the text of its import: Vite names the files it fetches ahead only the first time. */
 const filesOf = new Map<string, ScreenFiles>();
@@ -391,7 +396,8 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
   let before: { file: LostFile; lost: number } | null = null;
   const pauses = tapped ? [0, ...AGAIN_MS.slice(1)] : [...AGAIN_MS];
   // A phone can say wrongly that it is offline: on a tap the server has the last word.
-  const trusted = tapped && isOffline() && (await lineWorks());
+  // And after a dead worker, for nothing of the app got through it: its own word that the server is away is from then.
+  const trusted = (tapped || Boolean(files.hangs)) && isOffline() && (await lineWorks());
   const limit = limitTry(trusted);
   let asked = () => {};
   const mine = new Promise<void>((done) => (asked = done)).then(() => void tries.delete(mine));
@@ -418,7 +424,7 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
       // Vite would open it bare.
       if ((files.own && !here.has(files.own)) || lost.some(({ path }) => path.endsWith('.css'))) continue;
       // An import that hangs is not joined again.
-      if (cause instanceof WorkerWasDead) {
+      if (files.hangs) {
         if (file) continue;
         remembered = true;
         break;
@@ -459,6 +465,7 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
   const cutOff = offline || (!trusted && isOffline());
   const update = await newVersion(gone > 1, cutOff);
   let why: ScreenFileLost['why'] = null;
+  if (remembered && !update && !offline && !whole) why = 'part';
   if (remembered && !update && !offline && whole) {
     if (tapped && pageHoldsWork()) why = 'unsaved';
     // Read anew from the server and by a page that began anew, and still not to be read. Most likely the browser is too old, but half a file that
@@ -478,29 +485,39 @@ async function openAgain<T>(load: () => Promise<T>, files: ScreenFiles, whole: b
       if (agreed || !pageHoldsWork()) await leave(files, cause);
       throw lost;
     }
+    // A new worker that could not be fetched, with no internet for one, is asked for again.
+    await reviveWorker();
     return openAgain(load, files, whole, byHand ? taps + 1 : taps, byHand, cause);
   };
   const lost = new ScreenFileLost(update, file, again, cause, offline, why, serverThere);
   throw lost;
 }
 
-/** `opening`, or a WorkerWasDead rejection when it neither comes nor fails because the worker is dead, which has a new one by then. */
-function unlessDead<T>(opening: Promise<T>): Promise<T> {
+/** `opening`, or a NeverEnds rejection when it neither comes nor fails because the worker is dead and another is in charge by now, or for too long. */
+async function unlessItHangs<T>(opening: Promise<T>, files: ScreenFiles): Promise<T> {
   const asked = inCharge();
-  return new Promise((resolve, reject) => {
-    let ended = false;
-    const look = setTimeout(async () => {
-      if (!(await reviveWorker(asked))) return;
+  let ended = false;
+  const end = () => {
+    ended = true;
+    files.hangs = false;
+  };
+  opening.then(end, end);
+  const hangs = async (): Promise<T> => {
+    // Looks and not one long wait: a phone that slept makes none of them meanwhile.
+    for (let left = IMPORT_MS; left > 0 && !ended; left -= WORKER_LOOK_MS) {
+      await wait(WORKER_LOOK_MS);
+      // The worker it was asked through is what counts, and not the one in charge now.
+      const became = ended ? 'alive' : await reviveWorker(asked);
+      if (became === 'alive') continue;
+      // It is asked for once. The new worker may still take over, however late.
+      for (; inCharge() === asked && left > 0 && !ended; left -= AFTER_NEW_MS) await wait(AFTER_NEW_MS);
       await wait(AFTER_NEW_MS);
-      if (!ended) reject(new WorkerWasDead('The worker answered nothing'));
-    }, WORKER_LOOK_MS);
-    const end = () => {
-      ended = true;
-      clearTimeout(look);
-    };
-    opening.then(end, end);
-    opening.then(resolve, reject);
-  });
+      break;
+    }
+    if (!ended) files.hangs = true;
+    throw new NeverEnds('The import does not end');
+  };
+  return Promise.race([opening, hangs()]);
 }
 
 /**
@@ -512,9 +529,10 @@ export async function openScreen<T>(load: () => Promise<T>, whole = true): Promi
   const files = filesOf.get(name) ?? { own: '', all: new Set<string>() };
   filesOf.set(name, files);
   try {
-    return await unlessDead(openOnce(load, files));
+    if (files.hangs) throw new NeverEnds('The import still does not end');
+    return await unlessItHangs(openOnce(load, files), files);
   } catch (error) {
-    if (!isFileError(error) && !(error instanceof WorkerWasDead)) throw error;
+    if (!isFileError(error) && !(error instanceof NeverEnds)) throw error;
     return openAgain(load, files, whole, 0, false, error);
   }
 }

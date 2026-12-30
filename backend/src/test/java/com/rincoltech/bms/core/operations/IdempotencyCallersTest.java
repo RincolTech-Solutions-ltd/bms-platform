@@ -23,8 +23,11 @@ class IdempotencyCallersTest {
 
     private static final Path MAIN = Path.of("src/main/java/com/rincoltech/bms");
     private static final Path TEST = Path.of("src/test/java/com/rincoltech/bms");
-    /** A call of {@code once}, or of {@code onceAsJob} by a job or a callback. */
-    private static final Pattern ONCE = Pattern.compile("\\.once(?:AsJob)?\\(");
+    /**
+     * A call of {@code once}, of {@code onceForGood} for an entry a phone keeps (issue #1740: RetailEntrySentAgainLateIT
+     * proves the same refusal once the key itself is gone), or of {@code onceAsJob} by a job or a callback.
+     */
+    private static final Pattern ONCE = Pattern.compile("\\.once(?:AsJob|ForGood)?\\(");
 
     /** Caller (path under com/rincoltech/bms) to its number of call sites and its module's cross-person test. */
     private static final Map<String, Caller> CALLERS = new TreeMap<>(Map.ofEntries(

@@ -25,8 +25,8 @@ describe.each([320, 360])('the question of sign-out at %ipx', (width) => {
   it.each([
     ['alone', 1, ['Stay signed in', 'Sign out']],
     ['alone', 1.5, ['Stay signed in', 'Sign out']],
-    ['both', 1, ['Sync now', 'Keep them and sign out', 'Cancel']],
-    ['both', 1.5, ['Sync now', 'Keep them and sign out', 'Cancel']],
+    ['both', 1, ['Sync now', 'Keep it and sign out', 'Cancel']],
+    ['both', 1.5, ['Sync now', 'Keep it and sign out', 'Cancel']],
   ] as const)('%s, text %sx: inside the phone, every button 48px', async (ask, font, buttons) => {
     for (const theme of ['light', 'dark']) {
       const page = await browser.newPage({ viewport: { width, height: 740 }, hasTouch: true, isMobile: true });

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-// Issue #1734 (ADR-249): what a tab holds outlives it, for the same person alone, and one key is never in two tabs that live. Each tab here is the
+// Issue #1734 (ADR-251): what a tab holds outlives it, for the same person alone, and one key is never in two tabs that live. Each tab here is the
 // real module loaded afresh, with a sessionStorage of its own; localStorage and the browser's locks are shared, as in a browser.
 
 const A = 'person-a';

@@ -352,7 +352,7 @@ const runPage = (by: By, agreed: boolean, get: FreshApp) =>
  * has opened: a server that answers now and then would else load the page again and again (issue #1607). After that the button is left.
  * Never a reload offline, which would show the browser's own page. The update screen shows only when there is another version (#1670).
  */
-function PageMustLoad({ words, danger, whenBack = false }: { words: string; danger?: boolean; whenBack?: boolean }) {
+export function PageMustLoad({ words, danger, whenBack = false }: { words: string; danger?: boolean; whenBack?: boolean }) {
   const { getting, busy, offline, setOffline, asks, load } = useLoadButton(runPage);
   const [alone, setAlone] = useState(() => whenBack && mayLoadAlone());
   /** The internet is back and something unsaved on the page holds the load back: then a tap opens the screen, and the words say so. */

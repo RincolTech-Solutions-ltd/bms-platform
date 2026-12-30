@@ -5,6 +5,7 @@ import static com.rincoltech.bms.retail.cashbook.internal.CashbookSupport.mayPro
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Kept;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.kernel.ApiException;
@@ -123,7 +124,17 @@ class BankingService {
     @Transactional
     Outcome<Banking> createBanking(String key, BankingRequest r) {
         // The key covers the request without its offline block (ADR-067 decision 13).
-        return idempotency.once(key, "POST", BANKING_PATH, r.forKey(), Banking.class, () -> recordBanking(r));
+        return idempotency.onceForGood(
+                key,
+                "POST",
+                BANKING_PATH,
+                r.forKey(),
+                Banking.class,
+                Kept.record(Banking::id, id -> {
+                    BankingRow b = repo.banking(id, false).orElseThrow();
+                    return view(b, mayProfit(b.branchId()), null, null, null);
+                }),
+                () -> recordBanking(r));
     }
 
     private Banking recordBanking(BankingRequest r) {
@@ -315,7 +326,15 @@ class BankingService {
     @Transactional
     Outcome<Withdrawal> createWithdrawal(String key, WithdrawalRequest r) {
         // The key covers the request without its offline block (ADR-067 decision 13).
-        return idempotency.once(key, "POST", WITHDRAWAL_PATH, r.forKey(), Withdrawal.class, () -> recordWithdrawal(r));
+        return idempotency.onceForGood(
+                key,
+                "POST",
+                WITHDRAWAL_PATH,
+                r.forKey(),
+                Withdrawal.class,
+                Kept.record(
+                        Withdrawal::id, id -> view(repo.withdrawal(id, false).orElseThrow(), List.of())),
+                () -> recordWithdrawal(r));
     }
 
     private Withdrawal recordWithdrawal(WithdrawalRequest r) {

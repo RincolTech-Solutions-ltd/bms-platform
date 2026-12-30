@@ -262,7 +262,18 @@ describe('signing out with a save that has no answer (issue #1734)', () => {
     expect(document.querySelectorAll('dialog')).toHaveLength(1);
     expect(screen.getByText(/1 sale is waiting to sync\./)).toBeTruthy();
     expect(screen.getByTestId('sign-out-warning').textContent).toContain(`${NO_ANSWER_TITLE}. ${NO_ANSWER_WORDS}`);
-    expect(screen.getByRole('button', { name: 'Keep them and sign out', hidden: true })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Keep it and sign out', hidden: true })).toBeTruthy();
+  });
+
+  it.each([
+    [1, 'A sale is still on this phone1 sale is waiting to sync. It has not reached the server yet.If you sign out, it stays on this phone. It is sent when you sign in here again.Sync nowKeep it and sign outCancel'],
+    [2, 'Sales are still on this phone2 sales are waiting to sync. They have not reached the server yet.If you sign out, they stay on this phone. They are sent when you sign in here again.Sync nowKeep them and sign outCancel'],
+  ])('speaks of one sale and of more as it should: %i', async (count, words) => {
+    const offline = testOffline(seller, { online: false });
+    if (!offline) throw new Error('a seller sells offline');
+    await withItems(offline, [item('a', 1), item('b', 2)].slice(0, count));
+    show(offline, <SignOutWarning ask={1} onSignOut={vi.fn()} />);
+    await waitFor(() => expect(screen.getByTestId('sign-out-warning').textContent).toBe(words));
   });
 });
 

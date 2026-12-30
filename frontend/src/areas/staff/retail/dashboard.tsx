@@ -1,9 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { onlineManager, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { retail } from '../../../api/retail';
 import { retailAnalytics, type Dashboard } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
+import { ReadWaiting } from '../../../offline/saved-report';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import type { HelpTipKey } from '../../../app/help-tips';
 import { showRange } from '../../../app/ui/PeriodPicker';
@@ -286,12 +287,14 @@ export function RetailDashboard() {
   const [choice, setChoice] = useState<RangeChoice>(() => readRange(userId));
   const { all, branchId } = useBranchView();
   const query = rangeQuery(choice);
+  const place = all ? 'all' : branchId;
   const dashboard = useQuery({
-    queryKey: ['retail', 'dashboard', all ? 'all' : branchId, query.period, query.from ?? '', query.to ?? ''],
+    queryKey: ['retail', 'dashboard', place, query.period, query.from ?? '', query.to ?? ''],
     queryFn: () => retailAnalytics.dashboard({ branchId: all ? undefined : (branchId ?? ''), ...query }),
     enabled: all || branchId !== null,
-    // The figures of the range picked before stay on screen while the next ones load on a slow line.
-    placeholderData: (previous) => previous,
+    // The figures of the range picked before stay on screen, named for their own days, while the next ones load on a slow line. Those of
+    // another shop go at once (issue #1749), and with no internet, where no next ones come, so do these.
+    placeholderData: (previous, asked) => (asked?.queryKey[2] === place && onlineManager.isOnline() ? previous : undefined),
   });
   // A closed shop with sales has a line and is not in me.branches (issue #1582): its name comes from the answer.
   const nameOf = useReportBranchName(dashboard.data?.shops);
@@ -299,7 +302,7 @@ export function RetailDashboard() {
     setChoice(next);
     writeRange(userId, next);
   };
-  if (dashboard.isPending) return <><RangePicker value={choice} onChange={pick} /><SkeletonList label="Loading the dashboard" /></>;
+  if (dashboard.isPending) return <><RangePicker value={choice} onChange={pick} />{dashboard.fetchStatus === 'paused' ? <ReadWaiting read={dashboard} /> : <SkeletonList label="Loading the dashboard" />}</>;
   if (dashboard.error) return <><RangePicker value={choice} onChange={pick} /><Problem error={dashboard.error} /></>;
   const branchIds = all ? undefined : branchId ? [branchId] : undefined;
   return (

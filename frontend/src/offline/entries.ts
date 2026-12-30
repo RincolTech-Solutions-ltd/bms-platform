@@ -1,6 +1,6 @@
 import type { WholesaleSaved } from '../api/retail';
 import { formatMinor } from '../components/money';
-import { provisionalNumber, type EntryKind, type OutboxEntry, type OutboxItem } from './outbox';
+import { provisionalNumber, sinceWords, type EntryKind, type OutboxEntry, type OutboxItem } from './outbox';
 
 // The other daily forms kept on the phone while offline (issue #812, ADR-067 decision 13): what route each goes to, its name
 // in plain words, and the outbox item a form queues. Pure, so the forms, the engine and the tests share it.
@@ -68,6 +68,8 @@ export const ENTRY_NAMES: Record<EntryKind, string> = {
  * the server does not use it for an entry made offline.
  */
 export const DATE_FIELDS = ['business_date', 'occurred_on', 'transfer_date', 'date_reason', 'banked_at', 'withdrawn_at'];
+/** The field in which an entry names the day it is for. */
+export const DAY_FIELDS = ['business_date', 'transfer_date', 'paid_on', 'purchased_on'];
 
 /**
  * Issue #1041 (ADR-137): an expense or savings carries the earlier day its maker chose in the form (the form sends
@@ -84,7 +86,7 @@ const CHOSEN_DAY_FIELDS = ['business_date', 'date_reason'];
  */
 // Issue #1055, last slice (ADR-153): a new record has no day either. Quick add is an entry of a day (review of #1058): its
 // opening stock is dated the day it was made, from its offline block, and offline it never takes money from the till.
-const UNDATED_KINDS: EntryKind[] = ['item', 'price', 'payment-reversal', 'category', 'unit', 'party', 'supplier', 'customer'];
+export const UNDATED_KINDS: EntryKind[] = ['item', 'price', 'payment-reversal', 'category', 'unit', 'party', 'supplier', 'customer'];
 
 /**
  * Issue #1161 (ADR-174), review of #1163: the client rules version this build writes in every offline block. A build that
@@ -242,6 +244,7 @@ export function newerWords(p: WholesaleSavedPrice): string {
 /** The toast when an entry kept on the phone has reached the server. */
 export function sentWords(item: OutboxItem): string {
   const name = item.entry ? ENTRY_NAMES[item.entry.kind] : 'Entry';
+  if (item.recorded?.since) return `${name} sent. ${sinceWords(item.recorded.since)}`;
   if (item.recorded?.waiting) return `${name} sent. It waits for an administrator to approve it.`;
   const newer = item.recorded?.newer ?? [];
   return newer.length > 0 ? `${name} sent. ${newer.map(newerWords).join(' ')}` : `${name} sent`;

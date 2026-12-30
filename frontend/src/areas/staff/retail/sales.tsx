@@ -3,7 +3,7 @@ import { isSavedCopy } from '../../../offline/read-cache';
 import { Link, createLazyRoute, useRouter } from '@tanstack/react-router';
 import { BranchLink, BuyerLink, ItemLink, useAddress, useBuyerOpens } from './screen-link';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Highlight, NoResults, SearchBox } from '../../../app/ui/SearchBox';
+import { Highlight, NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RetailError, businessToday, retail, type Sale, type SalePayment, type SalesQuery, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { EmptyState } from '../../../app/ui/EmptyState';
@@ -368,18 +368,20 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
   const { query, items, saved } = useSales({ ...filter, from: range ? range.from : day, to: range ? range.to : day }, true);
   const actionOf = action && ((s: Sale) => action(s, query));
   const offline = useReportOffline();
-  // Another filter's rows shown while this one loads are not this filter's copy (fourth review of #977): offline they never stand in.
+  // The last search's rows shown while this one loads are not this search's copy (fourth review of #977): offline they never stand in.
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={range ? range.from : day} />;
   return (
     <>
       {query.isPending && <p className="loading">Loading</p>}
       <Problem error={shownError(query)} />
       {shownError(query) && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
+      <SearchResults fetching={query.isPlaceholderData}>
       {query.data && (byAmount && items.length > 0 ? (
         <AmountGroups key={byAmount} items={items} view={byAmount} more={query.hasNextPage} renderSales={(list) => <SaleList items={list} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={actionOf} saved={saved} />} />
       ) : (
         <SaleList items={items} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={actionOf} saved={saved} />
       ))}
+      </SearchResults>
       {!offline && !saved && <More query={query} />}
     </>
   );
@@ -432,7 +434,8 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false }:
   // figures by name, or only the sales by name, never an unlabelled cash total under the Profit switch (review of #1060).
   // Over a wider range only some lines are listed yet, so the total is named as the total of all of them.
   const all = whole ? '' : ' of all of them';
-  const total = group && (profitView
+  // Never the group's total over the lines of the last search.
+  const total = group && !query.isPlaceholderData && (profitView
     ? (group.profit_minor !== undefined
       ? `Sales${all} ${money(group.total_minor ?? 0)}, profit ${money(group.profit_minor)}`
       : `Sales${all} ${money(group.total_minor ?? 0)}, profit not shown`)
@@ -448,6 +451,7 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false }:
         <>
           {total && <p className="rt-group-note"><Amounts>{total}</Amounts></p>}
           {!whole && hasNextPage && <p className="rt-group-note">The lines of the newest {salesCount(items.length)} so far. Show more for older ones.</p>}
+          <SearchResults fetching={query.isPlaceholderData}>
           <SaleLinesTable
             phone={phone}
             rows={rows}
@@ -463,6 +467,7 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false }:
               ...(returnsHere ? [{ head: 'Return', cell: ({ sale, line }: SaleLineRow) => <ReturnGoodsButton sale={sale} lineId={line.id} small /> }] : []),
             ]}
           />
+          </SearchResults>
           {!whole && !offline && <More query={query} />}
         </>
       ))}

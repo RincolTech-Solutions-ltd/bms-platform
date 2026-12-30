@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.stock.internal;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Kept;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
@@ -98,8 +99,53 @@ class UsageService {
         // with
         // when it was made, is still the same usage).
         UsageRequest resolved = withNewItems(r);
-        return idempotency.once(
-                idempotencyKey, "POST", PATH, resolved.forKey(), UsageReport.class, () -> record(resolved));
+        return idempotency.onceForGood(
+                idempotencyKey,
+                "POST",
+                PATH,
+                resolved.forKey(),
+                UsageReport.class,
+                Kept.record(UsageReport::id, this::asItIsNow),
+                () -> record(resolved));
+    }
+
+    /** Issue #1740 (ADR-249): an entry recorded earlier, with whether it was undone since. */
+    private UsageReport asItIsNow(UUID id) {
+        List<UsageLine> lines = jdbc.sql("""
+                        SELECT l.line_no, l.product_id, p.code, p.description, l.qty, l.unit_cost_minor, l.line_cost_minor
+                          FROM retail_usage_lines l JOIN retail_products p ON p.id = l.product_id
+                         WHERE l.report_id = ? ORDER BY l.line_no
+                        """)
+                .param(id)
+                .query((rs, n) -> new UsageLine(
+                        rs.getInt("line_no"),
+                        rs.getObject("product_id", UUID.class),
+                        rs.getString("code"),
+                        rs.getString("description"),
+                        Quantities.format(rs.getBigDecimal("qty")),
+                        rs.getLong("unit_cost_minor"),
+                        rs.getLong("line_cost_minor")))
+                .list();
+        UsageReport report = jdbc.sql("""
+                        SELECT r.branch_id, r.kind, r.reason, r.occurred_on, r.currency, r.cost_total_minor, r.created_at,
+                               r.created_by, EXISTS (SELECT 1 FROM retail_usage_undos u WHERE u.report_id = r.id) AS undone
+                          FROM retail_usage_reports r WHERE r.id = ?
+                        """)
+                .param(id)
+                .query((rs, n) -> new UsageReport(
+                        id,
+                        rs.getObject("branch_id", UUID.class),
+                        rs.getString("kind"),
+                        rs.getString("reason"),
+                        rs.getDate("occurred_on").toLocalDate(),
+                        rs.getString("currency"),
+                        rs.getLong("cost_total_minor"),
+                        lines,
+                        rs.getTimestamp("created_at").toInstant(),
+                        rs.getObject("created_by", UUID.class),
+                        rs.getBoolean("undone") ? true : null))
+                .single();
+        return StockService.mayReadCost(report.branchId()) ? report : withoutCost(report);
     }
 
     /**
@@ -244,7 +290,8 @@ class UsageService {
         after.put("lines", lines.size());
         audit.record(AuditLog.Entry.created("retail.usage.reported", USAGE, id, branch, after));
         entryDates.auditOffline(r.offline(), on, USAGE, id, branch);
-        UsageReport report = new UsageReport(id, branch, r.kind(), reason, on, currency, total, lines, clock.now(), by);
+        UsageReport report =
+                new UsageReport(id, branch, r.kind(), reason, on, currency, total, lines, clock.now(), by, null);
         return StockService.mayReadCost(branch) ? report : withoutCost(report);
     }
 
@@ -262,6 +309,7 @@ class UsageService {
                                 l.lineNo(), l.productId(), l.code(), l.description(), l.qty(), null, null))
                         .toList(),
                 r.createdAt(),
-                r.createdBy());
+                r.createdBy(),
+                r.undone());
     }
 }

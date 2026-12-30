@@ -153,7 +153,7 @@ describe('the update screen', () => {
     const button = screen.getByRole('button', { name: 'Open again' }) as HTMLButtonElement;
     fireEvent.click(button);
     // Pressed once: it can take some seconds to find out whether the worker lives.
-    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('has the icon, the words, a bar without a number until something is known, the real share, and Opening at the end', async () => {

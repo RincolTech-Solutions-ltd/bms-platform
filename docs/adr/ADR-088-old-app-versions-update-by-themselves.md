@@ -59,7 +59,7 @@ a new version asks the server too before it believes that the phone is offline (
 
 **Amended by issue #1747 (30 Dec 2026):** decision 15 below is added: a file or a page that does not come although the internet works, by a blocker or a stuck worker; and decision 16: a new worker in the place of one that answers nothing.
 
-**Amended by issue #1717 (29 Dec 2026):** when Try again brings nothing more for a minute, the update screen says to close the app fully and open it again (decision 14). Since issue #1734 (ADR-249) a full close loses no draft and no key, and the screen asks every open tab.
+**Amended by issue #1717 (29 Dec 2026):** when Try again brings nothing more for a minute, the update screen says to close the app fully and open it again (decision 14). Since issue #1734 (ADR-251) a full close loses no draft and no key, and the screen asks every open tab.
 
 **Amended by issue #1607 (29 Dec 2026):** the screen that is not saved on the phone loads the page by itself once, until it opens (decision 11).
 
@@ -441,7 +441,7 @@ commit time as well.
       The load goes on underneath: any file saved takes the words away and starts the 60 seconds again, and an update that does go on takes the screen away as before.
       It looks each second, also once the load has given up. With no new worker left its install failed, and with the internet gone the screen says that: closing the app would help with neither.
       - **What a full close would lose is kept from it.** Drafts of the money forms, their idempotency keys and the marks of saves with no answer outlive a full
-        close since #1734 (ADR-249). While a save has no answer yet, in this tab or in another that is open, the screen still never says to close the app, and its usual
+        close since #1734 (ADR-251). While a save has no answer yet, in this tab or in another that is open, the screen still never says to close the app, and its usual
         words and Try again stay. Only when a draft could not be kept (a browser with no locks, a full phone) does it say first
         "Something you typed is not saved. It will be lost if you close the app." (in a tab, "the browser").
       - **Try again is remembered as long as the page.** The screen can close for the words about unsaved work (#1709) and a new one open at the next tap: the 60 seconds
@@ -498,7 +498,10 @@ commit time as well.
       was bad before the storage said so is asked for once more. Only the page's own 6 seconds for the first word of an answer stay (ADR-146).
       The worker's own page (ADR-150) says "No internet" only when the phone says so, that the internet works only when `/healthz` has just answered, and that the phone cleared the app's files only when its
       storage said that it holds none. Else its title is "The app did not open" and it says to tap Open again; it never says to wait, for nothing happens on it by itself. Once the network gave nothing good the storage has
-      30 seconds more, for the host configuration too, so a slow phone on a dead line or with the server down opens as before (ADR-146, ADR-222). While the storage says nothing the page gets an error after 3 minutes and not silence.
+      30 seconds more, for the host configuration too, so a slow phone on a dead line or with the server down opens as before (ADR-146, ADR-222). With a storage that says nothing and a network that gives nothing good the worker's own page comes
+      after 33 to 66 seconds, up to about 6 more when the first word of an answer is late. **One case opened before and now does not at once:** a storage that needs about 40 seconds to find the saved copy, with a network that gives nothing
+      good. The screen was empty for those 40 seconds and then the app opened; now the worker's own page comes after 33 to 36, with Open again. Every wait ends after 3 minutes: with the file, when the phone has found it by then, also when the
+      page asked for the server's own copy, else with an error and not silence.
     - **The way round the worker.** When a file gives nothing and `/healthz` answers, the page asks the worker to stand aside (`BMS_STEP_ASIDE`): for ten minutes, or until it is started anew, it leaves
       to the browser the files that were lost and all that it does not hold; with a storage that hangs that is everything, the page too. What it holds it goes on answering, and with no internet
       everything, so a start without the internet, also one the phone does not know of, opens from the saved copy as before. The file is asked for again at once. A browser that remembers the
@@ -514,11 +517,19 @@ commit time as well.
     WebKit and in Chromium, and with it any report. No phone is known to have met this; it was found while looking for the cause of decision 15.
     - **When.** A screen that neither came nor failed after 5 seconds has the page ask the worker itself for its build. That needs no network, so a slow line is never taken for this. Nothing for 4
       seconds is dead. They are counted in 16 looks and not as one wait, so a page that was itself too busy, or asleep, counts none of that time. Open again on the covers asks the same.
-    - **How.** `/sw.js?again` is registered, or `/sw.js` when the dead one is that one: another address of the same script makes the browser install it anew **in the same registration**, so push notices
-      stay, and it finds what is saved by build. Nothing is unregistered. Two tabs ask for the same address, which the browser installs once. At most once in the life of a page. The next start registers `/sw.js` again, which installs once more
+    - **How.** `/sw.js?again` is registered, or `/sw.js` when the dead one is that one: another address of the same script makes the browser install it anew **in the same registration**, and it finds what is saved by build. A sign-up for push notices belongs to the
+      registration, so it should stay. **That was not tried on a real iPhone,** and the test in Chromium does not show it, for there the old worker stays in charge. Nothing is unregistered. Two tabs ask for the same address, which the browser installs once. At most once in the life of a page; one that could
+      not be fetched or installed, as with no internet, is asked for again at the next Try again or the next screen, and never by itself. The next start registers `/sw.js` again, which installs once more
       from what is on the phone.
     - **The page.** What waited for the dead worker is never answered in WebKit, not after the new one is there either, so the import hangs. The files are asked for through the new worker and the page then loads once,
       by the rules of decision 11: never by itself over unsaved work or a save with no answer; then the words with Try again stand, and the second tap loads it.
+      Judged is the worker the import was asked through, not the one in charge now: another tab may have put the new one there a moment after the tap, and on a slow line one may take charge minutes after it was asked for. The page looks every 5 seconds, and
+      every second once that worker is known to be dead. Nothing of the app got through the dead one, so by then the app may take the internet for gone; the server is asked before that is believed. On a line where the script itself takes 11 seconds
+      the new one took over after about 40, since the browser first finishes the app's own checks for a new version, and Home was there after 46, by itself (WebKit, `layout/stuck-worker.sw.test.ts`). After 18 seconds the stand-in of issue #1053 may show until then.
+    - **No import is waited for without an end.** One that neither came nor failed after 5 minutes, counted in looks, is treated the same way whoever it was asked through: a worker that lives, or none. That is more than any screen takes on a
+      line that still brings something; before, such an import was waited for as long as the page lived.
+    - **A part of a page** (the camera scanner, and the reader inside it) never loads the page by itself. The browser would join a second try to the import that hangs, so it is not tried: the person reads "The camera did not load. Load the page
+      again, or type the barcode." with the button Load the page again, which says first what it can cost while something is unsaved.
     - **Sends.** One that is with the server already goes on, for the worker had passed it by. One that waits for the dead worker has not left the phone; the client's own time limit ends it, and it is sent
       again under the same key, so the server records it once, also when the first one leaves after all.
     - **Only where the browser lets the new one in, which is WebKit, so every browser on an iPhone.** There it is in charge within a tenth of a second. Chromium installs it as fast and then holds it back for as

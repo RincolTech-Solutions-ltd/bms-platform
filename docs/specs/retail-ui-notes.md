@@ -1962,7 +1962,7 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
 - **A shared phone**: when someone else signs in on a phone that holds another person's queued sales, a notice says "2 sales
   from another person are waiting on this phone. They are sent when that person signs in here again." While online the phone
   tells the server in short, and a manager's sheet lists them under **Waiting on a phone**.
-- **Sign out** with sales waiting asks first: "3 sales are waiting to sync." with Sync now, Keep them and sign out, and Cancel.
+- **Sign out** with sales waiting asks first: "3 sales are waiting to sync." with Sync now, Keep them and sign out (Keep it and sign out for one), and Cancel.
   Kept sales go when the same person signs in on that phone again.
 - **Opened with no network**, the app shows the last person signed in on this phone, with Sell and the outbox working;
   the screens a shop reads every day show the figures last loaded (below). Back online, the session is restored or the sign-in

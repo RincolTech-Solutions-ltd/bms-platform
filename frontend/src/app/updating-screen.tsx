@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { somethingUnanswered } from '../api/sent-keys';
 import { standalone } from '../install/standalone';
 import { reviveWorker, stepAside } from '../offline/readiness';
+import { BusyButton } from './ui/BusyButton';
 import { APP_ICON, updateIcon } from './business-icon';
 import { draftWouldBeLost, unansweredInOtherTab } from './tab-work';
 import { LOOK_EVERY_MS, phoneIsFull, savedSoFar, SLOW_AFTER, STUCK_AFTER, useUpdateProgress, workerStillThere } from './update-progress';
@@ -74,7 +75,7 @@ function UpdateIcon() {
 /** Loads the page round the worker, which may be what does not answer. Only from a screen that covers the app as its page loads anyway. */
 const openAgain = () =>
   void stepAside()
-    .then((answered) => answered || reviveWorker())
+    .then((answered) => (answered ? null : reviveWorker()))
     .finally(() => location.reload());
 
 /** What stands under a full bar once it takes long. */
@@ -83,9 +84,9 @@ function TakesLong() {
   return (
     <>
       <p className="update-note">{LONG_WORDS}</p>
-      <button type="button" className="btn btn-primary" disabled={busy} onClick={() => (setBusy(true), openAgain())}>
+      <BusyButton type="button" className="btn btn-primary" busy={busy} onClick={() => (setBusy(true), openAgain())}>
         {OPEN_AGAIN}
-      </button>
+      </BusyButton>
     </>
   );
 }

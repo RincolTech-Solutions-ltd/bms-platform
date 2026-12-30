@@ -10,7 +10,7 @@ import { router as appRouter } from '../../app/router';
 import { setAccessToken } from '../../auth/session';
 import { UnsureEntry } from './retail/clear-form';
 
-// Issue #1734 (ADR-249) in the staff shell: a save without an answer that a closed tab left is there before any screen opens, sign-out asks about it and
+// Issue #1734 (ADR-251) in the staff shell: a save without an answer that a closed tab left is there before any screen opens, sign-out asks about it and
 // keeps it for this person, and one that is too old says to check. Every name and figure is invented.
 
 const seller = {

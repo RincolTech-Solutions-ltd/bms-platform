@@ -180,6 +180,14 @@ export function wholeSalesNote(sel: Selection): string | null {
   return null;
 }
 
+/** The days of a year, month or day named by its key alone, before its row is in hand: "2026" is its first and last day, never "2026" as a date. */
+export function periodOf(key: string): Picked {
+  const [year, month, day] = key.split('-');
+  if (day) return { key, from: key, to: key };
+  if (month) return { key, from: `${key}-01`, to: `${key}-${new Date(Date.UTC(Number(year), Number(month), 0)).getUTCDate()}` };
+  return { key, from: `${key}-01-01`, to: `${key}-12-31` };
+}
+
 export const pathKey = (parent: string, level: string, key: string) => `${parent}/${level}:${key}`;
 
 /** The open groups, each with the words shown for it, in the order they were opened. */

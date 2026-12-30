@@ -51,7 +51,7 @@ const sends = (page: Page) => (n: number) =>
 /** The address of the script in charge: one with a question mark is a new worker in the place of a dead one. */
 const script = (page: Page) => page.evaluate(() => new URL(navigator.serviceWorker.controller!.scriptURL).pathname + new URL(navigator.serviceWorker.controller!.scriptURL).search);
 const toHome = (page: Page) => page.getByRole('link', { name: 'Home', exact: true }).first().click();
-const home = (page: Page) => page.getByRole('heading', { name: 'Home', level: 1 }).waitFor({ timeout: 60_000 });
+const home = (page: Page, timeout = 60_000) => page.getByRole('heading', { name: 'Home', level: 1 }).waitFor({ timeout });
 
 describe.each([
   ['Chromium', chromium, ['--host-resolver-rules=MAP *.localhost 127.0.0.1']],
@@ -127,6 +127,37 @@ describe.each([
     expect(sent[0]).toBe(1);
     expect(sent[1]).toBeLessThanOrEqual(1);
     expect(await page.evaluate(async () => [localStorage.getItem('test-1747'), (await navigator.serviceWorker.getRegistrations()).length])).toEqual(['kept', 1]);
+    await context.close();
+    await shop.stop();
+  });
+
+  it.runIf(name === 'WebKit').each([
+    // The browser asks for it only after the app's own checks for a new version, each as slow.
+    ['its script takes 11 seconds, so it takes over long after it was asked for', 11_000, 0],
+    ['another tab asked for it, so it takes over 2 seconds after the tap here', 0, 7_000],
+  ])('it answers nothing, and the new one comes at another moment: %s. Home opens all the same', async (_when, scriptTakes, first) => {
+    const shop = await openShop();
+    shop.nextWorker = FAULTS;
+    const { context, page } = await newPhone(browser);
+    await firstOnlineVisit(page, shop);
+    const other = await context.newPage();
+    await other.goto(`${shop.origin}/staff/more`);
+    await other.getByTestId('offline-ready').waitFor();
+    await loseHome(page);
+    shop.slow = (path) => (path === '/sw.js' ? scriptTakes : 0);
+    let loads = 0;
+    page.on('domcontentloaded', () => void loads++);
+    await put(page, 'it answers nothing');
+    await page.waitForTimeout(500);
+    if (first) {
+      await toHome(other);
+      await page.waitForTimeout(first);
+    }
+    const from = Date.now();
+    await toHome(page);
+    await home(page, 120_000);
+    console.log(`${name}, dead, script ${scriptTakes} ms, other tab ${first} ms before: Home after ${Date.now() - from} ms, ${loads} page loads`);
+    expect(loads).toBeLessThanOrEqual(1);
     await context.close();
     await shop.stop();
   });

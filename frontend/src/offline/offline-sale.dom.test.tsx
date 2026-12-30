@@ -328,6 +328,17 @@ describe('Record a sale offline', () => {
     await waitFor(() => expect(document.querySelector('.toast-success')?.textContent).toBe('Saved on this phone. Add the photo from the record once it is sent.'));
     // Issue #1739: on the receipt that stays, not only in the short toast, and not on the next sale's.
     expect(screen.getByRole('region', { name: 'Sale receipt' }).textContent).toContain('The photo was not kept on this phone. Add the photo from the record once it is sent.');
+    // Issue #1746: the next sale has no photo, so its receipt says nothing of one.
+    fireEvent.click(screen.getByRole('button', { name: 'New sale' }));
+    if (drops) await addBulbAndRecord();
+    else {
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'bulb' } });
+      fireEvent.click(await screen.findByRole('option', { name: /^Test Bulb 9W/ }));
+      await waitFor(() => expect(ready(screen.getByRole('button', { name: /^Save on this phone/ }))).toBe(true));
+      fireEvent.click(screen.getByRole('button', { name: /^Save on this phone/ }));
+    }
+    await waitFor(() => expect(offline.engine.snapshot().items).toHaveLength(2));
+    expect((await screen.findByRole('region', { name: 'Sale receipt' })).textContent).not.toContain('photo');
   });
 
   it('keeps a sale on the phone when Cloudflare answers for a server that is off (ADR-222)', async () => {

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
@@ -33,13 +34,23 @@ function phone(on: boolean) {
   vi.stubGlobal('matchMedia', vi.fn((query: string) => ({ matches: on && query.includes('max-width: 719px'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })));
 }
 let client: QueryClient;
+/** The picker with a screen that offers something once a search found nothing (issue #1746). */
+function Picker({ onAdd, withOffer }: { onAdd: (p: Product) => void; withOffer: boolean }) {
+  const [missing, setMissing] = useState<{ term: string } | null>(null);
+  return (
+    <>
+      <ProductPicker id="t-search" branchId={branch} showPrice onAdd={onAdd} onNotFound={withOffer ? setMissing : undefined} />
+      {missing && <p data-testid="create-offer">Create {missing.term}</p>}
+    </>
+  );
+}
 function open(onAdd: (p: Product) => void = () => undefined, offline: Offline | null = null, withOffer = false) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <OfflineProvider value={offline}>
         <StaffContext.Provider value={{ me, branch, chooseBranch: () => undefined }}>
-          <ProductPicker id="t-search" branchId={branch} showPrice onAdd={onAdd} notFound={withOffer ? (term) => <p data-testid="create-offer">Create {term}</p> : undefined} />
+          <Picker onAdd={onAdd} withOffer={withOffer} />
         </StaffContext.Provider>
       </OfflineProvider>
     </QueryClientProvider>,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-// What a tab holds that a closed app would lose (issue #1734, ADR-249): the drafts of the money forms, their keys, and what went out under
+// What a tab holds that a closed app would lose (issue #1734, ADR-251): the drafts of the money forms, their keys, and what went out under
 // a key with no certain answer. The tab works on sessionStorage as before. Beside it one record for each tab stands in localStorage, under
 // the person it belongs to. A tab holds a browser lock as long as it lives; at the start a tab takes over what the same person's tabs left
 // that are gone, one tab at a time, so a key is never in two tabs that live. Without locks or storage it is as before: this tab only.

@@ -764,7 +764,7 @@ Notes:
   tells the server, under `retail.sale.create`, which sales other people left queued on it (`/retail/offline-waiting`: ids,
   branch, total, time and seller only, never posted), which only holders of `retail.offline.resolve` read. The device keeps the
   catalogue and the outbox per business host and per person in IndexedDB and clears the catalogue on sign-out; lending data is never cached. Tests: `RetailOfflineSalesIT`.
-- What a money form holds after the app is closed (issue #1734, ADR-249), lending's forms included: the draft as typed, its idempotency key and the body that was sent,
+- What a money form holds after the app is closed (issue #1734, ADR-251), lending's forms included: the draft as typed, its idempotency key and the body that was sent,
   in `localStorage` per business host and per person, with no photo. A draft that was never sent goes after 24 hours and at sign-out; a save
   without an answer goes after 30 days, or once it is answered or cleared. It is given back to the same person alone, and another person who signs in on
   the phone is told nothing of it. As with the outbox, somebody who can open the browser's storage on an unlocked phone can read it.
