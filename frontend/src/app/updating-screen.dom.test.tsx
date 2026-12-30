@@ -483,6 +483,18 @@ describe('the update screen', () => {
     expect(said()).toBe(CLOSE_BROWSER);
   });
 
+  it.each([true, false])('a save with no answer in another tab (open: %s): never to close the app while that tab is open (#1734)', async (open) => {
+    localStorage.setItem('bms-tab-work:person-a|other', JSON.stringify({ items: [], open: true }));
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: vi.fn(), query: async () => ({ held: open ? [{ name: 'bms-tab:other' }] : [] }) } });
+    const { fails } = await triedAgain();
+    await pass(70);
+    fails();
+    await pass(2);
+    expect(said()).toBe(open ? CHECK : CLOSE_BROWSER);
+    localStorage.clear();
+    Reflect.deleteProperty(navigator, 'locks');
+  });
+
   it('no internet after Try again: that is said, and not to close the app', async () => {
     await triedAgain();
     act(() => setOnline(false));

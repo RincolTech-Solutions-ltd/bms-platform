@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { PAYMENT_METHODS, type PaymentMethod } from '../../../api/lending';
 import { savings, type SavingsAccount, type SavingsTransaction } from '../../../api/savings';
 import { useStaff } from '../context';
+import { onlyToCheck } from '../../../api/sent-keys';
 import { ClearForm, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
@@ -155,7 +156,7 @@ export function MoneyForm({ account, kind, onDone }: { account: SavingsAccount; 
           <ActionWords amount={amountMinor ? money(amountMinor, account.currency) : undefined}>{`Review ${label.toLowerCase()}`}</ActionWords>
         </button>
       </ActionBar>
-      {draft.amount !== '' && (
+      {(draft.amount !== '' || onlyToCheck(key)) && (
         <ClearForm className="btn-block" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       )}
     </form>

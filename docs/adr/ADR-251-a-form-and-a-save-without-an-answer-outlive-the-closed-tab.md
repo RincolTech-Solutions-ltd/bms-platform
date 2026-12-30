@@ -23,19 +23,30 @@ One thing must never happen: one payment sent from two places, or under two keys
 2. **A record belongs to one tab that lives.** A tab holds a browser lock (Web Locks) as long as it lives. The browser gives it back when the tab ends,
    however it ends, so nothing has to be guessed from a clock.
 3. **At the start a tab takes over what closed tabs of the same person left**, before any form opens. One tab at a time does this, under a lock of its
-   own. It writes the entry in its own record first and then removes it from the old one. A tab that dies in between leaves it in two records of closed
-   tabs, and the next one takes it once. A form that already has work in this tab is never written over: the other draft waits for a later start.
+   own. It writes the entry in its own record first and then removes it from the old one. A tab that dies in between leaves it in two records, and the
+   next one takes it once, with the marks of both: that it was sent wins over a copy that does not know it, and the first time over a later one. When
+   two open tabs find that both hold one key, the later one gives it up. A form that already has work in this tab is never written over: the other draft waits for a later start.
+   - **A tab that the phone ended comes back with its `sessionStorage`, but its record may be gone.** The tab remembers that all it held was in its record.
+     What is missing there was taken over, or answered, by another tab, so its own copy goes before any form opens.
 4. **A tab copied by the browser (Duplicate tab) starts empty.** It finds the lock of its name held, after 1.5 seconds, and leaves everything to the first.
-5. **How long.** A draft that was never sent stays 24 hours from when it was first kept, as in ADR-137. A save without an answer stays 30 days, so its
-   person can still check it, but is sent again only while the server knows its key.
-6. **After 6 days a save is not sent again.** The server keeps a key for 7 days, and after that would record the payment a second time. The form then says
+5. **How long.** A draft that was never sent stays 24 hours from when it was first kept, as in ADR-137. A save without an answer stays as it is for 6 days,
+   as long as it may be sent again. Then the names, the amounts, the body and everything else that was typed go. Until day 30 only the form, the key and the
+   time it was sent stay, so the form can say that it was sent earlier. That is done at a start of the app, whoever signs in then, and so not on a
+   phone where nobody opens it, nor in a tab that stays open all the time.
+6. **After 6 days a save is not sent again.** The server keeps a key for 7 days. After that it would record a payment a second time on every route but those of ADR-249, such as a
+   loan repayment or a member's savings. The app has one rule for all of them. The form then says
    "This was sent earlier, so check whether it was recorded before you enter it again." Clearing it starts a new entry, and asks first, as before. Offline
    it does not go to the outbox either.
-   - The age counts from when the key first went, by the server's clock (the `Date` header of its answers), never by the phone's. Between two answers
-     the time is counted on by whichever clock of the phone says that more has passed.
-   - What cannot be judged counts as too old. Before a save is sent again and the server's time is not known, the app asks for it.
-   - A sale is the exception. The server knows it for good by its own number (`client_sale_id`, ADR-067 decision 5), so it may go again however old.
-7. **Sign-out clears what was only typed.** A save without an answer stays, for the same person in the same shop alone. Sign-out asks first: "A save has no
+   - The age counts from when the key first went, by the server's clock (the `Date` header of its answers), never by the phone's. Between two answers the
+     time is known within bounds only. The mark is given the earliest it can be, counted on by the clock of the page, which nobody can move. The age is
+     judged by the latest it can be, by whichever clock says that more has passed. The next answer puts both right.
+   - What cannot be judged counts as too old: a mark in the future, and one from before the server was heard once its page is gone. Before a save is sent
+     again the app asks the server for the time when it does not know it, when the clocks of the phone went apart by more than an hour, and before it calls
+     the save too old.
+   - A sale is the exception. The server knows it for good by its own number (`client_sale_id`, ADR-067 decision 5), so it may go again however old,
+     while the phone still knows what was sold. After 6 days, once that is gone, it is only to be checked as the others.
+7. **Sign-out clears what was only typed**, in every tab. It changes a value kept for the person; an open tab hears that, and one that slept compares it
+   before it writes anything, also when another person signs in there. A save without an answer stays, for the same person in the same shop alone. Sign-out asks first: "A save has no
    answer yet", "It may be recorded already. If you sign out, it stays on this phone for you to check.", Stay signed in or Sign out. With entries of the
    outbox waiting too it is one dialog, the one of ADR-067 with that sentence in it. The next person on the phone is told nothing, not even a number.
    The outbox does tell them, since what it holds is still to be sent. An answer that comes after the sign-out still settles the save.
@@ -54,7 +65,7 @@ One thing must never happen: one payment sent from two places, or under two keys
 **Better.** Closing the app, or the phone doing so, loses neither a draft nor the key of a payment. The update screen can say to close the app without a
 warning in nearly all cases.
 
-**Worse.** Names and amounts typed in a money form are now on the phone after the app is closed, for a day at most, or 30 days for a save without an
+**Worse.** Names and amounts typed in a money form are now on the phone after the app is closed, for a day at most, or 6 days for a save without an
 answer. They are readable by somebody who can open the browser's storage on an unlocked phone, as the outbox and the kept forms already are.
 The first screen waits for the take-over, a few milliseconds as a rule and 3 seconds at most.
 
@@ -62,7 +73,8 @@ The first screen waits for the take-over, a few milliseconds as a rule and 3 sec
 - A tab that is open does not get what another leaves when it closes; the next start does.
 - A tab with the old version writes no record, so the others do not know of its saves until it has the new one.
 - A mark whose form is gone (a screen that keeps its key in memory only) ends with the tab, and nothing can send it again.
-- The outbox has no such limit of its own for an entry that was sent and got no answer: #1740.
+- An entry of the outbox needs no such limit: the server records it once however late it comes (ADR-249).
+- A sleeping tab that never found room for its record keeps its own copy. No other tab can have it.
 
 Tests: `tab-work.dom.test.ts` (a tab that dies at each write, sign-out, no room, no locks, the clocks), and `layout/tab-work*.layout.test.ts` with real
 tabs in Chromium and WebKit.

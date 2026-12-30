@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LendingError, lending } from '../../../api/lending';
@@ -9,11 +9,12 @@ import { RetailError, businessToday, retail, type Sale } from '../../../api/reta
 import { APP_UPDATING } from '../../../api/retail-errors';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { savings } from '../../../api/savings';
-import { markSent } from '../../../api/sent-keys';
+import { markSent, SENT_EARLIER_WORDS } from '../../../api/sent-keys';
 import { mayForget, refusedForCertain } from '../../../offline/keep-entry';
 import { RepaymentForm } from '../lending/actions';
 import { MoneyForm } from '../lending/savings-forms';
 import { StaffContext } from '../context';
+import { AddManyForm } from './add-many';
 import { blankCredit } from './credits-state';
 import { EditSaleAction } from './edit-sale';
 import { ReceiveBlindPage } from './goods-receive';
@@ -123,6 +124,24 @@ describe('Clear', () => {
     show(node());
     fireEvent.click(await screen.findByRole('button', { name: button }, wait));
     await waitFor(() => expect(loadDraft(sessionStorage, name, null).key).not.toBe('key-1'));
+  });
+
+  it.each([
+    ...FORMS.map(({ form, name, button = 'Clear this form', node }) => ({ form, name, button, node })),
+    { form: 'a sale', name: `sale:${ME}:${BRANCH}`, button: 'Start a new sale', node: () => <SaleForm branchId={BRANCH} onSaved={() => undefined} /> },
+    { form: 'a list of items', name: `add-many:${ME}`, button: 'Start a new list', node: () => <AddManyForm /> },
+  ])('$form: sent more than 6 days ago, with nothing typed left on the phone: it says to check it (#1734)', async ({ name, button, node }) => {
+    sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key: 'key-1' }));
+    sessionStorage.setItem('retail-draft-busy:' + name, '1');
+    sessionStorage.setItem('bms-key-sent:key-1', String(-Date.now()));
+    show(node());
+    const says = await screen.findByTestId('maybe-saved', undefined, wait);
+    expect(says.textContent).toContain(SENT_EARLIER_WORDS);
+    // Among the rows of a form it may stand folded.
+    fireEvent.click(within(says).getByRole('button', { name: button, hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear it', hidden: true }));
+    await waitFor(() => expect(loadDraft(sessionStorage, name, null).key).not.toBe('key-1'));
+    expect(sessionStorage.getItem('bms-key-sent:key-1')).toBeNull();
   });
 
   it('lets the person out of a form the server answers with an error each time, under a new key', async () => {

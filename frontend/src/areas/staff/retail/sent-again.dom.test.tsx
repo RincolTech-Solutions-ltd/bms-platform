@@ -9,6 +9,7 @@ import { RetailError, businessToday, daysBefore, retail, type Sale, type SaleRet
 import { retailMessage } from '../../../api/retail-errors';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { keepSent, markSent, sentAs } from '../../../api/sent-keys';
+import { hearServerTime } from '../../../api/server-time';
 import { StaffContext } from '../context';
 import { HeldFeePanel } from '../lending/held-fee';
 import { WaiveItemSheet } from '../lending/waive-item';
@@ -35,6 +36,9 @@ const WRONG = 'Something went wrong.';
 const lending0 = { ...lending };
 
 beforeEach(() => {
+  // The server says its time with every answer, and when it is asked.
+  vi.stubGlobal('fetch', async () => new Response('', { headers: { Date: new Date().toUTCString() } }));
+  hearServerTime(new Date().toUTCString());
   sessionStorage.clear();
   Object.assign(retail, createMockRetail());
 });

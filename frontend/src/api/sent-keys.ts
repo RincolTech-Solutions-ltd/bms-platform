@@ -1,6 +1,6 @@
-import { answeredAfterLeaving, BODIES, heldByForm, MARK, NO_TIME, onTabLeft, tabEpoch, tabWork } from '../app/tab-work';
+import { answeredAfterLeaving, BODIES, heldByForm, isCleared, KEY_GOOD_MS, MARK, NO_TIME, onTabLeft, tabEpoch, tabWork } from '../app/tab-work';
 import { APP_UPDATING, IDEMPOTENCY_UNSURE_CODES } from './retail-errors';
-import { learnServerTime, serverNow, sinceBoth, type Both, bothNow } from './server-time';
+import { bothNow, clocksAgree, learnServerTime, serverAtLeast, serverNow, serverTimeInDoubt, sinceBoth, type Both } from './server-time';
 
 // Issue #1571: which Idempotency-Keys went out with no certain answer. A form that is closed and opened again, or a page that is
 // reloaded, no longer has the error it was shown, while the key it kept may stand for a payment that was recorded. The mark is kept
@@ -8,6 +8,8 @@ import { learnServerTime, serverNow, sinceBoth, type Both, bothNow } from './ser
 
 /** The marks of this page, with when each was set by the clocks of the phone: also for a browser that keeps nothing. */
 const here = new Map<string, Both>();
+/** For a key that already had its mark when this page came: when it first went, this page cannot say. */
+const LONG_AGO: Both = { date: Number.NEGATIVE_INFINITY, page: Number.NEGATIVE_INFINITY };
 
 /** What went out under a key, for each state of the form it went out from (issue #1576). */
 const bodies = new Map<string, string>();
@@ -50,16 +52,25 @@ export function sentAs<B>(key: string, form: unknown): B | null {
 /** Every form that went out under `key` while it may be recorded, the first one first. */
 export const sentForms = (key: string): unknown[] => went(key).map((w) => JSON.parse(w.form) as unknown);
 
+function storedMark(key: string): string | null {
+  try {
+    return tabWork.getItem(MARK + key);
+  } catch {
+    // Blocked storage: the page alone knows.
+    return null;
+  }
+}
+
 function mark(key: string, sent: boolean): void {
   if (!sent) bodies.delete(key);
   // Marked again it keeps its first time: the server counts from there.
-  if (sent) here.set(key, here.get(key) ?? bothNow());
+  if (sent) here.set(key, here.get(key) ?? (storedMark(key) === null ? bothNow() : LONG_AGO));
   else here.delete(key);
   try {
     if (!sent) {
       tabWork.removeItem(MARK + key);
       tabWork.removeItem(BODIES + key);
-    } else if (tabWork.getItem(MARK + key) === null) tabWork.setItem(MARK + key, String(serverNow() ?? NO_TIME));
+    } else if (tabWork.getItem(MARK + key) === null) tabWork.setItem(MARK + key, String(serverAtLeast() ?? NO_TIME));
   } catch {
     // Blocked storage: the mark lasts as long as the page (`here`; app/tab-work.ts says so to what would load it).
   }
@@ -78,28 +89,26 @@ export function forgetKey(key: string): void {
   if (!flying.has(key)) mark(key, false);
 }
 
-/** The server keeps a key for 7 days (SDD 7.8). After that the same save would be recorded a second time, so a day before it is not sent any more. */
-export const KEY_GOOD_MS = 6 * 24 * 60 * 60_000;
+/** The phone keeps no more of the save under `key` than that it went, and when: what was typed is gone after 6 days (issue #1734). */
+export const onlyToCheck = (key: string): boolean => isCleared(storedMark(key));
 /** Said for a save that is too old to be sent again, or whose age is not known (issue #1734). */
 export const SENT_EARLIER_WORDS = 'This was sent earlier, so check whether it was recorded before you enter it again.';
 export const SENT_EARLIER = 'sent_earlier';
 
 /**
  * Whether what went out under `key` is too old to be sent again: judged by the server's clock, or within one page by the time that passed. What
- * cannot be judged counts as too old. A mark with no time, from before the server was heard, is only believed in the tab that set it.
+ * cannot be judged counts as too old: a mark in the future, and one from before the server was heard once its page is gone or a clock was moved.
  */
 export function sentTooLongAgo(key: string): boolean {
-  let sent: string | null = null;
-  try {
-    sent = tabWork.getItem(MARK + key);
-  } catch {
-    // Blocked storage: the page alone knows.
-  }
+  const sent = storedMark(key);
+  if (isCleared(sent)) return true;
   const set = here.get(key);
-  if (set !== undefined && (sent === null || sent === NO_TIME || serverNow() === null)) return sinceBoth(set) >= KEY_GOOD_MS;
-  if (sent === null || sent === NO_TIME) return false;
+  if (set !== undefined && (sent === null || sent === NO_TIME || serverNow() === null)) return sinceBoth(set) >= KEY_GOOD_MS || !clocksAgree(set);
+  if (sent === null) return false;
   const now = serverNow();
-  return now === null || now - Number(sent) >= KEY_GOOD_MS;
+  if (now === null || sent === NO_TIME) return true;
+  // The header has whole seconds, so a mark just made may be a little ahead.
+  return now - Number(sent) >= KEY_GOOD_MS || now - Number(sent) < -60_000;
 }
 
 /** The server says that `key` was already used, for this very entry on another route: it is recorded, whatever the next request is told (#1604). */
@@ -141,8 +150,10 @@ export function tryWasLost(key: string): void {
 export async function markSent<T>(key: string, send: () => Promise<T>): Promise<T> {
   const before = keyMayBeRecorded(key);
   if (before && heldByForm(key)) {
-    if (serverNow() === null) await learnServerTime();
-    if (sentTooLongAgo(key)) return { error: { code: SENT_EARLIER, detail: SENT_EARLIER_WORDS }, response: new Response(null, { status: 409 }) } as T;
+    // Asked when it is not known, when a clock was moved since, and before an entry is called too old.
+    const doubt = () => serverTimeInDoubt() || sentTooLongAgo(key);
+    if (serverNow() === null || doubt()) await learnServerTime();
+    if (doubt()) return { error: { code: SENT_EARLIER, detail: SENT_EARLIER_WORDS }, response: new Response(null, { status: 409 }) } as T;
   }
   lost.delete(key);
   mark(key, true);

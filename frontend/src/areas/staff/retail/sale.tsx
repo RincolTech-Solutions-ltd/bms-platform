@@ -20,6 +20,8 @@ import { keptWords } from '../../../offline/entries';
 import { mayForget, useRecordAdd } from '../../../offline/keep-entry';
 import { OfflineNote, OfflineProductPicker, ProvisionalReceipt } from '../../../offline/offline-sale';
 import { newItemRef, type OutboxItem } from '../../../offline/outbox';
+import { onlyToCheck } from '../../../api/sent-keys';
+import { MaybeSaved } from './clear-form';
 import { newIdempotencyKey } from './idempotency';
 import { useStaff } from '../context';
 import { usePersistedDraft } from './idempotency';
@@ -842,6 +844,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   // A credit sale refused for the buyer's limit: say by how much, and offer the override to whoever holds it.
   const overBy = accountsOn && draft.method === 'credit' ? exceededBy(save.error) : null;
   const canOverride = holdsAt(me, CREDIT_OVERRIDE, branchId);
+
+  // Sent more than 6 days ago with no answer (issue #1734): what was sold is no longer on the phone, and nothing else goes under its key.
+  if (onlyToCheck(key)) return <MaybeSaved className="btn-ghost" sentKey={key} onClear={clear}>Start a new sale</MaybeSaved>;
 
   return (
     <form

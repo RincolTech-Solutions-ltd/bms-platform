@@ -24,6 +24,8 @@ import {
 } from './add-many-state';
 import { CategoryPicker } from './category-picker';
 import { existsText, type ExistingItem } from './catalogue-names';
+import { SENT_EARLIER, sentTooLongAgo } from '../../../api/sent-keys';
+import { MaybeSaved } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { branchesWhere, holdsAt } from './permissions';
 import { ADD_NEEDS_COST, HAD_BEFORE, NO_COUNT_HERE, NO_PLACE, PAID_WITH, notSureLine, pieceUnit, readLastGroup, writeLastGroup, type PaidWith } from './quick-add';
@@ -259,6 +261,8 @@ function AddManyFields() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
     onError: (error) => {
+      // Too old to be sent again (issue #1734): the key stays, and the way to a new list asks first.
+      if ((error as { code?: string }).code === SENT_EARLIER) return setNotSure(false);
       if (!refusedForCertain(error)) {
         // It may have gone through: the key and the request are kept, every field is locked, Save sends exactly it again.
         setNotSure(true);
@@ -419,6 +423,9 @@ function AddManyFields() {
       {result && <p role="status" className={`alert ${result.startsWith('0 ') ? 'alert-warning' : 'alert-success'}`} data-testid="am-result">{result}</p>}
       {keptItem && <EntryState item={keptItem} />}
       {notSure && <p role="alert" className="alert alert-warning" data-testid="am-not-sure">{notSureLine(SAVE)}</p>}
+      {!save.isPending && sentTooLongAgo(draft.listKey ?? draftKey) && (
+        <MaybeSaved className="btn-ghost" sentKey={draft.listKey ?? draftKey} onClear={() => { discard(); setRefusal(null); save.reset(); }}>Start a new list</MaybeSaved>
+      )}
       <Problem error={refusal instanceof RetailError || refusal instanceof Error ? refusal : null} />
       <ActionBar testId="am-save-bar">
         <p className="hint am-count" data-tour="add-many-save" data-testid="am-count">

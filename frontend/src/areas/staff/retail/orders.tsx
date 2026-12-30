@@ -12,6 +12,7 @@ import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { EmptyState } from '../../../components/states';
 import { useStaff } from '../context';
+import { onlyToCheck } from '../../../api/sent-keys';
 import { ClearForm } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
@@ -365,7 +366,7 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
           <ActionWords amount={instead ? undefined : buttonAmount(items + fee)}>Save the order</ActionWords>
         </BusyButton>
       </ActionBar>
-      {draft.lines.length > 0 && <ClearForm save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>Clear this order</ClearForm>}
+      {(draft.lines.length > 0 || onlyToCheck(key)) && <ClearForm save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>Clear this order</ClearForm>}
     </form>
   );
 }

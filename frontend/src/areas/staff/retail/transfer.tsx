@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { businessToday, retail, type Product, type Transfer } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { useStaff } from '../context';
-import { keepSent, sentAs } from '../../../api/sent-keys';
+import { keepSent, sentAs, onlyToCheck } from '../../../api/sent-keys';
 import { ClearForm, dayNote } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { ToStock } from './analytics-ui';
@@ -245,7 +245,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
           <label htmlFor="transfer-note">Note (optional)</label>
           <input id="transfer-note" maxLength={300} value={draft.note} onChange={(e) => update({ note: e.target.value })} />
         </FoldedRow>
-        {(draft.lines.length > 0 || draft.toBranchId !== '') && (
+        {(draft.lines.length > 0 || draft.toBranchId !== '' || onlyToCheck(key)) && (
           <ClearForm row save={save} formKey={key} note={dayNote(body, draft.transferDate, today, entries.offlineMode, 'transfer_date')} onClear={() => { discard(); save.reset(); }} />
         )}
       </FoldedRows>

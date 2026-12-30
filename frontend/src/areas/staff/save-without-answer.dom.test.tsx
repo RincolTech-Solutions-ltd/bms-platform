@@ -1,14 +1,20 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { api, type Me } from '../../api/client';
-import { SENT_EARLIER_WORDS } from '../../api/sent-keys';
+import { mockMe } from '../../api/retail-mock';
+import { keyMayBeRecorded, markSent, SENT_EARLIER, SENT_EARLIER_WORDS, somethingUnanswered } from '../../api/sent-keys';
 import { hearServerTime } from '../../api/server-time';
 import { router as appRouter } from '../../app/router';
 import { setAccessToken } from '../../auth/session';
+import { useEntrySave } from '../../offline/keep-entry';
+import { OfflineProvider } from '../../offline/offline-context';
+import { testOffline } from '../../offline/test-kit';
+import { StaffContext } from './context';
 import { UnsureEntry } from './retail/clear-form';
+import { usePersistedDraft } from './retail/idempotency';
 
 // Issue #1734 (ADR-251) in the staff shell: a save without an answer that a closed tab left is there before any screen opens, sign-out asks about it and
 // keeps it for this person, and one that is too old says to check. Every name and figure is invented.
@@ -86,4 +92,35 @@ it('the form of one that is too old says to check it, and no longer that sending
   // The way to a new entry asks first, as before.
   fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
   expect(screen.getByTestId('confirm-clear')).toBeTruthy();
+});
+
+it('a form cleared by the person forgets its key: nothing waits for its answer any more', async () => {
+  const { result } = renderHook(() => usePersistedDraft('expense:x', { amount: '' }));
+  act(() => result.current.setDraft({ amount: '500' }));
+  const { key } = result.current;
+  await markSent(key, () => Promise.reject(new TypeError('lost'))).catch(() => undefined);
+  expect(keyMayBeRecorded(key)).toBe(true);
+  act(() => result.current.discard());
+  expect(result.current.key).not.toBe(key);
+  expect(keyMayBeRecorded(key)).toBe(false);
+  expect(somethingUnanswered()).toBe(false);
+});
+
+it.each([[5, 1], [6.1, 0]])('with no internet, one sent %s days ago: %s of it goes to the outbox', async (days, entries) => {
+  const me = mockMe('admin');
+  const branchId = me.branches?.[0]?.id ?? '';
+  const offline = testOffline(me, { online: false })!;
+  const { result } = renderHook(() => useEntrySave(), {
+    wrapper: ({ children }) => (
+      <StaffContext.Provider value={{ me, branch: branchId }}><OfflineProvider value={offline}>{children}</OfflineProvider></StaffContext.Provider>
+    ),
+  });
+  hearServerTime(new Date().toUTCString());
+  sessionStorage.setItem('bms-key-sent:k-old', String(Date.now() - days * 86_400_000));
+  const send = vi.fn();
+  const saved = result.current.save({ kind: 'withdrawal', body: { branch_id: branchId, amount_minor: 500 }, key: 'k-old', branchId, detail: 'Test' } as never, send);
+  if (entries > 0) await act(async () => void (await saved));
+  else await expect(saved).rejects.toMatchObject({ code: SENT_EARLIER, message: SENT_EARLIER_WORDS });
+  expect(offline.engine.snapshot().items).toHaveLength(entries);
+  expect(send).not.toHaveBeenCalled();
 });

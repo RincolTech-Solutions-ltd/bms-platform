@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PAYMENT_METHODS, lending, type Loan, type LoanTransaction, type PaymentMethod, type RepaymentResult } from '../../../api/lending';
 import { useStaff } from '../context';
+import { onlyToCheck } from '../../../api/sent-keys';
 import { ClearForm, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
@@ -152,7 +153,7 @@ export function RepaymentForm({ loan, onDone }: { loan: Pick<Loan, 'id' | 'loan_
           <ActionWords amount={amountMinor ? money(amountMinor, loan.currency) : undefined}>Record repayment</ActionWords>
         </BusyButton>
       </ActionBar>
-      {draft.amount !== '' && (
+      {(draft.amount !== '' || onlyToCheck(key)) && (
         <ClearForm save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       )}
     </form>

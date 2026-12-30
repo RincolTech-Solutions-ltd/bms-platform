@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { serverNow } from '../api/server-time';
 
 // What a tab holds that a closed app would lose (issue #1734, ADR-251): the drafts of the money forms, their keys, and what went out under
 // a key with no certain answer. The tab works on sessionStorage as before. Beside it one record for each tab stands in localStorage, under
@@ -16,10 +17,15 @@ const TAB = 'bms-tab';
 const RECORD = 'bms-tab-work:';
 const LOCK = 'bms-tab:';
 const HANDOVER = 'bms-tabs-handover';
+/** One value for each person, another after each sign-out: a tab that knows an older one still holds drafts from before it. */
+const OUT = 'bms-tab-out:';
+const NEVER = '--------';
 
 /** A draft that was never sent goes after a day, as the kept forms do (ADR-137). */
 export const DRAFT_FOR_MS = 24 * 60 * 60_000;
-/** A save without an answer is only there to be checked once it is old, and goes with a person who never comes back. */
+/** The server keeps a key for 7 days (SDD 7.8). A day before that a save is not sent again, and what was typed for it goes from the phone. */
+export const KEY_GOOD_MS = 6 * 24 * 60 * 60_000;
+/** Until then only the form, the key and the time are kept, to say that it was sent and is to be checked. */
 export const SENT_FOR_MS = 30 * 24 * 60 * 60_000;
 /** A page load gives its lock back at once. One still held after this is another tab's: this one is a copy (Duplicate tab). */
 const OWN_LOCK_MS = 1_500;
@@ -108,6 +114,8 @@ function dropMark(key: string): void {
   drop(session(), key);
   onlyHere.delete(key);
 }
+/** The older of two marks for one key: the server counts from the first time it went. */
+const older = (a: string | null, b: string): string => (a !== null && Number(a) <= Number(b) ? a : b);
 const markAt = (sent: string): string | null => onlyHere.get(MARK + sent) ?? get(session(), MARK + sent);
 
 const recordKey = (person: string, id: string): string => `${RECORD}${person}|${id}`;
@@ -128,7 +136,7 @@ function writeRecord(name: string, record: TabRecord): boolean {
 }
 
 /** This tab once its record is its own; null: as before, nothing is kept beyond the tab. */
-let me: { id: string; person: string; release: () => void } | null = null;
+let me: { id: string; person: string; out: string; release: () => void } | null = null;
 /** Nothing of this tab is missing from its record. */
 let allKept = false;
 /** The record as last written, so a change of nothing writes nothing. */
@@ -182,10 +190,68 @@ function itemsHere(): Item[] {
   return items;
 }
 
+const outOf = (person: string): string => get(local(), OUT + person) ?? NEVER;
+/** Names this tab in its own storage. `kept`: what it holds is in its record, so what is missing there later was taken over by another tab. */
+interface Before { id: string; person: string; kept?: boolean; out?: string }
+let kept = false;
+/** Always as long, so a full storage takes it too. */
+const nameTab = (id: string, person: string, out: string): boolean => put(session(), TAB, JSON.stringify({ id, person, kept: kept ? 1 : 0, out }));
+function setKept(now: boolean): void {
+  if (kept === now || !me) return;
+  kept = now;
+  nameTab(me.id, me.person, me.out);
+}
+
+/** Their person signed out in some tab since this one looked: what was only typed goes from here too. */
+function dropAfterSignOut(person: string, out: string): string {
+  const now = outOf(person);
+  if (now !== out) itemsHere().filter((i) => !i.sent).forEach(takeAway);
+  return now;
+}
+
+/** Marks from another copy of the same entry. That it was sent wins over a copy that does not know it, and the first time over a later one. */
+function takeMarks(item: Item): void {
+  for (const s of item.sent ?? []) {
+    const own = markAt(s.key);
+    if (older(own, s.mark) !== own) putMark(MARK + s.key, s.mark);
+    if (s.bodies !== undefined && get(session(), BODIES + s.key) === null) put(session(), BODIES + s.key, s.bodies);
+  }
+}
+/** The same, into the record `name` of another tab. False when it has no room there. */
+function giveMarks(name: string, item: Item): boolean {
+  const record = readRecord(name);
+  if (!record || !item.sent) return record !== null;
+  const items = record.items.map((i) => {
+    if (i.key !== item.key) return i;
+    const sent = [...(i.sent ?? [])];
+    for (const s of item.sent ?? []) {
+      const at = sent.findIndex((x) => x.key === s.key);
+      if (at < 0) sent.push(s);
+      else sent[at] = { ...s, ...sent[at], mark: older(sent[at]!.mark, s.mark) };
+    }
+    return { ...i, sent };
+  });
+  return writeRecord(name, { ...record, items, open: true });
+}
+
+/** Another tab wrote in this one's record: it gave marks of a key that both held. */
+function hearOthers(name: string): void {
+  if (last === null || get(local(), name) === last) return;
+  last = null;
+  const mine = new Set(itemsHere().map((i) => i.key));
+  readRecord(name)?.items.filter((i) => mine.has(i.key)).forEach(takeMarks);
+}
+
 /** Writes this tab's record at once, before a request goes. With no room for all of it, what was sent comes first. */
 function mirror(): void {
   if (!me) return;
   const name = recordKey(me.person, me.id);
+  const out = dropAfterSignOut(me.person, me.out);
+  if (out !== me.out) {
+    me.out = out;
+    nameTab(me.id, me.person, out);
+  }
+  hearOthers(name);
   const items = itemsHere();
   const open = marked().length > 0;
   const full: TabRecord = { items, ...(open ? { open } : {}) };
@@ -193,11 +259,13 @@ function mirror(): void {
   if (text === last) return;
   allKept = writeRecord(name, full);
   last = text;
-  if (allKept) return;
+  if (allKept) return setKept(true);
   // An older record must not stay in its place: it may miss that a key was sent since.
+  setKept(false);
   drop(local(), name);
   last = null;
-  if (!writeRecord(name, { ...full, items: items.filter((i) => i.sent), unkept: true })) writeRecord(name, { items: [], open, unkept: true });
+  if (writeRecord(name, { ...full, items: items.filter((i) => i.sent), unkept: true })) setKept(true);
+  else writeRecord(name, { items: [], open, unkept: true });
 }
 
 /** This tab's storage for the drafts and the marks. It throws as sessionStorage does, but for a mark, which is never lost (`onlyHere`). */
@@ -232,7 +300,7 @@ function putHere(i: Item): boolean {
   since.set(i.key, i.at);
   // The marks first: a draft without its mark would look as if it had never been sent.
   for (const s of i.sent ?? []) {
-    putMark(MARK + s.key, s.mark === NO_TIME ? TOO_OLD : s.mark);
+    putMark(MARK + s.key, s.mark);
     if (s.bodies !== undefined) put(store, BODIES + s.key, s.bodies);
   }
   if (!put(store, DRAFT + i.name, i.draft) || (i.busy && !put(store, BUSY + i.name, '1'))) {
@@ -247,22 +315,56 @@ function takeAway(i: Item): void {
   for (const s of i.sent ?? []) dropMark(MARK + s.key);
 }
 
-/** A mark with no time of the server. How old it is cannot be known in another tab, so there it becomes one that is too old (api/sent-keys.ts). */
+/** A mark with no time of the server: how old it is cannot be known once its page is gone (api/sent-keys.ts). */
 export const NO_TIME = '1';
-const TOO_OLD = '0';
+/** The mark of a save whose content is gone from the phone: its time with a minus, so it counts as too old wherever it is read. */
+export const isCleared = (mark: string | null): boolean => mark !== null && Number(mark) <= 0;
 
-const stillGood = (i: Item, now = Date.now()): boolean => now - i.at < (i.sent ? SENT_FOR_MS : DRAFT_FOR_MS) && (i.sent !== undefined || i.at <= now + 60_000);
+/** How long ago the save of `i` first went: by the server's clock, else by the phone's. What lies in the future is too old to be sent again. */
+function ageOf(i: Item): number {
+  const now = serverNow();
+  const byPhone = Date.now() - i.at;
+  const times = (i.sent ?? []).map((s) => Math.abs(Number(s.mark))).filter((t) => t > Number(NO_TIME));
+  const age = now === null || times.length === 0 ? Number.NEGATIVE_INFINITY : now - Math.min(...times);
+  if (age >= -60_000) return age;
+  const ahead = byPhone < -60_000 || (times.length > 0 && now !== null);
+  return ahead ? KEY_GOOD_MS : Math.max(byPhone, 0);
+}
+
+/** Only that it was sent, from which form and when. Nothing that was typed. */
+function onlyThatItWent(i: Item): Item {
+  const own = (i.sent ?? []).filter((s) => s.key.endsWith(i.key));
+  // A list goes under a key it holds beside its own; without its content that one is all there is.
+  const sent = (own.length > 0 ? own : (i.sent ?? []).slice(0, 1)).map((s) => ({ key: s.key, mark: String(-Math.abs(Number(s.mark))) }));
+  const key = own.length > 0 ? i.key : sent[0]!.key;
+  return { name: i.name, key, draft: JSON.stringify({ key }), busy: true, at: i.at, sent };
+}
+
+/** What may still be kept of `i`: a draft for a day; a save without an answer as it is for 6 days, then only that it went; null for nothing. */
+function stillKept(i: Item): Item | null {
+  if (!i.sent) return Date.now() - i.at < DRAFT_FOR_MS && i.at <= Date.now() + 60_000 ? i : null;
+  const age = ageOf(i);
+  // Not forgotten while the server is not heard: the clock of the phone can be wrong.
+  if (age >= SENT_FOR_MS && serverNow() !== null) return null;
+  return age >= KEY_GOOD_MS ? onlyThatItWent(i) : i;
+}
 
 /** Takes over what a tab of the same person left. Its lock and the hand-over's are held, and nothing in here waits. */
 function takeOver(name: string): void {
   const found = readRecord(name);
   if (!found) return drop(local(), name);
-  const elsewhere = new Set(recordNames().filter((n) => n !== name).flatMap((n) => readRecord(n)?.items.map((i) => i.key) ?? []));
+  const own = me && recordKey(me.person, me.id);
+  const elsewhere = new Map(recordNames().filter((n) => n !== name).flatMap((n) => readRecord(n)?.items.map((i) => [i.key, n] as const) ?? []));
   const taken: Item[] = [];
   const stays: Item[] = [];
-  for (const item of found.items.filter((i) => stillGood(i)).sort((a, b) => Number(b.sent !== undefined) - Number(a.sent !== undefined) || b.at - a.at)) {
-    // A tab that died in the middle of a hand-over left it in two records: the other one counts.
-    if (elsewhere.has(item.key)) continue;
+  for (const item of found.items.flatMap((i) => stillKept(i) ?? []).sort((a, b) => Number(b.sent !== undefined) - Number(a.sent !== undefined) || b.at - a.at)) {
+    // A tab that died in the middle of a hand-over left it in two records: the other one counts, with the marks of both.
+    const other = elsewhere.get(item.key);
+    if (other !== undefined) {
+      if (other === own) takeMarks(item);
+      else if (!giveMarks(other, item)) stays.push(item);
+      continue;
+    }
     // A form of this tab has work of its own under that name, which is never written over: the other waits for a later start.
     // Nor is one taken that this tab has no room for.
     if (itemsHere().some((i) => i.name === item.name) || !putHere(item)) stays.push(item);
@@ -283,6 +385,13 @@ function takeOver(name: string): void {
     }
   }
   if (!writeRecord(name, { items: stays })) drop(local(), name);
+}
+
+/** The tab of `name` is open and holds an entry that this one holds too: it keeps it, with the marks of both. */
+function leaveTo(name: string): void {
+  const theirs = new Set(readRecord(name)?.items.map((i) => i.key));
+  itemsHere().filter((i) => theirs.has(i.key) && giveMarks(name, i)).forEach(takeAway);
+  mirror();
 }
 
 /** Holds the lock of the tab name `id` until the returned function is called or the tab ends; null when another tab has it. */
@@ -306,8 +415,9 @@ const newId = (): string => `${Date.now().toString(36)}-${Math.random().toString
 function leave(keep: (i: Item) => boolean): void {
   const was = me;
   if (!was) return;
+  dropAfterSignOut(was.person, was.out);
   const items = itemsHere();
-  const kept = writeRecord(recordKey(was.person, was.id), { items: items.filter(keep) });
+  const written = writeRecord(recordKey(was.person, was.id), { items: items.filter(keep) });
   me = null;
   last = null;
   since.clear();
@@ -315,49 +425,75 @@ function leave(keep: (i: Item) => boolean): void {
   leaving.forEach((forget) => forget());
   left.push(recordKey(was.person, was.id));
   // With no room on the phone it stays in this tab, named for its person, as before.
-  if (kept) {
+  if (written) {
     clearHere();
-    put(session(), TAB, JSON.stringify({ id: '', person: '' }));
+    kept = false;
+    nameTab('', '', NEVER);
   } else items.filter((i) => !keep(i)).forEach(takeAway);
   was.release();
 }
 
 /** Whose tab this was before the page loaded; null for a new one. */
-function tabBefore(): { id: string; person: string } | null {
+function tabBefore(): Before | null {
   try {
-    return JSON.parse(get(session(), TAB) ?? 'null') as { id: string; person: string } | null;
+    return JSON.parse(get(session(), TAB) ?? 'null') as Before | null;
   } catch {
     return null;
   }
 }
 
 async function settle(l: LockManager, person: string, late: () => boolean): Promise<void> {
-  if (me?.person === person || late()) return;
+  // Also when it is late: what another person left in this tab goes from it in any case.
+  if (me?.person === person) return;
   leave(() => true);
   const before = tabBefore();
+  if (before?.person) dropAfterSignOut(before.person, before.out ?? NEVER);
   let id = newId();
   let release: (() => void) | null = null;
   if (before && before.person === person && before.id) {
     release = await hold(l, before.id, OWN_LOCK_MS);
-    if (late()) return release?.();
     if (release) id = before.id;
+    else if (late()) return;
     // The browser copied a tab with all it held: the drafts and their keys belong to the first one.
     else clearHere();
   } else if (before && before.person !== person) {
-    const theirs = before.id && itemsHere().length > 0 && !readRecord(recordKey(before.person, before.id));
-    // Another person's, and no room to keep it: nothing of this tab is kept for anybody.
-    if (theirs && !writeRecord(recordKey(before.person, before.id), { items: itemsHere() })) return;
+    const name = recordKey(before.person, before.id);
+    // What was once in a record that is gone was taken over or signed out of: it is not written again.
+    if (before.id && !before.kept && !readRecord(name)) {
+      const items = itemsHere();
+      const short = items.filter((i) => i.sent).map(onlyThatItWent);
+      if (!writeRecord(name, { items }) && !writeRecord(name, { items: short })) {
+        // No room at all: what was typed goes, and that something was sent stays in this tab, where nothing is kept for anybody.
+        items.forEach(takeAway);
+        short.forEach(putHere);
+        return;
+      }
+    }
     clearHere();
   }
   release ??= await hold(l, id, OWN_LOCK_MS);
   if (!release) return;
-  if (late() || !put(session(), TAB, JSON.stringify({ id, person }))) return release();
-  for (const i of readRecord(recordKey(person, id))?.items ?? []) {
+  kept = false;
+  const out = outOf(person);
+  if (!nameTab(id, person, out)) return release();
+  const record = readRecord(recordKey(person, id));
+  // The phone ended this tab and another took over what it left, or answered it: the copy here is no longer the entry.
+  const gone = before?.kept && before.id === id && !record?.unkept ? itemsHere().filter((i) => !record?.items.some((r) => r.key === i.key)) : [];
+  // Late, the forms are open: then nothing is taken from under them. With nothing to take the tab still gets its record, so no other takes that over.
+  if (late() && gone.length > 0) return release();
+  gone.forEach(takeAway);
+  for (const i of record?.items ?? []) {
     // How long a draft has been kept goes on over a page load, and so does a mark that the page before could only keep in its record.
     since.set(i.key, i.at);
     if (keyOf(get(session(), DRAFT + i.name) ?? '') === i.key) for (const s of i.sent ?? []) if (markAt(s.key) === null) putMark(MARK + s.key, s.mark);
   }
-  me = { id, person, release };
+  for (const i of late() ? [] : itemsHere().filter((x) => x.sent)) {
+    const now = stillKept(i);
+    if (now === i) continue;
+    takeAway(i);
+    if (now) putHere(now);
+  }
+  me = { id, person, out, release };
   last = null;
   mirror();
   const stop = new AbortController();
@@ -366,10 +502,11 @@ async function settle(l: LockManager, person: string, late: () => boolean): Prom
     .request(HANDOVER, { signal: stop.signal }, async () => {
       for (const name of recordNames().filter((n) => tabOf(n) !== id)) {
         await l.request(LOCK + tabOf(name), { ifAvailable: true }, (free) => {
-          if (!free || late() || me?.id !== id) return;
-          if (name.startsWith(`${RECORD}${person}|`)) return takeOver(name);
-          const theirs = readRecord(name);
-          writeRecord(name, { items: theirs?.items.filter((i) => stillGood(i)) ?? [] });
+          if (late() || me?.id !== id) return;
+          const own = name.startsWith(`${RECORD}${person}|`);
+          if (!free) return own ? leaveTo(name) : undefined;
+          if (own) return takeOver(name);
+          writeRecord(name, { items: readRecord(name)?.items.flatMap((i) => stillKept(i) ?? []) ?? [] });
         });
       }
     })
@@ -408,10 +545,14 @@ export const saveWithoutAnswer = (person: string | undefined): boolean =>
 export function signedOutOfTab(person: string | undefined): void {
   if (person === undefined) return;
   leave((i) => i.sent !== undefined);
+  // First, so that another open tab, which hears of both, does not write its drafts again. Once more after room was made.
+  const now = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+  const said = put(local(), OUT + person, now);
   for (const name of recordNames(person)) {
     const record = readRecord(name);
     if (record) writeRecord(name, { ...record, items: record.items.filter((i) => i.sent !== undefined) });
   }
+  if (!said) put(local(), OUT + person, now);
 }
 
 /** An answer came for `key` after its person had left this tab: it is no longer without one. */
@@ -445,16 +586,19 @@ export const sentFromDraft = (name: string): string[] => itemsHere().find((i) =>
 
 /**
  * Whether a form of this tab holds `key` and the server knows the entry by it alone. The outbox sends its entries under theirs and has its own
- * rules, and a sale has a number of its own that the server never forgets (ADR-067 decision 5).
+ * rules, and a sale has a number of its own that the server never forgets (ADR-067 decision 5), as long as the phone knows what was sold.
  */
-export const heldByForm = (key: string): boolean => itemsHere().some((i) => !i.name.startsWith('sale:') && i.sent?.some((s) => s.key === key));
+export const heldByForm = (key: string): boolean => itemsHere().some((i) => (!i.name.startsWith('sale:') || isCleared(markAt(key))) && i.sent?.some((s) => s.key === key));
 
 if (typeof window !== 'undefined') {
+  // Another tab signed the person out, or gave this one the marks of an entry that both held.
+  window.addEventListener('storage', (e) => {
+    if (me && (e.key === OUT + me.person || e.key === recordKey(me.person, me.id))) mirror();
+  });
   window.addEventListener('pageshow', (e) => {
-    // Come back to from the browser's own store of pages, which may have let the lock go: what another tab took over meanwhile is no longer here.
+    // Come back to from the browser's own store of pages, which may have let the lock go: another tab may have taken over what is here. The page
+    // that loads finds out (`settle`).
     if (!e.persisted || !me || last === null || get(local(), recordKey(me.person, me.id)) === last) return;
-    if (JSON.parse(last).items.length === 0) return;
-    clearHere();
-    window.location.reload();
+    if (JSON.parse(last).items.length > 0) window.location.reload();
   });
 }

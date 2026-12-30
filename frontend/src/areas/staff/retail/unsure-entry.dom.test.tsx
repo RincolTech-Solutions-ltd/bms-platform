@@ -10,7 +10,7 @@ import { RetailError, businessToday, daysBefore, retail, type Advance, type Expe
 import { retailMessage } from '../../../api/retail-errors';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import type { SavingsAccount, SavingsTransaction } from '../../../api/savings';
-import { markSent } from '../../../api/sent-keys';
+import { markSent, SENT_EARLIER_WORDS } from '../../../api/sent-keys';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { StaffContext } from '../context';
 import { DisburseForm, ReverseForm as ReversePayment, WriteOffForm } from '../lending/actions';
@@ -144,6 +144,18 @@ describe('a money form without Clear', () => {
     await waitFor(() => expect(loadDraft(sessionStorage, name, null).key).not.toBe('key-1'));
     expect(screen.queryByTestId('maybe-saved')).toBeNull();
     expect(screen.queryByRole('button', { name: button })).toBeNull();
+  });
+
+  it.each(FORMS)('$form: sent more than 6 days ago, with nothing typed left on the phone: it says to check it (#1734)', async ({ name, button = 'Start again', node, path, at, before }) => {
+    before?.();
+    sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key: 'key-1' }));
+    sessionStorage.setItem('retail-draft-busy:' + name, '1');
+    sessionStorage.setItem('bms-key-sent:key-1', String(-Date.now()));
+    show(node(), path, at);
+    expect((await screen.findByTestId('maybe-saved', undefined, wait)).textContent).toContain(SENT_EARLIER_WORDS);
+    press(button);
+    press('Clear it');
+    await waitFor(() => expect(loadDraft(sessionStorage, name, null).key).not.toBe('key-1'));
   });
 
   it('says nothing while nothing was sent', async () => {

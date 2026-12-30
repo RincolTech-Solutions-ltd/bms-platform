@@ -9,6 +9,7 @@ import { EmptyState } from '../../../components/states';
 import { useStaff } from '../context';
 import { PdfButton, openDocumentPdf } from './documents-ui';
 import { blankConvert, blankQuotation, buildConvertRequest, buildQuotationRequest, convertProblem, quotationProblem, type ConvertForm, type QuotationDraft } from './documents-state';
+import { onlyToCheck } from '../../../api/sent-keys';
 import { ClearForm } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
@@ -311,7 +312,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
           <ActionWords amount={unpriced || pricing?.checking || unknown ? undefined : buttonAmount(total)}>Save quotation</ActionWords>
         </BusyButton>
       </ActionBar>
-      {draft.lines.length > 0 && <ClearForm save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>Clear this quotation</ClearForm>}
+      {(draft.lines.length > 0 || onlyToCheck(key)) && <ClearForm save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>Clear this quotation</ClearForm>}
     </form>
   );
 }

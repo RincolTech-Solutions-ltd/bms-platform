@@ -38,8 +38,11 @@ export function loadDraft<T>(store: DraftStore | null, name: string, initial: T)
     const raw = store?.getItem(`retail-draft:${name}`);
     if (raw) {
       const saved = JSON.parse(raw) as Partial<Saved<T>>;
-      if (typeof saved.key === 'string' && saved.key !== '' && saved.draft !== undefined) {
-        return { key: saved.key, draft: saved.draft, ...(typeof saved.sent === 'string' && saved.sent !== '' ? { sent: saved.sent } : {}) };
+      const known = typeof saved.key === 'string' && saved.key !== '';
+      // Sent more than 6 days ago with no answer: only its key is left, so that the form can say so (app/tab-work.ts).
+      if (known && saved.draft === undefined && store === tabWork) return { key: saved.key!, draft: initial };
+      if (known && saved.draft !== undefined) {
+        return { key: saved.key!, draft: saved.draft, ...(typeof saved.sent === 'string' && saved.sent !== '' ? { sent: saved.sent } : {}) };
       }
     }
   } catch {
@@ -78,10 +81,10 @@ export function spendKey(key: string): void {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(KEY_SPENT, { detail: key }));
 }
 
-/** The form under `name` holds a draft with changes in this tab (kept beside the draft, whose shape stays as it was). */
+/** The form under `name` holds a draft with changes in this tab (kept beside the draft, whose shape stays as it was), or a save with no answer. */
 export function draftInProgress(name: string, store: DraftStore | null = tabStore()): boolean {
   try {
-    return store?.getItem(`retail-draft-busy:${name}`) === '1';
+    return store?.getItem(`retail-draft-busy:${name}`) === '1' || (store === tabWork && sentFromDraft(name).length > 0);
   } catch {
     return false;
   }

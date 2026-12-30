@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useSearch } from '@tanstack/react-router';
 import { retail, type SupplierOpenItem } from '../../../api/retail';
 import { useStaff } from '../context';
+import { onlyToCheck } from '../../../api/sent-keys';
 import { ClearForm } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { useRecordAddress } from './record-address';
@@ -200,7 +201,7 @@ export function SupplierPaymentNewPage() {
         onChange={change}
         onSubmit={() => save.mutate()}
       />
-      {draft.amount !== '' && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
+      {(draft.amount !== '' || onlyToCheck(key)) && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
       {phone && links}
     </Gate>
   );

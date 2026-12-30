@@ -18,15 +18,19 @@ const query = new URLSearchParams(window.location.search);
 document.documentElement.style.fontSize = `${16 * Number(query.get('font') ?? '1')}px`;
 if (query.get('theme')) document.documentElement.dataset.theme = query.get('theme')!;
 
+const type = (name: string, key: string) => {
+  saveDraft(tabWork, name, { key, draft: { amount: '500' } });
+  tabWork.setItem(`retail-draft-busy:${name}`, '1');
+};
 const tab = {
   settle: settleTab,
   signOut: signedOutOfTab,
   unansweredElsewhere: unansweredInOtherTab,
   mayBeRecorded: keyMayBeRecorded,
+  type,
   /** Types a draft under `name` and sends it with no answer. */
   lose: async (name: string, key: string) => {
-    saveDraft(tabWork, name, { key, draft: { amount: '500' } });
-    tabWork.setItem(`retail-draft-busy:${name}`, '1');
+    type(name, key);
     await markSent(key, () => Promise.reject(new TypeError('lost'))).catch(() => undefined);
   },
   keys: () =>

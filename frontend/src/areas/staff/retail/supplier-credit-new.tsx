@@ -10,6 +10,7 @@ import {
   type CreditForm, type CreditLineForm,
 } from './credits-state';
 import { mayForget } from '../../../offline/keep-entry';
+import { onlyToCheck } from '../../../api/sent-keys';
 import { ClearForm } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { useRecordAddress } from './record-address';
@@ -227,7 +228,7 @@ export function SupplierCreditNewPage() {
           />
         </>
       )}
-      {billId !== '' && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={startOver} />}
+      {(billId !== '' || onlyToCheck(key)) && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={startOver} />}
     </Gate>
   );
 }

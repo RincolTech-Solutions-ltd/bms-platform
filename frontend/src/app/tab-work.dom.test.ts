@@ -286,6 +286,139 @@ describe('two tabs', () => {
   });
 });
 
+// The phone ends a tab: its locks go and its sessionStorage stays (the review of #1761).
+describe('a tab that the phone ended comes back', () => {
+  async function takenOver() {
+    const one = await openTab();
+    await one.settle(A);
+    one.type('withdrawal:a:1', 'k', { amount: '900' });
+    one.close();
+    const two = await openTab();
+    await two.settle(A);
+    expect(two.keys()).toEqual(['k']);
+    return { one, two };
+  }
+
+  it('after another took over what it held: both are open, and the key is in one of them', async () => {
+    const { one, two } = await takenOver();
+    const woken = await openTab(one.session);
+    await woken.settle(A);
+    expect(woken.keys()).toEqual([]);
+    two.use();
+    expect(two.keys()).toEqual(['k']);
+    two.type('withdrawal:a:1', 'k', { amount: '9000' });
+    await two.lose('k');
+    expect(two.sent.keyMayBeRecorded('k')).toBe(true);
+    woken.use();
+    expect(await woken.work.unansweredInOtherTab()).toBe(true);
+  });
+
+  it('after another took it, sent it with no answer and closed: the mark is there, in this tab and in every later one', async () => {
+    const { one, two } = await takenOver();
+    await two.lose('k');
+    two.close();
+    const woken = await openTab(one.session);
+    await woken.settle(A);
+    expect(woken.keys()).toEqual(['k']);
+    expect(woken.sent.keyMayBeRecorded('k')).toBe(true);
+    woken.close();
+    const later = await openTab();
+    await later.settle(A);
+    expect(later.sent.keyMayBeRecorded('k')).toBe(true);
+  });
+
+  it('after another took it and got its answer: nothing of it is left to send', async () => {
+    const { one, two } = await takenOver();
+    await two.sent.markSent('k', answered(201));
+    two.work.tabWork.removeItem('retail-draft:withdrawal:a:1');
+    const woken = await openTab(one.session);
+    await woken.settle(A);
+    expect(woken.keys()).toEqual([]);
+  });
+
+  it('with another person in it, it does not put back what was taken', async () => {
+    const { one, two } = await takenOver();
+    const woken = await openTab(one.session);
+    await woken.settle(B);
+    expect(woken.keys()).toEqual([]);
+    expect([...phone.map.values()].filter((v) => v.includes('withdrawal'))).toHaveLength(1);
+    two.close();
+    const later = await openTab();
+    await later.settle(A);
+    expect(later.keys()).toEqual(['k']);
+  });
+
+  it('what never fitted in its record is still its own', async () => {
+    const one = await openTab();
+    await one.settle(A);
+    phone.room = 0;
+    one.type('withdrawal:a:1', 'k', { amount: '900' });
+    await one.lose('k');
+    one.close();
+    phone.room = Number.POSITIVE_INFINITY;
+    const woken = await openTab(one.session);
+    await woken.settle(A);
+    expect(woken.keys()).toEqual(['k']);
+    expect(woken.sent.keyMayBeRecorded('k')).toBe(true);
+  });
+
+  /** `one` holds it and never sent it; `two`, which died in the middle of the hand-over, holds it too and sent it. */
+  async function inTwoRecords() {
+    const { one, two } = await takenOver();
+    const record = [...phone.map.keys()].find((k) => k.startsWith('bms-tab-work:'))!;
+    const id = (JSON.parse(one.session.getItem('bms-tab')!) as { id: string }).id;
+    phone.map.set(`bms-tab-work:${A}|${id}`, phone.map.get(record)!);
+    await two.lose('k');
+    two.close();
+    return { one, two };
+  }
+
+  it('one key in two records: that it was sent wins, whichever tab opens first', async () => {
+    const { one } = await inTwoRecords();
+    const woken = await openTab(one.session);
+    await woken.settle(A);
+    expect(woken.keys()).toEqual(['k']);
+    expect(woken.sent.keyMayBeRecorded('k')).toBe(true);
+  });
+
+  it('one key in two records, taken by a third tab: it has the mark', async () => {
+    await inTwoRecords();
+    const three = await openTab();
+    await three.settle(A);
+    expect(three.keys()).toEqual(['k']);
+    expect(three.sent.keyMayBeRecorded('k')).toBe(true);
+  });
+
+  it('one key in two tabs that both wake: the later one gives it up to the one that is open, with its mark', async () => {
+    const { one, two } = await inTwoRecords();
+    const id = (JSON.parse(one.session.getItem('bms-tab')!) as { id: string }).id;
+    // The first one is open again and has not looked at the other yet.
+    let free!: () => void;
+    void locks.of(99).request(`bms-tab:${id}`, {}, () => new Promise<void>((r) => (free = r)));
+    const later = await openTab(two.session);
+    await later.settle(A);
+    expect(later.keys()).toEqual([]);
+    free();
+    await Promise.resolve();
+    const first = await openTab(one.session);
+    await first.settle(A);
+    expect(first.keys()).toEqual(['k']);
+    expect(first.sent.keyMayBeRecorded('k')).toBe(true);
+  });
+
+  it('an open tab takes the mark that another gave it', async () => {
+    const one = await openTab();
+    await one.settle(A);
+    one.type('withdrawal:a:1', 'k', { amount: '900' });
+    const name = [...phone.map.keys()].find((k) => k.startsWith('bms-tab-work:'))!;
+    const record = JSON.parse(phone.map.get(name)!) as { items: object[] };
+    phone.map.set(name, JSON.stringify({ items: [{ ...record.items[0], sent: [{ key: 'k', mark: '1' }] }], open: true }));
+    one.type('withdrawal:a:1', 'k', { amount: '9000' });
+    expect(one.sent.keyMayBeRecorded('k')).toBe(true);
+    expect(phone.map.get(name)).toContain('"sent"');
+  });
+});
+
 describe('a tab that dies while it takes over', () => {
   // Every write of the hand-over in turn is the last thing the tab does.
   for (let step = 0; step < 16; step += 1) {
@@ -336,6 +469,44 @@ describe('sign-out', () => {
     await one.settle(A);
     expect(one.keys()).toEqual(['k-lost']);
     expect(one.sent.keyMayBeRecorded('k-lost')).toBe(true);
+  });
+
+  it.each(['ended by the phone', 'open'])('clears the plain drafts of another tab, %s, before it writes anything, and keeps its save without an answer', async (how) => {
+    const other = await openTab();
+    await other.settle(A);
+    other.type('expense:a:1', 'k-typed', { amount: '500' });
+    other.type('withdrawal:a:1', 'k-lost', { amount: '900' });
+    await other.lose('k-lost');
+    if (how !== 'open') other.close();
+    const one = await openTab();
+    await one.settle(B);
+    await one.settle(A);
+    one.work.signedOutOfTab(A);
+    const next = how === 'open' ? other : await openTab(other.session);
+    await next.settle(B);
+    expect(next.keys()).toEqual([]);
+    expect([...phone.map.values()].join()).not.toContain('k-typed');
+    next.close();
+    one.close();
+    const back = await openTab();
+    await back.settle(A);
+    expect(back.keys()).toEqual(['k-lost']);
+  });
+
+  it('in another tab: this open one, with the same person, holds no plain draft from before it, and one typed after it stays', async () => {
+    const other = await openTab();
+    await other.settle(A);
+    other.type('expense:a:1', 'k-before', { amount: '500' });
+    const one = await openTab();
+    await one.settle(A);
+    one.work.signedOutOfTab(A);
+    other.type('banking:a:1', 'k-noticed', { amount: '1' });
+    expect(other.keys()).toEqual(['k-noticed']);
+    other.type('banking:a:1', 'k-after', { amount: '7' });
+    other.close();
+    const again = await openTab(other.session);
+    await again.settle(A);
+    expect(again.keys()).toEqual(['k-after']);
   });
 
   it('asks nothing when nothing went without an answer', async () => {
@@ -576,6 +747,87 @@ describe('the age of a save without an answer', () => {
     await two.sent.markSent('k', send);
     expect(send).toHaveBeenCalledTimes(1);
   });
+  // The clock of the phone is put right in the page that sends (the review of #1761).
+  it.each([['30 days behind and put forward', -30 * DAY], ['30 days ahead and put back', 30 * DAY]])('a phone that was %s: the save is not sent again from 6 days on', async (_how, wrong) => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    vi.setSystemTime(T0 + wrong);
+    const one = await openTab();
+    await one.settle(A);
+    hear(one, T0);
+    vi.setSystemTime(T0);
+    one.type('withdrawal:a:1', 'k', { amount: '900' });
+    await one.lose('k');
+    expect(Number(one.session.getItem('bms-key-sent:k'))).toBeLessThanOrEqual(T0);
+    one.close();
+    for (const days of [5, 6.5, 8, 20, 29]) {
+      vi.setSystemTime(T0 + days * DAY);
+      const again = await openTab(one.session);
+      hear(again, T0 + days * DAY);
+      await again.settle(A);
+      expect([days, again.sent.sentTooLongAgo('k')]).toEqual([days, days > 6]);
+      again.close();
+    }
+  });
+  it('in one page: put forward it is asked about and goes, and a later answer of the server puts the time right', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    vi.setSystemTime(T0 - 30 * DAY);
+    const one = await openTab();
+    await one.settle(A);
+    hear(one, T0);
+    one.type('withdrawal:a:1', 'k', { amount: '900' });
+    await one.lose('k');
+    vi.setSystemTime(T0);
+    expect(one.sent.sentTooLongAgo('k')).toBe(true);
+    const send = vi.fn(answered(503));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 200, headers: { Date: new Date(T0 + 1000).toUTCString() } })));
+    await one.sent.markSent('k', send);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(one.sent.sentTooLongAgo('k')).toBe(false);
+  });
+  it('a page that slept 8 days on a phone whose clock was put back 5: it asks the server, and is not sent', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    vi.setSystemTime(T0);
+    const one = await openTab();
+    await one.settle(A);
+    hear(one, T0);
+    one.type('withdrawal:a:1', 'k', { amount: '900' });
+    await one.lose('k');
+    vi.setSystemTime(T0 + 3 * DAY);
+    const send = vi.fn(answered(201));
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('no network'); }));
+    await one.sent.markSent('k', send);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 200, headers: { Date: new Date(T0 + 8 * DAY).toUTCString() } })));
+    await one.sent.markSent('k', send);
+    expect(send).not.toHaveBeenCalled();
+  });
+  it('a mark in the future counts as too old', async () => {
+    const one = await openTab();
+    await one.settle(A);
+    hear(one, T0);
+    one.type('withdrawal:a:1', 'k', { amount: '900' });
+    one.session.map.set('bms-key-sent:k', String(T0 + 30 * DAY));
+    expect(one.sent.sentTooLongAgo('k')).toBe(true);
+  });
+  it('one sent before the server was heard is not sent again once its page is gone, also by the same tab', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    const one = await openTab();
+    await one.settle(A);
+    one.type('withdrawal:a:1', 'k', { amount: '900' });
+    await one.lose('k');
+    one.close();
+    const again = await openTab(one.session);
+    hear(again, T0 + HOUR);
+    await again.settle(A);
+    const send = vi.fn(answered(201));
+    const answer = (await again.sent.markSent('k', send)) as { error?: { detail?: string } };
+    expect(send).not.toHaveBeenCalled();
+    expect(answer.error?.detail).toBe(again.sent.SENT_EARLIER_WORDS);
+    // That the server calls the key used makes it no younger.
+    again.sent.keyIsRecorded('k');
+    expect(again.sent.sentTooLongAgo('k')).toBe(true);
+  });
+
   it('a sale goes again however old: the server knows it by its own number', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(T0);
@@ -592,6 +844,93 @@ describe('the age of a save without an answer', () => {
   it('is one sentence of at most 90 characters', async () => {
     const { sent } = await openTab();
     expect(sent.SENT_EARLIER_WORDS.length).toBeLessThanOrEqual(90);
+  });
+});
+
+describe('how long a save without an answer is kept', () => {
+  const T0 = Date.parse('2026-12-01T08:00:00Z');
+  const DAY = 24 * HOUR;
+  /** Sent at T0 from three forms, in a tab that closed. */
+  async function sent() {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+    const one = await openTab();
+    await one.settle(A);
+    hear(one, T0);
+    one.type('withdrawal:a:1', 'k', { purpose: 'Test Person 01' });
+    one.type('platform-payment:t1', 'k2', { note: 'Test Person 02' });
+    one.type('add-many:a', 'k3', { rows: ['Test Item 03'], listKey: 'k-list' });
+    one.type('sale:a:1', 'k4', { buyer: 'Test Person 04' });
+    for (const key of ['k', 'pay-k2', 'k-list', 'k4']) await one.lose(key);
+    one.sent.keepSent('k', {}, { purpose: 'Test Person 01' });
+    one.close();
+    return one;
+  }
+  async function openAt(at: number, person = A, session?: Store) {
+    vi.setSystemTime(at);
+    const tab = await openTab(session);
+    hear(tab, at);
+    await tab.settle(person);
+    return tab;
+  }
+  const all = (session: Store) => [...phone.map, ...session.map].join();
+
+  it.each(['a new tab', 'the same tab'])('for 6 days with what was typed; then, in %s, only the form, the key and when, and the form says to check', async (which) => {
+    const one = await sent();
+    const session = which === 'the same tab' ? one.session : undefined;
+    const before = await openAt(T0 + 6 * DAY - HOUR, A, session);
+    expect(all(before.session)).toContain('Test Person 01');
+    before.close();
+    const after = await openAt(T0 + 6 * DAY, A, session);
+    expect(all(after.session)).not.toContain('Test ');
+    expect(after.keys().sort()).toEqual(['k', 'k-list', 'k2', 'k4']);
+    expect(after.session.getItem('bms-key-sent:k')).toBe(String(-T0));
+    for (const key of ['k', 'pay-k2', 'k-list', 'k4']) {
+      const send = vi.fn(answered(201));
+      const answer = (await after.sent.markSent(key, send)) as { error?: { detail?: string } };
+      expect([key, send.mock.calls.length, answer.error?.detail]).toEqual([key, 0, after.sent.SENT_EARLIER_WORDS]);
+      expect(after.sent.onlyToCheck(key)).toBe(true);
+    }
+    // The form opens empty, under the key it went with.
+    const { loadDraft, draftInProgress } = await import('../areas/staff/retail/idempotency');
+    expect(loadDraft(after.work.tabWork, 'withdrawal:a:1', { purpose: '' })).toEqual({ key: 'k', draft: { purpose: '' } });
+    after.work.tabWork.removeItem('retail-draft-busy:withdrawal:a:1');
+    expect(draftInProgress('withdrawal:a:1', after.work.tabWork)).toBe(true);
+  });
+
+  it('until day 30, also when another person opens the app meanwhile, who finds nothing of it', async () => {
+    await sent();
+    const other = await openAt(T0 + 7 * DAY, B);
+    expect(all(other.session)).not.toContain('Test ');
+    expect(other.keys()).toEqual([]);
+    other.close();
+    const back = await openAt(T0 + 29 * DAY);
+    expect(back.keys()).toHaveLength(4);
+    back.close();
+    const late = await openAt(T0 + 30 * DAY);
+    expect(late.keys()).toEqual([]);
+    expect(late.sent.somethingUnanswered()).toBe(false);
+  });
+
+  it('and with no answer of the server yet, a wrong clock of the phone does not make it forgotten', async () => {
+    await sent();
+    vi.setSystemTime(T0 + 300 * DAY);
+    const tab = await openTab();
+    await tab.settle(A);
+    expect(tab.sent.keyMayBeRecorded('k')).toBe(true);
+  });
+
+  it('with no room for it in the tab of another person, nothing that was typed is left there', async () => {
+    const one = await openTab();
+    await one.settle(A);
+    phone.room = 0;
+    one.type('platform-payment:t1', 'k', { note: 'Test Person 01' });
+    one.type('expense:a:1', 'k-typed', { note: 'Test Person 02' });
+    await one.lose('k');
+    one.close();
+    const next = await openTab(one.session);
+    await next.settle(B);
+    expect(all(next.session)).not.toContain('Test ');
   });
 });
 

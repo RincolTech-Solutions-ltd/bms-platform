@@ -6,7 +6,7 @@ import { RETAIL_CURRENCY, RetailError, businessToday, retail, type Product, type
 import { branchLabel } from '../../../auth/branch';
 import { parseMinor } from '../../../components/money';
 import { useStaff } from '../context';
-import { keepSent, keyIsRecorded, sentAs } from '../../../api/sent-keys';
+import { keepSent, keyIsRecorded, sentAs, onlyToCheck } from '../../../api/sent-keys';
 import { ClearForm, dayNote } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { lineTotalMinor, milliOf, parseQty, qtyString, showDate, showQty } from './maths';
@@ -759,7 +759,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         <FoldedRow label="Receipt photo" forced={photoRefused} value={receiptRowValue(receipt, entries.offlineMode)}>
           <ReceiptPhotoChoice id="restock-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
         </FoldedRow>
-        {lines.length > 0 && (
+        {(lines.length > 0 || onlyToCheck(key)) && (
           <ClearForm row save={save} formKey={key} note={dayNote(body, purchasedOn, today, entries.offlineMode, 'purchased_on')} onClear={() => { discard(); setReceipt(null); setPhotoRefused(false); setTried(false); setLeftLines(new Set()); save.reset(); }}>Clear this purchase</ClearForm>
         )}
       </FoldedRows>

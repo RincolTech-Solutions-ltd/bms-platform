@@ -3,6 +3,7 @@ import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { retail, type Product, type Usage, type UsageRequest } from '../../../api/retail';
 import { useStaff } from '../context';
+import { onlyToCheck } from '../../../api/sent-keys';
 import { ClearForm } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { parseQty, qtyString } from './maths';
@@ -188,7 +189,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
         <FoldedRow label="Receipt photo" forced={photoRefused} value={receiptRowValue(receipt, entries.offlineMode)}>
           <ReceiptPhotoChoice id="usage-receipt" file={receipt} onChange={setReceipt} onRefused={setPhotoRefused} />
         </FoldedRow>
-        {(lines.length > 0 || reason !== '') && (
+        {(lines.length > 0 || reason !== '' || onlyToCheck(key)) && (
           <ClearForm row save={save} formKey={key} onClear={() => { discard(); setReceipt(null); setPhotoRefused(false); save.reset(); }} />
         )}
       </FoldedRows>
