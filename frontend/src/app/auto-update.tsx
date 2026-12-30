@@ -59,7 +59,7 @@ export const PRELOAD_ERROR_WORDS = 'This screen could not open.';
 /** Shown briefly over a notice when its one button does nothing, so it never reads as broken (review of #1031). */
 export const NOTICE_BUSY_HINT = 'Finish what you are doing first.';
 /** A save without an answer that no storage took (#1734): said before a tap loads the page over it. */
-export const NOTICE_NO_ANSWER_HINT = 'A save has no answer yet, so check it first, or tap Update now again.';
+export const NOTICE_NO_ANSWER_HINT = 'A save has no answer yet. Check it first, or tap Update now again.';
 export const NOTICE_LATER_HINT = 'It will start in a moment.';
 export const PRELOAD_RETRY_HINT = 'Just updated a moment ago. Try again shortly.';
 /** With work in progress nothing updates by itself, so OFFLINE_MESSAGE would promise too much here. */
