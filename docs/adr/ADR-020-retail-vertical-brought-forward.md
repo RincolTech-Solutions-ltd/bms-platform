@@ -19,6 +19,9 @@ Amended (2026-12-12, issue #1064, the owner's requests of 11 and 12 Dec 2026): t
 bands beside named band sets attached to item categories and price lists, and the words of a refusal follow the rule that
 applied; see the second amendment at the end.
 
+Amended (2026-12-31, issue #1787): a price in a price list with no band set of its own is held to the buying price, not to the
+general or category bands, and staff may not sell below it; see the third amendment at the end.
+
 ## Context
 
 ADR-001 named retail as the second vertical and deferred it. A multi-shop electrical retailer
@@ -243,3 +246,49 @@ when the caller holds `retail.pricelist.use` at the branch or the list is the bu
 the same rule as `SalesPricing.choose`). And it takes the day the line is priced at (`sale_date`, default today, never in the
 future), so Edit this sale, which reprices at the sale's own date, checks the list price in force on that date rather than today.
 The Sell screen holds the check while a re-price is in flight. No change to the rule itself, the precedence or the words.
+
+## Amendment (2026-12-31, issue #1787): a price in a price list is the owner's decision, and the least staff may sell at
+
+**Context.** The minimum profit stops a seller from bargaining a retail price down too far. A price the owner typed in a price list was
+never bargained: it is already the owner's decision. Yet a list with no set of its own fell through to the category's set or the general
+bands, so an owner who wanted wholesale with less profit was refused their own price. The way out was a set with a minimum profit of 0
+attached to the list, about twelve phone screens away, and then anyone who may change a price at the sale could go down to the buying price.
+
+**Decision.** For a line priced from a price list that has no band set of its own:
+
+- **The bands do not apply.** The owner may set any price at or above the buying price. The price equal to the cost is allowed, in the list,
+  while it is typed and at the sale. `bms_retail_profit_floor_in` answers the cost for such a list (V205), so every reader of the floor agrees.
+- **Staff may not sell below the price in the list.** Someone who may type another price (`retail.price.override`) may go above it, not below.
+  Whoever sets prices (`retail.price.edit`) may go down to the buying price; `retail.price.below_cost` is unchanged. The answer to
+  "may this person go below it" is in one method, `SalesPricing.mayGoBelowListPrice`.
+- **The price in the list is the one that applies to the line:** the quantity break for this quantity; for a package with no price of its own the
+  one that follows from the single unit (ADR-246); from the list chosen, else the customer's own, else that of the customer's group.
+- **What is not priced from the list keeps the retail rule** (the decision of 12 Dec 2026 on #1067): an item the list has no price for, and a
+  package held at its own lower retail price.
+- **A list with its own set works as before**, for staff and owner alike.
+- **One rule, every caller.** `SalesPricing.hold` judges the sale, the live check, a sale made with no network, a quotation and an order. The
+  check of a price while it is typed, the mark in the list and Where money is leaking read the same floor function with the list. Prices to
+  check looks at the item's own selling price, so it does not change.
+- **The words.** To staff: "The lowest price allowed is UGX X, the price in Wholesale." That figure is on the line already, so it goes to anyone.
+  The buying price is still named only with `retail.profit.read`. The live check answers `list_price` or `at_cost` as `rule`.
+- **Nothing to switch.** One quiet line under the wholesale prices says "Staff cannot sell below these prices." In Retail settings the bands
+  are folded rows, with one line that price lists are not held to them.
+
+**A price in the list below today's cost** (the cost rose, or the owner set it so) is not a price staff may use: the line is held to the cost, as
+before. A package worked out from a single price at the cost can round to a little less than the cost of its pieces; it stands. **A sale made with
+no network** at a price the phone had saved is held to the cost only, since the owner may have raised the price meanwhile; one typed below the
+list's price is marked for the owner.
+
+**Other ways.** *A switch on the item and in Retail settings that puts the list in a set of zero* was built first and dropped: it asks the owner to
+switch off a rule they should never meet, and leaves staff free to go down to the cost. *A flag on the price list* is a second rule beside its set.
+*Holding everyone to the list price* would stop the owner from agreeing a price at the counter.
+
+**Better:** the owner types a price and it holds; staff cannot bargain it down; no setting to find.
+
+**Worse:** a shop whose staff bargained below a list price now has to have the owner do it, or change the list. The retail bands no longer warn
+of a list price with a thin profit.
+
+**Watch for:** a new caller that judges a sale price asks `SalesPricing.hold`, not the floor alone, or staff can go below the list. V205 replaces
+two functions and moves no data; during a release swap the server of before reads the new floor, so for those minutes anyone who may type a price
+can go down to the cost on such a list. Going back to the release before does the same until the two functions of V200 are put back. A list that is
+switched off before a sale made offline arrives no longer prices it, so that sale is judged by the retail bands.

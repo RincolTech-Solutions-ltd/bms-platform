@@ -22,6 +22,8 @@ A price list is a group of prices, like Wholesale, not one item. To give an item
 
 **Wholesale** is there from the start: tap **Prices** on it to add the first price. You can also type wholesale prices while you add an item on Quick add, while you record a purchase on Buy stock, or when you tap **Change** on an item.
 
+A price in a list can be any price from the buying price up. Staff cannot sell below it when they sell from that list. With a price for 10 or more, the lower price counts from 10 on.
+
 Typed a wrong price? Add the right one the same way: it takes over at once, also on the same day. **End** stops a price that started today at once; an older price ends after today.
 
 **End** asks first, and says what the item sells at after that.

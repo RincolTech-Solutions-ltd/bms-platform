@@ -71,22 +71,26 @@ export function bandsProblem(rows: Row[], set?: string): string | null {
   return null;
 }
 
-/** The first thing wrong with the whole screen, general bands first, then each set in order; null when it can be saved. */
-export function problemWith(general: Row[], sets: SetDraft[]): string | null {
+/** What is wrong and where: the general bands under GENERAL, a set under its key. The rows of the screen are folded (issue #1787), and one with an error stays open. */
+export function problemsOf(general: Row[], sets: SetDraft[]): Map<number | typeof GENERAL, string> {
+  const found = new Map<number | typeof GENERAL, string>();
   const g = bandsProblem(general);
-  if (g) return g;
+  if (g) found.set(GENERAL, g);
   const names = new Set<string>();
   for (const s of sets) {
     const name = s.name.trim();
-    if (name === '') return 'Give every set a name.';
     const key = name.toLowerCase();
-    if (key === GENERAL.toLowerCase() || names.has(key)) return `Another set is already called ${name}. Give each set its own name.`;
+    const p = name === '' ? 'Give every set a name.'
+      : key === GENERAL.toLowerCase() || names.has(key) ? `Another set is already called ${name}. Give each set its own name.`
+        : bandsProblem(s.rows, name);
     names.add(key);
-    const p = bandsProblem(s.rows, name);
-    if (p) return p;
+    if (p) found.set(s.key, p);
   }
-  return null;
+  return found;
 }
+
+/** The first thing wrong with the whole screen, general bands first, then each set in order; null when it can be saved. */
+export const problemWith = (general: Row[], sets: SetDraft[]): string | null => problemsOf(general, sets).values().next().value ?? null;
 
 const bandsOf = (rows: Row[]) => rows.map((r) => ({ from_cost_minor: r.fromCostMinor ?? 0, min_profit_minor: r.minProfitMinor ?? 0 }));
 

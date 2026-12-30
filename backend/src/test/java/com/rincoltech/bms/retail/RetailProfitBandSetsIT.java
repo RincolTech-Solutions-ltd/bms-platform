@@ -36,9 +36,9 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Named minimum profit band sets (issue #1064, ADR-020 decision 5 as amended): a set attached to item categories and to
- * price lists, and the one resolution every caller shares, the price list's set, else the category's set, else the
- * general bands: the sale rule, the offline clash, the live check and the price list below_cost flag. Also the words of
+ * Named minimum profit band sets (issues #1064 and #1787, ADR-020 decision 5 as amended): a set attached to item categories
+ * and to price lists, and the one resolution every caller shares. A price in a list: the list's set, else the cost alone. Any
+ * other price: the category's set, else the general bands. The callers: the sale rule, the offline clash, the live check and the price list below_cost flag. Also the words of
  * a refusal: the lowest price allowed only to a caller who may see profit, never "above the buying price" under a band.
  * Every name and amount is fabricated.
  *
@@ -451,11 +451,11 @@ class RetailProfitBandSetsIT extends IntegrationTest {
 
     /**
      * FR-RET-04, issue #1077: the badge on a list's price names the floor a sale from that list would use. Cost 95,000
-     * priced at 100,000: allowed on a list whose set asks 3,000 (floor 98,000), so nothing is named; on a list with no
-     * set the general 10,000 applies (floor 105,000), which the row names.
+     * priced at 94,999: on a list whose set asks 3,000 the row names 98,000; on a list with no set it names the cost, and
+     * never the general 10,000 on top of it (issue #1787).
      */
     @Test
-    void thePriceListBadgeNamesTheFloorOfTheListSetElseTheGeneralBands() {
+    void thePriceListBadgeNamesTheFloorOfTheListSetElseTheCost() {
         UUID plain = list("Test Retail");
         ResponseEntity<JsonNode> saved = save(
                 List.of(band(0, 10_000)),
@@ -463,23 +463,27 @@ class RetailProfitBandSetsIT extends IntegrationTest {
                 read().getHeaders().getETag());
         assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.OK);
         UUID product = item("BS-BADGE", tools, 95_000);
-        listPrice(wholesale, product, 100_000);
-        listPrice(plain, product, 100_000);
+        UUID atCost = item("BS-BADGE-AT", tools, 95_000);
+        listPrice(wholesale, product, 94_999);
+        listPrice(plain, product, 94_999);
+        UUID other = list("Test Trade");
+        listPrice(other, atCost, 95_000);
+        assertThat(flags(other)).containsEntry(atCost.toString(), false);
 
         JsonNode inSet = api.get("/price-lists/" + wholesale + "/items", MANAGER)
                 .getBody()
                 .get("items")
                 .get(0);
-        assertThat(inSet.get("below_cost").asBoolean()).isFalse();
-        assertThat(inSet.has("lowest_price_minor")).isFalse();
+        assertThat(inSet.get("below_cost").asBoolean()).isTrue();
+        assertThat(inSet.get("lowest_price_minor").asLong()).isEqualTo(98_000);
 
-        JsonNode general = api.get("/price-lists/" + plain + "/items", MANAGER)
+        JsonNode bare = api.get("/price-lists/" + plain + "/items", MANAGER)
                 .getBody()
                 .get("items")
                 .get(0);
-        assertThat(general.get("below_cost").asBoolean()).isTrue();
-        assertThat(general.get("lowest_price_minor").asLong()).isEqualTo(105_000);
-        // The figure is cost plus the band, so a caller who may not see profit never sees it.
+        assertThat(bare.get("below_cost").asBoolean()).isTrue();
+        assertThat(bare.get("lowest_price_minor").asLong()).isEqualTo(95_000);
+        // The figure tells the cost, so a caller who may not see profit never sees it.
         JsonNode seller = api.get("/price-lists/" + plain + "/items", "retail.pricelist.manage")
                 .getBody()
                 .get("items")
@@ -554,42 +558,40 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     }
 
     /**
-     * Review of #1067: on a price list with no set, a cable falls through to its category's set (floor 5,300), never
-     * to the general bands (5,500) or to "above cost", for the sale, the live check and the price list flag alike.
+     * Issue #1787: the prices of a list with no set of its own are the owner's decision, so neither the category's set (floor
+     * 5,300) nor the general bands (5,500) judge them, only the cost: for the sale, the live check and the price list flag.
      */
     @Test
-    void aListWithNoSetFallsThroughToTheCategorySet() {
+    void aListWithNoSetIsHeldToTheCostAndToNoBand() {
         standardSets();
         UUID plain = list("Test Plain");
         UUID cable = item("BS-FALL-CABLE", cables, 5_000);
         UUID cableLow = item("BS-FALL-CABLE-LOW", cables, 5_000);
         UUID drill = item("BS-FALL-DRILL", tools, 5_000);
-        listPrice(plain, cable, 5_300);
-        listPrice(plain, cableLow, 5_299);
-        listPrice(plain, drill, 5_300);
+        listPrice(plain, cable, 5_000);
+        listPrice(plain, cableLow, 4_999);
+        listPrice(plain, drill, 5_100);
 
         // The sale.
         assertThat(sell(cable, null, plain, SELLER).getStatusCode()).isEqualTo(HttpStatus.CREATED);
         ResponseEntity<JsonNode> low = sell(cableLow, null, plain, SELLER);
         assertThat(low.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(low.getBody().get("code").asString()).isEqualTo("price_below_cost");
-        assertThat(sell(drill, null, plain, SELLER).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(sell(drill, null, plain, SELLER).getStatusCode()).isEqualTo(HttpStatus.CREATED);
 
         // The live check.
-        assertThat(ok(check(cable, 5_299, plain, SELLER))).isFalse();
-        assertThat(ok(check(cable, 5_300, plain, SELLER))).isTrue();
-        assertThat(check(cable, 5_000, plain, ADMIN)
-                        .getBody()
-                        .get("lowest_price_minor")
-                        .asLong())
-                .isEqualTo(5_300);
-        assertThat(ok(check(drill, 5_300, plain, SELLER))).isFalse();
+        assertThat(ok(check(cable, 5_000, plain, SELLER))).isTrue();
+        assertThat(ok(check(drill, 5_100, plain, SELLER))).isTrue();
+        JsonNode owner = check(drill, 4_999, plain, ADMIN).getBody();
+        assertThat(owner.get("ok").asBoolean()).isFalse();
+        assertThat(owner.get("rule").asString()).isEqualTo("at_cost");
+        assertThat(owner.get("lowest_price_minor").asLong()).isEqualTo(5_000);
 
         // The price list flag.
         assertThat(flags(plain))
                 .containsEntry(cable.toString(), false)
                 .containsEntry(cableLow.toString(), true)
-                .containsEntry(drill.toString(), true);
+                .containsEntry(drill.toString(), false);
     }
 
     /** Review of #1067: offline on the wholesale list, the list's set (5,100) wins over the cable's category (5,300). */
@@ -661,16 +663,18 @@ class RetailProfitBandSetsIT extends IntegrationTest {
 
     /**
      * FR-RET-04, issue #1081: a list's pack price is judged and named at the ceiling of factor times the floor per
-     * piece. Cost 1,000 with a general minimum of 1 floors at 1,001 a piece; a pack of 1.2 at 1,201.2. Rounded half up
+     * piece. Cost 1,000 with a minimum of 1, in general and on the list, floors at 1,001 a piece; a pack of 1.2 at 1,201.2. Rounded half up
      * that would be 1,201, yet a sale of 3 packs at 1,201 (line 3,603) is under the floor of its 3.6 pieces (3,604) and
      * refused; so 1,201 carries the badge naming 1,202, and 3 packs at 1,202 are accepted.
      */
     @Test
     void aListPackPriceIsNamedAtTheCeilingThatEveryQuantityOfPacksAccepts() {
-        ResponseEntity<JsonNode> saved =
-                save(List.of(band(0, 1)), List.of(), read().getHeaders().getETag());
+        UUID priced = list("Test Pack Prices");
+        ResponseEntity<JsonNode> saved = save(
+                List.of(band(0, 1)),
+                List.of(set(null, "Test Packs", List.of(band(0, 1)), List.of(), List.of(priced))),
+                read().getHeaders().getETag());
         assertThat(saved.getStatusCode()).as("%s", saved.getBody()).isEqualTo(HttpStatus.OK);
-        UUID plain = list("Test Pack Prices");
         UUID cable = item("BS-PACK-ROUND", tools, 1_000);
         capability("units", true);
         UUID pack = api.unit("pack-1-2-bs");
@@ -681,10 +685,10 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         price.put("product_id", cable);
         price.put("unit_id", pack);
         price.put("price_minor", 1_201);
-        ResponseEntity<JsonNode> listed = api.post("/price-lists/" + plain + "/items", price, MANAGER);
+        ResponseEntity<JsonNode> listed = api.post("/price-lists/" + priced + "/items", price, MANAGER);
         assertThat(listed.getStatusCode()).as("%s", listed.getBody()).isEqualTo(HttpStatus.CREATED);
 
-        JsonNode row = api.get("/price-lists/" + plain + "/items", MANAGER)
+        JsonNode row = api.get("/price-lists/" + priced + "/items", MANAGER)
                 .getBody()
                 .get("items")
                 .get(0);
@@ -696,13 +700,12 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     }
 
     /**
-     * Review of #1086 (N5): with no band, a list's pack price is flagged "Not above cost" at the rounded cost of its
-     * pieces, the very line the sale refuses at one pack. Cost 1,001 and a pack of 1.5 cost 1,501.5, rounded half up
-     * to 1,502 as the sale's line cost is: one pack at 1,502 is refused, so 1,502 must carry the flag (floor() would
-     * name it fine), and one pack at 1,503 is accepted.
+     * Review of #1086 (N5) and issue #1787: cost 1,001 and a pack of 1.5 cost 1,501.5, rounded half up to 1,502 as the
+     * sale's line cost is. A list may price the pack at that, not at 1,501; with no band a price typed off any list must be
+     * above it, so one pack at 1,502 is refused there and one at 1,503 is accepted.
      */
     @Test
-    void withNoBandAListPackPriceAtTheRoundedCostIsFlaggedAsTheSaleRefusesIt() {
+    void withNoBandAListPackPriceMayBeTheRoundedCostAndAnyOtherPriceMustBeAboveIt() {
         TestDatabase.owner()
                 .sql("DELETE FROM retail_profit_bands WHERE tenant_id = ?")
                 .param(t.tenantId())
@@ -717,7 +720,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         Map<String, Object> price = new LinkedHashMap<>();
         price.put("product_id", cable);
         price.put("unit_id", pack);
-        price.put("price_minor", 1_502);
+        price.put("price_minor", 1_501);
         ResponseEntity<JsonNode> listed = api.post("/price-lists/" + plain + "/items", price, MANAGER);
         assertThat(listed.getStatusCode()).as("%s", listed.getBody()).isEqualTo(HttpStatus.CREATED);
 
@@ -726,6 +729,12 @@ class RetailProfitBandSetsIT extends IntegrationTest {
                 .get("items")
                 .get(0);
         assertThat(row.get("below_cost").asBoolean()).isTrue();
+        assertThat(row.get("lowest_price_minor").asLong()).isEqualTo(1_502);
+        UUID enough = list("Test Pack Cost 2");
+        price.put("price_minor", 1_502);
+        assertThat(api.post("/price-lists/" + enough + "/items", price, MANAGER).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        assertThat(flags(enough)).containsEntry(cable.toString(), false);
 
         assertThat(sellPack(cable, pack, "1", 1_502).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(sellPack(cable, pack, "1", 1_503).getStatusCode()).isEqualTo(HttpStatus.CREATED);
@@ -1077,26 +1086,26 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     }
 
     @Test
-    void aTypedWholesalePriceIsJudgedByTheListSetThenTheCategorySetThenTheGeneralBands() {
+    void aTypedWholesalePriceIsJudgedByTheListSetElseByTheCostAlone() {
         standardSets();
         UUID plain = list("Test Plain");
         UUID drill = item("BS-TYPED-DRILL", tools, 5_000);
         UUID cable = item("BS-TYPED-CABLE", cables, 5_000);
-        Map<String, Object> low = Map.of("price_minor", 5_099);
-        // List set 100, category set 300, general 500: the same three for an item there is and for one still to be
-        // saved.
+        // The list with a set of its own asks 100; every other list, and the one still to be made, asks the cost:
+        // neither the
+        // category's 300 nor the general 500. The same for an item there is and for one still to be saved.
         Map<Map<String, Object>, Long> lowest = Map.of(
                 Map.of("product_id", drill, "price_list_id", wholesale), 5_100L,
-                Map.of("product_id", cable, "price_list_id", plain), 5_300L,
-                Map.of("product_id", drill, "price_list_id", plain), 5_500L,
-                Map.of("product_id", cable), 5_300L,
                 Map.of("category_id", tools, "cost_minor", 5_000, "price_list_id", wholesale), 5_100L,
-                Map.of("category_id", cables, "cost_minor", 5_000), 5_300L,
-                Map.of("cost_minor", 5_000), 5_500L);
+                Map.of("product_id", cable, "price_list_id", plain), 5_000L,
+                Map.of("product_id", drill, "price_list_id", plain), 5_000L,
+                Map.of("product_id", cable), 5_000L,
+                Map.of("category_id", cables, "cost_minor", 5_000), 5_000L,
+                Map.of("cost_minor", 5_000), 5_000L);
         lowest.forEach((item, floor) -> {
-            JsonNode said = first(typed(MANAGER, item, low));
+            JsonNode said = first(typed(MANAGER, item, Map.of("price_minor", floor - 1)));
             assertThat(said.get("ok").asBoolean()).as("%s", item).isFalse();
-            assertThat(said.get("rule").asString()).isEqualTo("minimum_profit");
+            assertThat(said.get("rule").asString()).isEqualTo(floor == 5_000 ? "at_cost" : "minimum_profit");
             assertThat(said.get("lowest_price_minor").asLong()).as("%s", item).isEqualTo(floor);
             JsonNode enough = first(typed(MANAGER, item, Map.of("price_minor", floor)));
             assertThat(enough.get("ok").asBoolean()).as("%s", item).isTrue();
@@ -1107,47 +1116,47 @@ class RetailProfitBandSetsIT extends IntegrationTest {
                         .getBody()
                         .get("items"))
                 .isEmpty();
-        listPrice(plain, cable, 5_299);
+        listPrice(plain, cable, 4_999);
         JsonNode row = api.get("/price-lists/" + plain + "/items", MANAGER)
                 .getBody()
                 .get("items")
                 .get(0);
         assertThat(row.get("below_cost").asBoolean()).isTrue();
-        assertThat(row.get("lowest_price_minor").asLong()).isEqualTo(5_300);
+        assertThat(row.get("lowest_price_minor").asLong()).isEqualTo(5_000);
     }
 
     @Test
-    void aTypedPackPriceIsJudgedAtTheCeilingAndWithNoBandAtTheRoundedCost() {
-        assertThat(save(List.of(band(0, 1)), List.of(), read().getHeaders().getETag())
-                        .getStatusCode())
-                .isEqualTo(HttpStatus.OK);
-        Map<String, Object> item = Map.of("cost_minor", 1_000);
-        JsonNode said = typed(
-                        MANAGER,
-                        item,
-                        Map.of("price_minor", 1_201, "factor", "1.2"),
-                        Map.of("price_minor", 1_202, "factor", "1.2"))
-                .getBody()
-                .get("prices");
-        assertThat(said.get(0).get("ok").asBoolean()).isFalse();
-        assertThat(said.get(0).get("lowest_price_minor").asLong()).isEqualTo(1_202);
-        assertThat(said.get(1).get("ok").asBoolean()).isTrue();
-
-        TestDatabase.owner()
-                .sql("DELETE FROM retail_profit_bands WHERE tenant_id = ?")
-                .param(t.tenantId())
-                .update();
-        JsonNode bare = typed(
-                        MANAGER,
-                        Map.of("cost_minor", 1_001),
-                        Map.of("price_minor", 1_502, "factor", "1.5"),
-                        Map.of("price_minor", 1_503, "factor", "1.5"))
-                .getBody()
-                .get("prices");
-        assertThat(bare.get(0).get("ok").asBoolean()).isFalse();
-        assertThat(bare.get(0).get("rule").asString()).isEqualTo("above_cost");
-        assertThat(bare.get(0).has("lowest_price_minor")).isFalse();
-        assertThat(bare.get(1).get("ok").asBoolean()).isTrue();
+    void aTypedPackPriceIsJudgedAtTheCeilingOfTheCostOfItsPieces() {
+        // The same with the general bands and with none: they never judge a price in a list.
+        for (boolean bands : new boolean[] {true, false}) {
+            if (!bands) {
+                TestDatabase.owner()
+                        .sql("DELETE FROM retail_profit_bands WHERE tenant_id = ?")
+                        .param(t.tenantId())
+                        .update();
+            }
+            JsonNode even = typed(
+                            MANAGER,
+                            Map.of("cost_minor", 1_000),
+                            Map.of("price_minor", 1_199, "factor", "1.2"),
+                            Map.of("price_minor", 1_200, "factor", "1.2"))
+                    .getBody()
+                    .get("prices");
+            assertThat(even.get(0).get("ok").asBoolean()).isFalse();
+            assertThat(even.get(0).get("rule").asString()).isEqualTo("at_cost");
+            assertThat(even.get(0).get("lowest_price_minor").asLong()).isEqualTo(1_200);
+            assertThat(even.get(1).get("ok").asBoolean()).isTrue();
+            JsonNode half = typed(
+                            MANAGER,
+                            Map.of("cost_minor", 1_001),
+                            Map.of("price_minor", 1_501, "factor", "1.5"),
+                            Map.of("price_minor", 1_502, "factor", "1.5"))
+                    .getBody()
+                    .get("prices");
+            assertThat(half.get(0).get("ok").asBoolean()).isFalse();
+            assertThat(half.get(0).get("lowest_price_minor").asLong()).isEqualTo(1_502);
+            assertThat(half.get(1).get("ok").asBoolean()).isTrue();
+        }
     }
 
     /** With a cost of one's own choosing the minimum profit could be read off the answers, and from it any item's cost. */
@@ -1155,7 +1164,7 @@ class RetailProfitBandSetsIT extends IntegrationTest {
     void whoMayNotReadCostIsToldYesOrNoOnlyAndCannotSendACostOfTheirOwn() {
         String blind = "retail.pricelist.manage";
         UUID drill = item("BS-TYPED-BLIND", tools, 5_000);
-        Map<String, Object> low = Map.of("price_minor", 5_499);
+        Map<String, Object> low = Map.of("price_minor", 4_999);
         JsonNode said = first(typed(blind, Map.of("product_id", drill), low));
         assertThat(said.get("ok").asBoolean()).isFalse();
         assertThat(said.has("lowest_price_minor")).isFalse();
@@ -1182,14 +1191,18 @@ class RetailProfitBandSetsIT extends IntegrationTest {
         Map<String, Object> huge = Map.of("price_minor", 1_000, "factor", "99999999999");
         // By its cost, and with a cost of nothing by its minimum profit alone.
         assertThat(save(
-                                List.of(band(0, 1_000_000)),
-                                List.of(),
+                                List.of(band(0, 500)),
+                                List.of(set(
+                                        null, "Wholesale", List.of(band(0, 1_000_000)), List.of(), List.of(wholesale))),
                                 read().getHeaders().getETag())
                         .getStatusCode())
                 .isEqualTo(HttpStatus.OK);
         for (long cost : List.of(5_000_000_000_000L, 0L)) {
-            ResponseEntity<JsonNode> r =
-                    typed(MANAGER, Map.of("cost_minor", cost), Map.of("price_minor", 2_000_000), huge);
+            ResponseEntity<JsonNode> r = typed(
+                    MANAGER,
+                    Map.of("cost_minor", cost, "price_list_id", wholesale),
+                    Map.of("price_minor", 2_000_000),
+                    huge);
             // The first keeps its own answer (issue #1636); the lowest price of the other is no amount.
             assertThat(first(r).get("ok").asBoolean()).as("%s", r.getBody()).isEqualTo(cost == 0);
             JsonNode large = r.getBody().get("prices").get(1);

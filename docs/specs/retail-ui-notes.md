@@ -198,7 +198,7 @@ purpose, not a fault. The Stock screen's All items, Out of stock and Low stock, 
 row of pick-one buttons in the retail screens, is the kit's Segmented control.
 
 The sale form also gives early hints that only save a round trip: a quantity above the branch balance, and a
-price not above cost when the cost is known (only with `retail.profit.read`; for anyone else only the server can
+price not above cost (below it on a line priced from a price list, issue #1787) when the cost is known (only with `retail.profit.read`; for anyone else only the server can
 refuse a price). The server refuses both itself, always: overselling is refused with `insufficient_stock` (there is
 no setting, ADR-020 decision 4, #64) and a price at or below cost with `price_below_cost` unless the caller holds
 `retail.price.below_cost` (#64). The hints only save a round trip; the server stays the authority.
@@ -617,7 +617,7 @@ Two screens exist while `/me` lists `price_lists` and the user holds `retail.pri
 in `SCREEN_CAPABILITY`, so they are offered nowhere while the feature is off and a seller never sees them. Price lists: a card per list (rename, make strict, switch
 off, never delete) and Prices, which opens the list's items with the usual search (`type="search"`, the debounced query of the other lists), "Show ended prices" and
 Show more. Add a price finds an item with the product search, then the unit (its base unit or an active pack), the quantity break ("From how many rolls (leave empty for any number)"), the
-price, whose label names the unit chosen ("Price for one roll", issue #1610), the first day (today or later) and the optional last day; a price not above cost is flagged before saving, but only for a session that holds `retail.profit.read`.
+price, whose label names the unit chosen ("Price for one roll", issue #1610), the first day (today or later) and the optional last day; a price below cost is flagged before saving, but only for a session that holds `retail.profit.read`.
 A price is never edited: an open price is ended ("End" sets today as its last day, and stops one that starts today or later at once, shown as "Changed by its first day"; ADR-243). End asks once in a sheet, End this price?, and says first what the item sells at afterwards (issue #1624): "The price of UGX 900 goes on, with no last day.", or "From 7 Jan 2027 it sells at its retail price.". A price someone else ended or replaced meanwhile reads "This price was changed already, so there is nothing to end." with Close alone; with no internet it says "You are offline. Ending a price needs the internet." (issue #1646). A new open ended price takes over from the current one on its first day, also from one set the same day. The Credit
 buyers screen shows each buyer's group and own list and, for `retail.pricelist.manage`, a Change prices form; the buyer's own list wins over the group's.
 
@@ -2522,6 +2522,17 @@ minimum profit set by the owner."; the confirm reads "Sell below the minimum pro
 Rules touched: 1 (no stripe), 10 and 33 (labelled `MoneyInput`), 17 (plain words, no dashes), 25 (an empty category or list
 picker says so), 27 (`DataPicker`), 30 (the live field error). Tests: `profit-bands.dom.test.tsx`, `profit-bands-state.test.ts`,
 `sale-price-floor.dom.test.tsx`, `edit-sale.dom.test.tsx`, `layout/profit-bands.layout.test.ts`.
+
+## A wholesale price is the least staff may sell at (issue #1787, ADR-020 amendment, FR-RET-153)
+
+There is no control for it. Under the wholesale boxes, on Quick add, Buy stock and an item's Change sheet, one quiet line says "Staff cannot sell below these
+prices."; it is left out for a list with a minimum profit of its own. A price too low is said under its box, before the server answers only to whoever may see
+profit ("This is below the buying price, UGX 700."), then "Too low to sell at: the lowest price allowed is UGX 700." On Sell and Edit this sale the
+words under the price are "The selling price is too low. The lowest price in this price list is UGX 7,000." for staff, and name the buying price only to
+whoever may see it; the confirm for `retail.price.below_cost` then reads "Sell below the price in the list anyway". A refused save shows the server's own words.
+In Retail settings General and each set are `FoldedRow`s that say what is set and whom it is for; a row with an
+error stays open, and Undo beside Save takes typed changes back. One line there says "These do not apply to wholesale and other price lists without a set of their own." Rules touched: 17 (plain words), 25, 30, rows and not cards. Tests: `wholesale-item-page.dom.test.tsx`,
+`wholesale-prices.dom.test.tsx`, `sale-price-floor.dom.test.tsx`, `profit-bands.dom.test.tsx`, `profit-bands-state.test.ts`, `layout/profit-bands.layout.test.ts`.
 
 ## The Beneficiary field is the shared data picker (issue #1030, pilot shop owner, ADR-138 amendment, FR-RET-102)
 

@@ -92,6 +92,18 @@ describe('sale form', () => {
     expect(lineHint({ ...newLine(bulb), price: '100' }, true)).toBeNull();
   });
 
+  it('lets a price from a price list be the cost itself, not less (issue #1787)', () => {
+    const known = { ...bulb, cost_minor: 3500 };
+    const listed = { product_id: bulb.id, qty: '1.000', unit_price_minor: 3500, price_source: 'list' as const };
+    const at = (price: string) => ({ ...newLine(known), price });
+    expect(lineHint(at('3500'), true, listed)).toBeNull();
+    expect(lineHint(at('3499'), true, listed)).toBe('The price is below what the item cost.');
+    expect(lineHint(at('3499'), false, listed)).toBeNull();
+    // The list has no price for it, so it is sold at its own.
+    expect(lineHint(at('3500'), true, { ...listed, price_source: 'retail' })).toMatch(/above what the item cost/i);
+    expect(draftProblem(draft({ lines: [at('3500')] }), true, { resolved: [listed], checking: false })).toBeNull();
+  });
+
   it('makes a different idempotency key for each form open', () => {
     expect(newIdempotencyKey()).not.toBe(newIdempotencyKey());
     expect(newIdempotencyKey()).toMatch(/^[0-9a-f-]{36}$/);

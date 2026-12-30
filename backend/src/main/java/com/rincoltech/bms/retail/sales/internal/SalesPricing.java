@@ -15,6 +15,7 @@ import com.rincoltech.bms.retail.sales.internal.SalesApi.Customer;
 import com.rincoltech.bms.retail.stock.Quantities;
 import com.rincoltech.bms.retail.stock.RetailCapabilities;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -254,10 +255,94 @@ class SalesPricing {
         return new Decision("retail", null, null, sold.retailMinor(), refused, null);
     }
 
-    /** Whether the line is priced from this list, so the list's own minimum profit applies to it (issue #1064). */
-    boolean pricedFrom(UUID listId, Sold sold, LocalDate on) {
-        return "list"
-                .equals(decide(new Chosen(listId, null, false, "request"), sold, on)
-                        .source());
+    /** The price of the line in this list, or its retail price when the list has none for it (issues #1064, #1787). */
+    Decision priceIn(UUID listId, Sold sold, LocalDate on) {
+        return decide(new Chosen(listId, null, false, "request"), sold, on);
+    }
+
+    /**
+     * Whether whoever sells may go below a price the owner set in a price list, down to the buying price (issue #1787). It is
+     * the one place that says so: staff may not, whoever sets prices may. To let staff go below it too, answer true.
+     */
+    private static boolean mayGoBelowListPrice(UUID branch) {
+        return CurrentPrincipal.require().may("retail.price.edit", branch);
+    }
+
+    /** No band applies: a price must be above the cost. */
+    static final String ABOVE_COST = "above_cost";
+    /** The cost and the minimum profit of the band it falls in. */
+    static final String MINIMUM_PROFIT = "minimum_profit";
+    /** A price of a list with no bands of its own, for whoever may go below it: the cost, and not above it. */
+    static final String AT_COST = "at_cost";
+    /** The same for staff: the price in the list for this unit at this quantity. */
+    static final String LIST_PRICE = "list_price";
+
+    /**
+     * What a price is held to: whether it is enough, by which rule, and the least one of what the line is sold in may cost
+     * (null when the rule is above_cost). Under list_price that is a price the seller sees anyway; under the other rules it
+     * tells the cost, so the caller names it only to someone who may see profit.
+     */
+    record Held(boolean ok, String rule, Long lowestMinor) {}
+
+    /**
+     * The one rule of the sale, of an order or a quotation, of an offline sale and of the live check (issues #1022, #1064, #1787).
+     * {@code d} is how the line is priced, null while price lists are off. A line not priced from a list, or priced from one with
+     * bands of its own, is held to the bands. One priced from any other list is held to the price in that list, as resolved
+     * for this unit and quantity: a break of the list for this quantity, a pack that follows the piece. That is so for staff
+     * and as long as that price is itself not below the cost; otherwise to the cost. A pack that follows a piece priced at the
+     * cost can round to less than the cost of its pieces; the owner's price stands then.
+     * {@code asSaved}: a phone with no network charged a price it had saved, so it is held to the cost only.
+     */
+    Held hold(UUID branch, Sold sold, long priceMinor, long costMinor, Decision d, boolean asSaved) {
+        UUID listId = d != null && "list".equals(d.source()) ? d.listId() : null;
+        Long floor = pricing.profitFloorMinor(costMinor, sold.productId(), listId);
+        boolean ok = clears(sold, priceMinor, costMinor, floor);
+        if (listId == null || floor == null || pricing.hasOwnMinimum(listId)) {
+            return new Held(
+                    ok, floor == null ? ABOVE_COST : MINIMUM_PROFIT, floor == null ? null : lowest(sold, floor));
+        }
+        boolean stands =
+                clears(sold, d.priceMinor(), costMinor, floor) || d.pieceMinor() != null && d.pieceMinor() >= floor;
+        if (stands && !asSaved && !mayGoBelowListPrice(branch)) {
+            return new Held(priceMinor >= d.priceMinor(), LIST_PRICE, d.priceMinor());
+        }
+        long lowest = lowest(sold, floor);
+        return stands
+                ? new Held(ok || priceMinor >= d.priceMinor(), AT_COST, Math.min(lowest, d.priceMinor()))
+                : new Held(ok, AT_COST, lowest);
+    }
+
+    /**
+     * Issue #1022, ADR-020 decision 5 as amended: a pack line is judged on its line total against the cost of its pieces plus
+     * the minimum profit per piece times the pieces, never on the rounded price per base unit (spec 3.3); a plain line on
+     * its unit price. A null {@code floor} ({@link RetailPricing#profitFloorMinor}) means that no band applies: a price
+     * strictly above cost at whatever level this line compares.
+     */
+    private static boolean clears(Sold sold, long priceMinor, long costMinor, Long floor) {
+        if (sold.pack() == null) {
+            return floor != null ? priceMinor >= floor : priceMinor > costMinor;
+        }
+        long total = Quantities.value(sold.qty(), priceMinor);
+        return floor != null
+                ? total >= Quantities.value(sold.baseQty(), floor)
+                : total > Quantities.value(sold.baseQty(), costMinor);
+    }
+
+    private static long lowest(Sold sold, long floor) {
+        return sold.pack() == null ? floor : lowestUnitPrice(sold.qty(), Quantities.value(sold.baseQty(), floor));
+    }
+
+    /** The smallest price per unit sold whose line total, rounded half up, reaches {@code lineFloorMinor}. */
+    static long lowestUnitPrice(BigDecimal qty, long lineFloorMinor) {
+        long p = BigDecimal.valueOf(lineFloorMinor)
+                .divide(qty, 0, RoundingMode.CEILING)
+                .longValueExact();
+        while (p > 0 && Quantities.value(qty, p - 1) >= lineFloorMinor) {
+            p--;
+        }
+        while (Quantities.value(qty, p) < lineFloorMinor) {
+            p++;
+        }
+        return p;
     }
 }

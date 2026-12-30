@@ -115,6 +115,9 @@ export function lineFigures(line: DraftLine): { qtyMilli: number; priceMinor: nu
 
 /** The early refusal that is about the price, which is folded on the line until it needs attention (issue #1502). */
 export const PRICE_ABOVE_COST = 'The price must be above what the item cost.';
+/** The same for a price from a price list, which may be the cost itself (issue #1787). */
+export const PRICE_AT_COST = 'The price is below what the item cost.';
+export const aboutPrice = (hint: string | null): boolean => hint === PRICE_ABOVE_COST || hint === PRICE_AT_COST;
 
 /**
  * An early refusal for one line, in plain words, or null: more than the branch holds, a quantity that does not
@@ -124,9 +127,10 @@ export const PRICE_ABOVE_COST = 'The price must be above what the item cost.';
  * person did see profit is judged the same way. Issue #1022: this plain "above cost" check is only a fast first opinion where the cost happens
  * to be in hand; the owner's minimum profit bands are what the server (and the debounced live check, {@link
  * ../price-floor-state}) actually judge the price against, so a price that clears this hint can still be refused a
- * moment later once that check settles.
+ * moment later once that check settles. Issue #1787: a line priced from a price list (`listed`) may cost what the item cost, and a package
+ * that follows a single price at the cost may round to a little less.
  */
-export function lineHint(line: DraftLine, seesProfit: boolean): string | null {
+export function lineHint(line: DraftLine, seesProfit: boolean, listed?: ResolvedLine): string | null {
   const f = lineFigures(line);
   if (f === null) return null;
   const { qty, cost_minor: cost, unit } = line.product;
@@ -139,9 +143,10 @@ export function lineHint(line: DraftLine, seesProfit: boolean): string | null {
     return stockLimitHint(qty, unit, pack);
   }
   if (!seesProfit || cost === undefined) return null;
-  if (pack && f.totalMinor <= lineCostMinor(baseMilli, cost)) return PRICE_ABOVE_COST;
-  if (!pack && f.priceMinor <= cost) return PRICE_ABOVE_COST;
-  return null;
+  const over = pack ? f.totalMinor - lineCostMinor(baseMilli, cost) : f.priceMinor - cost;
+  if (listed?.price_source !== 'list') return over <= 0 ? PRICE_ABOVE_COST : null;
+  const follows = f.priceMinor === listed.unit_price_minor && (listed.piece_price_minor ?? -1) >= cost;
+  return over < 0 && !follows ? PRICE_AT_COST : null;
 }
 
 /** The running total of the valid lines, in integer minor units. */
@@ -153,7 +158,7 @@ export function draftTotal(lines: DraftLine[]): number {
 export function draftProblem(draft: Draft, seesProfit: boolean, pricing?: Pricing, accounts?: Accounts, reasonsAsked = true): string | null {
   if (draft.lines.length === 0) return 'Add at least one item.';
   if (draft.lines.some((l) => lineFigures(l) === null)) return 'Check the quantity and price on each item.';
-  if (draft.lines.some((l) => lineHint(l, seesProfit) !== null)) return 'Fix the items marked above.';
+  if (draft.lines.some((l, i) => lineHint(l, seesProfit, pricing?.resolved?.[i]) !== null)) return 'Fix the items marked above.';
   if (pricing) {
     if (pricing.checking) return 'Checking the prices.';
     if (!pricing.resolved) return 'The prices could not be checked. Try again.';

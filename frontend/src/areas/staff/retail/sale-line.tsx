@@ -12,7 +12,7 @@ import { ReasonField, useChangeReasons } from './change-reasons';
 import { canSeeProfit } from './permissions';
 import { PRICE_FLOOR_MESSAGE } from './price-floor-state';
 import { MIN_REASON, PRICE_WORDS, followedNote, hasNoPrice, isOverride, normalPriceNote, reasonOk, sourceNote, type PriceState } from './price-state';
-import { PRICE_ABOVE_COST, defaultPrice, lineFigures, lineHint, type DraftLine } from './sale-state';
+import { aboutPrice, defaultPrice, lineFigures, lineHint, type DraftLine } from './sale-state';
 import { LineHead } from './entry-lines';
 import { money } from './ui';
 import { chosenPack, quantityIn, sellingPacks, unitWord, unitWords } from './units-state';
@@ -74,9 +74,9 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   const noPrice = price ? hasNoPrice(price.resolved) : false;
   const unknown: PriceState | undefined = noPrice ? 'none' : price?.state;
   const me = useOptionalStaff()?.me;
-  const early = lineHint(line, me !== undefined && canSeeProfit(me));
+  const early = lineHint(line, me !== undefined && canSeeProfit(me), price?.resolved);
   // A price not known yet is not judged against the cost.
-  const hint = unknown && early === PRICE_ABOVE_COST ? null : early;
+  const hint = unknown && aboutPrice(early) ? null : early;
   const packs = unitsOn ? sellingPacks(line.product) : [];
   const pack = unitsOn ? chosenPack(line.product, line.unitId) : undefined;
   const override = price ? isOverride(line, price.resolved) : false;
@@ -86,7 +86,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   // The price opens on a tap, and stays open while something in it stops the sale.
   const [chosen, setChosen] = useState(false);
   const priceBad = lineFigures({ ...line, qty: '1' }) === null;
-  const forced = !unpriced && (floorBelow || priceAsked || priceBad || hint === PRICE_ABOVE_COST
+  const forced = !unpriced && (floorBelow || priceAsked || priceBad || aboutPrice(hint)
     || (needsReason && asked && !reasonOk(line.reason)) || (changedOffline && offlinePrice?.canType === false));
   const open = chosen || forced;
   const more = useRef<HTMLDivElement>(null);
@@ -123,7 +123,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
         </div>
       )}
       <div className="line-figures">
-        <Stepper plain id={`qty-${i}`} label={`Quantity (${unitWords(unit)})`} name={line.product.description} value={line.qty} onChange={onQty} min={1} inputMode="decimal" invalid={f === null || (hint !== null && hint !== PRICE_ABOVE_COST)} />
+        <Stepper plain id={`qty-${i}`} label={`Quantity (${unitWords(unit)})`} name={line.product.description} value={line.qty} onChange={onQty} min={1} inputMode="decimal" invalid={f === null || (hint !== null && !aboutPrice(hint))} />
         {unpriced ? <span data-testid={`line-total-${i}`}>Priced from the customer's list when saved</span> : (
           <button type="button" className="line-price" aria-expanded={open} aria-controls={`price-more-${i}`} data-tour={price ? 'sale-price-source' : undefined} onClick={() => setChosen(!open)}>
             <span className="line-amount" data-testid={`line-total-${i}`}>
@@ -143,7 +143,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
       {!unpriced && (
         <div ref={more} id={`price-more-${i}`} className="line-more" hidden={!open} onFocus={() => setChosen(true)}>
           <label htmlFor={`price-${i}`}>{pack ? `${WORDS.sellingPrice} per ${unitWord(pack.unit)}` : WORDS.sellingPrice}</label>
-          <MoneyAmountInput id={`price-${i}`} value={unknown && !line.typed ? '' : line.price} onChange={onPrice} aria-invalid={priceBad || floorBelow || hint === PRICE_ABOVE_COST} readOnly={readOnly || noPrice} />
+          <MoneyAmountInput id={`price-${i}`} value={unknown && !line.typed ? '' : line.price} onChange={onPrice} aria-invalid={priceBad || floorBelow || aboutPrice(hint)} readOnly={readOnly || noPrice} />
           {floorBelow && <p role="alert" className="rt-flag" data-testid={`price-floor-${i}`}>{floorWords ?? PRICE_FLOOR_MESSAGE}</p>}
           {price?.resolved && (
             <p className="hint" data-testid={`price-source-${i}`}>
@@ -162,7 +162,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
       )}
       {notes}
       {/* The floor's words under the price say it already. */}
-      {hint && !(floorBelow && hint === PRICE_ABOVE_COST) && <p role="alert" className="rt-flag">{hint}</p>}
+      {hint && !(floorBelow && aboutPrice(hint)) && <p role="alert" className="rt-flag">{hint}</p>}
     </div>
   );
 }

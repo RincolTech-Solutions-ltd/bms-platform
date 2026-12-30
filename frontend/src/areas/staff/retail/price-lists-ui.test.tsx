@@ -179,9 +179,9 @@ describe('a price in a list', () => {
     expect(html).toContain('aria-label="End the price of Test pen in piece"');
   });
 
-  it('shows the warning for a price not above cost only to someone who may see profit', () => {
-    expect(row(item, true)).toContain('Not above cost');
-    expect(row(item, false)).not.toContain('Not above cost');
+  it('shows the warning for a price below cost only to someone who may see profit', () => {
+    expect(row(item, true)).toContain('Below the buying price');
+    expect(row(item, false)).not.toContain('Below the buying price');
   });
 
   // Issue #1077: cost 95,000 priced at 100,000. The server judges it against the floor a sale from the list uses.
@@ -192,11 +192,11 @@ describe('a price in a list', () => {
     expect(row(allowed, true)).not.toContain('badge-warning');
   });
 
-  it('names the floor of the general bands for a list without a set (minimum 10,000, floor 105,000)', () => {
+  it('names the lowest price the server sent (minimum 10,000, floor 105,000)', () => {
     const under = { ...cable, below_cost: true, lowest_price_minor: 105_000 };
     expect(priceFlag(under)).toBe('Below the lowest allowed price (UGX 105,000)');
     expect(row(under, true)).toContain('Below the lowest allowed price (UGX 105,000)');
-    expect(row(under, true)).not.toContain('Not above cost');
+    expect(row(under, true)).not.toContain('Below the buying price');
     expect(row(under, false)).not.toContain('Below the lowest');
   });
 

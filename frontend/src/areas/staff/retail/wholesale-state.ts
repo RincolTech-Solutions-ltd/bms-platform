@@ -243,15 +243,15 @@ export function checkToAsk(item: JudgedItem, units: readonly WholesaleUnit[], ty
 }
 
 /**
- * The words under a price that is too low, by the server's answer; until there is one, whoever may see profit is told of a price that is not
- * above it. The lowest price is named only when the server sent it.
+ * The words under a price that is too low, by the server's answer; until there is one, whoever may see profit is told of a price
+ * below the cost, which a price in a list may not be (issue #1787). The lowest price is named only when the server sent it.
  */
 export function lowWords(minor: number | null, costMinor: number | null | undefined, answer: WholesaleCheck | undefined): string | null {
   if (minor === null) return null;
   const said = (m: number) => formatMinor(m, RETAIL_CURRENCY);
-  const cost = costMinor !== undefined && costMinor !== null && costMinor > 0 && minor <= costMinor ? `This is not above the cost, ${said(costMinor)}.` : null;
+  const cost = costMinor !== undefined && costMinor !== null && costMinor > 0 && minor < costMinor ? `This is below the buying price, ${said(costMinor)}.` : null;
   if (answer === undefined) return cost;
   if (answer.ok) return null;
-  if (answer.rule !== 'minimum_profit') return cost ?? 'Too low to sell at: it is not above the cost.';
+  if (answer.lowest_price_minor === undefined && answer.rule !== 'minimum_profit') return cost ?? 'Too low to sell at: it is below the buying price.';
   return answer.lowest_price_minor === undefined ? 'Too low to sell at: it is under the minimum profit.' : `Too low to sell at: the lowest price allowed is ${said(answer.lowest_price_minor)}.`;
 }

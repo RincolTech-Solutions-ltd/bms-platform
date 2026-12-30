@@ -7,7 +7,7 @@ import { retail, type PriceResolution, type ResolveRequest } from '../../../api/
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { pickItem } from '../../../test-utils/item-picker';
 import { StaffContext } from '../context';
-import { PRICE_FLOOR_DELAY_MS, floorCheckLine, useFloorChecks } from './price-floor-state';
+import { PRICE_FLOOR_DELAY_MS, floorCheckLine, floorWords, useFloorChecks } from './price-floor-state';
 import { SaleForm } from './sale';
 
 // The minimum profit floor on the Sell screen (issue #1022, ADR-020 decision 5 as amended): the live check, debounced,
@@ -126,6 +126,29 @@ describe('the minimum profit floor on Sell (issue #1022)', () => {
   });
 });
 
+describe('a line priced from a price list with no set of its own (issue #1787)', () => {
+  it('is held to the price in the list, named to a seller, and not to the minimum profit', async () => {
+    await seedBands([{ from_cost_minor: 0, min_profit_minor: 1000 }]);
+    await retail.changeCapabilities({ price_lists: true }, (await retail.capabilities()).version);
+    const list = await retail.openWholesaleList();
+    const [lamp] = await retail.listProducts({ query: LAMP });
+    // Under the 4,500 of the minimum profit, which does not count here.
+    await retail.addPriceListItem(list.id ?? '', { product_id: lamp?.id ?? '', unit_id: lamp?.unit_id ?? '', price_minor: 4000, min_qty: '0' });
+    const ask = (minor: number) => retail.checkPriceFloor({ branch_id: BRANCH, product_id: lamp?.id ?? '', qty: '1', price_minor: minor, price_list_id: list.id });
+    expect((await ask(4000)).ok).toBe(true);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useFloorChecks(BRANCH, [floorCheckLine(lamp?.id, undefined, '1', 3999, list.id)], true), { wrapper });
+    await waitFor(() => expect(result.current.ok).toEqual([false]), { timeout: 2000 });
+    expect(result.current.words).toEqual(['The selling price is too low. The lowest price in this price list is UGX 4,000.']);
+    expect(result.current.confirm).toBe('Sell below the price in the list anyway');
+  });
+
+  it('is held to the buying price for whoever may go below the list, in those words', () => {
+    expect(floorWords({ rule: 'at_cost', lowest_price_minor: 3500 })).toBe('The selling price is too low. The lowest price allowed is UGX 3,500.');
+    expect(floorWords({ rule: 'at_cost' })).toBe('The selling price is below the buying price.');
+  });
+});
 
 describe('the live check waits for a re-price (issue #1073)', () => {
   it('asks nothing and says it is still checking while the lines are being priced, then asks once with the list', async () => {

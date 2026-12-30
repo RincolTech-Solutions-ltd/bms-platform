@@ -64,12 +64,19 @@ public interface RetailPricing {
      * cost plus the minimum profit of the band that cost falls in, or null while no band applies. Null means the
      * caller keeps today's rule (a price strictly above cost, at whatever level it compares: a unit price or a pack's
      * whole line); a value means the caller refuses a price below it and allows the exact floor. Issue #1064: the
-     * bands are those of the set the line resolves to, the price list's set (when {@code priceListId} has one), else
-     * the item's category's set, else the general bands. The one floor every caller reads: the sale rule, the offline
+     * bands are those of the set the line resolves to: with no price list the item's category's set, else the general
+     * bands; on a line priced from a list, the list's own set. Issue #1787: a list with no set of its own is held to no
+     * band, and the floor is the cost itself. The one floor every caller reads: the sale rule, the offline
      * clash, the live yes/no check and the price list below_cost flag. Never reveals the cost or the band to a caller
      * who may not read it; the caller does that filtering.
      */
     Long profitFloorMinor(long costMinor, UUID productId, UUID priceListId);
+
+    /**
+     * Whether the list has a set of minimum profit bands of its own (issue #1787). Without one its prices are the owner's
+     * own decision, held only to the cost.
+     */
+    boolean hasOwnMinimum(UUID priceListId);
 
     /** A list: {@code strict} refuses a product that is not in it instead of falling back to the retail price. */
     record PriceListRef(UUID id, String name, boolean strict, boolean active) {}

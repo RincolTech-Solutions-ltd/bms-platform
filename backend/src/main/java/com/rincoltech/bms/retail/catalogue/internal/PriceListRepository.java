@@ -135,7 +135,7 @@ class PriceListRepository {
     }
 
     /**
-     * The floor is of the set this list's lines use (the list's set, else the item's category's) and is worked out on the
+     * The floor is of the list's own set, or the cost itself when it has none (issue #1787), and is worked out on the
      * catalogue cost; a sale uses the branch's average cost (ADR-079), so the two part when a branch bought at another
      * price (docs/sdd/03, FR-RET-04).
      */
@@ -178,6 +178,14 @@ class PriceListRepository {
                                 lowest("x.factor", "g.floor_minor")))
                 .params(priceMinor, factor, costMinor, categoryId, listId)
                 .query((rs, n) -> new Judged(rs.getBoolean("below_cost"), rs.getBigDecimal("lowest_minor")))
+                .single();
+    }
+
+    /** Whether the list has a set of bands of its own (issue #1787), by the function that picks the set. */
+    boolean hasOwnMinimum(UUID listId) {
+        return jdbc.sql("SELECT bms_retail_profit_band_set_in(NULL::uuid, ?::uuid) IS NOT NULL")
+                .param(listId)
+                .query(Boolean.class)
                 .single();
     }
 

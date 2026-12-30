@@ -14,7 +14,7 @@ import { mayForget } from '../../../offline/keep-entry';
 import { MaybeSaved, SentEarlier } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { PRICE_BELOW_COST, SALE_VOID, holdsAt } from './permissions';
-import { PRICE_FLOOR_BAND_CONFIRM, PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, useFloorChecks } from './price-floor-state';
+import { PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, useFloorChecks } from './price-floor-state';
 import { showDate } from './transfers';
 import { Problem, buttonAmount, money } from './ui';
 import { ReasonField, useChangeReasons } from './change-reasons';
@@ -29,7 +29,7 @@ import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 const SALE_CREATE = 'retail.sale.create';
 
 /** The edit form: each line's quantity and price, how it was paid, why, and what the corrected sale comes to before anything is sent. */
-export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floorAskable, floorChecking, floorWords, floorBanded, mayBelowCost, onChange, onSubmit, onCancel }: {
+export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floorAskable, floorChecking, floorWords, floorConfirm = PRICE_FLOOR_CONFIRM, mayBelowCost, onChange, onSubmit, onCancel }: {
   sale: Sale;
   form: EditForm;
   today: string;
@@ -47,7 +47,7 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
   /** Issue #1064: per line, the words under a refused price, by the rule the server applied; the old words when absent. */
   floorWords?: (string | null)[];
   /** Issue #1064: a minimum profit band refused at least one line, so the confirm says minimum profit, not buying price. */
-  floorBanded?: boolean;
+  floorConfirm?: string;
   /** Issue #1022: retail.price.below_cost at the sale's branch; still needs one more confirm, never silently bypassed. */
   mayBelowCost?: boolean;
   onChange: (form: EditForm) => void;
@@ -119,7 +119,7 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
         <div role="alert" className="alert alert-warning" data-testid="edit-confirm-below-floor">
           <p>{floorBadCount > 0 ? (floorWords?.find((w) => w !== null) ?? PRICE_FLOOR_MESSAGE) : PRICE_FLOOR_UNKNOWN_MESSAGE}</p>
           <Answers>
-            <BusyButton type="submit" className="btn-danger" busy={busy === true}>{floorBanded ? PRICE_FLOOR_BAND_CONFIRM : PRICE_FLOOR_CONFIRM}</BusyButton>
+            <BusyButton type="submit" className="btn-danger" busy={busy === true}>{floorConfirm}</BusyButton>
             <button type="button" onClick={() => setConfirmBelowFloor(false)}>Cancel</button>
           </Answers>
         </div>
@@ -185,7 +185,7 @@ export function EditSaleAction({ sale }: { sale: Sale }) {
       floorAskable={floorChecks.askable}
       floorChecking={floorChecks.checking}
       floorWords={floorChecks.words}
-      floorBanded={floorChecks.banded}
+      floorConfirm={floorChecks.confirm}
       mayBelowCost={mayBelowCost}
       onChange={setDraft}
       onSubmit={() => {

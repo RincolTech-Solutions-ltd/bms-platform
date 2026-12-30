@@ -81,4 +81,10 @@ class PricingLookup implements RetailPricing {
                 .optional()
                 .orElse(null);
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasOwnMinimum(UUID priceListId) {
+        return repo.hasOwnMinimum(priceListId);
+    }
 }

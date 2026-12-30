@@ -80,9 +80,7 @@ public interface WholesalePrices {
             Boolean belowCost,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
-            @Schema(
-                    description =
-                            "As on the price list: the lowest price allowed, when below_cost and a minimum profit applies")
+            @Schema(description = "As on the price list: the lowest price allowed, when below_cost")
             Long lowestPriceMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)

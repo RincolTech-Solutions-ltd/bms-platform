@@ -54,6 +54,9 @@ class WholesalePriceService implements WholesalePrices {
     private final Idempotency idempotency;
     private final PriceFloorCheckLimiter checks;
 
+    /** A list that is not made yet, or not known to the server: like any list it has no set of bands until it is given one (issue #1787). */
+    private static final UUID NOT_MADE = new UUID(0, 0);
+
     WholesalePriceService(
             PriceListService lists,
             PriceListRepository repo,
@@ -159,14 +162,16 @@ class WholesalePriceService implements WholesalePrices {
         }
         long cost = r.costMinor() != null ? r.costMinor() : product.costMinor();
         UUID category = product == null ? r.categoryId() : product.categoryId();
+        UUID list = r.priceListId() == null ? NOT_MADE : r.priceListId();
+        String rule = repo.hasOwnMinimum(list) ? "minimum_profit" : "at_cost";
         List<WholesaleCheck> said = new ArrayList<>();
         for (TypedPrice p : r.prices()) {
             BigDecimal factor = p.factor() == null ? BigDecimal.ONE : p.factor();
-            Judged j = repo.judge(p.priceMinor(), factor, cost, category, r.priceListId());
+            Judged j = repo.judge(p.priceMinor(), factor, cost, category, list);
             BigDecimal lowest = j.lowestMinor();
             said.add(new WholesaleCheck(
                     !j.below(),
-                    lowest == null ? "above_cost" : "minimum_profit",
+                    lowest == null ? "above_cost" : rule,
                     // No price we keep is enough for a package this large: too low, and its lowest price is not said.
                     j.below() && mayReadCost && lowest != null && !tooLarge(lowest) ? lowest.longValueExact() : null));
         }

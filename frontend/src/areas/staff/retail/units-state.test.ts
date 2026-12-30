@@ -95,6 +95,11 @@ describe('the sale form with a pack', () => {
     const base = { ...withUnit(newLine(pen), CARTON), qty: '1' };
     expect(lineHint({ ...base, price: '996' }, true)).toBe('The price must be above what the item cost.'); // 996 = 12 x 83
     expect(lineHint({ ...base, price: '997' }, true)).toBeNull(); // 997 / 12 rounds to 83, still above cost
+    const listed = { product_id: pen.id, qty: '1.000', unit_price_minor: 996, price_source: 'list' as const };
+    expect(lineHint({ ...base, price: '996' }, true, listed)).toBeNull();
+    expect(lineHint({ ...base, price: '995' }, true, listed)).toBe('The price is below what the item cost.');
+    // What follows from a single price at the cost stands, also when it rounds to a little less (issue #1787).
+    expect(lineHint({ ...base, price: '995' }, true, { ...listed, unit_price_minor: 995, piece_price_minor: 83 })).toBeNull();
   });
 
   it('refuses a quantity that does not convert exactly', () => {

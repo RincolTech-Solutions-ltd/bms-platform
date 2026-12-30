@@ -587,7 +587,9 @@ class LeakageRepository {
 
     List<BelowFloor> belowFloor(Window w) {
         return sql(
-                        "WITH x AS (SELECT s.branch_id, l.product_id, sum(l.line_total_minor) AS total,"
+                        // Issue #1787: what was sold from a price list is held to that list's floor, the rest to the
+                        // item's.
+                        "WITH g AS (SELECT s.branch_id, l.product_id, l.price_list_id, sum(l.line_total_minor) AS total,"
                                 + " sum(l.line_cost_minor) AS cost, sum(l.qty) AS base_qty"
                                 + " FROM retail_sale_lines l JOIN retail_sales s ON s.tenant_id = l.tenant_id"
                                 + " AND s.id = l.sale_id"
@@ -595,18 +597,18 @@ class LeakageRepository {
                                 + " AND s.status = 'completed' AND NOT s.historical"
                                 + " AND s.sale_date >= :rf AND s.sale_date <= :to"
                                 + branch(w, "s.branch_id")
-                                + " GROUP BY s.branch_id, l.product_id) SELECT x.branch_id, p.description AS item,"
+                                + " GROUP BY s.branch_id, l.product_id, l.price_list_id), x AS (SELECT g.branch_id,"
+                                + " g.product_id, sum(g.total) AS total, sum(g.cost) AS cost, sum(g.base_qty) AS"
+                                + " base_qty, sum(round(g.base_qty *"
+                                + " coalesce(bms_retail_profit_floor(round(g.cost / NULLIF(g.base_qty, 0))::bigint,"
+                                + " g.product_id, g.price_list_id), round(g.cost / NULLIF(g.base_qty, 0))::bigint)))"
+                                + " AS least FROM g WHERE g.base_qty > 0 GROUP BY g.branch_id, g.product_id)"
+                                + " SELECT x.branch_id, p.description AS item,"
                                 + " un.name AS unit, x.base_qty AS qty, greatest(x.cost - x.total, 0) AS"
-                                + " below_cost, greatest(round(x.base_qty *"
-                                + " coalesce(bms_retail_profit_floor(round(x.cost / NULLIF(x.base_qty, 0))::bigint,"
-                                + " x.product_id, NULL::uuid), round(x.cost / NULLIF(x.base_qty, 0))::bigint)) - x.total,"
-                                + " 0)::bigint AS below_floor FROM x JOIN retail_products p ON"
+                                + " below_cost, (x.least - x.total)::bigint AS below_floor FROM x JOIN retail_products p ON"
                                 + " p.tenant_id = " + TENANT
                                 + " AND p.id = x.product_id LEFT JOIN retail_units un ON un.tenant_id ="
-                                + " p.tenant_id AND un.id = p.unit_id WHERE x.base_qty > 0 AND x.total <"
-                                + " round(x.base_qty * coalesce(bms_retail_profit_floor(round(x.cost /"
-                                + " NULLIF(x.base_qty, 0))::bigint, x.product_id, NULL::uuid), round(x.cost /"
-                                + " NULLIF(x.base_qty, 0))::bigint)) ORDER BY below_floor DESC LIMIT 100",
+                                + " p.tenant_id AND un.id = p.unit_id WHERE x.total < x.least ORDER BY below_floor DESC LIMIT 100",
                         w)
                 .query((rs, n) -> new BelowFloor(
                         rs.getObject("branch_id", UUID.class),

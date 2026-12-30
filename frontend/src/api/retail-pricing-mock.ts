@@ -68,13 +68,14 @@ export function createPricingMock(env: PricingEnv): PricingMock {
   let bands: ProfitBand[] = [];
   let bandSets: ProfitBandSet[] = [];
   let bandsVersion = 1;
+  const ownSet = (priceListId: string | undefined) => bandSets.find((s) => priceListId !== undefined && s.price_list_ids?.includes(priceListId));
   /**
-   * Issue #1064: the bands a line uses, as bms_retail_profit_band_set resolves them: the price list's set, else the item's
-   * category's set, else the general bands.
+   * Issue #1064: the bands a line uses, as bms_retail_profit_band_set_in resolves them: the item's category's set, else the general
+   * bands. A price list uses its own set, and one without is held to the cost (issue #1787).
    */
   const bandsFor = (category: string | undefined, priceListId: string | undefined): ProfitBand[] => {
-    const set = (priceListId ? bandSets.find((s) => s.price_list_ids?.includes(priceListId)) : undefined)
-      ?? (category ? bandSets.find((s) => s.category_ids?.includes(category)) : undefined);
+    const set = priceListId ? ownSet(priceListId) ?? { bands: [{ from_cost_minor: 0, min_profit_minor: 0 }] }
+      : category ? bandSets.find((s) => s.category_ids?.includes(category)) : undefined;
     return set ? set.bands ?? [] : bands;
   };
   /** The floor for a cost per piece: the largest band at or below it, else undefined (no band for this cost). */
@@ -176,13 +177,15 @@ export function createPricingMock(env: PricingEnv): PricingMock {
     checkWholesalePrices: (body) =>
       gate(() => {
         const cost = body.cost_minor ?? env.cost(body.product_id ?? '');
-        const floor = floorFor(cost, body.product_id ? env.category?.(body.product_id) : body.category_id, body.price_list_id);
+        // No list yet: the first price makes one, which has no set of its own.
+        const own = ownSet(body.price_list_id);
+        const floor = own ? floorFor(cost, undefined, body.price_list_id) : cost;
         return {
           prices: body.prices.map((p) => {
             const factor = Number(p.factor ?? '1');
             const lowest = floor === undefined ? undefined : Math.ceil(floor * factor);
             const ok = lowest === undefined ? p.price_minor > Math.round(cost * factor) : p.price_minor >= lowest;
-            return { ok, rule: lowest === undefined ? 'above_cost' as const : 'minimum_profit' as const, ...(ok || lowest === undefined ? {} : { lowest_price_minor: lowest }) };
+            return { ok, rule: lowest === undefined ? 'above_cost' as const : own ? 'minimum_profit' as const : 'at_cost' as const, ...(ok || lowest === undefined ? {} : { lowest_price_minor: lowest }) };
           }),
         };
       }),
@@ -352,16 +355,19 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         const p = env.product(body.product_id);
         if (!p) return env.refuse(422, 'validation_failed', 'No such product.');
         const costPerPiece = env.cost(body.product_id);
-        const floor = floorFor(costPerPiece, env.category?.(body.product_id), body.price_list_id);
+        const pack = !body.unit_id || body.unit_id === p.unitId ? undefined : env.pack(body.product_id, body.unit_id);
+        const hit = env.on() ? resolveFor(body.customer_id, body.price_list_id, body.product_id, pack ? body.unit_id : undefined, body.qty, body.sale_date ?? env.today()) : undefined;
+        // Issue #1787: priced from a list with no set of its own, the price in it is the least a seller may ask.
+        if (hit && !ownSet(hit.list.id)) return body.price_minor >= hit.price ? { ok: true, rule: 'list_price' } : { ok: false, rule: 'list_price', lowest_price_minor: hit.price };
+        const floor = floorFor(costPerPiece, env.category?.(body.product_id), hit?.list.id);
         // Issue #1064: the rule that applied. The mock has no session, so it answers as to a seller who may not see profit:
         // never the lowest price allowed (the server sends it only with retail.profit.read); a test of the owner's words
         // stubs the answer with it.
         const rule = floor !== undefined ? 'minimum_profit' as const : 'above_cost' as const;
-        if (!body.unit_id || body.unit_id === p.unitId) {
+        if (!pack) {
           return { ok: floor !== undefined ? body.price_minor >= floor : body.price_minor > costPerPiece, rule };
         }
-        const pack = env.pack(body.product_id, body.unit_id);
-        const baseQtyMilli = Math.round(milli(body.qty) * Number(pack?.factor ?? '1'));
+        const baseQtyMilli = Math.round(milli(body.qty) * Number(pack.factor));
         const lineTotalMinor = lineTotal(body.price_minor, milli(body.qty));
         const lineFloor = lineTotal(floor ?? costPerPiece, baseQtyMilli);
         return { ok: floor !== undefined ? lineTotalMinor >= lineFloor : lineTotalMinor > lineFloor, rule };

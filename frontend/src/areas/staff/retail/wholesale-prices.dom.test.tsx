@@ -124,16 +124,18 @@ describe('Quick add', () => {
     expect(await shop.listPriceLists()).toEqual([]);
   });
 
-  it('warns whoever may see profit of a price that is not above the cost, and still saves it', async () => {
+  it('warns whoever may see profit of a price below the cost, not of the cost itself, and still saves it', async () => {
     open(<QuickAddForm />);
     await openRow();
     item('Test Cable 03');
     fireEvent.change(box('.*'), { target: { value: '700' } });
-    expect(screen.getByTestId('qa-wholesale').textContent).toContain('This is not above the cost, UGX 700.');
+    expect(screen.getByTestId('qa-wholesale').textContent).not.toMatch(/buying price|Too low/);
+    fireEvent.change(box('.*'), { target: { value: '699' } });
+    expect(screen.getByTestId('qa-wholesale').textContent).toContain('This is below the buying price, UGX 700.');
     await add();
   });
 
-  it('says a price under the minimum profit of the category while it is typed (issue #1625)', async () => {
+  it('says a price that is too low while it is typed, by the cost and not by the minimum profit (issues #1625 and #1787)', async () => {
     const category = (await shop.createCategory('Test Cables')).id ?? '';
     await shop.changeProfitBands((await shop.profitBands()).version ?? 1, {
       bands: [{ from_cost_minor: 0, min_profit_minor: 50 }], sets: [{ name: 'Test set', bands: [{ from_cost_minor: 0, min_profit_minor: 250 }], category_ids: [category], price_list_ids: [] }],
@@ -142,12 +144,14 @@ describe('Quick add', () => {
     open(<QuickAddForm />);
     await openRow();
     item('Test Cable 06');
-    fireEvent.change(box('.*'), { target: { value: '740' } });
-    expect(await screen.findByText('Too low to sell at: the lowest price allowed is UGX 750.')).toBeTruthy();
+    fireEvent.change(box('.*'), { target: { value: '690' } });
+    expect(await screen.findByText('Too low to sell at: the lowest price allowed is UGX 700.')).toBeTruthy();
     await chooseCategory(screen.getByRole('combobox', { name: /^Category/ }), 'Test Cables');
-    fireEvent.change(box('.*'), { target: { value: '900' } });
-    expect(await screen.findByText('Too low to sell at: the lowest price allowed is UGX 950.')).toBeTruthy();
-    expect(check.mock.calls.at(-1)?.[0]).toMatchObject({ category_id: category, cost_minor: 700 });
+    fireEvent.change(box('.*'), { target: { value: '700' } });
+    await waitFor(() => expect(check.mock.calls.at(-1)?.[0]).toMatchObject({ category_id: category, cost_minor: 700, prices: [{ price_minor: 700 }] }));
+    await settle();
+    expect(screen.queryByText(/^Too low/)).toBeNull();
+    expect(screen.getByText('Staff cannot sell below these prices.')).toBeTruthy();
     await add();
   });
 
@@ -259,16 +263,16 @@ describe('Buy stock', () => {
     fireEvent.change(box('.*'), { target: { value: '100' } });
     await waitFor(() => expect(check.mock.lastCall?.[0]).toMatchObject({ cost_minor: 4_000, prices: [{ price_minor: 100 }] }));
     await settle();
-    expect(screen.queryByText(/^Too low|not above the cost/)).toBeNull();
+    expect(screen.queryByText(/^Too low|below the buying price/)).toBeNull();
   });
 
-  it('says a price under the minimum profit while it is typed, at the buying price of this delivery (issue #1625)', async () => {
+  it('says a price below the buying price of this delivery while it is typed (issue #1625)', async () => {
     await shop.changeProfitBands((await shop.profitBands()).version ?? 1, { bands: [{ from_cost_minor: 0, min_profit_minor: 500 }] });
     open(<RestockPage />);
     await line();
     type(/^Buying price each/, '4000');
-    fireEvent.change(box('.*'), { target: { value: '4400' } });
-    expect(await screen.findByText('Too low to sell at: the lowest price allowed is UGX 4,500.')).toBeTruthy();
+    fireEvent.change(box('.*'), { target: { value: '3900' } });
+    expect(await screen.findByText('Too low to sell at: the lowest price allowed is UGX 4,000.')).toBeTruthy();
     type(/^Buying price each/, '3900');
     await waitFor(() => expect(screen.queryByText(/^Too low/)).toBeNull());
   });

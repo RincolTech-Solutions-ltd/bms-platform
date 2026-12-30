@@ -66,7 +66,7 @@ export function buildItemRequest(form: ItemForm): NewPriceListItem {
 }
 
 /**
- * True when the price is not above the item's cost for that unit (a pack costs its factor times the base cost, rounded
+ * True when the price is below the item's cost for that unit, which a price in a list may not be (issue #1787) (a pack costs its factor times the base cost, rounded
  * half up once). Null when the cost is not in hand; asked for a reader of
  * profit only, since a person who sees buying prices alone types no price (ADR-247).
  */
@@ -74,11 +74,11 @@ export function belowCostHint(form: ItemForm): boolean | null {
   const cost = form.product?.cost_minor;
   const price = parseMinor(form.price, RETAIL_CURRENCY);
   if (cost === undefined || price === null || !form.product) return null;
-  if (form.unitId === form.product.unit_id) return price <= cost;
+  if (form.unitId === form.product.unit_id) return price < cost;
   const pack = sellingPacks(form.product).find((k) => k.unit_id === form.unitId);
   const f = pack ? factorMilli(pack.factor) : null;
   if (f === null || f === undefined) return null;
-  return price <= Number((BigInt(cost) * f + 500n) / 1000n);
+  return price < Number((BigInt(cost) * f + 500n) / 1000n);
 }
 
 /** "From any quantity" for no break, else "From 10". */
@@ -142,13 +142,13 @@ export const STATUS_LABEL: Record<string, string> = { scheduled: 'Starts later',
 
 /**
  * Issue #1077: the words on a list's price for a caller who may see profit, or null when a sale from this list allows
- * the price. The server judges it against the floor a sale priced from this list uses (the list's band set, else the
- * item's category's, else the general bands) and names that floor; with no band at all the rule is above cost.
+ * the price. The server judges it against the floor a sale priced from this list uses (the list's band set, or the
+ * cost when it has none, issue #1787) and names that floor.
  */
 export function priceFlag(item: Pick<PriceListItem, 'below_cost' | 'lowest_price_minor'>): string | null {
   if (!item.below_cost) return null;
   if (item.lowest_price_minor !== undefined) return `Below the lowest allowed price (${formatMinor(item.lowest_price_minor, RETAIL_CURRENCY)})`;
-  return 'Not above cost';
+  return 'Below the buying price';
 }
 
 // Issue #1345: an owner meant to add wholesale prices for three items and made three lists named after them instead. A list

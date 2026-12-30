@@ -1,0 +1,7 @@
+{
+  "text": "Set any wholesale price from the buying price up, and staff cannot sell below it.",
+  "to": "/staff/retail/stock",
+  "module": "retail",
+  "capability": "price_lists",
+  "needs": ["retail.pricelist.manage"]
+}

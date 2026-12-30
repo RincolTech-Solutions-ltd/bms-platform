@@ -34,7 +34,7 @@ import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, money,
 import { branchLabel } from '../../../auth/branch';
 import type { BranchRole } from '../../../api/retail';
 import { BRANCH_ROLES, CREDIT_OVERRIDE, CUSTOMER_ACCOUNTS, PRICELIST_MANAGE, PRICELIST_USE, PRICE_BELOW_COST, PRICE_LISTS, PRICE_OVERRIDE, UNITS, branchesWhere, canUse, capabilityOn, holds, holdsAt, needsOf, sellingBranches } from './permissions';
-import { PRICE_FLOOR_BAND_CONFIRM, PRICE_FLOOR_CONFIRM, PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, floorCheckLine, useFloorChecks } from './price-floor-state';
+import { PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, floorCheckLine, useFloorChecks } from './price-floor-state';
 import { exceededBy, isConfirmRefusal, isLimitRefusal, limitWords, termsWords } from './account-state';
 import { SaleDocuments } from './documents-ui';
 import { ShareReceipt, useShareReady } from './receipt-share';
@@ -1205,7 +1205,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         <div role="alert" className="alert alert-warning" data-testid="confirm-below-floor">
           <p>{floorBadCount > 0 ? (floorChecks.words.find((w) => w !== null) ?? PRICE_FLOOR_MESSAGE) : PRICE_FLOOR_UNKNOWN_MESSAGE}</p>
           <Answers>
-            <BusyButton type="submit" className="btn-danger" busy={save.isPending || keep.isPending}>{floorChecks.banded ? PRICE_FLOOR_BAND_CONFIRM : PRICE_FLOOR_CONFIRM}</BusyButton>
+            <BusyButton type="submit" className="btn-danger" busy={save.isPending || keep.isPending}>{floorChecks.confirm}</BusyButton>
             <button type="button" onClick={() => setConfirmBelowFloor(false)}>Cancel</button>
           </Answers>
         </div>

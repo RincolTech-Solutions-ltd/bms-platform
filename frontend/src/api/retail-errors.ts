@@ -216,6 +216,8 @@ export function retailMessage(problem: RetailProblem | undefined, status: number
   // Issue #698: a category that exists by case or spaces is named, as the server names it ("You already have BULBS.").
   const existing = (p as Record<string, unknown>)['existing_name'];
   if (p.code === 'duplicate_category' && typeof existing === 'string') return `You already have ${existing}.`;
+  // Issue #1787: which rule refused the price, and the lowest one where the person may know it, only the server can say.
+  if (p.code === 'price_below_cost' && p.detail) return p.detail;
   const known = p.code ? BY_CODE[p.code] : undefined;
   if (known) return known;
   if (p.code === 'validation_failed') {

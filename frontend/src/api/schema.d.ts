@@ -21467,7 +21467,7 @@ export interface components {
             customer_id?: string;
             /**
              * Format: uuid
-             * @description Issue #1064: the price list this line is priced from, whose band set then applies to the lines priced from this list; absent means the item's category's set, else the general bands. Passed over, as the sale passes it over, unless the caller holds retail.pricelist.use or it is the customer's own or group's list (issue #1073)
+             * @description Issue #1064: the price list this line is priced from, whose own band set then applies, or, when it has none, the price in it (issue #1787); absent means the item's category's set, else the general bands. Passed over, as the sale passes it over, unless the caller holds retail.pricelist.use or it is the customer's own or group's list (issue #1073)
              */
             price_list_id?: string;
             /** Format: int64 */
@@ -21491,15 +21491,15 @@ export interface components {
         RetailPriceFloorCheckResult: {
             /**
              * Format: int64
-             * @description The lowest price allowed per unit sold, sent only when ok is false, a band applies and the caller holds retail.profit.read at the branch
+             * @description The lowest price allowed per unit sold, sent only when ok is false: to anyone under list_price, under minimum_profit and at_cost to a caller with retail.profit.read at the branch
              */
             lowest_price_minor?: number;
             ok?: boolean;
             /**
-             * @description minimum_profit when a band applies (cost plus the band's minimum profit), above_cost when none does (the price must be above cost)
+             * @description minimum_profit when a band applies (cost plus the band's minimum profit), above_cost when none does (the price must be above cost). A line priced from a list with no band set of its own (issue #1787): list_price for staff (the price in the list), at_cost for a holder of retail.price.edit or when that price is below the cost
              * @enum {string}
              */
-            rule?: "minimum_profit" | "above_cost";
+            rule?: "minimum_profit" | "above_cost" | "list_price" | "at_cost";
         };
         RetailPriceHistory: {
             items?: components["schemas"]["RetailPriceChange"][];
@@ -21546,7 +21546,7 @@ export interface components {
             id?: string;
             /**
              * Format: int64
-             * @description Issue #1077: the lowest price allowed per unit for a sale priced from this list (the list's band set, else the category's, else the general bands), sent only when below_cost is true, a band applies and the caller holds retail.profit.read
+             * @description Issue #1077: the lowest price allowed per unit in this list: by the list's own band set, or the cost when it has none (issue #1787); sent only when below_cost is true and the caller holds retail.profit.read
              */
             lowest_price_minor?: number;
             /** @description Three places, for example 10.000 */
@@ -26036,15 +26036,15 @@ export interface components {
         RetailWholesaleCheck: {
             /**
              * Format: int64
-             * @description The lowest price allowed for one of the unit, sent only when ok is false, a band applies and the caller holds retail.profit.read
+             * @description The lowest price allowed for one of the unit, sent only when ok is false and the caller holds retail.profit.read
              */
             lowest_price_minor?: number;
             ok?: boolean;
             /**
-             * @description minimum_profit when a band applies, above_cost when none does
+             * @description minimum_profit when the list has a band set of its own; at_cost when it has none, and then the price may be the cost (issue #1787)
              * @enum {string}
              */
-            rule?: "minimum_profit" | "above_cost";
+            rule?: "minimum_profit" | "above_cost" | "at_cost";
         };
         /** @description Issue #1628: the wholesale prices of one item as they are typed, judged as they will be once saved */
         RetailWholesaleCheckRequest: {
