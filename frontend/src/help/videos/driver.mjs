@@ -55,7 +55,7 @@ export const OVERLAY = `() => {
     const own = drawn(el) && round(el);
     // A "?" is a small circle in a wide tap area nobody sees: the circle is ringed, not the area, which reaches the words beside it.
     const only = el.matches('button') && !own && el.children.length === 1 ? el.firstElementChild : null;
-    if (only && drawn(only) && round(only) && only.textContent.trim() === el.textContent.trim()) return only;
+    if (only && drawn(only) && round(only) && only.innerText.trim() === el.innerText.trim()) return only;
     if (el.matches('input, select, textarea, button, a, [role=combobox]')) {
       for (let up = el.parentElement, i = 0; up && i < 3; up = up.parentElement, i += 1) {
         const u = up.getBoundingClientRect();
