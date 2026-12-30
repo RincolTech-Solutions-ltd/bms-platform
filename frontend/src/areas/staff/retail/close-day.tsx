@@ -41,11 +41,12 @@ const earlierSearch = (step: CloseStep, today: string) => ({ earlier: step.day ?
 /** A step in words, with the way to do it. */
 function StepRow({ step, branchId, day }: { step: CloseStep; branchId: string; day: string }) {
   const { me } = useStaff();
+  const reach = useReachWords();
   const amount = step.minor === undefined ? undefined : <Money minor={step.minor} />;
   switch (step.id) {
     case 'send':
       return <ListRow title={step.count === 1 ? '1 entry is not sent yet' : `${step.count} entries are not sent yet`} onClick={openWaiting}
-        meta={`${step.part ? `${step.part} of them did not go through. See what to do.` : 'Sent when there is internet.'} ${EVERY_SHOP}`} />;
+        meta={`${step.part ? `${step.part} of them did not go through. See what to do.` : reach('Sent when there is internet.')} ${EVERY_SHOP}`} />;
     case 'others':
       return <ListRow title={step.count === 1 ? '1 entry of another person is not sent yet' : `${step.count} entries of other people are not sent yet`} onClick={openWaiting}
         meta={`Sent when that person signs in on this phone again. ${EVERY_SHOP}`} />;

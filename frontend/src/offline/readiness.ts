@@ -114,7 +114,7 @@ export function lookAtWorker(): Promise<void> {
     for (let looks = 0; quiet < 4 && looks < 8; looks += 1) {
       const worker = inCharge();
       const answers = !worker || (await buildOf(worker)) !== '';
-      // Another took over meanwhile: what this one said counts for nothing, and the new one is asked at once (issue #1766).
+      // Another took over meanwhile: what this one said counts for nothing, and the new one is asked next, once this look is over (issue #1766).
       if (inCharge() !== worker) continue;
       say(!answers);
       if (answers) return;

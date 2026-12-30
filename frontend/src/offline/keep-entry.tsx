@@ -237,7 +237,7 @@ export function NeedsInternet({ what }: { what: string }) {
   if (online) return null;
   return (
     <p role="status" className="alert alert-warning" data-testid="needs-internet">
-      <strong>{words}</strong> {needsInternetWords(what)}
+      <strong>{words}</strong> <Reach>{needsInternetWords(what)}</Reach>
     </p>
   );
 }
@@ -250,7 +250,7 @@ export function OnlineOnly({ what, children, quiet = false }: { what: string; ch
   const online = useOnline();
   if (online) return <>{children}</>;
   // `quiet`: the screen already says it at the top (NeedsInternet), so the button just goes (review of #1059, round 3).
-  return quiet ? null : <p className="hint" data-testid="online-only">{needsInternetWords(what)}</p>;
+  return quiet ? null : <p className="hint" data-testid="online-only"><Reach>{needsInternetWords(what)}</Reach></p>;
 }
 
 /** The note on a form that changes a saved entry (PR #832), which needs the internet. */

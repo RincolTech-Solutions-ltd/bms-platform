@@ -85,11 +85,14 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
   const button = useRef<HTMLButtonElement>(null);
   // Open or not, for the phone's Back (issue #1075): the sheet closes first. Its own Escape closes it too (the close event).
   const [shown, setShown] = useState(false);
+  /** What Check again read; said until it is tapped again, or the sheet opens again. */
+  const [checked, setChecked] = useState<string | null>(null);
   const show = () => {
     openSheet(sheet.current);
     // The browser gives the focus to the first button, far down the list with large text, and scrolls there: the heading is read first.
     sheet.current?.querySelector<HTMLElement>('#sync-title')?.focus();
     setShown(true);
+    setChecked(null);
     // Another tab may have changed the outbox since this one read it (issue #1766). A run reads it itself.
     if (!outbox.syncing) void offline?.engine.load().catch(() => undefined);
   };
@@ -100,7 +103,9 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
   const closed = () => {
     setShown(false);
     // The browser gives the focus back to the button. When what it stood for was settled in the sheet it is gone, and the page has the focus.
-    if (button.current) return;
+    // Whatever else has the focus keeps it, as the account button does when its menu opened the sheet.
+    const has = document.activeElement;
+    if (button.current || (has && has !== document.body && !sheet.current?.contains(has))) return;
     const page = document.querySelector('main');
     page?.setAttribute('tabindex', '-1');
     page?.focus({ preventScroll: true });
@@ -164,7 +169,7 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
         </button>
       )}
       <dialog ref={sheet} className="sheet sync-sheet" aria-labelledby="sync-title" onClose={closed}>
-        <SyncSheet online={online} onClose={hide} />
+        <SyncSheet online={online} onClose={hide} checked={checked} setChecked={setChecked} />
       </dialog>
     </div>
   );
@@ -188,14 +193,12 @@ export function OthersWaitingNote() {
   );
 }
 
-function SyncSheet({ online, onClose }: { online: boolean; onClose: () => void }) {
+function SyncSheet({ online, onClose, checked, setChecked }: { online: boolean; onClose: () => void; checked: string | null; setChecked: (words: string | null) => void }) {
   const offline = useOffline();
   const outbox = useOutbox();
   // What needs somebody stands first, then what goes by itself, each oldest first.
   const list = waiting(outbox.items, outbox.formHeld).sort((a, b) => Number(b.state === 'failed') - Number(a.state === 'failed'));
   const failed = failedCount(list);
-  /** What Check again read; said until it is tapped again. */
-  const [checked, setChecked] = useState<string | null>(null);
   const state = dotState(online, outbox.syncing);
   // Sync now sends no failed entry. What managers decided about a failed sale is read by a run alone, so with nothing else to send the button asks
   // for that; about an entry no manager decides.
@@ -218,7 +221,8 @@ function SyncSheet({ online, onClose }: { online: boolean; onClose: () => void }
           {sheetTitle(list.length, failed, outbox.needsSignIn, offline.manager)}
         </h2>
         <p className="sync-line">
-          <span className={`sync-dot sync-dot-${state}`} aria-hidden="true" />
+          {/* Never a green one while the sign-in has expired: nothing is sent then. */}
+          {!(outbox.needsSignIn && online) && <span className={`sync-dot sync-dot-${state}`} aria-hidden="true" />}
           {lineWords(state, list.length, failed, outbox.needsSignIn)}
         </p>
       </div>

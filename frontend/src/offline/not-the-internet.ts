@@ -34,8 +34,9 @@ export function useNotTheInternet(): boolean {
 const INSTEAD: readonly [RegExp, string][] = [
   [/\byou are offline\b/gi, 'BMS cannot be reached'],
   [/\bWith no internet\b/g, 'While BMS cannot be reached'],
+  [/\b(No network|There is no connection)\b/g, 'BMS cannot be reached'],
   [/\b(the phone is|it is|you are) back online\b/g, 'BMS answers again'],
-  [/\bwhen (you are (online|connected)|the internet is back|there is internet)\b/g, 'when BMS answers again'],
+  [/\b(when|once) (?:you are (?:online|connected)|the internet is back|there is internet)\b/g, '$1 BMS answers again'],
   [/\bthe internet dropped( before the answer came)?/gi, 'BMS did not answer'],
   [/\bConnect(?: to the internet)?, then /g, 'When BMS answers again, '],
   [/\bConnect to the internet to /g, 'Wait until it answers to '],

@@ -138,6 +138,8 @@ export class SyncEngine {
   private settledIds: Record<string, SettledHow> = {};
   private notSent: SettledHow | undefined;
   private sweptSigns = false;
+  /** The entries being taken off the phone just now. */
+  private readonly taking = new Map<string, Promise<OutboxItem | undefined>>();
   /** What the last run read of the managers' decisions; undefined when it could not read them, or asked nothing. */
   private decided: 'open' | 'decided' | undefined;
   /** Sent already when the outbox was first read. */
@@ -374,6 +376,15 @@ export class SyncEngine {
    * cannot write that it rejects, and the entry stays.
    */
   async takeBack(id: string, how: SettledHow): Promise<OutboxItem | undefined> {
+    // A second tap waits for the first and then does nothing (issue #1766): it is this tab, not another one, that was first.
+    const first = this.taking.get(id);
+    if (first) return first.then(() => undefined, () => undefined);
+    const taken = this.takeOff(id, how).finally(() => this.taking.delete(id));
+    this.taking.set(id, taken);
+    return taken;
+  }
+
+  private async takeOff(id: string, how: SettledHow): Promise<OutboxItem | undefined> {
     if (!this.items.some((i) => i.id === id && i.entry && i.state === 'failed')) return undefined;
     this.notSent = undefined;
     const item = await this.deps.store.settle(this.deps.scope, id, { how, at: this.deps.serverTime?.() });

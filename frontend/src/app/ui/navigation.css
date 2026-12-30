@@ -1247,6 +1247,39 @@ main[tabindex='-1']:focus {
   }
 }
 
+/* The same up to 719px when the words, in a phone's large text, would take the shop's name away (issue #1766): each is as wide as it is or 0,
+   by whether the screen is 26 letters (rem) wide. A media query does not hear of the size of the page's own letters. */
+@media (min-width: 430px) and (max-width: 719px) {
+  .sync-word,
+  .sync-short,
+  .sync-long,
+  .sync-number {
+    overflow: hidden;
+    max-width: clamp(0px, calc((100vw - 26rem) * 999), 14rem);
+  }
+
+  .sync-count > * {
+    display: inline-block;
+    vertical-align: bottom;
+  }
+
+  .sync-count > .sync-number {
+    max-width: clamp(0px, calc((26rem - 100vw) * 999), 14rem);
+  }
+}
+
+@media (min-width: 430px) and (max-width: 480px) {
+  .sync-count > .sync-long {
+    display: none;
+  }
+}
+
+@media (min-width: 481px) and (max-width: 719px) {
+  .sync-count > .sync-short {
+    display: none;
+  }
+}
+
 .sync-list {
   list-style: none;
   margin: 0;

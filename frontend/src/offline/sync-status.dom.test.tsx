@@ -315,10 +315,17 @@ describe('what the button and the list left out (issue #1766)', () => {
     const title = screen.getByRole('heading', { name: 'Sign in again' });
     expect(title.querySelector('svg')).toBeTruthy();
     expect(title.nextElementSibling?.textContent).toBe('Online. 2 entries are waiting to sync.');
+    expect(document.querySelector('.sync-dot-online')).toBeNull();
   });
 
   it('names this phone to a manager, who has the sales of other phones below it', () => {
     expect([sheetTitle(0, 0, false, true), sheetTitle(1, 0, false, true)]).toEqual(['Nothing is waiting on this phone', '1 entry is waiting to sync']);
+    for (const [manager, title] of [[true, 'Nothing is waiting on this phone'], [false, 'Nothing is waiting to sync']] as const) {
+      show(Object.assign(testOffline(seller, { online: true })!, { manager }));
+      act(() => openWaiting());
+      expect(screen.getByRole('heading', { name: title })).toBeTruthy();
+      cleanup();
+    }
   });
 
   it('shows the button for a sale that a manager discarded', async () => {
@@ -338,6 +345,10 @@ describe('what the button and the list left out (issue #1766)', () => {
     expect(screen.queryByText(words)).toBeNull();
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Check again' })));
     expect((await screen.findByText(words)).getAttribute('role')).toBe('status');
+    // Said of that one check: the list that opens again has asked nothing yet.
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    open();
+    expect(screen.queryByText(words)).toBeNull();
   });
 
   it('reads the outbox again as it opens, so what another tab kept can be sent from here', async () => {
@@ -348,6 +359,35 @@ describe('what the button and the list left out (issue #1766)', () => {
     open();
     await waitFor(() => expect((screen.getByRole('button', { name: 'Sync now' }) as HTMLButtonElement).disabled).toBe(false));
     expect(screen.getByRole('list', { name: 'Waiting to sync' }).children).toHaveLength(1);
+  });
+
+  it('does not read the outbox while this tab sends, which would call the one on its way unsure', async () => {
+    let answer: (v: { status: number; body: unknown }) => void = () => undefined;
+    const offline = await made([item('a', 1)], { deps: { send: () => new Promise((done) => (answer = done)) } });
+    show(offline);
+    let run: Promise<void> = Promise.resolve();
+    act(() => void (run = offline.engine.sync()));
+    await waitFor(() => expect(offline.engine.snapshot().syncing).toBe(true));
+    const load = vi.spyOn(offline.engine, 'load');
+    open();
+    expect(load).not.toHaveBeenCalled();
+    await act(async () => { answer({ status: 201, body: { id: 's1' } }); await run; });
+    act(() => openWaiting());
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['Fix', 'Discard'])('a double tap on %s is one tap: the second does nothing and says nothing', async (name) => {
+    const fix = { draftName: `expense:${name}`, draft: {}, to: '/staff/retail/expenses/new' };
+    const offline = await made([item('a', 1, { ...REFUSED, request: undefined, entry: { ...EXPENSE.entry, fix } as unknown as OutboxItem['entry'] })]);
+    show(offline);
+    open();
+    if (name === 'Discard') fireEvent.click(await screen.findByRole('button', { name }));
+    const button = await screen.findByRole('button', { name });
+    await act(async () => { fireEvent.click(button); fireEvent.click(button); });
+    await waitFor(() => expect(offline.engine.snapshot().items).toEqual([]));
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(offline.engine.snapshot().notSent).toBeUndefined();
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/already|could not be changed/);
   });
 
   it.each(['Fix', 'Discard'])('%s of an entry that another tab took off: said, also when the phone cannot be read after it', async (name) => {

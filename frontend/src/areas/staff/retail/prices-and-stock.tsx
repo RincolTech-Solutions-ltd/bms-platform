@@ -17,6 +17,7 @@ import { ItemLink } from './screen-link';
 import { allBranchesKey } from './stock-elsewhere';
 import { ReadingRest } from './stock-rows';
 import { BranchRequired, ClosedNotCounted, Gate, NoStockHere, Problem, useBranchView, useIsPhone } from './ui';
+import { Reach } from '../../../offline/not-the-internet';
 
 // Prices and stock (issue #1384, FR-RET-142): one line per item with the quantity, the buying price and the selling price, and
 // nothing but a search over it. The figures are the stock list's own reads (the same answers and the same keys as My stock with no
@@ -124,12 +125,12 @@ export function PricesAndStockPage() {
           {all && some && <ClosedNotCounted count={list.closed} />}
           {sell && capabilityOn(me, 'retail', PRICE_LISTS) && <p className="hint">Price list customers may pay another price.</p>}
           {list.first.isPending && (list.first.fetchStatus === 'paused'
-            ? <p className="empty-state" role="status">This list is not on this phone yet. It shows when you are online.</p>
+            ? <p className="empty-state" role="status"><Reach>This list is not on this phone yet. It shows when you are online.</Reach></p>
             : <SkeletonList label="Loading prices and stock" />)}
           <Problem error={list.error} />
           {none && search.term === '' && <EmptyState title="No items yet.">{canUse(me, 'restock') ? 'Buy stock to add items.' : 'Items show here once the owner adds them.'}</EmptyState>}
           {none && search.term !== '' && list.answered && <NoItem term={search.term} onClear={search.clear} />}
-          {none && list.offline && <p className="empty-state" role="status">Not in the list kept on this phone. Search again when you are online.</p>}
+          {none && list.offline && <p className="empty-state" role="status"><Reach>Not in the list kept on this phone. Search again when you are online.</Reach></p>}
           <div data-tour="prices-stock-list">
             <ReadingRest queryKey={list.wholeKey} fetching={list.first.isFetching} />
             {some && <Lines lines={lines} columns={columns} open={open} onToggle={toggle} />}

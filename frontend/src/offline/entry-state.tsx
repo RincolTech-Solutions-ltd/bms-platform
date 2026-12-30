@@ -148,7 +148,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
     try {
       const back = await offline?.engine.takeBack(item.id, how);
       // Another tab was first, and the phone could not be read after it: the entry still stands here (issue #1766).
-      if (!back) setNotChanged(true);
+      if (!back && offline?.engine.snapshot().items.some((i) => i.id === item.id && i.state === 'failed')) setNotChanged(true);
       return back;
     } catch {
       setNotChanged(true);

@@ -259,7 +259,7 @@ export function ItemPage() {
     <Gate screen="stock" title={item.data?.description ?? 'Item'}>
       {onPhone.shown ? <ItemOnPhone saved={onPhone.shown} branchId={branchId} onChanging={onPhone.onChanging} />
         : item.isPending && (online ? <SkeletonList label="Loading the item" />
-          : <p className="empty-state" role="status">This item is not on this phone yet. It shows when you are online.</p>)}
+          : <p className="empty-state" role="status"><Reach>This item is not on this phone yet. It shows when you are online.</Reach></p>)}
       {/* A read that was waiting for the internet may still ask for an item not sent yet: that the server does not know it is no news. */}
       <Problem error={saved?.noServerId ? null : item.error} />
       {/* Keyed on the shop: this page stays mounted when `?branch=` or the shop at the top changes, and the shop is chosen on mount. */}
