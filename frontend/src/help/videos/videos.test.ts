@@ -312,6 +312,10 @@ describe('the recorder', () => {
     expect(found).toEqual([{ from: 101, to: 101.6, kind: 'waiting', what: 'Loading' }, { from: 103, to: 104, kind: 'error', what: 'Not here.' }]);
     const frames = [{ ts: 100, file: 'list' }, { ts: 101.1, file: 'loading' }, { ts: 101.6, file: 'page' }];
     expect(timeline(frames, [], 100, 4, found.slice(0, 1)).map((f) => [f.file, Number(f.start.toFixed(1))])).toEqual([['list', 0], ['page', 1.6]]);
+    // The browser may send the loading screen just after the page said it is ready: it goes too, unless nothing comes after it.
+    const slow = [{ ts: 100, file: 'list' }, { ts: 101.65, file: 'loading' }, { ts: 101.75, file: 'page' }];
+    expect(timeline(slow, [], 100, 4, found.slice(0, 1)).map((f) => f.file)).toEqual(['list', 'page']);
+    expect(timeline(slow.slice(0, 2), [], 100, 4, found.slice(0, 1)).map((f) => f.file)).toEqual(['list', 'loading']);
   });
 
   it('knows the words of a screen that is not ready or shows an error, and no others', () => {

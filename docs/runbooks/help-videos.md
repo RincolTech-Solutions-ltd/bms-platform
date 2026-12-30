@@ -47,7 +47,7 @@ has the same house style, and that style lives only in `record.mjs`, `driver.mjs
   end every script with one on its outcome. `d.unique('Baby romper')` is the name in a video and on the mock, and the name with
   the run's mark on staging. `d.photo('romper', 'Blue')` is a made-up PNG for a file input (Choose a photo).
 - `frontend/src/help/videos/practice.mjs`: the figures of the server's own reports that a video passes (the dashboard of Retail, Home,
-  items by shop, leaks), answered for every script on a mock seed. A script's own `routes` win over it.
+  items by shop), answered for every script on a mock seed. A script's own `routes` win over it.
 - `frontend/src/help/videos/frame.mjs`: the phone, the band and the two cards round the app, and the only place with their colours.
 - `frontend/src/help/videos/tts.py`: the Kokoro voice, run by the recorder once per video.
 - `frontend/src/help/videos/record.mjs`: the recorder. It starts its own Vite dev server on the retail mock with the

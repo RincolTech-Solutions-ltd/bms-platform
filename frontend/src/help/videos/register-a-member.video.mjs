@@ -57,7 +57,9 @@ export default {
         await d.point(take);
         await d.page.locator('#mf-front-file').setInputFiles(await idCardPhoto(d));
         await d.hide();
-        await d.see(d.page.getByText('Ready. It is sent when you save.').first(), 'the photo is ready to send');
+        const ready = d.page.getByRole('listitem').filter({ hasText: 'Ready. It is sent when you save.' }).first();
+        await d.see(ready, 'the photo is ready to send');
+        await d.show(ready);
       },
     },
     {

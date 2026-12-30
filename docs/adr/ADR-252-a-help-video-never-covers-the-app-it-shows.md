@@ -36,7 +36,7 @@ checked any of this: a person had to see it, and did, after the videos were publ
    loading or empty for more than 1.5 seconds; or the words of the band, the title or the outcome do not fit. A shorter wait is
    left out of the picture: the screen before it stays until the next one is ready.
 6. **Practice data for every screen a video passes.** The reports only the server makes (the dashboard of Retail, Home, items by
-   shop, leaks) are answered by one shared file, `practice.mjs`, with made-up figures that fit each other. A scene shows no
+   shop) are answered by one shared file, `practice.mjs`, with made-up figures that fit each other. A scene shows no
    "UGX 0" as its main figure where the seed can avoid it.
 7. **The style lives in three files:** `record.mjs` (the timing and the checks), `driver.mjs` (the ring and the mark) and
    `frame.mjs` (the phone, the band, the two cards, the colours). A script sets words and steps, never style.
