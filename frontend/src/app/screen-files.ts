@@ -2,6 +2,7 @@ import { somethingUnanswered } from '../api/sent-keys';
 import { pageBuild, replacedByWorker, buildOf, inCharge, reviveWorker, stepAside } from '../offline/readiness';
 import { pageHasWork } from './page-work';
 import { claimReload, fileWithin, isOffline, isStaleAppError, LEAVE_MS, lineWorks, SCREEN_FILE_MS, serverAnswers } from './stale-app';
+import { marksOnlyHere } from './tab-work';
 import { hasUnsavedWork } from './unsaved-work';
 
 // A screen's own file that does not arrive is asked for again (issue #1670, ADR-088 decision 11). Until then every such file was taken for one
@@ -317,8 +318,9 @@ export function claimOncePerBuild(key: string): boolean {
   }
 }
 
-/** Whether a page load could lose something: what a form registered, or anything typed or chosen on the page. */
-export const pageHoldsWork = () => hasUnsavedWork() || pageHasWork();
+/** Whether a page load could lose something: what a form registered, anything typed or chosen on the page, or the mark of a save without an answer that
+ * no storage took. */
+export const pageHoldsWork = () => hasUnsavedWork() || pageHasWork() || marksOnlyHere();
 
 /** Whether the page may load again by itself for a file that is here and still does not run: nothing on it to lose, no save without an answer, and once for each build. */
 const mayLoadPage = () => !pageHoldsWork() && !somethingUnanswered() && claimOncePerBuild(PAGE_LOAD_KEY);

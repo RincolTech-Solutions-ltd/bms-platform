@@ -61,7 +61,7 @@ function mark(key: string, sent: boolean): void {
       tabWork.removeItem(BODIES + key);
     } else if (tabWork.getItem(MARK + key) === null) tabWork.setItem(MARK + key, String(serverNow() ?? NO_TIME));
   } catch {
-    // Full or blocked storage: the mark lasts as long as the page.
+    // Blocked storage: the mark lasts as long as the page (`here`; app/tab-work.ts says so to what would load it).
   }
 }
 

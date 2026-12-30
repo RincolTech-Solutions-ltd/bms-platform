@@ -45,6 +45,9 @@ One thing must never happen: one payment sent from two places, or under two keys
 10. **A mark ends with its form.** Clearing the form takes the mark away. Before, it stayed as long as the tab.
 11. **Without Web Locks or without storage all is as before**: this tab only. With no room for everything, what was sent is kept before what was only typed,
     and an older record that does not know of the sending is removed, never left in its place.
+12. **A mark that the tab's storage has no room for is never lost without a word.** What is written is read back, since some storages drop a write and say nothing. The page
+    then keeps the mark itself and puts it in its record, and nothing loads the page by itself, the ordinary update (ADR-088) included: a button, Update now too, says first what may be
+    lost, and the next tap loads. A mark that is safely stored holds no ordinary update up, so nobody stays on an old version without need. The page that comes after takes the mark from the record. A new tab with no room for a draft leaves it in the record it was in.
 
 ## Consequences
 

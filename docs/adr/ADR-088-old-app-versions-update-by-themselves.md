@@ -61,6 +61,8 @@ a new version asks the server too before it believes that the phone is offline (
 
 **Amended by issue #1717 (29 Dec 2026):** when Try again brings nothing more for a minute, the update screen says to close the app fully and open it again (decision 14). Since issue #1734 (ADR-251) a full close loses no draft and no key, and the screen asks every open tab.
 
+**Amended by issue #1734 (30 Dec 2026):** the ordinary update waits for a tap on Update now while a save without an answer has a mark that no storage took, and that tap is told first; a mark that is stored holds nothing up (ADR-251 decision 12).
+
 **Amended by issue #1607 (29 Dec 2026):** the screen that is not saved on the phone loads the page by itself once, until it opens (decision 11).
 
 ## Context

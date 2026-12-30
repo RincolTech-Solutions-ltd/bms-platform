@@ -14,6 +14,10 @@ class Store implements Storage {
   room = Number.POSITIVE_INFINITY;
   /** Runs before each write: a tab that dies there throws. */
   before: (key: string) => void = () => undefined;
+  /** It refuses without a word. */
+  silent = false;
+  /** Nothing more fits from now on. */
+  fill() { this.room = [...this.map].reduce((n, [k, v]) => n + k.length + v.length, 0); }
   get length() { return this.map.size; }
   key(i: number) { return [...this.map.keys()][i] ?? null; }
   getItem(k: string) { return this.map.get(k) ?? null; }
@@ -22,6 +26,7 @@ class Store implements Storage {
   setItem(k: string, v: string) {
     this.before(k);
     const rest = [...this.map].reduce((n, [key, value]) => (key === k ? n : n + key.length + value.length), 0);
+    if (rest + k.length + v.length > this.room && this.silent) return;
     if (rest + k.length + v.length > this.room) throw new DOMException('full', 'QuotaExceededError');
     this.map.set(k, v);
   }
@@ -411,6 +416,79 @@ describe('a phone with no room', () => {
     await two.settle(A);
     expect(two.keys()).toEqual(['k']);
     expect(phone.map.size).toBe(1);
+  });
+});
+
+// Asked in the review of #1738: a page load would forget the mark, and the payment could go again under a new key.
+describe.each([['refuses aloud', false], ['drops a write without a word', true]])('the storage of the tab is full and %s', (_how, silent) => {
+  const full = async () => {
+    const one = await openTab();
+    await one.settle(A);
+    one.type('withdrawal:a:1', 'k', { amount: '900' });
+    one.session.fill();
+    one.session.silent = silent;
+    const { pageHoldsWork } = await import('./screen-files');
+    expect(pageHoldsWork()).toBe(false);
+    await one.lose('k');
+    return { one, pageHoldsWork };
+  };
+
+  it('the page knows of the save without an answer, and nothing loads by itself over it until it is answered', async () => {
+    const { one, pageHoldsWork } = await full();
+    expect(one.session.getItem('bms-key-sent:k')).toBeNull();
+    expect(pageHoldsWork()).toBe(true);
+    expect(one.sent.somethingUnanswered()).toBe(true);
+    expect(one.work.saveWithoutAnswer(A)).toBe(true);
+    await one.sent.markSent('k', answered(201));
+    expect(pageHoldsWork()).toBe(false);
+    expect(one.sent.somethingUnanswered()).toBe(false);
+  });
+
+  it('a page load by a tap, or the app closed: the mark comes back from what the phone kept', async () => {
+    const { one } = await full();
+    one.close();
+    const again = await openTab(one.session);
+    expect(again.sent.keyMayBeRecorded('k')).toBe(false);
+    await again.settle(A);
+    expect(again.sent.keyMayBeRecorded('k')).toBe(true);
+    again.close();
+    const next = await openTab();
+    await next.settle(A);
+    expect(next.keys()).toEqual(['k']);
+    expect(next.sent.keyMayBeRecorded('k')).toBe(true);
+  });
+
+  it('the phone has no room for it either: the page holds it all the same', async () => {
+    const one = await openTab();
+    await one.settle(A);
+    one.type('withdrawal:a:1', 'k', { amount: '900' });
+    for (const store of [one.session, phone]) {
+      store.fill();
+      store.silent = silent;
+    }
+    await one.lose('k');
+    expect((await import('./screen-files')).pageHoldsWork()).toBe(true);
+    expect(one.sent.keyMayBeRecorded('k')).toBe(true);
+  });
+
+  it('a new tab with no room for a draft leaves it where it is, with its mark, for a later start', async () => {
+    const one = await openTab();
+    await one.settle(A);
+    one.type('withdrawal:a:1', 'k', { note: 'x'.repeat(300) });
+    await one.lose('k');
+    one.close();
+    const small = new Store();
+    small.room = 200;
+    small.silent = silent;
+    const two = await openTab(small);
+    await two.settle(A);
+    expect(two.keys()).toEqual([]);
+    expect(two.work.saveWithoutAnswer(A)).toBe(true);
+    two.close();
+    const three = await openTab();
+    await three.settle(A);
+    expect(three.keys()).toEqual(['k']);
+    expect(three.sent.keyMayBeRecorded('k')).toBe(true);
   });
 });
 

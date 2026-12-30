@@ -87,11 +87,28 @@ const drop = (store: Storage | null, key: string): void => {
 const put = (store: Storage | null, key: string, value: string): boolean => {
   try {
     store?.setItem(key, value);
-    return store !== null;
+    // Some take a write and keep nothing, without a word.
+    return store !== null && store.getItem(key) === value;
   } catch {
     return false;
   }
 };
+
+/**
+ * Marks that the tab's storage has no room for, or drops without a word: they last as long as the page. A page load would forget them, and the save could
+ * then go again under a new key, so meanwhile nothing loads the page by itself (`marksOnlyHere`), and a button says first what may be lost.
+ */
+const onlyHere = new Map<string, string>();
+export const marksOnlyHere = (): boolean => onlyHere.size > 0;
+function putMark(key: string, value: string): void {
+  if (put(session(), key, value)) onlyHere.delete(key);
+  else onlyHere.set(key, value);
+}
+function dropMark(key: string): void {
+  drop(session(), key);
+  onlyHere.delete(key);
+}
+const markAt = (sent: string): string | null => onlyHere.get(MARK + sent) ?? get(session(), MARK + sent);
 
 const recordKey = (person: string, id: string): string => `${RECORD}${person}|${id}`;
 const tabOf = (name: string): string => name.slice(name.lastIndexOf('|') + 1);
@@ -139,7 +156,7 @@ const keyOf = (draft: string): string | null => {
 };
 
 /** The marked keys of this tab. */
-const marked = (): string[] => namesOf(session()).filter((n) => n.startsWith(MARK)).map((n) => n.slice(MARK.length));
+const marked = (): string[] => [...new Set([...namesOf(session()).filter((n) => n.startsWith(MARK)), ...onlyHere.keys()])].map((n) => n.slice(MARK.length));
 /** Whether `sent` is a key of this draft: its own, one made from it (`pay-` and the key), or one it holds beside it (a list's). */
 const isOf = (sent: string, key: string, draft: string): boolean => sent.endsWith(key) || draft.includes(JSON.stringify(sent));
 
@@ -154,7 +171,7 @@ function itemsHere(): Item[] {
     if (key === null) continue;
     const sent = marks.filter((k) => isOf(k, key, draft)).map((k) => {
       const bodies = get(store, BODIES + k);
-      return { key: k, mark: get(store, MARK + k) ?? NO_TIME, ...(bodies === null ? {} : { bodies }) };
+      return { key: k, mark: markAt(k) ?? NO_TIME, ...(bodies === null ? {} : { bodies }) };
     });
     const busy = get(store, BUSY + name) === '1';
     if (sent.length === 0 && !busy) continue;
@@ -183,17 +200,23 @@ function mirror(): void {
   if (!writeRecord(name, { ...full, items: items.filter((i) => i.sent), unkept: true })) writeRecord(name, { items: [], open, unkept: true });
 }
 
-/** This tab's storage for the drafts and the marks. It throws as sessionStorage does. */
+/** This tab's storage for the drafts and the marks. It throws as sessionStorage does, but for a mark, which is never lost (`onlyHere`). */
 export const tabWork = {
-  getItem: (key: string): string | null => sessionStorage.getItem(key),
+  getItem: (key: string): string | null => onlyHere.get(key) ?? sessionStorage.getItem(key),
   setItem(key: string, value: string): void {
-    if (sessionStorage.getItem(key) === value) return;
-    sessionStorage.setItem(key, value);
+    if (key.startsWith(MARK)) putMark(key, value);
+    else {
+      if (sessionStorage.getItem(key) === value) return;
+      sessionStorage.setItem(key, value);
+    }
     mirror();
   },
   removeItem(key: string): void {
-    if (sessionStorage.getItem(key) === null) return;
-    sessionStorage.removeItem(key);
+    if (key.startsWith(MARK)) dropMark(key);
+    else {
+      if (sessionStorage.getItem(key) === null) return;
+      sessionStorage.removeItem(key);
+    }
     mirror();
   },
 };
@@ -201,21 +224,27 @@ export const tabWork = {
 function clearHere(): void {
   const store = session();
   for (const name of namesOf(store).filter((n) => WORK.some((w) => n.startsWith(w)))) drop(store, name);
+  onlyHere.clear();
 }
-function putHere(i: Item): void {
+/** Whether the tab has it now: with no room for the draft it is not taken over. */
+function putHere(i: Item): boolean {
   const store = session();
   since.set(i.key, i.at);
   // The marks first: a draft without its mark would look as if it had never been sent.
   for (const s of i.sent ?? []) {
-    put(store, MARK + s.key, s.mark === NO_TIME ? TOO_OLD : s.mark);
+    putMark(MARK + s.key, s.mark === NO_TIME ? TOO_OLD : s.mark);
     if (s.bodies !== undefined) put(store, BODIES + s.key, s.bodies);
   }
-  put(store, DRAFT + i.name, i.draft);
-  if (i.busy) put(store, BUSY + i.name, '1');
+  if (!put(store, DRAFT + i.name, i.draft) || (i.busy && !put(store, BUSY + i.name, '1'))) {
+    takeAway(i);
+    return false;
+  }
+  return true;
 }
 function takeAway(i: Item): void {
   const store = session();
-  for (const name of [DRAFT + i.name, BUSY + i.name, ...(i.sent ?? []).flatMap((s) => [MARK + s.key, BODIES + s.key])]) drop(store, name);
+  for (const name of [DRAFT + i.name, BUSY + i.name, ...(i.sent ?? []).map((s) => BODIES + s.key)]) drop(store, name);
+  for (const s of i.sent ?? []) dropMark(MARK + s.key);
 }
 
 /** A mark with no time of the server. How old it is cannot be known in another tab, so there it becomes one that is too old (api/sent-keys.ts). */
@@ -235,11 +264,9 @@ function takeOver(name: string): void {
     // A tab that died in the middle of a hand-over left it in two records: the other one counts.
     if (elsewhere.has(item.key)) continue;
     // A form of this tab has work of its own under that name, which is never written over: the other waits for a later start.
-    if (itemsHere().some((i) => i.name === item.name)) stays.push(item);
-    else {
-      putHere(item);
-      taken.push(item);
-    }
+    // Nor is one taken that this tab has no room for.
+    if (itemsHere().some((i) => i.name === item.name) || !putHere(item)) stays.push(item);
+    else taken.push(item);
   }
   const text = get(local(), name) ?? '';
   // Kept here first and only then taken away there, so a tab that dies in between loses nothing.
@@ -325,8 +352,11 @@ async function settle(l: LockManager, person: string, late: () => boolean): Prom
   release ??= await hold(l, id, OWN_LOCK_MS);
   if (!release) return;
   if (late() || !put(session(), TAB, JSON.stringify({ id, person }))) return release();
-  // How long a draft has been kept goes on over a page load.
-  for (const i of readRecord(recordKey(person, id))?.items ?? []) since.set(i.key, i.at);
+  for (const i of readRecord(recordKey(person, id))?.items ?? []) {
+    // How long a draft has been kept goes on over a page load, and so does a mark that the page before could only keep in its record.
+    since.set(i.key, i.at);
+    if (keyOf(get(session(), DRAFT + i.name) ?? '') === i.key) for (const s of i.sent ?? []) if (markAt(s.key) === null) putMark(MARK + s.key, s.mark);
+  }
   me = { id, person, release };
   last = null;
   mirror();
