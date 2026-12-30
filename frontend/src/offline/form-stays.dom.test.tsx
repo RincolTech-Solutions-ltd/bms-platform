@@ -567,7 +567,7 @@ describe('one new customer on Sell, however often it is sent (issue #1756)', () 
     it('or adds another one with the typed phone, under one id of its own', async () => {
       const question = await corrected();
       createCustomer.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ id: 'b10', name: NAME, contact: '0701 000 222' });
-      fireEvent.click(within(question).getByRole('button', { name: 'Add another with 0701 000 222' }));
+      fireEvent.click(within(question).getByRole('button', { name: 'Add another customer' }));
       await waitFor(() => expect(createCustomer).toHaveBeenCalledTimes(3));
       await press();
       await waitFor(() => expect(buyer()?.value).toBe('b10'));

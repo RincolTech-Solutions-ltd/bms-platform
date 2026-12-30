@@ -196,7 +196,7 @@ describe('a new customer whose save got no answer (issue #1756)', () => {
     expect(refs()[1]).toBe(refs()[0]);
   });
 
-  it.each([['Use this customer', 'b7', 2], ['Add another with no phone', 'b9', 3]])('asks who it is when the customer of its id has a phone: %s', async (button, id, sends) => {
+  it.each([['Use this customer', 'b7', 2], ['Add another customer', 'b9', 3]])('asks who it is when the customer of its id has a phone: %s', async (button, id, sends) => {
     open(list);
     lost();
     await add('Test Customer 09');

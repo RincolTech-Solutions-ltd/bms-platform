@@ -34,6 +34,7 @@ export function CustomerFound({ customer, typed, onUse, onAnother }: { customer:
   // The button that was pressed is gone: the question has the focus in its place.
   useEffect(() => box.current?.focus(), []);
   const another = async () => {
+    // toast-exempt: said elsewhere: the add behind onAnother says the customer was added
     setBusy(true);
     setError(null);
     try {
@@ -45,13 +46,13 @@ export function CustomerFound({ customer, typed, onUse, onAnother }: { customer:
     }
   };
   return (
-    <div ref={box} tabIndex={-1} role="alert" className="alert alert-warning" data-testid="customer-found">
+    <div ref={box} tabIndex={-1} role="alert" className="alert alert-warning customer-found" data-testid="customer-found">
       <p>Already in your customers: {customer.name}, {customer.contact || 'no phone'}.</p>
       <p>{typed === '' ? 'You typed no phone.' : `You typed ${typed}.`} Is it the same person?</p>
       <Problem error={error} />
       <div className="cluster">
-        <button type="button" className="rt-primary" disabled={busy} onClick={onUse}>Use this customer</button>
-        <BusyButton type="button" busy={busy} onClick={() => void another()}>{typed === '' ? 'Add another with no phone' : `Add another with ${typed}`}</BusyButton>
+        <button type="button" className="rt-primary" onClick={() => { if (!busy) onUse(); }}>Use this customer</button>
+        <BusyButton type="button" busy={busy} onClick={() => void another()}>Add another customer</BusyButton>
       </div>
     </div>
   );

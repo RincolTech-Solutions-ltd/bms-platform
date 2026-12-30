@@ -170,6 +170,11 @@
   background: none;
 }
 
+/* Issue #1756: the question about a customer found stands clear of the phone field above it. */
+.customer-found {
+  margin-top: var(--space-3);
+}
+
 .sale-form .price-list-own {
   margin: var(--space-2) 0 0;
 }
