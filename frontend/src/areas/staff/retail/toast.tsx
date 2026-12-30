@@ -212,7 +212,7 @@ declare module '@tanstack/react-query' {
   }
 }
 
-type Done = { message: string; undo?: () => Promise<unknown> };
+type Done = { message: string; undo?: () => Promise<unknown>; tone: 'success' | 'info' };
 
 const doneListeners = new Set<(done: Done) => void>();
 
@@ -239,16 +239,16 @@ onPersonLeft(() => {
   setLate([]);
 });
 
-/** Says in the app's DoneToast that a write worked, with Undo when `undo` is given. After an answer, use {@link useSayDone}: it knows who sent it. */
-export function sayDone(message: string, undo?: () => Promise<unknown>): void {
-  doneListeners.forEach((hear) => hear({ message, undo }));
+/** Says in the app's DoneToast that a write worked, with Undo when `undo` is given. `info` has no green check, for one that chose nothing (issue #1756). After an answer, use {@link useSayDone}: it knows who sent it. */
+export function sayDone(message: string, undo?: () => Promise<unknown>, tone: Done['tone'] = 'success'): void {
+  doneListeners.forEach((hear) => hear({ message, undo, tone }));
 }
 
 /** `sayDone` for an answer still to come, taken as the request is sent: it says nothing once that person has left this phone. */
 export function doneTeller(): typeof sayDone {
   const by = person;
-  return (message, undo) => {
-    if (by === person) sayDone(message, undo);
+  return (message, undo, tone) => {
+    if (by === person) sayDone(message, undo, tone);
   };
 }
 
@@ -263,7 +263,7 @@ export function useSayDone(): typeof sayDone {
 export function useSayLate(): (message: string) => void {
   const screen = useContext(ScreenToast);
   const app = useSayDone();
-  return (message) => (screen ? screen(message, 'info') : app(message));
+  return (message) => (screen ? screen(message, 'info') : app(message, undefined, 'info'));
 }
 
 /** The server's own refusal: nothing was saved. Anything else (no answer, a 5xx, the app updating, a key still being worked on) may have been. */
@@ -376,7 +376,7 @@ export function DoneToast() {
   const newest = failed.at(-1);
   const shows = toast !== null || newest !== undefined;
   useEffect(() => {
-    const hear = ({ message, undo }: Done) => {
+    const hear = ({ message, undo, tone }: Done) => {
       let pressed = false;
       const run = () => {
         if (pressed || !undo) return;
@@ -390,7 +390,7 @@ export function DoneToast() {
           )
           .finally(() => void client.invalidateQueries());
       };
-      show(message, 'success', undo ? { label: 'Undo', run } : undefined);
+      show(message, tone, undo ? { label: 'Undo', run } : undefined);
     };
     doneListeners.add(hear);
     return () => {

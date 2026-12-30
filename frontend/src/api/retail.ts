@@ -600,7 +600,8 @@ export interface RetailApi {
   listSupplierTypes(): Promise<string[]>;
   createSupplier(body: { name: string; contact?: string; details?: SupplierDetails; client_ref?: string }): Promise<Supplier>;
   updateSupplier(id: string, version: number, body: { name?: string; contact?: string; active?: boolean; details?: SupplierDetails }): Promise<Supplier>;
-  createCustomer(body: { name: string; contact?: string; client_ref?: string }): Promise<Customer>;
+  /** `replayed`: the server already had a customer under this `client_ref` (200, not 201) and answers with that one. */
+  createCustomer(body: { name: string; contact?: string; client_ref?: string }): Promise<Customer & { replayed: boolean }>;
   /** The price lists, their items and customer groups (the price_lists capability, issue #195); 404 capability_not_enabled while it is off. */
   listPriceLists(): Promise<PriceList[]>;
   /** Issue #1613 (ADR-243): the list Wholesale of a business that has no list yet, made on this first use; the usual list otherwise. */
@@ -1321,7 +1322,8 @@ const realRetail: RetailApi = {
   },
 
   async createCustomer(body) {
-    return unwrap(await api.POST('/api/v1/retail/customers', { body }));
+    const answer = await api.POST('/api/v1/retail/customers', { body });
+    return { ...unwrap(answer), replayed: answer.response.status === 200 };
   },
 
   async updateCustomer(id, version, body) {

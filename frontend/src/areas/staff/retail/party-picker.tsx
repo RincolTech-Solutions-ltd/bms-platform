@@ -7,6 +7,7 @@ import { Problem } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DataPicker } from '../../../app/ui/DataPicker';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
+import { useSayLate } from './toast';
 import { useOnScreen } from '../../../app/ui/edit-form';
 import { addChoice, notChosen, useAddInPlace, type Picked } from '../../../app/ui/PickerWithAdd';
 import { Segmented } from '../../../app/ui/Segmented';
@@ -50,6 +51,7 @@ function AddParty({ id, addable, thing, keeps, onAdded, onCancel }: {
   // chosen at once; a switch back on (ADR-147) needs the server's list, so it is only ever sent online.
   const addRecord = useRecordAdd('party');
   const open = useOnScreen();
+  const sayLate = useSayLate();
   const late = (party: CashParty, switchOn: boolean) => (switchOn ? `${party.name ?? ''} is switched on again, but not chosen here.` : notChosen(party.name, 'list'));
   const add = useMutation({
     mutationFn: async (switchOn: boolean): Promise<CashParty & { keptWords?: string }> => {
@@ -61,7 +63,10 @@ function AddParty({ id, addable, thing, keeps, onAdded, onCancel }: {
       );
       return a.kept ? { ...a.row, keptWords: keptWords(a.kept) } : a.row;
     },
-    onSuccess: onAdded,
+    onSuccess: (party, switchOn) => {
+      if (!open() && !party.keptWords) sayLate(late(party, switchOn));
+      onAdded(party);
+    },
     onError: (e, switchOn) => {
       // Two managers pressing Switch on at once (the review of #1040): the second finds the party on already and is
       // answered duplicate_party, but the party it asked for is now usable, so it is chosen as if this switch had won.
@@ -72,7 +77,7 @@ function AddParty({ id, addable, thing, keeps, onAdded, onCancel }: {
       }
       setOff(e instanceof RetailError && e.code === 'party_switched_off' ? e.problem : undefined);
     },
-    meta: { success: (party: CashParty & { keptWords?: string }, switchOn: boolean) => party.keptWords ?? (!open() ? late(party, switchOn) : party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list'), what: 'The new name on the list' },
+    meta: { success: (party: CashParty & { keptWords?: string }, switchOn: boolean) => party.keptWords ?? (!open() ? null : party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list'), what: 'The new name on the list' },
   });
   const edited = () => { setOff(undefined); add.reset(); };
   const offName = typeof off?.existing_name === 'string' ? off.existing_name : name.trim();

@@ -150,6 +150,9 @@ describe.each(SHEETS)('the add sheet of a %s, answered after it was closed', (_,
     await answer();
     expect(s.now()).toContain(s.second);
     expect(said()).toMatch(/Test Nine is now in your \w+, but not chosen here\./);
+    expect(said()).not.toMatch(/Test Nine added|Added the/);
+    // Never with the green check of something chosen.
+    expect(own ? toast.mock.calls.at(-1)?.[1] : document.querySelector('.toast')?.className).toContain('info');
     expect(said()).not.toContain('Added the');
   });
 
