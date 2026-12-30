@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: sell on account within the customer's credit limit, and what happens above it (walkthrough
-// suite slice 2, house style ADR-183, test ADR-185). Next to its article, src/help/articles/sell-on-account.md. Each step has a
+// suite slice 2, house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/sell-on-account.md. Each step has a
 // short `caption`, the words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must
 // show. The business and Sunrise Kiosk, with its limit of 300,000 of which it owes 240,000, are the fabricated wholesaler
 // (src/api/retail-mock-wholesaler.ts); its soda is 20,000 a carton on the wholesale list.
@@ -11,6 +11,7 @@ const save = (page) => page.locator('[data-tour="sale-save"]');
 export default {
   article: 'sell-on-account',
   title: 'How to sell on account within the credit limit',
+  outcome: 'The sale is on the account, within the limit.',
   seed: 'wholesaler',
   start: '/staff/retail/stock',
   stagingSkip: TRADEDEMO_SKIP,
@@ -39,11 +40,12 @@ export default {
       say: 'Under How is it paid, tap Credit. The customer\'s credit limit and payment terms show under the name.',
       async run(d) {
         await d.tap(d.page.getByLabel('Credit (pay later)', { exact: true }));
-        await d.show(d.page.locator('main').getByText(/^Credit limit UGX 300,000/).last());
+        await d.show(d.page.locator('main p').filter({ hasText: /^Credit limit UGX 300,000/ }).last());
       },
     },
     {
       caption: 'Above the limit: refused',
+      meant: /credit limit/i,
       say: 'Tap Record sale. Sunrise Kiosk already owes 240,000 of its 300,000 limit, so this sale goes 20,000 above it. The sale is not saved. Only someone allowed to can sell above a limit, with a reason.',
       async run(d) {
         await d.tap(save(d.page), { scroll: false });
@@ -55,6 +57,7 @@ export default {
     },
     {
       caption: 'Sell within the limit',
+      meant: /credit limit/i,
       say: 'Sell what the limit allows. Change the cartons to 3, which is 60,000.',
       async run(d) {
         await d.type(d.page.locator('#qty-0'), '3');
@@ -68,7 +71,8 @@ export default {
         await d.tap(save(d.page), { scroll: false });
         await d.see(d.page.getByRole('button', { name: 'View receipt' }), 'the credit sale is saved');
         await d.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
-        await d.pause(1500);
+        await d.pause(600);
+        await d.show(d.page.getByRole('heading', { name: 'Sale saved' }).first());
       },
     },
   ],

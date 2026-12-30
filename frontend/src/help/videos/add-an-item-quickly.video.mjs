@@ -1,5 +1,5 @@
-// How-to video: add your first item, with a new category through the picker (issue #1098, ADR-162, house style ADR-183). Next to
-// its article, src/help/articles/add-an-item-quickly.md. Each step has a short `caption` (the bar at the top, with its number), the
+// How-to video: add your first item, with a new category through the picker (issue #1098, ADR-162, house style ADR-183 and ADR-252). Next to
+// its article, src/help/articles/add-an-item-quickly.md. Each step has a short `caption` (above the phone, with its number), the
 // words `say` (the voice and the captions file) and `run`, which really taps and types in the app while they are said. The shop is
 // the fabricated new-shop seed (src/api/retail-mock-demo-shop.ts): the Demo Shop on its first day, with no item yet, so Retail
 // shows the first-day card (issue #1153, ADR-180). The item, its category and its prices are made up.
@@ -9,6 +9,7 @@ const card = (page) => page.getByRole('link', { name: 'Add your first item', exa
 export default {
   article: 'add-an-item-quickly',
   title: 'How to add your first item',
+  outcome: 'Your first item is ready to sell.',
   seed: 'new-shop',
   start: '/staff/retail',
   stagingSkip: 'a first-day shop with no item; staging has no such business yet (slice 4)',

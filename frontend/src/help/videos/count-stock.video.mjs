@@ -1,11 +1,12 @@
-// How-to video: count stock (issue #1098, ADR-162, house style ADR-183). Next to its article, src/help/articles/count-stock.md.
-// Each step has a short `caption` (the bar at the top, with its number), the words `say` (the voice and the captions file) and
+// How-to video: count stock (issue #1098, ADR-162, house style ADR-183 and ADR-252). Next to its article, src/help/articles/count-stock.md.
+// Each step has a short `caption` (above the phone, with its number), the words `say` (the voice and the captions file) and
 // `run`, which really taps and types in the app while they are said; `after` runs between steps and is cut out of the video. The
 // shop, its items and their stock are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts).
 
 export default {
   article: 'count-stock',
   title: 'How to count stock',
+  outcome: 'The stock now matches the shelf.',
   start: '/staff/retail/stock',
   // Not on staging yet (walkthrough slice 4): demoshop's import writes the names in title case (Rice 5kg Bag) and calls its
   // branch Demo Shop (DS), so this script's labels do not match there.
@@ -34,7 +35,7 @@ export default {
       say: 'Type how many you counted. There are 10 bags on the shelf.',
       async run(d) {
         await d.type(d.page.getByLabel('Rice 5kg bag (piece)', { exact: true }), '10');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.pause(600);
       },
     },
@@ -74,7 +75,7 @@ export default {
       async run(d) {
         await d.hide();
         await d.see('Stock updated', 'the count is saved');
-        await d.pause(1200);
+        await d.show(d.page.getByText(/^Stock updated/).first());
       },
     },
   ],

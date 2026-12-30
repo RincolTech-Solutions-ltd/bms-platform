@@ -10,6 +10,7 @@ const item = (d) => d.unique('Baby romper');
 export default {
   article: 'add-an-item-with-sizes',
   title: 'How to add an item with sizes and colours',
+  outcome: 'Each size and colour has its own code and stock.',
   seed: 'clothes-shop',
   start: '/staff/retail/catalogue/products',
   staging: 'retaildemo',
@@ -116,7 +117,7 @@ export default {
         await d.hide();
         // The server writes names in title case (Baby Romper), so the check ignores case.
         await d.see(new RegExp(`${item(d)} added in 6 sizes and colours`, 'i'), 'the romper is added in 6 sizes and colours');
-        await d.pause(1500);
+        await d.show(d.page.locator('main').getByText(/is saved\. What next/).first());
       },
     },
   ],

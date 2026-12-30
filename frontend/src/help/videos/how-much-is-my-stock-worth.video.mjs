@@ -1,11 +1,11 @@
-// How-to video and walkthrough test: how much is my stock worth (issue #1248, house style ADR-183, test ADR-185). Next to its
+// How-to video and walkthrough test: how much is my stock worth (issue #1248, house style ADR-183 and ADR-252, test ADR-185). Next to its
 // article, src/help/articles/how-much-is-my-stock-worth.md. Each step has a short `caption`, the words `say` and `run`, which really
 // taps and types in the app while they are said; `d.see` checks what must show. Business evaluation is the server's own report (it
 // is not in the retail mock), so `routes` answers it here with the Demo Shop seed's own stock (src/api/retail-mock-demo-shop.ts):
 // Main Shop at cost 1,167,100 and at price 1,578,000, Back Store at cost 1,937,200 and at price 2,658,000; the profit made so far
-// is made up for the video (450,000 this month at Main Shop, 35,000 of it today).
+// is made up for the video (450,000 this month at Main Shop, 35,000 of it today; 150,000 and 10,000 at Back Store).
 
-import { menu, tradeRoutes } from './trade.mjs';
+import { menu } from './trade.mjs';
 
 const MAIN = '00000000-0000-4000-8000-0000000000a1';
 const STORE = '00000000-0000-4000-8000-0000000000a2';
@@ -20,12 +20,11 @@ const food = { category_id: 'food', category: 'Food', period: { sales_minor: 400
 
 /** Business evaluation as the server answers it for the Demo Shop: the cards without detail, a shop's categories with it. */
 export async function evaluationRoutes(context) {
-  await tradeRoutes(context);
   await context.route(/\/api\/v1\/retail\/reports\/business-evaluation/, (route) => {
     const url = new URL(route.request().url());
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Kampala' });
     const main = { branch_id: MAIN, ...made(450_000, 35_000, 15_000), stock: stock(1_167_100, 1_578_000) };
-    const store = { branch_id: STORE, ...made(0, 0, 0), stock: stock(1_937_200, 2_658_000) };
+    const store = { branch_id: STORE, ...made(150_000, 10_000, 5_000), stock: stock(1_937_200, 2_658_000) };
     const detail = url.searchParams.get('detail') !== 'false';
     const only = url.searchParams.get('branch_id');
     const branches = [main, store].filter((b) => !only || b.branch_id === only).map((b) => (detail ? { ...b, categories: b.branch_id === MAIN ? [food] : [] } : b));
@@ -33,7 +32,7 @@ export async function evaluationRoutes(context) {
       json: {
         from: url.searchParams.get('from') ?? `${today.slice(0, 8)}01`, to: url.searchParams.get('to') ?? today, currency: 'UGX', top: 10, run_rate_days: 30,
         note: "An estimate from today's prices and the last 30 days of sales. It is not a forecast or a promise.",
-        total: { ...made(450_000, 35_000, 15_000), stock: stock(3_104_300, 4_236_000) },
+        total: { ...made(600_000, 45_000, 20_000), stock: stock(3_104_300, 4_236_000) },
         branches,
       },
     });
@@ -43,6 +42,7 @@ export async function evaluationRoutes(context) {
 export default {
   article: 'how-much-is-my-stock-worth',
   title: 'How much is my stock worth?',
+  outcome: 'You know what your stock cost and what it can sell for.',
   start: '/staff/retail/stock',
   // On staging the figures are the server's own and change every day, so the checks of this script would not hold there.
   stagingSkip: 'Business evaluation on staging shows the day\'s real figures, not the ones this script checks',
@@ -94,7 +94,7 @@ export default {
         await d.tap(d.page.getByRole('button', { name: /Main Shop/ }).first());
         await d.tap(d.page.getByRole('button', { name: /Food/ }).first());
         await d.see(d.page.locator('main').getByText('Rice 5kg bag').first(), 'the rice is listed under Food');
-        await d.pause(1500);
+        await d.show(d.page.locator('main').getByText('Rice 5kg bag').first());
       },
     },
   ],

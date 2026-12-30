@@ -1,18 +1,18 @@
 // How-to video and walkthrough test: quote a customer, then turn the quotation into a sale and its invoice (walkthrough suite
-// slice 2, house style ADR-183, test ADR-185). Next to its article, src/help/articles/make-a-quotation.md. Each step has a short
+// slice 2, house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/make-a-quotation.md. Each step has a short
 // `caption`, the words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must show.
 // The business, Kato General Store on the wholesale list and its account are the fabricated wholesaler
 // (src/api/retail-mock-wholesaler.ts): cooking oil is 86,000 a carton of 12 and sugar 88,000 a carton of 20 on that list.
 
-import { TRADEDEMO_SKIP, itemPicker, menu, pick, sellBy, tradeRoutes } from './trade.mjs';
+import { TRADEDEMO_SKIP, itemPicker, menu, pick, sellBy } from './trade.mjs';
 
 export default {
   article: 'make-a-quotation',
   title: 'How to quote a customer and turn the quote into an invoice',
+  outcome: 'The quotation is now a sale, with its invoice.',
   seed: 'wholesaler',
   start: '/staff/retail/stock',
   stagingSkip: TRADEDEMO_SKIP,
-  routes: tradeRoutes,
   steps: [
     {
       caption: 'Open Quotations',
@@ -42,7 +42,7 @@ export default {
     },
     {
       caption: 'Add the next item',
-      say: 'Add 4 cartons of sugar the same way.',
+      say: 'Add the next item the same way. Find the sugar, tap By the carton, and type 4 cartons.',
       async run(d) {
         await pick(d, itemPicker(d.page), 'sugar', 'Sugar 1kg packet');
         await sellBy(d, 1, /^By the carton \(20 pieces\)/);
@@ -57,8 +57,7 @@ export default {
         await d.tap(d.page.getByRole('button', { name: 'Save quotation' }));
         const total = d.page.locator('main').getByText(/782,000/).first();
         await d.see(total, 'the quotation is saved at 782,000');
-        await d.scrollTo(total);
-        await d.show(total);
+        await d.show(d.page.locator('main').getByRole('listitem').filter({ hasText: /QT-MD-/ }).first());
       },
     },
     {
@@ -76,7 +75,7 @@ export default {
     },
     {
       caption: 'Tap Make the sale',
-      say: 'Tap Make the sale. The quotation stays here, marked Made into sale, with the sale on Kato\'s account and its numbered invoice.',
+      say: 'Tap Make the sale. The quotation stays here, marked Made into a sale, with the sale on Kato\'s account and its numbered invoice.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'Make the sale' }));
         // Issue #1217: the card stays in the list it was in, with the sale and its invoice.
@@ -97,7 +96,8 @@ export default {
         const done = d.page.locator('main').getByText(/^QT-MD-/).first();
         await d.see(done, 'the quotation shows under Made into a sale');
         await d.scrollTo(done);
-        await d.tap(done);
+        // The row is a line of three parts; it is ringed whole.
+        await d.tap(done, { around: d.page.locator('main').getByRole('listitem').filter({ hasText: /QT-MD-/ }).first() });
         await d.show(d.page.getByRole('dialog').getByText(/^Made into sale /).first());
       },
     },

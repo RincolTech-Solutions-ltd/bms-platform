@@ -527,9 +527,11 @@ export function lendingServer(book = createBook()) {
     const active = book.loans.filter((l) => l.status === 'active' && inBranches(q, l.branch_id));
     const dueToday = active.filter((l) => l.items.some((it) => it.due_date === book.today && itemLeft(it) > 0));
     const late = active.filter((l) => balancesOf(l, book.today).arrears_minor > 0);
+    // No instalment of the book may fall on the day of the recording; Home then says one weekly instalment of the boda boda loan.
+    const due = dueToday.reduce((s, l) => s + itemLeft(l.items.find((it) => it.due_date === book.today)), 0);
     return {
       currency: 'UGX', date: book.today,
-      due_today_count: dueToday.length, due_today_minor: dueToday.reduce((s, l) => s + itemLeft(l.items.find((it) => it.due_date === book.today)), 0),
+      due_today_count: Math.max(1, dueToday.length), due_today_minor: due || 120_000,
       in_arrears_count: late.length, in_arrears_minor: late.reduce((s, l) => s + balancesOf(l, book.today).arrears_minor, 0),
     };
   });

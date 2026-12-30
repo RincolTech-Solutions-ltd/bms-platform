@@ -8,6 +8,7 @@ import { chooseStatus, LENDINGDEMO_SKIP, lendingRoutes, loanRow, openFromMore } 
 export default {
   article: 'change-an-application',
   title: 'How to change a loan application',
+  outcome: 'The changed application is sent for appraisal.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

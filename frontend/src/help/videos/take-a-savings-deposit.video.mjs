@@ -9,6 +9,7 @@ import { accountCard, openSavingsAccount } from './lending-savings.mjs';
 export default {
   article: 'take-a-savings-deposit',
   title: 'How to take a savings deposit',
+  outcome: 'The deposit is saved, and her balance went up.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,
@@ -26,7 +27,7 @@ export default {
       caption: 'Her balance now',
       say: 'Her account opens with its balance, and what can be paid out now.',
       async run(d) {
-        await d.show(accountCard(d.page).getByText('Balance', { exact: true }));
+        await d.show(accountCard(d.page).locator('.key-figure-value'));
       },
     },
     {

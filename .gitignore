@@ -37,3 +37,4 @@ __pycache__/
 # the recorder writes them here and the web image fetches them here (frontend/scripts/help-videos.mjs).
 frontend/public/help-videos/
 frontend/walkthrough-results/
+frontend/help-videos-faults/

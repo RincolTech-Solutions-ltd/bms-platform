@@ -1,5 +1,5 @@
-// How-to video: sell packs at their own price (issue #1098, ADR-162, house style ADR-183). Next to its article,
-// src/help/articles/sell-packs-at-their-own-price.md. Each step has a short `caption` (the bar at the top, with its number), the
+// How-to video: sell packs at their own price (issue #1098, ADR-162, house style ADR-183 and ADR-252). Next to its article,
+// src/help/articles/sell-packs-at-their-own-price.md. Each step has a short `caption` (above the phone, with its number), the
 // words `say` (the voice and the captions file) and `run`, which really taps and types in the app while they are said; `after`
 // runs between steps and is cut out of the video. The shop, its items and prices, its carton unit and the owner's minimum profit
 // are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts, and `setup` below).
@@ -7,6 +7,7 @@
 export default {
   article: 'sell-packs-at-their-own-price',
   title: 'How to sell a carton at its own price',
+  outcome: 'The carton is sold at its own price.',
   start: '/staff/retail/stock',
   stagingSkip: 'its setup uses the mock API (seed); slice 4 makes it through the screens',
   async setup(d) {
@@ -62,9 +63,7 @@ export default {
       caption: 'The carton and its price',
       say: 'The table shows the carton, with its size and its own price.',
       async run(d) {
-        await d.hide();
-        await d.scrollTo(d.page.getByRole('button', { name: 'Change the carton pack' }).first());
-        await d.pause(900);
+        await d.show(d.page.getByRole('button', { name: 'Change the carton pack' }).first());
       },
       async after(d) {
         await d.go('/staff/retail/sale');
@@ -82,11 +81,12 @@ export default {
     },
     {
       caption: 'Too low: refused',
+      meant: /below the minimum profit/,
       say: 'A common mistake is a carton price that is too low. Tap the amount to open the price. If you type 90,000, the app says no. It is below the minimum profit set by the owner.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /edit price$/ }).first());
         await d.type(d.page.getByLabel(/^Selling price/).first(), '90000');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.pause(500);
         await d.scrollTo(d.page.getByText(/below the minimum profit/).first());
         await d.hide();
@@ -94,10 +94,11 @@ export default {
     },
     {
       caption: 'Type it again, then save',
+      meant: /below the minimum profit/,
       say: 'Type the carton price again, 115,000. Then tap Record sale.',
       async run(d) {
         await d.type(d.page.getByLabel(/^Selling price/).first(), '115000');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.pause(600);
         await d.tap(d.page.locator('[data-tour="sale-save"]'), { scroll: false });
         await d.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
@@ -108,7 +109,7 @@ export default {
       caption: 'Sold at its own price',
       say: 'The carton is sold at its own price, 115,000.',
       async run(d) {
-        await d.pause(1500);
+        await d.show(d.page.locator('main').getByText('UGX 115,000').first());
       },
     },
   ],

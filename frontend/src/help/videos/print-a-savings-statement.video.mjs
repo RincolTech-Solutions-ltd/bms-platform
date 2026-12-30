@@ -9,6 +9,7 @@ import { openSavingsAccount } from './lending-savings.mjs';
 export default {
   article: 'print-a-savings-statement',
   title: 'How to print a member\'s savings statement',
+  outcome: 'The statement is ready to print.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,
@@ -43,7 +44,7 @@ export default {
       async run(d) {
         const opening = d.page.getByRole('list', { name: 'Statement lines' }).getByText('Opening balance');
         await d.scrollTo(opening);
-        await d.show(opening);
+        await d.show(opening.locator('xpath=ancestor::li[1]'));
       },
     },
     {

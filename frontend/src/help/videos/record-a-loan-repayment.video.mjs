@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: record a loan repayment (walkthrough suite slice 3, issue #1197, house style ADR-183, test ADR-185). Next to its
+// How-to video and walkthrough test: record a loan repayment (walkthrough suite slice 3, issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its
 // article, src/help/articles/record-a-loan-repayment.md. Each step has a short `caption`, the words `say` and `run`, which really taps and types in
 // the app while they are said; `d.see` checks what must show. The business and its members are the made-up lending-group seed
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
@@ -9,6 +9,7 @@ import { action, fact, openLoan } from './lending-servicing.mjs';
 export default {
   article: 'record-a-loan-repayment',
   title: 'How to record a loan repayment',
+  outcome: 'The repayment is recorded, with its receipt.',
   seed: 'lending-group',
   start: '/staff/lending',
   stagingSkip: LENDINGDEMO_SKIP,
@@ -51,7 +52,7 @@ export default {
     },
     {
       caption: 'One week still late',
-      say: 'The arrears are now 120,000, one week. Give him the receipt number, and remind him of the next week.',
+      say: 'Only one week is late now, 120,000. Give him the receipt number, and remind him of the next week.',
       async run(d) {
         const arrears = fact(d.page, 'Late').getByText('UGX 120,000');
         await d.see(arrears, 'the arrears are down to 120,000');

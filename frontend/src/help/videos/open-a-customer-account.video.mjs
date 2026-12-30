@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: open a customer account with a credit limit and payment terms (walkthrough suite slice 2,
-// house style ADR-183, test ADR-185). Next to its article, src/help/articles/open-a-customer-account.md. Each step has a short
+// house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/open-a-customer-account.md. Each step has a short
 // `caption`, the words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must show.
 // The business and its customers are the fabricated wholesaler (src/api/retail-mock-wholesaler.ts); the hotel is made here.
 
@@ -8,6 +8,7 @@ import { TRADEDEMO_SKIP } from './trade.mjs';
 export default {
   article: 'open-a-customer-account',
   title: 'How to open a customer account with a credit limit',
+  outcome: 'The customer can now buy on account, up to the limit.',
   seed: 'wholesaler',
   start: '/staff/retail/catalogue/buyers',
   stagingSkip: TRADEDEMO_SKIP,

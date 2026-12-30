@@ -528,14 +528,15 @@ back to what opened it.
 ## A how-to video at the top of a help article (issue #1098)
 
 47. An article with a how-to video (ADR-162) shows it right under its title and before Ask BMS and the steps, through the one
-    `HelpVideo` block (`areas/staff/help/video.tsx`, `help.css`): the video's poster, as wide as a help picture (at most 320px),
+    `HelpVideo` block (`areas/staff/help/video.tsx`, `help.css`): the video's poster, at most 360px wide and no taller than what shows between the top bar and the tabs, in its own shape, but never narrower than 240px or its column, so on a small or sideways phone it scrolls (issue #1773, `layout/help-video.layout.test.ts`),
     with the native controls, tap to play, played inside the page (`playsInline`), never `autoplay` (with or without sound),
     never `loop`, and `preload="none"` so nothing of it loads before the tap. It carries the English captions track, off until turned on
     (the captions are burned in, so on by default they would show twice), and a title; under it one muted line says what it is and how long ("Video: How to record a sale, 46 s. Tap to play. It needs
     the internet.") and a closed "What the video says" (a 48px summary) holds the transcript, which is also its description. The
     public page `/about` (rule 48) is the only other screen that plays one, through the same block. With no network neither the video nor its poster can load (they are not saved for offline), so the block shows no player and no poster box: only the line "Video: How to record a sale, 46 s. It needs the internet: connect to watch it, or read what it says below." and the transcript (issue #1105). The videos are static files under `/help-videos/`, never in the offline precache or the run-time
-    list (rule of ADR-150), and every address carries the file's hash. A video shows the light theme at a phone's width, a soft
-    circle where each tap lands, and captions in a dark band under the screen, never over a button. `video.dom.test.tsx`.
+    list (rule of ADR-150), and every address carries the file's hash. A video shows the light theme at a phone's width in a phone
+    frame, one calm blue ring round the control in use and a soft mark where each tap lands, and its captions in a band above the
+    phone, never over the app (ADR-252). `video.dom.test.tsx`.
 
 ## The public page that explains the app (issue #1107)
 

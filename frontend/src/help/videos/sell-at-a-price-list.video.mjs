@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: sell by the carton and by the piece at a customer's price list (walkthrough suite slice 2,
-// house style ADR-183, test ADR-185). Next to its article, src/help/articles/sell-at-a-price-list.md. Each step has a short
+// house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/sell-at-a-price-list.md. Each step has a short
 // `caption`, the words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must show.
 // The business, its soda in cartons of 24, its price lists and the shop on the wholesale list are the fabricated wholesaler
 // (src/api/retail-mock-wholesaler.ts): soda is 20,000 a carton and 900 a piece on Wholesale, 23,000 and 1,000 on Retail.
@@ -12,6 +12,7 @@ const list = (page, name) => page.getByRole('radiogroup', { name: 'Prices for th
 export default {
   article: 'sell-at-a-price-list',
   title: 'How to sell by the carton and by the piece at a price list',
+  outcome: 'The sale is saved at the wholesale prices.',
   seed: 'wholesaler',
   start: '/staff/retail/stock',
   stagingSkip: TRADEDEMO_SKIP,
@@ -44,7 +45,7 @@ export default {
         await sellBy(d, 0, /^By the carton/);
         await d.type(d.page.locator('#qty-0'), '5');
         await d.see(d.page.getByTestId('line-total-0').getByText('100,000'), '5 cartons are 100,000');
-        await d.show(d.page.getByTestId('line-total-0'));
+        await d.show(d.page.getByTestId('line-total-0').locator('xpath=..'));
       },
     },
     {
@@ -54,7 +55,7 @@ export default {
         await pick(d, itemPicker(d.page), 'soda', 'Soda 300ml');
         await d.type(d.page.locator('#qty-1'), '6');
         await d.see(d.page.getByTestId('line-total-1').getByText('5,400'), '6 pieces are 5,400');
-        await d.show(d.page.getByTestId('line-total-1'));
+        await d.show(d.page.getByTestId('line-total-1').locator('xpath=..'));
       },
     },
     {
@@ -83,7 +84,8 @@ export default {
         await d.tap(save(d.page), { scroll: false });
         await d.see(d.page.getByRole('button', { name: 'View receipt' }), 'the sale is saved');
         await d.page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
-        await d.pause(1500);
+        await d.pause(600);
+        await d.show(d.page.getByRole('heading', { name: 'Sale saved' }).first());
       },
     },
   ],

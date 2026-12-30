@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: renew a loan (walkthrough suite slice 3, issue #1197, house style ADR-183, test ADR-185). Next to its
+// How-to video and walkthrough test: renew a loan (walkthrough suite slice 3, issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its
 // article, src/help/articles/renew-a-loan.md. Each step has a short `caption`, the words `say` and `run`, which really taps and types in
 // the app while they are said; `d.see` checks what must show. The business and its members are the made-up lending-group seed
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
@@ -9,6 +9,7 @@ import { atLakeside, openLoan, tapMore } from './lending-servicing.mjs';
 export default {
   article: 'renew-a-loan',
   title: 'How to renew a loan',
+  outcome: 'The interest is paid, and the new loan waits for approval.',
   seed: 'lending-group',
   start: '/staff/lending',
   stagingSkip: LENDINGDEMO_SKIP,
@@ -50,7 +51,7 @@ export default {
       say: 'Tap Check the renewal. 1,200,000 moves to a new loan of 6 months, and the renewal fee of 20,000 is taken with the interest.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: 'Check the renewal' }));
-        const moved = d.page.getByText('Moves to the new loan');
+        const moved = d.page.locator('.key-figure').filter({ hasText: 'Moves to the new loan' });
         await d.see(moved, 'the review shows what moves to the new loan');
         await d.show(moved);
       },

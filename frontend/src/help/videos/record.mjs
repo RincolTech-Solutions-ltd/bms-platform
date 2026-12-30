@@ -1,5 +1,5 @@
-// The how-to video recorder (issue #1098, ADR-162, house style of ADR-183). Re-records the help videos from the current app, so a
-// video never shows an old screen, and every video in the one house style the owner approved on 17 Dec 2026:
+// The how-to video recorder (issue #1098, ADR-162, house style of ADR-183 and ADR-252). Re-records the help videos from the current app, so a
+// video never shows an old screen, and every video in the one house style in one place (frame.mjs, driver.mjs):
 //
 //   npm run help:videos [-- article-id ...]      (make help-videos from the repository root)
 //
@@ -9,11 +9,12 @@
 //      once from the kokoro-onnx release on GitHub and checked by its SHA-256;
 //   2. starts its own Vite dev server on a fabricated seed (VITE_RETAIL_MOCK_SEED=demo-shop, or the script's `seed`; no backend,
 //      no tenant), opens the real app in headless Chromium at 412 x 900, device scale 2, in the light theme, and records it with
-//      the Chrome DevTools screencast, sharp frames at the device's pixels, while the steps run. The driver (driver.mjs) draws the
-//      caption bar, the finger, the rings and the spotlight in the page, really taps and types letter by letter, and each step lasts
-//      at least as long as its voice;
-//   3. joins the frames at their own times, lays the voice under them and encodes MP4 (H.264 High, yuv420p, AAC) under 8 MB, plus a
-//      poster and a WebVTT captions file;
+//      the Chrome DevTools screencast, sharp frames at the device's pixels, while the steps run. The driver (driver.mjs) really taps
+//      and types letter by letter and draws only a calm blue ring and a soft tap mark on the app, and each step lasts at least as
+//      long as its voice. A ring off its control, an error on the screen or a long wait makes no video (ADR-252);
+//   3. puts the frames in a phone on the brand's near-black, the step's number and words in a band above it (frame.mjs), with a
+//      short opening (the article's title) and closing (the outcome), lays the voice under them and encodes MP4 (H.264 High,
+//      yuv420p, AAC) under 8 MB, plus a poster and a WebVTT captions file;
 //   4. writes public/help-videos/<article>.{mp4,jpg,vtt} and the entry in manifest.json that the help article reads, with each
 //      file's SHA-256. The files are not committed: `npm run help:videos:publish` adds them to the help-videos release, which the
 //      web image fetches them from (scripts/help-videos.mjs, issue #1105).
@@ -30,22 +31,39 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { driver, overlayInit } from './driver.mjs';
+import { practiceRoutes } from './practice.mjs';
+import { CANVAS, CAPTION_MAX, OUTCOME_MAX, SLIDE, drawParts, pictureFilter } from './frame.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const MODEL = JSON.parse(readFileSync(join(HERE, 'kokoro-model.json'), 'utf8'));
 const FRONTEND = fileURLToPath(new URL('../../../', import.meta.url));
 const OUT = join(FRONTEND, 'public/help-videos');
 const MANIFEST = join(HERE, 'manifest.json');
+/** A picture of the screen at each fault, to see what is wrong without recording again (git ignores the folder). */
+const FAULTS = join(FRONTEND, 'help-videos-faults');
 
-/** The phone: 412 x 900 CSS pixels, drawn at device scale 2, so the video is 824 x 1800 and sharp on a phone. */
+/** The phone: 412 x 900 CSS pixels, drawn at device scale 2, so the app is 824 x 1800 in the video and sharp on a phone. */
 export const W = 412;
 export const H = 900;
 export const SCALE = 2;
 /** A step's voice starts this long after the step starts, and the step holds this long after the voice ends. */
 export const LEAD = 0.4;
 export const TAIL = 0.6;
-/** The silence between two sentences of one step. */
-const GAP = 0.3;
+/** The silence between two sentences of one step, at the least. */
+export const GAP = 0.3;
+/** A step that takes longer than its words spreads them: at most this much more silence after each sentence, so none passes 3 s. */
+export const SPREAD = 1.7;
+/** Typing and waiting that is longer still is played faster, at most this much; a step beyond it needs more words or less to do. */
+export const FASTEST = 2;
+/** The shortest opening (the article's title, spoken) and the closing (the outcome), in seconds. */
+export const OPENING = 2;
+export const CLOSING = 2.2;
+/** A wait of the app up to this long is left out of the picture (the screen before it stays); a longer one fails the video. */
+export const LONGEST_WAIT = 1.5;
+/** An error that goes sooner than this was never readable. */
+const BLINK = 0.25;
+/** The browser may send the last frame of a loading screen this long after the page said it was ready. */
+const LATE_FRAME = 0.15;
 const MAX_BYTES = 8 * 1024 * 1024;
 
 export const VOICE = {
@@ -85,20 +103,83 @@ export function vtt(cues) {
   return `WEBVTT\n\n${cues.map((c, i) => `${i + 1}\n${vttTime(c.start)} --> ${vttTime(c.end)}\n${c.text}\n`).join('\n')}`;
 }
 
-/** How long a step lasts at the least: its voice, with the lead before it and the tail after it. */
-export function stepLength(voiceSeconds) {
-  return LEAD + voiceSeconds + TAIL;
+/** The title of an article, as its own page shows it: what the opening says. */
+export function articleTitle(id) {
+  const title = /^title:\s*(.+)$/m.exec(readFileSync(join(HERE, '../articles', `${id}.md`), 'utf8'))?.[1];
+  if (!title) throw new Error(`the article ${id} has no title`);
+  return title.trim().replace(/^(['"])(.*)\1$/, '$2');
+}
+
+/** How long a step lasts at the least: its sentences, with the lead before them, a short silence between and the tail after. */
+export function stepLength(lengths) {
+  return LEAD + lengths.reduce((a, b) => a + b, 0) + GAP * Math.max(0, lengths.length - 1) + TAIL;
+}
+
+/**
+ * How a step of `recorded` seconds plays: its length in the video, where each sentence starts in it, and how many times faster its
+ * picture runs. The words are spread over the step, so the voice goes with what is done; never more than 3 s of silence. After the
+ * `last` step comes the closing, which is silent: its slack goes between its sentences, not after them.
+ */
+export function pace(recorded, lengths, last = false) {
+  const least = stepLength(lengths);
+  const slots = last ? lengths.length - 1 : lengths.length;
+  const length = Math.min(Math.max(least, recorded), least + SPREAD * slots);
+  const more = slots ? (length - least) / slots : 0;
+  let at = LEAD;
+  const starts = lengths.map((l) => {
+    const start = at;
+    at += l + GAP + more;
+    return start;
+  });
+  return { length, starts, speed: recorded / length };
+}
+
+/** The steps that would have to play more than FASTEST times faster, each in words: such a video is not made. */
+export function tooFast(steps, marks, lengths) {
+  return marks.flatMap((m, i) => {
+    const { speed } = pace(m.end - m.start, lengths[i], i === marks.length - 1);
+    return speed > FASTEST ? [`step ${i + 1} (${steps[i].caption}) would play ${speed.toFixed(1)} times faster: it has too much to do for its words`] : [];
+  });
+}
+
+/** Moves each frame to where its step plays: `from` and `to` are the steps' starts and ends in the recording and in the video. */
+export function retime(frames, from, to) {
+  const map = (t) => {
+    const i = Math.max(0, from.findLastIndex((m) => m.start <= t));
+    const share = Math.min(1, Math.max(0, (t - from[i].start) / (from[i].end - from[i].start)));
+    return to[i].start + share * (to[i].end - to[i].start);
+  };
+  return frames.map((f) => ({ file: f.file, start: map(f.start), seconds: map(f.start + f.seconds) - map(f.start) })).filter((f) => f.seconds > 0.0005);
+}
+
+/**
+ * What the overlay said of the screen (`said`: the time and waiting, error or ready) as spans, the last one open until `end`. A
+ * span of the same kind that goes on under other words is one span.
+ */
+export function spans(said, end) {
+  const out = [];
+  for (const [i, s] of said.entries()) {
+    if (s.kind === 'ready') continue;
+    const to = said[i + 1]?.at ?? end;
+    const last = out.at(-1);
+    if (last && last.kind === s.kind && s.kind === 'waiting' && last.to === s.at) last.to = to;
+    else out.push({ from: s.at, to, kind: s.kind, what: s.what });
+  }
+  return out;
 }
 
 /**
  * The screencast's frames on the video's timeline. The browser sends a frame only when the screen changes, each with its own wall
  * time, so each frame holds until the next one. A hidden step between two steps (`after`) is cut out: its frames are dropped and
- * the frames after it move back by its length. Returns each kept frame with its start and length in seconds, the first from 0.
+ * the frames after it move back by its length. A frame of a screen that was still loading (`waits`) is dropped too, and the picture
+ * before it stays until the screen is ready. Returns each kept frame with its start and length in seconds, the first from 0.
  */
-export function timeline(frames, pauses, t0, total) {
+export function timeline(frames, pauses, t0, total, waits = []) {
   const cutBefore = (ts) => pauses.reduce((sum, p) => sum + (p.to <= ts ? p.to - p.from : 0), 0);
+  // The frame of a loading screen may come just after the page said it was ready; it goes too when the ready one follows it.
+  const late = (f, i) => waits.some((w) => f.ts >= w.to && f.ts < w.to + LATE_FRAME) && (frames[i + 1]?.ts ?? Infinity) < f.ts + 2 * LATE_FRAME;
   const kept = frames
-    .filter((f) => !pauses.some((p) => f.ts > p.from && f.ts < p.to))
+    .filter((f, i) => !pauses.some((p) => f.ts > p.from && f.ts < p.to) && !waits.some((w) => f.ts >= w.from && f.ts < w.to) && !late(f, i))
     .map((f) => ({ ...f, at: f.ts - t0 - cutBefore(f.ts) }))
     .sort((a, b) => a.at - b.at);
   // A frame from before the first step (the page settling) is the first picture, shown from 0.
@@ -117,12 +198,15 @@ export function timeline(frames, pauses, t0, total) {
 export function problemsOf(script) {
   const problems = [];
   if (!script.article || !script.title || !script.start) problems.push('article, title and start are needed');
+  if (!script.outcome) problems.push('the outcome is needed: the closing line');
+  if (script.outcome && script.outcome.length > OUTCOME_MAX) problems.push(`the outcome is longer than ${OUTCOME_MAX} letters`);
+  if (UNSAID.test(script.outcome ?? '') || /[\u2013\u2014]/.test(script.outcome ?? '')) problems.push('the outcome: plain words, no long dashes');
   if (!Array.isArray(script.steps) || script.steps.length === 0) problems.push('no steps');
   for (const [i, step] of (script.steps ?? []).entries()) {
     const n = `step ${i + 1}`;
     if (!step.caption || !step.say) problems.push(`${n}: caption and say are both needed`);
     if (typeof step.run !== 'function') problems.push(`${n}: run is needed`);
-    if (step.caption && step.caption.length > 44) problems.push(`${n}: the caption is longer than 44 letters`);
+    if (step.caption && step.caption.length > CAPTION_MAX) problems.push(`${n}: the caption is longer than ${CAPTION_MAX} letters`);
     if (UNSAID.test(`${step.caption ?? ''} ${step.say ?? ''}`)) problems.push(`${n}: never say demo, fabricated, fake or mock`);
     if (/[\u2013\u2014]/.test(`${step.caption ?? ''} ${step.say ?? ''}`)) problems.push(`${n}: no long dashes`);
   }
@@ -159,31 +243,18 @@ async function voiceModel() {
   return dir;
 }
 
-/** Every step's voice: one WAV per step, and each sentence's start and end inside it. One Python run speaks the whole video. */
-function voiceOver(model, script, work) {
-  const said = script.steps.flatMap((step, i) => sentences(step.say).map((text, j) => ({ step: i, text, file: join(work, `s${i}-${j}.wav`) })));
+/** The voice of a video: one WAV and its length for each sentence of the title and of each step. One Python run speaks them all. */
+function voiceOver(model, title, script, work) {
+  const said = [[title], ...script.steps.map((step) => sentences(step.say))].flatMap((texts, i) => texts.map((text, j) => ({ part: i, text, file: join(work, `s${i}-${j}.wav`) })));
   const lengths = JSON.parse(
     run('python3', [join(HERE, 'tts.py'), model], {
       input: JSON.stringify(said.map(({ text, file }) => ({ text, file }))),
       env: { ...process.env, HELP_VIDEO_VOICE: VOICE.voice, HELP_VIDEO_SPEED: String(VOICE.speed) },
     }).toString(),
   );
-  const silence = join(work, 'gap.wav');
-  run('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=24000:cl=mono', '-t', String(GAP), '-c:a', 'pcm_s16le', silence]);
-  return script.steps.map((_, i) => {
-    const parts = said.map((p, k) => ({ ...p, length: lengths[k] })).filter((p) => p.step === i);
-    const list = join(work, `s${i}.txt`);
-    writeFileSync(list, parts.flatMap((p, j) => [`file '${p.file}'`, ...(j < parts.length - 1 ? [`file '${silence}'`] : [])]).join('\n'));
-    const file = join(work, `s${i}.wav`);
-    run('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', file]);
-    let at = 0;
-    const cues = parts.map((p) => {
-      const cue = { text: p.text, start: at, end: at + p.length };
-      at += p.length + GAP;
-      return cue;
-    });
-    return { file, length: seconds(file), cues };
-  });
+  const parts = [[], ...script.steps.map(() => [])];
+  said.forEach((p, k) => parts[p.part].push({ text: p.text, file: p.file, length: lengths[k] }));
+  return { title: parts[0][0], steps: parts.slice(1) };
 }
 
 /** Starts the app on a fabricated seed: a Vite dev server of its own, on the retail mock, with no backend. */
@@ -217,16 +288,19 @@ export async function openContext(browser, script, { mock = true, overlay = true
     try {
       localStorage.setItem('bms.theme', 'light');
       localStorage.setItem('bms.entry-location', 'no');
+      // The development build mounts each part twice, which takes a photo's preview away before it shows; the built app does not.
+      URL.revokeObjectURL = () => undefined;
     } catch {
       // A page that keeps nothing still records; the questions then show.
     }
   });
-  // The caption bar is there before the first page loads, with step 1's words, so the first frame is already right. A walkthrough
-  // test draws no overlay: it runs the app as it is.
-  if (overlay) await context.addInitScript(overlayInit([1, script.steps[0].caption, 'top']));
+  // A walkthrough test draws no overlay: it runs the app as it is.
+  if (overlay) await context.addInitScript(overlayInit());
   if (!mock) return context;
-  // No backend runs: a call the retail mock does not answer (Home's figures, Ask BMS) is answered empty, never sent anywhere.
+  // No backend runs: a call the retail mock does not answer (Ask BMS) is answered empty, never sent anywhere.
   await context.route(/\/api\/v1\//, (route) => route.fulfill({ status: 404, json: { code: 'not_found', detail: 'Not here.' } }));
+  // The server's own reports a video passes (the dashboard of Retail, Home, leaks) show made-up figures, not zeros or an error box.
+  await practiceRoutes(context, script.seed);
   // An item's stock level is the server's alone; the seed sets none, so the item page shows no error box in a video.
   await context.route(/\/api\/v1\/retail\/products\/[^/]+\/stock-minimum$/, (route) =>
     route.fulfill({ json: { product_id: route.request().url().split('/').at(-2), branches: [], can_set_every_branch: true } }));
@@ -241,6 +315,9 @@ export async function openContext(browser, script, { mock = true, overlay = true
 /** Records one video's steps: its frames on the timeline, each step's start and end on it, and the length. */
 async function record(browser, base, script, voices, work) {
   const context = await openContext(browser, script);
+  // What the overlay sees of the screen: loading, an error, ready again, each with its time.
+  const said = [];
+  await context.exposeBinding('__wtSay', (_source, m) => { said.push(m); });
   const page = await context.newPage();
   // A cold dev server bundles and serves hundreds of modules on the first load, so loading a page may take a minute.
   page.setDefaultNavigationTimeout(60000);
@@ -250,6 +327,7 @@ async function record(browser, base, script, voices, work) {
     await page.goto(base + script.start);
     await page.waitForLoadState('networkidle');
     if (script.setup) await script.setup(d);
+    await d.ready();
   } catch (e) {
     await context.close();
     return { frames: [], marks: [], total: 0, failures: [`the first screen or the setup: ${String(e.message ?? e).split('\n')[0]}`] };
@@ -276,26 +354,30 @@ async function record(browser, base, script, voices, work) {
   await cast();
   const marks = [];
   const failures = [];
+  const picture = async (n) => {
+    const file = join(FAULTS, `${script.article}-step-${n}.png`);
+    mkdirSync(FAULTS, { recursive: true });
+    await page.screenshot({ path: file }).catch(() => undefined);
+    return file;
+  };
   for (const [i, step] of script.steps.entries()) {
     const start = now();
-    await d.caption(i + 1, step.caption);
-    if (i > 0) await d.pause(450);
+    // The band above the phone changes its words first; then the hand moves.
+    await d.pause(i > 0 ? 350 : 500);
     try {
       await step.run(d);
+      await d.check();
     } catch (e) {
-      const shot = join(work, `failed-step-${i + 1}.png`);
-      await page.screenshot({ path: shot }).catch(() => undefined);
+      const shot = await picture(i + 1);
       failures.push(`step ${i + 1} (${step.caption}): ${String(e.message ?? e).split('\n')[0]} (screen: ${shot})`);
+      marks.push({ start, end: now() });
       break;
     }
-    // A ring drawn under the caption bar shows the viewer nothing: the step fails, so the video is not made that way.
-    const under = await page.evaluate(() => window.__wt?.covered() ?? []).catch(() => []);
-    if (under.length > 0) {
-      failures.push(`step ${i + 1} (${step.caption}): a ring was drawn under the caption bar at ${under.join(', ')}`);
-      break;
-    }
-    await d.caption(i + 1, step.caption);
-    const left = stepLength(voices[i].length) - (now() - start);
+    // A ring off its control or over a neighbour shows the viewer the wrong thing: the video is not made that way.
+    const wrong = [...new Set(d.faults())];
+    if (wrong.length > 0) await picture(i + 1);
+    for (const f of wrong) failures.push(`step ${i + 1} (${step.caption}): ${f}`);
+    const left = stepLength(voices.steps[i].map((v) => v.length)) - (now() - start);
     if (left > 0) await d.pause(Math.round(left * 1000));
     await d.hide();
     marks.push({ start, end: now() });
@@ -313,25 +395,55 @@ async function record(browser, base, script, voices, work) {
   await cdp.send('Page.stopScreencast').catch(() => undefined);
   await d.pause(200);
   await context.close();
-  return { frames: timeline(frames, pauses, t0, total), marks, total, failures };
+  // The time of a moment in the video: the hidden steps are cut out.
+  const at = (ts) => ts - t0 - pauses.reduce((sum, p) => sum + (p.to <= ts ? p.to - p.from : 0), 0);
+  const waits = [];
+  for (const s of spans(said, t0 + 1e9)) {
+    if (s.to <= t0 || pauses.some((p) => s.from >= p.from && s.to <= p.to)) continue;
+    const from = at(Math.max(s.from, t0));
+    if (from >= total) continue;
+    const i = Math.max(0, marks.findLastIndex((m) => m.start <= from));
+    const where = `step ${i + 1} (${script.steps[i].caption})`;
+    // An error that stands for less than a blink, while the app takes a saved form away, is left out as a wait is.
+    if (s.kind === 'error' && at(s.to) - from < BLINK) waits.push(s);
+    else if (s.kind === 'error' && !script.steps[i].meant?.test(s.what)) failures.push(`${where}: an error is on the screen: "${s.what}"`);
+    if (s.kind === 'waiting') {
+      waits.push(s);
+      const length = Math.min(at(s.to), total) - from;
+      if (length > LONGEST_WAIT) failures.push(`${where}: "${s.what}" is on the screen for ${length.toFixed(1)} s`);
+    }
+  }
+  return { frames: timeline(frames, pauses, t0, total, waits), marks, total, failures };
 }
 
-/** Joins the frames, lays the voice under them and encodes one video; returns its length in seconds, size in bytes and transcript. */
-function compose(id, recording, voices, work) {
-  const { frames, marks, total } = recording;
+/** Puts the picture together, lays the voice under it and encodes one video; returns its length, size and transcript. */
+function compose(id, recording, voices, parts, work) {
+  // Each step plays at the pace of its words; the frames move with it.
+  const paces = recording.marks.map((m, i) => pace(m.end - m.start, voices.steps[i].map((v) => v.length), i === recording.marks.length - 1));
+  let at = 0;
+  const marks = paces.map((p) => ({ start: at, end: (at += p.length) }));
+  const total = at;
+  const frames = retime(recording.frames, recording.marks, marks);
   const list = join(work, 'frames.txt');
   writeFileSync(list, `${frames.map((f) => `file '${f.file}'\nduration ${f.seconds.toFixed(3)}`).join('\n')}\nfile '${frames.at(-1).file}'\n`);
-  const cues = voices.flatMap((v, i) => v.cues.map((c) => ({ text: c.text, start: marks[i].start + LEAD + c.start, end: marks[i].start + LEAD + c.end })));
-  const v = `[0:v]scale=${W * SCALE}:${H * SCALE}:flags=lanczos:in_range=full:out_range=limited,fps=30,format=yuv420p,fade=t=in:st=0:d=0.3,fade=t=out:st=${(total - 0.4).toFixed(3)}:d=0.4[vout]`;
-  const a = voices.map((voice, i) => `[${i + 1}:a]aresample=48000,adelay=${Math.round((marks[i].start + LEAD) * 1000)}:all=1[a${i}]`);
-  a.push(`${voices.map((_, i) => `[a${i}]`).join('')}amix=inputs=${voices.length}:normalize=0:dropout_transition=0,apad,atrim=0:${total.toFixed(3)},highpass=f=80,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[aout]`);
+
+  const opening = Math.max(OPENING, 0.3 + voices.title.length + SLIDE);
+  const spoken = [{ ...voices.title, start: 0.3 }, ...voices.steps.flatMap((v, i) => v.map((s, j) => ({ ...s, start: opening + marks[i].start + paces[i].starts[j] })))];
+  const cues = spoken.map((s) => ({ text: s.text, start: s.start, end: s.start + s.length }));
+  const pictures = [parts.phone, parts.open, parts.close, ...parts.bands];
+  const { filter, length } = pictureFilter({ marks, total, opening, closing: CLOSING, first: 1 });
+  const voiceAt = 1 + pictures.length;
+  const a = spoken.map((s, i) => `[${voiceAt + i}:a]aresample=48000,adelay=${Math.round(s.start * 1000)}:all=1[a${i}]`);
+  a.push(`${spoken.map((_, i) => `[a${i}]`).join('')}amix=inputs=${spoken.length}:normalize=0:dropout_transition=0,apad,atrim=0:${length.toFixed(3)},highpass=f=80,loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000[aout]`);
 
   const mp4 = join(OUT, `${id}.mp4`);
   let crf = 23;
   for (;;) {
     run('ffmpeg', [
-      '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, ...voices.flatMap((voice) => ['-i', voice.file]),
-      '-filter_complex', [v, ...a].join(';'), '-map', '[vout]', '-map', '[aout]', '-t', total.toFixed(3),
+      '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list,
+      ...pictures.flatMap((file) => ['-loop', '1', '-framerate', '30', '-t', (length + 1).toFixed(3), '-i', file]), ...spoken.flatMap((s) => ['-i', s.file]),
+      '-filter_complex', [...filter, ...a].join(';'), '-map', '[vout]', '-map', '[aout]', '-t', length.toFixed(3),
+      '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv',
       '-c:v', 'libx264', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-preset', 'slow', '-crf', String(crf), '-r', '30', '-g', '60',
       '-c:a', 'aac', '-b:a', '96k', '-ac', '1', '-movflags', '+faststart', mp4,
     ]);
@@ -339,8 +451,8 @@ function compose(id, recording, voices, work) {
     crf += 3;
     log(`${id}: over the size, again at CRF ${crf}`);
   }
-  // The poster is the outcome: the last step, a second before the end, when the result is on the screen.
-  run('ffmpeg', ['-v', 'error', '-y', '-ss', (total - 1.2).toFixed(3), '-i', mp4, '-frames:v', '1', '-q:v', '4', join(OUT, `${id}.jpg`)]);
+  // The poster is the outcome: the end of the last step, when the result is on the screen.
+  run('ffmpeg', ['-v', 'error', '-y', '-ss', (opening + total - 0.4).toFixed(3), '-i', mp4, '-frames:v', '1', '-q:v', '4', join(OUT, `${id}.jpg`)]);
   writeFileSync(join(OUT, `${id}.vtt`), vtt(cues));
   return { seconds: Number(seconds(mp4).toFixed(1)), bytes: statSync(mp4).size, transcript: cues.map((c) => c.text), crf };
 }
@@ -386,17 +498,28 @@ async function main() {
           // One video that fails (the voice, the first screen, a step, the encoding) never stops the others.
           try {
             log(`${id}: voice`);
-            const voices = voiceOver(model, script, work);
+            const title = articleTitle(id);
+            const voices = voiceOver(model, title, script, work);
             log(`${id}: recording ${script.steps.length} steps`);
             const recording = await record(browser, app.url, script, voices, work);
             if (recording.failures.length > 0) {
               for (const f of recording.failures) problems.push(`${id}: ${f}`);
-              log(`${id}: not made, a step failed; its work is kept in ${work}`);
+              log(`${id}: not made, a step failed; the screen is in ${FAULTS}`);
+              rmSync(work, { recursive: true, force: true });
+              continue;
+            }
+            const slow = tooFast(script.steps, recording.marks, voices.steps.map((step) => step.map((v) => v.length)));
+            if (slow.length > 0) {
+              for (const f of slow) problems.push(`${id}: ${f}`);
+              log(`${id}: not made, a step is too fast`);
+              rmSync(work, { recursive: true, force: true });
               continue;
             }
             log(`${id}: composing ${recording.frames.length} frames`);
-            const made = compose(id, recording, voices, work);
+            const parts = await drawParts(browser, { title, captions: script.steps.map((s) => s.caption), outcome: script.outcome }, work);
+            const made = compose(id, recording, voices, parts, work);
             const facts = probe(join(OUT, `${id}.mp4`));
+            if (facts.width !== CANVAS.w || facts.height !== CANVAS.h) problems.push(`${id}: ${facts.width}x${facts.height}, not ${CANVAS.w}x${CANVAS.h}`);
             if (facts.profile !== 'High' || facts.pix_fmt !== 'yuv420p' || facts.audio !== 'aac') problems.push(`${id}: ${JSON.stringify(facts)}`);
             if (made.seconds < 30 || made.seconds > 90) problems.push(`${id}: ${made.seconds} s, not 30 to 90 s`);
             if (made.bytes > MAX_BYTES) problems.push(`${id}: ${made.bytes} bytes, over 8 MB`);

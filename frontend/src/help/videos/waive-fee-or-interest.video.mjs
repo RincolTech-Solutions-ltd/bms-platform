@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: waive interest or a fee on one instalment (walkthrough suite slice 3, issue #1197, house style ADR-183, test ADR-185). Next to its
+// How-to video and walkthrough test: waive interest or a fee on one instalment (walkthrough suite slice 3, issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its
 // article, src/help/articles/waive-fee-or-interest.md. Each step has a short `caption`, the words `say` and `run`, which really taps and types in
 // the app while they are said; `d.see` checks what must show. The business and its members are the made-up lending-group seed
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
@@ -9,6 +9,7 @@ import { atLakeside, fact, openLoan } from './lending-servicing.mjs';
 export default {
   article: 'waive-fee-or-interest',
   title: 'How to waive interest or a fee',
+  outcome: 'The interest is waived, and she owes less.',
   seed: 'lending-group',
   start: '/staff/lending',
   stagingSkip: LENDINGDEMO_SKIP,
@@ -60,8 +61,8 @@ export default {
       },
     },
     {
-      caption: 'Less in arrears',
-      say: 'Tap Done. Her arrears are 45,000 less, 840,000.',
+      caption: 'Less is late now',
+      say: 'Tap Done. She was 885,000 late. Now it is 840,000, less by the 45,000 you waived.',
       async run(d) {
         await d.tap(d.page.getByRole('dialog').getByRole('button', { name: 'Done' }));
         const arrears = fact(d.page, 'Late').getByText('UGX 840,000');

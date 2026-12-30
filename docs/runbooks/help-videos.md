@@ -1,33 +1,36 @@
 # Runbook: re-record the help videos
 
-**Requirements:** FR-HLP-16 to FR-HLP-21 (issues #1098, #1197, #1198) · **Decision:** ADR-162 (amends ADR-095), house style ADR-183,
+**Requirements:** FR-HLP-16 to FR-HLP-21 (issues #1098, #1197, #1198) · **Decision:** ADR-162 (amends ADR-095), house style ADR-183 and ADR-252,
 walkthrough tests ADR-185 ·
 **Design:** `docs/ui-rules.md` rule 47, SDD chapter 3 section 3.35.1
 
 The how-to videos at the top of some help articles are recorded from the app by scripts, not by hand. Re-record them whenever a
 screen they show changes, so a video never shows an old screen. The recorder is the only way to make one (ADR-183): every video
-has the same house style, the one the owner approved on 17 Dec 2026, and that style lives only in `record.mjs` and `driver.mjs`.
+has the same house style, and that style lives only in `record.mjs`, `driver.mjs` and `frame.mjs`.
 
 ## The house style
 
-- **Voice:** Kokoro (the Kokoro-82M model, Apache-2.0, through kokoro-onnx), voice `af_heart`, speed 0.95, offline.
-- **Real interaction:** the app is really tapped and typed into, letter by letter at about 110 ms a key. A finger dot glides to
-  each target, with a red ripple on every tap.
-- **Highlights:** a pulsing red ring (#e0201b) and a spotlight that dims the rest of the screen round the control in use. The
-  ring goes at once after each tap.
-- **Caption bar:** dark (#111827), a red numbered step badge, the step's short caption. It covers the app's top bar, is right on
-  the first frame, moves to the bottom while a full-screen search shows, and only its words fade when the step changes.
-- **Frames:** headless Chromium at 412 x 900, device scale 2, DevTools screencast: 824 x 1800 MP4. Each step lasts at least as
-  long as its voice.
+- **The app is never covered (ADR-252).** The app's screen stands whole in a phone on the brand's near-black (#05090c); the step's
+  number and caption stand in a band above it. Nothing is written on the app and nothing is dimmed.
+- **One calm blue ring (#00aeef)** round the control in use, cut to its own shape. A "?" is ringed on its small circle, not on its wide tap area. It follows the control and goes just before the tap. No
+  red: that is the app's colour for errors.
+- **Opening and closing**, about 2 seconds each: the article's own title, spoken, then the outcome in one line (`outcome`).
+- **Voice:** Kokoro (the Kokoro-82M model, Apache-2.0, through kokoro-onnx), voice `af_heart`, speed 0.95, offline. The sentences
+  of a step are spread over what is done in it, so no silence passes 3 seconds.
+- **Real interaction:** the app is really tapped and typed into, letter by letter at about 90 ms a key. A soft mark glides to
+  each target and fades as it taps.
+- **Frames:** headless Chromium at 412 x 900, device scale 2, DevTools screencast; the finished MP4 is 888 x 2024. Each step lasts
+  at least as long as its voice.
 
 ## What it uses
 
 - `frontend/src/help/videos/<article>.video.mjs`: one script per video, next to the articles, a list of steps. Each step has
-  `caption` (the bar's words, 44 letters at most), `say` (the words spoken, in the captions file and the transcript, plain simple
+  `caption` (the band's words, 44 letters at most), `say` (the words spoken, in the captions file and the transcript, plain simple
   English, the bold labels of the article), `run` (what is done in the app while they are said, through `driver.mjs`: `tap`,
   `type`, `choose`, `show` to ring controls without a tap, `scrollTo`, `pause`, `hide`) and optionally `after` (a hidden step
   between steps, such as opening another screen with `go`, cut out of the video). Never write "demo", "fabricated", "fake" or
-  "mock" in a caption or `say`: the recorder refuses it. A script may have a hidden `setup` that seeds the fabricated shop
+  "mock" in a caption or `say`: the recorder refuses it. Every script has an `outcome`, the closing line (64 letters at most). A step
+  that shows an error on purpose (a price that is refused) says so with `meant: /its words/`; any other error on the screen fails the video. A script may have a hidden `setup` that seeds the fabricated shop
   through the mock API (`seed`), `routes(context)` that answers a screen the retail mock does not (the staff list of invite
   someone) with fabricated data in the browser, `seed: 'new-shop'` for a first-day video (the same shop with no item yet) or `seed: 'unnamed-shop'` (one branch still called Head Office, before the Name your shop step), and
   `pending: '<why>'` for a screen that has not shipped (it is skipped unless named on the command line), `seed: 'clothes-shop'`
@@ -43,6 +46,9 @@ has the same house style, the one the owner approved on 17 Dec 2026, and that st
   `d.see(target, 'what')` is a check:
   end every script with one on its outcome. `d.unique('Baby romper')` is the name in a video and on the mock, and the name with
   the run's mark on staging. `d.photo('romper', 'Blue')` is a made-up PNG for a file input (Choose a photo).
+- `frontend/src/help/videos/practice.mjs`: the figures of the server's own reports that a video passes (the dashboard of Retail, Home,
+  items by shop), answered for every script on a mock seed. A script's own `routes` win over it.
+- `frontend/src/help/videos/frame.mjs`: the phone, the band and the two cards round the app, and the only place with their colours.
 - `frontend/src/help/videos/tts.py`: the Kokoro voice, run by the recorder once per video.
 - `frontend/src/help/videos/record.mjs`: the recorder. It starts its own Vite dev server on the retail mock with the
   fabricated seed (`frontend/src/api/retail-mock-demo-shop.ts`: the Demo Shop, or `new-shop`); there is no backend, no tenant
@@ -85,12 +91,15 @@ make help-videos VIDEOS=record-a-sale    # one or more, by article id
 Each video takes about two minutes, so the whole set takes over two hours; the workflow's record job allows 180 minutes, raised
 from 45 when the 31st video ran past it and from 90 when slice 3 brought the lending videos (about 70 in all), and needs raising
 again as the set grows (`videos.test.ts` checks two minutes a video plus ten). Record only the videos you changed, by id. The recorder prints the length, size and encoding of each one and fails (exit 1) if a video
-is not H.264 High, `yuv420p` and AAC, is not 30 to 90 seconds or is over 8 MB. Then:
+is not H.264 High, `yuv420p` and AAC, is not 30 to 90 seconds or is over 8 MB. It makes no video at all when a ring is off its control or
+over a neighbour, when an error shows that no step meant, or when the page loads for more than 1.5 seconds; it names the step and puts a picture of the
+screen in `frontend/help-videos-faults/` (ignored by git; in the workflow's artifact). Then:
 
-1. Watch every video you re-recorded, start to end, with sound: every tap lands on the right place, the caption bar shows the
+1. Watch every video you re-recorded, start to end, with sound: every ring is on the control the words name, the band shows the
    right step, the result shows at the end, and only the made-up shop names and prices appear. Then look at about 30 frames
-   spread across it (`ffmpeg -ss <t> -i <video> -frames:v 1 ...` at even times): no red ring left on a control the screen has
-   moved away from, the caption bar never missing or see-through, no "demo" or "fabricated" anywhere on the screen.
+   spread across it (`ffmpeg -ss <t> -i <video> -frames:v 1 ...` at even times): the control named in the caption is whole on the
+   screen, the buttons and pages are called what the caption calls them, no "Loading", no empty page, no "UGX 0" as the main figure,
+   no "demo" or "fabricated" anywhere on the screen.
 2. Check the encoding: `ffprobe -v error -show_entries stream=codec_name,profile,pix_fmt -of csv=p=0 frontend/public/help-videos/<article>.mp4`
    says `h264,High,yuv420p` and `aac`.
 3. Run `cd frontend && npx vitest run src/help/videos src/areas/staff/help`.

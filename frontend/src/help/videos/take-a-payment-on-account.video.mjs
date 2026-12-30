@@ -4,17 +4,17 @@
 // The business and Kato General Store, which owes 400,000 for soap and 200,000 for soda, are the fabricated wholesaler
 // (src/api/retail-mock-wholesaler.ts).
 
-import { TRADEDEMO_SKIP, menu, tradeRoutes } from './trade.mjs';
+import { TRADEDEMO_SKIP, menu } from './trade.mjs';
 
 const alloc = (page, owes) => page.getByLabel(new RegExp(`owes UGX ${owes}$`));
 
 export default {
   article: 'take-a-payment-on-account',
   title: 'How to take a payment on a customer account',
+  outcome: 'The payment is saved, and the account owes less.',
   seed: 'wholesaler',
   start: '/staff/retail/stock',
   stagingSkip: TRADEDEMO_SKIP,
-  routes: tradeRoutes,
   steps: [
     {
       caption: 'Open Customer accounts',
@@ -65,7 +65,7 @@ export default {
       caption: 'The payment and what it paid',
       say: 'The payment is under Payments taken, with the sales it paid and how much went to each. It is on the statement too.',
       async run(d) {
-        const taken = d.page.getByText(/UGX 500,000 by Mobile money/).first();
+        const taken = d.page.locator('li.rt-card').filter({ hasText: /UGX 500,000 by Mobile money/ }).first();
         await d.see(taken, 'the payment is under Payments taken');
         await d.scrollTo(taken);
         await d.show(taken);

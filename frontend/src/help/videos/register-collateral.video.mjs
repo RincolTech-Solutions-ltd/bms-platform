@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: register collateral for a member, a land title the business keeps in its safe (walkthrough
-// suite slice 3, issue #1197, house style ADR-183, test ADR-185). Next to its article, src/help/articles/register-collateral.md.
+// suite slice 3, issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/register-collateral.md.
 // Each step has a short `caption`, the words `say` and `run`, which really taps and types in the app while they are said; `d.see`
 // checks what must show. Ssemakula Peter, whose 3,000,000 business loan is approved, is in the made-up lending-group seed.
 
@@ -11,6 +11,7 @@ const PLOT = 'Plot of land at Ntinda, 50 by 100 feet';
 export default {
   article: 'register-collateral',
   title: 'How to register collateral for a loan',
+  outcome: 'The land title is on record for his loan.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

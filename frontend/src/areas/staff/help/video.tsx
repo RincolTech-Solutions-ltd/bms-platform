@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query';
-import { useSyncExternalStore } from 'react';
+import { type CSSProperties, useSyncExternalStore } from 'react';
 import manifest from '../../../help/videos/manifest.json';
 
 // The how-to video at the top of a help article (issue #1098, ADR-162). The recorder (src/help/videos/record.mjs) writes the
@@ -75,6 +75,7 @@ export function HelpVideo({ articleId, videos = HELP_VIDEOS }: { articleId: stri
         poster={videoFile(articleId, 'jpg', video.version)}
         width={video.width}
         height={video.height}
+        style={{ '--shape': video.width / video.height } as CSSProperties}
         title={video.title}
         aria-describedby={transcriptId}
       >

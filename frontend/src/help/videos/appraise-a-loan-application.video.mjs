@@ -9,6 +9,7 @@ import { chooseStatus, LENDINGDEMO_SKIP, lendingRoutes, loanRow, openFromMore } 
 export default {
   article: 'appraise-a-loan-application',
   title: 'How to appraise a loan application',
+  outcome: 'The application has its score and waits for a decision.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

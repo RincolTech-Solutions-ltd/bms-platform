@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: collect a loan repayment by mobile money or card (walkthrough suite slice 3, issue #1197, house style ADR-183, test ADR-185). Next to its
+// How-to video and walkthrough test: collect a loan repayment by mobile money or card (walkthrough suite slice 3, issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its
 // article, src/help/articles/collect-a-repayment-by-mobile-money.md. Each step has a short `caption`, the words `say` and `run`, which really taps and types in
 // the app while they are said; `d.see` checks what must show. The business and its members are the made-up lending-group seed
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
@@ -9,6 +9,7 @@ import { atLakeside, openLoan, tapMore } from './lending-servicing.mjs';
 export default {
   article: 'collect-a-repayment-by-mobile-money',
   title: 'How to collect a repayment by mobile money or card',
+  outcome: 'She paid on her own phone, and the loan shows it.',
   seed: 'lending-group',
   start: '/staff/lending',
   stagingSkip: LENDINGDEMO_SKIP,

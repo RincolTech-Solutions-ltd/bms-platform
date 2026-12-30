@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: open an investment's certificate and statement to print (walkthrough suite slice 3, #1197,
-// house style ADR-183, test ADR-185). Each step has a short `caption`, the words `say` and `run`, which really taps and types in the
+// house style ADR-183 and ADR-252, test ADR-185). Each step has a short `caption`, the words `say` and `run`, which really taps and types in the
 // app while they are said; `d.see` checks what must show. The business, its members and their fixed deposits are the made-up
 // lending-group seed (lending-book.mjs, lending-investments.mjs).
 
@@ -9,6 +9,7 @@ import { investmentRow } from './lending-investments.mjs';
 export default {
   article: 'print-an-investment-certificate',
   title: 'How to print an investment certificate',
+  outcome: 'The certificate is ready to print.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

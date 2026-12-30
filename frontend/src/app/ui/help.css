@@ -30,14 +30,24 @@
   margin: 0;
 }
 
+/* No taller than what is seen between the top bar and the tabs, so the words above the phone and the controls show together (issue
+   #1773). The height sets the width through the video's own shape (--shape, video.tsx): no bars beside the picture. Never narrower than
+   240px, or its column: a narrower one loses its controls, so on a small or sideways phone it is taller than the screen and scrolls. */
 .help-video-player {
+  --room: calc(100vh - var(--lh-bar, 60px) - var(--tab-bar-offset, 0px) - var(--space-4));
   display: block;
-  width: 100%;
-  max-width: 320px;
+  width: min(100%, 360px, max(240px, var(--room) * var(--shape)));
   height: auto;
   background: var(--color-surface-muted);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-plain);
+}
+
+/* The small viewport: with the browser's own bars showing. */
+@supports (height: 100svh) {
+  .help-video-player {
+    --room: calc(100svh - var(--lh-bar, 60px) - var(--tab-bar-offset, 0px) - var(--space-4));
+  }
 }
 
 .help-video-caption {

@@ -9,6 +9,7 @@ import { accountCard, openSavingsAccount } from './lending-savings.mjs';
 export default {
   article: 'freeze-a-savings-account',
   title: 'How to freeze, unfreeze or close a savings account',
+  outcome: 'Her savings stayed safe, and she can use them again.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

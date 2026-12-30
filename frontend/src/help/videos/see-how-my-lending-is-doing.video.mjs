@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: see how the lending is doing (issue #1256, house style ADR-183, test ADR-185). Next to its
+// How-to video and walkthrough test: see how the lending is doing (issue #1256, house style ADR-183 and ADR-252, test ADR-185). Next to its
 // article, src/help/articles/see-how-my-lending-is-doing.md. Each step has a short `caption`, the words `say` and `run`, which
 // really taps in the app while they are said; `d.see` checks what must show. The business is the made-up savings and loans group
 // of the lending-group seed; its figures are the server's screens answered in the browser (lending.mjs), since the retail mock
@@ -9,6 +9,7 @@ import { LENDINGDEMO_SKIP, kampalaToday, lendingRoutes } from './lending.mjs';
 export default {
   article: 'see-how-my-lending-is-doing',
   title: 'How to see how your lending is doing',
+  outcome: 'You know what is out, what is late and what you made.',
   seed: 'lending-group',
   start: '/staff/lending/performance',
   stagingSkip: LENDINGDEMO_SKIP,
@@ -84,7 +85,7 @@ export default {
         await d.scrollTo(button);
         await d.tap(button);
         await d.see(d.page.getByText(/Cash collected is not income/), 'the explanation shows');
-        await d.pause(1500);
+        await d.show(d.page.getByText(/Cash collected is not income/).first());
       },
     },
   ],

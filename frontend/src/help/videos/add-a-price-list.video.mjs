@@ -1,18 +1,18 @@
-// How-to video and walkthrough test: add a price list and its prices (walkthrough suite slice 2, house style ADR-183, test ADR-185).
-// Next to its article, src/help/articles/add-a-price-list.md. Each step has a short `caption` (the bar at the top, with its number),
+// How-to video and walkthrough test: add a price list and its prices (walkthrough suite slice 2, house style ADR-183 and ADR-252, test ADR-185).
+// Next to its article, src/help/articles/add-a-price-list.md. Each step has a short `caption` (above the phone, with its number),
 // the words `say` (the voice and the captions file) and `run`, which really taps and types in the app while they are said; `d.see`
 // checks what must show. The business, its items, cartons and price lists are the fabricated wholesaler
 // (src/api/retail-mock-wholesaler.ts).
 
-import { TRADEDEMO_SKIP, itemPicker, menu, pick, tradeRoutes } from './trade.mjs';
+import { TRADEDEMO_SKIP, itemPicker, menu, pick } from './trade.mjs';
 
 export default {
   article: 'add-a-price-list',
   title: 'How to add a price list and its prices',
+  outcome: 'Customers on the new list pay its prices.',
   seed: 'wholesaler',
   start: '/staff/retail/stock',
   stagingSkip: TRADEDEMO_SKIP,
-  routes: tradeRoutes,
   steps: [
     {
       caption: 'Open Price lists',
@@ -74,7 +74,7 @@ export default {
         await d.type(d.page.getByLabel('Price for one piece'), '850');
         await d.tap(d.page.getByRole('button', { name: 'Save price' }));
         await d.see(d.page.locator('main').getByText('850').first(), 'the piece price is in the list');
-        await d.pause(1200);
+        await d.show(d.page.locator('main').getByText('850').first());
       },
     },
   ],

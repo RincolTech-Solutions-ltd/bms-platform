@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: add an investment product with its rate, terms and early withdrawal rule (walkthrough suite
-// slice 3, #1197, house style ADR-183, test ADR-185). Each step has a short `caption`, the words `say` and `run`, which really
+// slice 3, #1197, house style ADR-183 and ADR-252, test ADR-185). Each step has a short `caption`, the words `say` and `run`, which really
 // taps and types in the app while they are said; `d.see` checks what must show. The business and its two fixed deposit products
 // are the made-up lending-group seed (lending-book.mjs, lending-investments.mjs).
 
@@ -9,6 +9,7 @@ import { investmentsNav } from './lending-investments.mjs';
 export default {
   article: 'set-up-investment-products',
   title: 'How to set up an investment product',
+  outcome: 'Members can now invest in the new product.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

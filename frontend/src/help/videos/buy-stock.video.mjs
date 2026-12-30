@@ -1,11 +1,12 @@
-// How-to video: buy stock (issue #1098, ADR-162, house style ADR-183). Next to its article, src/help/articles/buy-stock.md. Each
-// step has a short `caption` (the bar at the top, with its number), the words `say` (the voice and the captions file) and `run`,
+// How-to video: buy stock (issue #1098, ADR-162, house style ADR-183 and ADR-252). Next to its article, src/help/articles/buy-stock.md. Each
+// step has a short `caption` (above the phone, with its number), the words `say` (the voice and the captions file) and `run`,
 // which really taps and types in the app while they are said; `after` runs between steps and is cut out of the video. The shop,
 // its items, its suppliers and its prices are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts).
 
 export default {
   article: 'buy-stock',
   title: 'How to record stock you bought',
+  outcome: 'The purchase is saved and the stock went up.',
   start: '/staff/retail/stock',
   // Not on staging yet (walkthrough slice 4): demoshop's import writes the names in title case (Rice 5kg Bag) and calls its
   // branch Demo Shop (DS), so this script's labels do not match there.
@@ -42,7 +43,7 @@ export default {
       say: 'Type how many you bought for each branch. Here, 24 for the shop. Under it you see the stock now, and after this purchase.',
       async run(d) {
         await d.type(d.page.getByLabel('Main Shop (MS)', { exact: true }), '24');
-        await d.page.keyboard.press('Tab');
+        await d.leave();
         await d.pause(600);
       },
     },
@@ -55,14 +56,16 @@ export default {
     },
     {
       caption: 'Save: it asks a supplier',
+      meant: /supplier/i,
       say: 'Now tap Save the purchase. Every purchase needs a supplier, so the app asks you to choose one.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /^Save the purchase/ }).first(), { scroll: false });
-        await d.pause(900);
+        await d.show(d.page.getByRole('button', { name: /Choose the supplier/ }).first());
       },
     },
     {
       caption: 'Choose the supplier',
+      meant: /supplier/i,
       say: 'Tap Choose the supplier. Type to find it, and tap it.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /Choose the supplier/ }).first());
@@ -87,8 +90,7 @@ export default {
         await d.tap(d.page.locator('main').getByRole('button', { name: 'My stock', exact: true }).or(d.page.locator('main').getByRole('link', { name: 'My stock', exact: true })).first());
         await d.hide();
         await d.see(d.page.getByText('Cooking oil 1 litre').first(), 'the cooking oil is on My stock');
-        await d.scrollTo(d.page.getByText('Cooking oil 1 litre').first());
-        await d.pause(1500);
+        await d.show(d.page.locator('main button.stock-row').filter({ hasText: 'Cooking oil 1 litre' }).first());
       },
     },
   ],

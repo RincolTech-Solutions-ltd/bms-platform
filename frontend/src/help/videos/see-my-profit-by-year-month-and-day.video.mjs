@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: see my profit by year, month and day (issue #1255, house style ADR-183, test ADR-185). Next to
+// How-to video and walkthrough test: see my profit by year, month and day (issue #1255, house style ADR-183 and ADR-252, test ADR-185). Next to
 // its article, src/help/articles/see-my-profit-by-year-month-and-day.md. Each step has a short `caption`, the words `say` and `run`,
 // which really taps in the app while they are said; `d.see` checks what must show. The profit drill is the server's own report (it
 // is not in the retail mock), so `routes` answers it here, over the cards of how-much-is-my-stock-worth: made up figures for the
@@ -46,6 +46,7 @@ export async function profitRoutes(context) {
 export default {
   article: 'see-my-profit-by-year-month-and-day',
   title: 'How do I see my profit by year, month and day?',
+  outcome: 'You can follow your profit from the year to the day.',
   start: '/staff/retail/stock',
   // On staging the figures are the server's own and change every day, so the checks of this script would not hold there.
   stagingSkip: 'Business evaluation on staging shows the day\'s real figures, not the ones this script checks',
@@ -76,7 +77,10 @@ export default {
       say: 'Tap a bar or a row to go down. Here, 2026 shows its months. Back goes up one step.',
       async run(d) {
         await d.tap(d.page.locator('main .row-list button').filter({ hasText: '2026' }).first());
-        await d.see(d.page.locator('main').getByText('December 2026').first(), 'the months of 2026');
+        const month = d.page.locator('main .row-list button').filter({ hasText: 'December 2026' }).first();
+        await d.see(month, 'the months of 2026');
+        // The screen goes back to its top with the tap: bring the months into view.
+        await d.show(month);
       },
     },
     {
@@ -84,7 +88,9 @@ export default {
       say: 'Net takes off own use and damage, bad debts and expenses. Tap Gross to see sales less what the goods cost.',
       async run(d) {
         await d.tap(d.page.getByRole('radio', { name: 'Gross' }));
-        await d.see(d.page.locator('main').getByText('UGX 500,000').first(), 'December gross profit is 500,000');
+        const month = d.page.locator('main .row-list button').filter({ hasText: 'UGX 500,000' }).first();
+        await d.see(month, 'December gross profit is 500,000');
+        await d.show(month);
       },
     },
     {
@@ -94,17 +100,16 @@ export default {
         const owed = d.page.getByTestId('pd-stillOwed');
         await d.see(owed, 'what customers still owe is shown apart');
         await d.scrollTo(owed);
-        await d.show(owed);
+        await d.show(owed.getByText(/^UGX/).first());
       },
     },
     {
       caption: 'What these mean',
       say: 'Tap What these mean to read each line in plain words.',
       async run(d) {
-        // The caption bar at the top carries the same words, so the tap is scoped to the drill's own folded panel.
         await d.tap(d.page.getByTestId('pd-meanings').locator('summary'));
         await d.see(d.page.locator('main').getByText('what the business really made', { exact: false }).first(), 'the meanings are open');
-        await d.pause(1500);
+        await d.show(d.page.locator('main').getByText('what the business really made', { exact: false }).first());
       },
     },
   ],

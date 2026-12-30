@@ -1,5 +1,5 @@
-// How-to video: record a sale (issue #1098, ADR-162, house style ADR-183). Next to its article, src/help/articles/record-a-sale.md.
-// Each step has a short `caption` (the bar at the top, with its number), the words `say` (the voice and the captions file) and
+// How-to video: record a sale (issue #1098, ADR-162, house style ADR-183 and ADR-252). Next to its article, src/help/articles/record-a-sale.md.
+// Each step has a short `caption` (above the phone, with its number), the words `say` (the voice and the captions file) and
 // `run`, which really taps and types in the app while they are said. The shop, its items and its prices are the fabricated Demo
 // Shop seed (src/api/retail-mock-demo-shop.ts).
 
@@ -10,12 +10,13 @@ const option = (page, name) => page.locator('.ip-screen [role=option]').filter({
 export default {
   article: 'record-a-sale',
   title: 'How to record a sale',
+  outcome: 'The sale is saved and the stock goes down by itself.',
   start: '/staff/retail/stock',
   staging: 'demoshop',
   steps: [
     {
       caption: 'Tap Sell',
-      say: 'This video shows how to record a sale. Tap Sell, at the bottom of the screen.',
+      say: 'Tap Sell, at the bottom of the screen.',
       async run(d) {
         await d.pause(900);
         await d.tap(d.page.locator('nav').getByRole('link', { name: 'Sell', exact: true }).last(), { scroll: false });
@@ -78,8 +79,7 @@ export default {
       say: 'The receipt lists each item the customer bought.',
       async run(d) {
         await d.see(d.page.getByText(/sugar 1kg packet/i).last(), 'the receipt lists the sugar');
-        await d.scrollTo(d.page.getByText(/sugar 1kg packet/i).last());
-        await d.pause(1500);
+        await d.show(d.page.getByText(/sugar 1kg packet/i).last());
       },
     },
   ],

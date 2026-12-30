@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: record a loan application and send it for appraisal (walkthrough suite slice 3, issue #1197,
-// house style ADR-183, test ADR-185). Next to its article, src/help/articles/loan-application.md. Each step has a short `caption`,
+// house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/loan-application.md. Each step has a short `caption`,
 // the words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must show. Wasswa
 // Isaac, a carpenter asking for a business loan, and his guarantor Tumusiime Ronald are the made-up lending-group seed
 // (lending-book.mjs); the application screens are answered by lending-applications.mjs.
@@ -9,6 +9,7 @@ import { LENDINGDEMO_SKIP, lendingRoutes, openFromMore } from './lending.mjs';
 export default {
   article: 'loan-application',
   title: 'How to record a loan application',
+  outcome: 'The application is sent and waits for an appraisal.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

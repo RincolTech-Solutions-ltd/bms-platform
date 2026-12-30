@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: ask to write off a loan (walkthrough suite slice 3, issue #1197, house style ADR-183, test ADR-185). Next to its
+// How-to video and walkthrough test: ask to write off a loan (walkthrough suite slice 3, issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its
 // article, src/help/articles/write-off-a-loan.md. Each step has a short `caption`, the words `say` and `run`, which really taps and types in
 // the app while they are said; `d.see` checks what must show. The business and its members are the made-up lending-group seed
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
@@ -9,6 +9,7 @@ import { atLakeside, fact, olderBy, openLoan, tapMore } from './lending-servicin
 export default {
   article: 'write-off-a-loan',
   title: 'How to write off a loan',
+  outcome: 'The write-off waits for a second person to approve it.',
   seed: 'lending-group',
   start: '/staff/lending',
   stagingSkip: LENDINGDEMO_SKIP,

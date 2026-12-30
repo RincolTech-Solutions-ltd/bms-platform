@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: an investment has matured; roll it over as the member asked (walkthrough suite slice 3, #1197,
-// house style ADR-183, test ADR-185). Each step has a short `caption`, the words `say` and `run`, which really taps and types in the
+// house style ADR-183 and ADR-252, test ADR-185). Each step has a short `caption`, the words `say` and `run`, which really taps and types in the
 // app while they are said; `d.see` checks what must show. The business, its members and their fixed deposits are the made-up
 // lending-group seed (lending-book.mjs, lending-investments.mjs).
 
@@ -9,6 +9,7 @@ import { investmentAction, investmentRow, investmentsNav } from './lending-inves
 export default {
   article: 'roll-over-an-investment',
   title: 'How to pay out or roll over an investment at maturity',
+  outcome: 'The old deposit is closed and a new one has started.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

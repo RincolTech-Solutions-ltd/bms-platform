@@ -32,6 +32,7 @@ on:
       - frontend/src/api/retail-mock-clothes-shop.ts
       - frontend/src/api/retail-mock.ts
       - frontend/src/api/retail-documents-mock.ts
+      - frontend/src/api/retail-cashbook-mock.ts
       - .github/workflows/help-videos.yml
 
 permissions:
@@ -100,11 +101,14 @@ jobs:
             ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,pix_fmt,width,height -of csv=p=0 "$f" | sed "s|^|$f: |"
             ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$f" | sed "s|^|$f audio: |"
           done
+      # Also when a video failed: the others are kept, and help-videos-faults/ shows the screen of each fault (ADR-252).
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           name: help-videos
           path: |
             frontend/public/help-videos/
+            frontend/help-videos-faults/
             frontend/src/help/videos/manifest.json
           retention-days: 30
 
