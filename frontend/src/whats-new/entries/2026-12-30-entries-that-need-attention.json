@@ -1,0 +1,6 @@
+{
+  "text": "A red warning sign at the top now shows when an entry on this phone needs your attention.",
+  "to": "/staff/retail/sale",
+  "module": "retail",
+  "needs": ["retail.sale.create"]
+}

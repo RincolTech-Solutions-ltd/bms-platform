@@ -49,6 +49,8 @@ export const SETTLED_WORDS: Record<SettledHow, string> = {
   fixed: 'This was put right already. Check whether it was recorded before you enter it again.',
   discarded: 'This was discarded already, so it is not sent. Start a new entry if you still need it.',
 };
+/** The phone could not write that an entry is fixed or discarded, so it is neither. */
+export const NOT_CHANGED_WORDS = 'This could not be changed. Try again.';
 /** For somebody who cannot send it again. */
 export const MAY_BE_RECORDED_WORDS = 'This may already be recorded, so check whether it was recorded before you enter it again.';
 
@@ -109,6 +111,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
   const [asking, setAsking] = useState(false);
   const [askingNew, setAskingNew] = useState(false);
   const [formInUse, setFormInUse] = useState(false);
+  const [notChanged, setNotChanged] = useState(false);
   const [fixing, setFixing] = useState(false);
   const online = useOnline();
   // Issue #1055: an entry that uses a new item added on the phone says which one it waits for, and why.
@@ -138,6 +141,16 @@ export function EntryState({ item }: { item: OutboxItem }) {
   // says who adds it, and only Discard is offered.
   const noCostAccess = item.error?.code === ADD_NEEDS_COST_CODE;
   const fixHere = !maybeRecorded && !reused && !noCostAccess && newItemRef(item) !== undefined && RENAMED_KINDS.includes(item.entry?.kind ?? 'item');
+  /** Off the phone, with its sign; undefined when it is not, and said when the phone could not write it: the entry then stays as it is. */
+  const takeOff = async (how: SettledHow) => {
+    setNotChanged(false);
+    try {
+      return await offline?.engine.takeBack(item.id, how);
+    } catch {
+      setNotChanged(true);
+      return undefined;
+    }
+  };
   const fixIt = async () => {
     if (fixHere) return setFixing(true);
     if (!fix) return;
@@ -149,7 +162,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
     // A refused advance stays in the outbox while it is fixed (ADR-154), so a repayment kept after it keeps waiting; its form
     // saves the fixed one under the same temporary id and takes this one off then.
     if (item.entry?.kind !== 'advance' || reused) {
-      const back = await offline?.engine.takeBack(item.id, 'fixed');
+      const back = await takeOff('fixed');
       if (!back) return;
     }
     // A count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
@@ -173,6 +186,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
       {noCostAccess && !maybeRecorded && <p className="muted" data-testid="needs-cost-discard">Ask the owner to add this item, then Discard it here.</p>}
       {stalePrice && !maybeRecorded && !online && <p className="muted" data-testid="stale-price-online">Fix it when the phone is back online: the price is then read again.</p>}
       {formInUse && <p role="alert">That form has other work in it. Save or clear it first, then tap {reused ? 'This is a new entry' : 'Fix'} again.</p>}
+      {notChanged && <p role="alert">{NOT_CHANGED_WORDS}</p>}
       {askingNew ? (
         <div role="alert" className="alert alert-warning" data-testid="confirm-new">
           <p>The first one is saved. If this is the same one, it is recorded twice. Open it as a new entry?</p>
@@ -186,7 +200,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
           <p>Discard this entry? It is not recorded and is not sent again.</p>
           {users > 0 && !reused && <p data-testid="discard-users">{users === 1 ? `1 sale or entry uses this ${recordNoun(item)}: the server refuses it too.` : `${users} sales and entries use this ${recordNoun(item)}: the server refuses them too.`}</p>}
           <div className="cluster">
-            <button type="button" className="btn-danger btn-sm" onClick={() => void offline?.engine.takeBack(item.id, 'discarded')}>
+            <button type="button" className="btn-danger btn-sm" onClick={() => void takeOff('discarded')}>
               Discard
             </button>
             <button type="button" className="btn-ghost btn-sm" onClick={() => setAsking(false)}>
