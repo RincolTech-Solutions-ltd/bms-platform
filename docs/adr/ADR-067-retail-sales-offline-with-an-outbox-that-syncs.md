@@ -128,7 +128,7 @@ left, the branch, the period, the person's roles.
    again, never a refusal, `classify` in `outbox.ts`) and then replays from the key, whose hash leaves the delivery
    fields out (decision 5), so the sale is recorded once. A refused first request leaves no key row (the key and the sale
    commit or roll back together), so the outbox copy is never answered with that refusal.
-5. **Sent once.** The request carries `Idempotency-Key` (replays within 7 days answer from the key row) and
+5. **Sent once.** (The other entries of decision 13 are recorded once for good too since issue #1740, ADR-249.) The request carries `Idempotency-Key` (replays within 7 days answer from the key row) and
    `client_sale_id`, stored on `retail_sales` with a unique index per tenant. The server looks for the client sale id
    before any other check, the key's included (issue #769), and for a request with a client sale id the key's request
    hash leaves out `occurred_at`, `recorded_offline` and `prices_as_of`, so an online request and the same sale sent
@@ -254,7 +254,7 @@ left, the branch, the period, the person's roles.
     "The phone had not been online with this app before this entry was made, so its day is not known. Fix it on the phone
     to save it as an entry of today." A time ahead of the server is now. A time more than 2 minutes before `online_as_of`
     (a phone clock behind) is refused (422 `offline_clock_behind`). A time more than 7 days ago, the same limit as an offline
-    sale (its key is answered for 7 days, decision 5), needs the backdate permission of #811 (`retail.entry.backdate`,
+    sale (the owner's rule for an old day; an entry recorded before is answered with its record however late, ADR-249), needs the backdate permission of #811 (`retail.entry.backdate`,
     the owner's, ADR-120) at every branch the entry touches and is kept on its own day for the owner; for
     anyone else it is refused (422 `offline_entry_too_old`) with "Only the owner can save it on its own day. Fix it on the
     phone to save it as an entry of today." and nothing is recorded. A closed accounting period stays refused by the ledger

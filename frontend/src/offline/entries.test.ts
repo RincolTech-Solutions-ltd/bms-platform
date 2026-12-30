@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { lastOnline, rememberOnline } from './connectivity';
-import { ENTRY_PATHS, isKept, lostBody, offlineBody, offlineEntry, sentWords } from './entries';
-import { GAVE_UP_CODE, MAX_SERVER_TRIES, classifyEntry, failedCount, provisionalNumber, sentEntries, waiting, waitingWords, type OutboxItem } from './outbox';
+import { ENTRY_PATHS, UNDATED_KINDS, isKept, lostBody, offlineBody, offlineEntry, sentWords } from './entries';
+import { entryStateWords, serverHasWords } from './entry-state';
+import { GAVE_UP_CODE, MAX_SERVER_TRIES, RECORD_KINDS, classifyEntry, failedCount, provisionalNumber, sentEntries, waiting, waitingWords, type EntryKind, type OutboxItem } from './outbox';
 import { memoryStore } from './store';
 import { SyncEngine, type Answer } from './sync-engine';
 import { statusWords } from './sync-status';
@@ -121,6 +124,49 @@ describe('an entry kept on the phone', () => {
     expect(await engine.takeBack('k-good')).toBeUndefined();
   });
 
+  it('says what became of an entry the server had already, when it is sent again late (#1740)', () => {
+    const since = (body: object, kind?: Parameters<typeof classifyEntry>[2]) => {
+      const out = classifyEntry(201, { id: 'r1', ...body }, kind);
+      return out.kind === 'sent' ? out.recorded?.since : out.kind;
+    };
+    expect(since({ voided: true }, 'expense')).toBe('voided');
+    expect(since({ status: 'voided' }, 'purchase')).toBe('voided');
+    expect(since({ status: 'cancelled' }, 'transfer')).toBe('cancelled');
+    expect(since({ undone: true }, 'usage')).toBe('undone');
+    expect(since({ status: 'reversed' }, 'account-payment')).toBe('reversed');
+    // The reversal of a payment did what it was made for; a record that stands says nothing.
+    expect(since({ status: 'reversed' }, 'payment-reversal')).toBeUndefined();
+    expect(since({ voided: false, status: 'posted' }, 'purchase')).toBeUndefined();
+    expect(classifyEntry(202, { approval_id: 'a1', status: 'rejected' }, 'expense')).toEqual({ kind: 'sent', recorded: { id: 'a1', waiting: false, since: 'not approved' } });
+    const sent = (s: 'voided' | 'not approved'): OutboxItem => ({ ...entry('expense', 'k-late', 1), state: 'sent', recorded: { id: 'r1', waiting: false, since: s } });
+    expect(entryStateWords(sent('voided'))).toBe('Sent. It was recorded before and has been voided since.');
+    expect(entryStateWords(sent('not approved'))).toBe('Sent. It was not approved, so it is not recorded.');
+    expect(sentWords(sent('voided'))).toContain('has been voided since');
+  });
+
+  it("shows the server's amount and day of an entry when they are not the phone's (#1740)", () => {
+    const sent = (kind: Parameters<typeof classifyEntry>[2], body: object): OutboxItem => {
+      const out = classifyEntry(201, { id: 'r1', ...body }, kind);
+      return { ...entry('expense', 'k-late', 1), totalMinor: 1000, state: 'sent', recorded: out.kind === 'sent' ? out.recorded : undefined };
+    };
+    expect(serverHasWords(sent('expense', { amount_minor: 1000, business_date: '2026-11-03' }))).toBe('');
+    expect(serverHasWords(sent('expense', { amount_minor: 2500, business_date: '2026-11-03' }))).toMatch(/^ The server has it as UGX\s2,500\.$/);
+    expect(serverHasWords(sent('expense', { amount_minor: 1000, business_date: '2026-10-26' }))).toMatch(/^ The server has it on .*26 Oct.*\.$/);
+    expect(serverHasWords(sent('purchase', { total_minor: 2500, purchased_on: '2026-10-26' }))).toMatch(/as UGX\s2,500 on .*26 Oct/);
+    expect(serverHasWords(sent('sale-payment', { payment: { id: 'p1', amount_minor: 2500, paid_on: '2026-11-03' } }))).toMatch(/2,500/);
+    // An earlier day chosen in the form is the day of the entry, whenever it was made: nothing to say when the server has it on that day.
+    const chosen = (kind: Parameters<typeof classifyEntry>[2], field: string, day: string, serverDay: string) => {
+      const item = sent(kind, { amount_minor: 1000, [field]: serverDay });
+      return serverHasWords({ ...item, entry: { ...item.entry!, body: { [field]: day } } });
+    };
+    for (const [kind, field] of [['expense', 'business_date'], ['transfer', 'transfer_date'], ['sale-payment', 'paid_on'], ['purchase', 'purchased_on']] as const) {
+      expect(chosen(kind, field, '2026-10-26', '2026-10-26'), kind).toBe('');
+      expect(chosen(kind, field, '2026-10-26', '2026-11-03'), kind).toMatch(/^ The server has it on .*3 Nov.*\.$/);
+    }
+    // The reversal's answer is the payment it reversed.
+    expect(serverHasWords(sent('payment-reversal', { status: 'reversed', amount_minor: 2500, paid_on: '2026-10-26' }))).toBe('');
+  });
+
   it('counts an answer that waits for an administrator as sent, as online (ADR-091)', async () => {
     expect(classifyEntry(202, { approval_id: 'a1', amount_minor: 1000 })).toEqual({ kind: 'sent', recorded: { id: 'a1', waiting: true } });
     const { engine } = setup(() => ({ status: 202, body: { approval_id: 'a1' } }));
@@ -216,5 +262,41 @@ describe('the entries of the second slice of issue #1055', () => {
     // Only a price change is told about a price (review of #1057): another kind keeps the server's own words.
     const other = classifyEntry(409, { code: 'version_conflict', detail: 'The resource changed since it was read.' }, 'advance');
     expect(other.kind === 'refused' && other.message).toBe('The resource changed since it was read.');
+  });
+});
+
+describe('an entry sent again after more than 7 days is recorded once (issue #1740, ADR-249)', () => {
+  const root = join(process.cwd(), '..');
+  const adr = readFileSync(join(root, 'docs/adr/ADR-249-an-entry-of-the-phone-is-recorded-once-however-late-it-is-sent-again.md'), 'utf8');
+  const serverTest = readFileSync(join(root, 'backend/src/test/java/com/rincoltech/bms/retail/RetailEntrySentAgainLateIT.java'), 'utf8');
+  const rows = [...adr.matchAll(/^ *\| `([a-z-]+)` \| (`\/api[^|]*) \| (yes|no) \|(.*)\|$/gm)].map(([, kind = '', routes = '', kept, why = '']) => ({
+    kind, routes: [...routes.matchAll(/`([^`]+)`/g)].map(([, route = '']) => route), kept: kept === 'yes', why: why.trim(),
+  }));
+
+  it('says for every kind the phone keeps how the server knows it again', () => {
+    // A new kind without a row in the table of ADR-249 stops here: choose whether its route calls Idempotency.onceForGood.
+    expect(rows.map((r) => r.kind).sort()).toEqual(['sale', ...Object.keys(ENTRY_PATHS)].sort());
+    for (const r of rows.filter((x) => x.kind !== 'sale')) {
+      const usual = ENTRY_PATHS[r.kind as EntryKind].replace(/\?.*/, '');
+      expect(r.routes.length > 0 && r.routes.every((route) => route.startsWith(usual)), r.kind).toBe(true);
+    }
+  });
+
+  it('rests on a temporary id only for a record that moves no money and no stock, as Quick add does', () => {
+    for (const r of rows.filter((x) => !x.kept)) {
+      expect(r.why, r.kind).not.toBe('');
+      if (r.kind === 'sale') continue;
+      expect(RECORD_KINDS, r.kind).toContain(r.kind);
+      expect(UNDATED_KINDS, r.kind).toContain(r.kind);
+    }
+  });
+
+  it('sends every one of them again to the real server after its key is gone', () => {
+    for (const r of rows) {
+      for (const route of r.routes) {
+        // "/sales/{id}/payments" is written there as "/sales/" + id + "/payments".
+        for (const part of route.replace('/api/v1/retail', '').split('{id}')) expect(serverTest, `${r.kind}: ${route}`).toContain(part);
+      }
+    }
   });
 });

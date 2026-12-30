@@ -1,5 +1,6 @@
 package com.rincoltech.bms.core.approvals;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.UUID;
 
@@ -18,4 +19,16 @@ public record ApprovalWaiting(
         @Schema(description = "The amount the checker sees, in minor units")
         Long amountMinor,
 
-        String currency) {}
+        String currency,
+
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        @Schema(
+                description =
+                        "Absent while the request waits. Only on an entry sent again after its first answer was forgotten"
+                                + " (ADR-249): how the request ended, rejected, cancelled, expired or stale")
+        String status) {
+
+    public ApprovalWaiting(UUID approvalId, String actionType, Long amountMinor, String currency) {
+        this(approvalId, actionType, amountMinor, currency, null);
+    }
+}

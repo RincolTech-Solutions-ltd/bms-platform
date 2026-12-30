@@ -1,16 +1,18 @@
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { retail, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { ListRow } from '../../../app/ui/ListRow';
 import { ExportButton } from '../../../app/ui/ExportButton';
+import { SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import {
-  ALL_LEVELS, LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
+  ALL_LEVELS, LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, periodOf, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
   type ChainLevel, type ChainList, type OpenGroups, type Selection,
 } from './sales-chain-state';
 import {
   ALL_KEY, DayShortcuts, DrillTrail, LevelSearch, clearDrillPath, filterByTitle, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath,
 } from './drill-ui';
+import { heldWhile } from './held-answer';
 import { periodTitle, salesWord, shareOf } from './sales-grouped-state';
 import { Problem, money } from './ui';
 import { TAG_WORDS, marginPercent, marginTags, marginWords, sortByMargin, type MarginFigures, type MarginSort } from './sales-margin-state';
@@ -118,8 +120,9 @@ function Here({ onHere, level, sel }: { onHere?: Shared['onHere']; level: ChainL
 function useLevel(level: ChainLevel, chain: ChainLevel[], filter: ChainFilter, sel: Selection, enabled: boolean) {
   const time = isTimeLevel(level);
   const chosen = Object.fromEntries(Object.entries(sel).filter(([, v]) => v !== undefined)) as Selection;
+  const queryKey = ['retail', 'sales', 'summary', level, filter, chosen];
   const query = useInfiniteQuery({
-    queryKey: ['retail', 'sales', 'summary', level, filter, chosen],
+    queryKey,
     queryFn: ({ pageParam, signal }) =>
       retail.salesSummary({
         ...filter, ...chosen, level, chain, signal,
@@ -128,7 +131,8 @@ function useLevel(level: ChainLevel, chain: ChainLevel[], filter: ChainFilter, s
     initialPageParam: undefined as string | number | undefined,
     getNextPageParam: (last) => (last.has_more ? (time ? last.next_to : last.next_offset) : undefined),
     enabled,
-    placeholderData: keepPreviousData,
+    // Only a search keeps the last groups, dimmed, while the next ones load: never other days, another shop or another filter (issue #1749).
+    placeholderData: heldWhile(['buyer'], queryKey),
   });
   // A group can come twice when pages are cut by an order that moves between requests (the others are ordered by their
   // total): the first one stands, so a row is never drawn twice.
@@ -296,7 +300,7 @@ function LinesUnder({ sel, group, filter, enabled, renderLines }: {
 }
 
 /** The level just chosen above this one: its own server-summed figures are what the All row of this level shows. */
-interface Above { level: ChainLevel; group: SalesSummaryGroup; sel: Selection }
+interface Above { level: ChainLevel; group: SalesSummaryGroup; sel: Selection; /** Of the last search still, while the next one loads. */ held?: boolean }
 
 /** The real group open under `parent` at `level`, never the All row. */
 function openRealChildKey(open: OpenGroups, parent: string, level: ChainLevel): string | undefined {
@@ -308,6 +312,17 @@ function openRealChildKey(open: OpenGroups, parent: string, level: ChainLevel): 
     if (suffix !== ALL_KEY && !suffix.includes('/')) return suffix;
   }
   return undefined;
+}
+
+/** Where the open path ends, read from its keys alone: the level listed there (none at the end of the chain) and what was chosen on the way. */
+function openPlace(open: OpenGroups, chain: ChainLevel[], index: number, sel: Selection, parent: string): { level: ChainLevel | undefined; sel: Selection } {
+  const level = chain[index];
+  if (level === undefined) return { level, sel };
+  const all = pathKey(parent, level, ALL_KEY);
+  if (open.has(all)) return openPlace(open, chain, index + 1, sel, all);
+  const key = openRealChildKey(open, parent, level);
+  if (key === undefined) return { level, sel };
+  return openPlace(open, chain, index + 1, selectGroup(sel, level, isTimeLevel(level) ? periodOf(key) : { key }), pathKey(parent, level, key));
 }
 
 /** The groups of a first screen summed into the All row's own figures, once every page is in hand; a figure some group
@@ -353,10 +368,12 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   // The All row's figures (ADR-140 decision 2): the group chosen just above, the server's own sum of everything under
   // it; on the first screen the sum of its groups once every page is in hand; otherwise (a parent not in hand yet) none.
   const complete = query.data !== undefined && !query.isPlaceholderData && !query.hasNextPage;
-  const allGroup = above ? above.group : index === 0 && complete ? summed(items) : undefined;
+  const allGroup = above ? (above.held ? undefined : above.group) : index === 0 && complete ? summed(items) : undefined;
   // Rule 28: whole sales under a category or an item add up to more than that share, so a chain that ends on whole
   // sales offers no All at its last level below such a choice; the sale lines (endsOnLines) are only that share.
   const offersAll = !(last && filtered && !endsOnLines);
+  // The groups of the last search while this one loads: a level or a list opened from one takes no figure from it.
+  const held = query.isPlaceholderData;
   const allKey = pathKey(parent, level, ALL_KEY);
 
   // Issue #1060: All skips this level and goes on down the chain with the same choice, as AppSheet's All does (All
@@ -373,43 +390,49 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
     // A time level's key is the date itself (Today and Yesterday need no page to have loaded to know it); any other
     // level only ever becomes "chosen" from a row already on screen, so its group is already in hand.
     if (!group && !isTimeLevel(level)) {
+      // The levels below wait too, so the place is said from here, down to the last group opened: an export never takes the last days.
+      const place = <Here onHere={shared.onHere} {...openPlace(view.open, chain, index, sel, parent)} />;
       // The level's read failed with nothing in hand: say so with Try again, never Loading for ever (review of 3b52dde).
       const failed = query.data === undefined ? shownError(query) : null;
       if (failed) {
         return (
           <>
+            {place}
             <Problem error={failed} />
             <button type="button" onClick={() => void query.refetch()}>Try again</button>
           </>
         );
       }
-      return <p className="loading">Loading</p>;
+      return <>{place}<p className="loading">Loading</p></>;
     }
-    const here = selectGroup(sel, level, group ?? { key: chosenKey, from: chosenKey, to: chosenKey });
+    const here = selectGroup(sel, level, group ?? periodOf(chosenKey));
     // Issue #970: a way of paying that sold nothing here and only took in credit payments opens onto no sales.
     if (group && level === 'method' && (group.sales_count ?? 0) === 0) {
       return <p className="empty-state">No sales were paid this way here. This line only counts the credit payments received.</p>;
     }
-    if (last) return end(here, group);
-    return <LevelList index={index + 1} sel={here} parent={path} empty={empty} above={group ? { level, group, sel } : undefined} {...shared} />;
+    if (last) return end(here, held ? undefined : group);
+    return <LevelList index={index + 1} sel={here} parent={path} empty={empty} above={group ? { level, group, sel, held } : undefined} {...shared} />;
   }
 
   const error = shownError(query);
-  if (query.isPending && query.fetchStatus !== 'idle') return <p className="loading">Loading</p>;
+  // Said while the groups load too, so an export of the list never takes the last days or shop.
+  const place = <Here onHere={shared.onHere} level={level} sel={sel} />;
+  if (query.isPending && query.fetchStatus !== 'idle') return <>{place}<p className="loading">Loading</p></>;
   if (error) {
     return (
       <>
+        {place}
         <Problem error={error} />
         <button type="button" onClick={() => void query.refetch()}>Try again</button>
       </>
     );
   }
   if (query.data && items.length === 0) {
-    return <>{empty ?? <p className="empty-state">{root ? (credit ? 'No credit sales found. A sale paid by Credit shows here.' : 'No sales found. A sale shows here once it is recorded with Sell.') : emptyChainWords(credit)}</p>}</>;
+    return <>{place}{empty ?? <p className="empty-state">{root ? (credit ? 'No credit sales found. A sale paid by Credit shows here.' : 'No sales found. A sale shows here once it is recorded with Sell.') : emptyChainWords(credit)}</p>}</>;
   }
   return (
     <>
-      <Here onHere={shared.onHere} level={level} sel={sel} />
+      {place}
       <Covers of={query.data?.pages[0]?.covers} days={showRange(sel.from ?? '', sel.to ?? '')} />
       <LevelPicker
         level={level} items={items} sel={sel} parent={parent} query={query} view={view}
@@ -426,7 +449,7 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
   items: SalesSummaryGroup[];
   sel: Selection;
   parent: string;
-  query: { hasNextPage?: boolean; isFetchingNextPage?: boolean; fetchNextPage: () => unknown };
+  query: { isPlaceholderData?: boolean; hasNextPage?: boolean; isFetchingNextPage?: boolean; fetchNextPage: () => unknown };
   view: ChainView;
   levelTotal?: number;
   profitView?: boolean;
@@ -449,6 +472,7 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
   return (
     <>
       <LevelSearch id={`sales-search-${level}`} label={`Search the ${LEVEL_PLURALS[level]}`} search={search} rows={items.length} count={search.term === '' ? undefined : shown.length} />
+      <SearchResults fetching={query.isPlaceholderData ?? false}>
       {search.term !== '' && shown.length === 0 ? (
         <p className="empty-state">No {LEVEL_PLURALS[level]} match &quot;{search.term}&quot;.</p>
       ) : (
@@ -466,10 +490,11 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
           ))}
         </ul>
       )}
+      </SearchResults>
       {/* Today and Yesterday right under the rows (above Show earlier days), so All is the first row on the day screen too (issue #1060). */}
       {level === 'day' && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathKey(parent, level, day), label)} />}
       {query.hasNextPage && (
-        <button type="button" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
+        <button type="button" disabled={query.isFetchingNextPage || query.isPlaceholderData} onClick={() => void query.fetchNextPage()}>
           {query.isFetchingNextPage ? 'Loading' : `Show ${isTimeLevel(level) ? 'earlier' : 'more'} ${LEVEL_PLURALS[level]}`}
         </button>
       )}

@@ -67,7 +67,8 @@ the temporary ids on the server:
    that day never leave the item short. Its new item has a temporary id (`client_ref` of `QuickAddRequest`, the key's own
    value), resolved by sales and deliveries as an item of ADR-151 is, and shows at once in Sell's and Buy stock's lists.
    Packages, a photo and paying from the till (Quick add's purchase) are never kept: the form says so before anything is typed
-   and at Add, plainly; a Quick add with packages or paying is only ever sent online, even when the network drops during the
+   and at Add, plainly. Since issue #1740 (ADR-249) what the key became is kept for good, so the opening stock is added once
+   however late the entry is sent again; a Quick add with packages or paying is only ever sent online, even when the network drops during the
    send; and the server refuses `paid_from` with an `offline` block (422 `offline_paid_from`), so no money leaves a till on a
    day the phone guessed. A photo chosen before the network dropped is said not to be kept.
 6. **Items keeps a simple new item.** Offline, Add an item on Items keeps the item as Add it here does (ADR-151): kind `item`,

@@ -116,6 +116,8 @@
       }
       setTimeout(function () {
         if (gone) return;
+        // Another tab was first.
+        if (sw.controller !== worker) return go();
         sw.addEventListener('controllerchange', go);
         setTimeout(go, NEW_WORKER_MS);
         sw.register(new URL(worker.scriptURL).search ? '/sw.js' : '/sw.js?again', { scope: '/' }).then(function (reg) {

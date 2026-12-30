@@ -1,7 +1,10 @@
 package com.rincoltech.bms.retail.catalogue.internal;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Entry;
+import com.rincoltech.bms.core.operations.Idempotency.Kept;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.ModuleSettings;
@@ -19,6 +22,7 @@ import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.ImportResult;
 import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.ImportRow;
 import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.PriceChange;
 import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.Product;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -33,6 +37,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Importing a new client's items from CSV (#146). A dry run reads the file and reports, row by row,
@@ -79,6 +84,7 @@ class ProductImportService {
     private final CatalogueService catalogue;
     private final ImportedStock stock;
     private final Idempotency idempotency;
+    private final ObjectMapper mapper;
 
     ProductImportService(
             CatalogueRepository repo,
@@ -88,7 +94,8 @@ class ProductImportService {
             BarcodeRepository barcodes,
             CatalogueService catalogue,
             ImportedStock stock,
-            Idempotency idempotency) {
+            Idempotency idempotency,
+            ObjectMapper mapper) {
         this.catalogue = catalogue;
         this.repo = repo;
         this.tenant = tenant;
@@ -97,6 +104,7 @@ class ProductImportService {
         this.barcodes = barcodes;
         this.stock = stock;
         this.idempotency = idempotency;
+        this.mapper = mapper;
     }
 
     /** What the key of an apply covers: the list without its offline block, and the codes choice. */
@@ -110,15 +118,114 @@ class ProductImportService {
     @Transactional
     Outcome<ImportResult> run(String idempotencyKey, ImportRequest r, boolean dryRun, boolean makeCodes) {
         if (!dryRun && idempotencyKey != null) {
-            return idempotency.once(
+            return idempotency.onceForGood(
                     idempotencyKey,
                     "POST",
                     PATH,
                     new KeyedImport(r.forKey(), makeCodes),
                     ImportResult.class,
+                    new Kept<>(this::skippedRows, kept -> recordedBefore(r, kept)),
                     () -> run(r, false, makeCodes, true));
         }
         return new Outcome<>(run(r, dryRun, makeCodes, false), false);
+    }
+
+    /**
+     * One row the list did not add; what is kept of an applied list for good (ADR-249). A list V203 copied has every row, each
+     * with what became of it and its quantity, as nothing else of that list is known.
+     */
+    record SkippedRow(
+            int line,
+            String code,
+            String existingCode,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) String outcome,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal qty) {
+
+        SkippedRow(int line, String code, String existingCode) {
+            this(line, code, existingCode, null, null);
+        }
+
+        boolean skipped() {
+            return outcome == null || outcome.equals("skipped");
+        }
+    }
+
+    private Entry skippedRows(ImportResult done) {
+        return new Entry(
+                null,
+                mapper.writeValueAsString(done.rows().stream()
+                        .filter(row -> row.outcome().equals("skipped"))
+                        .map(row -> new SkippedRow(row.line(), row.code(), row.existingCode()))
+                        .toList()));
+    }
+
+    /**
+     * Issue #1740 (ADR-249): the answer of a list applied before, once its stored answer was purged. Nothing is added. The rows
+     * it skipped are kept, so the phone still shows them and their quantities are never dropped unseen; every other row of the
+     * list was added, or added to the stock of its item, as an applied list has no row with an error.
+     */
+    private ImportResult recordedBefore(ImportRequest r, Entry kept) {
+        Map<Integer, SkippedRow> skipped = new HashMap<>();
+        Map<Integer, SkippedRow> copied = new HashMap<>();
+        for (SkippedRow row : mapper.readValue(kept.detail(), SkippedRow[].class)) {
+            if (row.skipped()) {
+                skipped.put(row.line(), row);
+            }
+            if (row.outcome() != null) {
+                copied.put(row.line(), row);
+            }
+        }
+        List<List<String>> table = CsvTable.parse(r.csv());
+        Map<String, Integer> columns = columns(table.getFirst());
+        List<ImportRow> rows = new ArrayList<>();
+        int stockRows = 0;
+        for (int i = 1; i < table.size(); i++) {
+            List<String> cells = table.get(i);
+            if (cells.stream().allMatch(String::isBlank)) {
+                continue;
+            }
+            int line = i + 1;
+            SkippedRow not = skipped.get(line);
+            boolean stockOnly =
+                    YES.contains(cell(cells, columns, "stock_only").strip().toLowerCase(Locale.ROOT));
+            stockRows += not == null && stockOnly ? 1 : 0;
+            BigDecimal qty = quantity(cell(cells, columns, "qty").strip());
+            SkippedRow was = copied.get(line);
+            if (!copied.isEmpty()
+                    && (was == null
+                            || was.qty() != null && qty != null && was.qty().compareTo(qty) != 0)) {
+                throw anotherList();
+            }
+            rows.add(new ImportRow(
+                    line,
+                    not == null ? cell(cells, columns, "code").strip() : not.code(),
+                    cell(cells, columns, "description").strip(),
+                    not != null ? "skipped" : stockOnly ? "stock" : "added",
+                    not != null ? "Skipped when this list was added." : "Added before.",
+                    qty == null ? null : plain(qty),
+                    not == null ? null : not.existingCode()));
+        }
+        if (rows.size() < copied.size()) {
+            throw anotherList();
+        }
+        return new ImportResult(
+                false,
+                rows.size(),
+                rows.size() - skipped.size() - stockRows,
+                skipped.size(),
+                0,
+                List.of(),
+                List.of(),
+                rows,
+                stockRows,
+                r.branchId());
+    }
+
+    /** The key of a list V203 copied, sent with other rows or quantities. */
+    private static ApiException anotherList() {
+        return ApiException.rule(Idempotency.KEY_REUSED, "This Idempotency-Key was used for a different list.");
     }
 
     private ImportResult run(ImportRequest request, boolean dryRun, boolean makeCodes, boolean keyed) {

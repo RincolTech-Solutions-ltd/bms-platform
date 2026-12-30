@@ -6,6 +6,7 @@ import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lending, type Loan, type LoanScheduleRow } from '../../../api/lending';
 import { RetailError, businessToday, daysBefore, retail, type Sale, type SaleReturn } from '../../../api/retail';
+import { retailMessage } from '../../../api/retail-errors';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { keepSent, markSent, sentAs } from '../../../api/sent-keys';
 import { StaffContext } from '../context';
@@ -146,6 +147,43 @@ describe('sent just before midnight and again after it', () => {
     press(save);
     await waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toMatchObject([{ amount_minor: 500 }, 'key-changed']);
+  });
+});
+
+describe('changed more than 7 days after its answer was lost (#1740)', () => {
+  it.each(DATED.filter((d) => ['a withdrawal', 'an expense', 'a banking'].includes(d.form)))('$form stays in the form, and the person is told', async ({ name, draft, save, node, server }) => {
+    server();
+    saveDraft(sessionStorage, name, { key: `late-${name}`, draft });
+    const ready = async () => waitFor(() => expect(screen.getByRole('button', { name: save }).getAttribute('data-not-ready')).not.toBe('true'), wait);
+    show(node());
+    await ready();
+    press(save);
+    await screen.findByText(WRONG);
+    cleanup();
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 8 * 86_400_000 });
+    // The server has the first one for good and tells this one from it, so it refuses it as it does inside the 7 days.
+    const refuse = async (body: unknown, key: string): Promise<never> => {
+      sent.push([body, key]);
+      const error = { code: 'idempotency_key_reused' };
+      await markSent(key, async () => ({ response: new Response(null, { status: 422 }), error }));
+      throw new RetailError(retailMessage(error, 422), 422, error.code);
+    };
+    Object.assign(retail, { createWithdrawal: refuse, createExpense: refuse, createBanking: refuse });
+    show(node());
+    const amount = () => screen.getByLabelText(/^Amount/) as HTMLInputElement;
+    await ready();
+    fireEvent.change(amount(), { target: { value: '500' } });
+    // The day the form still holds is an earlier day by now.
+    fireEvent.change(screen.getByLabelText('Why an earlier date'), { target: { value: 'Test reason' } });
+    await ready();
+    press(save);
+    expect((await screen.findByText(/^The first entry sent from this form was saved/)).textContent).toContain('it was not saved');
+    expect(sent.map(([body, key]) => [(body as { amount_minor: number }).amount_minor, key])).toEqual([[400, `late-${name}`], [500, `late-${name}`]]);
+    expect(amount().value).toBe('500');
+    cleanup();
+    show(node());
+    await screen.findByRole('button', { name: save }, wait);
+    expect(amount().value).toBe('500');
   });
 });
 

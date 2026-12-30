@@ -148,6 +148,7 @@ async function bmsRead(response, phone) {
  */
 async function bmsFirstGood(looking, ask, good, fresh = false) {
   const phone = { nothing: false, silence: BMS_LATE_MS };
+  let here = null;
   const found = looking.then(
     (kept) => {
       phone.nothing = !kept;
@@ -155,8 +156,9 @@ async function bmsFirstGood(looking, ask, good, fresh = false) {
       if (kept) {
         phone.silence = BMS_SILENCE_MS;
         bmsHeard();
+        here = { kept, cleared: false };
       }
-      return { kept, cleared: !kept };
+      return here || { kept, cleared: true };
     },
     () => {
       phone.nothing = true;
@@ -191,7 +193,8 @@ async function bmsFirstGood(looking, ask, good, fresh = false) {
   const first = await Promise.race([
     fromPhone,
     server.then((came) => (came.isGood ? came : bmsPause(BMS_LATE_MS).then(() => unlessPhone(came)))),
-    bmsPause(BMS_END_MS).then(() => unlessPhone({ error: new TypeError('no answer in time') })),
+    // Not even the first word of an answer came: a kept file is better than an error, also when the server's own was asked for.
+    bmsPause(BMS_END_MS).then(() => here || unlessPhone({ error: new TypeError('no answer in time') })),
   ]);
   if (first.kept || !first.response) answer.then(({ response }) => bmsDrop(response));
   return first;
@@ -828,7 +831,7 @@ async function bmsFromServer(request, file, fresh, phone) {
       const response = await fetch(request, fresh || tried > 0 ? { cache: 'reload' } : {});
       bmsHeard();
       if (response.status === 404 || !file.path.startsWith('/assets/')) return response;
-      // Read whole the last time too: one that stops half way is an error then, and not a page that waits for ever.
+      // Read whole the last time too: one that stops half way is an error then, unless the phone holds nothing: then only the browser ends it (bmsRead).
       if (bmsKeepable(response, file.path) && ((await bmsIsFile(file, await bmsRead(response, phone))) || last)) return response;
       if (last) return response;
       bmsDrop(response);

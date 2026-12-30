@@ -1046,6 +1046,10 @@
           },
           "currency" : {
             "type" : "string"
+          },
+          "status" : {
+            "description" : "Absent while the request waits. Only on an entry sent again after its first answer was forgotten (ADR-249): how the request ended, rejected, cancelled, expired or stale",
+            "type" : "string"
           }
         },
         "required" : [ "action_type", "approval_id" ]
@@ -30050,6 +30054,10 @@
           },
           "reason" : {
             "type" : "string"
+          },
+          "undone" : {
+            "description" : "True on an entry sent again after its first answer was forgotten (ADR-249) and undone since; absent otherwise",
+            "type" : "boolean"
           }
         }
       },
