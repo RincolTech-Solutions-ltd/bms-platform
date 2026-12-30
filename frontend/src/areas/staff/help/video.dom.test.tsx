@@ -223,6 +223,7 @@ describe('play on a phone (issue #1784)', () => {
     android();
     const video = open();
     expect(button()).toBeTruthy();
+    expect(document.getElementById(button()?.getAttribute('aria-describedby') ?? '')?.textContent).toBe(facts.transcript.join(''));
     expect(video.controls).toBe(false);
     expect(play).not.toHaveBeenCalled();
   });
@@ -299,17 +300,93 @@ describe('play on a phone (issue #1784)', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 640, behavior: 'instant' });
   });
 
-  it('a file that cannot be played leaves full screen and shows the controls of the browser', async () => {
+  // As a browser does it: the play stays waiting, and the failure is told on the <source>. layout/help-video-full.layout.test.ts has a real 404.
+  const MESSAGE = 'The video did not load. Check your internet and tap Play again, or read what it says below.';
+  const breakFile = (video: HTMLVideoElement) =>
+    act(async () => {
+      video.querySelector('source')?.dispatchEvent(new Event('error'));
+    });
+
+  it('a file that does not load leaves full screen, says so once, and is made ready for the next tap', async () => {
     android();
-    play.mockImplementation(() => Promise.reject(new DOMException('no', 'NotSupportedError')));
+    const load = vi.fn();
+    define(proto, 'load', { value: load, writable: true });
+    play.mockImplementation(() => new Promise(() => undefined));
     const video = open();
     await tap();
+    expect(document.fullscreenElement).toBe(video);
+    await breakFile(video);
     expect(document.fullscreenElement).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe(MESSAGE);
+    expect(document.activeElement).toBe(button());
+    // Not yet: a load() now would ask for the same broken file again at once.
+    expect(load).not.toHaveBeenCalled();
+    await tap();
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+    delete proto.load;
+  });
+
+  it('a file that fails before full screen has begun does not leave the person in it', async () => {
+    let begin: () => void = () => undefined;
+    android((el) => new Promise((done) => {
+      begin = () => {
+        shown = el;
+        el.dispatchEvent(new Event('fullscreenchange'));
+        done();
+      };
+    }));
+    define(proto, 'load', { value: vi.fn(), writable: true });
+    play.mockImplementation(() => new Promise(() => undefined));
+    const video = open();
+    await tap();
+    await breakFile(video);
+    await act(async () => begin());
+    expect(document.fullscreenElement).toBeNull();
+    expect(button()).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe(MESSAGE);
+    delete proto.load;
+  });
+
+  it('shows no button of ours over a video that is playing, however it was started', async () => {
+    android();
+    const video = open();
+    await act(async () => {
+      video.dispatchEvent(new Event('play'));
+    });
     expect(video.controls).toBe(true);
     expect(button()).toBeNull();
   });
 
-  it('a laptop and a tablet are unchanged: the controls of the browser, in the page, no button of ours', () => {
+  it('a video that has the whole screen stays when the network drops, and the page says so after it', async () => {
+    android();
+    const video = open();
+    await tap();
+    act(() => onlineManager.setOnline(false));
+    expect(video.isConnected).toBe(true);
+    await act(async () => {
+      await document.exitFullscreen();
+    });
+    expect(video.isConnected).toBe(false);
+    expect(screen.getByText(/It needs the internet: connect to watch it/)).toBeTruthy();
+  });
+
+  it("iPhone: a video put in its small window goes on, with the controls of the browser", async () => {
+    iphone();
+    const video = open();
+    await tap();
+    define(proto, 'webkitPresentationMode', { value: 'picture-in-picture', writable: true });
+    await act(async () => {
+      video.dispatchEvent(new Event('webkitendfullscreen'));
+    });
+    expect(pause).not.toHaveBeenCalled();
+    expect(video.controls).toBe(true);
+    expect(button()).toBeNull();
+    delete proto.webkitPresentationMode;
+  });
+
+  it('a laptop and a large tablet are unchanged: the controls of the browser, in the page, no button of ours', () => {
     device(false);
     for (const on of [android, iphone]) {
       on();

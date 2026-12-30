@@ -531,9 +531,10 @@ back to what opened it.
     `HelpVideo` block (`areas/staff/help/video.tsx`, `help.css`): the video's poster, at most 360px wide and no taller than what shows between the top bar and the tabs, in its own shape, but never narrower than 240px or its column, so on a small or sideways phone it scrolls (issue #1773, `layout/help-video.layout.test.ts`),
     with the native controls, tap to play, played inside the page (`playsInline`), never `autoplay` (with or without sound),
     never `loop`, and `preload="none"` so nothing of it loads before the tap.
-    On a phone (a touch screen with one short side) the whole poster is one play button with its name, a 64px circle in the middle, in
+    On a phone (a touch screen with one short side, so a 7 or 8 inch tablet held upright too) the whole poster is one play button with its name, a 64px circle in the middle, in
     place of the native controls; its tap shows the video full screen, or in the page where the phone refuses, and leaving it or the end
-    of the video brings back the same place and the button (issue #1784).
+    of the video brings back the same place and the button (issue #1784). The button never lies over a video that is playing. A file that does not load
+    leaves full screen and says so in an alert above the player, and there, on every screen, the button tries again.
     It carries the English captions track, off until turned on
     (the captions are burned in, so on by default they would show twice), and a title; under it one muted line says what it is and how long ("Video: How to record a sale, 46 s. Tap to play. It needs
     the internet.") and a closed "What the video says" (a 48px summary) holds the transcript, which is also its description. The
