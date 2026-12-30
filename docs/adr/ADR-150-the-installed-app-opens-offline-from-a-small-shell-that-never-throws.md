@@ -110,7 +110,7 @@ Three ways were weighed:
    `router.tsx`: past `SCREEN_FILE_MS`, 15 seconds, the route resolves to a stand-in screen, `ScreenNotSaved`, which says "No
    internet, and this screen is not saved on this phone yet. It opens when the internet is back." with Load the page again,
    and loads the app again by itself once the server answers again (the online event, or a check every 30 seconds) with nothing
-   unsaved; never a reload offline. A rejection was tried
+   unsaved and no save is without an answer, once until the screen opens (issue #1607, ADR-088 decision 11); never a reload offline. A rejection was tried
    first and was not enough: the router forgets a lazy load that failed and asks for the file again, so each retry started its
    own deadline and the screen stayed on Loading past 30 seconds in the real-browser test); the main address's
    Loading, which waited on the branding read that React Query pauses rather than fails offline (now not waited on while

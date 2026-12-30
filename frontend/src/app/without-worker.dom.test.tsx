@@ -242,6 +242,29 @@ describe('one automatic try for each build', () => {
     await pass(19 * MINUTE);
     expect(reload).toHaveBeenCalledTimes(3);
   });
+
+  // Issue #1607: the minute between two loads is an old mark written over, which a full storage takes; the build's own mark is new.
+  it.each([['refuses it aloud', false], ['says nothing', true]])('a full storage that takes no new mark (%s): no load by itself, page after page; Update now loads', async (_what, silent) => {
+    sessionStorage.setItem('bms.staleReloadAt', '1000000000000');
+    const real = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+      if (value.length <= (this.getItem(key) ?? '').length) return real.call(this, key, value);
+      if (!silent) throw new DOMException('full', 'QuotaExceededError');
+    });
+    for (let page = 0; page < 4; page++) {
+      await (page === 0 ? told() : again());
+      await pass(16 * MINUTE);
+      see('hidden');
+      await pass(2_000);
+      see('visible');
+      await pass(5 * MINUTE);
+      expect(reload).not.toHaveBeenCalled();
+    }
+    expect(notice()).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
+    await pass(1_300);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('what is on its way or shown once', () => {

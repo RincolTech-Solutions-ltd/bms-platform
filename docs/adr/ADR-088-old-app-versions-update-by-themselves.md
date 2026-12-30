@@ -61,6 +61,8 @@ a new version asks the server too before it believes that the phone is offline (
 
 **Amended by issue #1717 (29 Dec 2026):** when Try again brings nothing more for a minute, the update screen says to close the app fully and open it again (decision 14).
 
+**Amended by issue #1607 (29 Dec 2026):** the screen that is not saved on the phone loads the page by itself once, until it opens (decision 11).
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -337,6 +339,15 @@ commit time as well.
     - **Else true words.** "This page did not load. Check your internet, then try again." with Try again, which does all of the above once more, and loads the page again only when every file has come and
       the browser still goes by the failure it remembers. The first tap keeps the files that have come, the second asks for all of them anew. The worker saves what it misses of its build meanwhile. With no internet: "No internet, and this screen is not saved on this
       phone yet. It opens when the internet is back.", and it does so by itself.
+    - **Once by itself, until the screen opens (added by #1607).** The issue was about an old page whose missing file took over a minute to fail: the page loaded by itself each time the minute between two
+      loads had run out. #1670 and #1672 ended that, with the one load for each build above. The screen that is not saved on the phone had no such count: with a server that answers now and then, silent while
+      the file is waited for and there at the next look, the page loaded again about every minute for as long as that lasted. Now it loads by itself once for each screen, kept in the
+      tab by the name of its file (`bms.notSavedLoad`), so another build begins anew. When the page comes back without that screen it says "This page did not load. Check your
+      internet, then try again." with Load the page again, and nothing more by itself. The count goes when the screen opens. A file that comes after the screen that stands in for it was shown has
+      opened nothing and does not count, and a load that did not happen (no internet after all, something typed) is not counted. A browser that keeps nothing gets the button from the start,
+      since loads that cannot be counted are never made by themselves (as with the one load a minute). A full storage is such a browser too: it takes what is as long as what it has and refuses what is longer, so the longer list itself is
+      written and read back before the load, and before the words promise one. The same holds for the build that a browser with no service worker was loaded for (decision 5) and for the minute that the cover counts (decision 10).
+      With something unsaved on the page, or a save that has no answer yet, whose request the load would cut off, it does not load by itself once the internet is back, nor does the page for a new version; it then says "The internet is back. Tap Load the page again." The button is there in every state, and no count holds a tap back.
     - **Said before anything is lost (added by #1677).** When only a page load is left and something on the page is unsaved, Try again does not load it: it says
       "The app must load again to open this page. Anything you have not saved may be lost." with Load the page again, which does. For a second after
       the words appear a tap does nothing, and a key held down counts once, so a double tap cannot load the page before they are read. The words go when the work
@@ -514,7 +525,8 @@ commit time as well.
       Judged is the worker the import was asked through, not the one in charge now: another tab may have put the new one there a moment after the tap, and on a slow line one may take charge minutes after it was asked for. The page looks every 5 seconds, and
       every second once that worker is known to be dead. Nothing of the app got through the dead one, so by then the app may take the internet for gone; the server is asked before that is believed. On a line where the script itself takes 11 seconds
       the new one took over after about 40, since the browser first finishes the app's own checks for a new version, and Home was there after 46, by itself (WebKit, `layout/stuck-worker.sw.test.ts`). After 18 seconds the stand-in of issue #1053 may show until then.
-    - **No import is waited for without an end.** One that neither came nor failed after 5 minutes, counted in looks, is treated the same way whoever it was asked through: a worker that lives, or none. That is more than any screen takes on a
+      A living worker that an ordinary update replaces while a screen's file is still on its way is judged like a dead one: with nothing unsaved that costs one page load, on a screen the person waits for anyway.
+    - **No import is waited for without an end.** One that neither came nor failed after 5 minutes, counted in looks (about 6 with the time of asking), is treated the same way whoever it was asked through: a worker that lives, or none. That is more than any screen takes on a
       line that still brings something; before, such an import was waited for as long as the page lived.
     - **A part of a page** (the camera scanner, and the reader inside it) never loads the page by itself. The browser would join a second try to the import that hangs, so it is not tried: the person reads "The camera did not load. Load the page
       again, or type the barcode." with the button Load the page again, which says first what it can cost while something is unsaved.
