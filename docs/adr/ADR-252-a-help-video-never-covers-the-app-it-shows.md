@@ -20,7 +20,8 @@ checked any of this: a person had to see it, and did, after the videos were publ
 1. **The app is never covered (replaces ADR-183 decision 5).** The recording of the app, all 412 x 900 of it, stands in a plain
    phone frame on the near-black of the Rincol BMS brand (#05090c). The step's number and caption stand in a band above the phone.
    Nothing we write is ever drawn on the app. The picture is 888 x 2024, of which the app fills 93 percent of the width; the help
-   player is up to 360 px wide (320 before), so the app's words stay readable on a phone 390 px wide.
+   player is up to 360 px wide (320 before) and never taller than what shows between the top bar and the tabs, so the band and the
+   player's controls are seen together. On a small phone that makes it narrower; full screen shows it large.
 2. **One calm blue ring, no red (replaces ADR-183 decision 4).** The control in use gets one still ring in the brand's blue
    (#00aeef), cut to the control's own rounded shape. It is drawn once the scrolling has ended, reads the control's place again on
    every frame and follows it, and goes just before the tap changes the screen. The rest of the screen is not dimmed. A tap is a

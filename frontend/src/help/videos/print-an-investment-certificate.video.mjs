@@ -9,7 +9,7 @@ import { investmentRow } from './lending-investments.mjs';
 export default {
   article: 'print-an-investment-certificate',
   title: 'How to print an investment certificate',
-  outcome: 'The certificate is ready to print or send.',
+  outcome: 'The certificate is ready to print.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

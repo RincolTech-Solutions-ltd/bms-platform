@@ -17,7 +17,7 @@ import { LENDING_GROUP, balancesOf, createBook } from './lending-book.mjs';
 import { comparedWith, periodsOf } from './lending.mjs';
 import { KINDS, pictureSvg } from './pictures.mjs';
 import { STAGING_TENANTS, runMark, secretNames, stagingUrl, summary } from './walkthrough.mjs';
-import { BUSINESS, CLOSING, FASTEST, GAP, LEAD, SPREAD, TAIL, UNSAID, VOICE, articleTitle, pace, problemsOf, retime, sentences, spans, stepLength, timeline, vtt, vttTime } from './record.mjs';
+import { BUSINESS, CLOSING, FASTEST, GAP, LEAD, SPREAD, TAIL, UNSAID, VOICE, articleTitle, pace, problemsOf, retime, sentences, spans, stepLength, timeline, tooFast, vtt, vttTime } from './record.mjs';
 import manifest from './manifest.json';
 
 // The how-to videos (issue #1098, ADR-162): every video script sits next to its article and has a recorded video; the videos stay
@@ -407,6 +407,21 @@ describe('the recorder', () => {
     expect(recorder).toMatch(/length > LONGEST_WAIT/);
     expect(recorder).toMatch(/s\.kind === 'error' && !script\.steps\[i\]\.meant\?\.test/);
     for (const words of ['is not whole on the screen', 'is partly under', 'runs over']) expect(OVERLAY).toContain(words);
+  });
+
+  it('makes no video, and no manifest entry, when a step would play more than two times faster', () => {
+    const steps = [{ caption: 'Tap Sell' }, { caption: 'Tap Save' }];
+    // Two seconds of words: thirty seconds of work are too many, three are not.
+    expect(tooFast(steps, [{ start: 0, end: 3 }, { start: 3, end: 6 }], [[2], [2]])).toEqual([]);
+    expect(tooFast(steps, [{ start: 0, end: 30 }, { start: 30, end: 33 }], [[2], [2]])).toEqual([expect.stringMatching(/^step 1 \(Tap Sell\) would play \d+\.\d times faster/)]);
+    // Refused before it is composed, so neither its files nor its entry are written.
+    const recorder = readFileSync(new URL('record.mjs', HERE), 'utf8');
+    const refused = recorder.indexOf('const slow = tooFast(');
+    expect(refused).toBeGreaterThan(0);
+    const refusal = recorder.slice(refused, recorder.indexOf('const made = compose('));
+    expect(refusal).toContain('if (slow.length > 0) {');
+    expect(refusal).toContain('continue;');
+    expect(recorder.indexOf('manifest[id] =')).toBeGreaterThan(refused);
   });
 
   it('writes WebVTT times and cues', () => {

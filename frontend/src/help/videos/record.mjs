@@ -134,6 +134,14 @@ export function pace(recorded, lengths, last = false) {
   return { length, starts, speed: recorded / length };
 }
 
+/** The steps that would have to play more than FASTEST times faster, each in words: such a video is not made. */
+export function tooFast(steps, marks, lengths) {
+  return marks.flatMap((m, i) => {
+    const { speed } = pace(m.end - m.start, lengths[i], i === marks.length - 1);
+    return speed > FASTEST ? [`step ${i + 1} (${steps[i].caption}) would play ${speed.toFixed(1)} times faster: it has too much to do for its words`] : [];
+  });
+}
+
 /** Moves each frame to where its step plays: `from` and `to` are the steps' starts and ends in the recording and in the video. */
 export function retime(frames, from, to) {
   const map = (t) => {
@@ -500,9 +508,14 @@ async function main() {
               rmSync(work, { recursive: true, force: true });
               continue;
             }
+            const slow = tooFast(script.steps, recording.marks, voices.steps.map((step) => step.map((v) => v.length)));
+            if (slow.length > 0) {
+              for (const f of slow) problems.push(`${id}: ${f}`);
+              log(`${id}: not made, a step is too fast`);
+              rmSync(work, { recursive: true, force: true });
+              continue;
+            }
             log(`${id}: composing ${recording.frames.length} frames`);
-            const slow = recording.marks.map((m, i) => ({ i, p: pace(m.end - m.start, voices.steps[i].map((v) => v.length), i === recording.marks.length - 1) })).filter(({ p }) => p.speed > FASTEST);
-            for (const { i, p } of slow) problems.push(`${id}: step ${i + 1} (${script.steps[i].caption}) would play ${p.speed.toFixed(1)} times faster: it has too much to do for its words`);
             const parts = await drawParts(browser, { title, captions: script.steps.map((s) => s.caption), outcome: script.outcome }, work);
             const made = compose(id, recording, voices, parts, work);
             const facts = probe(join(OUT, `${id}.mp4`));
