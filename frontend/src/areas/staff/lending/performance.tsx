@@ -114,8 +114,13 @@ export function PortfolioCardView({ card, title, day, currency, chosen, onChoose
         <button type="button" className="btn-link" aria-pressed={chosen} onClick={onChoose}>{title}</button>
       </h3>
       <div className="key-figure">
-        <span className="key-figure-label">Principal out on loan <HelpTip tip="lendingPrincipalOut" /></span>
-        <Covers days={asOf(day)} />
+        <div className="key-figure-head">
+          <div>
+            <span className="key-figure-label">Principal out on loan</span>
+            <Covers days={asOf(day)} />
+          </div>
+          <HelpTip tip="lendingPrincipalOut" />
+        </div>
         <strong className="key-figure-value num"><Amounts>{money(card.principal_outstanding_minor)}</Amounts></strong>
         <dl className="key-figure-rows">
           <Figure label="Still to collect" tip="lendingToCollect"><Amounts>{money(card.to_collect_minor)}</Amounts></Figure>
@@ -159,7 +164,7 @@ function Cards({ me, focus, onFocus }: { me: Me; focus: string | null; onFocus: 
 
 /** A statement line: its words with a "?" and the amount; `less` writes it as taken off. */
 function Line({ tip, minor, money, less = false, strong = false, extra }: { tip: HelpTipKey; minor: number; money: (m: number) => string; less?: boolean; strong?: boolean; extra?: ReactNode }) {
-  const amount = <Amounts>{less ? `less ${money(minor)}` : money(minor)}</Amounts>;
+  const amount = <span className="nowrap"><Amounts>{less ? `less ${money(minor)}` : money(minor)}</Amounts></span>;
   return (
     <div className={`lp-line${strong ? ' lp-line-total' : ''}`}>
       <dt>{HELP_TIPS[tip].label} <HelpTip tip={tip} /></dt>
@@ -197,13 +202,13 @@ export function StatementView({ statement, title }: { statement: LendingStatemen
         />
         <div className="lp-line lp-line-total">
           <dt>{HELP_TIPS.lendingNetIncome.label} <HelpTip tip="lendingNetIncome" /></dt>
-          <dd className="num"><strong><Amounts>{net}</Amounts></strong></dd>
+          <dd className="num"><strong className="nowrap"><Amounts>{net}</Amounts></strong></dd>
         </div>
       </dl>
       <dl className="lp-lines lp-context">
         <div className="lp-line">
           <dt>{HELP_TIPS.lendingArrearsNow.label} <HelpTip tip="lendingArrearsNow" /></dt>
-          <dd className="num"><Amounts>{money(statement.arrears_now_minor)}</Amounts> across {loans(statement.arrears_now_loans)}</dd>
+          <dd className="num"><Amounts>{money(statement.arrears_now_minor)}</Amounts> <span className="nowrap">across {loans(statement.arrears_now_loans)}</span></dd>
         </div>
         <div className="lp-line">
           <dt>{HELP_TIPS.lendingDisbursed.label} <HelpTip tip="lendingDisbursed" /></dt>
