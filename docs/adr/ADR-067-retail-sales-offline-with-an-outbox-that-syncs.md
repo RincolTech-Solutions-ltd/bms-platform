@@ -179,7 +179,10 @@ left, the branch, the period, the person's roles.
    (`.../retry`: the seller's device sends it on its next sync, with the same client sale id and the same
    `Idempotency-Key`: a refused request leaves no key row, since the key row and the sale commit or roll back together, so
    the key is free to send again) or discards it
-   with a reason of at least 5 characters after a confirmation (`.../discard`, audited `retail.offline_sale.discarded`). A
+   with a reason of at least 5 characters after a confirmation (`.../discard`, audited `retail.offline_sale.discarded`).
+   While a report is not decided, a later one of the same sale gives it the newest code and message (issue #1763, `V204`). Once
+   the phone gave up on a sale (`not_taken_after_retries`) it may already be recorded, and the managers' list keeps saying so:
+   a refusal that comes after that changes the message only, also after a retry, though the phone itself counts it. A
    discarded failure is marked discarded on the seller's device on its next sync, shown for a day and never sent again. The
    server refuses a sale whose client sale id belongs to a discarded failure, before any other check of the sale, with 422
    `offline_sale_discarded`, whatever key it carries; the device marks it discarded on that answer too. A failure later recorded as a sale is closed by

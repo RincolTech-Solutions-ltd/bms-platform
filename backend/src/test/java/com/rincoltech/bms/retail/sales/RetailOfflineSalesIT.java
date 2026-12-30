@@ -1341,6 +1341,62 @@ class RetailOfflineSalesIT extends IntegrationTest {
     }
 
     /**
+     * Issue #1763: a sale is refused and reported, then the phone gives up on it, then it is refused again. The manager reads
+     * that it may already be recorded from the moment the phone gave up, also after a retry, always with the newest message.
+     */
+    @Test
+    void anOpenReportTakesTheNewestStateAndNeverTurnsCertainAgain() {
+        RetailTestSupport boss = new RetailTestSupport(http, t);
+        UUID client = UUID.randomUUID();
+        Map<String, Object> report =
+                failureReport(client, offlineSale(client, Instant.now().minus(Duration.ofHours(2)), "1", 2_000));
+        String id = reportedAs(report, "period_closed", "The period is closed.");
+        assertThat(managerReads(boss, id)).isEqualTo("open|period_closed|The period is closed.");
+
+        reportedAs(report, "branch_does_not_sell", "This branch does not sell.");
+        assertThat(managerReads(boss, id)).isEqualTo("open|branch_does_not_sell|This branch does not sell.");
+
+        reportedAs(report, "not_taken_after_retries", "The server did not take this sale after 8 tries.");
+        assertThat(managerReads(boss, id))
+                .isEqualTo("open|not_taken_after_retries|The server did not take this sale after 8 tries.");
+
+        reportedAs(report, "period_closed", "The period is closed.");
+        assertThat(managerReads(boss, id)).isEqualTo("open|not_taken_after_retries|The period is closed.");
+
+        boss.post("/offline-failures/" + id + "/retry", Map.of(), MANAGER);
+        assertThat(managerReads(boss, id)).isEqualTo("retry|not_taken_after_retries|The period is closed.");
+        reportedAs(report, "branch_does_not_sell", "This branch does not sell.");
+        assertThat(managerReads(boss, id)).isEqualTo("open|not_taken_after_retries|This branch does not sell.");
+
+        // Once decided it is as the manager left it, whatever the phone reports later.
+        boss.post("/offline-failures/" + id + "/discard", Map.of("reason", "Entered again by hand"), MANAGER);
+        ResponseEntity<JsonNode> late = api.post("/offline-failures", report, SALES);
+        assertThat(late.getStatusCode()).as("%s", late.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(late.getBody().get("status").asString()).isEqualTo("discarded");
+        assertThat(late.getBody().get("message").asString()).isEqualTo("This branch does not sell.");
+    }
+
+    /** The phone reports the sale with this code and message; the id of the report. */
+    private String reportedAs(Map<String, Object> report, String code, String message) {
+        report.put("code", code);
+        report.put("message", message);
+        ResponseEntity<JsonNode> reported = api.post("/offline-failures", report, SALES);
+        assertThat(reported.getStatusCode()).as("%s", reported.getBody()).isEqualTo(HttpStatus.OK);
+        return reported.getBody().get("id").asString();
+    }
+
+    /** The one report in the manager's list, as status, code and message. */
+    private String managerReads(RetailTestSupport boss, String id) {
+        JsonNode items = boss.get("/offline-failures", MANAGER).getBody().get("items");
+        assertThat(items).hasSize(1);
+        JsonNode item = items.get(0);
+        assertThat(item.get("id").asString()).isEqualTo(id);
+        String status = item.get("status").asString();
+        String code = item.get("code").asString();
+        return status + "|" + code + "|" + item.get("message").asString();
+    }
+
+    /**
      * A manager discards a client_sale_conflict report: it is discarded, never closed as recorded by the other sale under its
      * id, and it leaves the queue.
      */
