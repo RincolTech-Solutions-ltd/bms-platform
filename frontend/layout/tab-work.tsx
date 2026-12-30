@@ -7,6 +7,7 @@ import { settleTab, signedOutOfTab, tabWork, unansweredInOtherTab } from '../src
 import { OfflineProvider } from '../src/offline/offline-context';
 import { provisionalNumber, type OutboxItem } from '../src/offline/outbox';
 import { SignOutWarning } from '../src/offline/sign-out-warning';
+import { indexedDbStore } from '../src/offline/store';
 import { testOffline } from '../src/offline/test-kit';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
@@ -38,8 +39,17 @@ const tab = {
       .filter((k) => k.startsWith('retail-draft:'))
       .map((k) => (JSON.parse(sessionStorage.getItem(k) ?? '{}') as { key: string }).key),
 };
+/** The phone's own outbox (IndexedDB), as every tab of it has it: a refused entry, taken off with its sign, and what is left. */
+const store = indexedDbStore();
+const outbox = {
+  refused: (id: string) => store.putItem({ id, scope: 'here|a', state: 'failed', entry: { kind: 'expense' } } as unknown as OutboxItem),
+  settle: async (id: string, at?: number) => (await store.settle('here|a', id, { how: 'fixed', at }))?.id,
+  sweep: (now: number) => store.sweepSettled(now, 1000),
+  left: async () => ({ items: (await store.outbox('here|a')).map((i) => i.id), signs: await store.settled('here|a') }),
+};
 export type Tab = typeof tab;
-Object.assign(window, { tab });
+export type PhoneOutbox = typeof outbox;
+Object.assign(window, { tab, outbox });
 
 const seller = mockMe('sales');
 const offline = testOffline(seller, { online: true });

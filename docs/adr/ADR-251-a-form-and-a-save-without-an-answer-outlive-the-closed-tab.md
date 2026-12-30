@@ -52,8 +52,11 @@ One thing must never happen: one payment sent from two places, or under two keys
      decision 13(e), now for a sale and for the outbox's own tries too). Send again is the main button of such a form, in place of Save, until the person answers or starts a new entry. One
      that was refused for certain keeps Save, since it can be put right in the form. Save there has the outbox send it again, so none is left behind that Fix would later record under a new key.
      The promise holds for every route the outbox uses, since each records an entry once for good (ADR-249). A form's own save outside the outbox does not have it, and has the 6 days.
-   - **Another tab may have settled it.** Before Send again, and before Save sends such an entry again, the tab reads the outbox as it is stored. When the entry is gone (put right or discarded
-     there) nothing is sent: its key is marked as one that is only to be checked, and the form says so. When it is no longer refused, the form shows how it stands.
+   - **Another tab may have settled it.** Fix and Discard leave a sign under the old id, "put right" or "discarded", in the same transaction that takes the entry off the phone. It is in the
+     outbox's own database, so every tab finds it, whenever it reads the outbox and also after a restart. Before Send again, and before Save, the tab looks for it: nothing goes under that id any
+     more, and the form or the list says what happened ("This was put right already. Check whether it was recorded before you enter it again."). The sign holds nothing of the entry, only the id, which of the two, and
+     when. It goes after the same 30 days by the server's clock. Only a refused entry can be taken off, so when one tab sends it again first, Fix and Discard in the other do nothing and that tab shows how it stands.
+   - **A try that the end of the app cut off** counts as one without an answer: an entry read back as being sent may be recorded, whatever the next answer is.
    - The age counts from when the key first went, by the server's clock (the `Date` header of its answers), never by the phone's. Between two answers the
      time is known within bounds only. The mark is given the earliest it can be, counted on by the clock of the page, which nobody can move. The age is
      judged by the latest it can be, by whichever clock says that more has passed. The next answer puts both right.
@@ -90,7 +93,8 @@ The first screen waits for the take-over, a few milliseconds as a rule and 3 sec
 - A start that takes over 3 seconds (a browser slow to give its locks). The forms are open by then, so nothing is changed under them: what the tab holds stays, and
   what closed tabs left waits for the next start. If another tab took an entry over while this one slept, its key is then in two open tabs, and a mark set by the other
   is not seen here. That is accepted: it takes a tab that the phone ended, another one opened meanwhile, and a slow start, and within 7 days the server still knows the key.
-- A form that is open while another tab puts its entry right or discards it learns of it when Send again or Save is tapped, not before.
+- A form that is open while another tab puts its entry right or discards it learns of it when it reads the outbox again (a sync does), or when Send again or Save is tapped, not before.
+- A tab with an older version leaves no sign. Its Fix or Discard is noticed only by a tab that still showed the entry as refused.
 - After a try without an answer Fix and Discard of a refused entry come one Send again later than before.
 - A tab that is open does not get what another leaves when it closes; the next start does.
 - A tab with the old version writes no record, so the others do not know of its saves until it has the new one.
@@ -99,5 +103,5 @@ The first screen waits for the take-over, a few milliseconds as a rule and 3 sec
 - A sleeping tab that never found room for its record keeps its own copy. No other tab can have it.
 
 Tests: `tab-work.dom.test.ts` (a tab that dies at each write, sign-out, no room, no locks, the clocks, a slow start), `outbox-owns-its-saves.dom.test.tsx`
-(the real outbox and a form with the same save), and `layout/tab-work*.layout.test.ts` with real
+(the real outbox and a form with the same save, put right or discarded in another tab), `sync-engine.test.ts` (the sign), and `layout/tab-work*.layout.test.ts` with real
 tabs in Chromium and WebKit.

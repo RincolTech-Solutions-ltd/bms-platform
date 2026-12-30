@@ -150,7 +150,7 @@ function keepSince(i: Item): void {
   if (i.at !== undefined) since.set(sinceOf(i), i.at);
 }
 /** The time of the server, while it is known. */
-const timeNow = (): number | undefined => (serverTimeInDoubt() ? undefined : (serverNow() ?? undefined));
+export const serverTimeNow = (): number | undefined => (serverTimeInDoubt() ? undefined : (serverNow() ?? undefined));
 /** Goes up when the person of this tab leaves it: an answer that comes later is not of the next one. */
 let epoch = 0;
 export const tabEpoch = (): number => epoch;
@@ -192,7 +192,7 @@ function itemsHere(): Item[] {
     const busy = get(store, BUSY + name) === '1';
     if (sent.length === 0 && !busy) continue;
     const item: Item = { name, key, draft, busy, ...(sent.length === 0 ? {} : { sent }) };
-    const at = since.get(sinceOf(item)) ?? timeNow();
+    const at = since.get(sinceOf(item)) ?? serverTimeNow();
     if (at !== undefined) item.at = at;
     keepSince(item);
     items.push(item);
@@ -356,7 +356,7 @@ function onlyThatItWent(i: Item): Item {
  * nothing. Counted from when the server was first heard with it here. While the server is not heard nothing goes: no clock of the phone decides.
  */
 function stillKept(i: Item): Item | null {
-  const now = timeNow();
+  const now = serverTimeNow();
   if (now === undefined) return i;
   const at = i.at ?? now;
   if (now - at >= (i.sent ? SENT_FOR_MS : DRAFT_FOR_MS)) return null;

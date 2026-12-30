@@ -28,7 +28,9 @@ const { usePersistedDraft } = await import('../areas/staff/retail/idempotency');
 const { SaveButton, SentEarlier, UnsureEntry, useHeldInOutbox } = await import('../areas/staff/retail/clear-form');
 const { RecordSale } = await import('../areas/staff/retail/sale');
 const { setAccessToken } = await import('../auth/session');
-const { useEntrySave } = await import('./keep-entry');
+const { SETTLED_WORDS } = await import('./entry-state');
+const { KeptOnPhone, useEntrySave } = await import('./keep-entry');
+const { ProvisionalReceipt } = await import('./offline-sale');
 const { OfflineProvider, browserServices } = await import('./offline-context');
 const { memoryStore, scopeOf } = await import('./store');
 const { testOffline } = await import('./test-kit');
@@ -60,9 +62,9 @@ async function openedAfter(days: number, name: string, entry?: OutboxItem['entry
   hearServerTime(new Date().toUTCString());
   await settleTab(who);
   expect(sessionStorage.getItem('bms-key-sent:k-first')).toBe(String(days < 6 ? then : -then));
-  const show = (form: ReactElement) => render(
+  const show = (form: ReactElement, tab = offline) => render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <StaffContext.Provider value={{ me, branch }}><OfflineProvider value={offline}>{form}</OfflineProvider></StaffContext.Provider>
+      <StaffContext.Provider value={{ me, branch }}><OfflineProvider value={tab}>{form}</OfflineProvider></StaffContext.Provider>
     </QueryClientProvider>,
   );
   return { offline, show };
@@ -229,6 +231,95 @@ it('saved again from a form whose given-up entry another tab took off: nothing g
   const { result, send } = saver(offline);
   await expect(result.current.save({ kind: 'expense', body: expense.body, key: 'k-first', branchId: branch, detail: 'Test' } as never, send)).rejects.toThrow(SENT_EARLIER_WORDS);
   expect(send).not.toHaveBeenCalled();
+  // From now on the key is only to be checked, so a second Save does not send it either.
+  expect(Number(sessionStorage.getItem('bms-key-sent:k-first'))).toBeLessThan(0);
+});
+
+it('an entry shown as saved on this phone, put right in another tab: it says so, and offers nothing for the old one', async () => {
+  const { offline, tab2, show } = await refusedTwice();
+  const item = offline.engine.snapshot().items.find((i) => i.id === 'k-first')!;
+  show(<KeptOnPhone item={item} note="Test note" onNew={() => undefined} />);
+  expect(button('Send again')).toBeTruthy();
+  await tab2.engine.takeBack('k-first', 'fixed');
+  await act(async () => offline.engine.syncNow());
+  const says = screen.getByTestId('kept-on-phone').textContent;
+  expect(says).toContain('Not on this phone any more');
+  expect(says).toContain(SETTLED_WORDS.fixed);
+  expect(says).not.toMatch(/Saved on this phone|Test note/);
+  expect(button('Send again')).toBeNull();
+});
+
+/** Refused twice under its key, so it is certain and has Fix and Discard; tab 1 still holds it in its form. */
+async function refusedTwice() {
+  const phone = await openedAfter(1, 'expense:x', expense);
+  answer(422, { code: 'validation_failed', detail: 'Test refusal.' });
+  await act(async () => phone.offline.engine.sync());
+  await act(async () => phone.offline.engine.sendAgain('k-first'));
+  expect(posts().filter((k) => k === 'k-first')).toHaveLength(2);
+  const { store, engine } = phone.offline;
+  const again = () => testOffline(me, { store, deps: browserServices().engineDeps(store, phone.offline.scope) })!;
+  const tab2 = again();
+  await tab2.engine.load();
+  answer(201, { id: 'made' });
+  network.mockClear();
+  return { ...phone, engine, tab2, again };
+}
+
+it.each([
+  ['fixed', 'at once'], ['fixed', 'after this tab read the outbox again'], ['fixed', 'after a restart'],
+  ['discarded', 'at once'], ['discarded', 'after this tab read the outbox again'], ['discarded', 'after a restart'],
+] as const)('%s in another tab: this one, %s, sends nothing under the old key by Save or Send again, and says what happened', async (how, when) => {
+  const { show, offline, tab2, again } = await refusedTwice();
+  const mark = sessionStorage.getItem('bms-key-sent:k-first')!;
+  expect(Number(mark)).toBeGreaterThan(0);
+  expect((await tab2.engine.takeBack('k-first', how))?.id).toBe('k-first');
+  // What was fixed is saved from its form there, under a key of its own.
+  if (how === 'fixed') await saver(tab2).save('k-fixed');
+  const tab1 = when === 'after a restart' ? again() : offline;
+  // A tab has a mark of its own, which the other one did not touch. After a restart it may come back after the outbox was read.
+  sessionStorage.setItem('bms-key-sent:k-first', mark);
+  if (when === 'after a restart') {
+    await act(async () => tab1.engine.load());
+    sessionStorage.setItem('bms-key-sent:k-first', mark);
+  }
+  if (when === 'after this tab read the outbox again') await act(async () => tab1.engine.syncNow());
+  show(<Form name="expense:x" />, tab1);
+  if (when === 'at once') await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Send again' })));
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe(SETTLED_WORDS[how]));
+  expect(document.body.textContent).not.toContain('never saved twice');
+  expect(button('Send again')).toBeNull();
+  await act(async () => tab1.engine.sendAgain('k-first'));
+  const { result, send } = saver(tab1);
+  await expect(result.current.save({ kind: 'expense', body: expense.body, key: 'k-first', branchId: branch, detail: 'Test' } as never, send)).rejects.toThrow(SETTLED_WORDS[how]);
+  expect(send).not.toHaveBeenCalled();
+  await act(async () => tab1.engine.syncNow());
+  expect(posts()).not.toContain('k-first');
+  // The form is free for another entry after its question.
+  asksFirst('Start again');
+});
+
+it('Save in this tab, the first to meet that another tab fixed it: nothing goes, and the form says so', async () => {
+  const { offline, tab2 } = await refusedTwice();
+  await tab2.engine.takeBack('k-first', 'fixed');
+  const { result, send } = saver(offline);
+  await expect(act(async () => result.current.save({ kind: 'expense', body: expense.body, key: 'k-first', branchId: branch, detail: 'Test' } as never, send))).rejects.toThrow(SETTLED_WORDS.fixed);
+  expect(send).not.toHaveBeenCalled();
+  expect(posts()).toEqual([]);
+});
+
+it.each([['one refusal after a lost answer', 1, 'not_taken_after_retries'], ['a second refusal', 2, 'forbidden']])('a sale after %s: what the manager is told of it, and what its receipt says', async (_, refusals, code) => {
+  const { offline, show } = await openedAfter(1, SALE);
+  const now = () => offline.engine.snapshot().items.find((i) => i.id === 'k-first')!;
+  await offline.store.putItem({ ...now(), lost: true, refusals: refusals - 1, formUntil: undefined });
+  await offline.engine.load();
+  answer(403, { code: 'forbidden', detail: 'Test refusal.' });
+  await act(async () => offline.engine.syncNow());
+  const reports = network.mock.calls.map(([r]) => r).filter((r) => r.method === 'POST' && r.url.endsWith('/offline-failures'));
+  expect(((await reports[0]!.clone().json().catch(() => null)) as { code?: string } | null)?.code).toBe(code);
+  show(<ProvisionalReceipt item={now()} onNew={() => undefined} />);
+  const says = screen.getByRole('alert').textContent;
+  if (refusals === 1) expect(says).toBe('This may already be recorded, so check whether it was recorded before you enter it again. Test refusal.');
+  else expect(says).toBe('The server did not record this sale: Test refusal. A manager can discard it.');
 });
 
 it('two notes on Sell: selling again takes two taps, and both are gone', async () => {

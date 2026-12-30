@@ -4,6 +4,7 @@ import type { Product } from '../api/retail';
 import type { Draft } from '../areas/staff/retail/sale-state';
 import { mayKeepOnPhone, offlineProblem, offlineSale, refreshCatalogue, searchCatalogue, sellingBranchesOf, serverIso } from './catalogue';
 import { PING_TIMEOUT_MS, browserConnectivity, createConnectivity } from './connectivity';
+import { applyOutcome, mayBeRecorded } from './outbox';
 import { memoryStore, scopeOf } from './store';
 
 // The catalogue copy, the offline sale request and the connection watch (issue #458, ADR-067 decisions 2, 3 and 4;
@@ -239,5 +240,13 @@ describe('a sale whose answer was lost', () => {
     expect(() =>
       offlineSale({ draft, clientSaleId: 'k1', key: 'k2', scope: 's', branchName: 'Test Branch A', sent: { body: { payment_method: 'credit' } as never, at: '2026-10-22T09:00:00Z' }, now: new Date() }),
     ).toThrow(/credit sale/);
+  });
+
+  it('is marked as sent before, so its first refusal is not certain; one made offline is not (issue #1734)', () => {
+    const draft = { branchId: 'b1', method: 'cash', customerId: '', newBuyerName: '', newBuyerContact: '', dueDate: '', lines: [{ product: cable, qty: '1', price: '2000' }] } as unknown as Draft;
+    const make = (sent?: { body: never; at: string }) => offlineSale({ draft, clientSaleId: 'k1', key: 'k2', scope: 's', branchName: 'Test Branch A', sent, now: new Date('2026-10-22T09:00:00Z') });
+    const refused = (sale: ReturnType<typeof make>) => mayBeRecorded(applyOutcome(sale, { kind: 'refused', code: 'forbidden', message: 'Test refusal.' }, 0));
+    expect(refused(make({ body: { payment_method: 'cash' } as never, at: '2026-10-22T09:00:00Z' }))).toBe(true);
+    expect(refused(make())).toBe(false);
   });
 });

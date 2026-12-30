@@ -164,6 +164,32 @@ describe('the sheet', () => {
     expect(await screen.findByText('Nothing is waiting to sync.')).toBeTruthy();
   });
 
+  it('gives a sale whose key was already used no Send again, which would be refused each time (issue #1734)', async () => {
+    const offline = testOffline(seller, { online: true });
+    if (!offline) throw new Error('a seller sells offline');
+    await withItems(offline, [item('a', 1, { state: 'failed', error: { code: 'idempotency_key_reused', message: 'Test refusal.' } })]);
+    show(offline);
+    fireEvent.click(screen.getByRole('button', { name: /failed|attention/ }));
+    const list = await screen.findByRole('list', { name: 'Waiting to sync' });
+    expect(list.textContent).toContain('A manager can discard it.');
+    expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull();
+  });
+
+  it.each([['fixed', 'This was put right already.'], ['discarded', 'This was discarded already, so it is not sent.']] as const)('Send again of an entry that another tab %s: nothing goes, and the list says why (issue #1734)', async (how, words) => {
+    const send = vi.fn(async () => ({ status: 201, body: { id: 's1' } }));
+    const offline = testOffline(seller, { online: true, deps: { send } });
+    if (!offline) throw new Error('a seller sells offline');
+    const entry = { kind: 'expense', path: '/api/v1/retail/expenses', body: { amount_minor: 500 }, words: 'Expense, Test' } as unknown as OutboxItem['entry'];
+    await withItems(offline, [item('a', 1, { request: undefined, entry, state: 'failed', error: { code: 'forbidden', message: 'Test refusal.' } })]);
+    show(offline);
+    fireEvent.click(screen.getByRole('button', { name: /failed|attention/ }));
+    await offline.store.settle(offline.scope, 'a', { how });
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Send again' })));
+    await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain(words));
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull();
+  });
+
   it('says to sign in again when the session expired', async () => {
     const offline = testOffline(seller, { online: true, deps: { send: async () => ({ status: 401, body: {} }) } });
     if (!offline) throw new Error('a seller sells offline');

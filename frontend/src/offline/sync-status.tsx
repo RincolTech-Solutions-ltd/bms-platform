@@ -5,7 +5,7 @@ import { api, problemOf } from '../api/client';
 import { BusyButton } from '../app/ui/BusyButton';
 import { useBackCloses } from '../app/back';
 import { money } from '../areas/staff/retail/ui';
-import { EntryState, MAY_BE_RECORDED_WORDS, SEND_AGAIN_WORDS, entryStateWords, makerName, mayBeRecorded } from './entry-state';
+import { EntryState, KEY_REUSED_CODE, MAY_BE_RECORDED_WORDS, SEND_AGAIN_WORDS, SETTLED_WORDS, entryStateWords, makerName, mayBeRecorded } from './entry-state';
 import { GAVE_UP_CODE, discarded, failedCount, heldWords, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 import { Amounts } from '../components/Amounts';
@@ -153,6 +153,7 @@ function SyncSheet({ online, onClose }: { online: boolean; onClose: () => void }
           Your sign-in has expired. Sign in again to send the waiting sales.
         </p>
       )}
+      {outbox.notSent && <p role="status">{SETTLED_WORDS[outbox.notSent]}</p>}
       {list.length === 0 ? (
         <p>Nothing is waiting to sync.</p>
       ) : (
@@ -220,9 +221,12 @@ function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
           <p className="sync-reason">{entryStateWords(item)}</p>
           {mayBeRecorded(item) && <p className="muted">{item.error?.message}</p>}
           {item.decision === 'retry' ? <p className="muted">A manager asked for it to be sent again.</p> : !mayBeRecorded(item) && <p className="muted">A manager can discard it.</p>}
-          <button type="button" className="btn-sm" onClick={onAgain}>
-            Send again
-          </button>
+          {/* A key that was already used is only refused again (issue #1576). */}
+          {item.error?.code !== KEY_REUSED_CODE && (
+            <button type="button" className="btn-sm" onClick={onAgain}>
+              Send again
+            </button>
+          )}
         </>
       ) : item.state === 'held' ? (
         // Kept as it is for the person who made it, never typed again (issue #852).

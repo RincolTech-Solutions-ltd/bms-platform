@@ -1,6 +1,7 @@
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { api, type Me } from '../api/client';
+import { serverTimeNow } from '../app/tab-work';
 import { onlyToCheck, sentByOutbox } from '../api/sent-keys';
 import { LIST_PRICE_KEYS, retail } from '../api/retail';
 import { getAccessToken, refreshFailedOffline, refreshSession, signedInUser, subscribe as onToken } from '../auth/session';
@@ -271,6 +272,7 @@ export function browserServices(): OfflineServices {
       refreshUnreachable: refreshFailedOffline,
       noNetwork: () => navigator.onLine === false,
       gone: onlyToCheck,
+      serverTime: serverTimeNow,
       serverUp: async () => !refreshFailedOffline() && (await connectivity.check()),
       // Two tabs of the app never send the same outbox at once.
       exclusive: browserTabLock(`bms-offline-sync:${scope}`),

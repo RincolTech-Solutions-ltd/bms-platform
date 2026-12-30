@@ -24,6 +24,14 @@ export interface Catalogue {
   listsOff?: boolean;
 }
 
+/** What became of a refused entry that its maker took off the phone (issue #1734): Fix opened it in its form under a new key, or it was discarded. */
+export type SettledHow = 'fixed' | 'discarded';
+/**
+ * The sign it leaves under its old id, so no other tab, and none after a restart, sends it again under the old key. Nothing of the entry is in it.
+ * `at`: when, by the server's clock; put in later when that was not known.
+ */
+export interface Settled { how: SettledHow; at?: number }
+
 export interface OfflineStore {
   outbox(scope: string): Promise<OutboxItem[]>;
   /** Every queued item on this device, whoever made it (to say what other people left waiting on a shared phone). */
@@ -32,6 +40,12 @@ export interface OfflineStore {
   /** Adds a new item; rejects with a `ConstraintError` when one with its id is there already. */
   addItem(item: OutboxItem): Promise<void>;
   deleteItem(id: string): Promise<void>;
+  /** Takes a failed entry off the phone and leaves its sign, both or neither; undefined, and nothing done, when it is no longer a failed entry. */
+  settle(scope: string, id: string, sign: Settled): Promise<OutboxItem | undefined>;
+  /** The signs of a person, by the old id of each entry. */
+  settled(scope: string): Promise<Record<string, Settled>>;
+  /** Takes away every sign older than `keepMs`, of whichever person, at `now` by the server's clock. */
+  sweepSettled(now: number, keepMs: number): Promise<void>;
   catalogue(scope: string): Promise<Catalogue | null>;
   putCatalogue(scope: string, catalogue: Catalogue): Promise<void>;
   deleteCatalogue(scope: string): Promise<void>;
@@ -52,6 +66,12 @@ export function scopeOf(host: string, userId: string): string {
   return `${host}|${userId}`;
 }
 
+const SIGNS = 'settled:';
+const takenOff = (item: OutboxItem | undefined, scope: string): item is OutboxItem => item?.scope === scope && item.state === 'failed' && item.entry !== undefined;
+/** What is left of `signs` at `now`. */
+const swept = (signs: Record<string, Settled>, now: number, keepMs: number): Record<string, Settled> =>
+  Object.fromEntries(Object.entries(signs).map(([id, s]) => [id, { ...s, at: s.at ?? now }] as const).filter(([, s]) => now - s.at < keepMs));
+
 export function memoryStore(): OfflineStore {
   const items = new Map<string, OutboxItem>();
   const kv = new Map<string, unknown>();
@@ -65,6 +85,15 @@ export function memoryStore(): OfflineStore {
       items.set(item.id, copy(item));
     },
     deleteItem: async (id) => void items.delete(id),
+    settle: async (scope, id, sign) => {
+      const item = items.get(id);
+      if (!takenOff(item, scope)) return undefined;
+      items.delete(id);
+      kv.set(SIGNS + scope, { ...(kv.get(SIGNS + scope) as object | undefined), [id]: copy(sign) });
+      return copy(item);
+    },
+    settled: async (scope) => copy((kv.get(SIGNS + scope) as Record<string, Settled> | undefined) ?? {}),
+    sweepSettled: async (now, keepMs) => [...kv.keys()].filter((k) => k.startsWith(SIGNS)).forEach((k) => kv.set(k, swept(kv.get(k) as Record<string, Settled>, now, keepMs))),
     catalogue: async (scope) => copy((kv.get(`catalogue:${scope}`) as Catalogue | undefined) ?? null),
     putCatalogue: async (scope, c) => void kv.set(`catalogue:${scope}`, copy(c)),
     deleteCatalogue: async (scope) => void kv.delete(`catalogue:${scope}`),
@@ -105,7 +134,7 @@ function open(factory: IDBFactory): Promise<IDBDatabase> {
  */
 export function indexedDbStore(factory: IDBFactory = indexedDB): OfflineStore {
   let db: Promise<IDBDatabase> | null = null;
-  const tx = async <T,>(name: 'outbox' | 'kv', mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+  const begin = async (names: string | string[], mode: IDBTransactionMode): Promise<IDBTransaction> => {
     const opened = (db ??= open(factory));
     let database: IDBDatabase;
     try {
@@ -114,14 +143,20 @@ export function indexedDbStore(factory: IDBFactory = indexedDB): OfflineStore {
       if (db === opened) db = null;
       throw e;
     }
-    const t = database.transaction(name, mode);
-    const r = work(t.objectStore(name));
-    return new Promise<T>((resolve, reject) => {
-      const failed = () => reject(t.error ?? r.error ?? new Error('This phone could not save it.'));
-      t.oncomplete = () => resolve(r.result);
+    return database.transaction(names, mode);
+  };
+  /** What `result` gives once `t` is written for good. */
+  const done = <T,>(t: IDBTransaction, result: () => T, error: () => DOMException | null = () => null): Promise<T> =>
+    new Promise<T>((resolve, reject) => {
+      const failed = () => reject(t.error ?? error() ?? new Error('This phone could not save it.'));
+      t.oncomplete = () => resolve(result());
       t.onabort = failed;
       t.onerror = failed;
     });
+  const tx = async <T,>(name: 'outbox' | 'kv', mode: IDBTransactionMode, work: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+    const t = await begin(name, mode);
+    const r = work(t.objectStore(name));
+    return done(t, () => r.result, () => r.error);
   };
   const get = async <T,>(key: string): Promise<T | null> => ((await tx('kv', 'readonly', (s) => s.get(key))) as T | undefined) ?? null;
   const put = async (key: string, value: unknown) => void (await tx('kv', 'readwrite', (s) => s.put(value, key)));
@@ -132,6 +167,35 @@ export function indexedDbStore(factory: IDBFactory = indexedDB): OfflineStore {
     putItem: async (item) => void (await tx('outbox', 'readwrite', (s) => s.put(item))),
     addItem: async (item) => void (await tx('outbox', 'readwrite', (s) => s.add(item))),
     deleteItem: async (id) => void (await tx('outbox', 'readwrite', (s) => s.delete(id))),
+    settle: async (scope, id, sign) => {
+      const t = await begin(['outbox', 'kv'], 'readwrite');
+      const outbox = t.objectStore('outbox');
+      const kv = t.objectStore('kv');
+      let taken: OutboxItem | undefined;
+      const read = outbox.get(id) as IDBRequest<OutboxItem | undefined>;
+      read.onsuccess = () => {
+        if (!takenOff(read.result, scope)) return;
+        taken = read.result;
+        outbox.delete(id);
+        const signs = kv.get(SIGNS + scope) as IDBRequest<Record<string, Settled> | undefined>;
+        signs.onsuccess = () => void kv.put({ ...signs.result, [id]: sign }, SIGNS + scope);
+      };
+      return done(t, () => taken);
+    },
+    settled: async (scope) => (await get<Record<string, Settled>>(SIGNS + scope)) ?? {},
+    sweepSettled: async (now, keepMs) => {
+      const t = await begin('kv', 'readwrite');
+      const at = t.objectStore('kv').openCursor(IDBKeyRange.bound(SIGNS, `${SIGNS}\uffff`));
+      at.onsuccess = () => {
+        const here = at.result;
+        if (!here) return;
+        const left = swept(here.value as Record<string, Settled>, now, keepMs);
+        if (Object.keys(left).length === 0) here.delete();
+        else here.update(left);
+        here.continue();
+      };
+      return done(t, () => undefined);
+    },
     catalogue: (scope) => get<Catalogue>(`catalogue:${scope}`),
     putCatalogue: (scope, c) => put(`catalogue:${scope}`, c),
     deleteCatalogue: (scope) => del(`catalogue:${scope}`),

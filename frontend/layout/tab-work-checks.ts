@@ -1,12 +1,12 @@
 import type { Browser, BrowserContextOptions, Page } from 'playwright';
 import { expect } from 'vitest';
 import { openLayout } from './open';
-import type { Tab } from './tab-work';
+import type { PhoneOutbox, Tab } from './tab-work';
 
 // What a closed tab leaves to the next one (issue #1734, ADR-251), in real tabs of one browser with its own locks and storage.
 
 declare global {
-  interface Window { tab: Tab }
+  interface Window { tab: Tab; outbox: PhoneOutbox }
 }
 const A = 'person-a';
 
@@ -127,5 +127,27 @@ export async function checkSignOut(browser: Browser, options: BrowserContextOpti
   await page.evaluate(() => window.tab.signOut('person-b'));
   await settle(page);
   expect(await keys(page)).toEqual(['k1']);
+  await close();
+}
+
+/** The sign of an entry that was fixed or discarded, in the browser's own IndexedDB: of two tabs one takes it, the other finds the sign, also after a restart. */
+export async function checkSettledSign(browser: Browser, options: BrowserContextOptions) {
+  const { open, close } = await phone(browser, options);
+  const [one, two] = [await open(), await open()];
+  await one.evaluate(async () => { await window.outbox.refused('k1'); await window.outbox.refused('k2'); });
+  const took = await Promise.all([one, two].map((p) => p.evaluate(() => window.outbox.settle('k1', 500))));
+  expect(took.filter(Boolean)).toEqual(['k1']);
+  expect(await two.evaluate(() => window.outbox.settle('never-there'))).toBeUndefined();
+  await one.close();
+  await two.close();
+  const next = await open();
+  expect(await next.evaluate(() => window.outbox.left())).toEqual({ items: ['k2'], signs: { k1: { how: 'fixed', at: 500 } } });
+  // One with no time gets it at the first sweep, and each goes by its own.
+  await next.evaluate(async () => { await window.outbox.settle('k2'); await window.outbox.sweep(1499); });
+  expect(await next.evaluate(() => window.outbox.left())).toEqual({ items: [], signs: { k1: { how: 'fixed', at: 500 }, k2: { how: 'fixed', at: 1499 } } });
+  await next.evaluate(() => window.outbox.sweep(1500));
+  expect((await next.evaluate(() => window.outbox.left())).signs).toEqual({ k2: { how: 'fixed', at: 1499 } });
+  await next.evaluate(() => window.outbox.sweep(2499));
+  expect((await next.evaluate(() => window.outbox.left())).signs).toEqual({});
   await close();
 }

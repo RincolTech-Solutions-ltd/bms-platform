@@ -1,7 +1,7 @@
 import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
-import { checkEndedTab, checkOneTabTakesIt, checkReloadKeepsIt, checkSignOut, checkSignOutElsewhere } from './tab-work-checks';
+import { checkEndedTab, checkOneTabTakesIt, checkReloadKeepsIt, checkSettledSign, checkSignOut, checkSignOutElsewhere } from './tab-work-checks';
 
 // Issue #1734 (ADR-251) in Chromium: what a closed tab leaves to the next one, in real tabs, and the question of sign-out while a save has no
 // answer on a phone 320 and 360 wide, light and dark, also with the large text setting. SHOTS=<folder> keeps a picture of each at 360.
@@ -21,6 +21,7 @@ describe('what a closed tab leaves', () => {
   it('after a sign-out it is there for the same person alone', () => checkSignOut(browser, {}));
   it('a tab that was ended does not bring back what another took over', () => checkEndedTab(browser, {}));
   it('a sign-out in one tab clears the plain drafts of the others', () => checkSignOutElsewhere(browser, {}));
+  it('of two tabs one takes a refused entry off, and its sign stays until its time', () => checkSettledSign(browser, {}));
 });
 
 describe.each([320, 360])('the question of sign-out at %ipx', (width) => {

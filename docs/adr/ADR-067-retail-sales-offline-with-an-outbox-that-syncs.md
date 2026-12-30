@@ -297,7 +297,8 @@ left, the branch, the period, the person's roles.
     saved already) is a refusal, not a retry, except `transaction_conflict` and `lock_timeout` (issue #1710): the server was
     busy with other work and saved nothing, so the entry goes again under its key like after a 5xx. (e) **Refused.** The entry stays on the phone with the server's words; it does
     not hold up the entries behind it and is never reported to a manager (the server has no record of it): its maker taps Fix
-    (its form opens on it with a new key), Send again, or Discard (asked first). Fix and Discard are not offered when the
+    (its form opens on it with a new key), Send again, or Discard (asked first). Fix and Discard leave a sign under its old id, so no tab sends it
+    again under the old key (ADR-251 decision 6). Fix and Discard are not offered when the
     server may hold the entry (it gave up after its tries, or was still recording it): a new key, or the entry discarded
     and typed again, could record it twice, so only Send again, under its own key, is, with "This may already be
     recorded. Send again to check; it is never recorded twice."; Fix and Discard are offered once the server has refused

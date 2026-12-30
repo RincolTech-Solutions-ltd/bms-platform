@@ -3,7 +3,7 @@ import { Answers } from '../../../app/ui/ActionBar';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { ListRow } from '../../../app/ui/ListRow';
 import { SENT_EARLIER, sentOn, sentTooLongAgo } from '../../../api/sent-keys';
-import { KEY_REUSED_CODE, entryStateWords, mayBeRecorded, serverHasWords } from '../../../offline/entry-state';
+import { KEY_REUSED_CODE, SETTLED_WORDS, entryStateWords, mayBeRecorded, serverHasWords } from '../../../offline/entry-state';
 import { mayForget } from '../../../offline/keep-entry';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import type { OutboxItem } from '../../../offline/outbox';
@@ -29,6 +29,12 @@ export interface EntryOf {
   onClear: () => void;
   /** What the button to a new entry says. */
   children?: string;
+}
+
+/** What to say of what went under `key` once it can only be checked: how it was settled, where the outbox knows that, else what it was and when. */
+function useCheckWords(key: string, form: string | undefined): { words: string; settled: boolean } {
+  const how = useOutbox().settled?.[key];
+  return { words: how ? SETTLED_WORDS[how] : sentEarlierWords(form, sentOn(key)), settled: how !== undefined };
 }
 
 const maySendAgain = (held: OutboxItem | undefined): held is OutboxItem & { state: 'failed' } => held?.state === 'failed' && held.error?.code !== KEY_REUSED_CODE;
@@ -105,13 +111,14 @@ export function MaybeSaved({ onClear, sentKey, error, row = false, reused = fals
 }) {
   const [asking, setAsking] = useState(false);
   const held = useHeldInOutbox(sentKey);
+  const check = useCheckWords(sentKey, formNameOf(sentKey));
   if (held) return null;
-  const old = sentTooLongAgo(sentKey);
+  const old = check.settled || sentTooLongAgo(sentKey);
   const said = reused || (old && (error as { code?: string } | null | undefined)?.code === SENT_EARLIER);
   const way = asking ? <ClearQuestion reused={reused} onYes={() => { setAsking(false); onClear(); }} onNo={() => setAsking(false)} />
     : row ? <ListRow title={children} tone="danger" chevron={false} onClick={() => setAsking(true)} />
       : <button type="button" onClick={() => setAsking(true)}>{children}</button>;
-  if (asking || (old && !said)) return <NoteBox>{old && !said && <p role="status">{sentEarlierWords(formNameOf(sentKey), sentOn(sentKey))}</p>}{way}</NoteBox>;
+  if (asking || (old && !said)) return <NoteBox>{old && !said && <p role="status">{check.words}</p>}{way}</NoteBox>;
   return (
     <div className="stack" data-testid="maybe-saved">
       {!said && <p className="hint" role="status">This may already be saved. Send it again to check: it is never saved twice.{note && ` ${note}`}</p>}
@@ -132,11 +139,12 @@ export function useSentEarlier(formKey: string): { notes: Earlier[]; forget: (no
 function Note({ note, onForget }: { note: Earlier; onForget: () => void }) {
   const [asking, setAsking] = useState(false);
   const held = useHeldInOutbox(note.key);
+  const check = useCheckWords(note.key, note.form);
   // The outbox sends it by itself, so there is nothing to check.
   const goes = held !== undefined && held.state !== 'failed';
   return (
     <NoteBox held={held}>
-      {held ? <HeldWords held={held} /> : <p role="status">{sentEarlierWords(note.form, sentOn(note.key))}</p>}
+      {held ? <HeldWords held={held} /> : <p role="status">{check.words}</p>}
       {maySendAgain(held) && <SendAgain held={held} />}
       {asking ? <NoteQuestion onYes={onForget} onNo={() => setAsking(false)} /> : <button type="button" onClick={() => (goes ? onForget() : setAsking(true))}>Remove this note</button>}
     </NoteBox>

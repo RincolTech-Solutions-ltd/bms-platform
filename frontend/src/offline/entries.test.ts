@@ -119,9 +119,9 @@ describe('an entry kept on the phone', () => {
     // The count is what still waits: the refused one, with its own word.
     expect(statusWords('online', waiting(engine.snapshot().items).length, failedCount(engine.snapshot().items))).toBe('Online, 1 waiting to sync, 1 failed');
     // Its maker discards it: gone from the phone, nothing more sent.
-    expect((await engine.takeBack('k-bad'))?.key).toBe('k-bad');
+    expect((await engine.takeBack('k-bad', 'fixed'))?.key).toBe('k-bad');
     expect(waiting(engine.snapshot().items)).toHaveLength(0);
-    expect(await engine.takeBack('k-good')).toBeUndefined();
+    expect(await engine.takeBack('k-good', 'fixed')).toBeUndefined();
   });
 
   it('says what became of an entry the server had already, when it is sent again late (#1740)', () => {

@@ -10,6 +10,7 @@ import { WORDS } from '../app/glossary';
 import { Amounts } from '../components/Amounts';
 import { exponentOf, formatMinor, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
+import type { SettledHow } from './store';
 import { draftInProgress, restoreDraft } from '../areas/staff/retail/idempotency';
 import { DAY_FIELDS } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
@@ -43,6 +44,11 @@ export function serverHasWords(item: OutboxItem): string {
  * good (ADR-249, whose table `entries.test.ts` reads for every kind).
  */
 export const SEND_AGAIN_WORDS = 'This may already be recorded. Send again to check; it is never recorded twice.';
+/** An entry that was fixed or discarded, in this tab or another (issue #1734): nothing goes under its old key. */
+export const SETTLED_WORDS: Record<SettledHow, string> = {
+  fixed: 'This was put right already. Check whether it was recorded before you enter it again.',
+  discarded: 'This was discarded already, so it is not sent. Start a new entry if you still need it.',
+};
 /** For somebody who cannot send it again. */
 export const MAY_BE_RECORDED_WORDS = 'This may already be recorded, so check whether it was recorded before you enter it again.';
 
@@ -143,7 +149,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
     // A refused advance stays in the outbox while it is fixed (ADR-154), so a repayment kept after it keeps waiting; its form
     // saves the fixed one under the same temporary id and takes this one off then.
     if (item.entry?.kind !== 'advance' || reused) {
-      const back = await offline?.engine.takeBack(item.id);
+      const back = await offline?.engine.takeBack(item.id, 'fixed');
       if (!back) return;
     }
     // A count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
@@ -180,7 +186,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
           <p>Discard this entry? It is not recorded and is not sent again.</p>
           {users > 0 && !reused && <p data-testid="discard-users">{users === 1 ? `1 sale or entry uses this ${recordNoun(item)}: the server refuses it too.` : `${users} sales and entries use this ${recordNoun(item)}: the server refuses them too.`}</p>}
           <div className="cluster">
-            <button type="button" className="btn-danger btn-sm" onClick={() => void offline?.engine.takeBack(item.id)}>
+            <button type="button" className="btn-danger btn-sm" onClick={() => void offline?.engine.takeBack(item.id, 'discarded')}>
               Discard
             </button>
             <button type="button" className="btn-ghost btn-sm" onClick={() => setAsking(false)}>

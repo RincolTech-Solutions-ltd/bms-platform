@@ -911,7 +911,14 @@ describe('how long a save without an answer is kept', () => {
     expect(after.work.sentEarlierFrom('add-many:a').map((n) => n.key)).toEqual(['k-list']);
     expect(draftInProgress('withdrawal:a:1', after.work.tabWork)).toBe(false);
     after.close();
-    expect((await openAt(T0 + 9 * DAY, A, after.session)).work.sentEarlierFrom('withdrawal:a:1')).toHaveLength(1);
+    const later = await openAt(T0 + 9 * DAY, A, after.session);
+    expect(later.work.sentEarlierFrom('withdrawal:a:1')).toHaveLength(1);
+    // One of them is answered after all, as by the outbox: its note goes with its mark, and only its own.
+    expect([...later.session.map.keys()].join()).toContain('sent-earlier:k:');
+    later.work.tabWork.removeItem('bms-key-sent:k');
+    expect(later.work.sentEarlierFrom('withdrawal:a:1')).toEqual([]);
+    expect([...later.session.map.keys()].join()).not.toContain('sent-earlier:k:');
+    expect(later.work.sentEarlierFrom('platform-payment:t1')).toHaveLength(1);
   });
 
   it('until day 30, also when another person opens the app meanwhile, who finds nothing of it', async () => {
