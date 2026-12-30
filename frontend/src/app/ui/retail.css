@@ -3472,34 +3472,10 @@ td.num.qty-packs {
   margin: 0;
 }
 
-.pd-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 var(--space-3);
-  padding: var(--space-1) 0;
-}
-
-.pd-line dt {
-  display: flex;
-  align-items: center;
-}
-
-.pd-line dd {
-  margin: 0;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
+/* How its lines stand is in amounts.css, with the other rows that have a "?". */
 .pd-line-total {
   border-top: 1px solid var(--color-border);
   font-weight: var(--weight-semibold);
-}
-
-.pd-line dd.pd-categories,
-.pd-line dd.hint {
-  flex-basis: 100%;
 }
 
 .pd-categories ul {

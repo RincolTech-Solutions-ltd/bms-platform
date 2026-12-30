@@ -70,6 +70,52 @@ div.iv-grid:not(.iv-grid-brief) > * {
   margin-left: auto;
 }
 
+/* Rows of figures with a "?" after the label (issue #1776): a card's rows, the statement of How my lending is doing and the one of Profit
+   by period. Every row of the list is as tall as the tap area of the "?", with one or without. Label and amount share a baseline; the amount goes under
+   its label, still at the right, only where the two do not fit, and the words after an amount go under the amount first. */
+.key-figure-rows:has(.help-tip) > .key-figure-row,
+.lp-line,
+.pd-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0;
+  padding: 0;
+}
+
+.key-figure-rows:has(.help-tip) > .key-figure-row dt,
+.lp-line dt,
+.pd-line dt {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+}
+
+/* The "?" has room of its own round its circle; a label without one keeps clear of the amount. */
+.key-figure-rows:has(.help-tip) dt:not(:has(.help-tip)) {
+  padding-right: var(--space-2);
+}
+
+.key-figure-rows:has(.help-tip) > .key-figure-row dd,
+.lp-line dd,
+.pd-line dd {
+  padding-bottom: var(--space-2);
+}
+
+.lp-line dd,
+.pd-line dd {
+  flex: 1 1 auto;
+  width: min-content;
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pd-line dd.pd-categories,
+.pd-line dd.hint {
+  flex-basis: 100%;
+}
+
 /* A total that ends a sentence, a bar with its amount, and a row whose figures leave no room beside them: the amount goes under. */
 .rt-total:has(.amount),
 .bars-line,
