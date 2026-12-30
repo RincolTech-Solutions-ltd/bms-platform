@@ -33,6 +33,7 @@ import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsA
 import { AddButton, ScreenLink } from './screen-link';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { hasEarlierStep, readParam, useAddressText, useAddressValue, writeParams } from '../../../app/back';
+import { notChosen } from '../../../app/ui/PickerWithAdd';
 import { useSayDone, useToast } from './toast';
 import { BranchRequired, Gate, Problem, WaitingForApproval, money, useBranchName, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
@@ -148,21 +149,23 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   // ADR-118 (issue #802): whoever records expenses adds a missing item in place, the same way as a new beneficiary.
   // A name the category has already picks that item; the new one goes into the list at once and is chosen.
   const [addingItem, setAddingItem] = useState(false);
+  const say = useSayDone();
   // The server also asks for retail.till.close on every cash book route (ADR-055), so the screen never offers less.
   const addItem: AddInline<ExpenseItem> | null = draft.categoryId !== '' && holdsAt(me, EXPENSE_RECORD, branchId) && holds(me, TILL) ? {
     label: 'Add a new item', name: 'Name of the new item', send: 'Add to the list', maxLength: 100,
     // Issue #810: the category is the one chosen when the name is sent. Changing the category closes the sheet, and an
-    // answer that comes after a change adds the item to the category it was sent for and picks it only if that category
-    // is still the chosen one.
+    // answer that comes after the sheet was closed only adds the item to the category it was sent for.
     create: async (name) => {
       const categoryId = draft.categoryId;
       const row = await retail.createExpenseItem(categoryId, { name, reuse_existing: true });
       queryClient.setQueryData<ExpenseCategory[]>(['retail', 'expense-categories', true], (old) => withItem(old, categoryId, row));
       void queryClient.invalidateQueries({ queryKey: ['retail', 'expense-categories'] });
-      setDraft((d) => (d.categoryId === categoryId ? { ...d, itemId: row.id ?? '', explanation: '' } : d));
       return row;
     },
-    onAdded: () => undefined,
+    onAdded: (row, open) => {
+      if (!open) return say(notChosen(row.name, 'expense items'));
+      setDraft((d) => (d.categoryId === draft.categoryId ? { ...d, itemId: row.id ?? '', explanation: '' } : d));
+    },
   } : null;
   const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
   const editOffline = replaces !== undefined && entries.offlineMode;
@@ -190,7 +193,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       )}
 
       {addingItem && addItem ? (
-        <AddByName id="expense-item-add" title={addItem.label} add={{ ...addItem, onAdded: (row) => { setAddingItem(false); addItem.onAdded(row); } }} onCancel={() => setAddingItem(false)} />
+        <AddByName id="expense-item-add" title={addItem.label} add={{ ...addItem, onAdded: (row, open) => { if (open) setAddingItem(false); addItem.onAdded(row, open); } }} onCancel={() => setAddingItem(false)} />
       ) : draft.categoryId !== '' && items.length === 0 ? (
         <EmptyChoice id="expense-item" label="Item" text="This category has no items yet." ask="Ask the owner to add its items first."
           add={addItem ?? (addOn(me, 'expenseSetup', 'Add an item to it', '/staff/retail/expense-lists') as ChoiceAdd<ExpenseItem> | null)} />

@@ -7,6 +7,8 @@ import { Hint } from '../../../app/ui/Hint';
 import { Segmented } from '../../../app/ui/Segmented';
 import { Sheet } from '../../../app/ui/Sheet';
 import { retail, type Unit, type UsualPackRequest } from '../../../api/retail';
+import { notChosen } from '../../../app/ui/PickerWithAdd';
+import { useSayDone } from './toast';
 import { PURPOSES, asPurpose, factorProblem, type Purpose } from './catalogue-packs';
 import { showQty } from './maths';
 import { quantityIn, unitWord } from './units-state';
@@ -72,6 +74,7 @@ export function UsualPackSheet({ unit, units, onClose, onSaved }: {
   onSaved: (text: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const say = useSayDone();
   const had = unit.usual_pack;
   const removeOnly = removeOnlyReason(unit, units);
   const choices = usualPackChoices(unit, units);
@@ -149,8 +152,9 @@ export function UsualPackSheet({ unit, units, onClose, onSaved }: {
                 if (added.id === unit.id) throw new Error(`${name.trim()} is ${unit.name ?? ''} itself. Type the unit one ${unit.name ?? ''} holds, such as piece.`);
                 return added;
               }),
-              onAdded: (added) => {
-                setOfUnitId(added.id ?? '');
+              onAdded: (added, open) => {
+                if (open) setOfUnitId(added.id ?? '');
+                else say(notChosen(added.name, 'units'));
                 void queryClient.invalidateQueries({ queryKey: ['retail', 'catalogue', 'units'] });
               },
             }}

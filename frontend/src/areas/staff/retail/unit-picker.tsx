@@ -3,7 +3,7 @@ import { useContext } from 'react';
 import { retail, type Unit } from '../../../api/retail';
 import { AddByName } from '../../../app/ui/EmptyChoice';
 import { HelpTip } from '../../../app/ui/HelpTip';
-import { PickerWithAdd } from '../../../app/ui/PickerWithAdd';
+import { PickerWithAdd, notChosen } from '../../../app/ui/PickerWithAdd';
 import { WORDS } from '../../../app/glossary';
 import { useStaff } from '../context';
 import { ScreenToast } from './toast';
@@ -91,11 +91,11 @@ export function UnitPicker({ id, units: listed, loading, load, value, onChange, 
             },
             onAdded: (unit: AddedUnit & { kept?: boolean }) => {
               // Kept on the phone (issue #1055): listed from the outbox until it is sent, never put in the server's list.
-              if (unit.kept) return done({ value: unit.id ?? '', label: unit.name ?? '' });
+              if (unit.kept) return void done({ value: unit.id ?? '', label: unit.name ?? '' });
               if (!unit.reused) queryClient.setQueryData<Unit[]>(UNITS, (was) => was && [...was.filter((u) => u.id !== unit.id), unit]);
               void queryClient.invalidateQueries({ queryKey: UNITS });
-              screenToast?.(unitAddedText(unit), 'success');
-              done({ value: unit.id ?? '', label: unit.name ?? '' });
+              const chosen = done({ value: unit.id ?? '', label: unit.name ?? '' });
+              screenToast?.(chosen ? unitAddedText(unit) : notChosen(unit.name, 'units'), chosen ? 'success' : 'info');
             },
           }}
         />

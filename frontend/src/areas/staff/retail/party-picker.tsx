@@ -7,7 +7,8 @@ import { Problem } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DataPicker } from '../../../app/ui/DataPicker';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
-import { addChoice, useAddInPlace, type Picked } from '../../../app/ui/PickerWithAdd';
+import { useOnScreen } from '../../../app/ui/edit-form';
+import { addChoice, notChosen, useAddInPlace, type Picked } from '../../../app/ui/PickerWithAdd';
 import { Segmented } from '../../../app/ui/Segmented';
 import { plural } from '../../../app/glossary';
 import { keptWords } from '../../../offline/entries';
@@ -48,6 +49,7 @@ function AddParty({ id, addable, thing, keeps, onAdded, onCancel }: {
   // Issue #1055 (ADR-153): Expenses and Advances name a party by a temporary id, so offline a new one is kept on the phone and
   // chosen at once; a switch back on (ADR-147) needs the server's list, so it is only ever sent online.
   const addRecord = useRecordAdd('party');
+  const open = useOnScreen();
   const add = useMutation({
     mutationFn: async (switchOn: boolean): Promise<CashParty & { keptWords?: string }> => {
       if (switchOn) return retail.createCashParty({ name: name.trim(), kind, switch_on: true });
@@ -69,7 +71,7 @@ function AddParty({ id, addable, thing, keeps, onAdded, onCancel }: {
       }
       setOff(e instanceof RetailError && e.code === 'party_switched_off' ? e.problem : undefined);
     },
-    meta: { success: (party: CashParty & { keptWords?: string }, switchOn: boolean) => party.keptWords ?? (party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list'), what: 'The new name on the list' },
+    meta: { success: (party: CashParty & { keptWords?: string }, switchOn: boolean) => party.keptWords ?? (!open() ? (switchOn ? `${party.name ?? ''} is switched on again, but not chosen here.` : notChosen(party.name, 'list')) : party.name ? `${party.name} ${switchOn ? 'switched back on' : 'added'}` : 'Added to the list'), what: 'The new name on the list' },
   });
   const edited = () => { setOff(undefined); add.reset(); };
   const offName = typeof off?.existing_name === 'string' ? off.existing_name : name.trim();

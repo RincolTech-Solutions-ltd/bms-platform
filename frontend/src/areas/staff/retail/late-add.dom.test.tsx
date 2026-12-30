@@ -1,0 +1,219 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState, type ReactElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { retail, type CashParty, type Category, type ExpenseCategory, type Supplier, type Unit } from '../../../api/retail';
+import { createMockRetail, mockMe } from '../../../api/retail-mock';
+import { ADD_CHOICE } from '../../../app/ui/PickerWithAdd';
+import { EmptyChoice } from '../../../app/ui/EmptyChoice';
+import { pickChoice } from '../../../test-utils/item-picker';
+import { StaffContext } from '../context';
+import { BuyerPricing } from './buyer-pricing';
+import { CategoryPicker } from './category-picker';
+import { ExpenseForm } from './expenses';
+import { PartyPicker } from './party-picker';
+import { SupplierField, useSuppliers } from './purchasing-ui';
+import { RestockForm } from './restock';
+import { DoneToast, ScreenToast, doneToasts } from './toast';
+import { UnitPicker } from './unit-picker';
+
+// A record added in place whose answer comes after its sheet was closed: it goes into the list, and the form keeps what the person chose
+// or is typing since. An answer chooses only while the sheet that sent it is open. Fabricated names.
+
+vi.setConfig({ testTimeout: 20000 });
+vi.mock('@tanstack/react-router', async (original) => {
+  const real = await original<typeof import('@tanstack/react-router')>();
+  return { ...real, Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
+});
+
+const admin = mockMe('admin');
+const me = { ...admin, module_capabilities: { ...admin.module_capabilities, retail: ['price_lists'] } };
+const branch = me.branches?.[0]?.id ?? '';
+const toast = vi.fn();
+const row = (id: string, name: string) => ({ id, name, active: true, version: 1 });
+
+beforeEach(() => {
+  Object.assign(retail, createMockRetail());
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => {
+  cleanup();
+  toast.mockReset();
+  sessionStorage.clear();
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+function draw(node: ReactElement, seed: (client: QueryClient) => void = () => undefined) {
+  const client = new QueryClient({ mutationCache: doneToasts(), defaultOptions: { queries: { retry: false } } });
+  seed(client);
+  render(
+    <QueryClientProvider client={client}>
+      <StaffContext.Provider value={{ me, branch }}><ScreenToast.Provider value={toast}>{node}</ScreenToast.Provider><DoneToast /></StaffContext.Provider>
+    </QueryClientProvider>,
+  );
+}
+
+/** The route `name` answers only when told to. */
+function waiting(name: 'createCategory' | 'createUnit' | 'createSupplier' | 'createCashParty' | 'createExpenseItem' | 'createCustomerGroup') {
+  let ok: (row: unknown) => void = () => undefined;
+  const spy = vi.spyOn(retail, name).mockImplementation((() => new Promise((yes) => { ok = yes; })) as never);
+  return { sent: () => waitFor(() => expect(spy).toHaveBeenCalledTimes(1)), answer: (made: unknown) => act(async () => { ok(made); await new Promise((r) => setTimeout(r, 0)); }) };
+}
+
+/** What the app said, in the screen's own toast or the app's. */
+const said = () => [...toast.mock.calls.map((c) => String(c[0])), document.body.textContent].join(' ');
+const chosen = () => screen.getByTestId('chosen').textContent;
+function Holds({ children, start = 'x1' }: { children: (value: string, set: (v: string) => void) => ReactElement; start?: string }) {
+  const [value, set] = useState(start);
+  return <>{children(value, set)}<output data-testid="chosen">{value}</output></>;
+}
+function Purchasing({ value, set }: { value: string; set: (v: string) => void }) {
+  return <SupplierField id="s" value={value} suppliers={useSuppliers(value)} onChange={set} />;
+}
+const fromSelect = (label: RegExp) => ({
+  add: async () => { fireEvent.change(await screen.findByLabelText(label), { target: { value: ADD_CHOICE } }); },
+  other: async () => { fireEvent.change(await screen.findByLabelText(label), { target: { value: 'x2' } }); },
+  now: chosen,
+});
+const fromPicker = (field: RegExp) => {
+  const tap = async (option: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: field }));
+    fireEvent.click(await screen.findByRole('option', { name: option }));
+  };
+  return { tap };
+};
+
+interface Sheet {
+  route: Parameters<typeof waiting>[0]; title: string; name: RegExp; send: string; other: () => Promise<void>; add: () => Promise<void>; now: () => string | null | undefined; second: string;
+  open: () => void;
+}
+const party = fromPicker(/Beneficiary/);
+const buying = fromPicker(/^Supplier/);
+const SHEETS: [string, Sheet][] = [
+  ['category', {
+    route: 'createCategory', title: 'Add a category', name: /^Name of the new category/, send: 'Add category', second: 'x2', now: chosen,
+    open: () => draw(<Holds>{(v, set) => <CategoryPicker id="c" categories={[row('x1', 'Test One'), row('x2', 'Test Two')] as Category[]} value={v} onChange={set} />}</Holds>),
+    add: async () => { fireEvent.click(screen.getByRole('combobox', { name: /^Category/ })); fireEvent.click(await screen.findByRole('button', { name: '+ Add a category' })); },
+    other: async () => { fireEvent.click(screen.getByRole('combobox', { name: /^Category/ })); fireEvent.click(await screen.findByRole('option', { name: 'Test Two' })); },
+  }],
+  ['unit', {
+    route: 'createUnit', title: 'Add a unit', name: /^Name of the new unit/, send: 'Add unit', second: 'x2', ...fromSelect(/^Single unit/),
+    open: () => draw(<Holds>{(v, set) => <UnitPicker id="u" units={[row('x1', 'one'), row('x2', 'two')] as Unit[]} loading={false} value={v} onChange={set} error={null} showError={false} />}</Holds>),
+  }],
+  ['supplier of an order or invoice', {
+    route: 'createSupplier', title: 'Add a supplier', name: /^Name of the new supplier/, send: 'Add supplier', second: 'x2', ...fromSelect(/^Supplier/),
+    open: () => {
+      vi.spyOn(retail, 'listSuppliers').mockResolvedValue([row('x1', 'Test One'), row('x2', 'Test Two')] as Supplier[]);
+      draw(<Holds>{(v, set) => <Purchasing value={v} set={set} />}</Holds>, (c) => c.setQueryData(['retail', 'suppliers'], [row('x1', 'Test One'), row('x2', 'Test Two')]));
+    },
+  }],
+  ['supplier on Buy stock', {
+    route: 'createSupplier', title: 'Add a supplier', name: /^Name of the new supplier/, send: 'Add supplier', second: 'Test Two',
+    now: () => screen.getByRole('button', { name: /^Supplier/, hidden: true }).textContent, add: () => buying.tap('+ Add a supplier'), other: () => buying.tap('Test Two'),
+    open: () => {
+      vi.spyOn(retail, 'listSuppliers').mockResolvedValue([row('x1', 'Test One'), row('x2', 'Test Two')] as Supplier[]);
+      draw(<RestockForm draftName="restock-late-add:test" />);
+    },
+  }],
+  ['beneficiary', {
+    route: 'createCashParty', title: 'Add a beneficiary', name: /^Name$/, send: 'Add to the list', second: 'x2', now: chosen, add: () => party.tap('+ Add a beneficiary'), other: () => party.tap('Test Two'),
+    open: () => draw(<Holds>{(v, set) => <PartyPicker id="p" label="Beneficiary" kinds={['other']} thing="beneficiary" noneLabel="No beneficiary" optional value={v} onChange={set}
+      parties={[{ ...row('x1', 'Test One'), kind: 'other' }, { ...row('x2', 'Test Two'), kind: 'other' }] as CashParty[]} />}</Holds>),
+  }],
+];
+
+describe.each(SHEETS)('the add sheet of a %s, answered after it was closed', (_, s) => {
+  const sheet = () => screen.findByRole('dialog', { name: s.title });
+  async function sentAndClosed() {
+    const route = waiting(s.route);
+    s.open();
+    await s.add();
+    fireEvent.change(within(await sheet()).getByLabelText(s.name), { target: { value: 'Test Nine' } });
+    fireEvent.click(within(await sheet()).getByRole('button', { name: s.send }));
+    await route.sent();
+    fireEvent.click(within(await sheet()).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: s.title })).toBeNull());
+    return () => route.answer(row('x9', 'Test Nine'));
+  }
+
+  it('leaves what was chosen from the list meanwhile', async () => {
+    const answer = await sentAndClosed();
+    await s.other();
+    await waitFor(() => expect(s.now()).toContain(s.second));
+    await answer();
+    expect(s.now()).toContain(s.second);
+    expect(said()).toMatch(/Test Nine is now in your \w+, but not chosen here\./);
+    expect(said()).not.toContain('Added the');
+  });
+
+  it('leaves the sheet that was opened again, with what is typed in it', async () => {
+    const answer = await sentAndClosed();
+    await s.add();
+    fireEvent.change(within(await sheet()).getByLabelText(s.name), { target: { value: 'Test Ten' } });
+    await answer();
+    expect((within(await sheet()).getByLabelText(s.name) as HTMLInputElement).value).toBe('Test Ten');
+    expect(s.now()).not.toContain('x9');
+  });
+});
+
+describe('an add with no sheet of its own, answered after it was closed', () => {
+  it('an expense item leaves the item chosen meanwhile', async () => {
+    const route = waiting('createExpenseItem');
+    const item = (id: string, name: string) => ({ ...row(id, name), requires_explanation: false });
+    vi.spyOn(retail, 'listExpenseCategories').mockImplementation(() => new Promise(() => undefined));
+    draw(<ExpenseForm branchId={branch} />, (c) => c.setQueryData(['retail', 'expense-categories', true], [{ ...row('c1', 'Test Transport'), items: [item('i1', 'Test Fuel')] }] as ExpenseCategory[]));
+    await pickChoice('Category', 'Test Transport');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a new item' }));
+    fireEvent.change(screen.getByLabelText(/Name of the new item/), { target: { value: 'Test Nine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add to the list' }));
+    await route.sent();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await pickChoice('Item', 'Test Fuel');
+    await route.answer(item('i9', 'Test Nine'));
+    expect(screen.getByTestId('expense-item-chosen').textContent).toBe('Chosen: Test Fuel');
+    expect(said()).toContain('Test Nine is now in your expense items, but not chosen here.');
+    await pickChoice('Item', 'Test Nine');
+  });
+
+  it('a customer group is not chosen', async () => {
+    const group = waiting('createCustomerGroup');
+    vi.spyOn(retail, 'listCustomerGroups').mockResolvedValue([]);
+    vi.spyOn(retail, 'listPriceLists').mockResolvedValue([]);
+    draw(<BuyerPricing row={{ id: 'k1', name: 'Test Customer 01', version: 1 }} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Change the prices of Test Customer 01' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a customer group' }));
+    fireEvent.change(screen.getByLabelText(/^Name of the new group/), { target: { value: 'Test Nine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add group' }));
+    await group.sent();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Cancel' })[0]!);
+    vi.spyOn(retail, 'listCustomerGroups').mockResolvedValue([row('x9', 'Test Nine')] as never);
+    await group.answer(row('x9', 'Test Nine'));
+    expect((await screen.findByLabelText('Customer group') as HTMLSelectElement).value).toBe('');
+    expect(said()).toContain('Test Nine is now in your customer groups, but not chosen here.');
+  });
+
+  it('a line under an empty list tells its form whether it was still open', async () => {
+    const onAdded = vi.fn();
+    let ok: (made: string) => void = () => undefined;
+    const add = { label: 'Add a group', name: 'Name of the group', send: 'Add group', create: () => new Promise<string>((yes) => { ok = yes; }), onAdded };
+    render(<EmptyChoice id="g" label="Group" text="No groups yet." add={add} />);
+    const send = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Add a group' }));
+      fireEvent.change(screen.getByLabelText(/Name of the group/), { target: { value: 'Test Nine' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add group' }));
+    };
+    await send();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a group' }));
+    await act(async () => ok('g9'));
+    expect(onAdded).toHaveBeenLastCalledWith('g9', false);
+    expect(screen.getByLabelText(/Name of the group/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await send();
+    await act(async () => ok('g10'));
+    expect(onAdded).toHaveBeenLastCalledWith('g10', true);
+    expect(screen.queryByLabelText(/Name of the group/)).toBeNull();
+  });
+});

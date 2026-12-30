@@ -39,7 +39,7 @@ import { Stepper } from '../../../app/ui/Stepper';
 import { entryWarnings, type EntryWarning } from './entry-checks-state';
 import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { AddByName } from '../../../app/ui/EmptyChoice';
-import { DataPickerWithAdd } from '../../../app/ui/PickerWithAdd';
+import { DataPickerWithAdd, notChosen } from '../../../app/ui/PickerWithAdd';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave, useRecordAdd } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { asOfWords, useSavedStock, type SavedStock } from '../../../offline/saved-stock';
@@ -811,12 +811,12 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
                 // Kept on the phone (issue #1055): listed from the outbox until it is sent, never put in the server's list.
                 if (x.keptWords) {
                   show(x.keptWords, 'info');
-                  return done({ value: x.id ?? '', label: x.name ?? '' });
+                  return void done({ value: x.id ?? '', label: x.name ?? '' });
                 }
                 queryClient.setQueryData<Supplier[]>(['retail', 'suppliers'], (was) => was && [...was.filter((y) => y.id !== x.id), x]);
                 void queryClient.invalidateQueries({ queryKey: ['retail', 'suppliers'] });
-                show(`Added the supplier ${x.name ?? ''}.`, 'success');
-                done({ value: x.id ?? '', label: x.name ?? '' });
+                const chosen = done({ value: x.id ?? '', label: x.name ?? '' });
+                show(chosen ? `Added the supplier ${x.name ?? ''}.` : notChosen(x.name, 'suppliers'), chosen ? 'success' : 'info');
               },
             }}
           />

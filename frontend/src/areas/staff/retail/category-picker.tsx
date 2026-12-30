@@ -4,7 +4,7 @@ import { useContext, useEffect, useId, useState, type KeyboardEvent, type ReactN
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyChoice, UnreadNote, unreadWords, useNetworkUp } from '../../../app/ui/EmptyChoice';
 import { Field, type FieldControlProps } from '../../../app/ui/Field';
-import { addChoice, useAddInPlace } from '../../../app/ui/PickerWithAdd';
+import { addChoice, notChosen, useAddInPlace } from '../../../app/ui/PickerWithAdd';
 import { Sheet } from '../../../app/ui/Sheet';
 import { retail, type Category } from '../../../api/retail';
 import { icons } from '../../../components/icons';
@@ -333,41 +333,45 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
   const choicesList = kept && !categories.some((c) => c.id === kept.id) ? [...categories, kept] : categories;
   const chosen = choicesList.find((c) => c.id === value);
 
+  const things = thing === 'category' ? 'categories' : `${thing}s`;
   const pick = (next: string) => {
     onChange(next);
     setOpen(false);
   };
-  /** Puts a new or changed category in every list the screens keep, before the refetch answers, and chooses it. */
-  const keep = (row: Category, message: string) => {
+  /** Puts a new or changed category in every list the screens keep, before the refetch answers, and chooses it unless its sheet was closed. */
+  const keep = (row: Category, message: string, chosen: boolean) => {
     for (const key of CATEGORY_KEYS) {
       queryClient.setQueryData<Category[]>(key, (was) => was && [...was.filter((c) => c.id !== row.id), row]);
       void queryClient.invalidateQueries({ queryKey: key });
     }
     void queryClient.invalidateQueries({ queryKey: ['retail', 'catalogue'] });
-    setKept(row);
-    screenToast?.(message, 'success');
+    screenToast?.(message, chosen ? 'success' : 'info');
     setSaid(message);
+    if (!chosen) return;
+    setKept(row);
     pick(row.id ?? '');
   };
-  const added = (row: Category) => keep(row, `Added the ${thing} ${row.name ?? ''}.${row.code_prefix ? ` Its item codes start with ${row.code_prefix}.` : ''}`);
-  const chose = (row: Category, on: boolean) => (on ? keep(row, `Switched ${row.name ?? ''} on and chose it.`) : pick(row.id ?? ''));
+  const added = (row: Category, chosen: boolean) =>
+    keep(row, chosen ? `Added the ${thing} ${row.name ?? ''}.${row.code_prefix ? ` Its item codes start with ${row.code_prefix}.` : ''}` : notChosen(row.name, things), chosen);
+  const chose = (row: Category, on: boolean, chosen: boolean) =>
+    (on ? keep(row, chosen ? `Switched ${row.name ?? ''} on and chose it.` : `${row.name ?? ''} is switched on again, but not chosen here.`, chosen) : pick(row.id ?? ''));
   // The shared add sheet (issue #688); `added` and `chose` choose the category, so `done` only closes the sheet.
   const add = useAddInPlace({ thing, onAdded: () => undefined, form: (done, cancel) => (
     <AddCategory id={id} thing={thing} initial={addName} existing={all.data ?? choicesList} onCancel={cancel} keeps={keeps} canAsk={(me.permissions ?? []).includes(MANAGE)}
-      onAdded={(row) => { done({ value: row.id ?? '', label: row.name ?? '' }); added(row); }}
+      onAdded={(row) => added(row, done({ value: row.id ?? '', label: row.name ?? '' }))}
       onKept={(row, words) => {
         // Kept on the phone (issue #1055): listed from the outbox until it is sent, never put in the server's lists.
-        done({ value: row.id ?? '', label: row.name ?? '' });
-        setKept(row);
+        const chosen = done({ value: row.id ?? '', label: row.name ?? '' });
         screenToast?.(words, 'info');
         setSaid(words);
+        if (!chosen) return;
+        setKept(row);
         pick(row.id ?? '');
       }}
-      onChoose={(row, on) => { done({ value: row.id ?? '', label: row.name ?? '' }); chose(row, on); }} />
+      onChoose={(row, on) => chose(row, on, done({ value: row.id ?? '', label: row.name ?? '' }))} />
   ) });
   // The list closes and the field holds the focus, which the add sheet gives back when it closes.
   const startAdd = (name: string) => { setAddName(name); setOpen(false); document.getElementById(id)?.focus(); add.open(); };
-  const things = thing === 'category' ? 'categories' : `${thing}s`;
   // Issue #1584: a list never read on this phone is said to be on its way or waiting for the internet, with no way to add a category
   // that may already exist. One added on this phone does not make the list known: it is offered beside those words.
   const unknown = given.length === 0 && all.data === undefined;

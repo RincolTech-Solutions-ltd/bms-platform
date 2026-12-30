@@ -19,6 +19,9 @@ export const ADD_CHOICE = '+add';
 /** What the add option says: "+ Add a group". */
 export const addChoice = (thing: string) => `+ Add a ${thing}`;
 
+/** What is said of a record whose answer came after its add sheet was closed: it is in the list, and the form keeps what it has. */
+export const notChosen = (name: string | undefined, things: string) => `${name ?? ''} is now in your ${things}, but not chosen here.`;
+
 /** A record just added, as the picker shows it. */
 export interface Picked {
   value: string;
@@ -28,29 +31,44 @@ export interface Picked {
 /**
  * The add sheet of a picker. `form` draws the fields of the new record; it calls `done` with the record once it is saved (the
  * sheet closes and `onAdded` chooses it) or `cancel`. Render `sheet` next to the picker and call `open` from its add option.
+ * An answer chooses only while the sheet that sent it is open: `done` after that changes nothing and answers false, also when the
+ * sheet was opened again since, so the form can say that the record is only in the list.
  */
 export function useAddInPlace({ thing, form, onAdded, keep, onClosed }: {
   thing: string;
   /** The key the sheet's AddByName keeps its name under: a name kept there opens the sheet again (issue #1348). */
   keep?: string;
-  form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
+  form: (done: (row: Picked) => boolean, cancel: () => void) => ReactNode;
   onAdded: (row: Picked) => void;
   /** The person closed the sheet or added the record; not told when the picker itself goes (issue #1746). */
   onClosed?: () => void;
 }): { open: () => void; sheet: ReactNode } {
   // Opened again by a kept name only on the return from a sign-in (issue #1348, review of #1350).
-  const [open, setOpen] = useState(() => keptAddNameToReopen(keep) !== null);
+  // Each opening of the sheet has its own number, 0 while it is closed; `now` is the one an answer finds when it comes.
+  const [opening, setOpening] = useState(() => (keptAddNameToReopen(keep) !== null ? 1 : 0));
+  const now = useRef(opening);
+  const last = useRef(opening);
+  const show = (next: number) => {
+    now.current = next;
+    setOpening(next);
+  };
   const done = (row: Picked) => {
-    setOpen(false);
+    if (opening === 0 || now.current !== opening) return false;
+    show(0);
     onClosed?.();
     onAdded(row);
+    return true;
   };
   // Every way of closing the sheet forgets the kept name: Cancel, its X, Escape and the backdrop.
   const close = () => {
     forgetAddName(keep);
-    setOpen(false);
+    show(0);
     onClosed?.();
   };
+  useEffect(() => {
+    now.current = opening;
+    return () => { now.current = 0; };
+  }, [opening]);
   // Left while the session is alive (a route change): forgotten too. Left because the session ended: kept for the sign-in.
   useEffect(() => () => {
     if (!keptAddPolicy().keepOnLeave()) forgetAddName(keep);
@@ -58,11 +76,11 @@ export function useAddInPlace({ thing, form, onAdded, keep, onClosed }: {
   // Keyed, so a picker that draws its field another way once its list arrives (an empty list, then a list) keeps the sheet and
   // what is typed in it, wherever it stands among the picker's parts.
   const sheet = (
-    <Sheet key="add-in-place" open={open} onClose={close} title={`Add a ${thing}`}>
-      {open && form(done, close)}
+    <Sheet key="add-in-place" open={opening !== 0} onClose={close} title={`Add a ${thing}`}>
+      {opening !== 0 && form(done, close)}
     </Sheet>
   );
-  return { open: () => setOpen(true), sheet };
+  return { open: () => show(last.current += 1), sheet };
 }
 
 /**
@@ -87,7 +105,7 @@ export function PickerWithAdd({ id, label, thing, things = `${thing}s`, options,
   placeholder: string;
   /** The permission of the full add screen; without it the add option is hidden. */
   canAdd: boolean;
-  form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
+  form: (done: (row: Picked) => boolean, cancel: () => void) => ReactNode;
   /** Keeps the add sheet's typed name for this tab under this key (issue #1348); see useAddInPlace. */
   keep?: string;
   /** See useAddInPlace. */
@@ -187,7 +205,7 @@ export function DataPickerWithAdd({ id, label, thing, things, options, value, on
   placeholder: string;
   /** The permission of the full add screen; without it the add row is hidden. */
   canAdd: boolean;
-  form: (done: (row: Picked) => void, cancel: () => void) => ReactNode;
+  form: (done: (row: Picked) => boolean, cancel: () => void) => ReactNode;
   /** Keeps the add sheet's typed name for this tab under this key (issue #1348); see useAddInPlace. */
   keep?: string;
   error?: string | null;
