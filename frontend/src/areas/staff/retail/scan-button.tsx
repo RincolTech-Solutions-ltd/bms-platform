@@ -17,6 +17,9 @@ export function finePointer(): boolean {
   }
 }
 
+/** The browser opens the camera's own file no more on this page (ScreenFileLost, why 'part'). */
+export const CAMERA_NEEDS_PAGE = 'The camera did not load. Load the page again, or type the barcode.';
+
 export const SCAN_EVENT = 'scan-open';
 
 /**

@@ -149,7 +149,10 @@ describe('the update screen', () => {
     expect(screen.queryByRole('button')).toBeNull();
     await pass(2);
     expect(screen.getByText('This is taking longer than usual. Keep waiting, or tap Open again.')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Open again' })).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Open again' }) as HTMLButtonElement;
+    fireEvent.click(button);
+    // Pressed once: it can take some seconds to find out whether the worker lives.
+    expect(button.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('has the icon, the words, a bar without a number until something is known, the real share, and Opening at the end', async () => {

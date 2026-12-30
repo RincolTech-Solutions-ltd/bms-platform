@@ -309,7 +309,7 @@ const runPage = (by: By, agreed: boolean, get: FreshApp) =>
  * itself once the server answers again (the browser's online event, or a check every 30 seconds), never over unsaved work.
  * Never a reload offline, which would show the browser's own page. The update screen shows only when there is another version (#1670).
  */
-function PageMustLoad({ words, danger, whenBack = false }: { words: string; danger?: boolean; whenBack?: boolean }) {
+export function PageMustLoad({ words, danger, whenBack = false }: { words: string; danger?: boolean; whenBack?: boolean }) {
   const { getting, busy, offline, setOffline, asks, load } = useLoadButton(runPage);
   useEffect(() => {
     if (!offline) return;

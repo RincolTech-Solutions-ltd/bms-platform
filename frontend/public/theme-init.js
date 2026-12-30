@@ -31,7 +31,9 @@
     var MARK_MS = 120000; // A page on slow internet may take this long to come.
     var SLOW_MS = 10000; // SLOW_AFTER of update-progress.ts
     var GIVE_UP_MS = 180000;
-    var ASIDE_MS = 1500; // WHICH_BUILD_MS of src/offline/readiness.ts
+    var ASIDE_MS = 4000; // DEAD_LOOKS of src/offline/readiness.ts
+    var NEW_WORKER_MS = 10000; // the same there
+    var TAKES_OVER_MS = 3000; // the same there
     var build = '';
     var mark = null;
     var ranHere = null;
@@ -92,10 +94,14 @@
       } catch (e) {}
       window.location.reload();
     };
-    /** The same round the worker (issue #1747): what comes through it may be what does not come. Its registration and all that is saved stay. */
+    /** The same round the worker (issue #1747): what comes through it may be what does not come. One that says nothing at all gets a new one in its
+     * place, as reviveWorker of src/offline/readiness.ts does: the page would never load through it. Its registration and all that is saved stay. */
     var goRound = function () {
-      var worker = navigator.serviceWorker && navigator.serviceWorker.controller;
+      var sw = navigator.serviceWorker;
+      var worker = sw && sw.controller;
       var gone = false;
+      // The press is seen: the words and the button of the trouble go.
+      say('');
       var go = function () {
         if (!gone) again();
         gone = true;
@@ -108,7 +114,22 @@
         // No worker in charge.
         return go();
       }
-      setTimeout(go, ASIDE_MS);
+      setTimeout(function () {
+        if (gone) return;
+        // Another tab was first.
+        if (sw.controller !== worker) return go();
+        sw.addEventListener('controllerchange', go);
+        setTimeout(go, NEW_WORKER_MS);
+        sw.register(new URL(worker.scriptURL).search ? '/sw.js' : '/sw.js?again', { scope: '/' }).then(function (reg) {
+          var next = reg.installing || reg.waiting;
+          var look = function () {
+            if (next.state === 'installed') setTimeout(go, TAKES_OVER_MS);
+          };
+          if (!next) return;
+          next.addEventListener('statechange', look);
+          look();
+        }).catch(go);
+      }, ASIDE_MS);
     };
     /** The app's own script has not begun: its files are still on their way. */
     var starting = function () {
