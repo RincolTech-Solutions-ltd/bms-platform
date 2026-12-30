@@ -11,7 +11,7 @@ import { instructionWords, investmentTxnWords, percent } from './investment-stat
 import { isIsoDate, money, onToday, words } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateReset, SentBefore, sentMax } from './actions';
-import { DateField } from '../../../app/ui/DateField';
+import { DateField, showDate } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useWhileHere } from '../../../app/ui/still-here';
@@ -161,7 +161,7 @@ export function RolloverForm({ inv, onDone }: { inv: Investment; onDone: (nextId
   return (
     <form aria-label="Roll over" onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(); }}>
       <SentEarlier formKey={key} />
-      <p>A new investment starts on {inv.maturity_date} on the product's current terms, for {inv.term_months} months.</p>
+      <p>A new investment starts on {showDate(inv.maturity_date)} on the product's current terms, for {inv.term_months} months.</p>
       <fieldset>
         <legend>What rolls over</legend>
         <label>

@@ -21,6 +21,7 @@ import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.PhoneNumbers;
 import com.rincoltech.bms.kernel.RequestContext;
 import java.nio.charset.StandardCharsets;
@@ -583,10 +584,7 @@ class ApplicationService {
                         params.put("contact_name", application.contactName());
                         params.put("business_name", application.businessName());
                         params.put("link", tenant.invitationUrl());
-                        params.put(
-                                "expires_at",
-                                DateTimeFormatter.ofPattern("d MMM yyyy HH:mm 'UTC'", Locale.ENGLISH)
-                                        .format(tenant.invitationExpiresAt().atOffset(ZoneOffset.UTC)));
+                        params.put("expires_at", DayWords.utc(tenant.invitationExpiresAt()));
                         params.put("sign_in_url", hosts.tenantOrigin(tenant.slug()) + "/sign-in");
                         params.put("short_link", shortNames.link(tenant.slug()));
                         outbox.enqueue(new Outbox.Message(

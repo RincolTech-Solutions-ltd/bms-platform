@@ -14,6 +14,7 @@ import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.retail.cashbook.CashBookHistory;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.Expense;
@@ -646,8 +647,8 @@ class ExpenseService {
     static String linked(String typed, String oldItemName, LocalDate oldDate) {
         String own = CashbookSupport.blankToNull(typed);
         String name = CashbookSupport.blankToNull(oldItemName);
-        String link =
-                "Replaces the " + (name == null ? "expense" : name.strip()) + " entry of " + oldDate + ", edited.";
+        String link = "Replaces the " + (name == null ? "expense" : name.strip()) + " entry of " + DayWords.of(oldDate)
+                + ", edited.";
         if (own == null) {
             return link;
         }

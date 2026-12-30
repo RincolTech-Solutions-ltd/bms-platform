@@ -47,6 +47,7 @@ const useSaving = (id: string) => useSyncExternalStore(
 export function unfinishedWords(count: Pick<OpenStocktake, 'created_at' | 'created_by' | 'note'>, userId: string | undefined, zone: string, now: number = Date.now()): string {
   const t = Date.parse(count.created_at ?? '');
   const day = Number.isNaN(t) ? '' : whenSaved(t, zone, now).day;
+  // date-ok: whenSaved gives the day in words
   const when = day === '' ? '' : day === 'today' ? ' today' : ` on ${day}`;
   const who = count.created_by && userId && count.created_by !== userId ? 'Someone' : 'You';
   return `${who} started a count here${fromSale(count) ? ' from a sale' : ''}${when} and did not finish it.`;

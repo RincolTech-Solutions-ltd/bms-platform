@@ -1,6 +1,7 @@
 import type { Me } from '../../../api/client';
 import type { GoLiveDate, RecordExistingLoanRequest } from '../../../api/existing-loans';
 import { isIsoDate, parseAmount } from './loan-state';
+import { showDate } from '../../../api/business-day';
 
 // Pure helpers of the existing-loans screens (issue #466, ADR-071): who may bring loans in, what the form becomes as a
 // request (amounts typed in the currency's major units become minor units, ADR-004), the CSV template, and the go-live
@@ -115,7 +116,7 @@ export const fieldOrder = (d: LoanDraft): string[] => [
 export function goLiveWords(g: GoLiveDate | undefined): string {
   if (!g || !g.go_live_date) return 'The business has no go-live date yet: the Owner sets it in Business set-up.';
   const from = g.source === 'set' ? 'set by the Owner or the operator' : 'the day an administrator first signed in';
-  return `The go-live date is ${g.go_live_date} (${from}). Only loans given out before it, and repayments made before it, come in here.`;
+  return `The go-live date is ${showDate(g.go_live_date)} (${from}). Only loans given out before it, and repayments made before it, come in here.`;
 }
 
 /** The columns of the import, in order. */

@@ -10,6 +10,7 @@ import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.purchasing.internal.BillsApi.Bill;
@@ -302,7 +303,8 @@ class BillsService {
                 problems.add(new FieldProblem(
                         "bill_date",
                         "bill_before_receipt",
-                        "The invoice is dated before " + rl.receiptNo() + " was received on " + rl.receivedOn() + "."));
+                        "The invoice is dated before " + rl.receiptNo() + " was received on "
+                                + DayWords.of(rl.receivedOn()) + "."));
                 continue;
             }
             if (!seen.add(rl.receiptLineId())) {

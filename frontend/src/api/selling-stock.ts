@@ -1,5 +1,5 @@
 import { api } from './client';
-import { unwrap } from './retail';
+import { retailMockEnabled, unwrap } from './retail';
 import type { components } from './schema';
 
 // Issue #1289 (ADR-203): the items that did not sell lately at a branch, and the suggested minimums of the items that did.
@@ -13,9 +13,13 @@ export type MinimumSuggestions = components['schemas']['RetailMinimumSuggestions
 export type MinimumSuggestion = components['schemas']['RetailMinimumSuggestion'];
 export type AcceptedMinimums = components['schemas']['AcceptRetailMinimumsResult'];
 
+// Statically false in a build without VITE_RETAIL_MOCK, as in retail.ts: the made-up shop of the help videos and of development.
+const practice = import.meta.env.VITE_RETAIL_MOCK && retailMockEnabled() ? import('./retail-parts-mock') : null;
+
 export const sellingStockApi = {
   /** hidden: the items hidden from the list at this branch instead. */
   async quiet(branchId: string, hidden = false): Promise<QuietItems> {
+    if (practice) return (await practice).quietItems(branchId);
     return unwrap(await api.GET('/api/v1/retail/stock/not-selling', { params: { query: { branch_id: branchId, hidden: hidden || undefined } } }));
   },
 
@@ -34,6 +38,7 @@ export const sellingStockApi = {
   },
 
   async suggestions(branchId: string): Promise<MinimumSuggestions> {
+    if (practice) return (await practice).minimumSuggestions(branchId);
     return unwrap(await api.GET('/api/v1/retail/stock/minimum-suggestions', { params: { query: { branch_id: branchId } } }));
   },
 

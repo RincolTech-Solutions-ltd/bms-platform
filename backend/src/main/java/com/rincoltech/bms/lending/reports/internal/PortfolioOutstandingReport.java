@@ -3,6 +3,7 @@ package com.rincoltech.bms.lending.reports.internal;
 import com.rincoltech.bms.core.reporting.ReportOutput;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.lending.insights.InsightsFigures;
 import com.rincoltech.bms.lending.insights.InsightsFigures.ParGroupBy;
 import com.rincoltech.bms.lending.insights.InsightsFigures.PortfolioFigures;
@@ -55,7 +56,7 @@ class PortfolioOutstandingReport extends PortfolioReport {
         ParGroupBy by = groupBy(prepared);
         PortfolioFigures f = figures.portfolio(scope(prepared), by, out::checkpoint);
         out.note("Figures read from the "
-                + (f.source().equals("live") ? "loan tables" : "nightly snapshot of " + f.asAt()) + ".");
+                + (f.source().equals("live") ? "loan tables" : "nightly snapshot of " + DayWords.of(f.asAt())) + ".");
         PastDate.note(out, f.source().equals("live"));
         out.note("Only active loans are counted; written-off loans are not.");
         out.note("Borrowers are counted once in each group, so the groups can add up to more than the total.");

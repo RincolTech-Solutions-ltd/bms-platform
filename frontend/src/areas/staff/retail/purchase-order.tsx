@@ -171,7 +171,7 @@ export function ShareOrder({ order }: { order: PurchaseOrder }) {
       const blob = await reorder.orderPdf(order.id ?? '');
       const file = new File([blob], `${order.order_no ?? 'purchase-order'}.pdf`, { type: 'application/pdf' });
       try {
-        return await shareOrDownload(file, order.order_no ?? 'Purchase order', orderCaption({ ...order, expected_on: order.expected_on ? showDate(order.expected_on) : undefined }));
+        return await shareOrDownload(file, order.order_no ?? 'Purchase order', orderCaption(order));
       } catch (e) {
         if ((e as { name?: string }).name === 'AbortError') return 'closed';
         throw e;

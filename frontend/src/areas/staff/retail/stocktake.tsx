@@ -761,6 +761,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   if (asking && kept) {
     return (
       <div className="alert alert-warning" role="group" aria-label="Counts from an earlier day" data-testid="count-earlier">
+        {/* date-ok: whenSaved gives the day in words */}
         <p>{`You have counts from ${kept.day}. Use them or start again?`}</p>
         <p className="cluster">
           <button type="button" className="btn-sm" onClick={useThem}>Use them</button>
@@ -953,6 +954,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       {goneElsewhere && valid.length === 0 && <p className="hint" data-testid="count-gone">Those counts were saved or cleared in another tab, so this count starts empty.</p>}
       {keptLine && kept && valid.length > 0 && (
         <div className="alert alert-info" data-testid="count-kept">
+          {/* date-ok: whenSaved gives the day in words */}
           <p>{kept.earlier ? `Counted on ${kept.day} at ${kept.time}` : `Counted today at ${kept.time}`}</p>
           {clearing ? (
             <p className="cluster">

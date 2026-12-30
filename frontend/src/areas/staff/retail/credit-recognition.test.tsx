@@ -54,9 +54,9 @@ describe('the setting', () => {
     expect(recognitionSentences('on_sale', 'on_sale')).toEqual([]);
     const toPayment = recognitionSentences('on_sale', 'on_payment', '2026-10-20').join(' ');
     expect(toPayment).toContain('On credit');
-    expect(toPayment).toContain('From 2026-10-20 (tomorrow) on');
+    expect(toPayment).toContain('From 20 Oct 2026 (tomorrow) on');
     expect(toPayment).toContain('A payment is then dated today');
-    expect(toPayment).toContain('Credit sales dated before 2026-10-20 keep counting the way they did');
+    expect(toPayment).toContain('Credit sales dated before 20 Oct 2026 keep counting the way they did');
     expect(toPayment).toContain('Stock still goes down');
     expect(toPayment).toContain('Savings already saved are not changed');
     expect(toPayment).toContain('cannot be switched off');
@@ -91,13 +91,13 @@ describe('the setting', () => {
         <CreditRecognitionSetting read={{ capabilities: { profile: 'shops', credit_sale_recognition: 'on_payment', credit_recognition_effective_from: '2026-10-20' }, version: 2 }} />
       </QueryClientProvider>,
     );
-    expect(html).toContain('This rule has stood since 2026-10-20');
+    expect(html).toContain('This rule has stood since 20 Oct 2026');
     const future = renderToString(
       <QueryClientProvider client={new QueryClient()}>
         <CreditRecognitionSetting read={{ capabilities: { profile: 'shops', credit_sale_recognition: 'on_payment', credit_recognition_effective_from: '2999-01-01' }, version: 2 }} />
       </QueryClientProvider>,
     );
-    expect(future).toContain('This rule will stand from 2999-01-01');
+    expect(future).toContain('This rule will stand from 1 Jan 2999');
   });
 
   it('is one way: once started the other choice is off and there is nothing to review', () => {

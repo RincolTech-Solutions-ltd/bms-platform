@@ -88,6 +88,11 @@ export function formatDay(day: string | null | undefined): string {
   return `${d} ${MONTHS[m - 1] ?? ''} ${y}`;
 }
 
+/** The day of a moment in Kampala, 21 Oct 2026: 21:30 UTC the evening before is that day already (issue #1774). */
+export function formatDayOf(at: string | null | undefined): string {
+  return at ? formatDay(todayInKampala(new Date(at))) : '';
+}
+
 /** 21 Oct 2026 14:05 in Kampala time. */
 export function formatMoment(at: string | null | undefined): string {
   if (!at) return '';

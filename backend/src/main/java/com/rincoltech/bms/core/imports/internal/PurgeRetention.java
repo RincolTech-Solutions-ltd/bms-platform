@@ -8,6 +8,7 @@ import com.rincoltech.bms.core.jobs.TenantJobs;
 import com.rincoltech.bms.core.notifications.Outbox;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.DayWords;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -178,7 +179,7 @@ class PurgeRetention {
         Map<String, String> params = new LinkedHashMap<>();
         params.put("run", c.id().toString());
         params.put("business", business.slug());
-        params.put("day", day.toString());
+        params.put("day", DayWords.of(day));
         params.put(
                 "reason",
                 PurgeService.SIGNED_OFF_30_DAYS.equals(c.reason())

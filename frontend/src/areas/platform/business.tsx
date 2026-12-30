@@ -35,6 +35,7 @@ import {
   actionSentence,
   expectedAmount,
   formatDay,
+  formatDayOf,
   formatMoment,
   historyLabel,
   limitsLine,
@@ -102,7 +103,7 @@ export function BusinessFacts({ detail }: { detail: BusinessDetail }) {
       <dt>Last sign-in</dt>
       <dd>{b.last_sign_in_at ? formatMoment(b.last_sign_in_at) : 'Nobody has signed in yet'}</dd>
       <dt>Created</dt>
-      <dd>{formatDay(b.created_at)}</dd>
+      <dd>{formatDayOf(b.created_at)}</dd>
       <dt>Currency and time zone</dt>
       <dd>
         {b.currency}, {b.timezone}

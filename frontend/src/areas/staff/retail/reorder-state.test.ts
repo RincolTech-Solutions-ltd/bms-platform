@@ -148,7 +148,7 @@ describe('the key of a Make orders press (review of #1173)', () => {
 
 describe('the words with the order on WhatsApp', () => {
   it('names the supplier, the order, the business and the day wanted', () => {
-    expect(orderCaption({ order_no: 'PO-HQ-000001', supplier_name: 'Test Supplier 01', expected_on: '24 Dec 2026' }, 'Test Shop'))
+    expect(orderCaption({ order_no: 'PO-HQ-000001', supplier_name: 'Test Supplier 01', expected_on: '2026-12-24' }, 'Test Shop'))
       .toBe('Hello Test Supplier 01, here is our order PO-HQ-000001 from Test Shop. We would like it by 24 Dec 2026. Please confirm what you can deliver.');
     expect(orderCaption({ order_no: 'PO-HQ-000002' })).toBe('Hello, here is our order PO-HQ-000002. Please confirm what you can deliver.');
   });

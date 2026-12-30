@@ -10,6 +10,7 @@ import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
@@ -169,7 +170,8 @@ class CreditsService {
             problems.add(new FieldProblem(
                     "credit_date",
                     "credit_before_invoice",
-                    "The credit note is dated before the invoice, which is dated " + bill.billDate() + "."));
+                    "The credit note is dated before the invoice, which is dated " + DayWords.of(bill.billDate())
+                            + "."));
         }
         if (!problems.isEmpty()) {
             throw ApiException.validation(problems);

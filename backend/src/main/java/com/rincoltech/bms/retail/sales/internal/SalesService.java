@@ -16,6 +16,7 @@ import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.PushNotice;
 import com.rincoltech.bms.kernel.Search;
@@ -512,7 +513,8 @@ class SalesService {
                 : LocalDate.ofInstant(occurredAt, tenant.profile().timezone());
         if (occurredOn != null && r.saleDate() != null && !r.saleDate().equals(occurredOn)) {
             throw ApiException.rule(
-                    "sale_date_mismatch", "The sale date is not the day the sale happened (" + occurredOn + ").");
+                    "sale_date_mismatch",
+                    "The sale date is not the day the sale happened (" + DayWords.of(occurredOn) + ").");
         }
         LocalDate saleDate = occurredOn != null ? occurredOn : r.saleDate() == null ? today : r.saleDate();
         // Issue #1010: an edit keeps the sale's day for its reports, but never writes into a day already counted.
@@ -1171,7 +1173,7 @@ class SalesService {
     private static String offlineReason(Instant pricesAsOf) {
         return pricesAsOf == null
                 ? "Price on the phone during an offline sale"
-                : "Price on the phone during an offline sale (prices as of " + pricesAsOf + ")";
+                : "Price on the phone during an offline sale (prices as of " + DayWords.utc(pricesAsOf) + ")";
     }
 
     private static PendingClash priceClash(int lineNo, ProductSnapshot p, String why) {

@@ -15,6 +15,7 @@ import com.rincoltech.bms.core.tenancy.Branches;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.TenantContext;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -290,7 +291,8 @@ class ReconciliationService implements ImportReconciliation {
         }
         LocalDate today = clock.today(tenant.profile().timezone());
         if (signOff.date() == null || !signOff.date().equals(today)) {
-            throw ApiException.rule("sign_off_date_not_today", "Type today's date, " + today + ", to sign.");
+            throw ApiException.rule(
+                    "sign_off_date_not_today", "Type today's date, " + DayWords.of(today) + ", to sign.");
         }
         return name;
     }

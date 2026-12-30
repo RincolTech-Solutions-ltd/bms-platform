@@ -289,10 +289,10 @@ describe('the supplier statement', () => {
     expect(statementLineWords(statement.lines![0]!)).toBe('Bought on credit P-000001');
     expect(statementText(statement).split('\n')).toEqual([
       'Statement for Test Supplier 01',
-      '2026-10-01 to 2026-10-08',
+      '1 Oct 2026 to 8 Oct 2026',
       'Owed at the start: UGX 5,000',
-      '2026-10-01 Bought on credit P-000001 +UGX 10,000, owed UGX 15,000',
-      '2026-10-04 Paid by mobile money SP-HQ-000001 (MM-77) -UGX 6,000, owed UGX 9,000',
+      '1 Oct 2026 Bought on credit P-000001 +UGX 10,000, owed UGX 15,000',
+      '4 Oct 2026 Paid by mobile money SP-HQ-000001 (MM-77) -UGX 6,000, owed UGX 9,000',
       'Owed at the end: UGX 9,000',
     ]);
     expect(offendingWords(statementText(statement))).toEqual([]);

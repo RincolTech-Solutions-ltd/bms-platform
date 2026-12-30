@@ -48,5 +48,6 @@ export function useSavedStock(): (productId: string | undefined, branchId: strin
 /** "10:30 today", or "10:30 on 5 Dec". */
 export function asOfWords(at: number, now: number = Date.now(), zone: string = businessZone()): string {
   const [day, time] = figuresTime(at, now, zone).split(' at ');
+  // date-ok: figuresTime gives the day in words
   return day === 'today' ? `${time} today` : `${time} on ${day}`;
 }

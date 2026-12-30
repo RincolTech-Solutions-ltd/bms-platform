@@ -11,6 +11,7 @@ import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.core.notifications.Outbox;
 import com.rincoltech.bms.core.tenancy.TenantSettings;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.TenantContext;
 import com.rincoltech.bms.testsupport.SmsTenants;
 import java.sql.Timestamp;
@@ -900,7 +901,7 @@ class SmsChannelIT extends IntegrationTest {
         assertThat(rig.provider.sent()).hasSize(10);
 
         // The operator was told at 80 percent and at the cap, once each for the day.
-        String day = start.atZone(ZoneId.of("Africa/Kampala")).toLocalDate().toString();
+        String day = DayWords.of(start.atZone(ZoneId.of("Africa/Kampala")).toLocalDate());
         assertThat(alerts("tenant " + t.tenantId(), day)).containsExactlyInAnyOrder("80 percent", "100 percent");
 
         // Tomorrow the count starts again and the deferred reminder is sent, as the spec says.
@@ -1056,7 +1057,7 @@ class SmsChannelIT extends IntegrationTest {
         receipt(rig, t, "+256700000215");
         rig.dispatch(10);
 
-        String day = start.atZone(ZoneId.of("Africa/Kampala")).toLocalDate().toString();
+        String day = DayWords.of(start.atZone(ZoneId.of("Africa/Kampala")).toLocalDate());
         List<String> alerts = TestDatabase.owner()
                 .sql("SELECT params->>'reason' FROM notification_outbox WHERE channel = 'telegram'"
                         + " AND template_key = 'sms.provider_alert' AND params->>'day' = ? AND tenant_id IS NULL"
@@ -1147,7 +1148,7 @@ class SmsChannelIT extends IntegrationTest {
         assertThat(rig.provider.sent()).hasSize(2);
         assertThat(outboxRow(held).get("status")).isEqualTo("pending");
         assertThat(at(outboxRow(held).get("next_attempt_at"))).isEqualTo(start.plus(Duration.ofHours(1)));
-        String day = start.atZone(ZoneId.of("Africa/Kampala")).toLocalDate().toString();
+        String day = DayWords.of(start.atZone(ZoneId.of("Africa/Kampala")).toLocalDate());
         assertThat(alerts("platform", day)).contains("100 percent");
         // The next business day the count starts again.
         rig.at(kampala(start.plus(Duration.ofDays(1)), 9, 0));

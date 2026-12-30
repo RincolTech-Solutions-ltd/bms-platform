@@ -16,24 +16,24 @@ class ExpenseLinkTest {
     @Test
     void theTypedWordsComeFirstAndTheLinkAfterThem() {
         assertThat(ExpenseService.linked("  Two jerrycans  ", "Test Fuel", DAY))
-                .isEqualTo("Two jerrycans Replaces the Test Fuel entry of 2026-11-02, edited.");
+                .isEqualTo("Two jerrycans Replaces the Test Fuel entry of 2 Nov 2026, edited.");
         assertThat(ExpenseService.linked(null, "Test Fuel", DAY))
-                .isEqualTo("Replaces the Test Fuel entry of 2026-11-02, edited.");
+                .isEqualTo("Replaces the Test Fuel entry of 2 Nov 2026, edited.");
         assertThat(ExpenseService.linked("   ", "Test Fuel", DAY))
-                .isEqualTo("Replaces the Test Fuel entry of 2026-11-02, edited.");
+                .isEqualTo("Replaces the Test Fuel entry of 2 Nov 2026, edited.");
     }
 
     @Test
     void anOldExpenseWithNoItemNameIsNamedTheExpenseEntryNeverNull() {
         assertThat(ExpenseService.linked(null, null, DAY))
-                .isEqualTo("Replaces the expense entry of 2026-11-02, edited.");
+                .isEqualTo("Replaces the expense entry of 2 Nov 2026, edited.");
         assertThat(ExpenseService.linked("Paid in cash", " ", DAY))
-                .isEqualTo("Paid in cash Replaces the expense entry of 2026-11-02, edited.");
+                .isEqualTo("Paid in cash Replaces the expense entry of 2 Nov 2026, edited.");
     }
 
     @Test
     void pastFiveHundredCharactersTheTypedPartIsCutAndTheLinkIsKeptWhole() {
-        String link = "Replaces the Test Fuel entry of 2026-11-02, edited.";
+        String link = "Replaces the Test Fuel entry of 2 Nov 2026, edited.";
         String typed = "a".repeat(ExpenseService.MAX_EXPLANATION);
 
         String all = ExpenseService.linked(typed, "Test Fuel", DAY);
@@ -44,7 +44,7 @@ class ExpenseLinkTest {
         String longest = "b".repeat(100);
         assertThat(ExpenseService.linked(typed, longest, DAY))
                 .hasSize(ExpenseService.MAX_EXPLANATION)
-                .endsWith("Replaces the " + longest + " entry of 2026-11-02, edited.");
+                .endsWith("Replaces the " + longest + " entry of 2 Nov 2026, edited.");
         // A typed part that fits is kept as it is.
         String fits = "c".repeat(ExpenseService.MAX_EXPLANATION - link.length() - 1);
         assertThat(ExpenseService.linked(fits, "Test Fuel", DAY)).isEqualTo(fits + " " + link);
@@ -52,7 +52,7 @@ class ExpenseLinkTest {
 
     @Test
     void theCutNeverSplitsAnEmojiIntoALoneHalf() {
-        String link = "Replaces the Test Fuel entry of 2026-11-02, edited.";
+        String link = "Replaces the Test Fuel entry of 2 Nov 2026, edited.";
         int room = ExpenseService.MAX_EXPLANATION - link.length() - 1;
         // The emoji's two UTF-16 units straddle the cut: it is dropped whole.
         String typed = "a".repeat(room - 1) + "😀" + "bbb";

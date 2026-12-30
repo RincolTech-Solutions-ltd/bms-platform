@@ -7,6 +7,7 @@ import com.rincoltech.bms.core.notifications.Outbox;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.TenantContext;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -380,7 +381,7 @@ class PurgeService implements ImportPurges {
      */
     private boolean notifyPurgedWithoutWarning(UUID runId, String reason, Instant at) {
         CurrentTenant.Profile business = tenant.profile();
-        String day = LocalDate.ofInstant(at, zone(business)).toString();
+        String day = DayWords.of(LocalDate.ofInstant(at, zone(business)));
         boolean signed = SIGNED_OFF_30_DAYS.equals(reason);
         Map<String, String> operators = new LinkedHashMap<>();
         operators.put("run", runId.toString());

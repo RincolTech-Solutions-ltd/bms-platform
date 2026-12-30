@@ -2,6 +2,7 @@ package com.rincoltech.bms.core.identity.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.kernel.ApiException;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import java.sql.Timestamp;
 import java.util.HashMap;
@@ -173,7 +174,7 @@ class Owners {
             throw ApiException.rule(
                     "owner_recently_changed",
                     "Your email, phone, password or two-step sign-in changed in the last 24 hours, so ownership can be handed"
-                            + " over from " + allowedFrom.toInstant() + " on.");
+                            + " over from " + DayWords.utc(allowedFrom.toInstant()) + " on.");
         }
     }
 

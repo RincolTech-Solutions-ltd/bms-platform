@@ -201,7 +201,7 @@ export function StatementView({ statement }: { statement: Statement }) {
     <div data-testid="statement">
       <div className="table-wrap" tabIndex={0}>
         <table>
-          <caption className="hint">From {statement.from} to {statement.to}</caption>
+          <caption className="hint">From {showDate(statement.from)} to {showDate(statement.to)}</caption>
           <thead>
             <tr><th>Date</th><th>What</th><th className="num">Owed</th><th className="num">Paid</th><th className="num">Balance</th></tr>
           </thead>
@@ -209,7 +209,7 @@ export function StatementView({ statement }: { statement: Statement }) {
             <tr className="row-total"><td colSpan={4}><strong>Opening balance</strong></td><td className="num">{money(statement.opening_minor ?? 0)}</td></tr>
             {lines.map((l, i) => (
               <tr key={`${l.kind}-${l.reference}-${i}`}>
-                <td>{l.date}</td>
+                <td>{showDate(l.date)}</td>
                 <td>{kindWords(l.kind)}<br /><span className="hint">{l.reference}{l.method ? `, ${methodWords(l.method)}` : ''}</span></td>
                 <td className="num">{l.debit_minor ? money(l.debit_minor) : ''}</td>
                 <td className="num">{l.credit_minor ? money(l.credit_minor) : ''}</td>

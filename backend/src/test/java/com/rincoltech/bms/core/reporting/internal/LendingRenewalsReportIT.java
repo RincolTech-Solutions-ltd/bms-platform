@@ -95,7 +95,7 @@ class LendingRenewalsReportIT extends LendingBookSupport {
                         "[\"Active loans that are renewals, principal outstanding\",1,1000000]",
                         "[\"Of them, in arrears, the arrears\",1,1050000]",
                         "[\"Of them, more than 30 days late, principal outstanding\",0,0]");
-        assertThat(file.get("notes").toString()).contains("Renewed loans are counted from 2026-10-01 to 2026-10-08");
+        assertThat(file.get("notes").toString()).contains("Renewed loans are counted from 1 Oct 2026 to 8 Oct 2026");
     }
 
     @Test
@@ -146,7 +146,7 @@ class LendingRenewalsReportIT extends LendingBookSupport {
 
         JsonNode file = file(book, user, PAR_PERMS, par(book, user, PAR_PERMS, Map.of(), "json"));
 
-        assertThat(file.get("notes").toString()).contains("No loan was renewed from 2026-10-01 to 2026-10-08.");
+        assertThat(file.get("notes").toString()).contains("No loan was renewed from 1 Oct 2026 to 8 Oct 2026.");
         assertThat(file.get("tables")).hasSize(2);
     }
 }

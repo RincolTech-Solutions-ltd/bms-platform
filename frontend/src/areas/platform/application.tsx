@@ -28,6 +28,7 @@ import {
   toActivateRequest,
   toggle,
 } from '../onboarding/forms';
+import { formatMoment } from './operator-state';
 
 // One application (FR-ONB-05 to FR-ONB-07): the details, the possible-duplicate warning, the
 // decisions (Verify, Needs info with a note the applicant sees, Reject with a reason) and Activate.
@@ -104,7 +105,7 @@ export function ApplicationFacts({ detail }: { detail: ApplicationDetail }) {
         <>
           <dt>Activated</dt>
           <dd>
-            {a.activated_at?.slice(0, 16).replace('T', ' ')} as {a.activated_tenant_slug}, {a.activation_way === 'paid' ? 'paid' : 'free month'}
+            {formatMoment(a.activated_at)} as {a.activated_tenant_slug}, {a.activation_way === 'paid' ? 'paid' : 'free month'}
             {a.activation_note ? `: ${a.activation_note}` : ''}
           </dd>
         </>
