@@ -68,7 +68,10 @@ const SYNC: [sync: string, waiting: number, name: string | null, shows: string, 
   ['offline', 3, 'Offline, 3 waiting to sync', '3'],
   ['syncing', 3, 'Syncing, 3 waiting to sync', '3'],
   // Issue #1762: how many failed, not how many wait.
-  ['online', 3, '2 entries need your attention, Online, 1 waiting to sync', '2', 2],
+  ['online', 3, '2 need attention, Online, 1 waiting to sync', '2', 2],
+  // Issue #1766: an expired sign-in is never a green dot, and what a manager discarded has the sign too.
+  ['online&signin=1', 3, 'Sign in again, Online, 3 waiting to sync', '3'],
+  ['online&gone=1', 1, 'Online, 1 discarded', '1'],
 ];
 
 /** Every target of the bar: on screen, 48px each way, at least 7.5px (8 less rounding) from the next, in the order Tab takes. */

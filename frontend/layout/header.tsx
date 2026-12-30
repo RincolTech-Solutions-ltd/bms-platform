@@ -17,7 +17,7 @@ import { layoutRouter, trailRouter } from './router';
 // The page header.layout.test.ts lays out in a real browser (issue #603): the staff top bar of an owner on Prices and stock, with
 // a long branch name, on a laptop the Ask button (?ask=1: Ask BMS on; its name is How do I...? either way) and its New dot, under the app's own stylesheets.
 // ?font= scales the root font size as a phone's large text setting does. Since issue #605 the bar also holds the sync
-// indicator of a person who sells offline (?sync= online, offline or syncing; ?waiting= the sales queued, ?failed= how many of them failed) and the branch (?branch=).
+// indicator of a person who sells offline (?sync= online, offline or syncing; ?waiting= the sales queued, ?failed= how many of them failed, ?signin=1 an expired sign-in, ?gone=1 all of them discarded) and the branch (?branch=).
 // Issue #1505: ?branch= and ?code= name the shop at the top of the side menu, and ?trail=1 stands on Add expense, four pages deep.
 // Issue #1526: ?export=1 puts a page's Export in the phone's bar, and ?shops=1 is a business of one shop.
 // Every name is invented.
@@ -49,15 +49,15 @@ const queued = Array.from({ length: Number(query.get('waiting') ?? '0') }, (_, i
   totalMinor: 12000,
   lines: [],
   provisionalNo: `OFF-0000050${i}`,
-  state: i < Number(query.get('failed') ?? '0') ? 'failed' : 'queued',
+  state: query.get('gone') === '1' ? 'discarded' : i < Number(query.get('failed') ?? '0') ? 'failed' : 'queued',
   attempts: 0,
   nextAttemptAt: 0,
 }));
-const snapshot = { items: queued, syncing: sync === 'syncing', needsSignIn: false };
+const snapshot = { items: queued, syncing: sync === 'syncing', needsSignIn: query.get('signin') === '1' };
 const offline = {
   manager: true,
   connectivity: { online: () => sync !== 'offline', subscribe: () => () => undefined },
-  engine: { subscribe: () => () => undefined, snapshot: () => snapshot },
+  engine: { subscribe: () => () => undefined, snapshot: () => snapshot, load: async () => undefined },
 } as unknown as Offline;
 const router = query.get('trail') === '1'
   ? await trailRouter([['/staff', 'Home'], ['/staff/retail', 'Retail'], ['/staff/retail/expenses', 'Expenses'], ['/staff/retail/expenses/new', 'Add expense']])

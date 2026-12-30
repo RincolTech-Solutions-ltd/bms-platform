@@ -35,6 +35,7 @@ import { Problem, WaitingForApproval, money, useProfitAccess } from './ui';
 import { qtyWords, unitWord } from './units-state';
 import { WholesaleRow, useWholesale } from './wholesale-fields';
 import { forOtherList, pricesToSend, typedFor, unitsOfItem, wholesaleHold, wholesaleUnitsOf, type ListName, type TypedPrices } from './wholesale-state';
+import { Reach, reachWords, useBackWords } from '../../../offline/not-the-internet';
 
 // Change an item in one sheet: how many are in stock here, its name, its selling price and its wholesale prices (issue #1628), each filled in
 // with what is there now, and the buying price with where it comes from. Only what was changed is sent, by the routes there always were: a stock correction with its reason
@@ -119,7 +120,7 @@ export function ChangeSheet(props: SheetProps) {
   if (reading && ready) setOpened(ready);
   const form = opened ?? ready;
   if (form) return <ChangeForm {...props} {...form} online={online} onChanged={onChanged} />;
-  if (!online) return <p role="status" className="alert alert-warning" data-testid="item-offline-before">{PRICE_NOT_ON_PHONE}</p>;
+  if (!online) return <p role="status" className="alert alert-warning" data-testid="item-offline-before"><Reach>{PRICE_NOT_ON_PHONE}</Reach></p>;
   if (product.error || stock.error) return <Problem error={product.error ?? stock.error} />;
   return <SkeletonList label="Loading the item" />;
 }
@@ -163,6 +164,7 @@ async function answered<R>(send: () => Promise<R>, moved: () => Promise<boolean>
 }
 
 function ChangeForm({ productId, product, stock, branchId, offline = false, online, onClose, onChanged }: SheetProps & Opened & { online: boolean; onChanged: () => void }) {
+  const back = useBackWords(online);
   const sayDone = useSayDone();
   const { me, branch } = useStaff();
   const router = useRouter({ warn: false });
@@ -252,11 +254,11 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
       const silent = error instanceof NotKnownYet || error instanceof StillBefore;
       const key = lost.current[of]?.key;
       const named = `${itemName}, ${words}`;
-      const told = error instanceof StillBefore ? `${named} was not saved. The internet dropped, and it is still ${before}.` : notSavedWords(named, error, key);
+      const told = error instanceof StillBefore ? `${named} was not saved. ${reachWords('The internet dropped')}, and it is still ${before}.` : notSavedWords(named, error, key);
       if (silent) tried.current.add(`${of}:${value}`);
       else delete lost.current[of];
       if (error instanceof NotKnownYet) done.push({ of, as: 'unknown', words, told });
-      else if (error instanceof StillBefore) done.push({ of, as: 'refused', words: `${words}: the internet dropped, and it is still ${before}. Tap Save to send it again.`, told });
+      else if (error instanceof StillBefore) done.push({ of, as: 'refused', words: `${words}: ${reachWords('the internet dropped')}, and it is still ${before}. Tap Save to send it again.`, told });
       else done.push({ of, as: 'refused', words: `${words}: ${error instanceof Error ? error.message : 'Something went wrong.'}`, told });
     };
     /** What is there now is not what the sheet opened on: a colleague's change, or an earlier one of this person that came in late. */
@@ -414,16 +416,16 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const id = `change-${productId}`;
   return (
     <form className="stack change-item" noValidate onSubmit={(e) => { e.preventDefault(); press(); }}>
-      {offline && online && <p role="status" className="alert alert-info" data-testid="change-offline"><strong>The internet is back.</strong> Close this and open it again to change the {wholesale.on ? 'quantity, the name or wholesale prices' : 'quantity or the name'}.</p>}
-      {offline && !online && <p role="status" className="alert alert-warning" data-testid="change-offline"><strong>You are offline.</strong> {mayPrice ? 'A new selling price is kept on this phone and sent when it is back online. ' : 'Changing an item needs the internet.'}{mayPrice && (wholesale.on ? 'The quantity, the name and wholesale prices need the internet.' : 'The quantity and the name need the internet.')}</p>}
-      {waitsForNet && <p role="status" className="alert alert-warning" data-testid="change-offline"><strong>You are offline.</strong> What you typed stays here. Save works again when the internet is back.</p>}
+      {offline && online && <p role="status" className="alert alert-info" data-testid="change-offline"><strong>{back}</strong> Close this and open it again to change the {wholesale.on ? 'quantity, the name or wholesale prices' : 'quantity or the name'}.</p>}
+      {offline && !online && <p role="status" className="alert alert-warning" data-testid="change-offline"><strong><Reach>You are offline.</Reach></strong> {mayPrice ? <><Reach>A new selling price is kept on this phone and sent when it is back online.</Reach> </> : 'Changing an item needs the internet.'}{mayPrice && (wholesale.on ? 'The quantity, the name and wholesale prices need the internet.' : 'The quantity and the name need the internet.')}</p>}
+      {waitsForNet && <p role="status" className="alert alert-warning" data-testid="change-offline"><strong><Reach>You are offline.</Reach></strong> What you typed stays here. <Reach>Save works again when the internet is back.</Reach></p>}
       {parts.length > waits.length && (
         <div role={wrong ? 'alert' : 'status'} className={`alert ${wrong ? 'alert-warning' : 'alert-info'}`} data-testid="change-parts">
           {saved.length > 0 && <p><strong>Saved:</strong> <Amounts>{saved.join('. ')}</Amounts>.</p>}
           {now.length > 0 && <p><Amounts>{now.join('. ')}</Amounts>.</p>}
-          {onPhone.length > 0 && <p><strong>Kept on this phone, sent when it is back online:</strong> <Amounts>{onPhone.join('. ')}</Amounts>.</p>}
+          {onPhone.length > 0 && <p><strong><Reach>Kept on this phone, sent when it is back online:</Reach></strong> <Amounts>{onPhone.join('. ')}</Amounts>.</p>}
           {notSaved.length > 0 && <><p><strong>Not saved:</strong></p><ul>{notSaved.map((w) => <li key={w}><Amounts>{w}</Amounts></li>)}</ul></>}
-          {notKnown.length > 0 && <p><strong>Not known yet:</strong> <Amounts>{notKnown.join('. ')}</Amounts>. The internet dropped before the answer came. Tap Save to check.</p>}
+          {notKnown.length > 0 && <p><strong>Not known yet:</strong> <Amounts>{notKnown.join('. ')}</Amounts>. <Reach>The internet dropped before the answer came. Tap Save to check.</Reach></p>}
         </div>
       )}
       {waits.length > 0 && <WaitingForApproval what={waits.join(' ')} />}

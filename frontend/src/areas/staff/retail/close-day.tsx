@@ -21,6 +21,7 @@ import { canUse, needsOf, savesAsSalesStaff } from './permissions';
 import { ADD_SAVINGS, SALES_STAFF_KEY } from './savings';
 import { AddButton } from './screen-link';
 import { BranchRequired, Gate, Money, Problem, useSingleBranch } from './ui';
+import { useReachWords } from '../../../offline/not-the-internet';
 
 // Close the day (issue #1511, ADR-236): one page that says what is left to do in one shop today, each thing one tap from the form
 // that does it, and those forms come back here. It saves nothing itself and works nothing out: savings and the cash to bank are the
@@ -91,6 +92,7 @@ function useClock(): number {
 const LIVE = { refetchOnMount: 'always', refetchInterval: LOOK_AGAIN_MS } as const;
 
 function CloseDayOf({ branchId, branchName }: { branchId: string; branchName: string }) {
+  const reach = useReachWords();
   const { me } = useStaff();
   const today = useBusinessToday();
   const offline = useReportOffline();
@@ -127,7 +129,7 @@ function CloseDayOf({ branchId, branchName }: { branchId: string; branchName: st
   const next = left.find((s) => s.id === 'savings') ?? left.find((s) => s.id === 'banking') ?? (banks ? left.find((s) => s.id === 'earlier') : undefined);
   const yesterday = daysBefore(today, 1);
   const limits = notCheckedWords(notChecked);
-  const why = offline ? 'You are offline. There may be more: it is checked again when there is internet.' : failed ? 'Not everything could be checked. There may be more.' : 'Checking the latest. There may be more.';
+  const why = offline ? reach('You are offline. There may be more: it is checked again when there is internet.') : failed ? 'Not everything could be checked. There may be more.' : 'Checking the latest. There may be more.';
   const all = notChecked.includes('savings') || notChecked.includes('banking') ? 'You have nothing left to do for today.' : `Everything ${free.length > 0 ? 'that must be done ' : ''}for today is done. A new sale or expense can change this.`;
   const missing = reads.find((q) => nothingSaved(q, offline));
   const rowsOf = (list: CloseStep[]) => list.map((s) => <StepRow key={s.id} step={s} branchId={branchId} day={today} />);

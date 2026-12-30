@@ -12,6 +12,7 @@ import { RowChevron } from '../../../app/ui/ListRow';
 import { useOptionalStaff } from '../context';
 import { CallButton } from '../lending/loan-top';
 import { useUnderTheBars } from '../retail/under-the-bars';
+import { Reach } from '../../../offline/not-the-internet';
 
 // Ask your business (issue #1393, ADR-220), at the top of Home and on the Insights page of a lender: a box, a few questions this
 // business's own records can answer now, and the answers under it, the newest first: the main figure large, then short lines, each
@@ -491,7 +492,7 @@ function AskBox({ place }: { place: 'home' | 'insights' }) {
     return (
       <section className="card ask" aria-labelledby="ask-business">
         <h2 id="ask-business" className="card-title">Ask your business</h2>
-        <p>{status.fetchStatus === 'paused' ? 'You are offline. You can ask again when you are connected.' : 'Could not reach BMS to ask your business.'}</p>
+        <p>{status.fetchStatus === 'paused' ? <Reach>You are offline. You can ask again when you are connected.</Reach> : 'Could not reach BMS to ask your business.'}</p>
         <button type="button" className="btn-ghost btn-sm" onClick={() => void status.refetch()}>Try again</button>
       </section>
     );

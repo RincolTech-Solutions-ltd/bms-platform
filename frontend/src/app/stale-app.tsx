@@ -2,7 +2,7 @@ import { createLazyRoute, useRouter, type ErrorComponentProps } from '@tanstack/
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { coverWhileSaving, PRELOAD_OFFLINE_HINT, reportPreloadError, useScreenStands } from './auto-update';
 import { appKnownOffline } from '../offline/connectivity';
-import { useNotTheInternet } from '../offline/not-the-internet';
+import { useBackWords, useNotTheInternet, useReachWords } from '../offline/not-the-internet';
 import { otherBuildSaved } from '../offline/readiness';
 import { coverStays } from './update-cover';
 import { savedSoFar } from './update-progress';
@@ -127,7 +127,7 @@ export const NOT_SAVED_WORDS = 'No internet, and this screen is not saved on thi
 /** The same while the app's own worker does not answer (issue #1760). */
 export const NOT_SAVED_UNREACHED_WORDS = 'BMS cannot be reached, and this screen is not saved on this phone yet. It opens when BMS answers again.';
 /** The same screen once it is back, while something unsaved or a save without an answer keeps it from opening by itself (issue #1607). */
-const BACK_WORDS = 'The internet is back. Tap Load the page again.';
+const TAP_WORDS = 'Tap Load the page again.';
 
 /** A file that did not arrive within its deadline. */
 export class ScreenFileMissing extends Error {}
@@ -376,6 +376,8 @@ export function PageMustLoad({ words, danger, whenBack = false }: { words: strin
   const [alone, setAlone] = useState(() => whenBack && mayLoadAlone());
   /** The internet is back and something on the page holds the load back (holdsLoad): then a tap opens the screen, and the words say so. */
   const [held, setHeld] = useState(false);
+  const back = useBackWords(held);
+  const reach = useReachWords();
   useEffect(() => {
     if (!offline) return;
     const back = () => setOffline(false);
@@ -406,8 +408,8 @@ export function PageMustLoad({ words, danger, whenBack = false }: { words: strin
   useWhenBack(alone && !getting && !busy, loadAlone);
   if (getting) return <UpdatingScreen {...getting} onTry={() => void load('screen')} />;
   // The words of the screen that is not saved promise that it opens by itself.
-  const why = whenBack && alone ? (held ? BACK_WORDS : words) : !whenBack ? words : offline ? 'This page did not load.' : NOT_LOADED_WORDS;
-  const said = offline && !alone ? `${why} ${PRELOAD_OFFLINE_HINT}` : why;
+  const why = whenBack && alone ? (held ? `${back} ${TAP_WORDS}` : words) : !whenBack ? words : offline ? 'This page did not load.' : NOT_LOADED_WORDS;
+  const said = offline && !alone ? `${why} ${reach(PRELOAD_OFFLINE_HINT)}` : why;
   return <NotOpen danger={danger} words={asks ? UNSAVED_WORDS : said} label={LOAD_AGAIN} busy={busy} onTap={() => void load('button')} />;
 }
 
@@ -778,6 +780,7 @@ function NewVersionReady() {
   const [unsaved] = useState(pageHoldsWork);
   // While the new app downloads the page must not be reloaded again, so the update screen shows instead of the button.
   const { getting, busy, offline, setOffline, asks, load } = useLoadButton(runVersion, isOffline());
+  const reach = useReachWords();
   // Decided once this screen stands, and not while it is drawn: React draws the screen after an error twice and throws the first one away, which
   // had then used up the one page load of the minute, so the app never updated by itself and the button stood there (#1670). Before the paint,
   // so the button does not flash.
@@ -802,6 +805,6 @@ function NewVersionReady() {
   }, [offline, unsaved, getting, covered, load, setOffline]);
   if (unsaved) return null;
   if (getting) return <UpdatingScreen {...getting} onTry={() => void load('screen')} />;
-  const words = asks ? UNSAVED_WORDS : offline ? OFFLINE_MESSAGE : 'A new version of the app is ready.';
+  const words = asks ? UNSAVED_WORDS : offline ? reach(OFFLINE_MESSAGE) : 'A new version of the app is ready.';
   return <NotOpen words={words} label={LOAD_AGAIN} busy={busy} onTap={() => void load('button')} />;
 }

@@ -1185,6 +1185,11 @@ span.sync-attention:has(> svg) {
   height: 20px;
 }
 
+/* The page itself has the focus once the button of the sheet is gone (issue #1766): no ring around the whole of it. */
+main[tabindex='-1']:focus {
+  outline: none;
+}
+
 .sync-title {
   display: flex;
   align-items: center;

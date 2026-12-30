@@ -60,7 +60,7 @@ describe('the status dot', () => {
     expect(dotState(true, true)).toBe('syncing');
     expect(dotState(false, true)).toBe('offline');
     expect(statusWords('offline', 3, 0)).toBe('Offline, 3 waiting to sync');
-    expect(statusWords('offline', 3, 1)).toBe('1 entry needs your attention, Offline, 2 waiting to sync');
+    expect(statusWords('offline', 3, 1)).toBe('1 needs attention, Offline, 2 waiting to sync');
     expect(statusWords('online', 0, 0)).toBe('Online');
   });
 
@@ -140,9 +140,9 @@ describe('entries that failed (issue #1762)', () => {
   const button = () => document.querySelector<HTMLElement>('.sync-button')!;
 
   it.each([
-    [1, true, '1 entry needs your attention', 'Online. 1 more is waiting to sync.', 'Online, 1 waiting to sync'],
-    [2, false, '2 entries need your attention', 'Offline. 1 more is waiting to sync.', 'Offline, 1 waiting to sync'],
-  ])('%i failed, online %s: the button and the heading say so with an icon, and the line below says how the phone stands', async (failed, online, words, line, rest) => {
+    [1, true, '1 entry needs your attention', '1 needs attention', 'Online. 1 more is waiting to sync.', 'Online, 1 waiting to sync'],
+    [2, false, '2 entries need your attention', '2 need attention', 'Offline. 1 more is waiting to sync.', 'Offline, 1 waiting to sync'],
+  ])('%i failed, online %s: the button and the heading say so with an icon, and the line below says how the phone stands', async (failed, online, words, seen, line, rest) => {
     const offline = testOffline(seller, { online });
     if (!offline) throw new Error('a seller sells offline');
     await withItems(offline, [item('w', 0, { attempts: 1, nextAttemptAt: Date.now() + 60_000 }), ...['b', 'c'].slice(0, failed).map((id, i) => item(id, i + 1, refused))]);
@@ -152,7 +152,9 @@ describe('entries that failed (issue #1762)', () => {
     expect(button().querySelector('svg')).toBeTruthy();
     expect(button().querySelector('.sync-dot')).toBeNull();
     expect(button().querySelector('.sync-number')?.textContent).toBe(String(failed));
-    expect(button().getAttribute('aria-label')).toBe(`${words}, ${rest}`);
+    expect(button().getAttribute('aria-label')).toBe(`${seen}, ${rest}`);
+    // What is seen on the button is what it is called by voice (issue #1766).
+    expect(button().querySelector('.sync-word')?.textContent).toBe(seen);
     fireEvent.click(button());
     const title = screen.getByRole('heading', { name: words });
     expect(title.querySelector('svg')).toBeTruthy();
@@ -166,7 +168,7 @@ describe('entries that failed (issue #1762)', () => {
     if (!offline) throw new Error('a seller sells offline');
     await withItems(offline, [item('b', 1, refused)]);
     show(offline);
-    fireEvent.click(await screen.findByRole('button', { name: '1 entry needs your attention, Online' }));
+    fireEvent.click(await screen.findByRole('button', { name: '1 needs attention, Online' }));
     fireEvent.click(screen.getByRole('button', { name: 'Send again' }));
     const title = await screen.findByRole('heading', { name: 'Nothing is waiting to sync' });
     expect(title.nextElementSibling?.textContent).toBe('Online.');
@@ -234,7 +236,7 @@ describe('the sheet', () => {
     if (!offline) throw new Error('a seller sells offline');
     await withItems(offline, items);
     show(offline);
-    fireEvent.click(screen.getByRole('button', { name: /needs? your attention/ }));
+    fireEvent.click(screen.getByRole('button', { name: /needs? attention/ }));
     // Read from its heading on, also where the first button is far below it.
     expect(document.activeElement?.id).toBe('sync-title');
     const button = screen.getAllByRole('button', { name: /^(Check again|Sync now)$/ }) as HTMLButtonElement[];
@@ -249,7 +251,7 @@ describe('the sheet', () => {
     if (!offline) throw new Error('a seller sells offline');
     await withItems(offline, [item('a', 1, { state: 'failed', error: { code: 'idempotency_key_reused', message: 'Test refusal.' } })]);
     show(offline);
-    fireEvent.click(screen.getByRole('button', { name: /needs your attention/ }));
+    fireEvent.click(screen.getByRole('button', { name: /needs attention/ }));
     const list = await screen.findByRole('list', { name: 'Waiting to sync' });
     expect(list.textContent).toContain('A manager can discard it.');
     expect(screen.queryByRole('button', { name: 'Send again' })).toBeNull();
@@ -262,7 +264,7 @@ describe('the sheet', () => {
     const entry = { kind: 'expense', path: '/api/v1/retail/expenses', body: { amount_minor: 500 }, words: 'Expense, Test' } as unknown as OutboxItem['entry'];
     await withItems(offline, [item('a', 1, { request: undefined, entry, state: 'failed', error: { code: 'forbidden', message: 'Test refusal.' } })]);
     show(offline);
-    fireEvent.click(screen.getByRole('button', { name: /needs your attention/ }));
+    fireEvent.click(screen.getByRole('button', { name: /needs attention/ }));
     await offline.store.settle(offline.scope, 'a', { how });
     await act(async () => void fireEvent.click(await screen.findByRole('button', { name: 'Send again' })));
     await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain(words));
@@ -278,6 +280,104 @@ describe('the sheet', () => {
     await act(() => offline.engine.sync());
     fireEvent.click(screen.getByRole('button', { name: /waiting to sync/ }));
     expect(await screen.findByText('Your sign-in has expired. Sign in again to send the waiting sales.')).toBeTruthy();
+  });
+});
+
+describe('what the button and the list left out (issue #1766)', () => {
+  const REFUSED = { state: 'failed', error: { code: 'forbidden', message: 'Test refusal.' } } as const;
+  const EXPENSE = { request: undefined, entry: { kind: 'expense', path: '/api/v1/retail/expenses', body: { amount_minor: 500 }, words: 'Expense, Test' } as unknown as OutboxItem['entry'] };
+  const open = () => fireEvent.click(document.querySelector('.sync-button')!);
+  const later = { attempts: 1, nextAttemptAt: Date.now() + 60_000 };
+  const made = async (items: OutboxItem[], options: Parameters<typeof testOffline>[1] = {}, me = seller) => {
+    const offline = testOffline(me, { online: true, ...options })!;
+    await withItems(offline, items);
+    return offline;
+  };
+
+  it('never counts fewer than none: a refused entry that a form still holds is in neither count', async () => {
+    const offline = await made([item('a', 1, { ...REFUSED, ...EXPENSE }), item('b', 2, REFUSED)]);
+    offline.engine.snapshot = ((snap) => () => snap)({ ...offline.engine.snapshot(), formHeld: ['a'] });
+    show(offline);
+    expect(screen.getByRole('button', { name: '1 needs attention, Online' })).toBeTruthy();
+    open();
+    expect(screen.getByRole('heading', { name: '1 entry needs your attention' }).nextElementSibling?.textContent).toBe('Online.');
+  });
+
+  it('an expired sign-in stands first, with the warning sign and never a green dot', async () => {
+    const offline = await made([item('a', 1), item('b', 2)], { deps: { send: async () => ({ status: 401, body: {} }) } });
+    show(offline);
+    await act(() => offline.engine.sync());
+    const button = screen.getByRole('button', { name: 'Sign in again, Online, 2 waiting to sync' });
+    expect(button.querySelector('.sync-dot')).toBeNull();
+    expect(screen.getByTestId('sync-dot').getAttribute('data-state')).toBe('attention');
+    expect([...button.querySelectorAll('.sync-word, .sync-number')].map((e) => e.textContent)).toEqual(['Sign in again', '2']);
+    open();
+    const title = screen.getByRole('heading', { name: 'Sign in again' });
+    expect(title.querySelector('svg')).toBeTruthy();
+    expect(title.nextElementSibling?.textContent).toBe('Online. 2 entries are waiting to sync.');
+  });
+
+  it('names this phone to a manager, who has the sales of other phones below it', () => {
+    expect([sheetTitle(0, 0, false, true), sheetTitle(1, 0, false, true)]).toEqual(['Nothing is waiting on this phone', '1 entry is waiting to sync']);
+  });
+
+  it('shows the button for a sale that a manager discarded', async () => {
+    show(await made([item('a', 1, { state: 'discarded' })]));
+    const button = screen.getByRole('button', { name: 'Online, 1 discarded' });
+    expect([...button.querySelectorAll('.sync-word')].map((e) => e.textContent)).toEqual(['Online', '1 discarded']);
+    open();
+    expect(screen.getByRole('list', { name: 'Discarded by a manager' })).toBeTruthy();
+  });
+
+  it.each([
+    ['nobody has decided', async () => [{ id: 'f1', client_sale_id: 'a', status: 'open' as const }], 'No manager has decided yet.'],
+    ['it cannot be read', async () => Promise.reject(new Error('Test')), 'This could not be checked. Try again.'],
+  ])('Check again says so when %s', async (_, decisions, words) => {
+    show(await made([item('a', 1, REFUSED)], { deps: { decisions, report: async (i: OutboxItem) => ({ id: 'f1', client_sale_id: i.id, status: 'open' as const }) } }));
+    open();
+    expect(screen.queryByText(words)).toBeNull();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Check again' })));
+    expect((await screen.findByText(words)).getAttribute('role')).toBe('status');
+  });
+
+  it('reads the outbox again as it opens, so what another tab kept can be sent from here', async () => {
+    const offline = await made([]);
+    const manager = Object.assign(offline, { manager: true });
+    show(manager);
+    await offline.store.addItem({ ...item('a', 1, later), scope: offline.scope });
+    open();
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Sync now' }) as HTMLButtonElement).disabled).toBe(false));
+    expect(screen.getByRole('list', { name: 'Waiting to sync' }).children).toHaveLength(1);
+  });
+
+  it.each(['Fix', 'Discard'])('%s of an entry that another tab took off: said, also when the phone cannot be read after it', async (name) => {
+    const fix = { draftName: 'expense:x', draft: {}, to: '/staff/retail/expenses/new' };
+    const entry = { ...EXPENSE.entry, fix } as unknown as OutboxItem['entry'];
+    for (const reads of [true, false]) {
+      const offline = await made([item('a', 1, { ...REFUSED, request: undefined, entry })]);
+      show(offline);
+      open();
+      await screen.findByRole('button', { name });
+      await offline.store.settle(offline.scope, 'a', { how: 'fixed' });
+      if (!reads) offline.store.outbox = () => Promise.reject(new Error('Test'));
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name })));
+      if (name === 'Discard') await act(async () => void fireEvent.click(screen.getByRole('button', { name })));
+      await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain(reads ? 'This was put right already.' : 'This could not be changed. Try again.'));
+      cleanup();
+    }
+  });
+
+  it('gives the focus to the page when the button is gone as the list closes, and else to nobody but the browser', async () => {
+    const offline = await made([item('a', 1, later)], { deps: { send: async () => ({ status: 201, body: { id: 's1' } }) } });
+    show(offline, <main><SyncStatus /></main>);
+    open();
+    fireEvent(screen.getByRole('dialog'), new Event('close'));
+    expect(document.activeElement?.tagName).not.toBe('MAIN');
+    open();
+    await act(() => offline.engine.syncNow());
+    expect(document.querySelector('.sync-button')).toBeNull();
+    fireEvent(document.querySelector('dialog')!, new Event('close'));
+    expect(document.activeElement?.tagName).toBe('MAIN');
   });
 });
 

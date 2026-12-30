@@ -21,6 +21,7 @@ import { useOwnToday } from './retail/own-sales';
 import { canUse, recordsSalesOffline, showRetail, type RetailScreen } from './retail/permissions';
 import { shortDate } from './retail/range-state';
 import { money } from './retail/ui';
+import { Reach } from '../../offline/not-the-internet';
 
 // The top of Home for a shop (issue #1511, ADR-236): what was sold today, the four jobs done all day as one tap each, then what needs
 // somebody. Every figure is the Home summary's own (GET /retail/reports/home), so nothing is counted here; a part the server left out,
@@ -147,7 +148,7 @@ export function HomeToday({ parts, home, facts }: { parts: Parts; home: Summary;
         <QuickButtons />
         <NeedsYou parts={parts} home={home} />
         {/* The shop owner did not know Sell works with no data (issue #763): one short line says so to whoever may sell. */}
-        {recordsSalesOffline(me) && <p className="hint">Sell works offline too: your sales send when you are back online.</p>}
+        {recordsSalesOffline(me) && <p className="hint"><Reach>Sell works offline too: your sales send when you are back online.</Reach></p>}
         {showRetail(me) && <Card><RowList><ListRow to="/staff/retail" title="Open the shop" meta="Every shop page, and the figures of any days" /></RowList></Card>}
       </PageColumns>
     </section>

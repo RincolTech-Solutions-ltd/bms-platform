@@ -70,6 +70,7 @@ import { LocationAskAfterSale, useWhereNow } from './entry-location';
 import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, ReceiptPhotoChoice, receiptRowValue, sendReceiptPhotoAfter } from './receipt-photo';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
+import { Reach } from '../../../offline/not-the-internet';
 
 // Record a sale (FR-RET-04, FR-RET-05). One idempotency key per draft, kept with the draft in this
 // tab until the sale is saved or the draft is cleared: a double tap, a retry after a lost answer or a
@@ -919,7 +920,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       ))}
       {stuck && !online && held.length > 0 && (
         <p role="alert" className="alert alert-warning" data-testid="sale-count-offline">
-          A count on this sale is not saved. Connect to the internet, then save the count or press Not now, before you clear the sale or switch branch.
+          <Reach>A count on this sale is not saved. Connect to the internet, then save the count or press Not now, before you clear the sale or switch branch.</Reach>
         </p>
       )}
 
@@ -937,7 +938,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         <p className="hint" role="status" data-testid="kept-prices">Something on this sale was added on this phone and is not sent yet. The sale is kept on this phone at the prices shown here{listHere ? '' : ', not at a price list'}.</p>
       )}
       {offlineMode && !locked && !sentLines && capabilityOn(me, 'retail', PRICE_LISTS) && !listHere && (draft.priceListId || buyerHasList) && (
-        <p className="hint" role="status" data-testid="offline-normal-prices">With no internet this sale uses the normal prices, not a price list.</p>
+        <p className="hint" role="status" data-testid="offline-normal-prices"><Reach>With no internet this sale uses the normal prices, not a price list.</Reach></p>
       )}
       {pricesOn && !locked && !checking && !(canChooseList && listRefused(resolution.error)) && (resolution.error || unitPrices.failed) && (
         <PricesNotRead error={resolution.error} onAgain={() => { if (resolution.error) void resolution.refetch(); if (unitPrices.failed) unitPrices.again(); }} />
@@ -1130,7 +1131,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
             </>
           ) : (
             <>
-              <p>The server did not answer. The sale may or may not be saved. A credit sale needs the internet: tap Try again when you are online, and it is saved once.</p>
+              <p><Reach>The server did not answer. The sale may or may not be saved. A credit sale needs the internet: tap Try again when you are online, and it is saved once.</Reach></p>
               <Hint full>The items and the payment cannot be changed now, so the same sale is sent. To sell something else, clear this sale.</Hint>
             </>
           )}

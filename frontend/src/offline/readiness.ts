@@ -44,7 +44,12 @@ function told(worker: ServiceWorker | null | undefined, type: string, more: obje
     };
     const timer = setInterval(() => --looks <= 0 && end(''), look);
     port1.onmessage = (event: MessageEvent<unknown>) => end(typeof event.data === 'string' ? event.data : '');
-    worker.postMessage({ type, ...more }, [port2]);
+    try {
+      worker.postMessage({ type, ...more }, [port2]);
+    } catch {
+      // A browser may refuse a message to a worker that was replaced: no answer comes.
+      end('');
+    }
   });
 }
 
@@ -105,11 +110,15 @@ export function lookAtWorker(): Promise<void> {
     hearsOfIt.forEach((changed) => changed());
   };
   return (looking ??= (async () => {
-    for (let times = 0; times < 4; times += 1) {
+    let quiet = 0;
+    for (let looks = 0; quiet < 4 && looks < 8; looks += 1) {
       const worker = inCharge();
       const answers = !worker || (await buildOf(worker)) !== '';
+      // Another took over meanwhile: what this one said counts for nothing, and the new one is asked at once (issue #1766).
+      if (inCharge() !== worker) continue;
       say(!answers);
       if (answers) return;
+      quiet += 1;
     }
   })().finally(() => (looking = null)));
 }

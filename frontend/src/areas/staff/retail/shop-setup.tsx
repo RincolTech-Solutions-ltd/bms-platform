@@ -17,6 +17,7 @@ import { applySetup, key, packNeeds, packText, planSetup, type SetupItem, type S
 import { useSetupHelper } from '../setup-helper/setup-helper';
 import { Gate, Problem } from './ui';
 import { useSayDone } from './toast';
+import { Reach } from '../../../offline/not-the-internet';
 
 // Set up your shop (issue #625, docs/specs/units-packs-and-costing.md section 9 step 5): a new shop owner should not build
 // categories and units one by one. The owner says what kind of shop it is; the app lists that kind's categories, units and
@@ -218,7 +219,7 @@ export function ShopSetupPage() {
               <Problem error={result.error} />
             </>
           )}
-          {!online && <p className="hint" data-testid="setup-offline">{OFFLINE_ADD}</p>}
+          {!online && <p className="hint" data-testid="setup-offline"><Reach>{OFFLINE_ADD}</Reach></p>}
           {open.length > 0 && (
             <ActionBar>
               <BusyButton busy={busy} type="button" className="rt-primary" disabled={!online || chosen.length === 0} onClick={() => void add()}>

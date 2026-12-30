@@ -219,7 +219,9 @@ left, the branch, the period, the person's roles.
     with the state in words beside it (Online, Offline, Syncing; never colour alone) and "3 waiting to sync" ("3 waiting" on a
     narrow screen) when the outbox is not empty. While an entry failed (refused or given up) that comes first (issue #1762): a warning
     icon in place of the dot, how many need attention in place of how many wait, and "2 entries need your attention" as the heading
-    of the sheet, with online or offline in words below it. A failed entry never stands under a green dot. Tapping it opens a sheet
+    of the sheet, with online or offline in words below it. A failed entry never stands under a green dot, and neither does an expired sign-in
+    ("Sign in again", issue #1766). The sign shows too for a sale that a manager discarded. Opening the sheet reads the outbox again, since another
+    tab may have changed it. Tapping it opens a sheet
     listing queued and failed sales (time, branch, total, the reason of a failure), a Sync now button and, for a holder of
     `retail.offline.resolve`, the failures other people reported. It is mounted in `frontend/src/areas/staff/route.tsx`, not in
     the shell, and is drawn only for a person who holds `retail.sale.create`.

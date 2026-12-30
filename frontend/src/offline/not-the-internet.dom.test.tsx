@@ -11,10 +11,10 @@ import { usePatientLabel } from '../areas/staff/route';
 import { OfflineBanner } from '../areas/staff/top-bar';
 import { createConnectivity, PING_TIMEOUT_MS } from './connectivity';
 import { OfflineFormNote, useEntrySave } from './keep-entry';
-import { notTheInternet } from './not-the-internet';
+import { Reach, notTheInternet, useBackWords } from './not-the-internet';
 import { OfflineProvider } from './offline-context';
 import { OfflineNote } from './offline-sale';
-import { lookAtWorker } from './readiness';
+import { buildInCharge, lookAtWorker } from './readiness';
 import { testOffline } from './test-kit';
 
 // Issue #1760 (ADR-088 decision 16): with a dead worker nothing reaches the server though the internet works, so "No internet" is not said. It is
@@ -122,4 +122,53 @@ it('a phone that itself says that it has no network has no internet, whatever th
   expect(noInternetWords('units')).toMatch(/^BMS cannot be reached/);
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
   expect(noInternetWords('units')).toMatch(/^No internet/);
+});
+
+// Issue #1766.
+it('a worker that takes over during the last look is asked too, and what the old one said, or did not, does not count', async () => {
+  put(false);
+  void lookAtWorker();
+  await later(4_600);
+  expect(notTheInternet()).toBe(true);
+  // In the fourth look, the last one.
+  put(true);
+  act(() => void sw.dispatchEvent(new Event('controllerchange')));
+  await later(1_500);
+  expect(notTheInternet()).toBe(false);
+});
+
+it('an old worker that answers as a silent one takes over does not speak for it', async () => {
+  let answer: (d: unknown) => void = () => undefined;
+  sw.controller = { scriptURL: 'https://shop.example/sw.js', postMessage: (_m: unknown, [port]: { postMessage: (d: unknown) => void }[]) => void (answer = (d) => port!.postMessage(d)) };
+  void lookAtWorker();
+  await later(100);
+  put(false);
+  answer('00000000000000a1');
+  await later(1_600);
+  expect(notTheInternet()).toBe(true);
+});
+
+it('a browser that refuses a message to a replaced worker gets no answer, and leaves no error', async () => {
+  sw.controller = { postMessage: () => { throw new DOMException('replaced', 'InvalidStateError'); } };
+  await expect(buildInCharge()).resolves.toBe('');
+});
+
+it('the sentences of the screens change with the worker, and what comes back is said in the words before it', async () => {
+  put(false);
+  const Both = ({ back }: { back: boolean }) => { const words = useBackWords(back); return <p role="note">{back ? words : <Reach>You are offline. It is sent when the phone is back online.</Reach>}</p>; };
+  const view = render(<Both back={false} />);
+  const said = () => screen.getByRole('note').textContent;
+  expect(said()).toBe('You are offline. It is sent when the phone is back online.');
+  await later(1_600);
+  expect(said()).toBe('BMS cannot be reached. It is sent when BMS answers again.');
+  put(true);
+  await later(3_100);
+  // The worker is there before the server has answered.
+  expect(said()).toMatch(/^You are offline/);
+  view.rerender(<Both back />);
+  expect(said()).toBe('BMS answers again.');
+  // The next cut is the internet's own.
+  view.rerender(<Both back={false} />);
+  view.rerender(<Both back />);
+  expect(said()).toBe('The internet is back.');
 });

@@ -15,6 +15,7 @@ import { draftInProgress, restoreDraft } from '../areas/staff/retail/idempotency
 import { DAY_FIELDS } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
 import { KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, newItemRef, recordNoun, sinceWords, waitsOnWords, type OutboxItem } from './outbox';
+import { Reach } from './not-the-internet';
 
 // The state of an entry kept on the phone that is not a sale (issue #812, ADR-067 decision 13), as the sync sheet and the
 // form's Saved on this phone panel show it.
@@ -145,7 +146,10 @@ export function EntryState({ item }: { item: OutboxItem }) {
   const takeOff = async (how: SettledHow) => {
     setNotChanged(false);
     try {
-      return await offline?.engine.takeBack(item.id, how);
+      const back = await offline?.engine.takeBack(item.id, how);
+      // Another tab was first, and the phone could not be read after it: the entry still stands here (issue #1766).
+      if (!back) setNotChanged(true);
+      return back;
     } catch {
       setNotChanged(true);
       return undefined;
@@ -184,7 +188,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
         <p className="sync-reason">{entryStateWords(item)}</p>
       )}
       {noCostAccess && !maybeRecorded && <p className="muted" data-testid="needs-cost-discard">Ask the owner to add this item, then Discard it here.</p>}
-      {stalePrice && !maybeRecorded && !online && <p className="muted" data-testid="stale-price-online">Fix it when the phone is back online: the price is then read again.</p>}
+      {stalePrice && !maybeRecorded && !online && <p className="muted" data-testid="stale-price-online"><Reach>Fix it when the phone is back online: the price is then read again.</Reach></p>}
       {formInUse && <p role="alert">That form has other work in it. Save or clear it first, then tap {reused ? 'This is a new entry' : 'Fix'} again.</p>}
       {notChanged && <p role="alert">{NOT_CHANGED_WORDS}</p>}
       {askingNew ? (

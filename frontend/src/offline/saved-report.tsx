@@ -7,6 +7,7 @@ import { icons } from '../components/icons';
 import { useOffline, useOnline } from './offline-context';
 import { KEEP_DAYS, isSavedCopy, keptForReading, keptFrom } from './read-cache';
 import { droppedConnection } from '../api/client';
+import { Reach } from './not-the-internet';
 
 // The reports opened offline (issue #976, ADR-133): All sales, Sales analysis, Daily profit and Cash summary show the copy last
 // loaded on this phone for the same period and shop, under one plain line that says when it was saved and that the phone is
@@ -67,7 +68,7 @@ export function SavedReportNotice({ report }: { report: SavedReport }) {
   return (
     <p role="status" className="saved-report" data-testid="saved-report">
       {icons.info}
-      <span>{savedWords(savedAt, offline, undefined, failed)}</span>
+      <span><Reach>{savedWords(savedAt, offline, undefined, failed)}</Reach></span>
     </p>
   );
 }
@@ -84,7 +85,7 @@ export function NothingSaved({ what = 'report', from }: { what?: 'report' | 'sal
   return (
     <p role="status" className="saved-report" data-testid="nothing-saved">
       {icons.info}
-      <span>{nothingSavedWords(what, keeps, old)}</span>
+      <span><Reach>{nothingSavedWords(what, keeps, old)}</Reach></span>
     </p>
   );
 }
@@ -93,7 +94,7 @@ export function NothingSaved({ what = 'report', from }: { what?: 'report' | 'sal
 export function ReadWaiting({ read, what = 'report' }: { read: { isPending: boolean; fetchStatus: string }; what?: 'report' | 'list' }) {
   if (!read.isPending || read.fetchStatus === 'idle') return null;
   if (read.fetchStatus !== 'paused') return <p className="loading">Loading</p>;
-  return <p className="empty-state" role="status">{what === 'list' ? NOT_HERE : nothingSavedWords('report', false)}</p>;
+  return <p className="empty-state" role="status"><Reach>{what === 'list' ? NOT_HERE : nothingSavedWords('report', false)}</Reach></p>;
 }
 
 /** What a list says with no internet when its answer is not on this phone. */

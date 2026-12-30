@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { createElement, Fragment, useEffect, useRef, useSyncExternalStore } from 'react';
 import { lookAtWorker, onWorkerSilent, workerIsSilent } from './readiness';
 
 // Which words a person gets when the server is not reached (issue #1760). With a dead worker (issue #1747) every request waits for it, so the
@@ -28,4 +28,41 @@ export const useSentWhenWords = (): string => (useNotTheInternet() ? 'sent when 
 export function useNotTheInternet(): boolean {
   useEffect(() => void lookAtWorker(), []);
   return useSyncExternalStore(subscribe, notTheInternet, () => false);
+}
+
+/** What a sentence says of the internet, and what it says instead. The order counts: the longer words stand before what is a part of them. */
+const INSTEAD: readonly [RegExp, string][] = [
+  [/\byou are offline\b/gi, 'BMS cannot be reached'],
+  [/\bWith no internet\b/g, 'While BMS cannot be reached'],
+  [/\b(the phone is|it is|you are) back online\b/g, 'BMS answers again'],
+  [/\bwhen (you are (online|connected)|the internet is back|there is internet)\b/g, 'when BMS answers again'],
+  [/\bthe internet dropped( before the answer came)?/gi, 'BMS did not answer'],
+  [/\bConnect(?: to the internet)?, then /g, 'When BMS answers again, '],
+  [/\bConnect to the internet to /g, 'Wait until it answers to '],
+];
+
+/**
+ * A sentence written for a dead line, as it is said now (issue #1766): the same while the line is dead, and with a dead worker without a word about
+ * how the internet is. So each sentence is written once, and the screens put it through here, {@link Reach} or {@link useReachWords}. That
+ * something needs the internet is true in both and stays.
+ */
+export const reachWords = (words: string, cut = notTheInternet()): string => (cut ? INSTEAD.reduce((said, [of, by]) => said.replace(of, by), words) : words);
+
+/** {@link reachWords} for a screen, said anew when it changes. */
+export function useReachWords(): (words: string) => string {
+  const cut = useNotTheInternet();
+  return (words) => reachWords(words, cut);
+}
+
+/** A sentence through {@link reachWords}. */
+export const Reach = ({ children }: { children: string }) => createElement(Fragment, null, useReachWords()(children));
+
+/** What a note says once the server answers again (`back`), in the words it had before: a worker that is back speaks before that is known. */
+export function useBackWords(back: boolean): string {
+  const cut = useNotTheInternet();
+  // Not a state set while it draws: React then no longer hears of the next change of `cut`.
+  const last = useRef({ back, unreached: cut });
+  const unreached = back ? last.current.unreached : cut || (last.current.unreached && !last.current.back);
+  useEffect(() => void (last.current = { back, unreached }));
+  return unreached ? 'BMS answers again.' : 'The internet is back.';
 }

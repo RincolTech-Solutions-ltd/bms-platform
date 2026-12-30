@@ -39,6 +39,7 @@ import { ScreenLink } from './screen-link';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { Gate, Problem, buttonAmount, money, useIsPhone, useProfitAccess, useStockingBranch } from './ui';
 import { Amounts } from '../../../components/Amounts';
+import { Reach } from '../../../offline/not-the-internet';
 
 // Quick add (issue #632): a shop owner needed nine steps on four screens to add one item and its stock. One form and one tap. Since
 // issue #1161 (ADR-174, the owner's layout of 16 Dec 2026), top to bottom: the name, the Category (General unless chosen, issue #1153, ADR-181), the unit (Piece), the
@@ -536,8 +537,8 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
   return (
     <form ref={form} className="stack form-flow" onSubmit={submit} noValidate aria-label={QUICK_ADD}>
       {/* Issue #1055: said before anything is typed; Sell and Buy stock keep a new item on the phone offline. */}
-      {!online && <p role="status" className="alert alert-warning" data-testid="qa-offline-before">{keeps ? QUICK_ADD_KEPT : QUICK_ADD_OFFLINE_BEFORE}</p>}
-      {extrasOffline && <p role="alert" className="alert alert-warning" data-testid="qa-extras-offline">{QUICK_ADD_EXTRAS_OFFLINE}</p>}
+      {!online && <p role="status" className="alert alert-warning" data-testid="qa-offline-before"><Reach>{keeps ? QUICK_ADD_KEPT : QUICK_ADD_OFFLINE_BEFORE}</Reach></p>}
+      {extrasOffline && <p role="alert" className="alert alert-warning" data-testid="qa-extras-offline"><Reach>{QUICK_ADD_EXTRAS_OFFLINE}</Reach></p>}
       <FieldsNeededNote />
       {/* While a send is not confirmed every field is locked: Add sends again exactly what is shown (review round 4). */}
       <fieldset disabled={held} className="form-lock stack" data-testid="qa-fields">
@@ -791,7 +792,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
       )}
       {kept && <p role="status" className="hint" data-testid="qa-kept">{kept}</p>}
       {offline ? (
-        <p role="alert" className="alert alert-warning" data-testid="qa-offline">{quickAddOffline(resend)}</p>
+        <p role="alert" className="alert alert-warning" data-testid="qa-offline"><Reach>{quickAddOffline(resend)}</Reach></p>
       ) : notSure ? (
         <p role="alert" className="alert alert-warning" data-testid="qa-not-sure">{notSureLine(resend)}</p>
       ) : (

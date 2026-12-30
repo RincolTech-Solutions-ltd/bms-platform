@@ -22,6 +22,7 @@ import { milliOf, showDate } from './maths';
 import { StockTag, stockWord, useIsOut, type StockWord } from './stock-rows';
 import { dayOf } from './usage-history';
 import { ClosedNotCounted, Gate, Money, Problem, useBranchView } from './ui';
+import { Reach } from '../../../offline/not-the-internet';
 
 // The item page (issue #813, ADR-121): the owner checks that stock tallies by opening one item, as the old app allowed. At the top
 // what each shop holds of it, then every delivery, sale, move in and out, use, damage, count and correction, newest first, with
@@ -137,7 +138,7 @@ function BuyingPrices({ productId }: { productId: string }) {
   return (
     <details className="rt-card" data-testid="item-price-history" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>Price history</summary>
-      {open && history.isPending && (history.fetchStatus === 'paused' ? <p className="muted">The price history shows when the phone is back online.</p> : <SkeletonList label="Loading the price history" />)}
+      {open && history.isPending && (history.fetchStatus === 'paused' ? <p className="muted"><Reach>The price history shows when the phone is back online.</Reach></p> : <SkeletonList label="Loading the price history" />)}
       <Problem error={history.error} />
       {history.data && <PriceHistory changes={history.data} />}
     </details>

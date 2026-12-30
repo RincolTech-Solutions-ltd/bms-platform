@@ -6,7 +6,8 @@ import { BusyButton } from '../app/ui/BusyButton';
 import { useBackCloses } from '../app/back';
 import { money } from '../areas/staff/retail/ui';
 import { EntryState, KEY_REUSED_CODE, MAY_BE_RECORDED_WORDS, SEND_AGAIN_WORDS, SETTLED_WORDS, entryStateWords, makerName, mayBeRecorded } from './entry-state';
-import { GAVE_UP_CODE, attentionWords, discarded, failedCount, heldWords, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
+import { GAVE_UP_CODE, attentionShort, attentionWords, discarded, failedCount, heldWords, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
+import { Reach } from './not-the-internet';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 import { Amounts } from '../components/Amounts';
 import { icons } from '../components/icons';
@@ -28,21 +29,28 @@ export function dotState(online: boolean, syncing: boolean): DotState {
 
 const DOT_WORDS: Record<DotState, string> = { online: 'Online', offline: 'Offline', syncing: 'Syncing' };
 
-/** The accessible name of the button: "Offline, 3 waiting to sync", or first of all "1 entry needs your attention". `count` has the failed ones in it. */
-export function statusWords(state: DotState, count: number, failed: number): string {
-  return [attentionWords(failed), DOT_WORDS[state], waitingWords(count - failed)].filter(Boolean).join(', ');
+const SIGN_IN = 'Sign in again';
+
+/**
+ * The accessible name of the button: "Offline, 3 waiting to sync", or first of all "1 needs attention" or "Sign in again". It begins with the words
+ * that are seen on it (WCAG 2.5.3, issue #1766). `count` has the failed ones in it.
+ */
+export function statusWords(state: DotState, count: number, failed: number, signIn = false, gone = 0): string {
+  return [attentionShort(failed) || (signIn && SIGN_IN), DOT_WORDS[state], waitingWords(count - failed), gone > 0 && `${gone} discarded`].filter(Boolean).join(', ');
 }
 
-/** The heading of the sheet: how the entries of this phone stand. */
-export function sheetTitle(count: number, failed: number): string {
+/** The heading of the sheet: how the entries of this phone stand. For a manager, who sees other phones' sales below it, it names this phone. */
+export function sheetTitle(count: number, failed: number, signIn = false, manager = false): string {
   if (failed > 0) return attentionWords(failed);
-  return count === 0 ? 'Nothing is waiting to sync' : count === 1 ? '1 entry is waiting to sync' : `${count} entries are waiting to sync`;
+  if (signIn) return SIGN_IN;
+  return count === 0 ? (manager ? 'Nothing is waiting on this phone' : 'Nothing is waiting to sync') : count === 1 ? '1 entry is waiting to sync' : `${count} entries are waiting to sync`;
 }
 
 /** Under it, whether the phone is online, and what waits beside the failed ones. */
-export function lineWords(state: DotState, count: number, failed: number): string {
+export function lineWords(state: DotState, count: number, failed: number, signIn = false): string {
   const more = failed > 0 ? count - failed : 0;
   const line = state === 'syncing' ? 'Online, sending now.' : `${DOT_WORDS[state]}.`;
+  if (signIn && failed === 0) return `${line} ${sheetTitle(count, 0)}.`;
   return more === 0 ? line : `${line} ${more} more ${more === 1 ? 'is' : 'are'} waiting to sync.`;
 }
 
@@ -74,6 +82,7 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
   const online = useOnline();
   const outbox = useOutbox();
   const sheet = useRef<HTMLDialogElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
   // Open or not, for the phone's Back (issue #1075): the sheet closes first. Its own Escape closes it too (the close event).
   const [shown, setShown] = useState(false);
   const show = () => {
@@ -81,10 +90,20 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
     // The browser gives the focus to the first button, far down the list with large text, and scrolls there: the heading is read first.
     sheet.current?.querySelector<HTMLElement>('#sync-title')?.focus();
     setShown(true);
+    // Another tab may have changed the outbox since this one read it (issue #1766). A run reads it itself.
+    if (!outbox.syncing) void offline?.engine.load().catch(() => undefined);
   };
   const hide = () => {
     closeSheet(sheet.current);
     setShown(false);
+  };
+  const closed = () => {
+    setShown(false);
+    // The browser gives the focus back to the button. When what it stood for was settled in the sheet it is gone, and the page has the focus.
+    if (button.current) return;
+    const page = document.querySelector('main');
+    page?.setAttribute('tabindex', '-1');
+    page?.focus({ preventScroll: true });
   };
   useBackCloses(shown, hide);
   useEffect(() => {
@@ -98,24 +117,26 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
   });
   if (!offline) return null;
   const list = waiting(outbox.items, outbox.formHeld);
-  const failed = failedCount(outbox.items);
+  // Of the list, as is the count: one that a form of this tab still holds is in neither (issue #1766).
+  const failed = failedCount(list);
+  const gone = discarded(outbox.items).length;
+  const signIn = outbox.needsSignIn;
   const state = dotState(online, outbox.syncing);
-  const words = statusWords(state, list.length, failed);
+  const words = statusWords(state, list.length, failed, signIn, gone);
   // Online with nothing waiting draws no dot for a seller (issue #526): the bar stays quiet until the dot has news. A manager
   // (retail.offline.resolve) always has it, since its sheet is where other phones' refused sales and the clashes are settled.
   // The sheet stays mounted, so one open while the last sale is sent stays open and says nothing is waiting.
-  const news = (offline.manager && !quiet) || outbox.needsSignIn || state !== 'online' || list.length > 0 || failed > 0;
+  const news = (offline.manager && !quiet) || signIn || state !== 'online' || list.length > 0 || gone > 0;
   return (
     <div className="sync-status">
       {news && (
-        <button type="button" className="btn-ghost btn-sm sync-button" aria-haspopup="dialog" aria-label={words} title={words} data-tour="sync-status" onClick={show}>
-          {failed > 0 ? (
+        <button ref={button} type="button" className="btn-ghost btn-sm sync-button" aria-haspopup="dialog" aria-label={words} title={words} data-tour="sync-status" onClick={show}>
+          {failed > 0 || signIn ? (
             <>
               <span className="sync-attention" data-testid="sync-dot" data-state="attention" aria-hidden="true">{icons.error}</span>
               <span className="sync-count sync-attention" aria-hidden="true">
-                <span className="sync-long">{failed === 1 ? '1 needs attention' : `${failed} need attention`}</span>
-                <span className="sync-short">{failed} failed</span>
-                <span className="sync-number">{failed}</span>
+                <span className="sync-word">{attentionShort(failed) || SIGN_IN}</span>
+                {(failed > 0 || list.length > 0) && <span className="sync-number">{failed || list.length}</span>}
               </span>
             </>
           ) : (
@@ -132,11 +153,17 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
                   <span className="sync-number">{list.length}</span>
                 </span>
               )}
+              {list.length === 0 && gone > 0 && (
+                <span className="sync-count" aria-hidden="true">
+                  <span className="sync-word">{gone} discarded</span>
+                  <span className="sync-number">{gone}</span>
+                </span>
+              )}
             </>
           )}
         </button>
       )}
-      <dialog ref={sheet} className="sheet sync-sheet" aria-labelledby="sync-title" onClose={() => setShown(false)}>
+      <dialog ref={sheet} className="sheet sync-sheet" aria-labelledby="sync-title" onClose={closed}>
         <SyncSheet online={online} onClose={hide} />
       </dialog>
     </div>
@@ -164,9 +191,11 @@ export function OthersWaitingNote() {
 function SyncSheet({ online, onClose }: { online: boolean; onClose: () => void }) {
   const offline = useOffline();
   const outbox = useOutbox();
-  const failed = failedCount(outbox.items);
   // What needs somebody stands first, then what goes by itself, each oldest first.
   const list = waiting(outbox.items, outbox.formHeld).sort((a, b) => Number(b.state === 'failed') - Number(a.state === 'failed'));
+  const failed = failedCount(list);
+  /** What Check again read; said until it is tapped again. */
+  const [checked, setChecked] = useState<string | null>(null);
   const state = dotState(online, outbox.syncing);
   // Sync now sends no failed entry. What managers decided about a failed sale is read by a run alone, so with nothing else to send the button asks
   // for that; about an entry no manager decides.
@@ -175,16 +204,22 @@ function SyncSheet({ online, onClose }: { online: boolean; onClose: () => void }
   const gone = discarded(outbox.items);
   const sent = sentEntries(outbox.items);
   if (!offline) return null;
+  const checkAgain = async () => {
+    setChecked(null);
+    const read = await offline.engine.checkDecisions().catch(() => undefined);
+    // What was decided shows in the list itself.
+    if (read !== 'decided') setChecked(read === 'open' ? 'No manager has decided yet.' : 'This could not be checked. Try again.');
+  };
   return (
     <div className="stack">
       <div>
         <h2 id="sync-title" className="sync-title" tabIndex={-1}>
-          {failed > 0 && <span className="sync-attention" aria-hidden="true">{icons.error}</span>}
-          {sheetTitle(list.length, failed)}
+          {(failed > 0 || outbox.needsSignIn) && <span className="sync-attention" aria-hidden="true">{icons.error}</span>}
+          {sheetTitle(list.length, failed, outbox.needsSignIn, offline.manager)}
         </h2>
         <p className="sync-line">
           <span className={`sync-dot sync-dot-${state}`} aria-hidden="true" />
-          {lineWords(state, list.length, failed)}
+          {lineWords(state, list.length, failed, outbox.needsSignIn)}
         </p>
       </div>
       {offline.othersWaiting > 0 && <p className="muted">{othersWords(offline.othersWaiting)}</p>}
@@ -223,11 +258,12 @@ function SyncSheet({ online, onClose }: { online: boolean; onClose: () => void }
       <p className="muted">
         {online
           ? 'Sales and other entries of this phone are sent one at a time, oldest first.'
-          : 'Sales and other entries are kept on this phone and sent when it is back online.'}{' '}
+          : <Reach>Sales and other entries are kept on this phone and sent when it is back online.</Reach>}{' '}
         Changing a saved entry needs the internet.
       </p>
+      {check && !outbox.syncing && !outbox.needsSignIn && checked && <p role="status">{checked}</p>}
       <div className="form-actions">
-        <button type="button" className={check ? undefined : 'btn-primary'} disabled={!online || outbox.syncing || (nothingToSend && !check)} onClick={() => void offline.engine.syncNow()}>
+        <button type="button" className={check ? undefined : 'btn-primary'} disabled={!online || outbox.syncing || (nothingToSend && !check)} onClick={() => void (check ? checkAgain() : offline.engine.syncNow())}>
           {outbox.syncing ? 'Syncing' : check ? 'Check again' : 'Sync now'}
         </button>
         <button type="button" className="btn-ghost" onClick={onClose}>
