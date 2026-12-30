@@ -21,6 +21,9 @@ function subscribe(changed: () => void): () => void {
 /** The first words of a note on a form or on Sell while the server is not reached. */
 export const useCutOffWords = (): string => (useNotTheInternet() ? 'BMS cannot be reached.' : 'You are offline.');
 
+/** The end of such a note: when what is kept on the phone goes. */
+export const useSentWhenWords = (): string => (useNotTheInternet() ? 'sent when BMS answers again.' : 'sent when the phone is back online.');
+
 /** {@link notTheInternet} for a screen, which asks the worker as it opens. */
 export function useNotTheInternet(): boolean {
   useEffect(() => void lookAtWorker(), []);

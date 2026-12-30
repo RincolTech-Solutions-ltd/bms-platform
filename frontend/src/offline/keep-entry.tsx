@@ -6,7 +6,7 @@ import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
 import { DATE_FIELDS, DAY_FIELDS, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
 import { EntryState, SETTLED_WORDS } from './entry-state';
-import { useCutOffWords } from './not-the-internet';
+import { useCutOffWords, useSentWhenWords } from './not-the-internet';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 import { waitsOn, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { newIdempotencyKey, spendKey } from '../areas/staff/retail/idempotency';
@@ -216,7 +216,7 @@ export function useRecordAdd(kind: EntryKind) {
 export function OfflineFormNote({ what }: { what: string }) {
   return (
     <p role="status" className="alert alert-warning" data-testid="offline-form-note">
-      <strong>{useCutOffWords()}</strong> This {what} is kept on this phone and sent when the phone is back online.
+      <strong>{useCutOffWords()}</strong> This {what} is kept on this phone and {useSentWhenWords()}
     </p>
   );
 }

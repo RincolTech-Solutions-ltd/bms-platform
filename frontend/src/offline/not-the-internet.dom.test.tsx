@@ -20,7 +20,7 @@ import { testOffline } from './test-kit';
 // Issue #1760 (ADR-088 decision 16): with a dead worker nothing reaches the server though the internet works, so "No internet" is not said. It is
 // said as before when the line is dead and the worker lives. What is kept on the phone is the same in both. Invented figures.
 
-const NO_NET = /No internet|You are offline|internet is back/;
+const NO_NET = /No internet|You are offline|internet is back|back online/;
 let sw: EventTarget & { controller: unknown };
 /** A worker in charge that answers at once, or never. */
 const put = (alive: boolean) => {
@@ -86,6 +86,8 @@ it.each([['the worker is dead', false], ['the line is dead', true]])('%s: both a
   } else {
     expect(said).not.toMatch(NO_NET);
     expect(said.match(/BMS cannot be reached/g)?.length).toBe(9);
+    expect(said).toContain('This expense is kept on this phone and sent when BMS answers again.');
+    expect(said).toContain('This sale is kept on this phone and sent when BMS answers again.');
   }
 
   const { result } = renderHook(() => useEntrySave(), { wrapper: ({ children }) => <StaffContext.Provider value={{ me, branch }}><OfflineProvider value={offline}>{children}</OfflineProvider></StaffContext.Provider> });
