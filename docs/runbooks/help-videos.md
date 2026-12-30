@@ -12,7 +12,7 @@ has the same house style, and that style lives only in `record.mjs`, `driver.mjs
 
 - **The app is never covered (ADR-252).** The app's screen stands whole in a phone on the brand's near-black (#05090c); the step's
   number and caption stand in a band above it. Nothing is written on the app and nothing is dimmed.
-- **One calm blue ring (#00aeef)** round the control in use, cut to its own shape. It follows the control and goes just before the tap. No
+- **One calm blue ring (#00aeef)** round the control in use, cut to its own shape. A "?" is ringed on its small circle, not on its wide tap area. It follows the control and goes just before the tap. No
   red: that is the app's colour for errors.
 - **Opening and closing**, about 2 seconds each: the article's own title, spoken, then the outcome in one line (`outcome`).
 - **Voice:** Kokoro (the Kokoro-82M model, Apache-2.0, through kokoro-onnx), voice `af_heart`, speed 0.95, offline. The sentences
