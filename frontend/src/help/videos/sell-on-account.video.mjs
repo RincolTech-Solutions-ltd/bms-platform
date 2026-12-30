@@ -40,7 +40,7 @@ export default {
       say: 'Under How is it paid, tap Credit. The customer\'s credit limit and payment terms show under the name.',
       async run(d) {
         await d.tap(d.page.getByLabel('Credit (pay later)', { exact: true }));
-        await d.show(d.page.locator('main').getByText(/^Credit limit UGX 300,000/).last());
+        await d.show(d.page.locator('main p').filter({ hasText: /^Credit limit UGX 300,000/ }).last());
       },
     },
     {

@@ -54,7 +54,7 @@ export default {
         await d.tap(d.page.getByRole('button', { name: 'Save goods received' }));
         const saved = d.page.getByRole('heading', { name: /^GRMD-/ }).first();
         await d.see(saved, 'the delivery is saved');
-        await d.show(d.page.locator('main').getByText('Total received').first());
+        await d.show(d.page.getByRole('heading', { name: /^GRMD-/ }).last());
       },
       async after(d) {
         await d.go('/staff/retail/purchase-orders');

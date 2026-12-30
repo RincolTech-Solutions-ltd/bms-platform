@@ -34,7 +34,7 @@ export default {
         await d.show(total);
         const ageing = d.page.getByRole('heading', { name: 'Ageing', exact: true });
         await d.scrollTo(ageing);
-        await d.show(d.page.locator('main').getByText('61 to 90 days late').first());
+        await d.show(d.page.getByRole('list', { name: 'Owed by age' }).getByRole('listitem').filter({ hasText: '61 to 90 days late' }));
       },
     },
     {

@@ -57,8 +57,7 @@ export default {
         await d.tap(d.page.getByRole('button', { name: 'Save quotation' }));
         const total = d.page.locator('main').getByText(/782,000/).first();
         await d.see(total, 'the quotation is saved at 782,000');
-        await d.scrollTo(total);
-        await d.show(total);
+        await d.show(d.page.locator('main').getByRole('listitem').filter({ hasText: /QT-MD-/ }).first());
       },
     },
     {

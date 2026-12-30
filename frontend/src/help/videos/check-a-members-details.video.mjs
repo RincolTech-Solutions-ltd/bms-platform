@@ -45,7 +45,7 @@ export default {
         await d.show(head.locator('dt', { hasText: /^ID$/ }).locator('xpath=following-sibling::dd[1]'));
         const docs = d.page.getByRole('region', { name: 'Documents and photos' });
         await d.scrollTo(docs);
-        await d.show(docs.getByText('Front of the ID').first());
+        await d.show(docs.getByRole('listitem').filter({ hasText: 'Front of the ID' }).first());
       },
     },
     {

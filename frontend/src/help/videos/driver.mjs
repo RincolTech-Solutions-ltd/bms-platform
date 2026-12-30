@@ -113,6 +113,7 @@ export const OVERLAY = `() => {
     return { x: r.x - gap, y: r.y - gap, w: r.w + 2 * gap, h: r.h + 2 * gap, radius: radius + gap, inner: r };
   };
 
+  const hit = (x, y) => document.elementFromPoint(x, y);
   /** How far a ring round bare words gives way to the words just above and below it: up to 4 px, so it never cuts their letters. */
   const giveWay = (el) => {
     const give = { top: 0, bottom: 0 };
@@ -124,7 +125,10 @@ export const OVERLAY = `() => {
       const range = document.createRange();
       range.selectNodeContents(n);
       for (const t of range.getClientRects()) {
-        if (t.right <= p.x || t.left >= p.x + p.w) continue;
+        if (t.right <= p.x || t.left >= p.x + p.w || t.bottom < p.y - 2 || t.top > p.y + p.h + 2) continue;
+        // Words of the page under an open menu or sheet are in nobody's way.
+        const e = hit(t.left + t.width / 2, t.top + t.height / 2);
+        if (!e || !(e === n.parentElement || n.parentElement.contains(e) || e.contains(n))) continue;
         const top = t.top + t.height * 0.15, bottom = t.bottom - t.height * 0.1;
         if (bottom > p.y && bottom < p.y + 10 && bottom < middle) give.top = Math.max(give.top, Math.min(4, bottom - p.y));
         if (top < p.y + p.h && top > p.y + p.h - 10 && top > middle) give.bottom = Math.max(give.bottom, Math.min(4, p.y + p.h - top));
@@ -150,7 +154,6 @@ export const OVERLAY = `() => {
   const words = (el) => (el.innerText || el.value || el.getAttribute('aria-label') || el.tagName).trim().replace(/\\s+/g, ' ').slice(0, 40);
   const seen = (el) => { const r = el.getBoundingClientRect(); const c = getComputedStyle(el);
     return r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && c.visibility !== 'hidden' && Number(c.opacity) > 0.05; };
-  const hit = (x, y) => document.elementFromPoint(x, y);
   /** What is wrong with a ring now: off the screen, its control under something else, or the ring over part of other words. */
   const wrong = (g) => {
     const p = spot(g);
@@ -162,6 +165,12 @@ export const OVERLAY = `() => {
     for (const [dx, dy] of [[0.5, 0.5], [0.08, 0.15], [0.92, 0.15], [0.08, 0.85], [0.92, 0.85]]) {
       const e = hit(i.x + i.w * dx, i.y + i.h * dy);
       if (!mine(e)) return name + ' is partly under ' + words(e);
+    }
+    // The app's short message over an edge of it: a few pixels are only its shadow and the ring's own line.
+    for (const m of document.querySelectorAll('.toast')) {
+      const t = m.getBoundingClientRect();
+      const deep = Math.min(t.bottom, p.y + p.h) - Math.max(t.top, p.y);
+      if (!m.contains(g.el) && seen(m) && deep > 6 && t.left < p.x + p.w && t.right > p.x) return name + ' is partly under ' + words(m);
     }
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
