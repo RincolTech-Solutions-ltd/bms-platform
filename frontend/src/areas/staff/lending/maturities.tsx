@@ -8,6 +8,7 @@ import { bucketWords, instructionWords, investmentBadge, percent } from './inves
 import { InvestmentsGate } from './investments';
 import { money, words } from './loan-state';
 import { Amounts } from '../../../components/Amounts';
+import { showDate } from '../../../app/ui/DateField';
 
 // The maturities list (FR-INV-12): what falls due in the next 7, 30 and 90 days, and what has
 // matured and still waits to be paid, so the owner can plan cash for payouts; then the month's
@@ -47,7 +48,7 @@ export function MaturityRows({ data }: { data: InvestmentMaturities }) {
             </span>
             <span>{m.member_name}</span>
             <span className="ln-item-facts">
-              <span>{(m.days_to_maturity ?? 0) < 0 ? `Matured ${m.maturity_date}` : `Matures ${m.maturity_date}, in ${m.days_to_maturity} days`}</span>
+              <span>{(m.days_to_maturity ?? 0) < 0 ? `Matured ${showDate(m.maturity_date)}` : `Matures ${showDate(m.maturity_date)}, in ${m.days_to_maturity} days`}</span>
               <span>Pay <Amounts>{money(m.total_minor, data.currency)}</Amounts></span>
               <span>{instructionWords(m.maturity_instruction)}</span>
             </span>
@@ -61,7 +62,7 @@ export function MaturityRows({ data }: { data: InvestmentMaturities }) {
 export function MetricsCard({ data }: { data: InvestmentMetrics }) {
   return (
     <section aria-labelledby="iv-metrics" className="rt-card">
-      <h2 id="iv-metrics">This month, {data.from} to {data.to}</h2>
+      <h2 id="iv-metrics">This month, {showDate(data.from)} to {showDate(data.to)}</h2>
       <dl className="ln-facts">
         {(data.metrics ?? []).map((m) => (
           <div key={m.key} className="iv-metric">

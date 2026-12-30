@@ -191,7 +191,7 @@ describe('maturities', () => {
     expect(html).toContain('31 to 90 days');
     expect(html).toContain('UGX 4,120,000');
     expect(html).toContain('class="iv-due"');
-    expect(html).toContain('Matured 2026-10-01');
+    expect(html).toContain('Matured 1 Oct 2026');
   });
 });
 

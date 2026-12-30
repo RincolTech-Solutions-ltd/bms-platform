@@ -7,7 +7,7 @@ import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff } from '../context';
 import { Section } from './analytics-ui';
 import { canUse, holds, SCREENS } from './permissions';
-import { Problem } from './ui';
+import { Problem, partLeftOut } from './ui';
 
 // Where money is leaking (issue #1152, ADR-195): the card on Business evaluation. The server's fixed rules compare the last
 // 4 weeks with the 8 before and send each finding as a plain sentence with its figures and the screen behind it, largest
@@ -102,7 +102,7 @@ export function LeakageCard({ branchId }: { branchId?: string }) {
     staleTime: 5 * 60_000,
   });
   const findings = report.data?.findings ?? [];
-  if (!allowed) return null;
+  if (!allowed || partLeftOut(report.error)) return null;
   const lines = report.data?.write_up?.lines ?? [];
   return (
     <div data-tour="evaluation-leakage">

@@ -347,9 +347,10 @@
   text-align: center;
 }
 
+/* Two short answers beside each other; on a narrow phone each takes the row, so no label runs out of its button (issue #1774). */
 .button-pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: var(--space-3);
 }
 

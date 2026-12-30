@@ -73,6 +73,7 @@ function ReceiptPaper({ printed: p }: { printed: NonNullable<ReceiptPreview['pri
         </div>
         <div className="receipt-docline">
           <p className="receipt-no">{p.number}</p>
+          {/* date-ok: the PDF's own words, from the server */}
           <p>{p.date}</p>
         </div>
       </header>
@@ -84,8 +85,10 @@ function ReceiptPaper({ printed: p }: { printed: NonNullable<ReceiptPreview['pri
       </div>
       <dl className="receipt-facts">
         <dt>Sale</dt><dd>{p.sale_no}</dd>
+        {/* date-ok: the PDF's own words, from the server */}
         <dt>Sale date</dt><dd>{p.sale_date}</dd>
         <dt>Payment</dt><dd>{p.payment}</dd>
+        {/* date-ok: the PDF's own words, from the server */}
         {p.due_date && <><dt>Due date</dt><dd>{p.due_date}</dd></>}
         {p.price_list && <><dt>Price list</dt><dd>{p.price_list}</dd></>}
         {p.quotation && <><dt>Quotation</dt><dd>{p.quotation}</dd></>}
@@ -132,6 +135,7 @@ function ReceiptPaper({ printed: p }: { printed: NonNullable<ReceiptPreview['pri
         </div>
       )}
       {p.notes && <p className="muted">{p.notes}</p>}
+      {/* date-ok: the PDF's own words, from the server */}
       <p>Issued by {p.issued_by}<br /><span className="muted">{p.issued_on}</span></p>
       {p.received && <p>{p.received}</p>}
       {p.footer && <p className="receipt-footer">{p.footer}</p>}

@@ -222,14 +222,17 @@ const waitsOf = (known: EveningKnown): string[] => [
 export function besideTotalWords(known: EveningKnown): string[] {
   if (known.sent) return [];
   const waits = waitsOf(known);
+  // date-ok: a clock time, 21:05
   return [...waits.map((w) => `${w.replace(/\.$/, '')}, so not in this total.`), ...(known.fresh ? [] : [`This total was read at ${known.at}.`])];
 }
 
 /** What is said in place of a total when the answer has no sale. Only a fresh answer, with nothing waiting, says there was none. */
 export function noSalesWords(known: EveningKnown, today: boolean): { head: string; more: string[] } {
+  // date-ok: a clock time, 21:05
   if (known.sent) return { head: `No sales when this was sent, at ${known.at}`, more: [] };
   const waits = waitsOf(known);
   if (known.fresh && waits.length === 0) return { head: today ? 'No sales yet today' : 'No sales on this day', more: [] };
+  // date-ok: a clock time, 21:05
   return { head: 'Not known yet', more: [...waits, `No sales when this was read, at ${known.at}.`] };
 }
 

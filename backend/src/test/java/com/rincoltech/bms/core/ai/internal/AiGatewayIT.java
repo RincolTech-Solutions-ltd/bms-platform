@@ -18,6 +18,7 @@ import com.rincoltech.bms.core.ai.RecordingLlmClient;
 import com.rincoltech.bms.core.tenancy.ModuleSettings;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.TenantContext;
 import java.sql.Connection;
@@ -929,7 +930,7 @@ class AiGatewayIT extends IntegrationTest {
         return TestDatabase.owner()
                 .sql("SELECT params->>'reason' FROM notification_outbox WHERE channel = 'telegram'"
                         + " AND template_key = 'ai.provider_alert' AND params->>'day' = ? ORDER BY 1")
-                .param(day)
+                .param(DayWords.of(java.time.LocalDate.parse(day)))
                 .query(String.class)
                 .list();
     }

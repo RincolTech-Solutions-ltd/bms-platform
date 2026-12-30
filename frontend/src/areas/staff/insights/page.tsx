@@ -329,8 +329,8 @@ export function PortfolioView({ query, onDrill }: { query: Query<InsightsPortfol
     p.stock_source === 'live'
       ? 'Outstanding, PAR and ageing are live, as at today.'
       : p.stock_source === 'snapshot'
-        ? `Outstanding, PAR and ageing are as at ${p.stock_as_of}. A payment recorded or reversed later can change them.`
-        : `There is no nightly snapshot for ${p.stock_as_of} yet, so outstanding and PAR are not shown for that date.`;
+        ? `Outstanding, PAR and ageing are as at ${showDate(p.stock_as_of)}. A payment recorded or reversed later can change them.`
+        : `There is no nightly snapshot for ${showDate(p.stock_as_of)} yet, so outstanding and PAR are not shown for that date.`;
   const ageing: BarRow[] = (p.ageing ?? []).map((b) => ({
     key: b.key ?? '',
     label: b.label ?? '',
@@ -424,7 +424,7 @@ export function PortfolioView({ query, onDrill }: { query: Query<InsightsPortfol
       <ColumnChart
         title="Unpaid instalments falling due each day; assumes every borrower pays on time"
         label="Expected"
-        points={(p.forecast ?? []).map((d) => ({ label: d.date ?? '', values: [d.amount_minor ?? 0] }))}
+        points={(p.forecast ?? []).map((d) => ({ label: showDate(d.date), values: [d.amount_minor ?? 0] }))}
         kind="money"
         currency={cur}
       />
@@ -756,7 +756,7 @@ export function DigestSettings() {
       <h2>Daily digest</h2>
       <p className="ln-muted">
         A short plain-text summary of the day for the whole business, sent once a day by email and Telegram. Off until
-        you switch it on. {s.last_sent_on ? `Last sent ${s.last_sent_on}.` : 'Not sent yet.'}
+        you switch it on. {s.last_sent_on ? `Last sent ${showDate(s.last_sent_on)}.` : 'Not sent yet.'}
       </p>
       <form
         className="iv-digest"

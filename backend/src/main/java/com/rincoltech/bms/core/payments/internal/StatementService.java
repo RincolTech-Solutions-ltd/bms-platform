@@ -20,6 +20,7 @@ import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.DayWords;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.Date;
@@ -168,8 +169,9 @@ class StatementService {
             throw ApiException.validation(List.of(new FieldProblem(
                     "covered_from",
                     "invalid",
-                    "The days stated as complete (" + coveredFrom + " to " + coveredTo
-                            + ") do not meet the file's lines (" + from + " to " + to + ").")));
+                    "The days stated as complete (" + DayWords.of(coveredFrom) + " to " + DayWords.of(coveredTo)
+                            + ") do not meet the file's lines (" + DayWords.of(from) + " to " + DayWords.of(to)
+                            + ").")));
         }
         // An export may begin or end part way through a day, so by default only the days strictly between its first and
         // last

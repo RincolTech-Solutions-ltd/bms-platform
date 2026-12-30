@@ -13,6 +13,7 @@ import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.PushNotice;
 import com.rincoltech.bms.kernel.Search;
@@ -1025,7 +1026,7 @@ class CustomerOrdersService {
                     HttpStatus.CONFLICT,
                     "fee_already_paid",
                     "Fee already paid",
-                    "The delivery fee of order " + h.orderNo() + " was paid on " + h.feePaidOn() + ".");
+                    "The delivery fee of order " + h.orderNo() + " was paid on " + DayWords.of(h.feePaidOn()) + ".");
         }
         branches.requireSells(h.branchId(), "branch_id");
         if (salesRepo

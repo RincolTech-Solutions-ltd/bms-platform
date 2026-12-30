@@ -94,6 +94,38 @@
   margin: 0;
 }
 
+/* With the main button among them (Change it beside Take UGX 1,300,000 and send the renewal) the words say how wide each one is, not equal
+   cells, which cut them (issue #1774): on a phone each has a row of its own, the main one where the page puts it; from 720px each is as wide
+   as its label. */
+.ln-actions:has(> :is(.rt-primary, .btn-primary, .btn-brand, .btn-danger)) {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.ln-actions.ln-actions:has(> :is(.rt-primary, .btn-primary, .btn-brand, .btn-danger)) > button {
+  flex: 1 1 100%;
+}
+
+.ln-actions > .busy-nudge {
+  flex: 1 1 100%;
+  margin: 0;
+}
+
+.ln-actions > .busy-nudge-empty {
+  position: absolute;
+}
+
+@media (min-width: 720px) {
+  .ln-actions.ln-actions:has(> :is(.rt-primary, .btn-primary, .btn-brand, .btn-danger)) > button {
+    flex: 0 1 auto;
+  }
+
+  /* The main one comes last where it answers a question: the pair stands at the right edge (rule 12). */
+  .ln-actions:has(> :is(.rt-primary, .btn-primary, .btn-brand, .btn-danger):last-of-type) {
+    justify-content: flex-end;
+  }
+}
+
 /* On a phone the main action has the width and More only its own. */
 .ln-actions-more {
   grid-template-columns: minmax(0, 1fr) auto;
@@ -436,8 +468,13 @@
   white-space: nowrap;
 }
 
+/* On a narrow phone the label wraps, so the amount beside it stays inside the card (issue #1774). */
 .ln-facts.ln-review {
-  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-columns: minmax(min-content, max-content) minmax(min-content, 1fr);
+}
+
+.ln-review + .alert {
+  margin-top: var(--space-3);
 }
 
 .ln-facts dd.ln-reason {

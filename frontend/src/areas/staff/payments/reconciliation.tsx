@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { FormError, type PaymentStatementDetail, type ReconciliationFinding, reconciliation, statements } from '../../../api/payments';
-import { showWhen } from '../../../api/business-day';
+import { showWhen, showDate } from '../../../api/business-day';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DateRangeFields } from '../../../app/ui/DateField';
@@ -105,7 +105,7 @@ export function StatementView({ detail, canMark }: { detail: PaymentStatementDet
     <section className="rt-card stack" aria-labelledby="stmt-result">
       <h2 id="stmt-result">Statement {s?.file_name}</h2>
       <p>
-        {s?.row_count} lines from {s?.period_from} to {s?.period_to}: {s?.matched_count} match, {s?.different_count} differ, {s?.unmatched_count} are not ours. Fees recorded now:{' '}
+        {s?.row_count} lines from {showDate(s?.period_from)} to {showDate(s?.period_to)}: {s?.matched_count} match, {s?.different_count} differ, {s?.unmatched_count} are not ours. Fees recorded now:{' '}
         <strong><Amounts>{money(s?.fees_posted_minor, s?.currency)}</Amounts></strong>.
       </p>
       <table>
@@ -187,7 +187,7 @@ export function PastStatements({ onOpen }: { onOpen: (detail: PaymentStatementDe
       <ul className="stack list-plain">
         {items.slice(0, shown).map((s) => (
           <li key={s.id}>
-            {s.file_name}, {s.row_count} lines from {s.period_from} to {s.period_to}, uploaded {showWhen(s.created_at)}{' '}
+            {s.file_name}, {s.row_count} lines from {showDate(s.period_from)} to {showDate(s.period_to)}, uploaded {showWhen(s.created_at)}{' '}
             <BusyButton type="button" className="btn-ghost" busy={open.isPending && open.variables === s.id} onClick={() => s.id && open.mutate(s.id)}>
               Open
             </BusyButton>

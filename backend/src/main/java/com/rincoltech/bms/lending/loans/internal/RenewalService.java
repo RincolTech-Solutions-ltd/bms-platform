@@ -11,6 +11,7 @@ import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.lending.collateral.CollateralTimeline;
 import com.rincoltech.bms.lending.loans.internal.LoanBooks.Leg;
@@ -173,7 +174,8 @@ class RenewalService {
         if (balances.lastRepaymentOn() != null && date.isBefore(balances.lastRepaymentOn())) {
             throw ApiException.rule(
                     "before_last_repayment",
-                    "The renewal date is before the loan's latest repayment (" + balances.lastRepaymentOn() + ").");
+                    "The renewal date is before the loan's latest repayment (" + DayWords.of(balances.lastRepaymentOn())
+                            + ").");
         }
         if (balances.disbursedOn() != null && date.isBefore(balances.disbursedOn())) {
             throw ApiException.rule("before_disbursement", "The renewal date is before the loan was disbursed.");

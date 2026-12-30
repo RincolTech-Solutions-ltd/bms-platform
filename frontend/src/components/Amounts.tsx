@@ -1,4 +1,4 @@
-import { Children, type ReactNode } from 'react';
+import { Children, Fragment, type ReactNode } from 'react';
 
 // Every amount on a screen stays in one piece (issue #1409, docs/ui-rules.md rule 58): "UGX 125,000" is never "UGX" at the end of one
 // line and "125,000" on the next. Text drawn through here keeps each amount in it whole; the words around it wrap as before. The
@@ -6,11 +6,12 @@ import { Children, type ReactNode } from 'react';
 
 const AMOUNT = /(-?(?:UGX|KES|TZS|USD) -?\d[\d,]*(?:\.\d+)?)/;
 
-function whole(text: string): ReactNode {
-  const parts = text.split(AMOUNT);
+const parts = (text: string): ReactNode[] =>
   // split() with one group gives the words at even places and the amounts at odd ones.
-  return parts.length === 1 ? text : parts.map((part, i) => (i % 2 === 1 ? <span key={i} className="amount">{part}</span> : part));
-}
+  text.split(AMOUNT).flatMap((part, i) => (part === '' ? [] : [i % 2 === 1 ? <span key={i} className="amount">{part}</span> : part]));
+
+/** A sentence is one piece of its box: in a button or an alert, which lay their parts side by side, its words would else stand in columns beside its amount and run out (issue #1774). */
+const sentence = (pieces: ReactNode[]): ReactNode => (pieces.length > 1 ? <span>{pieces}</span> : pieces[0] ?? null);
 
 /**
  * One amount with its currency small beside the figure (issue #1502): the big figure of a line, a row or a button. Its text is still
@@ -23,6 +24,5 @@ export function BigAmount({ children }: { children: string }) {
 
 /** Its text with every amount kept on one line. A part that is an element already is drawn as it is. */
 export function Amounts({ children }: { children?: ReactNode }) {
-  if (typeof children === 'string') return <>{whole(children)}</>;
-  return <>{Children.map(children, (child) => (typeof child === 'string' ? whole(child) : child))}</>;
+  return <>{sentence(Children.toArray(children).flatMap<ReactNode>((child, i) => (typeof child === 'string' ? parts(child).map((p, j) => (typeof p === 'string' ? p : <Fragment key={`${i}-${j}`}>{p}</Fragment>)) : [child])))}</>;
 }

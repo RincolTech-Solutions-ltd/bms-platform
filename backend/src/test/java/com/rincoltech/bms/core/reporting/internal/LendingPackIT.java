@@ -288,7 +288,7 @@ class LendingPackIT extends LendingBookSupport {
         assertReady(run, "September's pack");
         XlsxReader book = workbook(b, user, ALL, run);
         assertThat(texts(book.sheet("Parameters")))
-                .anyMatch(s -> s.contains("nightly snapshot of 2026-09-30"))
+                .anyMatch(s -> s.contains("nightly snapshot of 30 Sep 2026"))
                 .anyMatch(s -> s.startsWith("Sheets: 3 Expected and collected"));
         assertThat(total(book.sheet("1 Loan portfolio"), "D")).isEqualTo(PRINCIPAL);
     }

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { PageTitle } from '../../app/ui/PageFrame';
 import { Segmented } from '../../app/ui/Segmented';
 import { type Application, APPLICATION_STATUSES, type ApplicationStatus, listApplications, statusLabel } from '../../api/onboarding';
+import { formatDay } from './operator-state';
 
 // The applications queue (FR-ONB-05): newest first, filtered by status, with the count per status.
 
@@ -60,7 +61,7 @@ export function ApplicationsTable({
                   {(a.modules ?? []).join(', ')}, {a.way_in === 'paid' ? 'subscribe now' : 'free month'}
                 </td>
                 <td>{statusLabel(a.status)}</td>
-                <td>{a.created_at?.slice(0, 10)}</td>
+                <td>{formatDay(a.created_at)}</td>
               </tr>
             ))}
           </tbody>

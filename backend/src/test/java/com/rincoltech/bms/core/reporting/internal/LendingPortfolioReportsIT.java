@@ -478,7 +478,7 @@ class LendingPortfolioReportsIT extends LendingBookSupport {
         // A day earlier, the same six loans (LN0008 is also active in the snapshot: it was disbursed in January).
         assertThat(pdf.text())
                 .contains("As at 7 Oct 2026")
-                .contains("Figures read from the nightly snapshot of 2026-10-07.")
+                .contains("Figures read from the nightly snapshot of 7 Oct 2026.")
                 .contains("All loans 7 6 10,600,000 50,000 1,860,000 1,514,286");
     }
 
@@ -736,7 +736,7 @@ class LendingPortfolioReportsIT extends LendingBookSupport {
                     assertThat(text).contains("As at 8 Oct 2026").contains("Made 9 Oct 2026 00:01 (Africa/Kampala)");
                     // The 8th is no longer the live book, so it is the 8th's snapshot, which the nightly job has
                     // written.
-                    assertThat(text).contains("Figures read from the nightly snapshot of 2026-10-08.");
+                    assertThat(text).contains("Figures read from the nightly snapshot of 8 Oct 2026.");
                 } else if (format.equals("xlsx")) {
                     XlsxReader wb = XlsxReader.read(downloadBytes(book.t(), user, PAR_PERMS, doc));
                     assertThat(wb.sheet("Parameters").text("B4"))
@@ -746,7 +746,7 @@ class LendingPortfolioReportsIT extends LendingBookSupport {
                 } else {
                     JsonNode file = file(book, user, PAR_PERMS, run);
                     assertThat(file.get("parameters").get("as_at").asString()).isEqualTo("2026-10-08");
-                    assertThat(file.get("notes").toString()).contains("nightly snapshot of 2026-10-08");
+                    assertThat(file.get("notes").toString()).contains("nightly snapshot of 8 Oct 2026");
                 }
             }
         }
@@ -826,7 +826,7 @@ class LendingPortfolioReportsIT extends LendingBookSupport {
                 .text();
         assertThat(text)
                 .contains("As at 8 Oct 2026")
-                .contains("Figures read from the nightly snapshot of 2026-10-08.")
+                .contains("Figures read from the nightly snapshot of 8 Oct 2026.")
                 .contains("All loans 7 6 10,600,000 50,000 1,860,000 1,514,286")
                 .doesNotContain("15,600,000");
         // The page, asked after midnight for the 8th, reads the same snapshot: one number in both places.

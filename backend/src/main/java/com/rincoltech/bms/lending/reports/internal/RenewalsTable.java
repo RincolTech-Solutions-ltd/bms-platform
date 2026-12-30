@@ -3,6 +3,7 @@ package com.rincoltech.bms.lending.reports.internal;
 import com.rincoltech.bms.core.reporting.ReportOutput;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.lending.insights.InsightsFigures.PortfolioScope;
 import com.rincoltech.bms.lending.insights.RenewalFigures;
 import com.rincoltech.bms.lending.insights.RenewalFigures.Renewals;
@@ -23,10 +24,10 @@ final class RenewalsTable {
         LocalDate from = scope.to().withDayOfMonth(1);
         Renewals r = renewals.renewals(scope, from, live);
         if (r.renewedLoans() == 0 && r.activeLoans() == 0) {
-            out.note("No loan was renewed from " + from + " to " + scope.to() + ".");
+            out.note("No loan was renewed from " + DayWords.of(from) + " to " + DayWords.of(scope.to()) + ".");
             return;
         }
-        out.note("Renewed loans are counted from " + from + " to " + scope.to()
+        out.note("Renewed loans are counted from " + DayWords.of(from) + " to " + DayWords.of(scope.to())
                 + ". A renewed loan is no longer active; the new loan that replaced it is.");
         ReportOutput.Table table = out.table(
                 "renewals",

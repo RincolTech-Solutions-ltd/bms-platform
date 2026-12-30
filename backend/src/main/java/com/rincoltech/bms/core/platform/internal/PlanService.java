@@ -17,6 +17,7 @@ import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.TenantContext;
 import java.sql.Array;
 import java.sql.ResultSet;
@@ -415,7 +416,8 @@ class PlanService {
                         .update();
                 return false;
             }
-            platform.switchModules(tenantId, modules, null, "Stopped by the Owner from " + change.effectiveOn());
+            platform.switchModules(
+                    tenantId, modules, null, "Stopped by the Owner from " + DayWords.of(change.effectiveOn()));
         } else {
             String before = jdbc.sql("SELECT platform_end_subscription(?, ?)")
                     .params(tenantId, change.effectiveOn())

@@ -8,14 +8,19 @@ const html = (text: string) => renderToStaticMarkup(<Amounts>{text}</Amounts>);
 
 describe('Amounts (issue #1409)', () => {
   it('keeps each amount in a sentence whole and leaves the words to wrap', () => {
-    expect(html('Owes UGX 9,000 of UGX 12,500.')).toBe('Owes <span class="amount">UGX 9,000</span> of <span class="amount">UGX 12,500</span>.');
+    expect(html('Owes UGX 9,000 of UGX 12,500.')).toBe('<span>Owes <span class="amount">UGX 9,000</span> of <span class="amount">UGX 12,500</span>.</span>');
     expect(html('KES 1,250.50')).toBe('<span class="amount">KES 1,250.50</span>');
     expect(html('-UGX 500')).toBe('<span class="amount">-UGX 500</span>');
     expect(html('Nothing owed')).toBe('Nothing owed');
   });
 
+  it('is one piece of a button or an alert, so its words never stand in columns beside its amount (issue #1774)', () => {
+    const drawn = renderToStaticMarkup(<button type="button"><Amounts>Take UGX 123,456,789 and send the renewal</Amounts></button>);
+    expect(drawn).toBe('<button type="button"><span>Take <span class="amount">UGX 123,456,789</span> and send the renewal</span></button>');
+  });
+
   it('leaves an element in its text as it is', () => {
-    expect(renderToStaticMarkup(<Amounts>Now <b>UGX 1</b></Amounts>)).toBe('Now <b>UGX 1</b>');
+    expect(renderToStaticMarkup(<Amounts>Now <b>UGX 1</b></Amounts>)).toBe('<span>Now <b>UGX 1</b></span>');
   });
 });
 

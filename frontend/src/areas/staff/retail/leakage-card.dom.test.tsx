@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { RetailError } from '../../../api/retail';
 import { retailLeakage, type LeakageFinding, type LeakageReport } from '../../../api/retail-leakage';
 import { mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
@@ -153,6 +154,23 @@ describe('the Where money is leaking card (issue #1152)', () => {
     const links = screen.getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(links).not.toContain('/staff/retail/controls');
     expect(links).toContain('/staff/retail/expenses-report');
+  });
+
+  it('is left out, never a red box, when the server says it is not for this person or not there (issue #1774)', async () => {
+    for (const status of [403, 404]) {
+      const asked = vi.spyOn(retailLeakage, 'report').mockRejectedValue(new RetailError('Not here.', status));
+      draw(owner);
+      await waitFor(() => expect(screen.queryByText('Where money is leaking')).toBeNull());
+      expect(asked).toHaveBeenCalled();
+      expect(screen.queryByRole('alert')).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('still says a failure that is one', async () => {
+    vi.spyOn(retailLeakage, 'report').mockRejectedValue(new RetailError('The report could not be made.', 500));
+    draw(owner);
+    expect((await screen.findByRole('alert')).textContent).toBe('The report could not be made.');
   });
 
   it('is not drawn for someone who may not read profit', () => {

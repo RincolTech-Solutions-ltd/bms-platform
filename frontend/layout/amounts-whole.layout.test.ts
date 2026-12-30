@@ -4,7 +4,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { helpCorpus } from '../vite.config';
-import { largeTextOffenders, offenders } from './amount-checks';
+import { checkButtons, checkRawDates, largeTextOffenders, offenders } from './amount-checks';
 import { openLayout, settle } from './open';
 import { SHOP_CAPS } from './shop-caps';
 
@@ -63,7 +63,7 @@ async function go(page: Page, path: string): Promise<void> {
 }
 
 describe.each([[412, 915], [360, 760]])('every amount of the shop at %s by %s', (width, height) => {
-  it('stays on one line and on the phone', async () => {
+  it('stays on one line and on the phone, no button cuts its words and no day is written as 2026-12-29', async () => {
     const page = await browser.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true });
     // A Sunday: the shop sold 3 days ago and before, so early in a week Sales draws no day of it (issue #1627).
     await page.clock.setFixedTime(new Date('2026-12-27T09:00:00Z'));
@@ -79,7 +79,8 @@ describe.each([[412, 915], [360, 760]])('every amount of the shop at %s by %s', 
       const r = await offenders(page);
       seen += r.seen;
       if (r.seen > 0) withAmounts += 1;
-      const bad = [...r.bad, ...(width === 360 ? await largeTextOffenders(page) : [])];
+      // Issue #1774: read here too, since this walk opens every page of the shop.
+      const bad = [...r.bad, ...(await page.evaluate(checkButtons)), ...(await page.evaluate(checkRawDates)), ...(width === 360 ? await largeTextOffenders(page) : [])];
       if (bad.length > 0) found[at] = bad;
       for (const link of r.links) {
         if (kinds.has(kindOf(link))) continue;

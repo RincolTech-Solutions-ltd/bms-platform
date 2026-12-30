@@ -74,7 +74,7 @@ describe('bringing in existing loans', () => {
 
   it('says where the go-live date comes from, or that there is none', () => {
     expect(goLiveWords(undefined)).toMatch(/no go-live date yet/);
-    expect(goLiveWords({ go_live_date: '2026-03-01', source: 'set' })).toMatch(/2026-03-01 \(set by the Owner or the operator\)/);
+    expect(goLiveWords({ go_live_date: '2026-03-01', source: 'set' })).toMatch(/1 Mar 2026 \(set by the Owner or the operator\)/);
     expect(goLiveWords({ go_live_date: '2026-03-01', source: 'first_admin_sign_in' })).toMatch(/first signed in/);
   });
 

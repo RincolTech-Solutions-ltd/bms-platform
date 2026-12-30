@@ -22,6 +22,7 @@ import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.EmailAddresses;
 import com.rincoltech.bms.kernel.PhoneNumbers;
 import com.rincoltech.bms.kernel.Principal;
@@ -31,8 +32,6 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -472,8 +471,7 @@ class UserService implements TenantAdmins {
             notes.put(EMAIL_CHANGED_NEW_TEMPLATE, email);
         }
         Instant now = clock.now();
-        String when = DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(
-                        now.atOffset(ZoneOffset.UTC).withNano(0)) + " UTC";
+        String when = DayWords.utc(now);
         notes.forEach((template, address) -> outbox.enqueue(new Outbox.Message(
                 Outbox.EMAIL,
                 address,
@@ -810,13 +808,8 @@ class UserService implements TenantAdmins {
                         Map.of("expires_at", expires.toString())),
                 invitedBy,
                 CurrentPrincipal.get().map(Principal::kind).orElse("platform"));
-        Map<String, String> params = Map.of(
-                "tenant_name",
-                profile.name(),
-                "link",
-                url,
-                "expires_at",
-                DateTimeFormatter.ISO_LOCAL_DATE_TIME.format(expires.atOffset(ZoneOffset.UTC)) + "Z");
+        Map<String, String> params =
+                Map.of("tenant_name", profile.name(), "link", url, "expires_at", DayWords.utc(expires));
         notifier.send(new Notifier.Message(
                 email != null ? "email" : "sms", email != null ? email : phone, "core.staff_invitation", params));
         return new InvitationLink(url, expires);

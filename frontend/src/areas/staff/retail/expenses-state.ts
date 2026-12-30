@@ -72,7 +72,7 @@ export function planExpense(input: ExpenseInput, categories: ExpenseCategory[]):
 
 // Edit and Delete an expense as in the owner's old app (issue #830). Underneath, Delete is the void of FR-RET-28 and Edit is
 // POST /retail/expenses/{id}/replace, the void and a new expense in one transaction: the old one is kept, marked Voided, its
-// reason saying it was edited; the new one's explanation names it ("Replaces the Fuel entry of 2026-11-02, edited.").
+// reason saying it was edited; the new one's explanation names it ("Replaces the Fuel entry of 2 Nov 2026, edited.").
 
 /** The reason kept on a deleted expense when none was typed. */
 export const EXPENSE_DELETE_REASON = 'Deleted from the expenses screen';

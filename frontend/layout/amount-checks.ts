@@ -77,3 +77,32 @@ export async function largeTextOffenders(page: Page): Promise<string[]> {
   await size('');
   return bad.map((b) => `large text: ${b}`);
 }
+
+/**
+ * In the page: the buttons whose words run out of them or are cut (issue #1774, docs/ui-rules.md rule 12). It stands alone, since a test
+ * sends it to the browser.
+ */
+export function checkButtons(): string[] {
+  const bad: string[] = [];
+  for (const button of document.querySelectorAll<HTMLElement>('button, .btn')) {
+    if (!button.checkVisibility({ visibilityProperty: true }) || button.closest('[aria-hidden="true"]')) continue;
+    const box = button.getBoundingClientRect();
+    const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.parentElement?.closest('.visually-hidden, .sr-only, svg')) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const out = [...range.getClientRects()].some((r) => r.width > 0 && (r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 1 || r.bottom > box.bottom + 1));
+      if (out) { bad.push(`cut: ${button.textContent}`); break; }
+    }
+  }
+  return bad;
+}
+
+/** In the page: the texts that show a day as the server writes it, 2026-12-29 (issue #1774, docs/ui-rules.md rule 8). */
+export function checkRawDates(): string[] {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const bad: string[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) if (/\b\d{4}-\d{2}-\d{2}/.test(n.textContent ?? '') && !n.parentElement?.closest('script, style')) bad.push(`raw date: ${n.textContent}`);
+  return bad;
+}

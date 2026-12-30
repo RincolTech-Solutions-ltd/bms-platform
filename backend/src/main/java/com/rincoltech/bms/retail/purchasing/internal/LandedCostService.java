@@ -10,6 +10,7 @@ import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
@@ -425,8 +426,8 @@ class LandedCostService {
                 problems.add(new FieldProblem(
                         "cost_date",
                         "cost_before_receipt",
-                        "The charge is dated before " + lot.receiptNo() + " was received on " + lot.receivedOn()
-                                + "."));
+                        "The charge is dated before " + lot.receiptNo() + " was received on "
+                                + DayWords.of(lot.receivedOn()) + "."));
                 continue;
             }
             if (lot.returnedQty().signum() > 0) {

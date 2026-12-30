@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.kernel.DayWords;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
@@ -404,7 +405,7 @@ class RetailOldAppWordsIT extends IntegrationTest {
         assertThat(explanation)
                 .hasSize(500)
                 .startsWith("xxx")
-                .endsWith(" Replaces the Test Hamper entry of " + day + ", edited.");
+                .endsWith(" Replaces the Test Hamper entry of " + DayWords.of(day) + ", edited.");
         assertThat(cash.cashOnHand(hq, day)).isEqualTo(before + 500);
     }
 
