@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom';
 import { somethingUnanswered } from '../api/sent-keys';
 import { standalone } from '../install/standalone';
+import { useNotTheInternet } from '../offline/not-the-internet';
 import { reviveWorker, stepAside } from '../offline/readiness';
 import { BusyButton } from './ui/BusyButton';
 import { APP_ICON, updateIcon } from './business-icon';
@@ -21,6 +22,8 @@ export const SLOW_WORDS = 'This part is taking a while. Keep the app open, it go
 export const LONG_WORDS = 'This is taking longer than usual. Keep waiting, or tap Open again.';
 export const OPEN_AGAIN = 'Open again';
 export const NO_INTERNET_WORDS = 'No internet. The update goes on when the internet is back.';
+/** The same while the app's own worker does not answer (issue #1760). */
+export const NOT_REACHED_WORDS = 'BMS cannot be reached. The update goes on when it answers again.';
 export const FAILED_TITLE = 'The app could not finish updating';
 export const FAILED_WORDS = 'What is already saved stays on the phone. Try again.';
 export const FULL_WORDS = 'The phone is full. Delete some photos or apps, then try again. What is already saved stays on the phone.';
@@ -136,6 +139,7 @@ export function UpdatingScreen({ state = 'getting', onTry, online = false }: { s
   // The browser's own word only: on a slow line the app's health check goes unanswered while files still arrive.
   const cutOff = useSyncExternalStore(watchNetwork, () => navigator.onLine === false);
   const offline = state === 'offline' || (state === 'getting' && cutOff && !online && !whole);
+  const unreached = useNotTheInternet();
   const slow = state === 'getting' && !offline && !whole && still >= SLOW_AFTER;
   const [full, setFull] = useState(false);
   // Try again brought nothing for a minute (issue #1717): the screen says how to get out, with the button. The load goes on underneath, and a file that
@@ -203,7 +207,7 @@ export function UpdatingScreen({ state = 'getting', onTry, online = false }: { s
     // The load of the last try is still running: a second one beside it would bring nothing more.
     setRound(round + 1);
   };
-  const note = closing?.join(' ') ?? (failed ? (full ? FULL_WORDS : FAILED_WORDS) : offline ? NO_INTERNET_WORDS : slow ? SLOW_WORDS : null);
+  const note = closing?.join(' ') ?? (failed ? (full ? FULL_WORDS : FAILED_WORDS) : offline ? (unreached ? NOT_REACHED_WORDS : NO_INTERNET_WORDS) : slow ? SLOW_WORDS : null);
   const shareWords = whole ? OPENING_WORDS : share === null ? null : `${share}%`;
   // A screen reader hears each quarter, not every percent, and each change of what is going on.
   const quarter = share === null ? 0 : Math.floor(share / 25) * 25;
