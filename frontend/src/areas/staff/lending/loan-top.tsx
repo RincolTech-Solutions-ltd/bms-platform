@@ -12,6 +12,7 @@ import { flagWords, purposeWords, recommendationWords, termWords } from './appli
 import { currencyOf, money } from './loan-state';
 import { showPhone } from './member-state';
 import { Amounts } from '../../../components/Amounts';
+import { Reach } from '../../../offline/not-the-internet';
 
 // The top of the four loan pages (issue #1405): whose loan it is, how much and for how long, before anything else. The name is
 // the loan's own `member_name`, which the server gives to whoever reads the loan, as the loan list already does; the phone number
@@ -107,7 +108,7 @@ export function AlreadyOwes({ loan, owing }: { loan: Loan; owing: Owing }) {
   if (owing.state !== 'known') {
     return (
       <div className="alert alert-warning" role="alert">
-        <p>{owing.state === 'offline' ? 'There is no connection, so what they already owe cannot be known now.' : 'Could not check what they already owe. Look at their other loans before you decide.'}</p>
+        <p>{owing.state === 'offline' ? <Reach>There is no connection, so what they already owe cannot be known now.</Reach> : 'Could not check what they already owe. Look at their other loans before you decide.'}</p>
         <button type="button" onClick={owing.again}>Check again</button>
       </div>
     );

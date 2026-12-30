@@ -32,6 +32,7 @@ import { useCatalogue, useOffline, useOnline, useOutbox } from '../../../offline
 import { useIsPhone } from '../../../components/side-menu';
 import { filterItems, otherNameMatched, warmItems } from '../../../app/ui/itemFilter';
 import { RefusedPage, retailOff } from '../switched-off';
+import { useReachWords } from '../../../offline/not-the-internet';
 
 // Shared pieces of the retail screens. Phone first: one column, 44px tap targets, labels on every
 // input, a visible focus ring, and state shown in words as well as colour.
@@ -503,6 +504,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
   showStock?: boolean;
   addLabel?: string;
 }) {
+  const reach = useReachWords();
   const search = useLiveSearch();
   const phone = useIsPhone();
   const queryClient = useQueryClient();
@@ -608,7 +610,7 @@ export function ProductPicker({ id, branchId, onAdd, showPrice = false, showStoc
       // Waiting only for a term with no answer yet: a background refresh of a cached answer keeps its options in view.
       fetching={local ? false : saved ? false : products.isPending}
       // Offline, an empty search says why (review of #839): the items are only on the phones of people who sell.
-      emptyText={missed && online && confirm.isError ? () => 'Could not check the server for this item. Try again when the connection is better.' : saved ? (term) => (offline?.catalogue ? `No item saved on this phone matches "${term}".` : 'Items are not saved on this phone. Search for items when you are back online.') : undefined}
+      emptyText={missed && online && confirm.isError ? () => 'Could not check the server for this item. Try again when the connection is better.' : saved ? (term) => (offline?.catalogue ? `No item saved on this phone matches "${term}".` : reach('Items are not saved on this phone. Search for items when you are back online.')) : undefined}
       error={local ? undefined : products.isError ? <Problem error={products.error} /> : undefined}
       optionKey={(p) => p.id ?? p.code ?? ''}
       // The time the answer was read from the server (a cached answer keeps its own), for a sale that may be kept on the phone (#769).

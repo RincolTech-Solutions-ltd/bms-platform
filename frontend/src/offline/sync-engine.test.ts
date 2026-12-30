@@ -718,6 +718,18 @@ describe('sent again (issue #1734)', () => {
       expect(await store.settled(SCOPE)).toEqual({});
     });
 
+    it('taken off twice in this tab at once: once, and the second time without a word (issue #1766)', async () => {
+      const { engine } = await twoTabs(refusedEntry);
+      const [first, second] = await Promise.all([engine.takeBack('a', 'fixed'), engine.takeBack('a', 'fixed')]);
+      expect([first?.id, second]).toEqual(['a', undefined]);
+      expect(engine.snapshot()).toMatchObject({ items: [], notSent: undefined });
+      // Only while the first one runs: another tab's is still told.
+      const { engine: here, two } = await twoTabs(refusedEntry);
+      await two.takeBack('a', 'fixed');
+      expect(await here.takeBack('a', 'fixed')).toBeUndefined();
+      expect(here.snapshot().notSent).toBe('fixed');
+    });
+
     it('put right here under its own id after another tab discarded it: not sent, and said', async () => {
       const added = { ...entry, kind: 'item', body: { client_ref: 'a' } } as unknown as NonNullable<OutboxItem['entry']>;
       const { engine, two, sent, store } = await twoTabs({ entry: added, request: undefined });

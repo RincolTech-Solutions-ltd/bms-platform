@@ -11,6 +11,7 @@ import { useStaff } from '../context';
 import { allOf, placesWord } from '../covers-words';
 import { alwaysCovers } from '../page-scope';
 import { money } from './ui';
+import { Reach } from '../../../offline/not-the-internet';
 
 // What the lists under ListHeader share on a phone (issues #1395 and #1402, ADR-216).
 
@@ -185,5 +186,5 @@ const NOT_ON_PHONE = 'This list is not on this phone yet. It shows when you are 
  */
 export function ListPending({ paused, children = <p className="loading">Loading</p> }: { paused: boolean; children?: ReactNode }) {
   const online = useOnline();
-  return paused || !online ? <p className="empty-state" role="status">{NOT_ON_PHONE}</p> : <>{children}</>;
+  return paused || !online ? <p className="empty-state" role="status"><Reach>{NOT_ON_PHONE}</Reach></p> : <>{children}</>;
 }

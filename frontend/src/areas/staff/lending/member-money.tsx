@@ -16,6 +16,7 @@ import { RepaymentForm, RepaymentReceipt } from './actions';
 import { daysLate, nextPayment } from './loan-top';
 import { currencyOf, draftsFirst, loanStatusWords, money, words } from './loan-state';
 import { LOANS_READ } from './permissions';
+import { Reach } from '../../../offline/not-the-internet';
 
 // The money of one member, first on their page (issue #1514): what they still owe and the next payment, a payment taken where they
 // are, then their loans, savings and investments as rows. Every figure is the server's own: what is owed is the sum it made for this
@@ -109,7 +110,7 @@ function OwesFigure({ loans, currency }: { loans: MemberLoansRead; currency: str
     if (!loans.unread) return <p className="loading">Checking what this member owes</p>;
     return (
       <div className="alert alert-warning" role="status">
-        <p>{loans.offline ? 'What this member owes is not on this phone. It shows when you are online.' : 'What this member owes could not be read.'}</p>
+        <p>{loans.offline ? <Reach>What this member owes is not on this phone. It shows when you are online.</Reach> : 'What this member owes could not be read.'}</p>
         <button type="button" onClick={loans.again}>Try again</button>
       </div>
     );
@@ -222,7 +223,7 @@ export function MemberLoans({ loans, applyTo }: { loans: MemberLoansRead; /** Th
 function Waiting({ read, what }: { read: { isPending: boolean; fetchStatus: string; error: unknown }; what: string }) {
   if (read.error) return <Problem error={read.error} />;
   if (!read.isPending) return null;
-  return read.fetchStatus === 'paused' ? <p className="empty-state" role="status">Not on this phone. It shows when you are online.</p> : <p className="loading">Loading {what}</p>;
+  return read.fetchStatus === 'paused' ? <p className="empty-state" role="status"><Reach>Not on this phone. It shows when you are online.</Reach></p> : <p className="loading">Loading {what}</p>;
 }
 
 /** The member's savings accounts, each with its balance; opening one is on the page of all their savings. */

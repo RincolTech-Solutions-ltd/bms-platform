@@ -38,7 +38,7 @@ const syncing = (online: boolean, items: unknown[] = []) => {
   return {
     manager: true, othersWaiting: 0,
     connectivity: { online: () => online, subscribe: () => () => undefined },
-    engine: { subscribe: () => () => undefined, snapshot: () => snapshot },
+    engine: { subscribe: () => () => undefined, snapshot: () => snapshot, load: async () => undefined },
   } as unknown as Offline;
 };
 
@@ -154,6 +154,13 @@ describe('the one-row bar of a phone list', () => {
     // The row is out of sight by now: the browser gives the focus back to what had it before the dialog, the menu's own button.
     expect(before).toBe(account);
     expect(document.activeElement?.id).toBe('sync-title');
+    document.body.appendChild(document.createElement('main'));
+    // And it keeps it, although there is no sync button (issue #1766).
+    sheet.close = () => { sheet.removeAttribute('open'); (before as HTMLElement).focus(); sheet.dispatchEvent(new Event('close')); };
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Close' }));
+    expect(sheet.hasAttribute('open')).toBe(false);
+    expect(document.activeElement).toBe(account);
+    document.querySelector('main')?.remove();
   });
 
   it('shows the sync sign only when something is wrong or waiting', () => {

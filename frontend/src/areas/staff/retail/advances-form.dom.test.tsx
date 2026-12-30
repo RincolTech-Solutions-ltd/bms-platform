@@ -2,16 +2,21 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { businessToday } from '../../../api/business-day';
 import { RetailError } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
+import { OfflineProvider } from '../../../offline/offline-context';
+import { testOffline } from '../../../offline/test-kit';
 import { StaffContext } from '../context';
+import { restoreDraft } from './idempotency';
 import { branch } from './cashbook-test-utils';
 
 const createCashParty = vi.fn();
+const createAdvance = vi.fn();
 
 vi.mock('../../../api/retail', async (original) => {
   const real = await original<typeof import('../../../api/retail')>();
-  return { ...real, retail: { ...real.retail, createCashParty: (...a: unknown[]) => createCashParty(...a) } };
+  return { ...real, retail: { ...real.retail, createCashParty: (...a: unknown[]) => createCashParty(...a), createAdvance: (...a: unknown[]) => createAdvance(...a) } };
 });
 
 const { AdvanceForm } = await import('./advances');
@@ -80,4 +85,32 @@ describe('the advance party field offers a switched-off person back (issue #1039
     await waitFor(() => expect(createCashParty).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'test staff 09', switch_on: true })));
     await waitFor(() => expect(field().textContent).toContain('Test Staff 09'));
   });
+});
+
+// Issue #1766: the refused advance is taken off after the fixed one is saved. A phone that cannot write that leaves it, and nothing breaks.
+it('saves a fixed advance also when the phone cannot take the refused one off', async () => {
+  const me = mockMe('admin');
+  const offline = testOffline(me, { online: true })!;
+  const entry = { kind: 'advance', path: '/api/v1/retail/advances', body: { client_ref: 'ref-1' }, words: 'Advance, Test' };
+  await offline.engine.queue({ id: 'k-old', scope: offline.scope, key: 'k-old', occurredAt: '2026-10-22T08:00:00Z', branchId: branch, branchName: 'Test Branch A', totalMinor: 500, lines: [], provisionalNo: 'OFF-1', state: 'failed', attempts: 1, nextAttemptAt: 0, entry } as never);
+  const full = Promise.reject(new Error('The phone is full.'));
+  const heard = vi.spyOn(full, 'catch');
+  const takeBack = vi.spyOn(offline.engine, 'takeBack').mockReturnValue(full);
+  createAdvance.mockResolvedValue({ id: 'adv-1', principal_minor: 500 });
+  sessionStorage.clear();
+  restoreDraft(`advance:${me.user_id ?? ''}:${branch}`, { date: businessToday(), partyId: 'p1', takenById: '', principal: '500', purpose: '', clientRef: 'ref-1' });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['retail', 'cash-parties'], parties);
+  const onSaved = vi.fn();
+  render(
+    <QueryClientProvider client={client}>
+      <StaffContext.Provider value={{ me, branch }}>
+        <OfflineProvider value={offline}><AdvanceForm branchId={branch} onSaved={onSaved} /></OfflineProvider>
+      </StaffContext.Provider>
+    </QueryClientProvider>,
+  );
+  fireEvent.submit(document.querySelector('form')!);
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  expect(takeBack).toHaveBeenCalledWith('k-old', 'fixed');
+  expect(heard).toHaveBeenCalled();
 });

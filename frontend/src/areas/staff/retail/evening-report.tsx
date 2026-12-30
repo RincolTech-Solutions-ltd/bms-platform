@@ -23,6 +23,7 @@ import { type OutboxItem, waiting } from '../../../offline/outbox';
 import { nothingSaved, savedTime, useReportOffline } from '../../../offline/saved-report';
 import { qtyWords } from './units-state';
 import { Amounts } from '../../../components/Amounts';
+import { Reach } from '../../../offline/not-the-internet';
 
 // The Evening report (issue #1144, ADR-170 decision 8): the close of one day for every shop, the same figures as the picture
 // that goes to the owner's WhatsApp. A report page only: the day picker, the figures, and the picture and its PDF to share.
@@ -384,7 +385,7 @@ export function EveningReportPage() {
         />
       )}
       <Problem error={link.error} />
-      {nothingSaved(report, offline) ? <p role="status" className="ev-none"><strong>Not known yet</strong>You are offline. This report opens when you are back online.</p> : report.isPending && <SkeletonList label="Loading the evening report" />}
+      {nothingSaved(report, offline) ? <p role="status" className="ev-none"><strong>Not known yet</strong><Reach>You are offline. This report opens when you are back online.</Reach></p> : report.isPending && <SkeletonList label="Loading the evening report" />}
       <Problem error={report.error} />
       {r && <EveningReportView r={r} known={known} />}
       {r && (

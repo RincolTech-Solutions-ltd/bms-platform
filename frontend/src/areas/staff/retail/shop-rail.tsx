@@ -5,6 +5,7 @@ import { branchLabel } from '../../../auth/branch';
 import { branchesWhere } from './permissions';
 import { money } from './ui';
 import { Amounts } from '../../../components/Amounts';
+import { Reach } from '../../../offline/not-the-internet';
 
 // The shop list and the cash or profit switch of the sales reports (issue #975), in the shape of the owner's old app: "All" and
 // one entry per shop, each with that shop's total, and a tap on a shop shows only that shop. On a phone it is a row of 48px chips
@@ -137,7 +138,7 @@ export function ShopRail({ shops, view, chosen, onChoose, state = 'ready', child
       </div>
       <div className="shop-split-main">
         {state === 'failed' && <p className="hint" role="status">The shop totals could not be loaded. Refresh to try again.</p>}
-        {state === 'unsaved' && <p className="hint" role="status">The shop totals are not saved on this phone. They show when you are back online.</p>}{children}</div>
+        {state === 'unsaved' && <p className="hint" role="status"><Reach>The shop totals are not saved on this phone. They show when you are back online.</Reach></p>}{children}</div>
     </div>
   );
 }

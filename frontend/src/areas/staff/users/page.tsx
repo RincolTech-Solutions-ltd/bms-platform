@@ -20,6 +20,7 @@ import { ContactEditor } from './contact-editor';
 import { canActOn, canManageUsers, canResetSignIn, contactLine, matchesSearch, offeredChoices, ownershipTargets, roleChoices, roleLines, showUsers, statusWords } from './state';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { useSayDone } from '../retail/toast';
+import { Reach } from '../../../offline/not-the-internet';
 
 // Staff users (issue #319; FR-IAM-01, FR-IAM-02, FR-IAM-08): who works in the business, what each person may do, and who has not
 // joined yet. Anyone who may read the list sees it; an administrator also invites, gets a new link, changes roles and deactivates.
@@ -187,7 +188,7 @@ export function UsersScreen() {
         </p>
       ) : canManage ? (
         // Offline the tour still points here, at the line that says why Invite someone is not shown (ADR-154).
-        <p className="hint" data-tour="staff-invite" data-testid="online-only">Inviting someone needs the internet. Connect, then invite here.</p>
+        <p className="hint" data-tour="staff-invite" data-testid="online-only"><Reach>Inviting someone needs the internet. Connect, then invite here.</Reach></p>
       ) : (
         <p className="hint">Only an administrator can invite people or change roles.</p>
       )}

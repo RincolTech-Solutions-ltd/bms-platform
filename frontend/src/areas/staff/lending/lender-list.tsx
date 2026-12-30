@@ -12,6 +12,7 @@ import { useStaff } from '../context';
 import { allOf, placesWord } from '../covers-words';
 import { AddLink } from '../retail/screen-link';
 import { money } from './loan-state';
+import { Reach } from '../../../offline/not-the-internet';
 
 // The lender's lists (issue #1404): Loans, Members, Savings, Investments and Collateral drawn alike. On a phone the shared list
 // header (ListHeader, ADR-216) holds one search with its Filter button, one row of chips and the column headings, so the rows
@@ -49,7 +50,7 @@ export function joined<T extends { id?: string }>(pages: readonly { items?: T[] 
 export function ListLoading({ read, what }: { read: { isPending: boolean; fetchStatus: string }; what: string }) {
   if (!read.isPending) return null;
   return read.fetchStatus === 'paused'
-    ? <p className="empty-state" role="status">{NOT_HERE}</p>
+    ? <p className="empty-state" role="status"><Reach>{NOT_HERE}</Reach></p>
     : <p className="loading">Loading {what}</p>;
 }
 

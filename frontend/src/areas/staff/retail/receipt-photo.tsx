@@ -5,6 +5,7 @@ import { Sheet } from '../../../app/ui/Sheet';
 import { retail, type ReceiptKind } from '../../../api/retail';
 import { useOnline } from '../../../offline/offline-context';
 import { PHOTO_TYPES, photoProblem } from './item-photo';
+import { Reach } from '../../../offline/not-the-internet';
 
 // A photo of the paper receipt on a sale, a delivery, a usage or damage entry and an expense (issue #819, ADR-124, FR-RET-89),
 // as the owner's old app had. One optional button on each form, through the item photo's upload and limits; the form saves the
@@ -94,7 +95,7 @@ export function ReceiptPhotoChoice({ id, file, onChange, onRefused }: { id: stri
   const offlineMode = !useOnline();
   const [problem, setProblem] = useState<string | null>(null);
   const preview = useBlobUrl(file);
-  const words = offlineMode && <p className="hint" role="status" data-testid={`${id}-offline`}>{RECEIPT_OFFLINE}</p>;
+  const words = offlineMode && <p className="hint" role="status" data-testid={`${id}-offline`}><Reach>{RECEIPT_OFFLINE}</Reach></p>;
   if (offlineMode && !file) return words;
   const pick = (e: ChangeEvent<HTMLInputElement>) => {
     const chosen = e.target.files?.[0];
@@ -162,7 +163,7 @@ export function ReceiptPhoto({ kind, recordId, has, canAdd }: { kind: ReceiptKin
     );
   }
   if (!canAdd || id === '') return null;
-  if (offlineMode) return <p className="hint" data-testid={`receipt-photo-later-${id}`}>Add the receipt photo once you are online.</p>;
+  if (offlineMode) return <p className="hint" data-testid={`receipt-photo-later-${id}`}><Reach>Add the receipt photo once you are online.</Reach></p>;
   const inputId = `receipt-photo-add-${id}`;
   return (
     <>

@@ -24,6 +24,7 @@ import { UnitPicker } from './unit-picker';
 import { ScreenToast } from './toast';
 import { Problem, money } from './ui';
 import { ADD_NEEDS_COST } from './permissions';
+import { Reach, useReachWords } from '../../../offline/not-the-internet';
 
 // Add an item while buying or counting stock (issue #505): under the item search, "Not in the list? Add it here" opens a
 // short form in the order of the owner's AppSheet form (the owner, 23 Oct 2026): Item code (shown, made by the app from the
@@ -87,12 +88,13 @@ function useWhyNot(ask: string, keepsOffline: boolean): { test: string; words: s
   const { me } = useStaff();
   const offline = useOffline();
   const online = useOnline();
+  const reach = useReachWords();
   const may = me.permissions ?? [];
   if (!may.includes('retail.catalogue.manage')) return { test: 'ask', words: `Not in the list? ${ask}` };
   // Issue #1161 (ADR-174): every item is added with its buying price, so only someone who may see profit adds one.
   if (!may.includes('retail.profit.read')) return { test: 'ask', words: `Not in the list? ${ADD_NEEDS_COST}` };
   // Issue #1055: a screen that cannot keep its work on the phone says so before anything is typed.
-  if (!online && !(keepsOffline && offline)) return { test: 'offline-before', words: OFFLINE_BEFORE };
+  if (!online && !(keepsOffline && offline)) return { test: 'offline-before', words: reach(OFFLINE_BEFORE) };
   return null;
 }
 
@@ -364,7 +366,7 @@ function NewItemForm({ id, qtyLabel, qtyError, qtyNotKept, counting, askCost, in
   return (
     <div ref={group} id={`${id}-form`} role="group" aria-labelledby={`${id}-title`} className="rt-card" onKeyDown={enter}>
       <h3 id={`${id}-title`}>Add a new item</h3>
-      {keeps && !online && <p role="status" className="alert alert-warning" data-testid={`${id}-kept-note`}>{KEPT_NOTE}</p>}
+      {keeps && !online && <p role="status" className="alert alert-warning" data-testid={`${id}-kept-note`}><Reach>{KEPT_NOTE}</Reach></p>}
       <FieldsNeededNote />
       <ItemCodeLine id={`${id}-code`} category={chosen} />
       <CategoryPicker
@@ -465,7 +467,7 @@ function NewItemForm({ id, qtyLabel, qtyError, qtyNotKept, counting, askCost, in
         />
       )}
       {offline ? (
-        <p role="alert" className="alert alert-warning" data-testid={`${id}-offline`}>{OFFLINE_TEXT}</p>
+        <p role="alert" className="alert alert-warning" data-testid={`${id}-offline`}><Reach>{OFFLINE_TEXT}</Reach></p>
       ) : (
         !exists && <Problem error={fail} />
       )}

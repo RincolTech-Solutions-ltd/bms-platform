@@ -319,6 +319,9 @@ export function attentionWords(failed: number): string {
   return failed === 0 ? '' : failed === 1 ? '1 entry needs your attention' : `${failed} entries need your attention`;
 }
 
+/** The same on the button in the bar, where there is less room (issue #1766). */
+export const attentionShort = (failed: number): string => (failed === 0 ? '' : failed === 1 ? '1 needs attention' : `${failed} need attention`);
+
 /** 409 codes that mean an earlier request for the same sale has not finished yet (issue #769, ADR-067 decision 4). */
 export const IN_PROGRESS_CODES = ['idempotency_in_progress', 'client_sale_in_progress'];
 

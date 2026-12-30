@@ -6,7 +6,7 @@ import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
 import { DATE_FIELDS, DAY_FIELDS, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
 import { EntryState, SETTLED_WORDS } from './entry-state';
-import { useCutOffWords, useSentWhenWords } from './not-the-internet';
+import { Reach, useCutOffWords, useSentWhenWords } from './not-the-internet';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 import { waitsOn, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { newIdempotencyKey, spendKey } from '../areas/staff/retail/idempotency';
@@ -237,7 +237,7 @@ export function NeedsInternet({ what }: { what: string }) {
   if (online) return null;
   return (
     <p role="status" className="alert alert-warning" data-testid="needs-internet">
-      <strong>{words}</strong> {needsInternetWords(what)}
+      <strong>{words}</strong> <Reach>{needsInternetWords(what)}</Reach>
     </p>
   );
 }
@@ -250,14 +250,14 @@ export function OnlineOnly({ what, children, quiet = false }: { what: string; ch
   const online = useOnline();
   if (online) return <>{children}</>;
   // `quiet`: the screen already says it at the top (NeedsInternet), so the button just goes (review of #1059, round 3).
-  return quiet ? null : <p className="hint" data-testid="online-only">{needsInternetWords(what)}</p>;
+  return quiet ? null : <p className="hint" data-testid="online-only"><Reach>{needsInternetWords(what)}</Reach></p>;
 }
 
 /** The note on a form that changes a saved entry (PR #832), which needs the internet. */
 export function EditNeedsInternet() {
   return (
     <p role="alert" className="alert alert-warning" data-testid="edit-needs-internet">
-      You are offline. Changing a saved entry needs the internet. Your change is not kept on this phone.
+      <Reach>You are offline. Changing a saved entry needs the internet. Your change is not kept on this phone.</Reach>
     </p>
   );
 }

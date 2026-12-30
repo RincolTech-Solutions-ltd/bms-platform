@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createConnectivity, noteRequestAnswered, noteRequestTimedOut } from './connectivity';
 
 // A read's own deadline feeds the same connectivity the health ping does (issue #1032, ADR-146): two deadline
@@ -50,6 +50,28 @@ describe('a request past its deadline, beside the health ping (issue #1032)', ()
       expect(c.online()).toBe(false);
     } finally {
       c.stop();
+    }
+  });
+
+  // Issue #1766: with a dead worker the first words of "offline" must already be the right ones, also when two reads say it and no ping.
+  it('asks the worker with the first miss, and not of a phone that itself says it has no network', async () => {
+    const asked = vi.fn((_type: unknown, [port]: MessagePort[]) => port!.postMessage('00000000000000a1'));
+    vi.stubGlobal('navigator', { serviceWorker: { controller: { postMessage: asked } } });
+    let online = true;
+    const c = createConnectivity({ ping: () => new Promise(() => undefined), navigatorOnline: () => online, addListener: () => () => {}, every: () => () => {} });
+    c.start();
+    try {
+      await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+      await new Promise((done) => setTimeout(done, 20));
+      noteRequestTimedOut();
+      expect(asked).toHaveBeenCalledTimes(2);
+      await new Promise((done) => setTimeout(done, 20));
+      online = false;
+      noteRequestTimedOut();
+      expect(asked).toHaveBeenCalledTimes(2);
+    } finally {
+      c.stop();
+      vi.unstubAllGlobals();
     }
   });
 

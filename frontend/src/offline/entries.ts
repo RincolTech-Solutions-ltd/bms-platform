@@ -1,6 +1,7 @@
 import type { WholesaleSaved } from '../api/retail';
 import { formatMinor } from '../components/money';
 import { provisionalNumber, sinceWords, type EntryKind, type OutboxEntry, type OutboxItem } from './outbox';
+import { reachWords } from './not-the-internet';
 
 // The other daily forms kept on the phone while offline (issue #812, ADR-067 decision 13): what route each goes to, its name
 // in plain words, and the outbox item a form queues. Pure, so the forms, the engine and the tests share it.
@@ -228,7 +229,7 @@ export function isKept(x: unknown): x is Kept {
 
 /** The toast when an entry is kept on the phone. */
 export function keptWords(item: OutboxItem): string {
-  return `${item.entry?.words ?? 'Entry'} saved on this phone. It is sent when the phone is back online.`;
+  return reachWords(`${item.entry?.words ?? 'Entry'} saved on this phone. It is sent when the phone is back online.`);
 }
 
 type WholesaleSavedPrice = NonNullable<WholesaleSaved['prices']>[number];

@@ -34,6 +34,7 @@ import { SupplierField, useSuppliers } from './purchasing-ui';
 import { Problem, money, useProfitAccess, useStockingBranch } from './ui';
 import { UnitPicker } from './unit-picker';
 import { Amounts } from '../../../components/Amounts';
+import { Reach } from '../../../offline/not-the-internet';
 
 // Add many items on Import items (issue #870, folded into #146 on the Lead's review): a pilot shop owner stopped using the app
 // after adding about 20 items one at a time. Rows of the item's name, group, unit, how many now at the shop chosen at the top,
@@ -378,7 +379,7 @@ function AddManyFields() {
             <SupplierField id="am-supplier" value={supplierId} suppliers={suppliers} required disabled={held} onChange={(next) => setDraft((d) => ({ ...d, supplierId: next }))} />
           )}
           {cannotBuyHere && <p role="alert" className="alert alert-warning" data-testid="am-paid-here">{cannotBuyLine}</p>}
-          {bought && entries.offlineMode && <p role="status" className="alert alert-warning" data-testid="am-paid-offline">{PAID_OFFLINE}</p>}
+          {bought && entries.offlineMode && <p role="status" className="alert alert-warning" data-testid="am-paid-offline"><Reach>{PAID_OFFLINE}</Reach></p>}
           {!bought && <Hint full>{`Only for stock you had before you started using the app. Goods you buy go in as Cash, Mobile money or On credit.`}</Hint>}
         </div>
       )}
@@ -423,7 +424,7 @@ function AddManyFields() {
         {keepsPriceLists(me) && <p className="hint" data-testid="am-wholesale">{WHOLESALE_LATER}</p>}
         <button type="button" className="btn am-another" onClick={addRow}>Add another row</button>
       </fieldset>
-      {result && <p role="status" className={`alert ${result.startsWith('0 ') ? 'alert-warning' : 'alert-success'}`} data-testid="am-result">{result}</p>}
+      {result && <p role="status" className={`alert ${result.startsWith('0 ') ? 'alert-warning' : 'alert-success'}`} data-testid="am-result"><Reach>{result}</Reach></p>}
       {keptItem && <EntryState item={keptItem} />}
       {notSure && <p role="alert" className="alert alert-warning" data-testid="am-not-sure">{notSureLine(SAVE)}</p>}
       {!save.isPending && sentTooLongAgo(listKey) && <MaybeSaved sentKey={listKey} onClear={thisEntry.onClear}>{thisEntry.children}</MaybeSaved>}

@@ -10,6 +10,7 @@ import { buildInCharge, otherBuildSaved, pageBuild, replacedByWorker } from '../
 import { coverGone, coverStays } from './update-cover';
 import { clearRoomTry } from './update-progress';
 import { OpeningCover, UpdatingScreen } from './updating-screen';
+import { useReachWords } from '../offline/not-the-internet';
 
 // A phone on an old app updates by itself (#576, ADR-088), but never under the person's hands (#1031, ADR-088 amended).
 // Android keeps the app's tab alive for days, and a new service worker that takes over leaves the old JavaScript running until
@@ -821,20 +822,22 @@ function getNow(phoneWrong: boolean): void {
  * The notice of a screen that could not open, over something unsaved. Its button still goes through the one-reload-a-minute claim (#543): reloads
  * from several tabs at once stay rare. Rule 32: the same neutral info tone as the update notice, never a coloured dialog; this is routine.
  */
-function CouldNotOpen({ hint, busy }: { hint?: string; busy?: boolean }) {
+function CouldNotOpen({ hint = '', busy }: { hint?: string; busy?: boolean }) {
+  const reach = useReachWords();
   const { asks, say, tooSoon } = useUnsavedWarning();
   const run = () => void (tooSoon() || loadAgain(asks, () => say(true)));
-  return <Toast message={hint ?? (asks ? UNSAVED_WORDS : PRELOAD_ERROR_WORDS)} tone="info" action={{ label: 'Load the page again', run, busy }} />;
+  return <Toast message={reach(hint) || (asks ? UNSAVED_WORDS : PRELOAD_ERROR_WORDS)} tone="info" action={{ label: 'Load the page again', run, busy }} />;
 }
 
 /** The notice, the cover and the full screen of the update. Drawn once, beside the router. */
 export function AutoUpdateLayer() {
   const now = useSyncExternalStore(watch, () => shown);
+  const reach = useReachWords();
   if (now.kind === 'updating') return <OpeningCover whole={Boolean(navigator.serviceWorker?.controller)} />;
   if (now.kind === 'notice') {
     return (
       <Toast
-        message={now.hint ?? NOTICE_WORDS}
+        message={reach(now.hint ?? NOTICE_WORDS)}
         tone="info"
         action={{ label: UPDATE_NOW, run: () => void updateNow(), busy: now.busy }}
       />
