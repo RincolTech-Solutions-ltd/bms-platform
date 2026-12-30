@@ -2,6 +2,7 @@ import { onlineManager } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { askConnection } from '../../offline/connectivity';
+import { notTheInternet, useNotTheInternet } from '../../offline/not-the-internet';
 import { BusyButton } from './BusyButton';
 import { Field } from './Field';
 import { useWhileHere } from './still-here';
@@ -19,11 +20,13 @@ export const LOAD_FAILED = 'This list could not be loaded. Check the connection.
 /** What a field says while the list it needs is on its way (issue #1584): "Loading your units". Never an empty list to choose from. */
 export const loadingWords = (things: string) => `Loading your ${things}`;
 
-/** What a field says when its list was never read on this phone and there is no internet (issue #1584). */
-export const noInternetWords = (things: string) => `No internet, so your ${things} cannot be loaded yet. Nothing is deleted.`;
+/** What a field says when its list was never read on this phone and there is no internet (issue #1584), or the app itself does not answer (issue #1760). */
+export const noInternetWords = (things: string) => `${notTheInternet() ? 'BMS cannot be reached' : 'No internet'}, so your ${things} cannot be loaded yet. Nothing is deleted.`;
 
 /** Whether reads can reach the server now, as React Query takes it (followConnectivity in offline/read-cache.ts). */
 export function useNetworkUp(): boolean {
+  // Drawn again when it is known which of the two words is right.
+  useNotTheInternet();
   return useSyncExternalStore((notify) => onlineManager.subscribe(notify), () => onlineManager.isOnline(), () => true);
 }
 

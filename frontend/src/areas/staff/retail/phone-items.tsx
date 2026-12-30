@@ -7,6 +7,7 @@ import { itemsScope, useReadingAgain } from '../../../offline/item-figures';
 import { READING_AGAIN } from './item-lines';
 import { copyReadAt, findItems, realItemOf, savedItems } from '../../../offline/catalogue';
 import { useCatalogue, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
+import { useNotTheInternet } from '../../../offline/not-the-internet';
 import { asOfWords } from '../../../offline/saved-stock';
 import { useStaff } from '../context';
 import { findByBarcodeIn } from './barcode-state';
@@ -83,17 +84,18 @@ export function findOnPhone(items: Product[], { term, unitId, categoryId }: { te
 /** Why the phone's copy is on screen. */
 export type PhoneWhy = 'offline' | 'slow' | 'failed';
 
-export function phoneListWords(why: PhoneWhy, at: number, now: number = Date.now()): string {
+export function phoneListWords(why: PhoneWhy, at: number, now: number = Date.now(), reached = 'No internet'): string {
   const when = asOfWords(at, Math.max(now, at));
   if (why === 'failed') return `Could not load the list, so this is the one saved on this phone at ${when}.`;
-  return `${why === 'slow' ? 'The internet is slow' : 'No internet'}, so this is the list saved on this phone at ${when}.`;
+  return `${why === 'slow' ? 'The internet is slow' : reached}, so this is the list saved on this phone at ${when}.`;
 }
 
 /** The one line over the phone's own list: that it is, and from when. */
 export function PhoneListNote({ why, at, onRetry }: { why: PhoneWhy; at: number; onRetry: () => void }) {
+  const reached = useNotTheInternet() ? 'BMS cannot be reached' : undefined;
   return (
     <>
-      <p className="hint" role="status" data-testid="phone-list">{phoneListWords(why, at)}</p>
+      <p className="hint" role="status" data-testid="phone-list">{phoneListWords(why, at, undefined, reached)}</p>
       {why === 'failed' && <p><button type="button" className="btn-sm" onClick={onRetry}>Try again</button></p>}
     </>
   );

@@ -11,6 +11,7 @@ import { showQty } from '../areas/staff/retail/maths';
 import { AlsoCalled, StockWarning, money, productOtherNames } from '../areas/staff/retail/ui';
 import { searchPriceWords, useSearchPrices } from '../areas/staff/retail/sale-search-prices';
 import { pricesAsOfWords, searchCatalogue } from './catalogue';
+import { useCutOffWords, useSentWhenWords } from './not-the-internet';
 import { useCatalogue, useOffline, useOutbox } from './offline-context';
 import { READING_AGAIN } from '../areas/staff/retail/item-lines';
 import { itemsScope, useReadingAgain, useStockKnown } from './item-figures';
@@ -29,7 +30,7 @@ export function OfflineNote({ branchId }: { branchId: string }) {
   return (
     <div role="status" className="alert alert-warning" data-testid="offline-note">
       <p>
-        <strong>You are offline.</strong> This sale is kept on this phone and sent when the phone is back online.
+        <strong>{useCutOffWords()}</strong> This sale is kept on this phone and {useSentWhenWords()}
       </p>
       {noItems ? (
         <p data-testid="no-items-on-phone">
