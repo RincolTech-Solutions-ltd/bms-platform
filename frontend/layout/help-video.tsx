@@ -7,6 +7,7 @@ import '../src/app/ui/index.css';
 // the bottom tabs under it. ?w= and ?h= are the size of the recorded video. Invented words.
 
 const query = new URLSearchParams(window.location.search);
+if (query.get('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
 if (query.get('tabs')) document.documentElement.classList.add('has-tab-bar');
 const facts = {
   title: 'How to record a sale', seconds: 46, bytes: 1, version: 'abcd1234', transcript: ['Tap Sell.'],

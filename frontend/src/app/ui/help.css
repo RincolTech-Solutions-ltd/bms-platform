@@ -33,10 +33,15 @@
 /* No taller than what is seen between the top bar and the tabs, so the words above the phone and the controls show together (issue
    #1773). The height sets the width through the video's own shape (--shape, video.tsx): no bars beside the picture. Never narrower than
    240px, or its column: a narrower one loses its controls, so on a small or sideways phone it is taller than the screen and scrolls. */
-.help-video-player {
+.help-video-screen {
   --room: calc(100vh - var(--lh-bar, 60px) - var(--tab-bar-offset, 0px) - var(--space-4));
-  display: block;
+  position: relative;
   width: min(100%, 360px, max(240px, var(--room) * var(--shape)));
+}
+
+.help-video-player {
+  display: block;
+  width: 100%;
   height: auto;
   background: var(--color-surface-muted);
   border: 1px solid var(--color-border);
@@ -45,9 +50,45 @@
 
 /* The small viewport: with the browser's own bars showing. */
 @supports (height: 100svh) {
-  .help-video-player {
+  .help-video-screen {
     --room: calc(100svh - var(--lh-bar, 60px) - var(--tab-bar-offset, 0px) - var(--space-4));
   }
+}
+
+/* Full screen: the picture on black from edge to edge, no frame round it (issue #1784). */
+.help-video-player:fullscreen {
+  border: 0;
+  border-radius: 0;
+  background: black;
+}
+
+/* On a phone the whole poster is the play button, its circle in the middle; the tap shows the video full screen. */
+.help-video-play {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-plain);
+  background: transparent;
+  cursor: pointer;
+}
+
+.help-video-play > span {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-lg);
+}
+
+.help-video-play:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
 }
 
 .help-video-caption {

@@ -23,6 +23,8 @@ checked any of this: a person had to see it, and did, after the videos were publ
    player is up to 360 px wide (320 before) and no taller than what shows between the top bar and the tabs, so the band and the
    player's controls are seen together. It is never narrower than 240 px, or its column, because a narrower player loses its play and
    full-screen buttons: on a small phone, one held sideways or at a large zoom it is taller than the screen, and the page scrolls.
+   On a phone the app's words are too small to read at that size, so the tap on Play shows the video full screen (issue #1784): the
+   iPhone's own player, by leaving out `playsinline`; elsewhere `requestFullscreen` in the same tap, and in the page where it is refused.
 2. **One calm blue ring, no red (replaces ADR-183 decision 4).** The control in use gets one still ring in the brand's blue
    (#00aeef), cut to the control's own rounded shape. It is drawn once the scrolling has ended, reads the control's place again on
    every frame and follows it, and goes just before the tap changes the screen. The rest of the screen is not dimmed. A tap is a
