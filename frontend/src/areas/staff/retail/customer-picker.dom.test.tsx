@@ -172,6 +172,17 @@ describe('a new customer whose save got no answer (issue #1756)', () => {
     expect(refs()[2]).not.toBe(refs()[1]);
   });
 
+  it('the same press again is asked about when the customer has a phone nobody typed here', async () => {
+    open(list);
+    lost();
+    await add('Test Customer 09');
+    await screen.findByText('Failed to fetch');
+    createCustomer.mockResolvedValueOnce({ id: 'b9', name: 'Test Customer 09', contact: '0772 000 111', replayed: true });
+    await add('Test Customer 09');
+    expect((await screen.findByTestId('customer-found')).textContent).toContain('0772 000 111');
+    expect(chosen()).toBe('');
+  });
+
   it('another name is another customer, and so is the same name once the first was made', async () => {
     open(list);
     lost();

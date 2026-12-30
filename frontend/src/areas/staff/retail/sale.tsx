@@ -56,7 +56,7 @@ import { FirstItemsCard, useNoItemsYet } from './first-items';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { BuyerLink, ScreenLink, useBuyerOpens } from './screen-link';
 import { CustomerFound, CustomerPicker, useNewCustomers } from './customer-picker';
-import type { Press } from './unanswered-customers';
+import { isSure, type Press } from './unanswered-customers';
 import { PickViewSwitch, PictureGrid, usePickView, type PickView } from './sale-pictures';
 import { CashCustomerName } from './cash-customer';
 import { SaleLineCard } from './sale-line';
@@ -465,7 +465,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       const customer = await retail.createCustomer({ name: press.name, ...(press.phone ? { contact: press.phone } : {}), client_ref: press.ref });
       const d = draftNow.current;
       const shown = d !== null && newCustomers.stands(press) && (d.method === 'credit' || wasOffline.current);
-      const is = !shown ? 'listed' : !customer.replayed || press.mine ? 'chosen' : wasOffline.current ? 'listed' : 'found';
+      const is = !shown ? 'listed' : isSure(press, customer) ? 'chosen' : wasOffline.current ? 'listed' : 'found';
       return { is, customer, news: newCustomers.isNews(press) && d?.customerId !== customer.id, gone: d === null } as const;
     },
     onSuccess: ({ is, customer, news, gone }, press) => {
@@ -794,7 +794,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     const now = draftNow.current;
     if (offlineMode && typed !== '' && now && (now.customerId !== '' || now.newBuyerName !== '')) newCustomers.touched();
     setDraft((d) => {
-      if (offlineMode) return typed === '' || d.customerId !== '' || d.newBuyerName !== '' ? d : { ...d, newBuyerName: typed };
+      if (offlineMode) return typed === '' || d.customerId !== '' || d.newBuyerName !== '' ? d : { ...d, newBuyerName: typed, newBuyerContact: '' };
       return d.method === 'credit' || d.customerId !== '' || d.newBuyerName.trim() === '' || (d.cashName ?? '').trim() !== '' ? d : { ...d, cashName: d.newBuyerName, newBuyerName: '' };
     });
   }, [offlineMode, locked, setDraft, newCustomers]);
@@ -1126,8 +1126,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
               <>
                 <label htmlFor="offline-buyer-name">Or the customer's name</label>
                 <input id="offline-buyer-name" value={draft.newBuyerName || (draft.cashName ?? '')} maxLength={120}
+                  // A phone typed on a credit sale is not shown here, so it is never taken for this buyer's (issue #1756).
                   // A name typed for the receipt while online is the one sent, so it is the one shown and changed here.
-                  onChange={(e) => update(draft.newBuyerName === '' && draft.cashName ? { cashName: e.target.value } : { newBuyerName: e.target.value })} />
+                  onChange={(e) => update(draft.newBuyerName === '' && draft.cashName ? { cashName: e.target.value } : { newBuyerName: e.target.value, newBuyerContact: '' })} />
                 {canUse(me, 'buyers') && draft.newBuyerName.trim() !== '' && (
                   <button type="button" className="btn-ghost" data-testid="keep-buyer" onClick={() => void keepBuyer()}>
                     Keep {draft.newBuyerName.trim()} as a new customer
