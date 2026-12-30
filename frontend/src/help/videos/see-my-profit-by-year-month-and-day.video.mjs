@@ -100,7 +100,7 @@ export default {
         const owed = d.page.getByTestId('pd-stillOwed');
         await d.see(owed, 'what customers still owe is shown apart');
         await d.scrollTo(owed);
-        await d.show(owed);
+        await d.show(owed.getByText(/^UGX/).first());
       },
     },
     {
