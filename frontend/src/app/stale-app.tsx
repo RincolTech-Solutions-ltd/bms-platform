@@ -2,6 +2,7 @@ import { createLazyRoute, useRouter, type ErrorComponentProps } from '@tanstack/
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { coverWhileSaving, PRELOAD_OFFLINE_HINT, reportPreloadError, useScreenStands } from './auto-update';
 import { appKnownOffline } from '../offline/connectivity';
+import { useNotTheInternet } from '../offline/not-the-internet';
 import { otherBuildSaved } from '../offline/readiness';
 import { coverStays } from './update-cover';
 import { savedSoFar } from './update-progress';
@@ -123,6 +124,8 @@ export const OFFLINE_MESSAGE = 'You are offline. The app will update when you ar
  */
 export const SCREEN_FILE_MS = 15_000;
 export const NOT_SAVED_WORDS = 'No internet, and this screen is not saved on this phone yet. It opens when the internet is back.';
+/** The same while the app's own worker does not answer (issue #1760). */
+export const NOT_SAVED_UNREACHED_WORDS = 'BMS cannot be reached, and this screen is not saved on this phone yet. It opens when BMS answers again.';
 /** The same screen once it is back, while something unsaved or a save without an answer keeps it from opening by itself (issue #1607). */
 const BACK_WORDS = 'The internet is back. Tap Load the page again.';
 
@@ -409,7 +412,7 @@ export function PageMustLoad({ words, danger, whenBack = false }: { words: strin
 }
 
 /** Stands in for a screen whose file never arrived: the plain line and Load the page again. */
-export const ScreenNotSaved = () => <PageMustLoad words={NOT_SAVED_WORDS} whenBack />;
+export const ScreenNotSaved = () => <PageMustLoad words={useNotTheInternet() ? NOT_SAVED_UNREACHED_WORDS : NOT_SAVED_WORDS} whenBack />;
 
 const NOT_SAVED_ROUTE = createLazyRoute('/' as never)({ component: ScreenNotSaved });
 /** Whatever export a route asks of a screen file that never arrived (Route, CreditRoute, ...) is the stand-in screen. */
@@ -751,8 +754,9 @@ function FileLost({ first }: { first: ScreenFileLost }) {
     [lost, router, warns, say, tooSoon],
   );
   useWhenBack(offline && !busy && !lost.update, useCallback((answers: boolean) => void (answers && again(false)), [again]));
+  const unreached = useNotTheInternet();
   if (lost.update) return <NewVersionReady />;
-  const words = offline ? NOT_SAVED_WORDS : warns ? UNSAVED_WORDS : lost.why === 'not read' ? NOT_READ_WORDS : lost.serverThere ? NOT_OPENED_WORDS : NOT_LOADED_WORDS;
+  const words = offline ? (unreached ? NOT_SAVED_UNREACHED_WORDS : NOT_SAVED_WORDS) : warns ? UNSAVED_WORDS : lost.why === 'not read' ? NOT_READ_WORDS : lost.serverThere ? NOT_OPENED_WORDS : NOT_LOADED_WORDS;
   return <NotOpen words={words} label={warns ? LOAD_AGAIN : TRY_AGAIN} busy={busy} onTap={() => void again(true)} />;
 }
 

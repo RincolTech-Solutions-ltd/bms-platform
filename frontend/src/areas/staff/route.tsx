@@ -10,6 +10,7 @@ import { onLineMoved, PING_EVERY_MS, REQUEST_DEADLINE_MS } from '../../offline/c
 import { saveWithoutAnswer, signedOutOfTab, useTabWork } from '../../app/tab-work';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
 import { dropKeptFor, useKeptSweep } from './lending/kept-form';
+import { useNotTheInternet } from '../../offline/not-the-internet';
 import { SignOutWarning } from '../../offline/sign-out-warning';
 import { OthersWaitingNote, SyncStatus } from '../../offline/sync-status';
 import { InstallPrompt } from '../../install/InstallPrompt';
@@ -89,6 +90,8 @@ let setupShown = false;
  * patient but finite end, never an unbroken spinner, whatever is still holding the screen back. */
 export const PATIENT_LOADING_MS = 8_000;
 export const PATIENT_LOADING_LABEL = 'No internet. Opening what is saved on this phone.';
+/** The same while the app's own worker does not answer (issue #1760). */
+export const PATIENT_UNREACHED_LABEL = 'BMS cannot be reached. Opening what is saved on this phone.';
 /** Patient but, unlike the label above, true for no one (issue #1032 review): `usePatientFallbackProfile` itself
  * refuses the saved profile while an offline sign-out is still ending its session, so nothing here is about to open. */
 export const PATIENT_SIGNING_OUT_LABEL = 'Finishing your last sign-out.';
@@ -111,6 +114,7 @@ export const PATIENT_SIGNING_OUT_LABEL = 'Finishing your last sign-out.';
  */
 export function usePatientLabel(blocked: boolean): { label: string; patient: boolean } {
   const [patient, setPatient] = useState(false);
+  const unreached = useNotTheInternet();
   useEffect(() => {
     if (!blocked) {
       setPatient(false);
@@ -133,7 +137,7 @@ export function usePatientLabel(blocked: boolean): { label: string; patient: boo
       window.clearTimeout(timer);
     };
   }, [blocked]);
-  return { label: patient ? PATIENT_LOADING_LABEL : 'Loading', patient };
+  return { label: patient ? (unreached ? PATIENT_UNREACHED_LABEL : PATIENT_LOADING_LABEL) : 'Loading', patient };
 }
 
 /**

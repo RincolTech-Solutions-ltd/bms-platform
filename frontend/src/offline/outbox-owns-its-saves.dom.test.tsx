@@ -28,7 +28,7 @@ const { usePersistedDraft } = await import('../areas/staff/retail/idempotency');
 const { SaveButton, SentEarlier, UnsureEntry, useHeldInOutbox } = await import('../areas/staff/retail/clear-form');
 const { RecordSale } = await import('../areas/staff/retail/sale');
 const { setAccessToken } = await import('../auth/session');
-const { SETTLED_WORDS } = await import('./entry-state');
+const { EntryState, SETTLED_WORDS } = await import('./entry-state');
 const { KeptOnPhone, useEntrySave } = await import('./keep-entry');
 const { ProvisionalReceipt } = await import('./offline-sale');
 const { OfflineProvider, browserServices } = await import('./offline-context');
@@ -296,6 +296,27 @@ it.each([
   expect(posts()).not.toContain('k-first');
   // The form is free for another entry after its question.
   asksFirst('Start again');
+});
+
+it('Fix and Discard on a phone that cannot write it: both say so, and the entry stays', async () => {
+  const { offline } = await openedAfter(1, 'expense:x');
+  const item = { ...offline.engine.snapshot().items[0]!, id: 'k-fix', key: 'k-fix', state: 'failed', entry: { ...expense, fix: { to: '/staff/retail/expenses/new', draftName: 'expense:y', draft: { amount: '500' } } }, error: { code: 'forbidden', message: 'Test refusal.' } } as OutboxItem;
+  await offline.engine.queue(item);
+  const { settle } = offline.store;
+  offline.store.settle = async () => { throw new Error('The phone is full.'); };
+  render(<OfflineProvider value={offline}><EntryState item={item} /></OfflineProvider>);
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Fix' })));
+  expect(screen.getByRole('alert').textContent).toBe('This could not be changed. Try again.');
+  expect(sessionStorage.getItem('retail-draft:expense:y')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Discard' })));
+  expect(screen.getByRole('alert').textContent).toBe('This could not be changed. Try again.');
+  expect((await offline.store.outbox(offline.scope)).find((i) => i.id === 'k-fix')?.state).toBe('failed');
+  // Tried again it works, and the words go.
+  offline.store.settle = settle;
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Discard' })));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(offline.engine.snapshot().settled).toMatchObject({ 'k-fix': 'discarded' });
 });
 
 it('Save in this tab, the first to meet that another tab fixed it: nothing goes, and the form says so', async () => {

@@ -5,6 +5,7 @@ import type { Me } from '../../api/client';
 import { useDemoBusiness, useShellBrand } from '../../app/branding';
 import { useDeviceOnline, useLoadedAt } from '../../app/refresh-button';
 import { useOffline, useOnline } from '../../offline/offline-context';
+import { useNotTheInternet } from '../../offline/not-the-internet';
 import { figuresTime } from '../../offline/read-cache';
 import { recordsSalesOffline } from './retail/permissions';
 import { THEME_LABELS } from '../../app/shell';
@@ -270,15 +271,16 @@ export function OfflineBanner({ me }: { me?: Me }) {
     const id = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(id);
   }, [shown]);
+  const unreached = useNotTheInternet();
   if (!shown) return null;
   // Only a person who may sell has the sale screen offline (ADR-067); the same check as the Home hint (home-cards.tsx).
   const sells = offline !== null && me !== undefined && recordsSalesOffline(me);
-  const sell = sells ? ' You can still sell; your sales will send when you are back online.' : ' You see what was loaded before.';
+  const sell = sells ? ` You can still sell; your sales will send when ${unreached ? 'it answers again' : 'you are back online'}.` : ' You see what was loaded before.';
   const figures = loadedAt > 0 ? ` Figures are from ${figuresTime(loadedAt, Math.max(now, loadedAt))}.` : '';
   return (
     <p role="status" className="offline-banner">
       {icons.info}
-      <span>{`You are offline.${sell}${figures}`}</span>
+      <span>{`${unreached ? 'BMS cannot be reached.' : 'You are offline.'}${sell}${figures}`}</span>
     </p>
   );
 }

@@ -220,7 +220,9 @@ left, the branch, the period, the person's roles.
    Since issue #1734 (ADR-251) a form's save without an answer is asked about in the same dialog, never in a second one.
 10. **Status in the header.** A dot in the staff bar on every staff screen: green online, grey offline, amber while syncing,
     with the state in words beside it (Online, Offline, Syncing; never colour alone) and "3 waiting to sync" ("3 waiting" on a
-    narrow screen) when the outbox is not empty and "1 failed" when one is failed. Tapping it opens a sheet
+    narrow screen) when the outbox is not empty. While an entry failed (refused or given up) that comes first (issue #1762): a warning
+    icon in place of the dot, how many need attention in place of how many wait, and "2 entries need your attention" as the heading
+    of the sheet, with online or offline in words below it. A failed entry never stands under a green dot. Tapping it opens a sheet
     listing queued and failed sales (time, branch, total, the reason of a failure), a Sync now button and, for a holder of
     `retail.offline.resolve`, the failures other people reported. It is mounted in `frontend/src/areas/staff/route.tsx`, not in
     the shell, and is drawn only for a person who holds `retail.sale.create`.

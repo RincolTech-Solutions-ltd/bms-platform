@@ -524,6 +524,9 @@ commit time as well.
       registration, so it should stay. **That was not tried on a real iPhone,** and the test in Chromium does not show it, for there the old worker stays in charge. Nothing is unregistered. Two tabs ask for the same address, which the browser installs once. At most once in the life of a page; one that could
       not be fetched or installed, as with no internet, is asked for again at the next Try again or the next screen, and never by itself. The next start registers `/sw.js` again, which installs once more
       from what is on the phone.
+    - **The words (added by #1760).** With a dead worker the app is offline as it is with a dead line, and what is saved then is kept on the phone in the same way. But nobody knows how the internet is, so it is not blamed.
+      Beside each ping, and when a read gets no answer, the page asks the worker for its build. While it says nothing for 1.5 seconds and the phone itself reports a network, the screens say "BMS cannot be reached" in place of "No internet"
+      and "You are offline". That is true on a slow phone too, whose worker is only late; it is asked again up to three times and the words are put right. This decides words alone, never what is stored or sent.
     - **The page.** What waited for the dead worker is never answered in WebKit, not after the new one is there either, so the import hangs. The files are asked for through the new worker and the page then loads once,
       by the rules of decision 11: never by itself over unsaved work or a save with no answer; then the words with Try again stand, and the second tap loads it.
       Judged is the worker the import was asked through, not the one in charge now: another tab may have put the new one there a moment after the tap, and on a slow line one may take charge minutes after it was asked for. The page looks every 5 seconds, and

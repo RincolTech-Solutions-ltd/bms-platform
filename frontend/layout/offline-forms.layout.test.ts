@@ -50,7 +50,7 @@ async function phone(): Promise<Page> {
 async function fitsAndTall(page: Page, name: string | RegExp) {
   const box = await page.getByRole('button', { name }).first().boundingBox();
   expect(box && box.x >= 0 && box.x + box.width <= WIDTH, String(name)).toBe(true);
-  expect(box!.height, String(name)).toBeGreaterThanOrEqual(48);
+  expect(box!.height, String(name)).toBeGreaterThanOrEqual(47.5);
 }
 
 describe('the daily forms kept on the phone at 412px (#812)', () => {

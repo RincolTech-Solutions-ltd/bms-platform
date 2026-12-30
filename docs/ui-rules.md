@@ -191,7 +191,7 @@ back to what opened it.
     Sign out and Sign out everywhere (issue #647, on every screen size, after a question in the kit's Sheet). The Online dot shows only when it has news (offline,
     sending, sales waiting), and always for a manager, whose sheet settles other phones' sales; below 430px wide the controls
     sit closer, the Online dot is the dot and the number waiting alone in every state (its name keeps the words, "Offline, 3
-    waiting to sync") and Ask is its icon alone; with Refresh in the bar the controls touch, each exactly a 48px target (issue #631), so the business and the branch keep their first word and the start of the
+    waiting to sync"), or a warning icon and how many need attention while an entry failed (issue #1762), and Ask is its icon alone; with Refresh in the bar the controls touch, each exactly a 48px target (issue #631), so the business and the branch keep their first word and the start of the
     second (issue #605; at a phone's double text size, their first two letters). An offline banner sits under the bar while the device has no network. The Powered-by footer
     shows only on More and the settings pages, and the page colour fills the viewport. Beside the sidebar a small window has less room: below 1250px
     the bar leaves out how old the figures are, and below 1100px its controls are icons with their names kept. The breadcrumbs get what is
