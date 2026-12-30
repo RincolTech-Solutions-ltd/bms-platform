@@ -4,15 +4,15 @@
 // Eastern Soap Industries' invoice SB-000001 for 12 cartons of bar soap and 10 of washing powder are the fabricated wholesaler
 // (src/api/retail-mock-wholesaler.ts).
 
-import { TRADEDEMO_SKIP, menu, tradeRoutes } from './trade.mjs';
+import { TRADEDEMO_SKIP, menu } from './trade.mjs';
 
 export default {
   article: 'record-a-supplier-credit',
   title: 'How to record a supplier credit note',
+  outcome: 'You now owe the supplier 190,000 less.',
   seed: 'wholesaler',
   start: '/staff/retail/stock',
   stagingSkip: TRADEDEMO_SKIP,
-  routes: tradeRoutes,
   steps: [
     {
       caption: 'Open Supplier credit notes',

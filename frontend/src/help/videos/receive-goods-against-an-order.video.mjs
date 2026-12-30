@@ -1,18 +1,18 @@
 // How-to video and walkthrough test: receive goods against a purchase order, when only part of it came (walkthrough suite slice
-// 2, house style ADR-183, test ADR-185). Next to its article, src/help/articles/receive-goods-against-an-order.md. Each step has a
+// 2, house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/receive-goods-against-an-order.md. Each step has a
 // short `caption`, the words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must
 // show. The business and its order POMD-000001 to Lakeside Beverages, 40 cartons of soda and 20 of water, are the fabricated
 // wholesaler (src/api/retail-mock-wholesaler.ts).
 
-import { TRADEDEMO_SKIP, menu, tradeRoutes } from './trade.mjs';
+import { TRADEDEMO_SKIP, menu } from './trade.mjs';
 
 export default {
   article: 'receive-goods-against-an-order',
   title: 'How to receive goods against a purchase order',
+  outcome: 'What came is in stock, and the rest is still to come.',
   seed: 'wholesaler',
   start: '/staff/retail/stock',
   stagingSkip: TRADEDEMO_SKIP,
-  routes: tradeRoutes,
   steps: [
     {
       caption: 'Open the order',

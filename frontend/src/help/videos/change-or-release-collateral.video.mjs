@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: give collateral back once its loan is paid, after a valuation (walkthrough suite slice 3,
-// issue #1197, house style ADR-183, test ADR-185). Next to its article, src/help/articles/change-or-release-collateral.md. Each step
+// issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/change-or-release-collateral.md. Each step
 // has a short `caption`, the words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what
 // must show. Tumusiime Ronald, whose school fees loan is paid in full and whose land title is still in the safe, is in the
 // made-up lending-group seed (lending-book.mjs, lending-members.mjs).
@@ -11,6 +11,7 @@ const PLOT = 'Plot of land at Kyanja, 50 by 100 feet';
 export default {
   article: 'change-or-release-collateral',
   title: 'How to change or give back collateral',
+  outcome: 'The title goes back once a second person agrees.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

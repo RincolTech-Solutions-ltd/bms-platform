@@ -21,6 +21,8 @@ export interface DemoShopSeed {
   /** Pieces in stock at the shop and at the store, by item code. */
   stock: Record<string, [number, number]>;
   customers: { name: string; contact: string }[];
+  /** The change in the till at the start and the end of each day (UGX). */
+  float?: number;
   suppliers: string[];
   /**
    * Items with sizes and colours (issue #384), made as the server makes them: the variants of every size in every colour, with
@@ -79,6 +81,7 @@ export const DEMO_SHOP: DemoShopSeed = {
     DS07: [36, 48], DS08: [80, 200], DS09: [100, 300], DS10: [45, 60], DS11: [40, 72], DS12: [50, 90],
   },
   customers: [{ name: 'Walk-in Customer 01', contact: '+256700000011' }],
+  float: 50_000,
   suppliers: ['Bluebird Wholesalers', 'Greenleaf Foods Supplier'],
 };
 

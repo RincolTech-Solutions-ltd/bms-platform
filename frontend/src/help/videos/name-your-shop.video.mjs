@@ -1,5 +1,5 @@
-// How-to video: name your shop (issue #1098, ADR-162, house style ADR-183), the first step of a new business (#1191, ADR-182).
-// Next to its article, src/help/articles/name-your-shop.md. Each step has a short `caption` (the bar at the top, with its number),
+// How-to video: name your shop (issue #1098, ADR-162, house style ADR-183 and ADR-252), the first step of a new business (#1191, ADR-182).
+// Next to its article, src/help/articles/name-your-shop.md. Each step has a short `caption` (above the phone, with its number),
 // the words `say` (the voice and the captions file) and `run`, which really taps and types in the app while they are said. The
 // shop is the fabricated unnamed-shop seed (src/api/retail-mock-demo-shop.ts): retail only, one branch still called Head Office,
 // no item, so the Name your shop step stands in front of Retail. The branch calls are the server's, not the retail mock's, so
@@ -11,6 +11,7 @@ const HQ = { id: '00000000-0000-4000-8000-0000000000a1', code: 'HQ', name: 'Head
 export default {
   article: 'name-your-shop',
   title: 'How to name your shop',
+  outcome: 'Your shop has its name and is ready for items.',
   seed: 'unnamed-shop',
   start: '/staff/retail',
   stagingSkip: 'a business before its shop is named; staging has no such business yet (slice 4)',
@@ -48,6 +49,7 @@ export default {
     },
     {
       caption: 'Shop 1 is not a name',
+      meant: /not a shop name/,
       say: 'Type the name your customers know it by. A name like Shop 1 only holds a place, so the app refuses it.',
       async run(d) {
         await d.type(d.page.getByLabel(/^What is your shop called\?/).first(), 'Shop 1');

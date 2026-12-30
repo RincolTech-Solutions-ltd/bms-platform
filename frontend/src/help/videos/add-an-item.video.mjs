@@ -1,11 +1,12 @@
-// How-to video: add an item (issue #1098, ADR-162, house style ADR-183). Next to its article, src/help/articles/add-an-item.md.
-// Each step has a short `caption` (the bar at the top, with its number), the words `say` (the voice and the captions file) and
+// How-to video: add an item (issue #1098, ADR-162, house style ADR-183 and ADR-252). Next to its article, src/help/articles/add-an-item.md.
+// Each step has a short `caption` (above the phone, with its number), the words `say` (the voice and the captions file) and
 // `run`, which really taps and types in the app while they are said; `after` runs between steps and is cut out of the video. The
 // shop, its categories and items are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts); the new item is made up.
 
 export default {
   article: 'add-an-item',
   title: 'How to add an item',
+  outcome: 'The item is added, with its own code.',
   start: '/staff/retail/stock',
   // Not on staging yet (walkthrough slice 4): demoshop's import writes the names in title case (Rice 5kg Bag) and calls its
   // branch Demo Shop (DS), so this script's labels do not match there.

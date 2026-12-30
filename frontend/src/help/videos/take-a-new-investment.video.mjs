@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: open a fixed deposit for a member and record the money (walkthrough suite slice 3, #1197,
-// house style ADR-183, test ADR-185). Each step has a short `caption`, the words `say` and `run`, which really taps and types in the
+// house style ADR-183 and ADR-252, test ADR-185). Each step has a short `caption`, the words `say` and `run`, which really taps and types in the
 // app while they are said; `d.see` checks what must show. The business, its members and their fixed deposits are the made-up
 // lending-group seed (lending-book.mjs, lending-investments.mjs).
 
@@ -9,6 +9,7 @@ import { investmentAction, investmentsNav } from './lending-investments.mjs';
 export default {
   article: 'take-a-new-investment',
   title: 'How to take a new investment and fund it',
+  outcome: 'The deposit is running and its certificate is ready.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

@@ -4,15 +4,15 @@
 // the delivery GRMD-000001 from Valley Foods Distributors, 20 cartons of sugar at 80,000 and 10 of cooking oil at 78,000, not yet
 // invoiced, are the fabricated wholesaler (src/api/retail-mock-wholesaler.ts).
 
-import { TRADEDEMO_SKIP, dateIn, menu, tradeRoutes } from './trade.mjs';
+import { TRADEDEMO_SKIP, dateIn, menu } from './trade.mjs';
 
 export default {
   article: 'record-a-supplier-invoice',
   title: 'How to record a supplier invoice',
+  outcome: 'The invoice is saved and shows as owed.',
   seed: 'wholesaler',
   start: '/staff/retail/stock',
   stagingSkip: TRADEDEMO_SKIP,
-  routes: tradeRoutes,
   steps: [
     {
       caption: 'Open Supplier invoices',

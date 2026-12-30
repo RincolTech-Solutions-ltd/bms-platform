@@ -9,6 +9,7 @@ import { accountCard, openSavingsAccount } from './lending-savings.mjs';
 export default {
   article: 'take-a-savings-deposit',
   title: 'How to take a savings deposit',
+  outcome: 'The deposit is saved, and her balance went up.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

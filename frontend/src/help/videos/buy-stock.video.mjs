@@ -1,11 +1,12 @@
-// How-to video: buy stock (issue #1098, ADR-162, house style ADR-183). Next to its article, src/help/articles/buy-stock.md. Each
-// step has a short `caption` (the bar at the top, with its number), the words `say` (the voice and the captions file) and `run`,
+// How-to video: buy stock (issue #1098, ADR-162, house style ADR-183 and ADR-252). Next to its article, src/help/articles/buy-stock.md. Each
+// step has a short `caption` (above the phone, with its number), the words `say` (the voice and the captions file) and `run`,
 // which really taps and types in the app while they are said; `after` runs between steps and is cut out of the video. The shop,
 // its items, its suppliers and its prices are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts).
 
 export default {
   article: 'buy-stock',
   title: 'How to record stock you bought',
+  outcome: 'The purchase is saved and the stock went up.',
   start: '/staff/retail/stock',
   // Not on staging yet (walkthrough slice 4): demoshop's import writes the names in title case (Rice 5kg Bag) and calls its
   // branch Demo Shop (DS), so this script's labels do not match there.
@@ -55,6 +56,7 @@ export default {
     },
     {
       caption: 'Save: it asks a supplier',
+      meant: /supplier/i,
       say: 'Now tap Save the purchase. Every purchase needs a supplier, so the app asks you to choose one.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /^Save the purchase/ }).first(), { scroll: false });
@@ -63,6 +65,7 @@ export default {
     },
     {
       caption: 'Choose the supplier',
+      meant: /supplier/i,
       say: 'Tap Choose the supplier. Type to find it, and tap it.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /Choose the supplier/ }).first());

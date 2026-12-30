@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: Loans to watch, the lending early warning on Home (issue #1154; walkthrough suite slice 3,
-// issue #1197, house style ADR-183, test ADR-185). Next to its article, src/help/articles/what-is-loans-to-watch.md. Each step has
+// issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/what-is-loans-to-watch.md. Each step has
 // a short `caption`, the words `say` and `run`, which really taps in the app while they are said; `d.see` checks what must show.
 // The findings are the made-up lending-group book's (watchOf in lending-book.mjs): a boda boda loan slipping, a farming loan more
 // than 30 days late, a branch collecting less, and a cash payment entered late.
@@ -12,6 +12,7 @@ const finding = (page, words) => card(page).getByRole('list', { name: 'Findings,
 export default {
   article: 'what-is-loans-to-watch',
   title: 'What Loans to watch tells you',
+  outcome: 'You see which loan to act on first.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,
@@ -19,7 +20,7 @@ export default {
   steps: [
     {
       caption: 'Loans to watch, on Home',
-      say: 'Loans to watch is a short list on Home of the loans worth a look this week, before they become arrears. Only the owner and the people who read the lending reports see it.',
+      say: 'Loans to watch is a short list on Home of the loans worth a look this week, before they fall behind. Only the owner and the people who read the lending reports see it.',
       async run(d) {
         await d.pause(900);
         const title = card(d.page).getByRole('heading', { name: 'Loans to watch' });
@@ -57,7 +58,7 @@ export default {
     },
     {
       caption: 'Act before it gets worse',
-      say: 'Her loan is 70 days past due. Call her or visit her this week, and agree how she will catch up.',
+      say: 'Her loan is 70 days late. Call her or visit her this week, and agree how she will catch up.',
       async run(d) {
         const late = balance(d.page, 'Days late');
         await d.see(late.getByText('70'), 'the loan is 70 days past due');

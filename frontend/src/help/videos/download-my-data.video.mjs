@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: download all my data to Excel (issue #1241, ADR-188; house style ADR-183, suite ADR-185).
+// How-to video and walkthrough test: download all my data to Excel (issue #1241, ADR-188; house style ADR-183 and ADR-252, suite ADR-185).
 // Next to its article, src/help/articles/download-my-data.md. The data export card reads the core API, not the retail mock, so
 // `routes` answers it in the browser: the business settings, the card's status (no file yet, then one being prepared, then a
 // ready one), the request and a small made-up file. Nothing is sent anywhere and the file holds no real data.
@@ -9,6 +9,7 @@ const DOC = '00000000-0000-4000-8000-00000000e0d1';
 export default {
   article: 'download-my-data',
   title: 'How to download all your data to Excel',
+  outcome: 'All your data is in one Excel file on your phone.',
   start: '/staff/retail',
   stagingSkip: 'making the file is real work on the staging server and the save is a download; the mock shows the same screens',
   async routes(context) {

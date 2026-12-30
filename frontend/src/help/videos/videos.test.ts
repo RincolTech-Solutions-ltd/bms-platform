@@ -9,14 +9,15 @@ import { offlineFiles } from '../../../vite.config';
 import { ARTICLES } from '../corpus';
 import { files, inRounds } from '../../../scripts/help-videos.mjs';
 import { inWords, totalInWords } from '../../api/retail-documents-mock';
-import { DARK, OVERLAY, RED, TEST_PAUSE, TOP_HEAVY } from './driver.mjs';
+import { BROKEN, OVERLAY, TEST_PAUSE, WAITING } from './driver.mjs';
+import { APP, BLUE, CANVAS, INK, pictureFilter } from './frame.mjs';
 import { CLOTHES_SHOP } from '../../api/retail-mock-clothes-shop';
 import { WHOLESALER } from '../../api/retail-mock-wholesaler';
 import { LENDING_GROUP, balancesOf, createBook } from './lending-book.mjs';
 import { comparedWith, periodsOf } from './lending.mjs';
 import { KINDS, pictureSvg } from './pictures.mjs';
 import { STAGING_TENANTS, runMark, secretNames, stagingUrl, summary } from './walkthrough.mjs';
-import { BUSINESS, LEAD, TAIL, UNSAID, VOICE, problemsOf, sentences, stepLength, timeline, vtt, vttTime } from './record.mjs';
+import { BUSINESS, FASTEST, GAP, LEAD, SPREAD, TAIL, UNSAID, VOICE, articleTitle, pace, problemsOf, retime, sentences, spans, stepLength, timeline, vtt, vttTime } from './record.mjs';
 import manifest from './manifest.json';
 
 // The how-to videos (issue #1098, ADR-162): every video script sits next to its article and has a recorded video; the videos stay
@@ -31,7 +32,7 @@ const CONFIG = readFileSync(new URL('../../../vite.config.ts', import.meta.url),
 const sha = (url: URL) => createHash('sha256').update(readFileSync(url)).digest('hex');
 const fetched = Object.keys(manifest).every((id) => ['mp4', 'jpg', 'vtt'].every((kind) => existsSync(new URL(`${id}.${kind}`, VIDEOS))));
 const scripts = readdirSync(HERE).filter((n) => n.endsWith('.video.mjs')).map((n) => n.replace(/\.video\.mjs$/, '')).sort();
-interface Script { article: string; title: string; start: string; seed?: string; pending?: string; staging?: string; stagingSkip?: string; steps: { caption: string; say: string }[] }
+interface Script { article: string; title: string; outcome: string; start: string; seed?: string; pending?: string; staging?: string; stagingSkip?: string; steps: { caption: string; say: string }[] }
 const modules = Object.fromEntries(
   Object.entries(import.meta.glob<{ default: Script }>('./*.video.mjs', { eager: true })).map(([path, m]) => [path.replace(/^\.\/|\.video\.mjs$/g, ''), m.default]),
 );
@@ -73,10 +74,18 @@ describe('the how-to videos (FR-HLP-16, FR-HLP-17)', () => {
 
   it('writes every step in the house style: a short caption and the words said, never "demo" or "fabricated" (ADR-183)', () => {
     for (const id of scripts) expect(problemsOf(script(id)), id).toEqual([]);
-    expect(problemsOf({ article: 'a', title: 't', start: '/', steps: [{ caption: 'Tap Sell', say: 'This is the demo shop.', run: () => undefined }] })).toEqual([
+    expect(problemsOf({ article: 'a', title: 't', outcome: 'Done.', start: '/', steps: [{ caption: 'Tap Sell', say: 'This is the demo shop.', run: () => undefined }] })).toEqual([
       'step 1: never say demo, fabricated, fake or mock',
     ]);
-    expect(problemsOf({ article: 'a', title: 't', start: '/', steps: [{ say: 'Tap Sell.', run: () => undefined }] })[0]).toMatch(/caption and say/);
+    expect(problemsOf({ article: 'a', title: 't', outcome: 'Done.', start: '/', steps: [{ say: 'Tap Sell.', run: () => undefined }] })[0]).toMatch(/caption and say/);
+  });
+
+  it('opens on its article\'s own title and closes on the outcome in one plain line (ADR-252)', () => {
+    expect(articleTitle('record-a-sale')).toBe(ARTICLES.find((a) => a.id === 'record-a-sale')?.title);
+    for (const id of scripts.filter((s) => !script(s).pending)) expect(articleTitle(id), id).toBe(ARTICLES.find((a) => a.id === id)?.title);
+    const step = { caption: 'Tap Sell', say: 'Tap Sell.', run: () => undefined };
+    expect(problemsOf({ article: 'a', title: 't', start: '/', steps: [step] })).toEqual(['the outcome is needed: the closing line']);
+    expect(problemsOf({ article: 'a', title: 't', outcome: 'x'.repeat(65), start: '/', steps: [step] })[0]).toMatch(/longer than 64/);
   });
 
   it('keeps each video between 30 and 90 seconds and under 8 MB, with a transcript and the SHA-256 of its three files', () => {
@@ -263,9 +272,50 @@ describe('the recorder', () => {
   });
 
   it('makes each step last at least as long as its voice', () => {
-    expect(stepLength(3)).toBeCloseTo(LEAD + 3 + TAIL);
+    expect(stepLength([3])).toBeCloseTo(LEAD + 3 + TAIL);
+    expect(stepLength([3, 2])).toBeCloseTo(LEAD + 3 + GAP + 2 + TAIL);
     expect(LEAD).toBeGreaterThan(0);
     expect(TAIL).toBeGreaterThan(0);
+  });
+
+  it('spreads the words over a long step and plays its picture faster, so no silence passes 3 s (ADR-252)', () => {
+    expect(pace(4, [3])).toEqual({ length: 4, starts: [LEAD], speed: 1 });
+    for (const recorded of [4, 8, 12, 25]) {
+      const { length, starts, speed } = pace(recorded, [2, 1.5]);
+      expect(starts[1] - (starts[0] + 2)).toBeLessThan(3);
+      // The silence at the end runs into the lead of the next step.
+      expect(length - (starts[1] + 1.5) + LEAD).toBeLessThan(3);
+      expect(length * speed).toBeCloseTo(recorded);
+    }
+    expect(GAP + SPREAD).toBeLessThan(3);
+    // A step with far too much to do for its words is refused by the recorder.
+    expect(pace(25, [2, 1.5]).speed).toBeGreaterThan(FASTEST);
+  });
+
+  it('moves the frames of a step with its pace', () => {
+    const frames = [{ file: 'a', start: 0, seconds: 2 }, { file: 'b', start: 2, seconds: 4 }, { file: 'c', start: 6, seconds: 2 }];
+    expect(retime(frames, [{ start: 0, end: 4 }, { start: 4, end: 8 }], [{ start: 0, end: 2 }, { start: 2, end: 6 }])).toEqual([
+      { file: 'a', start: 0, seconds: 1 },
+      { file: 'b', start: 1, seconds: 3 },
+      { file: 'c', start: 4, seconds: 2 },
+    ]);
+  });
+
+  it('leaves the short waits of the app out of the picture: the screen before it stays until the next is ready', () => {
+    const said = [{ at: 101, kind: 'waiting', what: 'Loading' }, { at: 101.2, kind: 'waiting', what: 'an empty page' }, { at: 101.6, kind: 'ready', what: '' }, { at: 103, kind: 'error', what: 'Not here.' }];
+    const found = spans(said, 104);
+    expect(found).toEqual([{ from: 101, to: 101.6, kind: 'waiting', what: 'Loading' }, { from: 103, to: 104, kind: 'error', what: 'Not here.' }]);
+    const frames = [{ ts: 100, file: 'list' }, { ts: 101.1, file: 'loading' }, { ts: 101.6, file: 'page' }];
+    expect(timeline(frames, [], 100, 4, found.slice(0, 1)).map((f) => [f.file, Number(f.start.toFixed(1))])).toEqual([['list', 0], ['page', 1.6]]);
+  });
+
+  it('knows the words of a screen that is not ready or shows an error, and no others', () => {
+    for (const text of ['Loading', 'Loading the items', 'Searching', 'Checking the internet']) expect(text).toMatch(WAITING);
+    for (const text of ['Not here.', 'The list could not be loaded.', 'Something went wrong']) expect(text).toMatch(BROKEN);
+    for (const text of ['Record a sale', 'Loans to watch', 'Checked by']) {
+      expect(text).not.toMatch(WAITING);
+      expect(text).not.toMatch(BROKEN);
+    }
   });
 
   it('lays the screencast frames on the timeline, each held until the next, with a hidden step cut out', () => {
@@ -313,22 +363,41 @@ describe('the recorder', () => {
   it('draws its overlay with inline styles and the Web Animations API only, since the app blocks an injected style sheet', () => {
     expect(OVERLAY).not.toMatch(/createElement\(['"]style['"]\)|<style|insertRule|adoptedStyleSheets/);
     expect(OVERLAY).toMatch(/\.animate\(/);
-    expect(RED).toBe('#e0201b');
-    expect(DARK).toBe('#111827');
-    expect(OVERLAY).toContain(RED);
-    expect(OVERLAY).toContain(DARK);
-    // The bar gets out of the way of a control it covers (the Menu button), and sits at the bottom while the side menu or a
-    // full-screen search shows its own controls at the top.
-    expect(OVERLAY).toMatch(/uncover\(r\)/);
-    // A ring drawn under the bar is recorded, and the recorder fails that step; show, as tap, gets the bar out of the way first.
-    expect(OVERLAY).toMatch(/covered\(\)/);
-    expect(readFileSync(new URL('record.mjs', HERE), 'utf8')).toMatch(/window\.__wt\?\.covered\(\)/);
-    const show = /async show\([\s\S]*?\n {4}\},/.exec(readFileSync(new URL('driver.mjs', HERE), 'utf8'))?.[0] ?? '';
-    expect(show).toMatch(/uncover/);
-    expect(TOP_HEAVY).toContain('.ip-screen');
-    expect(TOP_HEAVY).toContain('.side-menu');
-    // The caption bar never goes see-through: only its words fade.
-    expect(OVERLAY).not.toMatch(/cap\.style\.opacity|cap\.animate/);
+  });
+
+  it('covers nothing of the app: the words stand in a band above the phone, and the overlay draws no words and no dimming (ADR-252)', () => {
+    // The app's own pixels, whole, below the band and inside the picture; H.264 needs even sizes.
+    expect(APP).toEqual({ w: 824, h: 1800 });
+    expect(CANVAS.band + APP.h).toBeLessThan(CANVAS.h);
+    expect(CANVAS.w % 2 + CANVAS.h % 2).toBe(0);
+    // On a phone 390 px wide the app keeps at least nine tenths of the picture's width, so its words stay large.
+    expect(APP.w / CANVAS.w).toBeGreaterThan(0.9);
+    expect(OVERLAY).not.toMatch(/textContent|innerHTML|100vmax|9999px/);
+    const { filter, length } = pictureFilter({ marks: [{ start: 0, end: 4 }, { start: 4, end: 9 }], total: 9, opening: 2, closing: 2.2, first: 1 });
+    expect(length).toBeCloseTo(13.2);
+    // Each step's band shows for its own time only, never over the opening or the closing.
+    expect(filter.join('\n')).toContain("enable='between(t,2.000,6.000)'");
+    expect(filter.join('\n')).toContain("enable='between(t,6.000,11.000)'");
+  });
+
+  it('uses the brand\'s blue and near-black, and no red', () => {
+    const icon = readFileSync(new URL('../../../public/icon.svg', import.meta.url), 'utf8');
+    expect(icon.toLowerCase()).toContain(BLUE);
+    expect(icon.toLowerCase()).toContain(INK);
+    for (const name of ['driver.mjs', 'frame.mjs']) {
+      const source = readFileSync(new URL(name, HERE), 'utf8');
+      const colours = [...source.matchAll(/#([0-9a-f]{6})\b/gi)].map((m) => [0, 2, 4].map((i) => parseInt((m[1] ?? '').slice(i, i + 2), 16)));
+      for (const [red = 0, green = 0, blue = 0] of colours) expect(red, name).toBeLessThanOrEqual(Math.max(green, blue) + 8);
+      expect(source, name).not.toMatch(/\bred\b['"]|rgba?\((2[0-9]{2}|1[5-9][0-9]),\s*\d{1,2},/);
+    }
+  });
+
+  it('refuses a video whose ring is off its control or over a neighbour, or that shows an error or a long wait', () => {
+    const recorder = readFileSync(new URL('record.mjs', HERE), 'utf8');
+    expect(recorder).toMatch(/d\.faults\(\)/);
+    expect(recorder).toMatch(/length > LONGEST_WAIT/);
+    expect(recorder).toMatch(/s\.kind === 'error' && !script\.steps\[i\]\.meant\?\.test/);
+    for (const words of ['is not whole on the screen', 'is partly under', 'runs over']) expect(OVERLAY).toContain(words);
   });
 
   it('writes WebVTT times and cues', () => {

@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: see my profit by year, month and day (issue #1255, house style ADR-183, test ADR-185). Next to
+// How-to video and walkthrough test: see my profit by year, month and day (issue #1255, house style ADR-183 and ADR-252, test ADR-185). Next to
 // its article, src/help/articles/see-my-profit-by-year-month-and-day.md. Each step has a short `caption`, the words `say` and `run`,
 // which really taps in the app while they are said; `d.see` checks what must show. The profit drill is the server's own report (it
 // is not in the retail mock), so `routes` answers it here, over the cards of how-much-is-my-stock-worth: made up figures for the
@@ -46,6 +46,7 @@ export async function profitRoutes(context) {
 export default {
   article: 'see-my-profit-by-year-month-and-day',
   title: 'How do I see my profit by year, month and day?',
+  outcome: 'You can follow your profit from the year to the day.',
   start: '/staff/retail/stock',
   // On staging the figures are the server's own and change every day, so the checks of this script would not hold there.
   stagingSkip: 'Business evaluation on staging shows the day\'s real figures, not the ones this script checks',

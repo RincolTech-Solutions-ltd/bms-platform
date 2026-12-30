@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: give a payoff amount and close a loan early (walkthrough suite slice 3, issue #1197, house style ADR-183, test ADR-185). Next to its
+// How-to video and walkthrough test: give a payoff amount and close a loan early (walkthrough suite slice 3, issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its
 // article, src/help/articles/pay-off-a-loan-early.md. Each step has a short `caption`, the words `say` and `run`, which really taps and types in
 // the app while they are said; `d.see` checks what must show. The business and its members are the made-up lending-group seed
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
@@ -11,6 +11,7 @@ const quoteFact = (page, label) => page.getByRole('region', { name: 'Payoff quot
 export default {
   article: 'pay-off-a-loan-early',
   title: 'How to pay off a loan early',
+  outcome: 'The loan is closed and nothing is left to pay.',
   seed: 'lending-group',
   start: '/staff/lending',
   stagingSkip: LENDINGDEMO_SKIP,
@@ -51,7 +52,7 @@ export default {
     },
     {
       caption: 'The loan is closed',
-      say: 'Nothing is outstanding, and the loan is closed. Give her the receipt number.',
+      say: 'Nothing is left to pay, and the loan is closed. Give her the receipt number.',
       async run(d) {
         const closed = d.page.getByText(/Loan status: Closed/);
         await d.see(closed, 'the loan is closed');

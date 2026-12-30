@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: pay out a savings withdrawal (walkthrough suite slice 3, issue #1197, house style ADR-183,
+// How-to video and walkthrough test: pay out a savings withdrawal (walkthrough suite slice 3, issue #1197, house style ADR-183 and ADR-252,
 // test ADR-185). Next to its article, src/help/articles/pay-out-a-savings-withdrawal.md. Each step has a short `caption`, the words
 // `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must show. The business and
 // Ssemakula Peter's Ordinary savings account SV000004, with its 1,000 withdrawal fee, are the made-up lending-group seed.
@@ -9,6 +9,7 @@ import { accountCard, openSavingsAccount } from './lending-savings.mjs';
 export default {
   article: 'pay-out-a-savings-withdrawal',
   title: 'How to pay out a savings withdrawal',
+  outcome: 'The withdrawal is paid out, with its voucher.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

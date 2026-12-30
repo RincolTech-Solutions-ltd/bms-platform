@@ -10,6 +10,7 @@ const item = (d) => d.unique('Baby romper');
 export default {
   article: 'add-an-item-with-sizes',
   title: 'How to add an item with sizes and colours',
+  outcome: 'Each size and colour has its own code and stock.',
   seed: 'clothes-shop',
   start: '/staff/retail/catalogue/products',
   staging: 'retaildemo',

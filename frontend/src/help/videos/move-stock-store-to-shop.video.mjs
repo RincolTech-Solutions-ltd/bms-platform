@@ -1,5 +1,5 @@
-// How-to video: move stock from a store to a shop (issue #1098, ADR-162, house style ADR-183). Next to its article,
-// src/help/articles/move-stock-store-to-shop.md. Each step has a short `caption` (the bar at the top, with its number), the words
+// How-to video: move stock from a store to a shop (issue #1098, ADR-162, house style ADR-183 and ADR-252). Next to its article,
+// src/help/articles/move-stock-store-to-shop.md. Each step has a short `caption` (above the phone, with its number), the words
 // `say` (the voice and the captions file) and `run`, which really taps and types in the app while they are said; `after` runs
 // between steps and is cut out of the video. The shop, the store, the items and their stock are the fabricated Demo Shop seed
 // (src/api/retail-mock-demo-shop.ts).
@@ -7,6 +7,7 @@
 export default {
   article: 'move-stock-store-to-shop',
   title: 'How to move stock from the store to the shop',
+  outcome: 'The stock left the store and is in the shop.',
   start: '/staff/retail/stock',
   // Not on staging yet (walkthrough slice 4): demoshop's import writes the names in title case (Rice 5kg Bag) and calls its
   // branch Demo Shop (DS), so this script's labels do not match there.
@@ -50,6 +51,7 @@ export default {
     },
     {
       caption: 'More than the store holds',
+      meant: /96|in stock|more than/i,
       say: 'Type how many you are moving. You cannot move more than the store holds. Type 200, and the app says only 96 are there.',
       async run(d) {
         await d.type(d.page.getByLabel(/^Quantity/).first(), '200');
@@ -60,6 +62,7 @@ export default {
     },
     {
       caption: 'Type 24',
+      meant: /96|in stock|more than/i,
       say: 'The shop needs 24, so type 24.',
       async run(d) {
         await d.type(d.page.getByLabel(/^Quantity/).first(), '24');

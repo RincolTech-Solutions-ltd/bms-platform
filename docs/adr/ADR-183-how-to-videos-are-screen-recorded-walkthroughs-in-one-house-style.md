@@ -10,6 +10,10 @@ mistake, the player in the app, outside the offline precache, the files on the h
 business keeps its Demo names: it is openly a demo, and only its items, prices and stock must match the videos' seed. Frontend and tooling only: no migration, no endpoint, no
 permission added.
 
+Amended by ADR-252 (issue #1773): decisions 4, 5 and 7 are replaced or changed there. The words stand in a band above the app and
+never on it, the ring is one calm blue, nothing is dimmed, and the recorder refuses a video with a ring off its control, an error
+or a loading screen.
+
 ## Context
 
 The first how-to videos (ADR-162) were recorded with Playwright video at screen resolution, joined scene by scene with crossfades,

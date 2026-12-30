@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: stop reminders to a member who asked, while receipts still go (walkthrough suite slice 3,
-// issue #1197, house style ADR-183, test ADR-185). Next to its article, src/help/articles/stop-text-messages-to-a-member.md. Each
+// issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/stop-text-messages-to-a-member.md. Each
 // step has a short `caption`, the words `say` and `run`, which really taps in the app while they are said; `d.see` checks what must
 // show. Achieng Lillian, who runs a hair salon, is in the made-up lending-group seed (lending-book.mjs).
 
@@ -11,6 +11,7 @@ const texts = (page) => page.getByRole('region', { name: 'Text messages' });
 export default {
   article: 'stop-text-messages-to-a-member',
   title: 'How to stop reminders or text messages to a member',
+  outcome: 'Reminders have stopped, and receipts still go out.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

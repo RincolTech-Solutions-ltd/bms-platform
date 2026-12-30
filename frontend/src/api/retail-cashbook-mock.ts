@@ -21,6 +21,8 @@ export interface CashbookEnv {
   savingsSettings?: () => { rateBp: number; basis: 'after' | 'before' };
   /** The day's sales at a branch: the total sold, the part paid in cash, and what it cost. */
   sold: (branchId: string, date: string) => { total: number; cash: number; cost: number };
+  /** The change a shop's till starts and ends each day with; none when not given. */
+  float?: number;
   branchIds: string[];
   delay: <T>(value: T) => Promise<T>;
   run: <T>(fn: () => T) => Promise<T>;
@@ -476,7 +478,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
           };
           if (env.profit() && !isOld) {
             Object.assign(row, {
-              cash_purchases_minor: 0, savings_minor: f.savingsMinor, savings_voids_minor: 0, opening_minor: 0, closing_minor: f.expected - f.banked + f.withdrawn, other_movements_minor: 0,
+              cash_purchases_minor: 0, savings_minor: f.savingsMinor, savings_voids_minor: 0, opening_minor: env.float ?? 0, closing_minor: (env.float ?? 0) + f.expected - f.banked + f.withdrawn, other_movements_minor: 0,
               expected_to_bank_minor: f.expected, unbanked_running_minor: running, daily_profit_minor: f.sold.total - f.sold.cost,
               checks: gaps(branch, date).signals.map((x) => x.code),
               banking_flag: flagOf(f.expected, f.banked), banking_difference_minor: f.banked - f.expected,

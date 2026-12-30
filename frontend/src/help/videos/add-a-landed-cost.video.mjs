@@ -4,15 +4,15 @@
 // the forwarder Swift Clearing and Forwarding and the delivery GRMD-000001 of sugar and cooking oil are the fabricated wholesaler
 // (src/api/retail-mock-wholesaler.ts).
 
-import { TRADEDEMO_SKIP, dateIn, menu, tradeRoutes } from './trade.mjs';
+import { TRADEDEMO_SKIP, dateIn, menu } from './trade.mjs';
 
 export default {
   article: 'add-a-landed-cost',
   title: 'How to add transport and clearing to a delivery',
+  outcome: 'The goods now carry their share of the transport.',
   seed: 'wholesaler',
   start: '/staff/retail/stock',
   stagingSkip: TRADEDEMO_SKIP,
-  routes: tradeRoutes,
   steps: [
     {
       caption: 'Open Landed costs',

@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: register a new member with a photo of the ID and a next of kin (walkthrough suite slice 3,
-// issue #1197, house style ADR-183, test ADR-185). Next to its article, src/help/articles/register-a-member.md. Each step has a
+// issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/register-a-member.md. Each step has a
 // short `caption`, the words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must
 // show. The business is the made-up lending-group seed (lending-book.mjs, lending-members.mjs); Nalubega Harriet is invented.
 
@@ -9,6 +9,7 @@ import { idCardPhoto } from './lending-members.mjs';
 export default {
   article: 'register-a-member',
   title: 'How to register a new member',
+  outcome: 'The new member waits for a manager to check her details.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,
@@ -52,7 +53,7 @@ export default {
       caption: 'A photo of the front of the ID',
       say: 'Take a photo of the front of her ID card. It is made smaller before it is sent.',
       async run(d) {
-        const take = d.page.getByRole('group', { name: 'Front of the ID' }).getByRole('button', { name: 'Choose a file' });
+        const take = d.page.getByRole('group', { name: 'Front of the ID' }).getByRole('button', { name: 'Take a photo' });
         await d.point(take);
         await d.page.locator('#mf-front-file').setInputFiles(await idCardPhoto(d));
         await d.hide();

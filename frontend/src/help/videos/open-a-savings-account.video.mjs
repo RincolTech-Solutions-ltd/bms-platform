@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: open a savings account for a member and take the first deposit (walkthrough suite slice 3,
-// issue #1197, house style ADR-183, test ADR-185). Next to its article, src/help/articles/open-a-savings-account.md. Each step has a
+// issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/open-a-savings-account.md. Each step has a
 // short `caption`, the words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must
 // show. The business and Wasswa Isaac, a member with no savings account yet, are the made-up lending-group seed.
 
@@ -9,6 +9,7 @@ import { accountCard } from './lending-savings.mjs';
 export default {
   article: 'open-a-savings-account',
   title: 'How to open a savings account for a member',
+  outcome: 'The account is open, with the first deposit in it.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

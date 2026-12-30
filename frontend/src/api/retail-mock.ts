@@ -757,7 +757,7 @@ export function createMockRetail(): RetailApi {
     ...documentsApi,
     ...returnsApi,
     ...purchasingApi,
-    ...createCashbookMock({ profit: () => profitAccess, today, sold, savingsSettings: () => ({ rateBp: savingsSettings.savings_rate_bp, basis: savingsSettings.savings_basis }), branchIds: MOCK_BRANCHES.map((b) => b.id), delay, run, once, nextId, waiting: (type, amount) => mockWaiting(type, amount, nextId('apr')) }),
+    ...createCashbookMock({ profit: () => profitAccess, today, sold, float: SEED?.float, savingsSettings: () => ({ rateBp: savingsSettings.savings_rate_bp, basis: savingsSettings.savings_basis }), branchIds: MOCK_BRANCHES.map((b) => b.id), delay, run, once, nextId, waiting: (type, amount) => mockWaiting(type, amount, nextId('apr')) }),
 
     listProducts: ({ query, branchId }) =>
       delay([...products.values()].filter((p) => p.active !== false && matches(p, query)).map((p): Product => {

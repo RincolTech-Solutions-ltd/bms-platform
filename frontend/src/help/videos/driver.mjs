@@ -1,12 +1,13 @@
-// The demo driver of the how-to videos (issue #1098, ADR-162, house style of ADR-183): what a video script calls to use the real
-// app the way a person does, slowly enough to follow. Everything the viewer sees on top of the app is drawn in the page itself by
-// the overlay below, so the recording IS the video:
+// The demo driver of the how-to videos (issue #1098, ADR-162, house style of ADR-183 and ADR-252): what a video script calls to use
+// the real app the way a person does, slowly enough to follow. The step's number and words stand outside the app's screen, in the
+// band the recorder draws above the phone (frame.mjs). The overlay below draws only what belongs on the app itself:
 //
-//   - a dark caption bar (#111827) with a red numbered step badge, at the top over the app's own top bar, or at the bottom while a
-//     full-screen search has its box at the top. Once shown it never leaves and never turns see-through: only its words fade;
-//   - a finger dot that glides to each target, with a red ripple on every tap;
-//   - a pulsing red ring (#e0201b) round the control in use, with a spotlight that dims the rest of the screen. The ring is cleared
-//     at once after each tap, so it never rests on a spot the screen has moved away from.
+//   - one calm ring in the brand's blue round the control in use, cut to the control's own rounded shape. It reads the control's place
+//     again on every frame, so it stays on it when the screen moves, and it goes just before the tap changes the screen;
+//   - a small soft mark that glides to the control and fades out as it taps. Nothing dims the rest of the screen.
+//
+// The overlay also watches the picture for the recorder: a ring that is off its control, half under something else or half over a
+// neighbour, and a screen that is still loading, empty or shows an error (checks()). Such a video is not made.
 //
 // The overlay uses inline styles and the Web Animations API only: the app's Content-Security-Policy blocks an injected <style>.
 // It takes no pointer events, and it is added by an init script, so it is in the recording and never in the app.
@@ -14,127 +15,216 @@
 // The same scripts are the walkthrough tests (ADR-185): `driver(page, { mode: 'mock' | 'staging' })` runs them with no overlay and
 // short pauses, and `see` checks what a step must show.
 
+import { BLUE } from './frame.mjs';
 import { pictureSvg, pngOf } from './pictures.mjs';
 
-/** The red of the rings, the badge and the ripple, and the dark of the caption bar. */
-export const RED = '#e0201b';
-export const DARK = '#111827';
+/** Words that say a screen is not ready. The app writes "Loading" and "Searching" with what it loads after it. */
+export const WAITING = /^\s*(Loading|Searching|Checking the)\b/;
+/** Words that say something went wrong; "Not here." is the answer of the recorder for a call no practice data answers. */
+export const BROKEN = /^\s*(Not here\.|Something went wrong|(The [\w ]+ )?[Cc]ould not (be )?(load|read|reach)|No internet|Page not found)/;
 
-/**
- * Screens that put their own controls at the top, so the caption goes to the bottom while one shows: a full-screen search (the
- * item and supplier pickers, its box at the top) and the open side menu (Switch branch and the first rows at the top).
- */
-export const TOP_HEAVY = '.ip-screen, .side-menu-open .side-menu';
-
-/**
- * The overlay, as the source of a function of one argument: the caption to show first ([step, words, 'top' | 'bottom']), used
- * when the tab has none kept yet. The caption in use is kept in sessionStorage, so a page that loads again opens with it already
- * showing on its first frame, never the app's own top bar.
- */
-export const OVERLAY = `(first) => {
-  if (window.__wt && document.getElementById('wt-cap')) return;
+/** The overlay, as the source of a function of no argument. `window.__wtSay`, given by the recorder, hears what the checks find. */
+export const OVERLAY = `() => {
+  if (window.__wt) return;
   const S = (el, o) => Object.assign(el.style, o);
-  const kept = () => { try { return JSON.parse(sessionStorage.getItem('wtcap') || 'null'); } catch (e) { return null; } };
-  const keep = (m) => { try { sessionStorage.setItem('wtcap', JSON.stringify(m)); } catch (e) { /* the caption is only not kept */ } };
-  const badge = (n) => {
-    const b = document.createElement('span');
-    S(b, { position: 'absolute', left: '14px', top: '50%', marginTop: '-17px', width: '34px', height: '34px', borderRadius: '50%',
-      background: '${RED}', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '17px' });
-    b.textContent = String(n);
-    return b;
-  };
-  const words = (t) => { const w = document.createElement('span'); w.textContent = t; return w; };
-  const cap = document.createElement('div');
-  cap.id = 'wt-cap';
-  cap.setAttribute('aria-hidden', 'true');
-  S(cap, { position: 'fixed', left: '0', right: '0', top: '0', zIndex: '2147483647', background: '${DARK}', color: '#fff',
-    font: '700 18px/1.3 -apple-system,Roboto,Helvetica,Arial,sans-serif', padding: '14px 14px 14px 60px', minHeight: '112px',
-    display: 'flex', alignItems: 'center', boxSizing: 'border-box', pointerEvents: 'none' });
-  const place = (where) => S(cap, where === 'bottom' ? { top: 'auto', bottom: '0' } : { top: '0', bottom: 'auto' });
-  const m = kept() || first;
-  if (m) { cap.append(badge(m[0]), words(m[1])); cap.dataset.n = String(m[0]); place(m[2]); keep(m); }
-  document.documentElement.append(cap);
+  const root = document.documentElement;
+  const say = (m) => { try { window.__wtSay && window.__wtSay(m); } catch (e) { /* only the recorder listens */ } };
   const f = document.createElement('div');
   f.id = 'wt-finger';
-  S(f, { position: 'fixed', zIndex: '2147483646', width: '34px', height: '34px', margin: '-17px 0 0 -17px', borderRadius: '50%',
-    background: 'rgba(255,255,255,.6)', border: '3px solid rgba(17,24,39,.8)', boxShadow: '0 2px 8px rgba(0,0,0,.35)',
-    pointerEvents: 'none', opacity: '0', left: '206px', top: '760px', boxSizing: 'border-box',
-    transition: 'left .55s cubic-bezier(.2,0,0,1), top .55s cubic-bezier(.2,0,0,1), opacity .25s' });
-  document.documentElement.append(f);
-  // Where the bar belongs now: at the bottom while a screen with its controls at the top shows (a visible one, not one only left
-  // in the page), else at the top over the app's own top bar.
-  const shown = (e) => { const r = e.getBoundingClientRect(); const c = getComputedStyle(e);
-    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && c.visibility !== 'hidden' && c.display !== 'none' && Number(c.opacity) > 0.1; };
-  const belongs = () => ([...document.querySelectorAll('${TOP_HEAVY}')].some(shown) ? 'bottom' : 'top');
-  const put = (where) => { place(where); const o = kept(); if (o && o[2] !== where) { o[2] = where; keep(o); } return where; };
-  // The bar moves the moment such a screen opens or closes, in the same frame, so the app's own top bar never shows in between.
-  let was = null;
-  new MutationObserver(() => {
-    const where = belongs();
-    if (where === was) return;
-    was = where;
-    put(where);
-  }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'open'] });
-  // Rings drawn under the bar, which no viewer sees: the recorder fails the step that drew one (covered()).
-  const hidden = [];
+  S(f, { position: 'fixed', zIndex: '2147483646', width: '26px', height: '26px', margin: '-13px 0 0 -13px', borderRadius: '50%',
+    background: 'rgba(0,174,239,.42)', border: '2px solid rgba(255,255,255,.95)', boxShadow: '0 1px 6px rgba(5,9,12,.35)',
+    pointerEvents: 'none', opacity: '0', left: '300px', top: '700px', boxSizing: 'border-box',
+    transition: 'left .5s cubic-bezier(.2,0,0,1), top .5s cubic-bezier(.2,0,0,1), opacity .2s' });
+  root.append(f);
+
+  // What a person sees as the control: a field's rounded box and not the bare input inside it, a choice's label and not its hidden
+  // radio button. Words with no box of their own are ringed as words, not as the whole width of their line.
+  const drawn = (el) => { const c = getComputedStyle(el);
+    return (parseFloat(c.borderTopWidth) > 0 && c.borderTopStyle !== 'none' && !/, 0\\)$|transparent/.test(c.borderTopColor)) ||
+      (!/, 0\\)$|transparent/.test(c.backgroundColor)) || c.boxShadow !== 'none'; };
+  const round = (el) => parseFloat(getComputedStyle(el).borderTopLeftRadius) > 0;
+  const shape = (el) => {
+    if (el.matches('input[type=radio], input[type=checkbox]')) {
+      const label = el.closest('label') || (el.id && document.querySelector('label[for="' + CSS.escape(el.id) + '"]'));
+      const own = el.getBoundingClientRect();
+      if (label && (own.width < 12 || Number(getComputedStyle(el).opacity) < 0.05 || round(label))) return label;
+    }
+    const r = el.getBoundingClientRect();
+    const own = drawn(el) && round(el);
+    if (el.matches('input, select, textarea, button, a, [role=combobox]')) {
+      for (let up = el.parentElement, i = 0; up && i < 3; up = up.parentElement, i += 1) {
+        const u = up.getBoundingClientRect();
+        // A field with a small button at its end (scan, clear) is one control to a person; a choice among others is not.
+        if (u.height > r.height + (own ? 10 : 26) || (own && u.width > r.width * 1.45)) break;
+        if (drawn(up) && round(up)) return up;
+      }
+      return el;
+    }
+    if (own) return el;
+    // Words beside their figure on one line (Change to give, UGX 1,000) are ringed with it: the line, or the box that holds only it.
+    let line = el;
+    for (let up = el.parentElement, i = 0; up && i < 3; up = up.parentElement, i += 1) {
+      const u = up.getBoundingClientRect();
+      if (u.height > r.height + 34 || up.matches('main, form, table, tbody, dl') || up.querySelector('button, a, input, select, summary')) break;
+      if (drawn(up) && round(up)) return up;
+      if (u.height <= r.height + 14 && /flex|grid|table-row/.test(getComputedStyle(up).display)) line = up;
+    }
+    return line;
+  };
+  const place = (el) => {
+    const b = el.getBoundingClientRect();
+    const boxed = drawn(el) || el.matches('input, select, textarea, button, a.btn') || (el.tagName === 'LABEL' && round(el));
+    let r = { x: b.x, y: b.y, w: b.width, h: b.height };
+    const css = getComputedStyle(el).borderTopLeftRadius;
+    let radius = Math.max(8, css.endsWith('%') ? b.height * parseFloat(css) / 100 : parseFloat(css) || 0);
+    let gap = 3;
+    if (!boxed) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const t = range.getBoundingClientRect();
+      if (t.width > 0 && t.height > 0) {
+        const x = Math.max(t.x, b.x), y = Math.max(t.y, b.y - 2);
+        r = { x, y, w: Math.min(t.right, b.right) - x, h: Math.min(t.bottom, b.bottom + 2) - y };
+      }
+      r = { x: r.x - 5, y: r.y - 1, w: r.w + 10, h: r.h + 2 };
+      radius = 8;
+    }
+    // A row as wide as the screen is ringed inside its own edges: a ring outside them would be cut by the edge of the phone.
+    if (r.x < 6 || r.x + r.w > innerWidth - 6) {
+      const x = Math.max(r.x, 6), right = Math.min(r.x + r.w, innerWidth - 6);
+      r = { x, y: r.y + 3, w: right - x, h: r.h - 6 };
+      radius = Math.max(radius, 10);
+    }
+    radius = Math.min(radius, r.h / 2);
+    return { x: r.x - gap, y: r.y - gap, w: r.w + 2 * gap, h: r.h + 2 * gap, radius: radius + gap, inner: r };
+  };
+
+  let rings = [];
+  const draw = (g) => {
+    const p = place(g.el);
+    const key = [p.x, p.y, p.w, p.h].map((n) => n.toFixed(1)).join();
+    if (key !== g.key) {
+      g.key = key;
+      S(g.box, { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px', borderRadius: p.radius + 'px' });
+    }
+    return p;
+  };
+  const words = (el) => (el.innerText || el.value || el.getAttribute('aria-label') || el.tagName).trim().replace(/\\s+/g, ' ').slice(0, 40);
+  const seen = (el) => { const r = el.getBoundingClientRect(); const c = getComputedStyle(el);
+    return r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth && c.visibility !== 'hidden' && Number(c.opacity) > 0.05; };
+  const hit = (x, y) => document.elementFromPoint(x, y);
+  /** What is wrong with a ring now: off the screen, its control under something else, or the ring over part of other words. */
+  const wrong = (g) => {
+    const p = place(g.el);
+    const name = '"' + words(g.el) + '"';
+    if (!g.el.isConnected || p.inner.w < 4 || p.inner.h < 4) return name + ' is no longer on the screen';
+    if (p.x < 0 || p.y < 0 || p.x + p.w > innerWidth + 0.5 || p.y + p.h > innerHeight + 0.5) return name + ' is not whole on the screen';
+    const mine = (e) => !e || g.el.contains(e) || e.contains(g.el) || (e.closest('label') && e.closest('label').contains(g.el)) || (e.tagName === 'LABEL' && e.control === g.el);
+    const i = p.inner;
+    for (const [dx, dy] of [[0.5, 0.5], [0.08, 0.15], [0.92, 0.15], [0.08, 0.85], [0.92, 0.85]]) {
+      const e = hit(i.x + i.w * dx, i.y + i.h * dy);
+      if (!mine(e)) return name + ' is partly under ' + words(e);
+    }
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.data.trim() || g.el.contains(n) || !n.parentElement) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const t of range.getClientRects()) {
+        // The line box of words is taller than the letters: a quarter of it above and below is air.
+        const top = t.top + t.height * 0.25, bottom = t.bottom - t.height * 0.25;
+        const w = Math.min(t.right, p.x + p.w) - Math.max(t.left, p.x), h = Math.min(bottom, p.y + p.h) - Math.max(top, p.y);
+        if (w < 2 || h < 1) continue;
+        if (t.left >= i.x - 1 && t.right <= i.x + i.w + 1 && top >= i.y - 1 && bottom <= i.y + i.h + 1 && drawn(g.el)) continue;
+        const e = hit(Math.max(t.left, p.x) + w / 2, Math.max(top, p.y) + h / 2);
+        if (e && (e === n.parentElement || n.parentElement.contains(e))) return 'the ring round ' + name + ' runs over "' + n.data.trim().slice(0, 30) + '"';
+      }
+    }
+    return null;
+  };
+  const follow = () => {
+    if (rings.length === 0) return;
+    rings.forEach(draw);
+    requestAnimationFrame(follow);
+  };
+
+  // A screen that is not ready, or shows an error, is told to the recorder with its time: it leaves the short waits out of the
+  // picture and refuses a long one or any error.
+  const waiting = ${WAITING}, broken = ${BROKEN};
+  const trouble = () => {
+    if (!document.body) return null;
+    for (const e of document.querySelectorAll('.skeleton-rows, .loading')) if (seen(e)) return ['waiting', 'Loading'];
+    for (const e of document.querySelectorAll('.alert-danger, .toast-error, .field-error')) if (seen(e)) return ['error', (e.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 160)];
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const w = waiting.test(n.data), b = !w && broken.test(n.data);
+      if ((w || b) && n.parentElement && seen(n.parentElement)) return [w ? 'waiting' : 'error', n.data.trim().slice(0, 60)];
+    }
+    const main = document.querySelector('main');
+    if (!main || main.innerText.trim().length < 8) return ['waiting', 'an empty page'];
+    return null;
+  };
+  let now;
+  const look = () => {
+    const t = trouble();
+    const key = t ? t.join(': ') : null;
+    if (key === now) return;
+    now = key;
+    say({ at: Date.now() / 1000, kind: t ? t[0] : 'ready', what: t ? t[1] : '' });
+  };
+  new MutationObserver(look).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'hidden', 'open', 'style'] });
+  setInterval(look, 100);
+  look();
+
   window.__wt = {
-    caption(n, t) {
-      // The bar stays on the screen (it hides the app's own top bar): only the words fade out and the new ones in.
-      const where = (kept() || [0, '', 'top'])[2];
-      keep([n, t, where]);
-      cap.dataset.n = String(n);
-      const old = [...cap.childNodes];
-      old.forEach((c) => c.animate && c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }));
-      setTimeout(() => {
-        old.forEach((c) => c.remove());
-        const b = badge(n), w = words(t);
-        cap.append(b, w);
-        [b, w].forEach((c) => c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220 }));
-      }, old.length ? 200 : 0);
-    },
-    place(where) { put(where); },
-    where() { return (kept() || [0, '', 'top'])[2]; },
-    /** Puts the bar where it belongs now; returns where. */
-    auto() { was = belongs(); return put(was); },
-    /** The bar's box, for a target that must not sit under it. */
-    bar() { const r = cap.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; },
-    /** The rings drawn under the bar since the last call, and none after it. */
-    covered() { return hidden.splice(0); },
-    /** Moves the bar to the other side when it covers the box r (the Menu button, a row at the top of a sheet). */
-    uncover(r) { const b = this.bar(); if (r.y < b.bottom + 6 && r.y + r.h > b.top - 6) put(b.top <= 0 ? 'bottom' : 'top'); },
-    clear() { document.querySelectorAll('.wt-ring').forEach((e) => e.remove()); },
-    ring(rects, dim) {
+    /** Rings these controls, and follows them until clear(). Returns what is wrong with the rings, nothing when they are right. */
+    ring(els) {
       this.clear();
-      const b = this.bar();
-      rects.forEach((r) => { if (r.y < b.bottom && r.y + r.h > b.top) hidden.push(Math.round(r.x) + ',' + Math.round(r.y) + ' ' + Math.round(r.w) + 'x' + Math.round(r.h)); });
-      rects.forEach((r, i) => {
-        const d = document.createElement('div');
-        d.className = 'wt-ring';
-        S(d, { position: 'fixed', zIndex: '2147483645', border: '4px solid ${RED}', borderRadius: '10px', pointerEvents: 'none',
-          left: (r.x - 6) + 'px', top: (r.y - 6) + 'px', width: (r.w + 12) + 'px', height: (r.h + 12) + 'px', boxSizing: 'border-box',
-          boxShadow: dim && i === 0 ? '0 0 0 9999px rgba(10,14,22,.38)' : 'none' });
-        document.documentElement.append(d);
-        d.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.025)' }, { transform: 'scale(1)' }], { duration: 1200, iterations: Infinity });
+      rings = els.map((el) => {
+        const box = document.createElement('div');
+        box.className = 'wt-ring';
+        S(box, { position: 'fixed', zIndex: '2147483645', border: '3px solid ${BLUE}', pointerEvents: 'none', boxSizing: 'border-box',
+          boxShadow: '0 0 0 4px rgba(0,174,239,.2)' });
+        const g = { el: shape(el), box, key: '' };
+        draw(g);
+        root.append(box);
+        box.animate([{ opacity: 0, transform: 'scale(1.04)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 180, easing: 'ease-out' });
+        return g;
       });
+      requestAnimationFrame(follow);
+      return this.checks();
     },
-    finger(x, y) { f.style.opacity = '1'; f.style.left = x + 'px'; f.style.top = y + 'px'; },
+    /** What is wrong with the rings on the screen now, in words. */
+    checks() { return rings.map(wrong).filter(Boolean); },
+    /** Whether the control stands whole on the screen, under nothing: then no scroll is needed. */
+    clearOf(el) { return wrong({ el: shape(el) }) === null; },
+    /** Where the picture of the control is, for a test that compares it with the browser's own answer. */
+    where() { return rings.map((g) => { const r = g.box.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }); },
+    ready() { look(); return now === null; },
+    clear() { rings = []; document.querySelectorAll('.wt-ring').forEach((e) => e.remove()); },
+    /** The mark glides to the control: on a wide one to its right part, so its words stay readable. */
+    finger(el) {
+      const r = place(shape(el)).inner;
+      const x = r.w > 150 ? r.x + r.w * 0.8 : r.x + r.w / 2;
+      S(f, { opacity: '1', left: x + 'px', top: (r.y + Math.min(r.h / 2, 60)) + 'px' });
+    },
     hide() { f.style.opacity = '0'; },
-    ripple(x, y) {
+    ripple() {
       const r = document.createElement('div');
-      S(r, { position: 'fixed', zIndex: '2147483646', width: '22px', height: '22px', margin: '-11px 0 0 -11px', borderRadius: '50%',
-        border: '4px solid ${RED}', pointerEvents: 'none', left: x + 'px', top: y + 'px', boxSizing: 'border-box' });
-      document.documentElement.append(r);
+      S(r, { position: 'fixed', zIndex: '2147483646', width: '26px', height: '26px', margin: '-13px 0 0 -13px', borderRadius: '50%',
+        background: 'rgba(0,174,239,.35)', pointerEvents: 'none', left: f.style.left, top: f.style.top });
+      root.append(r);
       // The screencast sends a frame only when the screen changes, and may drop the one that takes the ripple away when nothing
       // else moves after it, so the fading ripple would stay in the video. Two tiny changes after it is gone make sure a frame
       // without it is sent: a 2 px dot in the corner turns a shade lighter and back, which no viewer sees.
-      r.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(5)', opacity: 0 }], { duration: 650, easing: 'ease-out' }).onfinish = () => {
+      r.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(2.4)', opacity: 0 }], { duration: 420, easing: 'ease-out' }).onfinish = () => {
         r.remove();
         let px = document.getElementById('wt-px');
         if (!px) {
           px = document.createElement('div');
           px.id = 'wt-px';
           S(px, { position: 'fixed', left: '0', bottom: '0', width: '2px', height: '2px', zIndex: '2147483646', pointerEvents: 'none', background: '#fefefe' });
-          document.documentElement.append(px);
+          root.append(px);
         }
         setTimeout(() => S(px, { background: '#fdfdfd' }), 120);
         setTimeout(() => S(px, { background: '#fefefe' }), 360);
@@ -143,9 +233,9 @@ export const OVERLAY = `(first) => {
   };
 }`;
 
-/** The init script that installs the overlay in every page, before the app's own scripts run, showing `first` until a caption is kept. */
-export function overlayInit(first) {
-  return `(() => { const go = () => { try { (${OVERLAY})(${JSON.stringify(first)}); } catch (e) { /* the app still records */ } };
+/** The init script that installs the overlay in every page, before the app's own scripts run. */
+export function overlayInit() {
+  return `(() => { const go = () => { try { (${OVERLAY})(); } catch (e) { console.error('overlay', e); } };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go(); })();`;
 }
 
@@ -171,8 +261,23 @@ export function driver(page, { mode = 'video', run = '' } = {}) {
   const test = mode !== 'video';
   const pause = (pg, ms = 600) => pg.waitForTimeout(test ? Math.min(ms, TEST_PAUSE) : ms);
   const wt = (fn, arg) => (test ? Promise.resolve(undefined) : page.evaluate(fn, arg).catch(() => undefined));
-  /** Takes the ring and the finger away at once, after a tap or at the end of a step. */
+  /** Takes the ring and the mark away at once: just before a tap changes the screen, or at the end of a step. */
   const tidy = () => wt(() => { window.__wt?.clear(); window.__wt?.hide(); });
+  /** What was wrong with a ring of this step; the recorder reads it after the step and makes no video with one. */
+  const faults = [];
+  /** Rings the targets, waiting up to 6 s for a message of the app that lies over one of them to go. */
+  const ring = async (targets) => {
+    if (test) return;
+    const els = [];
+    for (const t of targets) els.push(await t.elementHandle());
+    let wrong = [];
+    for (let i = 0; i < 24; i += 1) {
+      wrong = await page.evaluate((e) => { const w = window.__wt.ring(e); if (w.length > 0) window.__wt.clear(); return w; }, els);
+      if (wrong.length === 0 || !wrong.some((w) => / is partly under /.test(w))) break;
+      await pause(page, 250);
+    }
+    if (wrong.length > 0) faults.push(...wrong);
+  };
 
   const d = {
     page,
@@ -209,92 +314,87 @@ export function driver(page, { mode = 'video', run = '' } = {}) {
       return { name: `${kind}-${colour.toLowerCase()}.png`, mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') };
     },
 
-    /** Shows step `n`'s caption: the words fade, the bar stays. */
-    async caption(n, text) {
-      await wt(([n, t]) => { const c = document.getElementById('wt-cap'); if (!c || c.dataset.n !== String(n)) window.__wt?.caption(n, t); }, [n, text]);
+    /** The faults of the rings since the last call, and none after it. */
+    faults() {
+      return faults.splice(0);
     },
 
-    /** Puts the caption at the top or the bottom. `follow` does it by itself before each action; a script rarely needs it. */
-    async place(where) {
-      await wt((w) => window.__wt?.place(w), where);
+    /** Checks the rings that still stand at the end of a step: the screen may have moved something over them since. */
+    async check() {
+      faults.push(...((await wt(() => window.__wt?.checks())) ?? []));
     },
 
-    /** The caption goes to the bottom while a full-screen search or the side menu shows, and back to the top once it is gone. */
-    async follow() {
-      await wt(() => window.__wt?.auto());
+    /** Waits until the screen is ready: nothing loads, and the page is not empty. An error is left for the recorder to refuse. */
+    async ready() {
+      if (test) return;
+      await page.waitForFunction(() => window.__wt?.ready(), undefined, { timeout: 4000 }).catch(() => undefined);
     },
 
-    /** Scrolls smoothly until `target` stands in the middle of the screen, unless it is already well in view and clear of the bar. */
+    /** Waits until `target` has stood still for a moment: a scroll, a sheet or a page that slides in has ended. */
+    async still(target) {
+      if (test) return;
+      let was = '';
+      for (let i = 0; i < 25; i += 1) {
+        const at = JSON.stringify(await target.boundingBox());
+        if (at === was) return;
+        was = at;
+        await pause(page, 100);
+      }
+    },
+
+    /** Scrolls smoothly until `target` stands in the middle of the screen, unless it already stands whole and clear on it. */
     async scrollTo(target, { block = 'center' } = {}) {
       await target.waitFor({ state: 'visible' });
+      await d.still(target);
       const moved = await target.evaluate((el, block) => {
+        if (window.__wt ? window.__wt.clearOf(el) : (() => { const r = el.getBoundingClientRect(); return r.top >= 72 && r.bottom <= window.innerHeight - 170; })()) return false;
+        // As little as is needed: a target that fits on the screen with the page at its top keeps the page's heading in the picture.
         const r = el.getBoundingClientRect();
-        const bar = window.__wt?.bar() ?? { top: 0, bottom: 112 };
-        // Clear of the caption bar where it is now (at the top over the top bar, or at the bottom), and with the bar at the top,
-        // of the stuck action bar and tabs at the bottom. A row in the side menu is measured the same way.
-        const atTop = bar.top <= 0;
-        const top = atTop ? bar.bottom + 18 : 18;
-        const bottom = atTop ? window.innerHeight - 170 : bar.top - 18;
-        if (r.top >= top && r.bottom <= bottom) return false;
-        el.scrollIntoView({ behavior: 'smooth', block });
+        if (block === 'center' && window.scrollY > 0 && !el.closest('[role=dialog]') && r.top + window.scrollY > 80 && r.bottom + window.scrollY < window.innerHeight - 190) window.scrollTo({ top: 0, behavior: 'smooth' });
+        else el.scrollIntoView({ behavior: 'smooth', block });
         return true;
       }, block);
-      if (moved) await pause(page, 900);
+      if (moved) {
+        await pause(page, 500);
+        await d.still(target);
+      }
     },
 
-    /** Where `target` is on the screen now, after any scroll or sheet has settled. */
-    async rect(target, { scroll = true } = {}) {
+    /** Rings `target`, glides the mark onto it and taps softly: what every tap, typing and choice starts with. */
+    async point(target, { scroll = true } = {}) {
+      // A ring left by `show` belongs to what was said before: clear it first.
+      await tidy();
       await target.waitFor({ state: 'visible' });
       if (scroll) await d.scrollTo(target);
-      await pause(page, 300);
-      const box = await target.boundingBox();
-      if (!box) throw new Error('the target is not on the screen');
-      return { x: box.x, y: box.y, w: box.width, h: box.height };
+      else await d.still(target);
+      await ring([target]);
+      if (!test) await target.evaluate((el) => window.__wt?.finger(el));
+      await pause(page, 750);
+      await wt(() => window.__wt?.ripple());
+      await pause(page, 220);
     },
 
-    /** Rings `target` with the spotlight, glides the finger onto it and ripples: what every tap, typing and choice starts with. */
-    async point(target, opts) {
-      // A ring left by `show` would stay where it was while the screen scrolls to the next target, round nothing: clear it first.
-      await tidy();
-      await d.follow();
-      let r = await d.rect(target, opts);
-      // A target the bar covers (the Menu button in the app's top bar, a row at the top of the side menu) gets the bar out of
-      // its way first, so the ring, the finger and the ripple are seen; follow puts it back after the tap.
-      const covered = await wt((r) => { const before = window.__wt?.where(); window.__wt?.uncover(r); return window.__wt?.where() !== before; }, r);
-      if (covered) {
-        await pause(page, 250);
-        r = await d.rect(target, { scroll: false });
-      }
-      const x = r.x + r.w / 2;
-      const y = r.y + r.h / 2;
-      await wt((r) => window.__wt?.ring([r], true), r);
-      await wt(([x, y]) => window.__wt?.finger(x, y), [x, y]);
-      await pause(page, 650);
-      await wt(([x, y]) => window.__wt?.ripple(x, y), [x, y]);
-      await pause(page, 150);
-    },
-
-    /** Taps `target` for real, as a finger does; the ring and the finger go at once, since the screen changes after a tap. */
+    /** Taps `target` for real, as a finger does; the ring and the mark go just before it, since the screen changes with the tap. */
     async tap(target, opts = {}) {
       await d.point(target, opts);
       // A main button that has just taken the place of another takes no press for 600 ms (ADR-229 point 8). A person needs longer
       // than that to read it; a test must wait for it.
       if (test && (await target.evaluate((el) => el.closest('.action-bar') !== null))) await page.waitForTimeout(BAR_REST);
+      await tidy();
       await target.click();
-      await tidy();
       await pause(page, 250);
-      await d.follow();
-      await pause(page, 850);
-      await tidy();
+      await d.ready();
+      await pause(page, 650);
     },
 
-    /** Taps a field, then types into it letter by letter, about 110 ms a key. */
+    /** Taps a field, then types into it letter by letter, about 90 ms a key. The mark leaves the field so the words can be read. */
     async type(target, text, { clear = true, scroll = true } = {}) {
       await d.point(target, { scroll });
+      await wt(() => window.__wt?.hide());
       await target.click();
       if (clear) await target.fill('');
-      await pause(page, 200);
-      await target.pressSequentially(text, { delay: test ? 15 : 110 });
+      await pause(page, 150);
+      await target.pressSequentially(text, { delay: test ? 15 : 90 });
       await pause(page, 500);
       await tidy();
     },
@@ -302,35 +402,23 @@ export function driver(page, { mode = 'video', run = '' } = {}) {
     /** Chooses an option of a native select after a tap on it, as a phone shows its own list. */
     async choose(target, label, opts = {}) {
       await d.point(target, opts);
+      await wt(() => window.__wt?.hide());
       await target.selectOption({ label });
+      await pause(page, 600);
       await tidy();
-      await pause(page, 700);
+      await d.ready();
     },
 
-    /** Rings one or more controls with the spotlight, without a tap, for the viewer to look at; the step's end clears it. */
+    /** Rings one or more controls, without a tap, for the viewer to look at; the step's end clears it. */
     async show(...targets) {
       await tidy();
-      await d.follow();
-      const measure = async (scroll) => {
-        const rects = [];
-        for (const [i, t] of targets.entries()) rects.push(await d.rect(t, { scroll: scroll && i === 0 }));
-        return rects;
-      };
-      let rects = await measure(true);
-      // A result near the top (Sale saved, the first card) gets the bar out of its way, as a tap does.
-      const all = { x: Math.min(...rects.map((r) => r.x)), y: Math.min(...rects.map((r) => r.y)), w: 0, h: 0 };
-      all.w = Math.max(...rects.map((r) => r.x + r.w)) - all.x;
-      all.h = Math.max(...rects.map((r) => r.y + r.h)) - all.y;
-      const covered = await wt((r) => { const before = window.__wt?.where(); window.__wt?.uncover(r); return window.__wt?.where() !== before; }, all);
-      if (covered) {
-        await pause(page, 250);
-        rects = await measure(false);
-      }
-      await wt((r) => window.__wt?.ring(r, true), rects);
-      await pause(page, 1400);
+      for (const t of targets) await t.waitFor({ state: 'visible' });
+      await d.scrollTo(targets[0]);
+      await ring(targets);
+      await pause(page, 1200);
     },
 
-    /** Takes the ring and the finger off the screen, for a moment that only shows a result. */
+    /** Takes the ring and the mark off the screen, for a moment that only shows a result. */
     async hide() {
       await tidy();
     },
@@ -342,7 +430,8 @@ export function driver(page, { mode = 'video', run = '' } = {}) {
         window.dispatchEvent(new PopStateEvent('popstate'));
       }, path);
       await page.waitForLoadState('networkidle');
-      await pause(page, 900);
+      await d.ready();
+      await pause(page, 700);
       await page.evaluate(() => window.scrollTo(0, 0));
     },
 

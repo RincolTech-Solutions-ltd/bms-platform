@@ -4,17 +4,17 @@
 // The business and Kato General Store, which owes 400,000 for soap and 200,000 for soda, are the fabricated wholesaler
 // (src/api/retail-mock-wholesaler.ts).
 
-import { TRADEDEMO_SKIP, menu, tradeRoutes } from './trade.mjs';
+import { TRADEDEMO_SKIP, menu } from './trade.mjs';
 
 const alloc = (page, owes) => page.getByLabel(new RegExp(`owes UGX ${owes}$`));
 
 export default {
   article: 'take-a-payment-on-account',
   title: 'How to take a payment on a customer account',
+  outcome: 'The payment is saved, and the account owes less.',
   seed: 'wholesaler',
   start: '/staff/retail/stock',
   stagingSkip: TRADEDEMO_SKIP,
-  routes: tradeRoutes,
   steps: [
     {
       caption: 'Open Customer accounts',

@@ -1,16 +1,23 @@
-// How-to video: close the day (issue #1098, ADR-162, house style ADR-183). Next to its article,
-// src/help/articles/close-the-day.md. Each step has a short `caption` (the bar at the top, with its number), the words `say` (the
+// How-to video: close the day (issue #1098, ADR-162, house style ADR-183 and ADR-252). Next to its article,
+// src/help/articles/close-the-day.md. Each step has a short `caption` (above the phone, with its number), the words `say` (the
 // voice and the captions file) and `run`, which really taps and types in the app while they are said; `after` runs between steps
 // and is cut out of the video. The shop, its items and the day's cash sales are the fabricated Demo Shop seed
 // (src/api/retail-mock-demo-shop.ts, and `setup`). Issue #1511 (ADR-236): the day is closed from one page, Close
 // the day; each form opens from its row there, and Done on the form's done screen comes back to Close the day. The way between the
 // pages is always a tap, never an address, so the recording proves the way back too.
 
+import { home } from './practice.mjs';
+
+// What `setup` sells: Home says the same as the cash book.
+const SOLD = { sales_minor: 102_000, sale_count: 4, top: [['Rice 5kg bag', 'piece', 23_000, 2], ['Cooking oil 1 litre', 'piece', 8_000, 3], ['Sugar 1kg packet', 'piece', 5_000, 4], ['Soda 500ml', 'piece', 2_000, 6]] };
+
 export default {
   article: 'close-the-day',
   title: 'How to close the day',
+  outcome: 'The day is closed and the cash agrees.',
   start: '/staff',
   stagingSkip: 'its setup uses the mock API (seed); slice 4 makes it through the screens',
+  routes: (context) => context.route(/\/api\/v1\/retail\/reports\/home/, (route) => route.fulfill({ json: home('demo-shop', SOLD) })),
   async setup(d) {
     // A day of made-up cash sales at the Demo Shop, so the cash book, savings and banking have figures.
     await d.seed(async (retail) => {

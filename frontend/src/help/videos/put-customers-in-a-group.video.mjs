@@ -3,7 +3,7 @@
 // words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must show. The business,
 // its price lists, groups and customers are the fabricated wholesaler (src/api/retail-mock-wholesaler.ts).
 
-import { TRADEDEMO_SKIP, menu, tradeRoutes } from './trade.mjs';
+import { TRADEDEMO_SKIP, menu } from './trade.mjs';
 
 const card = (page, name) => page.locator('main li, main article, main .rt-card').filter({ has: page.getByText(name, { exact: true }) }).first();
 
@@ -13,10 +13,10 @@ const sheet = (page, name) => page.getByRole('dialog', { name });
 export default {
   article: 'put-customers-in-a-group',
   title: 'How to give a group of customers a price list',
+  outcome: 'The school now pays the prices of its group.',
   seed: 'wholesaler',
   start: '/staff/retail/stock',
   stagingSkip: TRADEDEMO_SKIP,
-  routes: tradeRoutes,
   steps: [
     {
       caption: 'Open Customer groups',

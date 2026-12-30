@@ -3,15 +3,15 @@
 // words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must show. The business,
 // its soap in cartons and its suppliers are the fabricated wholesaler (src/api/retail-mock-wholesaler.ts).
 
-import { TRADEDEMO_SKIP, itemPicker, menu, pick, tradeRoutes } from './trade.mjs';
+import { TRADEDEMO_SKIP, itemPicker, menu, pick } from './trade.mjs';
 
 export default {
   article: 'make-a-purchase-order',
   title: 'How to make a purchase order',
+  outcome: 'The order is sent and waits for the goods.',
   seed: 'wholesaler',
   start: '/staff/retail/stock',
   stagingSkip: TRADEDEMO_SKIP,
-  routes: tradeRoutes,
   steps: [
     {
       caption: 'Open Purchase orders',

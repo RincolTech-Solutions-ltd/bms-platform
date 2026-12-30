@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: pay out an approved loan (walkthrough suite slice 3, issue #1197, house style ADR-183, test
+// How-to video and walkthrough test: pay out an approved loan (walkthrough suite slice 3, issue #1197, house style ADR-183 and ADR-252, test
 // ADR-185). Next to its article, src/help/articles/disburse-a-loan.md. Each step has a short `caption`, the words `say` and `run`,
 // which really taps and types in the app while they are said; `d.see` checks what must show. Ssemakula Peter's approved business
 // loan of 3,000,000, LN000206, is the made-up lending-group seed (lending-book.mjs); lending-applications.mjs pays it out.
@@ -8,6 +8,7 @@ import { chooseStatus, LENDINGDEMO_SKIP, balance, lendingRoutes, loanRow, openFr
 export default {
   article: 'disburse-a-loan',
   title: 'How to pay out an approved loan',
+  outcome: 'The money is out and the payment dates are set.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

@@ -41,18 +41,6 @@ export const saleLine = (page, name) => page.locator('main li, main .sale-line, 
  * (not due); Hilltop Mini Market 176,000 for sugar 75 days ago on 14 days' terms (61 days late) and 258,000 for oil 20 days ago
  * (6 days late); Sunrise Kiosk 240,000 for soda 3 days ago on 7 days' terms (not due).
  */
-/**
- * The screens of the server that the wholesale videos pass and the retail mock does not answer, answered in the browser with the
- * seed's own figures: the Retail tab's sales summary at its foot (an empty week: the videos are not about it, and an error box would
- * show), and with `ageing` the customer ageing report.
- */
-export async function tradeRoutes(context, { ageing = false } = {}) {
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Kampala' });
-  await context.route(/\/api\/v1\/retail\/reports\/dashboard/, (route) =>
-    route.fulfill({ json: { currency: 'UGX', date: today, profit_visible: false, days: [], shops: [], last7_sales_minor: 0, last7_received_minor: 0, last30_sales_minor: 0, last30_received_minor: 0 } }));
-  if (ageing) await ageingRoutes(context);
-}
-
 export async function ageingRoutes(context) {
   const row = (customer_id, name, limit, terms, sales, oldest, a) => ({
     customer_id, name, credit_limit_minor: limit, terms_days: terms, sale_count: sales, oldest_overdue_days: oldest, over_limit: false,

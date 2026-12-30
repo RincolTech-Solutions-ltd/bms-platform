@@ -1,5 +1,5 @@
-// How-to video: sell packs at their own price (issue #1098, ADR-162, house style ADR-183). Next to its article,
-// src/help/articles/sell-packs-at-their-own-price.md. Each step has a short `caption` (the bar at the top, with its number), the
+// How-to video: sell packs at their own price (issue #1098, ADR-162, house style ADR-183 and ADR-252). Next to its article,
+// src/help/articles/sell-packs-at-their-own-price.md. Each step has a short `caption` (above the phone, with its number), the
 // words `say` (the voice and the captions file) and `run`, which really taps and types in the app while they are said; `after`
 // runs between steps and is cut out of the video. The shop, its items and prices, its carton unit and the owner's minimum profit
 // are the fabricated Demo Shop seed (src/api/retail-mock-demo-shop.ts, and `setup` below).
@@ -7,6 +7,7 @@
 export default {
   article: 'sell-packs-at-their-own-price',
   title: 'How to sell a carton at its own price',
+  outcome: 'The carton is sold at its own price.',
   start: '/staff/retail/stock',
   stagingSkip: 'its setup uses the mock API (seed); slice 4 makes it through the screens',
   async setup(d) {
@@ -82,6 +83,7 @@ export default {
     },
     {
       caption: 'Too low: refused',
+      meant: /below the minimum profit/,
       say: 'A common mistake is a carton price that is too low. Tap the amount to open the price. If you type 90,000, the app says no. It is below the minimum profit set by the owner.',
       async run(d) {
         await d.tap(d.page.getByRole('button', { name: /edit price$/ }).first());
@@ -94,6 +96,7 @@ export default {
     },
     {
       caption: 'Type it again, then save',
+      meant: /below the minimum profit/,
       say: 'Type the carton price again, 115,000. Then tap Record sale.',
       async run(d) {
         await d.type(d.page.getByLabel(/^Selling price/).first(), '115000');

@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: find a loan and see what is due and what is late (walkthrough suite slice 3, issue #1197,
-// house style ADR-183, test ADR-185). Next to its article, src/help/articles/find-a-loan.md. Each step has a short `caption`, the
+// house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/find-a-loan.md. Each step has a short `caption`, the
 // words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what must show. The business
 // and Okello Moses, three weeks behind on his weekly boda boda loan, are the made-up lending-group seed (lending-book.mjs).
 
@@ -8,6 +8,7 @@ import { LENDINGDEMO_SKIP, balance, lendingRoutes, loanRow, openFromMore } from 
 export default {
   article: 'find-a-loan',
   title: 'How to find a loan and see what is due',
+  outcome: 'Now you can tell him exactly what to bring.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,
@@ -32,7 +33,7 @@ export default {
     },
     {
       caption: 'Late loans say so',
-      say: 'Each loan shows what is still owed and whether it is late. This one is 18 days past due.',
+      say: 'Each loan shows what is still owed and whether it is late. This one is 18 days late.',
       async run(d) {
         const row = loanRow(d.page, 'LN000202');
         await d.see(row.getByText('18 days'), 'the loan shows 18 days past due');
@@ -41,7 +42,7 @@ export default {
     },
     {
       caption: 'Open the loan',
-      say: 'Tap the loan. Its balances show what is outstanding, the arrears and the next due date.',
+      say: 'Tap the loan. Its balances show what is still to pay, what is late and the next due date.',
       async run(d) {
         await d.tap(loanRow(d.page, 'LN000202'));
         await d.see(balance(d.page, 'Late').getByText('UGX 360,000'), 'the arrears are 360,000');

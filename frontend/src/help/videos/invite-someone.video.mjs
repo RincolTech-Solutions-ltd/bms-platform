@@ -1,5 +1,5 @@
-// How-to video: invite someone (issue #1098, ADR-162, house style ADR-183). Next to its article,
-// src/help/articles/invite-someone.md. Each step has a short `caption` (the bar at the top, with its number), the words `say` (the
+// How-to video: invite someone (issue #1098, ADR-162, house style ADR-183 and ADR-252). Next to its article,
+// src/help/articles/invite-someone.md. Each step has a short `caption` (above the phone, with its number), the words `say` (the
 // voice and the captions file) and `run`, which really taps and types in the app while they are said; `after` runs between steps
 // and is cut out of the video. The staff screens read the core API, not the retail mock, so `routes` answers them in the browser
 // with a fabricated staff list, roles and branches; the person invited, their phone and the link are made up, and nothing is sent
@@ -20,6 +20,7 @@ const OWNER = { id: '00000000-0000-4000-8000-0000000000f1', full_name: 'Amina Ow
 export default {
   article: 'invite-someone',
   title: 'How to invite someone to use the app',
+  outcome: 'Send the link, and the person can start work.',
   start: '/staff/retail/stock',
   stagingSkip: 'inviting sends a real invitation and the demo business refuses it; slice 4 decides how to clean it up',
   async routes(context) {

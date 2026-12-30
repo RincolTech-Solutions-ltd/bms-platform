@@ -4,15 +4,16 @@
 // customers' credit sales are the fabricated wholesaler (src/api/retail-mock-wholesaler.ts). The ageing is the server's own report,
 // so on the mock `routes` answers it with the seed's credit sales, aged as of today (trade.mjs).
 
-import { TRADEDEMO_SKIP, menu, tradeRoutes } from './trade.mjs';
+import { TRADEDEMO_SKIP, menu, ageingRoutes } from './trade.mjs';
 
 export default {
   article: 'see-who-owes-by-age',
   title: 'How to see who owes and for how long',
+  outcome: 'You know who to call first.',
   seed: 'wholesaler',
   start: '/staff/retail/stock',
   stagingSkip: TRADEDEMO_SKIP,
-  routes: (context) => tradeRoutes(context, { ageing: true }),
+  routes: ageingRoutes,
   steps: [
     {
       caption: 'Open Customer ageing',

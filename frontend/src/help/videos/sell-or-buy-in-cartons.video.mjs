@@ -1,5 +1,5 @@
-// How-to video: sell or buy in cartons (issue #1098, ADR-162, house style ADR-183). Next to its article,
-// src/help/articles/sell-or-buy-in-cartons.md. Each step has a short `caption` (the bar at the top, with its number), the words
+// How-to video: sell or buy in cartons (issue #1098, ADR-162, house style ADR-183 and ADR-252). Next to its article,
+// src/help/articles/sell-or-buy-in-cartons.md. Each step has a short `caption` (above the phone, with its number), the words
 // `say` (the voice and the captions file) and `run`, which really taps and types in the app while they are said; `after` runs
 // between steps and is cut out of the video. The shop, its items, its supplier and its carton unit are the fabricated Demo Shop
 // seed (src/api/retail-mock-demo-shop.ts, and `setup` below).
@@ -7,6 +7,7 @@
 export default {
   article: 'sell-or-buy-in-cartons',
   title: 'How to add a carton to an item and buy by the carton',
+  outcome: 'Buy in cartons, and the stock still counts in pieces.',
   start: '/staff/retail/catalogue/products',
   stagingSkip: 'its setup uses the mock API (seed); slice 4 makes it through the screens',
   async setup(d) {

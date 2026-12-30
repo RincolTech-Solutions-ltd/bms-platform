@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: check a new member's details against the photo of the ID and accept them (walkthrough suite
-// slice 3, issue #1197, house style ADR-183, test ADR-185). Next to its article, src/help/articles/check-a-members-details.md. Each
+// slice 3, issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/check-a-members-details.md. Each
 // step has a short `caption`, the words `say` and `run`, which really taps in the app while they are said; `d.see` checks what must
 // show. Wasswa Isaac, a carpenter who joined last week, is in the made-up lending-group seed (lending-book.mjs, lending-members.mjs).
 
@@ -11,6 +11,7 @@ const kyc = (page) => page.getByRole('region', { name: 'Checking the member\'s d
 export default {
   article: 'check-a-members-details',
   title: 'How to check a new member\'s details',
+  outcome: 'The member is checked and can now borrow.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

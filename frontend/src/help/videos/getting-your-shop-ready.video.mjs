@@ -1,4 +1,4 @@
-// How-to video: record your first sale (issue #1098, ADR-162, house style ADR-183). Next to its article,
+// How-to video: record your first sale (issue #1098, ADR-162, house style ADR-183 and ADR-252). Next to its article,
 // src/help/articles/getting-your-shop-ready.md: a new shop adds its first item, then sells it. Each step has a short `caption` (the
 // bar at the top, with its number), the words `say` (the voice and the captions file) and `run`, which really taps and types in the
 // app while they are said. The shop is the fabricated new-shop seed (src/api/retail-mock-demo-shop.ts): the Demo Shop on its first
@@ -7,6 +7,7 @@
 export default {
   article: 'getting-your-shop-ready',
   title: 'How to get your shop ready: your first item and your first sale',
+  outcome: 'Your first item is added and your first sale is saved.',
   seed: 'new-shop',
   start: '/staff/retail',
   stagingSkip: 'a first-day shop with no item; staging has no such business yet (slice 4)',

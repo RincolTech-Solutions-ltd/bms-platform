@@ -3141,6 +3141,10 @@ Accepted (this list is the ADR index):
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
+- ADR-252 A help video never covers the app it shows, and the recorder refuses one that is not right (Accepted, #1773; amends ADR-183
+  decisions 4, 5 and 7): the app in a phone on #05090c, the caption in a band above it, one calm blue ring (#00aeef) exact on its control,
+  no red, no dimming; opening (the article's title) and closing (`outcome`); no silence over 3 s; a ring off its control, an error not
+  `meant` or a page loading over 1.5 s makes no video; the server's reports answered by `practice.mjs`.
 - ADR-251 A form and a save without an answer outlive the closed tab (Accepted, #1734; amends ADR-067 and ADR-088): each tab writes what its money
   forms hold to `localStorage` for that person and shop (`frontend/src/app/tab-work.ts`), one browser lock for each tab that lives, the next start takes over;
   a save without an answer goes again within 6 days by the server's clock only; sign-out clears drafts and asks about such a save in its one dialog.

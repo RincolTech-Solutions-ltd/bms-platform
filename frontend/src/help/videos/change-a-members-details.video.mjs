@@ -1,5 +1,5 @@
 // How-to video and walkthrough test: change a member's details, a new phone number and a higher income (walkthrough suite slice 3,
-// issue #1197, house style ADR-183, test ADR-185). Next to its article, src/help/articles/change-a-members-details.md. Each step
+// issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its article, src/help/articles/change-a-members-details.md. Each step
 // has a short `caption`, the words `say` and `run`, which really taps and types in the app while they are said; `d.see` checks what
 // must show. Nakato Sarah, who sells vegetables in the market, is in the made-up lending-group seed (lending-book.mjs).
 
@@ -9,6 +9,7 @@ import { openMember } from './lending-members.mjs';
 export default {
   article: 'change-a-members-details',
   title: 'How to change a member\'s details',
+  outcome: 'The new phone number and income are saved.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

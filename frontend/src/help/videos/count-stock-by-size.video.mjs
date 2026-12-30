@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: count stock by size (walkthrough suite slice 1, issue #1198, house style ADR-183, test
+// How-to video and walkthrough test: count stock by size (walkthrough suite slice 1, issue #1198, house style ADR-183 and ADR-252, test
 // ADR-185). Next to its article, src/help/articles/count-stock-by-size.md. Each step has a short `caption` (the bar at the top, with
 // its number), the words `say` (the voice and the captions file) and `run`, which really taps and types in the app while they are
 // said; `d.see` checks what must show. The shop, its bodysuits in sizes and colours and their stock are the fabricated clothes and
@@ -9,6 +9,7 @@ const option = (page, name) => page.locator('.ip-screen [role=option]').filter({
 export default {
   article: 'count-stock-by-size',
   title: 'How to count stock by size',
+  outcome: 'The stock of each size now matches the shelf.',
   seed: 'clothes-shop',
   start: '/staff/retail/stock',
   stagingSkip: 'needs the clothes items on retaildemo; slice 4 makes them through the screens first',

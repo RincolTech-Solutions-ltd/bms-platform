@@ -8,6 +8,7 @@ import { chooseStatus, LENDINGDEMO_SKIP, lendingRoutes, loanRow, openFromMore } 
 export default {
   article: 'decide-a-loan-application',
   title: 'How to approve or decline a loan application',
+  outcome: 'The loan is approved and ready to pay out.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,

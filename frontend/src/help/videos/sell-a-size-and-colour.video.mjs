@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: sell a size and colour (walkthrough suite slice 1, issue #1198, house style ADR-183, test
+// How-to video and walkthrough test: sell a size and colour (walkthrough suite slice 1, issue #1198, house style ADR-183 and ADR-252, test
 // ADR-185). Next to its article, src/help/articles/sell-a-size-and-colour.md. Each step has a short `caption` (the bar at the top,
 // with its number), the words `say` (the voice and the captions file) and `run`, which really taps and types in the app while they
 // are said; `d.see` checks what must show. The shop, its T-shirts and bodysuits in sizes and colours, their photos (drawn in code),
@@ -12,6 +12,7 @@ const chip = (page, group, name) => sheet(page).getByRole('group', { name: group
 export default {
   article: 'sell-a-size-and-colour',
   title: 'How to sell a size and colour',
+  outcome: 'The sale is saved, with each size and colour.',
   seed: 'clothes-shop',
   start: '/staff/retail/stock',
   stagingSkip: 'needs the clothes items on retaildemo; slice 4 makes them through the screens first',

@@ -1,4 +1,4 @@
-// How-to video and walkthrough test: hand back a renewal fee no renewal used (walkthrough suite slice 3, issue #1197, house style ADR-183, test ADR-185). Next to its
+// How-to video and walkthrough test: hand back a renewal fee no renewal used (walkthrough suite slice 3, issue #1197, house style ADR-183 and ADR-252, test ADR-185). Next to its
 // article, src/help/articles/hand-back-a-renewal-fee.md. Each step has a short `caption`, the words `say` and `run`, which really taps and types in
 // the app while they are said; `d.see` checks what must show. The business and its members are the made-up lending-group seed
 // (lending-book.mjs); the loan servicing answers are lending-servicing.mjs.
@@ -9,6 +9,7 @@ import { atLakeside, heldRenewalFee } from './lending-servicing.mjs';
 export default {
   article: 'hand-back-a-renewal-fee',
   title: 'How to hand back a renewal fee',
+  outcome: 'The fee is handed back, with its own receipt.',
   seed: 'lending-group',
   start: '/staff',
   stagingSkip: LENDINGDEMO_SKIP,
