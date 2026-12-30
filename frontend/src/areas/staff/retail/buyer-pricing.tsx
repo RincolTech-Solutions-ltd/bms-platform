@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { retail, type Customer } from '../../../api/retail';
 import { useStaff } from '../context';
+import { lateWords, nowIn, useLateOutcome } from '../../../app/ui/PickerWithAdd';
+import { useSayLate } from './toast';
 import { PRICELIST_MANAGE, PRICE_LISTS, capabilityOn, holds } from './permissions';
 import { ChangedMeanwhile, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
 import { Problem, reloadIfStale } from './ui';
@@ -18,11 +20,13 @@ export function BuyerPricing({ row, onSaved, onRead }: { row: Customer; onSaved?
   // The lists and groups are read with retail.pricelist.manage (they are negotiated prices); without it a buyer shows nothing here.
   const on = capabilityOn(me, 'retail', PRICE_LISTS) && holds(me, PRICELIST_MANAGE);
   const queryClient = useQueryClient();
+  const say = useSayLate();
   // Over the customer as they were when the form opened (issue #1436). The server takes both choices together, so an untouched one goes
   // as it was then, with that version: a newer change by someone else is refused, never undone.
   const form = useEditForm<Customer>();
   const { from } = form;
   const [groupId, setGroupId] = useState('');
+  const late = useLateOutcome(groupId);
   const [listId, setListId] = useState('');
   const [filled, setFilled] = useState(0);
   if (from && filled !== form.round) {
@@ -65,7 +69,11 @@ export function BuyerPricing({ row, onSaved, onRead }: { row: Customer; onSaved?
             <EmptyChoice id={`buyer-group-${row.id}`} label="Customer group" load={groups} text="No customer groups yet." add={{
               label: 'Add a customer group', name: 'Name of the new group', send: 'Add group',
               create: (name) => retail.createCustomerGroup({ name }),
-              onAdded: (group) => { void queryClient.invalidateQueries({ queryKey: ['retail', 'customer-groups'] }); setGroupId(group.id ?? ''); },
+              onAdded: (group, open) => {
+                void queryClient.invalidateQueries({ queryKey: ['retail', 'customer-groups'] });
+                if (open) setGroupId(group.id ?? '');
+                else say(lateWords(late(group.id), nowIn(group.name, 'customer groups')));
+              },
             }} />
           ) : (
             <>

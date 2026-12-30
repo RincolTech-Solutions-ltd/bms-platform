@@ -14,7 +14,7 @@ import { chosenUnitHint, listIsStale, redraftOf } from './restock-correct-state'
 import { Gate, Money, Note, Problem, ProductPicker, money, useProfitAccess, buttonAmount } from './ui';
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
-import { ScreenToast, useSayDone, useItemAdded } from './toast';
+import { ScreenToast, useSayDone, useSayLate, useItemAdded } from './toast';
 import { BACKDATE, PROFIT, TRANSFER, UNITS, canUse, capabilityOn, forForm, holdsAt } from './permissions';
 import { entryDate } from './cash-state';
 import { DateField } from './cash-ui';
@@ -39,7 +39,7 @@ import { Stepper } from '../../../app/ui/Stepper';
 import { entryWarnings, type EntryWarning } from './entry-checks-state';
 import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { AddByName } from '../../../app/ui/EmptyChoice';
-import { DataPickerWithAdd } from '../../../app/ui/PickerWithAdd';
+import { DataPickerWithAdd, nowOnPhone, lateWords, nowIn } from '../../../app/ui/PickerWithAdd';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave, useRecordAdd } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { asOfWords, useSavedStock, type SavedStock } from '../../../offline/saved-stock';
@@ -329,6 +329,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   edited?: Purchase;
 }) {
   const sayDone = useSayDone();
+  const sayLate = useSayLate();
   // Issue #1739: said on the panel of the delivery kept on the phone too, which stays when the toast has gone.
   const [photoLeft, setPhotoLeft] = useState(false);
   const { me, branch } = useStaff();
@@ -810,13 +811,16 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
               onAdded: (x: Supplier & { keptWords?: string }) => {
                 // Kept on the phone (issue #1055): listed from the outbox until it is sent, never put in the server's list.
                 if (x.keptWords) {
-                  show(x.keptWords, 'info');
-                  return done({ value: x.id ?? '', label: x.name ?? '' });
+                  const is = done({ value: x.id ?? '', label: x.name ?? '' });
+                  if (is === 'chosen') show(x.keptWords, 'info');
+                  else sayLate(lateWords(is, nowOnPhone(x.name)));
+                  return;
                 }
                 queryClient.setQueryData<Supplier[]>(['retail', 'suppliers'], (was) => was && [...was.filter((y) => y.id !== x.id), x]);
                 void queryClient.invalidateQueries({ queryKey: ['retail', 'suppliers'] });
-                show(`Added the supplier ${x.name ?? ''}.`, 'success');
-                done({ value: x.id ?? '', label: x.name ?? '' });
+                const is = done({ value: x.id ?? '', label: x.name ?? '' });
+                if (is === 'chosen') show(`Added the supplier ${x.name ?? ''}.`, 'success');
+                else sayLate(lateWords(is, nowIn(x.name, 'suppliers')));
               },
             }}
           />

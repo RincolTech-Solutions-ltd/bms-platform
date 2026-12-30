@@ -1,0 +1,6 @@
+{
+  "text": "A supplier you added on a slow connection no longer replaces the one you chose since.",
+  "to": "/staff/retail/restock",
+  "module": "retail",
+  "needs": ["retail.stock.receive"]
+}

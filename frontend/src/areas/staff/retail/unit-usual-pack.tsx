@@ -7,6 +7,8 @@ import { Hint } from '../../../app/ui/Hint';
 import { Segmented } from '../../../app/ui/Segmented';
 import { Sheet } from '../../../app/ui/Sheet';
 import { retail, type Unit, type UsualPackRequest } from '../../../api/retail';
+import { lateWords, nowIn, useLateOutcome } from '../../../app/ui/PickerWithAdd';
+import { useSayLate } from './toast';
 import { PURPOSES, asPurpose, factorProblem, type Purpose } from './catalogue-packs';
 import { showQty } from './maths';
 import { quantityIn, unitWord } from './units-state';
@@ -72,12 +74,14 @@ export function UsualPackSheet({ unit, units, onClose, onSaved }: {
   onSaved: (text: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const say = useSayLate();
   const had = unit.usual_pack;
   const removeOnly = removeOnlyReason(unit, units);
   const choices = usualPackChoices(unit, units);
   const [picked, setOfUnitId] = useState(had?.of_unit_id ?? '');
   // Review of #637: a smaller unit that is no longer a choice (switched off, or a pack now) counts as not chosen.
   const ofUnitId = choices.some((u) => u.id === picked) ? picked : '';
+  const late = useLateOutcome(picked);
   const [size, setSize] = useState(unit.fixed_count ? String(unit.fixed_count) : had?.size ? showQty(had.size) : '');
   const [purpose, setPurpose] = useState<Purpose>(asPurpose(had?.purpose));
   const [sent, setSent] = useState(false);
@@ -149,8 +153,9 @@ export function UsualPackSheet({ unit, units, onClose, onSaved }: {
                 if (added.id === unit.id) throw new Error(`${name.trim()} is ${unit.name ?? ''} itself. Type the unit one ${unit.name ?? ''} holds, such as piece.`);
                 return added;
               }),
-              onAdded: (added) => {
-                setOfUnitId(added.id ?? '');
+              onAdded: (added, open) => {
+                if (open) setOfUnitId(added.id ?? '');
+                else say(lateWords(late(added.id), nowIn(added.name, 'units')));
                 void queryClient.invalidateQueries({ queryKey: ['retail', 'catalogue', 'units'] });
               },
             }}
