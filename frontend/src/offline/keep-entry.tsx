@@ -132,14 +132,15 @@ export function useEntrySave(): EntrySave {
         setKept(item);
         return { kept: item };
       };
-      // Too old to be sent again from here (issue #1734). What the outbox has already it sends all the same; nothing more goes in it.
-      if (tried && sentTooLongAgo(spec.key)) {
-        if (there) {
-          item = there;
-          return kept();
-        }
-        if (!offline.connectivity.online()) throw Object.assign(new Error(SENT_EARLIER_WORDS), { code: SENT_EARLIER });
+      // Issue #1734: one that the outbox gave up, or that is too old to be sent from here, goes from the outbox, which is its owner, under its key.
+      // Nothing that is too old goes in it.
+      const tooOld = tried && sentTooLongAgo(spec.key);
+      if (there && (tooOld || there.state === 'failed')) {
+        item = there;
+        if (there.state === 'failed') void offline.engine.sendAgain(there.id);
+        return kept();
       }
+      if (tooOld && !offline.connectivity.online()) throw Object.assign(new Error(SENT_EARLIER_WORDS), { code: SENT_EARLIER });
       // Issue #1055, review of #1056: an entry that names a new item added on this phone and not sent yet is never sent
       // before it, also online: it is kept on the phone, as made offline, and the outbox sends it after the item.
       if (offline.connectivity.online() && waitsOn(item, offline.engine.snapshot().items).length > 0) {

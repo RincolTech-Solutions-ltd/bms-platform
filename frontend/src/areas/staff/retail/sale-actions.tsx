@@ -7,7 +7,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { useWhileHere } from '../../../app/ui/still-here';
 import { useStaff } from '../context';
 import { draftInProgress, usePersistedDraft, withChoices } from './idempotency';
-import { MaybeSaved } from './clear-form';
+import { MaybeSaved, SentEarlier } from './clear-form';
 import { keptOnSale } from './kept-payments';
 import { PaymentFields } from './payment-fields';
 import { CREDIT_WRITE_OFF, SALE_VOID, holdsAt } from './permissions';
@@ -143,6 +143,7 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
   return (
     <>
     {entries.offlineMode && <OfflineFormNote what="payment" />}
+    <SentEarlier formKey={key}>This is a new payment</SentEarlier>
     {!send.isPending && !settled && <MaybeSaved className="btn-ghost" sentKey={key} error={send.error} onClear={() => { discard(); send.reset(); }}>This is a new payment</MaybeSaved>}
     <PayFormView
       sale={sale}
@@ -367,6 +368,7 @@ export function WriteOffSaleAction({ sale }: { sale: Sale }) {
   const settled = mayForget(send.error, key);
   return (
     <>
+    <SentEarlier formKey={key} />
     {!send.isPending && !settled && <MaybeSaved className="btn-ghost" sentKey={key} error={send.error} onClear={() => { discard(); send.reset(); }} />}
     <WriteOffFormView
       owed={writeOffAmount(sale)}

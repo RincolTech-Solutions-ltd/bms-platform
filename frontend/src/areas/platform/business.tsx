@@ -63,7 +63,7 @@ import { AddonSection } from './addon';
 import { useBusinessToday } from '../../app/ui/useBusinessToday';
 import { RETAIL_ZONE } from '../../api/business-day';
 import { keyMayBeRecorded } from '../../api/sent-keys';
-import { MaybeSaved } from '../staff/retail/clear-form';
+import { MaybeSaved, SentEarlier } from '../staff/retail/clear-form';
 import { usePersistedDraft } from '../staff/retail/idempotency';
 
 // The Business page (issue #407): one tenant's details and owner, its modules, its subscription (status, plan, free month and paid
@@ -590,6 +590,7 @@ export function BusinessScreen({ tenantId }: { tenantId: string }) {
               )}
             </div>
 
+            {open.kind === 'payment' && <SentEarlier formKey={paid.key}>This is a new payment</SentEarlier>}
             {open.kind === 'payment' && payment && maybeRecorded && !busy && (
               <MaybeSaved className="btn-ghost" sentKey={paymentKey} onClear={() => { newPayment(); setError(null); setOpen({ kind: 'payment', reviewing: false }); }}>This is a new payment</MaybeSaved>
             )}

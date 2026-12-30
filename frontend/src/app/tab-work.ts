@@ -328,13 +328,25 @@ export const NO_TIME = '1';
 /** The mark of a save whose content is gone from the phone: its time with a minus, so it counts as too old wherever it is read. */
 export const isCleared = (mark: string | null): boolean => mark !== null && Number(mark) <= 0;
 
+/**
+ * What is left of a save after 6 days is a note beside its form, under a name of its own: the form is free for the next entry, which has a key of its own.
+ * The name holds the key, so a form can have more than one.
+ */
+const NOTE = 'sent-earlier:';
+const noteName = (key: string, form: string): string => `${NOTE}${key}:${form}`;
+export interface SentEarlier { key: string; name: string }
+/** The notes beside the form `form`, by the key each went under. */
+export const sentEarlierFrom = (form: string): SentEarlier[] =>
+  itemsHere().filter((i) => i.name === noteName(i.key, form)).flatMap((i) => (i.sent ?? []).map((s) => ({ key: s.key, name: i.name })));
+
 /** Only that it was sent, from which form and when. Nothing that was typed. */
 function onlyThatItWent(i: Item): Item {
+  if (i.name.startsWith(NOTE)) return i;
   const own = (i.sent ?? []).filter((s) => s.key.endsWith(i.key));
   // A list goes under a key it holds beside its own; without its content that one is all there is.
   const sent = (own.length > 0 ? own : (i.sent ?? []).slice(0, 1)).map((s) => ({ key: s.key, mark: String(-Math.abs(Number(s.mark))) }));
   const key = own.length > 0 ? i.key : sent[0]!.key;
-  return { name: i.name, key, draft: JSON.stringify({ key }), busy: false, at: i.at, sent };
+  return { name: noteName(key, i.name), key, draft: JSON.stringify({ key }), busy: false, at: i.at, sent };
 }
 
 /**
@@ -587,9 +599,9 @@ export const sentFromDraft = (name: string): string[] => itemsHere().find((i) =>
 
 /**
  * Whether a form of this tab holds `key` and the server knows the entry by it alone. A sale has a number of its own that the server never forgets
- * (ADR-067 decision 5), as long as the phone knows what was sold.
+ * (ADR-067 decision 5).
  */
-export const heldByForm = (key: string): boolean => itemsHere().some((i) => (!i.name.startsWith('sale:') || isCleared(markAt(key))) && i.sent?.some((s) => s.key === key));
+export const heldByForm = (key: string): boolean => itemsHere().some((i) => !i.name.startsWith('sale:') && i.sent?.some((s) => s.key === key));
 
 if (typeof window !== 'undefined') {
   // Another tab signed the person out, or gave this one the marks of an entry that both held.

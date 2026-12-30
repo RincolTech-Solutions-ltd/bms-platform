@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { businessToday } from '../../../api/retail';
-import { forgetKey, keyMayBeRecorded, onlyToCheck } from '../../../api/sent-keys';
-import { sentFromDraft, tabWork } from '../../../app/tab-work';
+import { forgetKey, keyMayBeRecorded } from '../../../api/sent-keys';
+import { sentEarlierFrom, sentFromDraft, tabWork, type SentEarlier } from '../../../app/tab-work';
 import { useUnsavedWork } from '../../../app/unsaved-work';
 
 /** A fresh key for one attempt at a money-moving write (chapter 7 section 7.8). */
@@ -39,8 +39,6 @@ export function loadDraft<T>(store: DraftStore | null, name: string, initial: T)
     if (raw) {
       const saved = JSON.parse(raw) as Partial<Saved<T>>;
       const known = typeof saved.key === 'string' && saved.key !== '';
-      // Sent more than 6 days ago with no answer: only its key is left, so that the form can say so (app/tab-work.ts). Answered since, it is spent.
-      if (known && saved.draft === undefined && store === tabWork && sentFromDraft(name).length > 0) return { key: saved.key!, draft: initial };
       if (known && saved.draft !== undefined) {
         return { key: saved.key!, draft: saved.draft, ...(typeof saved.sent === 'string' && saved.sent !== '' ? { sent: saved.sent } : {}) };
       }
@@ -73,6 +71,16 @@ export function restoreDraft<T>(name: string, draft: T, store: DraftStore | null
   markInProgress(store, name, true);
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DRAFT_RESTORED, { detail: name }));
   return true;
+}
+
+/** The form that has each key, so the parts it draws with its key find what went from it earlier. */
+const formOf = new Map<string, string>();
+/** What went from the form of `key` more than 6 days ago with no answer (issue #1734). */
+export const sentEarlierBy = (key: string): SentEarlier[] => (tabStore() === null ? [] : sentEarlierFrom(formOf.get(key) ?? ''));
+/** The person has looked: nothing waits for its answer any more. What is typed in the form stays. */
+export function forgetSentEarlier({ key, name }: SentEarlier): void {
+  forgetKey(key);
+  dropDraft(tabStore(), name);
 }
 
 /** The event a form hears when the key in `detail` is on the phone with another entry, so its own draft needs a new one. */
@@ -184,6 +192,7 @@ export function usePersistedDraft<T>(
   const [sentBefore, setSentBefore] = useState(start.sentBefore);
   // Only a draft whose key had already gone when it was restored: a key sent from this form went with a date no later than today.
   const [sentDraft, setSentDraft] = useState<T | null>(start.saved.sent ? start.saved.draft : null);
+  formOf.set(saved.key, name);
   const current = useRef(saved);
   current.current = saved;
   const done = useRef(false);
@@ -276,8 +285,6 @@ export function usePersistedDraft<T>(
     dropDraft(store, name);
   }, [store, name]);
   const discard = useCallback(() => {
-    // Of a save whose content is gone (issue #1734) nothing is in the form: what is there was typed since, and stays.
-    const next = onlyToCheck(current.current.key) ? latest.current : blank;
     // The person gave it up, after a question where it may be recorded: nothing waits for its answer any more.
     [current.current.key, ...sentFromDraft(name)].forEach(forgetKey);
     done.current = false;
@@ -286,7 +293,7 @@ export function usePersistedDraft<T>(
     setSentBefore(null);
     setSentDraft(null);
     dropDraft(store, name);
-    setSaved({ key: newIdempotencyKey(), draft: next });
+    setSaved({ key: newIdempotencyKey(), draft: blank });
   }, [store, name, blank]);
   return {
     key: saved.key, draft: saved.draft, setDraft, finish, discard, sending, handTo, putBack, mended, unmend, sent: saved.sent !== undefined, sentBefore,

@@ -9,8 +9,7 @@ import { EmptyState } from '../../../components/states';
 import { useStaff } from '../context';
 import { PdfButton, openDocumentPdf } from './documents-ui';
 import { blankConvert, blankQuotation, buildConvertRequest, buildQuotationRequest, convertProblem, quotationProblem, type ConvertForm, type QuotationDraft } from './documents-state';
-import { onlyToCheck } from '../../../api/sent-keys';
-import { ClearForm } from './clear-form';
+import { ClearForm, SentEarlier } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import { DOCUMENTS, DOCUMENT_ISSUE, PRICE_LISTS, PRICE_OVERRIDE, SALE_CREATE, UNITS, capabilityOn, holdsAt } from './permissions';
@@ -306,13 +305,14 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
       <p className="rt-total" aria-live="polite" data-testid="quote-total"><Amounts>{unpriced ? "Priced from the customer's list when saved" : pricing?.checking ? 'Checking the prices' : unknown ? 'The total is not known yet' : `Total ${money(total)}`}</Amounts></p>
       <Hint full>Stock is not reserved. A price list, if the buyer has one, prices the items as it would on a sale.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
+      <SentEarlier formKey={key} />
       <Problem error={save.error} />
       <ActionBar>
         <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={problem !== null} data-tour="quotation-save">
           <ActionWords amount={unpriced || pricing?.checking || unknown ? undefined : buttonAmount(total)}>Save quotation</ActionWords>
         </BusyButton>
       </ActionBar>
-      {(draft.lines.length > 0 || onlyToCheck(key)) && <ClearForm save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>Clear this quotation</ClearForm>}
+      {draft.lines.length > 0 && <ClearForm save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>Clear this quotation</ClearForm>}
     </form>
   );
 }

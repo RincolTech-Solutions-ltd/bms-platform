@@ -40,6 +40,14 @@ export function serverHasWords(item: OutboxItem): string {
 }
 
 /**
+ * The server may have recorded it: it gave up answering, or was still recording. So it may for an entry sent online first whose answer was lost, until the
+ * server has refused its key again after Send again (the lead's decision on the fourth review of #839).
+ */
+export const mayBeRecorded = (item: OutboxItem): boolean => item.state === 'failed' && !(item.error?.code === KEY_REUSED_CODE) && (
+  item.error?.code === GAVE_UP_CODE || IN_PROGRESS_CODES.includes(item.error?.code ?? '') || (item.entry?.lost === true && (item.refusals ?? 0) < 2));
+export const MAY_BE_RECORDED_WORDS = 'This may already be recorded, so check whether it was recorded before you enter it again.';
+
+/**
  * Waiting, sending, sent (or sent and waiting for an administrator, ADR-091), not recorded, or held for its maker (issue
  * #852, `name` theirs when known), in plain words.
  */
@@ -50,6 +58,7 @@ export function entryStateWords(item: OutboxItem, name?: string): string {
   if (since) return `Sent. ${sinceWords(since)}`;
   if (item.state === 'sent') return item.recorded?.waiting ? 'Sent. It waits for an administrator to approve it.' : 'Sent. It is recorded.';
   if (item.state === 'failed' && item.error?.code === KEY_REUSED_CODE) return retailMessage({ code: KEY_REUSED_CODE }, 422);
+  if (mayBeRecorded(item)) return MAY_BE_RECORDED_WORDS;
   if (item.state === 'failed') return `Not recorded: ${item.error?.message ?? ''}`;
   if (item.state === 'sending') return 'Sending';
   return item.attempts > 0 ? `Waiting to try again: ${item.error?.message ?? ''}` : 'Waiting to be sent';
@@ -115,10 +124,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
   // A key already used is a certain answer (issue #1576): the first entry is there. Sent again it is refused again, and Fix would record the
   // same money twice without a word, so it opens as a new entry only after a question.
   const reused = item.error?.code === KEY_REUSED_CODE;
-  const maybeRecorded = !reused && (
-    item.error?.code === GAVE_UP_CODE ||
-    IN_PROGRESS_CODES.includes(item.error?.code ?? '') ||
-    (item.entry?.lost === true && (item.refusals ?? 0) < 2));
+  const maybeRecorded = mayBeRecorded(item);
   // A price change refused because the price moved on (fourth review of #1057): sent again it is refused again, so Send again
   // is not offered, and Fix opens the price as the server has it, so only online.
   const stalePrice = item.entry?.kind === 'price' && item.error?.code === VERSION_CONFLICT;

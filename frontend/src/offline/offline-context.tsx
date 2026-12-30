@@ -1,8 +1,7 @@
 import { QueryClientContext, type QueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { api, type Me } from '../api/client';
-import { keyMayBeRecorded, onlyToCheck, sentByOutbox } from '../api/sent-keys';
-import { spendKey } from '../areas/staff/retail/idempotency';
+import { sentByOutbox } from '../api/sent-keys';
 import { LIST_PRICE_KEYS, retail } from '../api/retail';
 import { getAccessToken, refreshFailedOffline, refreshSession, signedInUser, subscribe as onToken } from '../auth/session';
 import { onListsChanged, smallReadsFirst, type ListChange } from '../api/saved-items';
@@ -275,7 +274,6 @@ export function browserServices(): OfflineServices {
       exclusive: browserTabLock(`bms-offline-sync:${scope}`),
       send: async (item) => {
         const { entry, key } = item;
-        const emptied = onlyToCheck(key);
         const { data, error, response } = await sentByOutbox(key, () =>
           entry
             ? // An entry goes to its own route as the form sends it, under its own key (issue #812).
@@ -285,8 +283,6 @@ export function browserServices(): OfflineServices {
                 params: { header: { ...(entry.headers ?? {}), 'Idempotency-Key': key } as { 'Idempotency-Key': string } },
               })
             : api.POST('/api/v1/retail/sales', { body: bodyOf(item), params: { header: { 'Idempotency-Key': key } } }));
-        // The form it came from no longer holds what was sent (issue #1734): answered, what is typed there now is another entry.
-        if (emptied && !keyMayBeRecorded(key)) spendKey(key);
         return { status: response.status, body: data ?? error };
       },
       report: async (item) => {

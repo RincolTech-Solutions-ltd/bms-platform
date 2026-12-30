@@ -127,20 +127,19 @@ describe('Clear', () => {
   });
 
   it.each([
-    ...FORMS.map(({ form, name, button = 'Clear this form', node }) => ({ form, name, button, node })),
+    ...FORMS.map(({ form, name, node }) => ({ form, name, button: 'Start again', node })),
     { form: 'a sale', name: `sale:${ME}:${BRANCH}`, button: 'Start a new sale', node: () => <SaleForm branchId={BRANCH} onSaved={() => undefined} /> },
     { form: 'a list of items', name: `add-many:${ME}`, button: 'Start a new list', node: () => <AddManyForm /> },
   ])('$form: sent more than 6 days ago, with nothing typed left on the phone: it says to check it (#1734)', async ({ name, button, node }) => {
-    sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key: 'key-1' }));
-    sessionStorage.setItem('retail-draft-busy:' + name, '1');
+    sessionStorage.setItem(`retail-draft:sent-earlier:key-1:${name}`, JSON.stringify({ key: 'key-1' }));
     sessionStorage.setItem('bms-key-sent:key-1', String(-Date.now()));
     show(node());
     const says = await screen.findByTestId('maybe-saved', undefined, wait);
     expect(says.textContent).toContain(SENT_EARLIER_WORDS);
-    // Among the rows of a form it may stand folded.
-    fireEvent.click(within(says).getByRole('button', { name: button, hidden: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Clear it', hidden: true }));
-    await waitFor(() => expect(loadDraft(sessionStorage, name, null).key).not.toBe('key-1'));
+    // In sight, since the form beside it takes the next entry at once.
+    fireEvent.click(within(says).getByRole('button', { name: button }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear it' }));
+    await waitFor(() => expect(screen.queryByTestId('maybe-saved')).toBeNull());
     expect(sessionStorage.getItem('bms-key-sent:key-1')).toBeNull();
   });
 

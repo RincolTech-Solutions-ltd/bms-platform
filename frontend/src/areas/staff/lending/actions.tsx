@@ -3,8 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { PAYMENT_METHODS, lending, type Loan, type LoanTransaction, type PaymentMethod, type RepaymentResult } from '../../../api/lending';
 import { useStaff } from '../context';
-import { onlyToCheck } from '../../../api/sent-keys';
-import { ClearForm, UnsureEntry } from '../retail/clear-form';
+import { ClearForm, SentEarlier, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { businessToday } from '../../../api/retail';
@@ -147,13 +146,14 @@ export function RepaymentForm({ loan, onDone }: { loan: Pick<Loan, 'id' | 'loan_
       {mended && <DateReset />}
       <HowPaid id="repay-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="repay-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
+      <SentEarlier formKey={key} />
       <Problem error={save.error} />
       <ActionBar>
         <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!valid}>
           <ActionWords amount={amountMinor ? money(amountMinor, loan.currency) : undefined}>Record repayment</ActionWords>
         </BusyButton>
       </ActionBar>
-      {(draft.amount !== '' || onlyToCheck(key)) && (
+      {draft.amount !== '' && (
         <ClearForm save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       )}
     </form>

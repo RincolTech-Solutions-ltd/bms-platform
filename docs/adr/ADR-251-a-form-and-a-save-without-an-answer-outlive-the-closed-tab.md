@@ -39,11 +39,15 @@ One thing must never happen: one payment sent from two places, or under two keys
      or one put right, never empties a form that was typed a minute ago, and never makes the app forget a save.
 6. **After 6 days a save is not sent again.** The server keeps a key for 7 days. After that it would record a payment a second time on every route but those of ADR-249, such as a
    loan repayment or a member's savings. The app has one rule for all of them. The form then says
-   "This was sent earlier, so check whether it was recorded before you enter it again." Clearing it starts a new entry, and asks first, as before; what was typed
-   in the form since it opened with that sentence stays, for the new entry. Offline it does not go to the outbox either.
+   "This was sent earlier, so check whether it was recorded before you enter it again." Offline it does not go to the outbox either.
+   - **What is left is a note beside the form, not in it.** The note keeps the old key. The form is free and has a key of its own from the start, so what is typed
+     there is an entry of its own, whatever becomes of the old one and whether the form is left meanwhile. The note stands above Save. Its button asks first, then takes the note
+     away, and what was typed stays. Sell shows the note alone until the cashier has answered it. A form can have more than one note.
    - **The outbox is the owner of what it holds.** An app that dies while a save is on its way leaves it twice under one key: in the outbox and in the form. What
-     the outbox sends is not asked how old it is. While the outbox has it, the form says how it stands in the outbox's words ("Waiting to be sent"), asks nobody to check
-     it or to enter it again, and starts a new entry at one tap. Once it is answered, a form that no longer held its content goes on under a new key.
+     the outbox sends is not asked how old it is, and the form says how it stands there. While it waits, is being sent or is sent, a new entry takes one tap. When the server
+     refused it, or the outbox gave it up after 8 tries, the form offers Send again (the same key) and asks before a new entry. After it gave up nobody knows whether the first try
+     was recorded, so no screen says "Not recorded" then, but "This may already be recorded, so check whether it was recorded before you enter it again." Save in a form that
+     still holds such an entry has the outbox send it again, so none is left behind that Fix would later record under a new key.
    - The age counts from when the key first went, by the server's clock (the `Date` header of its answers), never by the phone's. Between two answers the
      time is known within bounds only. The mark is given the earliest it can be, counted on by the clock of the page, which nobody can move. The age is
      judged by the latest it can be, by whichever clock says that more has passed. The next answer puts both right.
@@ -51,7 +55,7 @@ One thing must never happen: one payment sent from two places, or under two keys
      again the app asks the server for the time when it does not know it, when the clocks of the phone went apart by more than an hour, and before it calls
      the save too old.
    - A sale is the exception. The server knows it for good by its own number (`client_sale_id`, ADR-067 decision 5), so it may go again however old,
-     while the phone still knows what was sold. After 6 days, once that is gone, it is only to be checked as the others.
+     while the phone still knows what was sold. After 6 days, once that is gone, there is only the note, as for the others.
 7. **Sign-out clears what was only typed**, in every tab. It changes a value kept for the person; an open tab hears that, and one that slept compares it
    before it writes anything, also when another person signs in there. A save without an answer stays, for the same person in the same shop alone. Sign-out asks first: "A save has no
    answer yet", "It may be recorded already. If you sign out, it stays on this phone for you to check.", Stay signed in or Sign out. With entries of the

@@ -3,21 +3,23 @@ import { Answers } from '../../../app/ui/ActionBar';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { ListRow } from '../../../app/ui/ListRow';
 import { SENT_EARLIER, SENT_EARLIER_WORDS, sentTooLongAgo } from '../../../api/sent-keys';
-import { EntryState, entryStateWords } from '../../../offline/entry-state';
+import { KEY_REUSED_CODE, entryStateWords } from '../../../offline/entry-state';
 import { mayForget } from '../../../offline/keep-entry';
-import { useOutbox } from '../../../offline/offline-context';
+import { useOffline, useOutbox } from '../../../offline/offline-context';
 import type { OutboxItem } from '../../../offline/outbox';
+import { Amounts } from '../../../components/Amounts';
+import { forgetSentEarlier, sentEarlierBy } from './idempotency';
 
-/**
- * What the outbox holds under a form's key (issue #1734): it is sent from there however old it is, so the form asks nobody to check it or to enter it
- * again, and says how it stands in the outbox's own words. Not while the form itself waits for its answer.
- */
+/** What the outbox holds under a form's key (issue #1734). Not while the form itself waits for its answer. */
 export function useHeldInOutbox(key: string): OutboxItem | undefined {
   const { items, formHeld } = useOutbox();
   return items.find((i) => i.id === key && i.state !== 'discarded' && !formHeld?.includes(i.id));
 }
 
-/** What a money form says while what was sent may be recorded (issue #1571), and the way to a new entry, which asks first as Sell does. */
+/**
+ * What a money form says while what was sent may be recorded (issue #1571), and the way to a new entry, which asks first as Sell does. The outbox is the
+ * owner of what it holds (issue #1734): the form says how it stands there, and asks nothing while the outbox sends it by itself.
+ */
 export function MaybeSaved({ onClear, sentKey, error, row = false, className, reused = false, note, children = 'Start again' }: {
   onClear: () => void;
   /** The key it went out under: too old to be sent again, it is only to be checked (issue #1734). */
@@ -33,23 +35,16 @@ export function MaybeSaved({ onClear, sentKey, error, row = false, className, re
   children?: string;
 }) {
   const [asking, setAsking] = useState(false);
+  const offline = useOffline();
   const held = useHeldInOutbox(sentKey);
-  const start = (onClick: () => void) => (row
-    ? <ListRow title={children} tone="danger" chevron={false} onClick={onClick} />
-    : <button type="button" className={className} onClick={onClick}>{children}</button>);
-  if (held) {
-    return (
-      <div className="stack" data-testid="maybe-saved">
-        <div role="status">{held.entry ? <EntryState item={held} /> : <p className="muted">{entryStateWords(held)}</p>}</div>
-        {start(onClear)}
-      </div>
-    );
-  }
+  const failed = held?.state === 'failed';
+  const start = () => (held && !failed ? onClear() : setAsking(true));
   const old = sentTooLongAgo(sentKey);
   const said = reused || (old && (error as { code?: string } | null | undefined)?.code === SENT_EARLIER);
   return (
     <div className="stack" data-testid="maybe-saved">
-      {!said && <p className="hint" role="status">{old ? SENT_EARLIER_WORDS : <>This may already be saved. Send it again to check: it is never saved twice.{note && ` ${note}`}</>}</p>}
+      {held ? <p className={failed ? 'sync-reason' : 'muted'} role="status"><Amounts>{entryStateWords(held)}</Amounts></p> : !said && <p className="hint" role="status">{old ? SENT_EARLIER_WORDS : <>This may already be saved. Send it again to check: it is never saved twice.{note && ` ${note}`}</>}</p>}
+      {failed && held.error?.code !== KEY_REUSED_CODE && <button type="button" className="btn-sm" onClick={() => void offline?.engine.sendAgain(held.id)}>Send again</button>}
       {asking ? (
         <div role="alert" className="alert alert-warning" data-testid="confirm-clear">
           <p>{reused ? 'The first one is saved. If you enter the same one again, it is recorded twice. Clear this and start a new one?' : 'Look first whether it was saved. If it was, and you enter it again, it is recorded twice. Clear it and start a new one?'}</p>
@@ -58,9 +53,33 @@ export function MaybeSaved({ onClear, sentKey, error, row = false, className, re
             <button type="button" onClick={() => setAsking(false)}>Keep it</button>
           </Answers>
         </div>
-      ) : start(() => setAsking(true))}
+      ) : row ? (
+        <ListRow title={children} tone="danger" chevron={false} onClick={start} />
+      ) : (
+        <button type="button" className={className} onClick={start}>{children}</button>
+      )}
     </div>
   );
+}
+
+/**
+ * What went from this form more than 6 days ago with no answer (issue #1734), until the person has looked. What was typed for it is gone from the phone,
+ * and the form itself is free: what is typed in it is an entry of its own. Null when there is nothing.
+ */
+export function useSentEarlier(formKey: string, children?: string) {
+  const [, again] = useState(0);
+  // Drawn again when the outbox sends one of them.
+  useOutbox();
+  const notes = sentEarlierBy(formKey);
+  if (notes.length === 0) return null;
+  return (
+    <>
+      {notes.map((n) => <MaybeSaved key={n.key} className="btn-ghost" sentKey={n.key} onClear={() => { forgetSentEarlier(n); again((x) => x + 1); }}>{children}</MaybeSaved>)}
+    </>
+  );
+}
+export function SentEarlier({ formKey, children }: { formKey: string; children?: string }) {
+  return useSentEarlier(formKey, children);
 }
 
 const wasReused = (error: unknown): boolean => (error as { code?: string } | null)?.code === 'idempotency_key_reused';
@@ -83,8 +102,13 @@ export function dayNote(body: object, day: string, today: string, offline: boole
  * A key the server says was used for another entry saves nothing more, so then the way to a new entry is there too.
  */
 export function UnsureEntry({ save, formKey, onClear, note, children = 'Start again' }: { save: { isPending: boolean; error: unknown }; formKey: string; onClear: () => void; note?: string; children?: string }) {
-  if (!wasReused(save.error) && mayForget(save.error, formKey)) return null;
-  return <ClearForm className="btn-ghost" save={save} formKey={formKey} onClear={onClear} note={note}>{children}</ClearForm>;
+  const unsure = wasReused(save.error) || !mayForget(save.error, formKey);
+  return (
+    <>
+      <SentEarlier formKey={formKey}>{children}</SentEarlier>
+      {unsure && <ClearForm className="btn-ghost" save={save} formKey={formKey} onClear={onClear} note={note}>{children}</ClearForm>}
+    </>
+  );
 }
 
 /**

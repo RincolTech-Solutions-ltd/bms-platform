@@ -89,8 +89,6 @@ export function forgetKey(key: string): void {
   if (!flying.has(key)) mark(key, false);
 }
 
-/** The phone keeps no more of the save under `key` than that it went, and when: what was typed is gone after 6 days (issue #1734). */
-export const onlyToCheck = (key: string): boolean => isCleared(storedMark(key));
 /** Said for a save that is too old to be sent again, or whose age is not known (issue #1734). */
 export const SENT_EARLIER_WORDS = 'This was sent earlier, so check whether it was recorded before you enter it again.';
 export const SENT_EARLIER = 'sent_earlier';

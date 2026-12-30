@@ -32,7 +32,7 @@ import {
 } from './account-state';
 import { useLeave } from './cash-ui';
 import { daysTo, dueWords } from './credit-buyers-state';
-import { MaybeSaved } from './clear-form';
+import { MaybeSaved, SentEarlier } from './clear-form';
 import { draftInProgress, usePersistedDraft, withChoices } from './idempotency';
 import { keptForCustomer, keptOnSale, lessKept } from './kept-payments';
 import { showDate } from './maths';
@@ -228,6 +228,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   return (
     <>
       {entries.offlineMode && <OfflineFormNote what="payment" />}
+      <SentEarlier formKey={key}>This is a new payment</SentEarlier>
       {!pay.isPending && (draft.tried !== undefined || !mayForget(pay.error, key)) && (
         <MaybeSaved className="btn-ghost" sentKey={key} error={pay.error} onClear={() => { discard(); pay.reset(); }}>This is a new payment</MaybeSaved>
       )}

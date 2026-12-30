@@ -148,14 +148,14 @@ describe('a money form without Clear', () => {
 
   it.each(FORMS)('$form: sent more than 6 days ago, with nothing typed left on the phone: it says to check it (#1734)', async ({ name, button = 'Start again', node, path, at, before }) => {
     before?.();
-    sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key: 'key-1' }));
-    sessionStorage.setItem('retail-draft-busy:' + name, '1');
+    sessionStorage.setItem(`retail-draft:sent-earlier:key-1:${name}`, JSON.stringify({ key: 'key-1' }));
     sessionStorage.setItem('bms-key-sent:key-1', String(-Date.now()));
     show(node(), path, at);
     expect((await screen.findByTestId('maybe-saved', undefined, wait)).textContent).toContain(SENT_EARLIER_WORDS);
     press(button);
     press('Clear it');
-    await waitFor(() => expect(loadDraft(sessionStorage, name, null).key).not.toBe('key-1'));
+    await waitFor(() => expect(screen.queryByTestId('maybe-saved')).toBeNull());
+    expect(sessionStorage.getItem('bms-key-sent:key-1')).toBeNull();
   });
 
   it('says nothing while nothing was sent', async () => {

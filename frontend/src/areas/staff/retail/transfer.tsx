@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { businessToday, retail, type Product, type Transfer } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { useStaff } from '../context';
-import { keepSent, sentAs, onlyToCheck } from '../../../api/sent-keys';
-import { ClearForm, dayNote } from './clear-form';
+import { keepSent, sentAs } from '../../../api/sent-keys';
+import { ClearForm, SentEarlier, dayNote } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { ToStock } from './analytics-ui';
 import { parseQty, showQty } from './maths';
@@ -239,13 +239,14 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
       <AddItemBelow picker="transfer-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => (document.getElementById(`tq-${i}-packs`) ? `tq-${i}-packs` : `tq-${i}`)} />
 
       {!entries.offlineMode && <DateField id="transfer-date" label="Date" entry={dated} value={dated.day} reason={draft.dateReason} onChange={(transferDate) => update({ transferDate })} onReason={(dateReason) => update({ dateReason })} />}
+      <SentEarlier formKey={key} />
       {/* Issue #1508: what a move may need is one row each, as on Sell. */}
       <FoldedRows label="More about this move">
         <FoldedRow label="Note" value={draft.note.trim() || 'None'}>
           <label htmlFor="transfer-note">Note (optional)</label>
           <input id="transfer-note" maxLength={300} value={draft.note} onChange={(e) => update({ note: e.target.value })} />
         </FoldedRow>
-        {(draft.lines.length > 0 || draft.toBranchId !== '' || onlyToCheck(key)) && (
+        {(draft.lines.length > 0 || draft.toBranchId !== '') && (
           <ClearForm row save={save} formKey={key} note={dayNote(body, draft.transferDate, today, entries.offlineMode, 'transfer_date')} onClear={() => { discard(); save.reset(); }} />
         )}
       </FoldedRows>

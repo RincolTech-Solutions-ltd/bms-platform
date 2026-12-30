@@ -4,8 +4,7 @@ import { useState } from 'react';
 import { PAYMENT_METHODS, type PaymentMethod } from '../../../api/lending';
 import { savings, type SavingsAccount, type SavingsTransaction } from '../../../api/savings';
 import { useStaff } from '../context';
-import { onlyToCheck } from '../../../api/sent-keys';
-import { ClearForm, UnsureEntry } from '../retail/clear-form';
+import { ClearForm, SentEarlier, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { methodWords, money, parseAmount } from './loan-state';
@@ -151,12 +150,13 @@ export function MoneyForm({ account, kind, onDone }: { account: SavingsAccount; 
       <HowPaid id={`${id}-method`} ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <label htmlFor={`${id}-ref`}>Reference (optional)</label>
       <input id={`${id}-ref`} maxLength={100} value={draft.reference} onChange={(e) => update({ reference: e.target.value })} autoComplete="off" />
+      <SentEarlier formKey={key} />
       <ActionBar>
         <button type="submit" className="rt-primary" disabled={!valid}>
           <ActionWords amount={amountMinor ? money(amountMinor, account.currency) : undefined}>{`Review ${label.toLowerCase()}`}</ActionWords>
         </button>
       </ActionBar>
-      {(draft.amount !== '' || onlyToCheck(key)) && (
+      {draft.amount !== '' && (
         <ClearForm className="btn-block" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       )}
     </form>

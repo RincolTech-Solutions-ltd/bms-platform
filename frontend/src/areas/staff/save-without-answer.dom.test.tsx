@@ -106,19 +106,24 @@ it('a form cleared by the person forgets its key: nothing waits for its answer a
   expect(somethingUnanswered()).toBe(false);
 });
 
-it('what was typed after only the key was left stays when the person starts again, under a new key', () => {
-  sessionStorage.setItem('retail-draft:expense:x', JSON.stringify({ key: 'k-old' }));
+it('what is typed beside the note of an earlier save is an entry of its own, and stays when the person has looked', () => {
+  sessionStorage.setItem('retail-draft:sent-earlier:k-old:expense:x', JSON.stringify({ key: 'k-old' }));
   sessionStorage.setItem('bms-key-sent:k-old', String(-(Date.now() - 7 * 86_400_000)));
-  const { result } = renderHook(() => usePersistedDraft('expense:x', { amount: '' }));
-  expect([result.current.key, result.current.draft]).toEqual(['k-old', { amount: '' }]);
-  act(() => result.current.setDraft({ amount: '700' }));
-  act(() => result.current.discard());
-  expect(result.current.key).not.toBe('k-old');
-  expect(result.current.draft).toEqual({ amount: '700' });
+  function Form() {
+    const { key, draft, setDraft, discard } = usePersistedDraft('expense:x', { amount: '' });
+    return <><input aria-label="Amount" value={draft.amount} onChange={(e) => setDraft({ amount: e.target.value })} /><UnsureEntry save={{ isPending: false, error: null }} formKey={key} onClear={discard} /></>;
+  }
+  render(<Form />);
+  fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '700' } });
+  const stored = JSON.parse(sessionStorage.getItem('retail-draft:expense:x') ?? '{}') as { key: string; draft: object };
+  expect(stored.draft).toEqual({ amount: '700' });
+  expect(stored.key).not.toBe('k-old');
+  expect(screen.getByRole('status').textContent).toBe(SENT_EARLIER_WORDS);
+  fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Clear it' }));
+  expect(screen.queryByTestId('maybe-saved')).toBeNull();
+  expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('700');
   expect(keyMayBeRecorded('k-old')).toBe(false);
-  // The next time there is nothing to keep it for.
-  act(() => result.current.discard());
-  expect(result.current.draft).toEqual({ amount: '' });
 });
 
 it.each([[5, 1], [6.1, 0]])('with no internet, one sent %s days ago: %s of it goes to the outbox', async (days, entries) => {

@@ -8,8 +8,7 @@ import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff, useStaff } from '../context';
 import { mayForget } from '../../../offline/keep-entry';
-import { onlyToCheck } from '../../../api/sent-keys';
-import { ClearForm, UnsureEntry } from './clear-form';
+import { ClearForm, SentEarlier, UnsureEntry } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { UNITS, canUse, capabilityOn, forForm } from './permissions';
 import {
@@ -331,9 +330,10 @@ export function ReceiveBlindPage() {
   );
   return (
     <Gate screen="goodsReceived" title="Receive goods without an order">
+      <SentEarlier formKey={key} />
       {!phone && help}
       {kept ? <SizesKeptNote kept={kept} /> : <ReceiveFormView form={draft} blind suppliers={suppliers} branches={branches} picker={picker} busy={save.isPending} error={save.error} onChange={(f) => setDraft(() => f)} onSubmit={() => save.mutate()} />}
-      {!kept && (draft.lines.length > 0 || onlyToCheck(key)) && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
+      {!kept && draft.lines.length > 0 && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
       {phone && help}
     </Gate>
   );

@@ -900,13 +900,18 @@ describe('how long a save without an answer is kept', () => {
       const send = vi.fn(answered(201));
       const answer = (await after.sent.markSent(key, send)) as { error?: { detail?: string } };
       expect([key, send.mock.calls.length, answer.error?.detail]).toEqual([key, 0, after.sent.SENT_EARLIER_WORDS]);
-      expect(after.sent.onlyToCheck(key)).toBe(true);
     }
-    // The form opens empty, under the key it went with.
+    // The form is free, with a key of its own, and beside it stands the note. Work in the form is not a note, nor the other way round.
     const { loadDraft, draftInProgress } = await import('../areas/staff/retail/idempotency');
-    expect(loadDraft(after.work.tabWork, 'withdrawal:a:1', { purpose: '' })).toEqual({ key: 'k', draft: { purpose: '' } });
-    after.work.tabWork.removeItem('retail-draft-busy:withdrawal:a:1');
-    expect(draftInProgress('withdrawal:a:1', after.work.tabWork)).toBe(true);
+    const form = loadDraft(after.work.tabWork, 'withdrawal:a:1', { purpose: '' });
+    expect(form.draft).toEqual({ purpose: '' });
+    expect(form.key).not.toBe('k');
+    expect(after.work.sentEarlierFrom('withdrawal:a:1')).toEqual([{ key: 'k', name: 'sent-earlier:k:withdrawal:a:1' }]);
+    expect(after.work.sentEarlierFrom('platform-payment:t1').map((n) => n.key)).toEqual(['pay-k2']);
+    expect(after.work.sentEarlierFrom('add-many:a').map((n) => n.key)).toEqual(['k-list']);
+    expect(draftInProgress('withdrawal:a:1', after.work.tabWork)).toBe(false);
+    after.close();
+    expect((await openAt(T0 + 9 * DAY, A, after.session)).work.sentEarlierFrom('withdrawal:a:1')).toHaveLength(1);
   });
 
   it('until day 30, also when another person opens the app meanwhile, who finds nothing of it', async () => {
@@ -946,7 +951,7 @@ describe('how long a save without an answer is kept', () => {
     soon.close();
     const after = await openAt(T0 + 29 * DAY);
     expect(all(after.session)).not.toContain('Test ');
-    expect([after.keys(), after.sent.onlyToCheck('k')]).toEqual([['k'], true]);
+    expect(after.work.sentEarlierFrom('withdrawal:a:1').map((n) => n.key)).toEqual(['k']);
     after.close();
     expect((await openAt(T0 + 31 * DAY)).keys()).toEqual([]);
   });
@@ -970,6 +975,34 @@ describe('how long a save without an answer is kept', () => {
     // The next start at which the server is heard decides, by its clock.
     const three = await openAt(T0 + 25 * HOUR);
     expect(three.keys()).toEqual(['k-lost']);
+  });
+
+  it('begins nothing while a clock of the phone is in doubt: a draft typed then is not days old at the next start', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    vi.setSystemTime(T0);
+    const one = await openTab();
+    hear(one, T0);
+    await one.settle(A);
+    vi.setSystemTime(T0 - 30 * DAY);
+    vi.advanceTimersByTime(3 * HOUR);
+    vi.setSystemTime(T0 + 40 * DAY);
+    one.type('expense:a:1', 'k', { amount: '5' });
+    expect(JSON.parse(phone.getItem([...phone.map.keys()].find((k) => k.startsWith('bms-tab-work:'))!)!).items[0].at).toBeUndefined();
+    one.close();
+    expect((await openAt(T0 + 41 * DAY)).keys()).toEqual(['k']);
+  });
+
+  it('a second save of the same form that gets no answer leaves the first one its note', async () => {
+    const one = await openAt(T0);
+    one.type('withdrawal:a:1', 'k', { note: 'Test Person 01' });
+    await one.lose('k');
+    one.close();
+    const two = await openAt(T0 + 7 * DAY);
+    two.type('withdrawal:a:1', 'k-next', { note: 'Test Person 02' });
+    await two.lose('k-next');
+    two.close();
+    const three = await openAt(T0 + 14 * DAY);
+    expect(three.work.sentEarlierFrom('withdrawal:a:1').map((n) => n.key).sort()).toEqual(['k', 'k-next']);
   });
 
   it('counted from when it was sent, not from when its draft was begun', async () => {

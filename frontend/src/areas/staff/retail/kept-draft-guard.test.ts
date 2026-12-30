@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 // Issue #1576: a form that keeps its draft with its Idempotency-Key (usePersistedDraft) keeps an entry whose answer never came. It has to say
 // so and offer a new entry, or a second real one of the same amount is answered with the first and lost. A check over the source text, so it
-// asks only that the component draws one of the shared parts. It does not see where or under which condition the part is drawn, nor a form
+// asks only that the component draws one of the shared parts, and one that says what went from it more than 6 days ago (SentEarlier, which
+// UnsureEntry draws too; issue #1734). It does not see where or under which condition the part is drawn, nor a form
 // that keeps its key by hand (useState, useRef; issue #1595): the tests of the forms themselves say those.
 
 const AREAS = fileURLToPath(new URL('../../', import.meta.url));
@@ -18,7 +19,7 @@ const withoutComments = (source: string): string => source.replace(/\/\*[\s\S]*?
 /** The top-level functions of a file that keep a draft with its key, and whether each draws a part that says an entry is unsure. */
 const keepers = (file: string, source: string) => withoutComments(source).split(/^(?=(?:export )?(?:default )?(?:function|const) )/m)
   .filter((part) => /\busePersistedDraft\s*[<(]/.test(part))
-  .map((part) => ({ name: `${file} ${/(?:function|const) (\w+)/.exec(part)?.[1] ?? ''}`, says: /<(ClearForm|UnsureEntry|MaybeSaved)\b/.test(part) }));
+  .map((part) => ({ name: `${file} ${/(?:function|const) (\w+)/.exec(part)?.[1] ?? ''}`, says: /<(ClearForm|UnsureEntry|MaybeSaved)\b/.test(part) && /<(SentEarlier|UnsureEntry)\b|\buseSentEarlier\(/.test(part) }));
 
 describe('a form that keeps its draft and key', () => {
   it('draws ClearForm, UnsureEntry or MaybeSaved, so an unsure entry is never kept in silence', () => {

@@ -10,8 +10,7 @@ import {
   type CreditForm, type CreditLineForm,
 } from './credits-state';
 import { mayForget } from '../../../offline/keep-entry';
-import { onlyToCheck } from '../../../api/sent-keys';
-import { ClearForm } from './clear-form';
+import { ClearForm, SentEarlier } from './clear-form';
 import { usePersistedDraft } from './idempotency';
 import { useRecordAddress } from './record-address';
 import { qtyString } from './maths';
@@ -210,6 +209,7 @@ export function SupplierCreditNewPage() {
   const leave = wanted && goTo ? () => goTo('') : undefined;
   return (
     <Gate screen="supplierCredits" title="New supplier credit note">
+      <SentEarlier formKey={key} />
       <Hint>Record a credit note the supplier gave you. Use the number, the date and the total printed on it.</Hint>
       {billId === '' ? (
         <InvoicePicker onPick={(b) => pick(b.id ?? '')} />
@@ -228,7 +228,7 @@ export function SupplierCreditNewPage() {
           />
         </>
       )}
-      {(billId !== '' || onlyToCheck(key)) && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={startOver} />}
+      {billId !== '' && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={startOver} />}
     </Gate>
   );
 }

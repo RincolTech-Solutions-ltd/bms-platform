@@ -25,7 +25,7 @@ const { hearServerTime } = await import('../api/server-time');
 const { settleTab } = await import('../app/tab-work');
 const { StaffContext } = await import('../areas/staff/context');
 const { usePersistedDraft } = await import('../areas/staff/retail/idempotency');
-const { UnsureEntry } = await import('../areas/staff/retail/clear-form');
+const { UnsureEntry, useHeldInOutbox } = await import('../areas/staff/retail/clear-form');
 const { RecordSale } = await import('../areas/staff/retail/sale');
 const { setAccessToken } = await import('../auth/session');
 const { useEntrySave } = await import('./keep-entry');
@@ -97,8 +97,27 @@ afterEach(() => {
   Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
 });
 
+const SALE = `sale:${me.user_id}:${branch}`;
+const button = (name: string) => screen.queryByRole('button', { name });
+const answer = (status: number, body: object) => network.mockImplementation(async (r) => new Response(JSON.stringify(r.method === 'POST' ? body : { items: [] }), {
+  status: r.method === 'POST' ? status : 200, headers: { 'content-type': status < 400 || r.method !== 'POST' ? 'application/json' : 'application/problem+json', 'Bms-Build': 'test' },
+}));
+const down = () => answer(503, { code: 'internal', detail: 'The server could not take it just now.' });
+/** Eight answers that did not take it: the outbox gives it up. */
+async function giveUp(offline: Awaited<ReturnType<typeof openedAfter>>['offline']) {
+  down();
+  for (let n = 0; n < 8; n++) await act(async () => offline.engine.syncNow());
+  expect(offline.engine.snapshot().items.find((i) => i.id === 'k-first')).toMatchObject({ state: 'failed', error: { code: 'not_taken_after_retries' } });
+}
+/** The way to a new entry asks first; the person keeps it as it is. */
+function asksFirst(name: string) {
+  fireEvent.click(screen.getByRole('button', { name }));
+  expect(screen.getByTestId('confirm-clear').textContent).toContain('Look first whether it was saved.');
+  fireEvent.click(screen.getByRole('button', { name: 'Keep it' }));
+}
+
 it.each([1, 7])('a sale of %s days ago: Sell says that it waits, the outbox sends it once and the next one after it, and Sell is ready for a new sale', async (days) => {
-  const { offline, show } = await openedAfter(days, `sale:${me.user_id}:${branch}`);
+  const { offline, show } = await openedAfter(days, SALE);
   show(<RecordSale />);
   expect(await screen.findByText('Waiting to be sent')).toBeTruthy();
   expect(document.body.textContent).not.toContain(SENT_EARLIER_WORDS);
@@ -109,36 +128,101 @@ it.each([1, 7])('a sale of %s days ago: Sell says that it waits, the outbox send
   if (days < 6) fireEvent.click(screen.getByRole('button', { name: 'Start a new sale' }));
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Find an item by name, code or category' })).toBeTruthy());
   expect(screen.queryByTestId('confirm-clear')).toBeNull();
-  expect(sessionStorage.getItem(`retail-draft:sale:${me.user_id}:${branch}`)).not.toContain('k-first');
+  expect(sessionStorage.getItem(`retail-draft:${SALE}`)).not.toContain('k-first');
 });
 
-it.each([1, 7])('an expense of %s days ago: the same, and what is typed meanwhile goes on under a key of its own', async (days) => {
+it.each([1, 7])('an expense of %s days ago: the form says that it waits, and starts a new entry at one tap', async (days) => {
   const { offline, show } = await openedAfter(days, 'expense:x', expense);
   show(<Form name="expense:x" />);
   expect(screen.getByRole('status').textContent).toBe('Waiting to be sent');
-  if (days > 6) fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '700' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
+  expect(screen.queryByTestId('confirm-clear')).toBeNull();
+  expect(screen.getByTestId('key').textContent).not.toBe('k-first');
   await act(async () => offline.engine.sync());
   expect(posts()).toEqual(['k-first', 'k-second']);
   expect(states(offline)).toEqual([['k-first', 'sent'], ['k-second', 'sent']]);
-  if (days > 6) {
-    await waitFor(() => expect(screen.getByTestId('key').textContent).not.toBe('k-first'));
-    expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('700');
-  }
 });
 
-it('sent while its form is closed: the form opens as a new one, and not under the key that is used', async () => {
+it.each([1, 7])('a sale of %s days ago that the outbox gave up: it may be recorded, a new sale asks first, and Send again sends the same one', async (days) => {
+  const { offline, show } = await openedAfter(days, SALE);
+  show(<RecordSale />);
+  await giveUp(offline);
+  expect((await screen.findByTestId('maybe-saved')).textContent).toContain('This may already be recorded, so check whether it was recorded before you enter it again.');
+  expect(document.body.textContent).not.toContain('Not recorded');
+  asksFirst('Start a new sale');
+  answer(201, { id: 'made', sale_no: 'RS00000001' });
+  network.mockClear();
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Send again' })));
+  await waitFor(() => expect(states(offline)[0]).toEqual(['k-first', 'sent']));
+  await act(async () => offline.engine.syncNow());
+  expect(states(offline)[1]).toEqual(['k-second', 'sent']);
+  expect(posts()).toEqual(['k-first', 'k-second']);
+});
+
+it.each([1, 7])('an expense of %s days ago that the outbox gave up: the same', async (days) => {
+  const { offline, show } = await openedAfter(days, 'expense:x', expense);
+  show(<Form name="expense:x" />);
+  await giveUp(offline);
+  expect(screen.getByRole('status').textContent).toBe('This may already be recorded, so check whether it was recorded before you enter it again.');
+  asksFirst('Start again');
+  expect(button('Send again')).toBeTruthy();
+});
+
+it.each([['sale', 1], ['sale', 7], ['expense', 1], ['expense', 7]] as const)('a %s of %s days ago that the server refused: its words, and a new entry asks first', async (kind, days) => {
+  answer(422, { code: 'validation_failed', detail: 'Test refusal.' });
+  const { offline, show } = await openedAfter(days, kind === 'sale' ? SALE : 'expense:x', kind === 'sale' ? undefined : expense);
+  show(kind === 'sale' ? <RecordSale /> : <Form name="expense:x" />);
+  await act(async () => offline.engine.sync());
+  await waitFor(() => expect(screen.getByTestId('maybe-saved').textContent).toContain('Not recorded: Test refusal.'));
+  asksFirst(kind === 'sale' ? 'Start a new sale' : 'Start again');
+});
+
+it('the list of what waits says the same of a sale that was given up, and keeps the reason', async () => {
+  const { offline, show } = await openedAfter(1, SALE);
+  await giveUp(offline);
+  const { SyncStatus } = await import('./sync-status');
+  show(<SyncStatus />);
+  fireEvent.click(screen.getAllByRole('button')[0]!);
+  expect((await screen.findAllByText('This may already be recorded, so check whether it was recorded before you enter it again.')).length).toBeGreaterThan(0);
+  expect(document.body.textContent).toContain('The server did not take this sale after 8 tries');
+  expect(document.body.textContent).not.toContain('Not recorded');
+});
+
+/** Saves `amount` as a form does, under `key`. */
+function saver(offline: Awaited<ReturnType<typeof openedAfter>>['offline']) {
+  const { result } = renderHook(() => useEntrySave(), {
+    wrapper: ({ children }) => <StaffContext.Provider value={{ me, branch }}><OfflineProvider value={offline}>{children}</OfflineProvider></StaffContext.Provider>,
+  });
+  const send = vi.fn(async () => ({ id: 'by-the-form' }));
+  return { result, send, save: (key: string) => act(async () => void (await result.current.save({ kind: 'expense', body: expense.body, key, branchId: branch, detail: 'Test' } as never, send))) };
+}
+
+it('the same amount and details typed again, the form left, the first one answered, and the form opened again: recorded as an entry of its own', async () => {
   const { offline, show } = await openedAfter(7, 'expense:x', expense);
+  const first = show(<Form name="expense:x" />);
+  fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '500' } });
+  const own = screen.getByTestId('key').textContent!;
+  expect(own).not.toBe('k-first');
+  first.unmount();
   await act(async () => offline.engine.sync());
   show(<Form name="expense:x" />);
-  expect(screen.getByTestId('key').textContent).not.toBe('k-first');
+  expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('500');
+  expect(screen.getByTestId('key').textContent).toBe(own);
   expect(screen.queryByTestId('maybe-saved')).toBeNull();
+  // Nothing of the first one is kept any more.
+  expect(Object.values(localStorage).join()).not.toContain('sent-earlier');
+  const { save, send, result } = saver(offline);
+  await save(own);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(result.current.kept).toBeNull();
 });
 
-it('starts a new entry at one tap: the one that waits stays in the outbox and is sent', async () => {
+it('the same amount and details saved while the first one still waits: two entries, each under its key', async () => {
   const { offline, show } = await openedAfter(7, 'expense:x', expense);
   show(<Form name="expense:x" />);
-  fireEvent.click(screen.getByRole('button', { name: 'Start again' }));
-  expect(screen.getByTestId('key').textContent).not.toBe('k-first');
+  const { save, send } = saver(offline);
+  await save(screen.getByTestId('key').textContent!);
+  expect(send).toHaveBeenCalledTimes(1);
   await act(async () => offline.engine.sync());
   expect(posts()).toEqual(['k-first', 'k-second']);
 });
@@ -146,11 +230,38 @@ it('starts a new entry at one tap: the one that waits stays in the outbox and is
 it('saved again from a form that still has it, too old for the form to send: it is said to wait in the outbox, and the form sends nothing', async () => {
   const { offline } = await openedAfter(1, 'expense:x', expense);
   sessionStorage.setItem('bms-key-sent:k-first', String(Date.now() - 6.5 * DAY));
-  const { result } = renderHook(() => useEntrySave(), {
-    wrapper: ({ children }) => <StaffContext.Provider value={{ me, branch }}><OfflineProvider value={offline}>{children}</OfflineProvider></StaffContext.Provider>,
-  });
-  const send = vi.fn();
-  await act(async () => void (await result.current.save({ kind: 'expense', body: expense.body, key: 'k-first', branchId: branch, detail: 'Test' } as never, send)));
+  const { save, send, result } = saver(offline);
+  await save('k-first');
   expect(send).not.toHaveBeenCalled();
   expect(result.current.kept?.id).toBe('k-first');
+});
+
+it('saved again from the form after the outbox gave it up: the outbox sends it, so none is left behind that a later Fix would record again', async () => {
+  const { offline } = await openedAfter(1, 'expense:x', expense);
+  await giveUp(offline);
+  answer(201, { id: 'made' });
+  network.mockClear();
+  const { save, send } = saver(offline);
+  await save('k-first');
+  expect(send).not.toHaveBeenCalled();
+  await waitFor(() => expect(states(offline)[0]).toEqual(['k-first', 'sent']));
+  expect(posts()[0]).toBe('k-first');
+});
+
+it('a save that the form itself is sending is not said to wait in the outbox', async () => {
+  const { offline } = await openedAfter(1, 'expense:x', expense);
+  const { result } = renderHook(() => useHeldInOutbox('k-own'), { wrapper: ({ children }) => <OfflineProvider value={offline}>{children}</OfflineProvider> });
+  const own = { ...offline.engine.snapshot().items[0]!, id: 'k-own', key: 'k-own' };
+  await act(async () => void (await offline.engine.hold(own, 8000)));
+  expect(offline.engine.snapshot().items.some((i) => i.id === 'k-own')).toBe(true);
+  expect(result.current).toBeUndefined();
+  await act(async () => offline.engine.formUnanswered('k-own'));
+  expect(result.current?.id).toBe('k-own');
+  // Nor one that a manager discarded: the outbox sends it no more, so the form asks as before.
+  await act(async () => {
+    await offline.store.putItem({ ...own, state: 'discarded', discardedAt: Date.now() });
+    await offline.engine.load();
+  });
+  expect(offline.engine.snapshot().items.some((i) => i.state === 'discarded')).toBe(true);
+  expect(result.current).toBeUndefined();
 });

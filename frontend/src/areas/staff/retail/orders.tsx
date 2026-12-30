@@ -12,8 +12,7 @@ import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { EmptyState } from '../../../components/states';
 import { useStaff } from '../context';
-import { onlyToCheck } from '../../../api/sent-keys';
-import { ClearForm } from './clear-form';
+import { ClearForm, SentEarlier } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import {
@@ -360,13 +359,14 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
       </div>
       <Hint full>Saving keeps these items aside, so they are not sold at the till. Nothing is paid until the order is delivered.</Hint>
       {problem && draft.lines.length > 0 && <Note>{problem}</Note>}
+      <SentEarlier formKey={key} />
       <Problem error={save.error} />
       <ActionBar aside={delivering}>
         <BusyButton busy={save.isPending} type="submit" className={delivering ? undefined : 'rt-primary'} notReady={problem !== null} data-tour="order-save">
           <ActionWords amount={instead ? undefined : buttonAmount(items + fee)}>Save the order</ActionWords>
         </BusyButton>
       </ActionBar>
-      {(draft.lines.length > 0 || onlyToCheck(key)) && <ClearForm save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>Clear this order</ClearForm>}
+      {draft.lines.length > 0 && <ClearForm save={save} formKey={key} onClear={() => { discard(); save.reset(); }}>Clear this order</ClearForm>}
     </form>
   );
 }
