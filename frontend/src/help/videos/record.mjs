@@ -62,6 +62,8 @@ export const CLOSING = 2.2;
 export const LONGEST_WAIT = 1.5;
 /** An error that goes sooner than this was never readable. */
 const BLINK = 0.25;
+/** The browser may send the last frame of a loading screen this long after the page said it was ready. */
+const LATE_FRAME = 0.15;
 const MAX_BYTES = 8 * 1024 * 1024;
 
 export const VOICE = {
@@ -166,8 +168,10 @@ export function spans(said, end) {
  */
 export function timeline(frames, pauses, t0, total, waits = []) {
   const cutBefore = (ts) => pauses.reduce((sum, p) => sum + (p.to <= ts ? p.to - p.from : 0), 0);
+  // The frame of a loading screen may come just after the page said it was ready; it goes too when the ready one follows it.
+  const late = (f, i) => waits.some((w) => f.ts >= w.to && f.ts < w.to + LATE_FRAME) && (frames[i + 1]?.ts ?? Infinity) < f.ts + 2 * LATE_FRAME;
   const kept = frames
-    .filter((f) => !pauses.some((p) => f.ts > p.from && f.ts < p.to) && !waits.some((w) => f.ts >= w.from && f.ts < w.to))
+    .filter((f, i) => !pauses.some((p) => f.ts > p.from && f.ts < p.to) && !waits.some((w) => f.ts >= w.from && f.ts < w.to) && !late(f, i))
     .map((f) => ({ ...f, at: f.ts - t0 - cutBefore(f.ts) }))
     .sort((a, b) => a.at - b.at);
   // A frame from before the first step (the page settling) is the first picture, shown from 0.
@@ -276,6 +280,8 @@ export async function openContext(browser, script, { mock = true, overlay = true
     try {
       localStorage.setItem('bms.theme', 'light');
       localStorage.setItem('bms.entry-location', 'no');
+      // The development build mounts each part twice, which takes a photo's preview away before it shows; the built app does not.
+      URL.revokeObjectURL = () => undefined;
     } catch {
       // A page that keeps nothing still records; the questions then show.
     }

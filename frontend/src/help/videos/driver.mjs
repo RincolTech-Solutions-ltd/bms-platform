@@ -19,7 +19,7 @@ import { BLUE } from './frame.mjs';
 import { pictureSvg, pngOf } from './pictures.mjs';
 
 /** Words that say a screen is not ready. The app writes "Loading" and "Searching" with what it loads after it. */
-export const WAITING = /^\s*(Loading|Searching|Checking the (loans|prices|selling price|internet))\b/;
+export const WAITING = /^\s*(Loading|Searching|Checking (the (loans|prices|selling price|internet|latest)|against the))\b/;
 /** Words that say something went wrong; "Not here." is the answer of the recorder for a call no practice data answers. */
 export const BROKEN = /^\s*(Not here\.|Something went wrong|(The [\w ]+ )?[Cc]ould not (be )?(load|read|reach)|No internet|Page not found)/;
 
@@ -65,7 +65,11 @@ export const OVERLAY = `() => {
     if (own) return el;
     // A figure with its warning sign is one thing: the whole answer of its row.
     const answer = el.closest('dd');
-    if (answer && answer.getBoundingClientRect().height <= r.height + 14) return answer;
+    if (answer) {
+      const all = document.createRange();
+      all.selectNodeContents(answer);
+      if (all.getBoundingClientRect().height <= r.height + 14) return answer;
+    }
     // Words beside their figure on one line (Change to give, UGX 1,000) are ringed with it: the line, or the box that holds only it.
     let line = el;
     for (let up = el.parentElement, i = 0; up && i < 3; up = up.parentElement, i += 1) {
@@ -88,7 +92,9 @@ export const OVERLAY = `() => {
       range.selectNodeContents(el);
       const t = range.getBoundingClientRect();
       if (t.width > 0 && t.height > 0) {
-        const x = Math.max(t.x, b.x), y = Math.max(t.y, b.y - 2);
+        // A sign drawn before the words (the warning triangle of a late payment) belongs to them.
+        const sign = !/^(none|normal)$/.test(getComputedStyle(el, '::before').content);
+        const x = sign ? b.x : Math.max(t.x, b.x), y = Math.max(t.y, b.y - 2);
         r = { x, y, w: Math.min(t.right, b.right) - x, h: Math.min(t.bottom, b.bottom + 2) - y };
       }
       r = { x: r.x - 5, y: r.y - 1, w: r.w + 10, h: r.h + 2 };
@@ -107,9 +113,33 @@ export const OVERLAY = `() => {
     return { x: r.x - gap, y: r.y - gap, w: r.w + 2 * gap, h: r.h + 2 * gap, radius: radius + gap, inner: r };
   };
 
+  /** How far a ring round bare words gives way to the words just above and below it: up to 4 px, so it never cuts their letters. */
+  const giveWay = (el) => {
+    const give = { top: 0, bottom: 0 };
+    if (drawn(el) && round(el)) return give;
+    const p = place(el), middle = p.y + p.h / 2;
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!n.data.trim() || el.contains(n)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const t of range.getClientRects()) {
+        if (t.right <= p.x || t.left >= p.x + p.w) continue;
+        const top = t.top + t.height * 0.15, bottom = t.bottom - t.height * 0.1;
+        if (bottom > p.y && bottom < p.y + 10 && bottom < middle) give.top = Math.max(give.top, Math.min(4, bottom - p.y));
+        if (top < p.y + p.h && top > p.y + p.h - 10 && top > middle) give.bottom = Math.max(give.bottom, Math.min(4, p.y + p.h - top));
+      }
+    }
+    return give;
+  };
+  const spot = (g) => {
+    const p = place(g.el);
+    return { ...p, y: p.y + g.give.top, h: p.h - g.give.top - g.give.bottom };
+  };
+
   let rings = [];
   const draw = (g) => {
-    const p = place(g.el);
+    const p = spot(g);
     const key = [p.x, p.y, p.w, p.h].map((n) => n.toFixed(1)).join();
     if (key !== g.key) {
       g.key = key;
@@ -123,7 +153,7 @@ export const OVERLAY = `() => {
   const hit = (x, y) => document.elementFromPoint(x, y);
   /** What is wrong with a ring now: off the screen, its control under something else, or the ring over part of other words. */
   const wrong = (g) => {
-    const p = place(g.el);
+    const p = spot(g);
     const name = '"' + words(g.el) + '"';
     if (!g.el.isConnected || p.inner.w < 4 || p.inner.h < 4) return name + ' is no longer on the screen';
     if (p.x < 0 || p.y < 0 || p.x + p.w > innerWidth + 0.5 || p.y + p.h > innerHeight + 0.5) return name + ' is not whole on the screen';
@@ -193,7 +223,8 @@ export const OVERLAY = `() => {
         box.className = 'wt-ring';
         S(box, { position: 'fixed', zIndex: '2147483645', border: '3px solid ${BLUE}', pointerEvents: 'none', boxSizing: 'border-box',
           boxShadow: '0 0 0 4px rgba(0,174,239,.2)' });
-        const g = { el: shape(el), box, key: '' };
+        const target = shape(el);
+        const g = { el: target, box, key: '', give: giveWay(target) };
         draw(g);
         root.append(box);
         box.animate([{ opacity: 0, transform: 'scale(1.04)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 180, easing: 'ease-out' });
@@ -205,7 +236,7 @@ export const OVERLAY = `() => {
     /** What is wrong with the rings on the screen now, in words. */
     checks() { return rings.map(wrong).filter(Boolean); },
     /** Whether the control stands whole on the screen, under nothing: then no scroll is needed. */
-    clearOf(el) { return wrong({ el: shape(el) }) === null; },
+    clearOf(el) { const target = shape(el); return wrong({ el: target, give: giveWay(target) }) === null; },
     /** Where the picture of the control is, for a test that compares it with the browser's own answer. */
     where() { return rings.map((g) => { const r = g.box.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }); },
     ready() { look(); return now === null; },

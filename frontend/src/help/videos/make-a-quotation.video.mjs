@@ -42,7 +42,7 @@ export default {
     },
     {
       caption: 'Add the next item',
-      say: 'Add 4 cartons of sugar the same way.',
+      say: 'Add the next item the same way. Find the sugar, tap By the carton, and type 4 cartons.',
       async run(d) {
         await pick(d, itemPicker(d.page), 'sugar', 'Sugar 1kg packet');
         await sellBy(d, 1, /^By the carton \(20 pieces\)/);
@@ -97,7 +97,8 @@ export default {
         const done = d.page.locator('main').getByText(/^QT-MD-/).first();
         await d.see(done, 'the quotation shows under Made into a sale');
         await d.scrollTo(done);
-        await d.tap(done);
+        // The row is a line of three parts; it is ringed whole.
+        await d.tap(done, { around: d.page.locator('main').getByRole('listitem').filter({ hasText: /QT-MD-/ }).first() });
         await d.show(d.page.getByRole('dialog').getByText(/^Made into sale /).first());
       },
     },

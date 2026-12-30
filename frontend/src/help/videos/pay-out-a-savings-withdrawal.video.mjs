@@ -27,7 +27,7 @@ export default {
       caption: 'What can be paid out now',
       say: 'Can be paid out now is the balance less the minimum the account keeps and the withdrawal fee.',
       async run(d) {
-        await d.show(accountCard(d.page).getByText('Can be paid out now'));
+        await d.show(accountCard(d.page).locator('.key-figure-row').filter({ hasText: 'Can be paid out now' }).locator('dd'));
       },
     },
     {

@@ -65,7 +65,7 @@ export default {
       caption: 'The payment and what it paid',
       say: 'The payment is under Payments taken, with the sales it paid and how much went to each. It is on the statement too.',
       async run(d) {
-        const taken = d.page.getByText(/UGX 500,000 by Mobile money/).first();
+        const taken = d.page.locator('li.rt-card').filter({ hasText: /UGX 500,000 by Mobile money/ }).first();
         await d.see(taken, 'the payment is under Payments taken');
         await d.scrollTo(taken);
         await d.show(taken);

@@ -27,7 +27,7 @@ export default {
       caption: 'Her balance now',
       say: 'Her account opens with its balance, and what can be paid out now.',
       async run(d) {
-        await d.show(accountCard(d.page).getByText('Balance', { exact: true }));
+        await d.show(accountCard(d.page).locator('.key-figure-value'));
       },
     },
     {

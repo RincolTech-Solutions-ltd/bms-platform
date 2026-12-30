@@ -77,7 +77,10 @@ export default {
       say: 'Tap a bar or a row to go down. Here, 2026 shows its months. Back goes up one step.',
       async run(d) {
         await d.tap(d.page.locator('main .row-list button').filter({ hasText: '2026' }).first());
-        await d.see(d.page.locator('main').getByText('December 2026').first(), 'the months of 2026');
+        const month = d.page.locator('main .row-list button').filter({ hasText: 'December 2026' }).first();
+        await d.see(month, 'the months of 2026');
+        // The screen goes back to its top with the tap: bring the months into view.
+        await d.show(month);
       },
     },
     {
@@ -85,7 +88,9 @@ export default {
       say: 'Net takes off own use and damage, bad debts and expenses. Tap Gross to see sales less what the goods cost.',
       async run(d) {
         await d.tap(d.page.getByRole('radio', { name: 'Gross' }));
-        await d.see(d.page.locator('main').getByText('UGX 500,000').first(), 'December gross profit is 500,000');
+        const month = d.page.locator('main .row-list button').filter({ hasText: 'UGX 500,000' }).first();
+        await d.see(month, 'December gross profit is 500,000');
+        await d.show(month);
       },
     },
     {
