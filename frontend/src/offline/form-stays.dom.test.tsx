@@ -739,6 +739,63 @@ describe('one new customer on Sell, however often it is sent (issue #1756)', () 
       expect(buyer()).toBeNull();
     });
 
+    it('the same press again asks when the customer has another phone, and not when it is the one typed', async () => {
+      await open();
+      number('0772 000 111');
+      lost();
+      await press();
+      createCustomer.mockResolvedValueOnce({ id: 'b8', name: NAME, contact: '0701 000 222', replayed: true });
+      await press();
+      const question = await screen.findByTestId('customer-found');
+      expect(buyer()).toBeNull();
+      lost();
+      fireEvent.click(within(question).getByRole('button', { name: 'Add another customer' }));
+      await waitFor(() => expect(createCustomer).toHaveBeenCalledTimes(3));
+      createCustomer.mockResolvedValueOnce({ id: 'b9', name: NAME, contact: '+256772000111', replayed: true });
+      await press();
+      await waitFor(() => expect(buyer()?.value).toBe('b9'));
+    });
+
+    it.each([['the name is typed again', false], ['the name stands untouched', true]])('offline the phone typed on credit is the first buyer\'s: %s', async (_how, untouched) => {
+      const page = await open();
+      number('0772 000 111');
+      lost();
+      await press();
+      page.net(false);
+      fireEvent.click(screen.getByRole('radio', { name: /cash/i }));
+      fireEvent.click(await row());
+      expect(offlineName()?.value).toBe(NAME);
+      if (!untouched) {
+        fireEvent.change(offlineName() as HTMLInputElement, { target: { value: '' } });
+        fireEvent.change(offlineName() as HTMLInputElement, { target: { value: NAME } });
+      }
+      fireEvent.click(await toKeep(NAME));
+      await waitFor(() => expect(page.phone.engine.snapshot().items).toHaveLength(1));
+      expect(page.phone.engine.snapshot().items[0]?.id === refs()[0]).toBe(untouched);
+    });
+
+    it('a phone left on the credit fields is not taken for a name from the add sheet when the network goes', async () => {
+      const both = { ...admin, module_capabilities: { ...admin.module_capabilities, retail: ['price_lists', 'customer_accounts'] } };
+      const { net, phone } = sell(true, both);
+      fireEvent.click(await screen.findByRole('radio', { name: /credit/i }));
+      await fields();
+      number('0772 000 111');
+      typeName('');
+      fireEvent.click(screen.getByRole('radio', { name: /cash/i }));
+      fireEvent.click(await row());
+      fireEvent.change(await screen.findByLabelText(/^Customer \(optional\)/), { target: { value: ADD_CHOICE } });
+      const sheet = await screen.findByRole('dialog', { name: 'Add a customer' });
+      fireEvent.change(within(sheet).getByLabelText(/^Name of the new customer/), { target: { value: NAME } });
+      lost();
+      fireEvent.click(within(sheet).getByRole('button', { name: 'Add customer' }));
+      await within(sheet).findByText('Failed to fetch');
+      net(false);
+      fireEvent.click(await toKeep(NAME));
+      await waitFor(() => expect(phone.engine.snapshot().items).toHaveLength(1));
+      // The same press, so the same id.
+      expect(phone.engine.snapshot().items[0]?.id).toBe(refs()[0]);
+    });
+
     it('asks nothing about an add of an earlier visit that never reached the server', async () => {
       await open();
       lost();

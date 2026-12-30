@@ -9,7 +9,7 @@ import { newIdempotencyKey } from './idempotency';
 import { canUse } from './permissions';
 import { ScreenToast, useSayDone } from './toast';
 import { Problem } from './ui';
-import { newCustomersOf, samePhone, type NewCustomers, type Press } from './unanswered-customers';
+import { isSure, newCustomersOf, samePhone, type NewCustomers, type Press } from './unanswered-customers';
 
 // A customer chosen from the list on a sale, an order or a quotation (issue #688): the list ends with "+ Add a customer" for
 // whoever may add customers (the Customers screen's permission), which adds one by name in a sheet over the form and chooses
@@ -126,7 +126,7 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
   };
   const answered = (answer: Answer, done: (row: Picked) => void) => {
     const { customer: c, press } = answer;
-    const sure = c.replayed !== true || press.mine;
+    const sure = isSure(press, c);
     const { here, value: chosen } = now.current;
     const stands = newCustomers.stands(press);
     if (stands && here) {

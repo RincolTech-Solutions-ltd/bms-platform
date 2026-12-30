@@ -3,7 +3,8 @@
 // them. Each person has their own on the phone. They go when the customer is chosen, a day after the last press, and at a sign-out.
 //
 // The one rule. The server's answer decides: a customer made now is chosen, and one it already had is asked about. It is not asked
-// only when the same person pressed again: the name and phone stood untouched since the press that made the id.
+// only when the same person pressed again: the name and phone stood untouched since the press that made the id, and the customer has
+// that phone.
 
 interface Unanswered { name: string; phone: string; ref: string; at: number }
 
@@ -65,6 +66,10 @@ export const forgetUnansweredCustomers = (userId: string | undefined): void => w
 
 /** One press of Add, sent under `ref`. `mine`: this name and phone, as they stand in the form, made the id. */
 export interface Press { ref: string; name: string; phone: string; mine: boolean }
+
+/** This answer needs no question. */
+export const isSure = (press: Press, customer: { contact?: string | null; replayed?: boolean }): boolean =>
+  customer.replayed !== true || (press.mine && samePhone(press.phone, customer.contact));
 
 export interface NewCustomers {
   /**
