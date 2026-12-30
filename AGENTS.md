@@ -3141,6 +3141,9 @@ Accepted (this list is the ADR index):
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
+- ADR-251 A form and a save without an answer outlive the closed tab (Accepted, #1734; amends ADR-067 and ADR-088): each tab writes what its money
+  forms hold to `localStorage` for that person and shop (`frontend/src/app/tab-work.ts`), one browser lock for each tab that lives, the next start takes over;
+  a save without an answer goes again within 6 days by the server's clock only; sign-out clears drafts and asks about such a save in its one dialog.
 - ADR-250 An import rehearsal counts file cache as free and leaves room for the live stack (Accepted, #1600; amends ADR-129 decision 5):
   `rh_require_room` in `deploy/restore-drill.sh` asks its need and 128 MB more (`RH_LIVE_MB`); all its containers are the kernel's first choice.
 - ADR-249 An entry of the phone is recorded once, however late it is sent again (Accepted, #1740; amends ADR-067): its key and the record it

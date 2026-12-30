@@ -1,0 +1,6 @@
+{
+  "text": "An expense you were typing is still there when you close the app and open it again.",
+  "to": "/staff/retail/expenses/new",
+  "module": "retail",
+  "needs": ["retail.expense.record"]
+}
