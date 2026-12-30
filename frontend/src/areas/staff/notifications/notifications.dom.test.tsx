@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { THEME_KEY, resetThemeMemory } from '../../../app/theme-mode';
-import type { createPush, PushState } from '../../../push/push';
+import { PushFailed, type createPush, type PushState } from '../../../push/push';
 
 /** A button that may be pressed: not disabled, and not a primary button whose form is still not ready (issue #526). */
 const ready = (b: unknown) => !(b as HTMLButtonElement).disabled && (b as HTMLElement).getAttribute('data-not-ready') !== 'true';
@@ -15,7 +15,7 @@ const ready = (b: unknown) => !(b as HTMLButtonElement).disabled && (b as HTMLEl
 
 const list = vi.fn();
 const remove = vi.fn();
-vi.mock('../../../api/push', () => ({ pushApi: { list: (...a: unknown[]) => list(...a), remove: (...a: unknown[]) => remove(...a), config: vi.fn() } }));
+vi.mock('../../../api/push', () => ({ pushApi: { list: (...a: unknown[]) => list(...a), remove: (...a: unknown[]) => remove(...a), config: vi.fn() }, PushError: class extends Error {} }));
 
 type Push = ReturnType<typeof createPush>;
 
@@ -64,6 +64,8 @@ describe('the switch', () => {
     await show(push);
     await waitFor(() => expect(ready(toggle())).toBe(true));
     fireEvent.click(toggle());
+    // Inside the tap itself, not a moment later: Safari drops a question that comes after a wait (issue #1779).
+    expect(push.enable).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(toggle().checked).toBe(true));
     expect(push.enable).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('status').textContent).toContain('On. This device will tell you');
@@ -98,12 +100,15 @@ describe('the switch', () => {
 
   it('shows a failure in plain words and leaves the switch where it was', async () => {
     const push = fakePush('off');
-    push.enable.mockRejectedValue(new Error('Could not turn notifications on for this device.'));
+    push.enable.mockRejectedValueOnce(new PushFailed('no_answer'));
     await show(push);
     await waitFor(() => expect(ready(toggle())).toBe(true));
     fireEvent.click(toggle());
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Could not turn notifications on'));
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Notifications are not on yet. Check your internet, then try again.'));
     expect(toggle().checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(toggle().checked).toBe(true));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

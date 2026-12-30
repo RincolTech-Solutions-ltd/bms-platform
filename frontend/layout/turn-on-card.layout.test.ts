@@ -1,0 +1,76 @@
+import { chromium, type Browser } from 'playwright';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openLayout, settle } from './open';
+
+// The card that offers notifications and the switch of the Notifications page (issue #1779) in Chromium on an iPhone 390 wide: nothing is
+// cut off, and no more than the card's own padding and one gap stands round its buttons. The page is layout/turn-on-card.html.
+
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1';
+let browser: Browser;
+beforeAll(async () => {
+  browser = await chromium.launch();
+});
+afterAll(async () => {
+  await browser?.close();
+});
+
+async function open(address: string) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, userAgent: IPHONE, hasTouch: true, isMobile: true });
+  // The installed app: the card is for it.
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+  await openLayout(page, address, page.locator('.notify-card, [role=switch]'));
+  return page;
+}
+const shot = async (page: Awaited<ReturnType<typeof open>>, name: string) => {
+  if (process.env.LAYOUT_SHOTS) await page.screenshot({ path: `${process.env.LAYOUT_SHOTS}/${name}.png` });
+};
+
+const ENDS = [
+  ['asking', null],
+  ['busy', 'This can take up to a minute.'],
+  ['on', 'Notifications are on.'],
+  ['failed', 'Check your internet, then try again.'],
+  ['blocked', 'Open Settings, tap Notifications, find this app, then allow them.'],
+] as const;
+
+describe.each(['light', 'dark'])('turning notifications on at 390px, %s (#1779)', (theme) => {
+  it.each(ENDS)('the card: %s', async (end, words) => {
+    const page = await open(`layout/turn-on-card.html?theme=${theme}&end=${end}`);
+    const card = page.locator('.notify-card');
+    if (words) {
+      await page.getByRole('button', { name: 'Turn on' }).click();
+      await page.getByText(words).waitFor();
+    }
+    await settle(card);
+    await shot(page, `card-${end}-${theme}`);
+    const got = await card.evaluate((el) => {
+      const pad = (side: string) => parseFloat(getComputedStyle(el).getPropertyValue(`padding-${side}`));
+      const box = el.getBoundingClientRect();
+      const rows = [...el.children].map((c) => c.getBoundingClientRect()).sort((a, b) => a.top - b.top);
+      const below = rows.map((r, i) => Math.round(r.top - Math.max(...rows.slice(0, i).map((p) => p.bottom), box.top + pad('top') + 1)));
+      const bottom = Math.max(...rows.map((r) => r.bottom));
+      return { gaps: below.slice(1), over: Math.round(box.bottom - pad('bottom') - 1 - bottom), cut: el.scrollWidth > el.clientWidth, page: document.documentElement.scrollWidth };
+    });
+    expect(Math.max(0, ...got.gaps), JSON.stringify(got)).toBeLessThanOrEqual(12);
+    expect(got.over).toBeLessThanOrEqual(1);
+    expect(got.cut).toBe(false);
+    expect(got.page).toBeLessThanOrEqual(390);
+    if (end === 'failed') expect(await card.getByRole('button', { name: 'Try again' }).isVisible()).toBe(true);
+    await page.close();
+  });
+
+  it.each(ENDS)('the switch: %s', async (end, words) => {
+    const page = await open(`layout/turn-on-card.html?page=1&theme=${theme}&end=${end}`);
+    const toggle = page.getByRole('switch');
+    await page.getByText('Off. Turn it on').waitFor();
+    if (words) {
+      await toggle.click({ force: true });
+      await page.getByText(end === 'on' ? 'On. This device' : words).waitFor();
+    }
+    await settle(page.locator('main'));
+    await shot(page, `page-${end}-${theme}`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    if (end === 'failed') expect(await page.getByRole('button', { name: 'Try again' }).isVisible()).toBe(true);
+    await page.close();
+  });
+});
