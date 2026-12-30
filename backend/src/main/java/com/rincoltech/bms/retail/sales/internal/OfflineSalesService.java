@@ -38,6 +38,9 @@ class OfflineSalesService {
     static final String CLASH = "retail.sale_clash";
     static final String FAILURE = "retail.offline_failure";
 
+    /** The code of a sale the phone gave up on: it had no certain answer, so it may already be recorded. */
+    static final String GAVE_UP = "not_taken_after_retries";
+
     /** The largest sale request a device may report with a refusal, as JSON (ADR-067 decision 8). */
     static final int MAX_REQUEST_BYTES = 64 * 1024;
 
@@ -102,7 +105,8 @@ class OfflineSalesService {
 
     /**
      * The device of the person who made the sale reports a refusal. Idempotent on the client sale id: a second report of an
-     * open one returns it; a retry refused again goes back to open with the new words; a decided one is returned as it is. A
+     * open one gives it the newest words, and so does a retry refused again, which goes back to open; a decided one is
+     * returned as it is. A sale the phone once gave up on stays one that may already be recorded (issue #1763). A
      * report of a sale already recorded under its id is closed by that sale only when it is the same request (the same
      * request hash); any other is a conflict and stays open, whatever refusal code the device sends.
      */
@@ -152,8 +156,8 @@ class OfflineSalesService {
             }
             if (saleId != null) {
                 repo.closeAsRecorded(existing.id(), saleId);
-            } else if (existing.status().equals("retry")) {
-                repo.reopen(existing.id(), r.code(), r.message());
+            } else if (List.of("open", "retry").contains(existing.status())) {
+                repo.refusedAgain(existing.id(), r.code(), r.message());
             }
         }
         return repo.failureByClient(r.clientSaleId(), false).orElseThrow();

@@ -42,6 +42,7 @@ import { keptWords, type Kept } from '../../../offline/entries';
 import { lastOnline } from '../../../offline/connectivity';
 import { newItemsOf } from '../../../offline/catalogue';
 import { forgetDraft, newIdempotencyKey, restoredDraft } from './idempotency';
+import { Reach } from '../../../offline/not-the-internet';
 
 // Stock-take (FR-RET-08): count the products of a branch, review the variance the server works
 // out, then commit to write the adjustments. Only counted rows are sent.
@@ -741,7 +742,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   if (draft) {
     return (
       <>
-        {draft.id === PHONE_REVIEW && <p className="hint" data-testid="count-phone-review">{PHONE_REVIEW_WORDS}</p>}
+        {draft.id === PHONE_REVIEW && <p className="hint" data-testid="count-phone-review"><Reach>{PHONE_REVIEW_WORDS}</Reach></p>}
         <StocktakeReview key={draft.id} stocktake={draft} busy={commit.isPending || keep.isPending} onCommit={(acknowledged) => {
           if (draft.id === PHONE_REVIEW) return keep.mutate({ acknowledged, from: draft, key: newIdempotencyKey() });
           if (!markMoved()) return commit.mutate(acknowledged);
@@ -1081,7 +1082,7 @@ export function StocktakePage() {
   const fresh = branchId !== null && branchId === (opened ?? branchId);
   return (
     <Gate screen="stocktake" title={WORDS.countStock}>
-      {!online && <p role="status" className="alert alert-warning" data-testid="count-offline-before">{COUNT_OFFLINE_BEFORE}</p>}
+      {!online && <p role="status" className="alert alert-warning" data-testid="count-offline-before"><Reach>{COUNT_OFFLINE_BEFORE}</Reach></p>}
       {branchId === null ? (
         <BranchRequired permissions={needsOf('stocktake')} stocking />
       ) : (

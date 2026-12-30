@@ -179,7 +179,10 @@ left, the branch, the period, the person's roles.
    (`.../retry`: the seller's device sends it on its next sync, with the same client sale id and the same
    `Idempotency-Key`: a refused request leaves no key row, since the key row and the sale commit or roll back together, so
    the key is free to send again) or discards it
-   with a reason of at least 5 characters after a confirmation (`.../discard`, audited `retail.offline_sale.discarded`). A
+   with a reason of at least 5 characters after a confirmation (`.../discard`, audited `retail.offline_sale.discarded`).
+   While a report is not decided, a later one of the same sale gives it the newest code and message (issue #1763, `V204`). Once
+   the phone gave up on a sale (`not_taken_after_retries`) it may already be recorded, and the managers' list keeps saying so:
+   a refusal that comes after that changes the message only, also after a retry, though the phone itself counts it. A
    discarded failure is marked discarded on the seller's device on its next sync, shown for a day and never sent again. The
    server refuses a sale whose client sale id belongs to a discarded failure, before any other check of the sale, with 422
    `offline_sale_discarded`, whatever key it carries; the device marks it discarded on that answer too. A failure later recorded as a sale is closed by
@@ -219,7 +222,9 @@ left, the branch, the period, the person's roles.
     with the state in words beside it (Online, Offline, Syncing; never colour alone) and "3 waiting to sync" ("3 waiting" on a
     narrow screen) when the outbox is not empty. While an entry failed (refused or given up) that comes first (issue #1762): a warning
     icon in place of the dot, how many need attention in place of how many wait, and "2 entries need your attention" as the heading
-    of the sheet, with online or offline in words below it. A failed entry never stands under a green dot. Tapping it opens a sheet
+    of the sheet, with online or offline in words below it. A failed entry never stands under a green dot, and neither does an expired sign-in
+    ("Sign in again", issue #1766). The sign shows too for a sale that a manager discarded. Opening the sheet reads the outbox again, since another
+    tab may have changed it. Tapping it opens a sheet
     listing queued and failed sales (time, branch, total, the reason of a failure), a Sync now button and, for a holder of
     `retail.offline.resolve`, the failures other people reported. It is mounted in `frontend/src/areas/staff/route.tsx`, not in
     the shell, and is drawn only for a person who holds `retail.sale.create`.

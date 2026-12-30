@@ -54,6 +54,7 @@ import { mustSetUp } from './two-step/state';
 import { useFirstStep } from './retail/first-items';
 import { NameYourShop, ShopAskOwner, shopGuarded } from './retail/name-your-shop';
 import { MyDetailsSheet } from './users/contact-editor';
+import { Reach } from '../../offline/not-the-internet';
 
 // Issue #1348 (review of #1350): a name typed in an add sheet outlives it only when the session ended (the person is on the
 // way to sign in), and opens its sheet again only on the screen that sign-in brought the same person back to.
@@ -477,7 +478,7 @@ function StaffLayout() {
                 <OwnTwoStep blocking />
               ) : guarded ? (
                 namedShop !== null ? (
-                  <p role="status" data-testid="shop-opening">{online ? 'Opening your shop' : 'Saved. Your shop opens when you are back online.'}</p>
+                  <p role="status" data-testid="shop-opening">{online ? 'Opening your shop' : <Reach>Saved. Your shop opens when you are back online.</Reach>}</p>
                 ) : shopStep === 'shop' ? (
                   <NameYourShop me={profile} onNamed={onNamed} />
                 ) : (

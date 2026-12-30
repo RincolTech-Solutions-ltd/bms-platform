@@ -28,6 +28,7 @@ import { useMedia } from '../../../components/side-menu';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { Reach } from '../../../offline/not-the-internet';
 
 // Price lists (ADR-033, issue #195; docs/specs/trade-capabilities.md section 3). A list holds the price of an item in a
 // unit (its base unit or a pack) from a quantity and for a date range. The retail price stays the item's own and is
@@ -261,7 +262,7 @@ function EndPrice({ list, item, today, busy, error, onEnd, onClose }: {
           {changed && !error && <p role="status" data-testid="changed-already">This price was changed already, so there is nothing to end.</p>}
           {!changed && <p>{(item.valid_from ?? '') > today ? `It will not start on ${showDate(item.valid_from)}.` : (item.valid_from ?? '') === today ? 'It stops now.' : 'Today is its last day.'}</p>}
           {known && !changed && <p role="status" data-testid="after-ending"><Amounts>{afterEnding(item, known, list.strict === true, today, showDate, product.data)}</Amounts></p>}
-          {!online && <p role="status">You are offline. Ending a price needs the internet.</p>}
+          {!online && <p role="status"><Reach>You are offline. Ending a price needs the internet.</Reach></p>}
           {online && !known && !rows.error && !product.error && <p className="loading">Loading</p>}
           <Problem error={rows.error ?? product.error} />
           <Problem error={error && new Error(error)} />

@@ -34,6 +34,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
 import { RetailRefused } from '../switched-off';
+import { Reach } from '../../../offline/not-the-internet';
 
 // One credit buyer's account (customer_accounts capability, ADR-033, issue #196): the limit and the terms, what is owed,
 // the payments taken, and the statement; Record payment opens the page that takes one (customer-payment.tsx, issue #1510). A seller
@@ -171,7 +172,7 @@ export function ReceiptList({ items, canReverse, busy, error, nameOf, onReverse,
             {r.allocation === 'manual' ? ' (chosen by hand)' : ''}
           </p>
           {r.status === 'reversed' && <p className="hint">Reversed: {r.reverse_reason}</p>}
-          {r.status !== 'reversed' && waiting?.(r.id) && <p className="hint" data-testid="reversal-waiting">{waiting(r.id) === 'sent' ? 'The reversal is sent. The payments are being loaded again.' : 'Reversal saved on this phone. It is sent when the phone is back online.'}</p>}
+          {r.status !== 'reversed' && waiting?.(r.id) && <p className="hint" data-testid="reversal-waiting">{waiting(r.id) === 'sent' ? 'The reversal is sent. The payments are being loaded again.' : <Reach>Reversal saved on this phone. It is sent when the phone is back online.</Reach>}</p>}
           {r.status !== 'reversed' && !waiting?.(r.id) && canReverse(r.branch_id) && reversing !== r.id && (
             <p><button type="button" className="btn-sm" onClick={() => { setReversing(r.id ?? null); setReason(''); }} aria-label={`Reverse payment ${r.receipt_no}`}>Reverse</button></p>
           )}
@@ -360,7 +361,7 @@ export function AccountScreen({ customerId, me }: { customerId: string; me: Retu
       <RecordPaymentLink customerId={customerId} name={account.data?.name} owed={balance.data?.balance_minor ?? 0} payable={owing.some((s) => canPay(me, s))} main tour="account-pay" />
       <section aria-label="Payments taken" data-tour="account-payments">
         <h2>Payments taken</h2>
-        {reverseEntries.offlineMode && <p className="hint" data-testid="reverse-offline-before">{REVERSE_OFFLINE_BEFORE}</p>}
+        {reverseEntries.offlineMode && <p className="hint" data-testid="reverse-offline-before"><Reach>{REVERSE_OFFLINE_BEFORE}</Reach></p>}
         <ReceiptList
           items={payments.data?.pages.flatMap((p) => p.items ?? []) ?? []}
           more={payments.hasNextPage}

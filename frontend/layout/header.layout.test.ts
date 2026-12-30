@@ -68,7 +68,10 @@ const SYNC: [sync: string, waiting: number, name: string | null, shows: string, 
   ['offline', 3, 'Offline, 3 waiting to sync', '3'],
   ['syncing', 3, 'Syncing, 3 waiting to sync', '3'],
   // Issue #1762: how many failed, not how many wait.
-  ['online', 3, '2 entries need your attention, Online, 1 waiting to sync', '2', 2],
+  ['online', 3, '2 need attention, Online, 1 waiting to sync', '2', 2],
+  // Issue #1766: an expired sign-in is never a green dot, and what a manager discarded has the sign too.
+  ['online&signin=1', 3, 'Sign in again, Online, 3 waiting to sync', '3'],
+  ['online&gone=1', 1, 'Online, 1 discarded', '1'],
 ];
 
 /** Every target of the bar: on screen, 48px each way, at least 7.5px (8 less rounding) from the next, in the order Tab takes. */
@@ -323,6 +326,32 @@ describe.each([360, 412])('the offline banner at %ipx wide', (width) => {
     expect(await page.getByText(/You are offline/).count()).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await page.close();
+  });
+});
+
+// Issue #1766: the signs that somebody must act on, on the smallest phone and where they are words again, from 430px up to the laptop's bar.
+describe.each([320, 430, 480, 719])('the signs that ask for somebody at %ipx', (width) => {
+  describe.each([1, 2])('at font scale %i', (font) => {
+    it.each([
+      ['signin=1&waiting=3', 'Sign in again', '3'],
+      ['failed=2&waiting=3', '2 need attention', '2'],
+      ['gone=1&waiting=1', 'Online 1 discarded', '1'],
+    ])('%s fits', async (state, words, number) => {
+      const page = await browser.newPage({ viewport: { width, height: 700 }, hasTouch: true, isMobile: true });
+      const button = page.locator('.staff-bar-top .sync-button');
+      await openLayout(page, `layout/header.html?font=${font}&ask=1&${state}&branch=${encodeURIComponent('Store 1 140025')}`, button);
+      await settle(button);
+      await settle(page.locator('.staff-bar-top'));
+      // The parts with any width: the words where the screen is 26 letters wide, else the number.
+      const parts = await button.locator('.sync-word, .sync-long, .sync-short, .sync-number').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width > 1).map((el) => el.textContent).join(' '));
+      expect(parts).toBe(width >= 430 && width >= 26 * 16 * font ? words : number);
+      // Nothing of the words is cut or runs over what stands beside the button.
+      expect(await button.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      expect((await checkTargets(page, width)).length).toBe(4);
+      // Something of the shop's name is still there.
+      expect(await page.locator('.staff-bar-top .top-title-words').evaluate(visibleText)).toMatch(/^S/);
+      await page.close();
+    });
   });
 });
 

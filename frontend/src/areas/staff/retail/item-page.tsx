@@ -22,6 +22,7 @@ import { milliOf, showDate } from './maths';
 import { StockTag, stockWord, useIsOut, type StockWord } from './stock-rows';
 import { dayOf } from './usage-history';
 import { ClosedNotCounted, Gate, Money, Problem, useBranchView } from './ui';
+import { Reach } from '../../../offline/not-the-internet';
 
 // The item page (issue #813, ADR-121): the owner checks that stock tallies by opening one item, as the old app allowed. At the top
 // what each shop holds of it, then every delivery, sale, move in and out, use, damage, count and correction, newest first, with
@@ -137,7 +138,7 @@ function BuyingPrices({ productId }: { productId: string }) {
   return (
     <details className="rt-card" data-testid="item-price-history" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>Price history</summary>
-      {open && history.isPending && (history.fetchStatus === 'paused' ? <p className="muted">The price history shows when the phone is back online.</p> : <SkeletonList label="Loading the price history" />)}
+      {open && history.isPending && (history.fetchStatus === 'paused' ? <p className="muted"><Reach>The price history shows when the phone is back online.</Reach></p> : <SkeletonList label="Loading the price history" />)}
       <Problem error={history.error} />
       {history.data && <PriceHistory changes={history.data} />}
     </details>
@@ -258,7 +259,7 @@ export function ItemPage() {
     <Gate screen="stock" title={item.data?.description ?? 'Item'}>
       {onPhone.shown ? <ItemOnPhone saved={onPhone.shown} branchId={branchId} onChanging={onPhone.onChanging} />
         : item.isPending && (online ? <SkeletonList label="Loading the item" />
-          : <p className="empty-state" role="status">This item is not on this phone yet. It shows when you are online.</p>)}
+          : <p className="empty-state" role="status"><Reach>This item is not on this phone yet. It shows when you are online.</Reach></p>)}
       {/* A read that was waiting for the internet may still ask for an item not sent yet: that the server does not know it is no news. */}
       <Problem error={saved?.noServerId ? null : item.error} />
       {/* Keyed on the shop: this page stays mounted when `?branch=` or the shop at the top changes, and the shop is chosen on mount. */}

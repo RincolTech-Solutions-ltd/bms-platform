@@ -240,12 +240,16 @@ class OfflineSalesRepository {
                 .list();
     }
 
-    /** A retry that was refused again: open with the new refusal. */
-    void reopen(UUID id, String code, String message) {
+    /**
+     * The newest words of the phone for a report not decided yet, which is open again after a retry. Once the phone gave up
+     * on the sale, a later refusal gives new words but not a new code: an earlier send may still have recorded it.
+     */
+    void refusedAgain(UUID id, String code, String message) {
         jdbc.sql("""
-                        UPDATE retail_offline_failures SET status = 'open', code = ?, message = ?, updated_at = now()
-                         WHERE id = ?
-                        """).params(code, message, id).update();
+                        UPDATE retail_offline_failures
+                           SET status = 'open', code = CASE WHEN code = ? THEN code ELSE ? END, message = ?, updated_at = now()
+                         WHERE id = ? AND status IN ('open', 'retry')
+                        """).params(OfflineSalesService.GAVE_UP, code, message, id).update();
     }
 
     void decide(UUID id, String status, UUID by, String discardReason) {

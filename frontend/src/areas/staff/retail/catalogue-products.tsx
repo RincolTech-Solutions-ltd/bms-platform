@@ -65,6 +65,7 @@ import { useAddressOpen } from '../../../app/back';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { useWhileHere } from '../../../app/ui/still-here';
+import { Reach } from '../../../offline/not-the-internet';
 
 // Items (#146): list with search, category and active filters; add and edit an item's
 // description, category, unit and whether it is on sale (issue #493: added inside a category, the item
@@ -438,8 +439,8 @@ function ProductFields({ product, live = product, edit, category: fixed, onSaved
       {product && <ChangedMeanwhile name={product.description ?? 'the item'} refused={edit.refused} />}
       <h2>{product ? 'Change this item' : fixed ? `Add an item to ${fixed.name}` : 'Add an item'}</h2>
       {/* Issue #1055: said before anything is typed, never after Save. */}
-      {!online && <p role="status" className="alert alert-warning" data-testid="item-offline-before">{product ? CHANGE_ITEM_OFFLINE : keeps ? ADD_ITEM_KEPT : ADD_ITEM_OFFLINE}</p>}
-      {extrasOffline && <p role="alert" className="alert alert-warning" data-testid="item-extras-offline">{ADD_ITEM_EXTRAS_OFFLINE}</p>}
+      {!online && <p role="status" className="alert alert-warning" data-testid="item-offline-before"><Reach>{product ? CHANGE_ITEM_OFFLINE : keeps ? ADD_ITEM_KEPT : ADD_ITEM_OFFLINE}</Reach></p>}
+      {extrasOffline && <p role="alert" className="alert alert-warning" data-testid="item-extras-offline"><Reach>{ADD_ITEM_EXTRAS_OFFLINE}</Reach></p>}
       <FieldsNeededNote />
       {fixed ? (
         <p data-tour="item-category-fixed">Category: <strong>{fixed.name}</strong></p>
@@ -772,7 +773,7 @@ function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { ed
         </ActionBar>
       </form>
       <h2>Price history</h2>
-      {history.isPending && entries.offlineMode && <p className="muted">The price history shows when the phone is back online.</p>}
+      {history.isPending && entries.offlineMode && <p className="muted"><Reach>The price history shows when the phone is back online.</Reach></p>}
       {history.isPending && !entries.offlineMode && <p className="loading">Loading</p>}
       {!entries.offlineMode && <Problem error={history.error} />}
       {history.data && <PriceHistory changes={history.data} />}
@@ -837,7 +838,7 @@ export function Editing({ id: asked, mode, onSaved, onCancel, onOpen }: { id: st
   const change = mode === 'edit' && <p className="cluster"><ChangeItem main productId={id} name="this item" branchId={branchId} label="Change quantity, name or price" onSaved={() => void product.refetch().then(() => setRound((n) => n + 1))} /> <span className="hint">What is saved there starts this form again, so save what you typed below first.</span></p>;
   if (onPhone.shown) return <ItemOnPhone saved={onPhone.shown} branchId={branchId} onChanging={onPhone.onChanging} />;
   if (!shown && product.isPending && online) return <>{change}<p className="loading">Loading</p></>;
-  if (!shown && !online) return <p role="status" className="alert alert-warning" data-testid="item-offline-before">{mode === 'price' ? PRICE_NOT_ON_PHONE : CHANGE_ITEM_OFFLINE}</p>;
+  if (!shown && !online) return <p role="status" className="alert alert-warning" data-testid="item-offline-before"><Reach>{mode === 'price' ? PRICE_NOT_ON_PHONE : CHANGE_ITEM_OFFLINE}</Reach></p>;
   if (!shown) return <Problem error={product.error} />;
   return mode === 'edit' ? <>{change}<ProductForm key={`${shown.id}:${round}`} product={shown} onSaved={onSaved} onCancel={onCancel} onOpen={onOpen} /></> : <PriceForm key={shown.id} product={shown} onSaved={onSaved} onCancel={onCancel} />;
 }
