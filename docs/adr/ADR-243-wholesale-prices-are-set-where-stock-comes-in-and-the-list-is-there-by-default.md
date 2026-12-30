@@ -5,7 +5,7 @@
 Issue #1613. Amends ADR-033 (price lists, issues #195 and #1345), ADR-067 (selling with no network, decision 2 on price lists) and
 ADR-153 (temporary ids). Builds on ADR-101 (Quick add), ADR-151 (an item added offline) and ADR-240 (a save is noticed in one place).
 Migration V199. One new route, no new permission. Amended 28 Dec 2026 by issues #1628 and #1625 (decisions 10 to 12, migration V200, two more routes), and
-by issue #1624 (decision 13, migration V201). Since issue #1621 a package left empty follows the price of the single unit (ADR-246).
+by issue #1624 (decision 13, migration V201), and 31 Dec 2026 by issue #1787 (decision 14, migration V205). Since issue #1621 a package left empty follows the price of the single unit (ADR-246).
 
 ## Context
 
@@ -87,6 +87,11 @@ phone kept no list.
    Issue #1646: when the name passes to another price, the earlier price's history has an entry of its own (`retail.price_list_item.ended_by_changed`,
    with the price it named before and the one it names now). When the price was ended or replaced by someone else meanwhile, the question says that
    it was changed already and offers no End; with no internet it says that ending a price needs the internet.
+14. **A wholesale price is held to the buying price, and staff may not sell below it (issue #1787).** Decision 12 judged a typed price by the list's
+   bands, else the category's, else the general ones. Now a list with no set of its own is judged by the cost alone, and one still to be made too.
+   One line under the prices says "Staff cannot sell below these prices.", on Quick add, Buy stock and the item's page alike; it is left out for a
+   list with a set of its own, where the set decides, and until that is known. It holds for a sale made without the list too; where the item's own selling
+   price is lower, that one sells. There is nothing to switch. The rule is ADR-020 decision 5, the amendment of 31 Dec 2026.
 
 ## Consequences
 

@@ -200,7 +200,7 @@ export function AddPriceForm({ today, initial, aside = false, busy, error, onSub
             onFrom={(v) => setForm({ ...form, validFrom: v })}
             onTo={(v) => setForm({ ...form, validTo: v })}
           />
-          {warn && <p role="alert" className="rt-flag">This price is not above the item's buying price. It can be saved, but a seller needs permission to sell below the buying price.</p>}
+          {warn && <p role="alert" className="rt-flag">This price is below the item's buying price. It can be saved, but a seller needs permission to sell below the buying price.</p>}
           {problem && form.price !== '' && <Note>{problem}</Note>}
           <Problem error={error} />
           <ActionBar aside={aside}>

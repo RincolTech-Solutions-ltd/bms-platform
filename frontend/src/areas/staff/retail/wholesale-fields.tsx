@@ -14,6 +14,7 @@ import { newItemRef } from '../../../offline/outbox';
 import { WHOLESALE, keepsPriceLists, refInUse } from '../../../offline/price-lists';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from './idempotency';
+import { PRICE_EDIT, holds } from './permissions';
 import { newerWords } from '../../../offline/entries';
 import { PRICE_FLOOR_DELAY_MS } from './price-floor-state';
 import { priceFlag } from './price-list-state';
@@ -36,6 +37,8 @@ export interface Wholesale {
   nowOf: (productId: string | undefined) => PricesNow | undefined;
   /** The units it has a price for only from a larger quantity. */
   fromOf: (productId: string | undefined) => PricedFrom;
+  /** The prices in this list are the least staff may sell at: it is known to have no minimum profit of its own (issue #1787). */
+  leastForStaff: boolean;
 }
 
 /** The list the prices of this form go in, and what `items` have in it now: from the server, or from the phone with no internet. */
@@ -57,6 +60,9 @@ export function useWholesale(chosen: string | undefined, items: readonly Pick<Pr
     ? listState(phone, copy?.listsOff === true, chosen)
     : listState(server, (read.data?.length ?? 0) > 0, chosen);
   const list = state.kind === 'one' ? state.list : undefined;
+  const bands = useQuery({ queryKey: ['retail', 'profit-bands'], queryFn: () => retail.profitBands(), enabled: on && !offlineMode && holds(me, PRICE_EDIT), retry: false });
+  // Said only when it is known: a list that is still to be made has no set, and one with a set is judged by that set.
+  const leastForStaff = state.kind === 'new' || Boolean(list?.made) || (list !== undefined && bands.data !== undefined && !bands.data.sets?.some((s) => s.price_list_ids?.includes(list.id)));
   const added = new Set(outbox.map(newItemRef).filter((r): r is string => r !== undefined));
   const asked = useQueries({
     queries: items.map((p) => ({
@@ -83,10 +89,14 @@ export function useWholesale(chosen: string | undefined, items: readonly Pick<Pr
     const held = state.kind === 'new' ? undefined : rowsOf(productId);
     return held ? pricedFrom(held.rows, held.own, today) : {};
   };
-  return { on, state, unread: offlineMode ? WHOLESALE_UNREAD : read.isError ? WHOLESALE_FAILED : 'Reading the price lists.', send: listToSend(state, refInUse(outbox) ?? own.current), nowOf, fromOf };
+  return { on, state, unread: offlineMode ? WHOLESALE_UNREAD : read.isError ? WHOLESALE_FAILED : 'Reading the price lists.', send: listToSend(state, refInUse(outbox) ?? own.current), nowOf, fromOf, leastForStaff };
 }
 
 export const WHOLESALE_PRICES = 'Wholesale prices';
+/** Issue #1787: said under the prices, since a price in a list is the least that staff may sell at. */
+export const WHOLESALE_LEAST = 'Staff cannot sell below these prices.';
+/** With several lists on, a sale without a list goes by the lowest of them. */
+export const WHOLESALE_LEAST_OF_ALL = 'Staff cannot type less than the lowest price your lists have.';
 export const WHOLESALE_UNREAD = 'The price lists are not on this phone yet. Connect once, then set wholesale prices.';
 export const WHOLESALE_FAILED = 'The price lists could not be read. Check the connection.';
 export const WHOLESALE_OFF = 'Your price lists are switched off. Switch one on in Price lists first.';
@@ -208,6 +218,7 @@ export function WholesaleRow({ id, wholesale, item, units, typed, now, onTyped, 
           />
         );
       })}
+      {ready && wholesale.leastForStaff && <p className="hint" data-testid={`${id}-wholesale-least`}>{state.on.length > 1 ? WHOLESALE_LEAST_OF_ALL : WHOLESALE_LEAST}</p>}
     </FoldedRow>
   );
 }

@@ -214,11 +214,12 @@ describe('a price that is too low (issue #1625)', () => {
     const band = { ok: false, rule: 'minimum_profit' as const };
     expect(lowWords(900, 700, { ...band, lowest_price_minor: 1_200 })).toBe('Too low to sell at: the lowest price allowed is UGX 1,200.');
     expect(lowWords(900, undefined, band)).toBe('Too low to sell at: it is under the minimum profit.');
-    expect(lowWords(700, 700, { ok: false, rule: 'above_cost' })).toBe('This is not above the cost, UGX 700.');
-    expect(lowWords(700, undefined, { ok: false, rule: 'above_cost' })).toBe('Too low to sell at: it is not above the cost.');
+    expect(lowWords(699, 700, { ok: false, rule: 'at_cost', lowest_price_minor: 700 })).toBe('Too low to sell at: the lowest price allowed is UGX 700.');
+    expect(lowWords(699, 700, { ok: false, rule: 'at_cost' })).toBe('This is below the buying price, UGX 700.');
+    expect(lowWords(699, undefined, { ok: false, rule: 'at_cost' })).toBe('Too low to sell at: it is below the buying price.');
     expect(lowWords(700, 700, { ok: true, rule: 'minimum_profit' })).toBeNull();
     // Not answered: only who may see profit is told what the phone itself knows.
-    expect([lowWords(700, 700, undefined), lowWords(700, undefined, undefined)]).toEqual(['This is not above the cost, UGX 700.', null]);
+    expect([lowWords(699, 700, undefined), lowWords(700, 700, undefined), lowWords(699, undefined, undefined)]).toEqual(['This is below the buying price, UGX 700.', null, null]);
   });
   it('judges a package at the size this delivery gives it from now on', () => {
     const p = { id: 'p', unit: 'metre', unit_id: 'metre', packs: [{ unit_id: 'roll', unit: 'roll', factor: '100.000', active: true, purpose: 'both' }] } as Product;

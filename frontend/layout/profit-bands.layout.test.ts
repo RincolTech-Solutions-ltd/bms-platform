@@ -5,7 +5,8 @@ import { openLayout, settle } from './open';
 // The minimum profit bands editor on Retail settings (issue #1022) on a phone 360 and 412 wide: each row's two
 // MoneyInputs and its Remove band button fit inside the screen and stay 48px, and the row does not scroll
 // sideways. The page is layout/profit-bands.html. Issue #1064: the derived "cost to" of each band and the rows of a
-// named set fit too, and the set's Remove category button stays 48px.
+// named set fit too, and the set's Remove category button stays 48px. Issue #1787:
+// each row is folded, so the card is short until one is opened.
 
 let browser: Browser;
 
@@ -22,6 +23,13 @@ describe.each([360, 412])('The profit bands editor at %ipx (#1022)', (width) => 
     const page = await browser.newPage({ viewport: { width, height: 915 }, hasTouch: true, isMobile: true });
     await openLayout(page, 'layout/profit-bands.html', page.getByRole('form', { name: 'Minimum profit bands' }));
     await settle(page.getByRole('form', { name: 'Minimum profit bands' }));
+    const closed = await page.getByRole('form', { name: 'Minimum profit bands' }).boundingBox();
+    expect(closed!.height, 'folded').toBeLessThanOrEqual(915);
+    for (const name of [/^General/, /^Cables/]) {
+      const row = page.getByRole('button', { name });
+      expect((await row.boundingBox())!.height, String(name)).toBeGreaterThanOrEqual(48);
+      await row.click();
+    }
 
     for (const n of [1, 2]) {
       for (const label of [`Band ${n}: cost from`, `Band ${n}: minimum profit`]) {

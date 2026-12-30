@@ -130,9 +130,9 @@ final class PriceListApi {
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(
-                    description = "Issue #1077: the lowest price allowed per unit for a sale priced from this list (the"
-                            + " list's band set, else the category's, else the general bands), sent only when"
-                            + " below_cost is true, a band applies and the caller holds retail.profit.read")
+                    description = "Issue #1077: the lowest price allowed per unit in this list: by the list's own band"
+                            + " set, or the cost when it has none (issue #1787); sent only when below_cost is true and"
+                            + " the caller holds retail.profit.read")
             Long lowestPriceMinor) {}
 
     @Schema(name = "RetailPriceListItemPage")
@@ -232,14 +232,15 @@ final class PriceListApi {
             boolean ok,
 
             @Schema(
-                    description = "minimum_profit when a band applies, above_cost when none does",
-                    allowableValues = {"minimum_profit", "above_cost"})
+                    description =
+                            "minimum_profit when the list has a band set of its own; at_cost when it has none, and then the"
+                                    + " price may be the cost (issue #1787)",
+                    allowableValues = {"minimum_profit", "above_cost", "at_cost"})
             String rule,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
             @Schema(
-                    description =
-                            "The lowest price allowed for one of the unit, sent only when ok is false, a band applies"
-                                    + " and the caller holds retail.profit.read")
+                    description = "The lowest price allowed for one of the unit, sent only when ok is false"
+                            + " and the caller holds retail.profit.read")
             Long lowestPriceMinor) {}
 }

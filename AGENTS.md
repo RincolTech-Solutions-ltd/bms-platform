@@ -314,7 +314,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   and 12 Dec 2026):** migration `V163` (directly after `V162`, expand only): the rows of `retail_profit_bands` stay as the general
   bands (`band_set_id` null), and `retail_profit_band_sets` (Cables, Wholesale) sit beside them, attached to categories
   (`retail_profit_band_set_categories`) and price lists (`retail_profit_band_set_price_lists`), one set per category and per list.
-  `bms_retail_profit_band_set(product, price_list)` resolves the price list's set (only for a line priced from that list), else the category's, else the general bands, and
+  `bms_retail_profit_band_set(product, price_list)` resolves the price list's set (only for a line priced from that list; since #1787 a list without one is held to the cost), else the category's, else the general bands, and
   the three argument `bms_retail_profit_floor(cost, product, price_list)` is what every caller reads (the sale and the offline clash
   in `SalesService.priceLines`, the live check, `PriceListRepository` below_cost); the one argument form reads the general bands only.
   `GET`/`PUT /retail/settings/profit-bands` adds `sets` (absent on a PUT leaves them alone), same `If-Match` version and audit entry,
@@ -2414,6 +2414,12 @@ and delete it later: a commit is permanent.
   (`ended_by_item_id` on `retail_price_list_items`: the later price that set the last day, null when a person chose it). A new path that ends a price because of
   another names that one in `closeItem`. `offline/price-lists.ts` follows the same rule from the same cases, `fixtures/retail/price-list-stops-1624.json`; `afterEnding`
   says before End what the item sells at. Tests: `RetailStoppedPriceIT`, `stopped-price.test.ts`, `end-price.dom.test.tsx`.
+- **Built (a price in a price list is held to the buying price, and staff may not sell below it, issue #1787, ADR-020 decision 5 as amended, ADR-243 decision
+  14, FR-RET-153):** migration `V205` (`bms_retail_profit_band_set_in` and `bms_retail_profit_floor_in` replaced: a list with no band set of its own answers the
+  cost, never the category's set or the general bands). `SalesPricing.hold` is the one rule of the sale, the live check, an offline sale, a quotation and an
+  order; `mayGoBelowListPrice` (`retail.price.edit`) is the one place that says who may go below the list. Off the list a price staff type is held to the lowest one the lists have (`ownersLowest`, rule `owner_price`; a list given to a
+  customer or group counts only when no other prices the item). An edit judges only lines that changed (`Agreement.qtyChanged`, `stoodThen`). A new caller asks `hold`, not the floor alone.
+  Tests: `RetailListPriceFloorIT`, `RetailProfitBandSetsIT`, `sale-price-floor.dom.test.tsx`, `wholesale-item-page.dom.test.tsx`, `profit-bands.dom.test.tsx`.
 - **Built (a package with no price of its own in a list follows the single unit, issue #1621, ADR-246):** no migration. `SalesPricing.decide` takes what a line is
   sold in (`Sold`) and is the one place on the server that prices it; `resolvedHere` in `offline/price-lists.ts` does the same on the phone, both by the cases of
   `fixtures/retail/package-follows-piece-1621.json`. A new reader of list prices asks one of the two, never the rows alone. Tests: `RetailPackageFollowsPieceIT`,
@@ -3169,7 +3175,7 @@ Accepted (this list is the ADR index):
   and 153): one save for the item, its stock and its prices; the list is made on first use and never beside another; typed prices keep their
   list or hold Save; a wrong price is put right the same day; an old offline entry never puts a price back; the phone keeps the lists.
   Amended by #1628 and #1625: the item's own page sets them too, and a price too low is said while it is typed, by the server's rule. By
-  #1624: a price stopped before it starts gives the earlier one its open end back.
+  #1624: a price stopped before it starts gives the earlier one its open end back. By #1787: a price in a list is held to the cost, and staff may not sell below it.
 - ADR-242 All sales lists every item once for the days chosen (Accepted, #1616): All items, the second choice of Group by, one row
   per item from `group_by=item` with the quantity, amount and profit; the big amount is the Paid by total of the day view; in the address
   only (`by=items`), never kept, so the opening view of ADR-228 as amended stands; no item filter there; a Salesperson filter for the

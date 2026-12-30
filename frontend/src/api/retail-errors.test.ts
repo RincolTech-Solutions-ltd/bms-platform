@@ -4,7 +4,6 @@ import { retailMessage } from './retail-errors';
 describe('retail problem details in plain words', () => {
   it.each([
     ['insufficient_stock', 422, /not enough stock/i],
-    ['price_below_cost', 422, /not above the item's buying price/i],
     ['idempotency_key_reused', 422, /first entry sent from this form was saved.*Look at the first one before you enter another/i],
     ['idempotency_key_other_user', 422, /^(?!.*(enter it again|re-?enter|type it again)).*someone else.*Nothing was saved under your name/i],
     ['idempotency_in_progress', 409, /still being saved/i],
@@ -30,6 +29,12 @@ describe('retail problem details in plain words', () => {
     expect(message).toMatch(text);
     // The server's detail names an internal id: the mapped message must not show it.
     expect(message).not.toMatch(/00000000-0000/);
+  });
+
+  it('says a price that is too low in the words of the server, which knows the rule and the lowest price (issue #1787)', () => {
+    const detail = 'The selling price on line 1 is too low. The lowest price allowed is UGX 7,000, the price in Test Wholesale.';
+    expect(retailMessage({ code: 'price_below_cost', detail }, 422)).toBe(detail);
+    expect(retailMessage({ code: 'price_below_cost' }, 422)).toMatch(/not above the item's buying price/i);
   });
 
   // JUSTIFICATION-A3: a table of the new purchasing codes, one row each; an extension of the test above, nothing weakened.

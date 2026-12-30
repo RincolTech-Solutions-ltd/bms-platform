@@ -221,13 +221,50 @@ describe('the wholesale prices on the page of an item', () => {
     const send = vi.spyOn(shop, 'setWholesalePrices');
     const s = await open();
     await openRow(s);
-    type(box(s), String((bulb.cost_minor ?? 0) + 100));
-    expect(await s.findByText(/^Too low to sell at: the lowest price allowed is UGX /)).toBeTruthy();
+    // The minimum profit of 500 does not count for a price in a list (issue #1787); the buying price does.
+    type(box(s), String((bulb.cost_minor ?? 0) - 100));
+    expect(await s.findByText(`Too low to sell at: the lowest price allowed is UGX ${(bulb.cost_minor ?? 0).toLocaleString('en-US')}.`)).toBeTruthy();
+    type(box(s), String(bulb.cost_minor ?? 0));
+    await waitFor(() => expect(s.queryByText(/^Too low|^This is below/)).toBeNull());
     // Whoever may not see profit is told without the figure.
     vi.spyOn(shop, 'checkWholesalePrices').mockResolvedValue({ prices: [{ ok: false, rule: 'minimum_profit' }] });
     type(box(s), String((bulb.cost_minor ?? 0) + 200));
     expect(await s.findByText('Too low to sell at: it is under the minimum profit.')).toBeTruthy();
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('says that staff cannot sell below these prices, but not of a list with a minimum profit of its own (issue #1787)', async () => {
+    const id = await priced(4_400);
+    const s = await open();
+    await openRow(s);
+    expect(await s.findByText('Staff cannot sell below these prices.')).toBeTruthy();
+    expect(s.queryByRole('checkbox')).toBeNull();
+    cleanup();
+    await shop.changeProfitBands((await shop.profitBands()).version ?? 1, { bands: [], sets: [{ name: 'Test set', bands: [{ from_cost_minor: 0, min_profit_minor: 100 }], category_ids: [], price_list_ids: [id] }] });
+    const again = await open();
+    await openRow(again);
+    await waitFor(() => expect(again.queryByText('Staff cannot sell below these prices.')).toBeNull());
+    // Such a list is judged by its own amounts, as before.
+    type(box(again), String((bulb.cost_minor ?? 0) + 50));
+    expect(await again.findByText(`Too low to sell at: the lowest price allowed is UGX ${((bulb.cost_minor ?? 0) + 100).toLocaleString('en-US')}.`)).toBeTruthy();
+  });
+
+  it('speaks of the lowest price of all lists when several are on (issue #1787)', async () => {
+    await priced(4_400);
+    await shop.createPriceList({ name: 'Hotels' });
+    const s = await open();
+    await openRow(s);
+    expect(await s.findByText('Staff cannot type less than the lowest price your lists have.')).toBeTruthy();
+    expect(s.queryByText('Staff cannot sell below these prices.')).toBeNull();
+  });
+
+  it('does not say it before it is known whether the list has a minimum profit of its own (issue #1787)', async () => {
+    await priced(4_400);
+    vi.spyOn(shop, 'profitBands').mockRejectedValue(new Error('no answer'));
+    const s = await open();
+    await openRow(s);
+    await waitFor(() => expect(shop.profitBands).toHaveBeenCalled());
+    expect(s.queryByText('Staff cannot sell below these prices.')).toBeNull();
   });
 
   it('waits when the list a price was typed for is switched off meanwhile, until the person says where it goes', async () => {

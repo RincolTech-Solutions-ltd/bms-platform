@@ -587,7 +587,10 @@ class LeakageRepository {
 
     List<BelowFloor> belowFloor(Window w) {
         return sql(
-                        "WITH x AS (SELECT s.branch_id, l.product_id, sum(l.line_total_minor) AS total,"
+                        // Issue #1787: what was sold from a price list is held to that list's floor, the rest to the
+                        // item's. A line sold offline below the owner's price is counted by itself against that price,
+                        // and never made good by what the same item brought in on other sales.
+                        "WITH g AS (SELECT s.branch_id, l.product_id, l.price_list_id, sum(l.line_total_minor) AS total,"
                                 + " sum(l.line_cost_minor) AS cost, sum(l.qty) AS base_qty"
                                 + " FROM retail_sale_lines l JOIN retail_sales s ON s.tenant_id = l.tenant_id"
                                 + " AND s.id = l.sale_id"
@@ -595,18 +598,34 @@ class LeakageRepository {
                                 + " AND s.status = 'completed' AND NOT s.historical"
                                 + " AND s.sale_date >= :rf AND s.sale_date <= :to"
                                 + branch(w, "s.branch_id")
-                                + " GROUP BY s.branch_id, l.product_id) SELECT x.branch_id, p.description AS item,"
-                                + " un.name AS unit, x.base_qty AS qty, greatest(x.cost - x.total, 0) AS"
-                                + " below_cost, greatest(round(x.base_qty *"
-                                + " coalesce(bms_retail_profit_floor(round(x.cost / NULLIF(x.base_qty, 0))::bigint,"
-                                + " x.product_id, NULL::uuid), round(x.cost / NULLIF(x.base_qty, 0))::bigint)) - x.total,"
-                                + " 0)::bigint AS below_floor FROM x JOIN retail_products p ON"
+                                + " AND NOT EXISTS (SELECT 1 FROM retail_sale_clashes c WHERE c.tenant_id = l.tenant_id"
+                                + " AND c.sale_id = l.sale_id AND c.line_no = l.line_no AND c.least_total_minor IS NOT NULL)"
+                                + " GROUP BY s.branch_id, l.product_id, l.price_list_id), n AS (SELECT g.branch_id,"
+                                + " g.product_id, sum(g.total) AS total, sum(g.cost) AS cost, sum(g.base_qty) AS"
+                                + " base_qty, sum(round(g.base_qty *"
+                                + " coalesce(bms_retail_profit_floor(round(g.cost / NULLIF(g.base_qty, 0))::bigint,"
+                                + " g.product_id, g.price_list_id), round(g.cost / NULLIF(g.base_qty, 0))::bigint)))"
+                                + " AS least FROM g WHERE g.base_qty > 0 GROUP BY g.branch_id, g.product_id),"
+                                + " o AS (SELECT s.branch_id, l.product_id, l.line_total_minor AS total,"
+                                + " l.line_cost_minor AS cost, l.qty AS base_qty, c.least_total_minor AS least"
+                                + " FROM retail_sale_clashes c JOIN retail_sales s ON s.tenant_id = c.tenant_id"
+                                + " AND s.id = c.sale_id JOIN retail_sale_lines l ON l.tenant_id = c.tenant_id"
+                                + " AND l.sale_id = c.sale_id AND l.line_no = c.line_no"
+                                + " WHERE c.tenant_id = " + TENANT
+                                + " AND c.least_total_minor > l.line_total_minor"
+                                + " AND s.status = 'completed' AND NOT s.historical"
+                                + " AND s.sale_date >= :rf AND s.sale_date <= :to"
+                                + branch(w, "s.branch_id")
+                                + "), y AS (SELECT * FROM n WHERE n.total < n.least UNION ALL SELECT * FROM o),"
+                                + " x AS (SELECT y.branch_id, y.product_id, sum(y.base_qty) AS base_qty,"
+                                + " sum(greatest(y.cost - y.total, 0)) AS below_cost, sum(y.least - y.total) AS below_floor"
+                                + " FROM y GROUP BY y.branch_id, y.product_id)"
+                                + " SELECT x.branch_id, p.description AS item,"
+                                + " un.name AS unit, x.base_qty AS qty, x.below_cost::bigint AS"
+                                + " below_cost, x.below_floor::bigint AS below_floor FROM x JOIN retail_products p ON"
                                 + " p.tenant_id = " + TENANT
                                 + " AND p.id = x.product_id LEFT JOIN retail_units un ON un.tenant_id ="
-                                + " p.tenant_id AND un.id = p.unit_id WHERE x.base_qty > 0 AND x.total <"
-                                + " round(x.base_qty * coalesce(bms_retail_profit_floor(round(x.cost /"
-                                + " NULLIF(x.base_qty, 0))::bigint, x.product_id, NULL::uuid), round(x.cost /"
-                                + " NULLIF(x.base_qty, 0))::bigint)) ORDER BY below_floor DESC LIMIT 100",
+                                + " p.tenant_id AND un.id = p.unit_id ORDER BY below_floor DESC LIMIT 100",
                         w)
                 .query((rs, n) -> new BelowFloor(
                         rs.getObject("branch_id", UUID.class),

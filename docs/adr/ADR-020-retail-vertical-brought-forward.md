@@ -19,6 +19,9 @@ Amended (2026-12-12, issue #1064, the owner's requests of 11 and 12 Dec 2026): t
 bands beside named band sets attached to item categories and price lists, and the words of a refusal follow the rule that
 applied; see the second amendment at the end.
 
+Amended (2026-12-31, issue #1787): a price in a price list with no band set of its own is held to the buying price, not to the
+general or category bands, and staff may not sell below it, with or without the list; see the third amendment at the end.
+
 ## Context
 
 ADR-001 named retail as the second vertical and deferred it. A multi-shop electrical retailer
@@ -243,3 +246,69 @@ when the caller holds `retail.pricelist.use` at the branch or the list is the bu
 the same rule as `SalesPricing.choose`). And it takes the day the line is priced at (`sale_date`, default today, never in the
 future), so Edit this sale, which reprices at the sale's own date, checks the list price in force on that date rather than today.
 The Sell screen holds the check while a re-price is in flight. No change to the rule itself, the precedence or the words.
+
+## Amendment (2026-12-31, issue #1787): a price in a price list is the owner's decision, and the least staff may sell at
+
+**Context.** The minimum profit stops a seller from bargaining a retail price down too far. A price the owner typed in a price list was
+never bargained: it is already the owner's decision. Yet a list with no set of its own fell through to the category's set or the general
+bands, so an owner who wanted wholesale with less profit was refused their own price. The way out was a set with a minimum profit of 0
+attached to the list, about twelve phone screens away, and then anyone who may change a price at the sale could go down to the buying price.
+
+**Decision.** For a line priced from a price list that has no band set of its own:
+
+- **The bands do not apply.** The owner may set any price at or above the buying price. The price equal to the cost is allowed, in the list,
+  while it is typed and at the sale. `bms_retail_profit_floor_in` answers the cost for such a list (V205), so every reader of the floor agrees.
+- **Staff may not sell below the price in the list.** Someone who may type another price (`retail.price.override`) may go above it, not below.
+  Whoever sets prices (`retail.price.edit`) may go down to the buying price; `retail.price.below_cost` is unchanged. The answer to
+  "may this person go below it" is in one method, `SalesPricing.mayGoBelowListPrice`.
+- **The price in the list is the one that applies to the line:** the quantity break for this quantity; for a package with no price of its own the
+  one that follows from the single unit (ADR-246); from the list chosen, else the customer's own, else that of the customer's group.
+- **Leaving the list off the sale does not go round it.** A price staff type on a line that is not priced from a list is held to the retail
+  rule and to the lowest price the owner's lists have for that item, unit, quantity and day, whichever is higher (rule `owner_price`). This narrows the
+  decision of 12 Dec 2026 on #1067, for typed prices only: an item the list has no price for, and a package held at its own lower retail price, are
+  still sold by the retail rule. The item's own selling price always passes this limit, also where it is under the wholesale price, so the limit
+  is never above it. Whoever holds `retail.price.edit` or `retail.price.below_cost` is not held to it, and keeps the retail rule or none.
+- **Another unit or a smaller quantity is no way round it either.** Where a list has no price for the line itself, it still says what the goods may go
+  for: its smallest break above the quantity, of the unit sold and then of the piece; else the package's price divided by its size, for as many packages as the
+  line holds, and the lowest of them when it prices several. A share is rounded down, so a fair price is never refused for its rounding. This counts for a
+  sale without the list and for one from a list that fell back to the item's own price (`SalesPricing.comesTo`).
+- **On a line priced from a list the price in it stands**, also where the item's own selling price is lower: whoever sells at the item's own price takes the
+  list off.
+- **Which lists count off the list:** those switched on, with no set of their own. A list with a set is judged by that set, so its prices say
+  nothing about the least. A list given to a customer or to a group that is on holds a price for them, and a special price for one buyer must not
+  lower the limit for everybody: it counts only for an item no other list prices. Then it does count, since a walk-in should not be sold below the
+  best price a chosen buyer gets, and since many shops keep their one wholesale list on a group. The list named Wholesale is for everybody
+  whoever else has it, so giving it to one customer does not switch the limit off.
+- **An edit of a sale:** a line left as it was is not judged, so how a sale was paid can always be put right. A line whose quantity changed is
+  judged as a new one, but a price the owner had for the new quantity on the day of the sale stands: in the list (off a list, in any that
+  counts), or the item's own. Any other price is refused as a new one would be, also one bargained before the cost rose.
+- **A list with its own set works as before**, for staff and owner alike.
+- **One rule, every caller.** `SalesPricing.hold` judges the sale, the live check, a sale made with no network, a quotation, an order and an edit. The
+  check of a price while it is typed, the mark in the list and Where money is leaking read the same floor function with the list. Prices to
+  check looks at the item's own selling price, so it does not change.
+- **The words.** To staff: "The lowest price allowed is UGX X, the price in Wholesale." That figure is on the line already, so it goes to anyone.
+  Off the list the figure goes only to someone who may use or manage price lists, or
+  when it is the item's own selling price; anyone else reads "below the lowest price the owner allows". The buying price is still named only with
+  `retail.profit.read`. The live check answers `list_price`, `owner_price` or `at_cost` as `rule`.
+- **Nothing to switch.** One quiet line under the wholesale prices says "Staff cannot sell below these prices." In Retail settings the bands
+  are folded rows, with one line that price lists are not held to them.
+
+**A price in the list below today's cost** (the cost rose, or the owner set it so) is not a price staff may use: the line is held to the cost, as
+before. A package worked out from a single price at the cost can round to a little less than the cost of its pieces; it stands. **A sale made with
+no network** at a price the phone had saved is held to the cost only, since the owner may have raised the price meanwhile; one typed below the
+list's price is marked for the owner. What it would have come to at the owner's price is kept with the mark (`least_total_minor`, never a figure of the
+cost), and Where money is leaking counts the difference by itself, not made good by other sales of the item.
+
+**Other ways.** *A switch on the item and in Retail settings that puts the list in a set of zero* was built first and dropped: it asks the owner to
+switch off a rule they should never meet, and leaves staff free to go down to the cost. *A flag on the price list* is a second rule beside its set.
+*Holding everyone to the list price* would stop the owner from agreeing a price at the counter.
+
+**Better:** the owner types a price and it holds; staff cannot bargain it down; no setting to find.
+
+**Worse:** a shop whose staff bargained below a list price now has to have the owner do it, or change the list. The retail bands no longer warn
+of a list price with a thin profit.
+
+**Watch for:** yes or no while typing tells a patient seller where the limit is, also of a list they may not open; the rate limit only slows that. A new caller that judges a sale price asks `SalesPricing.hold`, not the floor alone, or staff can go below the list. V205 replaces
+two functions, adds one empty column and moves no data; during a release swap the server of before reads the new floor, so for those minutes anyone who may type a price
+can go down to the cost on such a list. Going back to the release before does the same until the two functions of V200 are put back. A list that is
+switched off before a sale made offline arrives no longer prices it, so that sale is judged by the retail bands.

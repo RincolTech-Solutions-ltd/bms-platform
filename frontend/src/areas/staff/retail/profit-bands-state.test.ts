@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { problemWith, toWords, updateOf, type Row } from './profit-bands-state';
+import { GENERAL, problemWith, problemsOf, toWords, updateOf, type Row } from './profit-bands-state';
 
 // The bands screen's own rules (issue #1064): the derived "to" of each band and the save body. Fabricated amounts.
 
@@ -25,5 +25,13 @@ describe('profit bands state (issue #1064)', () => {
       bands: [{ from_cost_minor: 0, min_profit_minor: 500 }],
       sets: [{ id: 'set-1', name: 'Cables', bands: [{ from_cost_minor: 0, min_profit_minor: 300 }], category_ids: ['c1'], price_list_ids: ['l1'] }],
     });
+  });
+});
+
+describe('the folded rows (issue #1787)', () => {
+  it('says which row is wrong, so that row stays open', () => {
+    const sets = [{ key: 9, name: 'Cables', rows: [row(5, 0, 300)], categoryIds: [], priceListIds: [] }, { key: 10, name: ' ', rows: [row(6, 0, 300)], categoryIds: [], priceListIds: [] }];
+    expect([...problemsOf([row(1, 100)], sets).keys()]).toEqual([GENERAL, 10]);
+    expect(problemsOf([row(1, 0)], [sets[0]!]).size).toBe(0);
   });
 });

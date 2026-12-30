@@ -7,7 +7,7 @@ import java.math.BigDecimal;
 import org.junit.jupiter.api.Test;
 
 /**
- * Issue #1064: the lowest price per unit sold named to a cost reader ({@code SalesService.lowestUnitPrice}). It is the
+ * Issue #1064: the lowest price per unit sold named to a cost reader ({@code SalesPricing.lowestUnitPrice}). It is the
  * smallest whole price whose line total, rounded half up once as the sale rounds it, reaches the line's floor: that
  * price is accepted and one less is refused. Every amount is fabricated.
  */
@@ -16,7 +16,7 @@ class LowestUnitPriceTest {
     /** The answer, checked against the sale's own rounding: it reaches the floor and one less does not. */
     static long lowest(String qty, long lineFloorMinor) {
         BigDecimal q = new BigDecimal(qty);
-        long p = SalesService.lowestUnitPrice(q, lineFloorMinor);
+        long p = SalesPricing.lowestUnitPrice(q, lineFloorMinor);
         assertThat(Quantities.value(q, p)).as("%s at %d", qty, p).isGreaterThanOrEqualTo(lineFloorMinor);
         assertThat(Quantities.value(q, p - 1)).as("%s at %d", qty, p - 1).isLessThan(lineFloorMinor);
         return p;

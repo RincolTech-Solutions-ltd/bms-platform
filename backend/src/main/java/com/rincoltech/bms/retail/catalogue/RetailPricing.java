@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.catalogue;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -64,12 +65,32 @@ public interface RetailPricing {
      * cost plus the minimum profit of the band that cost falls in, or null while no band applies. Null means the
      * caller keeps today's rule (a price strictly above cost, at whatever level it compares: a unit price or a pack's
      * whole line); a value means the caller refuses a price below it and allows the exact floor. Issue #1064: the
-     * bands are those of the set the line resolves to, the price list's set (when {@code priceListId} has one), else
-     * the item's category's set, else the general bands. The one floor every caller reads: the sale rule, the offline
+     * bands are those of the set the line resolves to: with no price list the item's category's set, else the general
+     * bands; on a line priced from a list, the list's own set. Issue #1787: a list with no set of its own is held to no
+     * band, and the floor is the cost itself. The one floor every caller reads: the sale rule, the offline
      * clash, the live yes/no check and the price list below_cost flag. Never reveals the cost or the band to a caller
      * who may not read it; the caller does that filtering.
      */
     Long profitFloorMinor(long costMinor, UUID productId, UUID priceListId);
+
+    /**
+     * Whether the list has a set of minimum profit bands of its own (issue #1787). Without one its prices are the owner's
+     * own decision, held only to the cost.
+     */
+    boolean hasOwnMinimum(UUID priceListId);
+
+    /**
+     * The prices of the product, valid on the day, in the lists that limit what staff may type (issue #1787): those switched on
+     * and with no minimum profit bands of their own. One read for all lists, units and breaks.
+     */
+    List<LimitingPrice> limitingPrices(UUID productId, LocalDate on);
+
+    /**
+     * {@code given}: the list of a customer or of a group that is on, and not the one named Wholesale, which is for everybody.
+     * {@code size}: how many pieces the unit holds, null for the piece and for a pack that is switched off.
+     */
+    record LimitingPrice(
+            UUID listId, boolean given, UUID unitId, BigDecimal size, BigDecimal minQty, long priceMinor) {}
 
     /** A list: {@code strict} refuses a product that is not in it instead of falling back to the retail price. */
     record PriceListRef(UUID id, String name, boolean strict, boolean active) {}

@@ -452,8 +452,9 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
         price(wholesale, product, piece, 4_700);
         assertThat(clashes(soldOffline(wholesale, product, 440_000, SELLER), 440_000))
                 .containsExactly("price_changed");
+        // Typed, and below the price in the list, which staff may not do (issue #1787).
         assertThat(clashes(soldOffline(wholesale, product, 441_234, SELLER), 441_234))
-                .containsExactly("price_typed");
+                .containsExactlyInAnyOrder("price_typed", "below_cost");
         // The size a package had before is kept nowhere, so its price then cannot be told from a typed one.
         resize(product, "90");
         assertThat(clashes(soldOffline(wholesale, product, 470_000, SELLER), 470_000))

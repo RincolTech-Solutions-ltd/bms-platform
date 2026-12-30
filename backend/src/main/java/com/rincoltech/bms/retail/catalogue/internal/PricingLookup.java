@@ -2,8 +2,10 @@ package com.rincoltech.bms.retail.catalogue.internal;
 
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import com.rincoltech.bms.retail.catalogue.RetailPricing;
+import com.rincoltech.bms.retail.catalogue.WholesalePrices;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -80,5 +82,17 @@ class PricingLookup implements RetailPricing {
                 .query(Long.class)
                 .optional()
                 .orElse(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasOwnMinimum(UUID priceListId) {
+        return repo.hasOwnMinimum(priceListId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<LimitingPrice> limitingPrices(UUID productId, LocalDate on) {
+        return repo.limitingPrices(productId, on, WholesalePrices.LIST_NAME);
     }
 }

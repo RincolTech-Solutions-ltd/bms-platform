@@ -172,6 +172,15 @@
   margin-block: 0;
 }
 
+/* Rows that open inside a card (minimum profit, issue #1787) run to the edges of the card, so their words and fields stand under its heading. */
+.settings-page .rt-card .fold-rows.fold-rows {
+  margin-inline: calc(-1 * var(--space-4));
+}
+
+.settings-page .rt-card .fold-rows > li > .fold-row-body {
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
 /* The button of a line stays beside its words on a phone; the words wrap. */
 .set-line > span:first-child:has(+ :is(button, .btn)) {
   flex: 1 1 10rem;

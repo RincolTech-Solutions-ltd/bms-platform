@@ -157,7 +157,8 @@ describe('glossary (issue #547)', () => {
       }),
     );
     expect(offences).toEqual([]);
-  });
+    // Reads every source file, so a busy CI machine can need more than the default 5 seconds.
+  }, 60_000);
 
   it('finds no banned or retired word in any tour', () => {
     expect(TOURS.length).toBeGreaterThan(20);

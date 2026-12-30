@@ -42,6 +42,8 @@ class RetailPriceListsIT extends IntegrationTest {
     static final String MANAGER_NO_PROFIT = MANAGER.replace(",retail.profit.read", "");
     /** The sales role after migration V41: it holds the price override, as it holds retail.sale.create. */
     static final String CLERK = RetailTestSupport.SALES + ",retail.price.override";
+    /** One who also sets prices, and so may go below the price in a list (issue #1787). */
+    static final String PRICER = CLERK + ",retail.price.edit";
     /** A sales user whose administrator removed the override. */
     static final String CLERK_NO_OVERRIDE = RetailTestSupport.SALES;
 
@@ -571,19 +573,20 @@ class RetailPriceListsIT extends IntegrationTest {
                 .isEqualTo(995);
         assertThat(half.get("lines").get(0).get("qty").asString()).isEqualTo("18.000");
 
-        // The price floor is judged on the line: a carton of the 83-cost item costs 996. 997 is above it, 996 is not.
+        // The price floor is judged on the line: a carton of the 83-cost item costs 996, which a list may ask, and 995
+        // is below it.
         assertThat(api.post("/products/" + cased + "/units", Map.of("unit_id", carton, "factor", "12"), ADMIN)
                         .getStatusCode())
                 .isEqualTo(HttpStatus.CREATED);
         UUID floor = list("Clearance", false);
-        price(floor, cased, carton, "0", 997);
+        price(floor, cased, carton, "0", 996);
         UUID c3 = customer("Test Buyer 03", null, floor);
         assertThat(saleOk(CLERK, c3, null, null, line(cased, carton, "1", null, null))
                         .get("id"))
                 .isNotNull();
         UUID cheap = list("Below cost", false);
         // A list item below cost can be saved, and the editor is told.
-        ResponseEntity<JsonNode> saved = item(cheap, cased, carton, "0", 996, null, null);
+        ResponseEntity<JsonNode> saved = item(cheap, cased, carton, "0", 995, null, null);
         assertThat(saved.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(saved.getBody().get("below_cost").asBoolean()).isTrue();
         UUID c4 = customer("Test Buyer 04", null, cheap);
@@ -604,7 +607,10 @@ class RetailPriceListsIT extends IntegrationTest {
         price(wholesale, pen, piece, "0", 90);
         UUID c = customer("Test Buyer 01", null, wholesale);
 
-        JsonNode sale = saleOk(CLERK, c, null, null, line(pen, null, "2", 85L, "Loyal buyer, agreed with the owner"));
+        // Staff who only sell may not go below the price in the list, with the permission and a reason or without.
+        assertThat(code(sale(CLERK, c, null, null, line(pen, null, "2", 85L, "Loyal buyer, agreed with the owner"))))
+                .isEqualTo("price_below_cost");
+        JsonNode sale = saleOk(PRICER, c, null, null, line(pen, null, "2", 85L, "Loyal buyer, agreed with the owner"));
         JsonNode l = sale.get("lines").get(0);
         assertThat(l.get("unit_price_minor").asLong()).isEqualTo(85);
         assertThat(total(sale)).isEqualTo(170);
@@ -1095,7 +1101,7 @@ class RetailPriceListsIT extends IntegrationTest {
         UUID wholesale = list("Wholesale", false);
         price(wholesale, pen, piece, "0", 90);
         UUID c = customer("Test Buyer 01", null, wholesale);
-        JsonNode changed = saleOk(CLERK, c, null, null, line(pen, null, "2", 85L, "Loyal buyer, agreed with owner"));
+        JsonNode changed = saleOk(PRICER, c, null, null, line(pen, null, "2", 85L, "Loyal buyer, agreed with owner"));
         JsonNode plain = one(CLERK, c, "1");
 
         String audit = TestDatabase.owner()

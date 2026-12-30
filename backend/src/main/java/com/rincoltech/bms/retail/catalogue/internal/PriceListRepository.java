@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.catalogue.internal;
 
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
+import com.rincoltech.bms.retail.catalogue.RetailPricing.LimitingPrice;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.ListedPrice;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.Group;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.Item;
@@ -135,7 +136,7 @@ class PriceListRepository {
     }
 
     /**
-     * The floor is of the set this list's lines use (the list's set, else the item's category's) and is worked out on the
+     * The floor is of the list's own set, or the cost itself when it has none (issue #1787), and is worked out on the
      * catalogue cost; a sale uses the branch's average cost (ADR-079), so the two part when a branch bought at another
      * price (docs/sdd/03, FR-RET-04).
      */
@@ -179,6 +180,44 @@ class PriceListRepository {
                 .params(priceMinor, factor, costMinor, categoryId, listId)
                 .query((rs, n) -> new Judged(rs.getBoolean("below_cost"), rs.getBigDecimal("lowest_minor")))
                 .single();
+    }
+
+    /** Whether the list has a set of bands of its own (issue #1787), by the function that picks the set. */
+    boolean hasOwnMinimum(UUID listId) {
+        return jdbc.sql("SELECT bms_retail_profit_band_set_in(NULL::uuid, ?::uuid) IS NOT NULL")
+                .param(listId)
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** As {@link com.rincoltech.bms.retail.catalogue.RetailPricing#limitingPrices}; {@code everybodys} is never a given list. */
+    List<LimitingPrice> limitingPrices(UUID productId, LocalDate on, String everybodys) {
+        return jdbc.sql("""
+                        SELECT l.id,
+                               lower(l.name) <> lower(:everybodys)
+                                 AND (EXISTS (SELECT 1 FROM retail_customers c WHERE c.price_list_id = l.id)
+                                   OR EXISTS (SELECT 1 FROM retail_customer_groups g WHERE g.price_list_id = l.id AND g.active))
+                                 AS given,
+                               i.unit_id, u.factor, i.min_qty, i.price_minor
+                          FROM retail_price_list_items i
+                          JOIN retail_price_lists l ON l.id = i.price_list_id AND l.active
+                          LEFT JOIN retail_product_units u ON u.product_id = i.product_id AND u.unit_id = i.unit_id AND u.active
+                         WHERE i.product_id = :product
+                           AND i.valid_from <= :on AND (i.valid_to IS NULL OR i.valid_to >= :on)
+                           AND bms_retail_profit_band_set_in(NULL::uuid, l.id) IS NULL
+                         ORDER BY l.id, i.unit_id, i.min_qty
+                        """)
+                .param("everybodys", everybodys)
+                .param("product", productId)
+                .param("on", Date.valueOf(on))
+                .query((rs, n) -> new LimitingPrice(
+                        rs.getObject("id", UUID.class),
+                        rs.getBoolean("given"),
+                        rs.getObject("unit_id", UUID.class),
+                        rs.getBigDecimal("factor"),
+                        rs.getBigDecimal("min_qty"),
+                        rs.getLong("price_minor")))
+                .list();
     }
 
     /** The cost flag is computed here and removed by the service for a caller who may not see profit. */

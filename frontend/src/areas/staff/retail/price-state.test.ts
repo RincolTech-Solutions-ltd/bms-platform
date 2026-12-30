@@ -154,13 +154,13 @@ describe('the price list editor', () => {
     expect(unitChoices(caseOfPens).map((u) => u.id)).toEqual(['u-piece', 'u-carton']);
   });
 
-  it('warns when a price is not above cost, judged on the unit, and says nothing without the cost', () => {
-    expect(belowCostHint(form({ price: '83' }))).toBe(true);
-    expect(belowCostHint(form({ price: '84' }))).toBe(false);
-    // A carton of twelve costs 996: 996 is not above it, 997 is.
+  it('warns when a price is below cost, judged on the unit, and says nothing without the cost', () => {
+    expect(belowCostHint(form({ price: '82' }))).toBe(true);
+    expect(belowCostHint(form({ price: '83' }))).toBe(false);
+    // A carton of twelve costs 996, which a list may ask (issue #1787).
     const pack = (price: string) => ({ ...withProduct(emptyItemForm('2026-10-12'), caseOfPens), unitId: 'u-carton', price });
-    expect(belowCostHint(pack('996'))).toBe(true);
-    expect(belowCostHint(pack('997'))).toBe(false);
+    expect(belowCostHint(pack('995'))).toBe(true);
+    expect(belowCostHint(pack('996'))).toBe(false);
     const blind = { ...form({ price: '10' }), product: { ...pen, cost_minor: undefined } };
     expect(belowCostHint(blind)).toBeNull();
   });
