@@ -1,7 +1,7 @@
 import { daysBefore, type ConvertRequest, type DocumentType, type QuotationRequest, type RetailDocument, type SalePayment } from '../../../api/retail';
 import { qtyString } from './maths';
 import { hasNoPrice, isOverride, reasonOk } from './price-state';
-import { defaultPrice, lineFigures, lineHint, type DraftLine, type NewCustomer, type Pricing } from './sale-state';
+import { defaultPrice, lineFigures, lineHint, type DraftLine, type Pricing } from './sale-state';
 import { chosenPack } from './units-state';
 
 // The pure logic of the optional documents screens (documents capability, ADR-033, issue #197): the words for a
@@ -55,7 +55,6 @@ export interface QuotationDraft {
   buyerContact: string;
   validUntil: string;
   notes: string;
-  newCustomers?: NewCustomer[];
   lines: DraftLine[];
 }
 

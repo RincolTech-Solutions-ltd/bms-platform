@@ -2,7 +2,7 @@ import type { Product } from '../../../api/retail';
 import type { DeliverRequest, ItemsRequest, Order, OrderRequest, OrderSource, OrderStatus } from '../../../api/retail-orders';
 import { milliOf, parseQty, qtyString, showQty } from './maths';
 import { hasNoPrice, isOverride } from './price-state';
-import { defaultPrice, lineFigures, lineHint, newLine, withUnit, type DraftLine, type NewCustomer, type Pricing } from './sale-state';
+import { defaultPrice, lineFigures, lineHint, newLine, withUnit, type DraftLine, type Pricing } from './sale-state';
 import { chosenPack, factorMilli, sellingPacks, unitWord } from './units-state';
 
 // The rules of the customer order screens (issue #385, ADR-052), kept apart from the markup so they are tested on their own.
@@ -237,7 +237,6 @@ export interface OrderDraft {
   deliveryDate: string;
   fee: string;
   notes: string;
-  newCustomers?: NewCustomer[];
   lines: DraftLine[];
 }
 

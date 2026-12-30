@@ -1,13 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useContext, useRef, type Dispatch, type ReactNode, type SetStateAction } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { retail, type Customer } from '../../../api/retail';
+import { BusyButton } from '../../../app/ui/BusyButton';
 import { AddByName } from '../../../app/ui/EmptyChoice';
-import { PickerWithAdd } from '../../../app/ui/PickerWithAdd';
+import { PickerWithAdd, type Picked } from '../../../app/ui/PickerWithAdd';
 import { useStaff } from '../context';
-import { newIdempotencyKey } from './idempotency';
 import { canUse } from './permissions';
-import type { NewCustomer } from './sale-state';
 import { ScreenToast } from './toast';
+import { Problem } from './ui';
+import { newCustomersOf, samePhone, type NewCustomers } from './unanswered-customers';
 
 // A customer chosen from the list on a sale, an order or a quotation (issue #688): the list ends with "+ Add a customer" for
 // whoever may add customers (the Customers screen's permission), which adds one by name in a sheet over the form and chooses
@@ -15,40 +16,51 @@ import { ScreenToast } from './toast';
 
 const CUSTOMERS = ['retail', 'customers'];
 
-/** The temporary ids of the customers added from one form. */
-export interface NewCustomers {
-  /** The id this name goes under, the same one until it is answered. */
-  refFor: (name: string) => string;
-  /** The customer is there: the same name added after this is another person. */
-  made: (name: string) => void;
+/** The temporary ids of the customers this person added that are not answered yet (issue #1756). */
+export function useNewCustomers(): NewCustomers {
+  const { me } = useStaff();
+  const userId = me.user_id ?? '';
+  return useMemo(() => newCustomersOf(userId), [userId]);
 }
 
 /**
- * Issue #1756: a customer whose save got no answer is made once however often it is sent. Its temporary id is kept in the form's own
- * draft, so it is the same one after the sheet was closed, the network went or the app was opened again.
+ * The server answered with a customer it already had under this add's id, whose phone is not the one typed (issue #1756): it may be the
+ * same person with a corrected number or another person of the same name, so the person decides. `typed`: the phone typed, or empty.
  */
-export function useNewCustomers<D extends { newCustomers?: NewCustomer[] }>(draft: D, setDraft: Dispatch<SetStateAction<D>>): NewCustomers {
-  const now = useRef(draft.newCustomers ?? []);
-  now.current = draft.newCustomers ?? [];
-  const put = (next: NewCustomer[]) => {
-    now.current = next;
-    setDraft((d) => ({ ...d, newCustomers: next.length > 0 ? next : undefined }));
+export function CustomerFound({ customer, typed, onUse, onAnother }: { customer: Customer; typed: string; onUse: () => void; onAnother: () => unknown }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // The button that was pressed is gone: the question has the focus in its place.
+  useEffect(() => box.current?.focus(), []);
+  const another = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onAnother();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
   };
-  return {
-    refFor: (name) => {
-      const sent = now.current.find((c) => c.name === name);
-      if (sent) return sent.ref;
-      const ref = newIdempotencyKey();
-      put([...now.current, { name, ref }]);
-      return ref;
-    },
-    made: (name) => {
-      if (now.current.some((c) => c.name === name)) put(now.current.filter((c) => c.name !== name));
-    },
-  };
+  return (
+    <div ref={box} tabIndex={-1} role="alert" className="alert alert-warning" data-testid="customer-found">
+      <p>Already in your customers: {customer.name}, {customer.contact || 'no phone'}.</p>
+      <p>{typed === '' ? 'You typed no phone.' : `You typed ${typed}.`} Is it the same person?</p>
+      <Problem error={error} />
+      <div className="cluster">
+        <button type="button" className="rt-primary" disabled={busy} onClick={onUse}>Use this customer</button>
+        <BusyButton type="button" busy={busy} onClick={() => void another()}>{typed === '' ? 'Add another with no phone' : `Add another with ${typed}`}</BusyButton>
+      </div>
+    </div>
+  );
 }
 
-export function CustomerPicker({ id, label, placeholder, customers, value, onChange, hint, quietWhenEmpty = false, onTyped, newCustomers, onMade }: {
+/** An answer with the add it belongs to. */
+interface Answer { customer: Customer; name: string; ref: string }
+
+export function CustomerPicker({ id, label, placeholder, customers, value, onChange, hint, quietWhenEmpty = false, onTyped, onLate }: {
   id: string;
   label: ReactNode;
   /** The empty first choice, such as "No customer". */
@@ -60,10 +72,11 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
   hint?: ReactNode;
   /** The name typed in the open add sheet, empty once the person closes it: Sell keeps it when the network goes (issue #1746). */
   onTyped?: (name: string) => void;
-  /** Of the form this picker is in. */
-  newCustomers: NewCustomers;
-  /** The add was answered, also when this picker has gone meanwhile: the name that was sent, and the customer (issue #1756). */
-  onMade?: (name: string, customer: Customer) => void;
+  /**
+   * The answer came after its sheet was closed or this picker has gone: the name that was sent, and the customer. True when the form took
+   * the customer for a name it still holds; otherwise the customer is only in the list (issue #1756).
+   */
+  onLate?: (name: string, customer: Customer) => boolean;
   /**
    * The customer is optional and a typed name is enough (an order, a quotation): with no customers the select offers only
    * "+ Add a customer", never the empty line, and with no way to add one the field is left out, as before #688. It is never
@@ -75,7 +88,43 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
   const queryClient = useQueryClient();
   const screenToast = useContext(ScreenToast);
   const canAdd = canUse(me, 'buyers');
-  const sentName = useRef('');
+  const newCustomers = useNewCustomers();
+  // The add the open sheet sent last: only its answer may choose a customer (issue #1756).
+  const sent = useRef<string | null>(null);
+  const [found, setFound] = useState<Answer | null>(null);
+  useEffect(() => () => { sent.current = null; }, []);
+  const create = async (name: string): Promise<Answer> => {
+    const ref = newCustomers.refFor(name, '');
+    sent.current = ref;
+    return { customer: await retail.createCustomer({ name, client_ref: ref }), name, ref };
+  };
+  const listed = ({ customer: c, ref }: Answer) => {
+    newCustomers.made(ref);
+    queryClient.setQueryData<Customer[]>(CUSTOMERS, (was) => was && [...was.filter((x) => x.id !== c.id), c]);
+    void queryClient.invalidateQueries({ queryKey: CUSTOMERS });
+  };
+  const choose = (answer: Answer, done: (row: Picked) => void) => {
+    const { customer: c } = answer;
+    listed(answer);
+    screenToast?.(`Added the customer ${c.name ?? ''}.`, 'success');
+    done({ value: c.id ?? '', label: c.name ?? '' });
+  };
+  const answered = (answer: Answer, done: (row: Picked) => void) => {
+    const { customer: c, name, ref } = answer;
+    // No phone is typed here, so one in the answer is of a customer added before.
+    const typedThis = samePhone('', c.contact);
+    if (sent.current === ref) {
+      if (typedThis) choose(answer, done);
+      else setFound(answer);
+      return;
+    }
+    // Answered or kept offline already, by the same add sent again.
+    const waited = newCustomers.waits(ref);
+    listed(answer);
+    if (!waited) return;
+    const taken = typedThis && onLate?.(name, c) === true;
+    screenToast?.(taken ? `Added the customer ${c.name ?? ''}.` : `${c.name ?? ''} is now in your customers, but not chosen here.`, taken ? 'success' : 'info');
+  };
   if (quietWhenEmpty && !canAdd && customers.data !== undefined && customers.data.length === 0) return null;
   return (
     <PickerWithAdd
@@ -89,12 +138,22 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
       canAdd={canAdd}
       addOnlyWhenEmpty={quietWhenEmpty}
       hint={hint}
-      onClosed={() => onTyped?.('')}
+      onClosed={() => { sent.current = null; setFound(null); onTyped?.(''); }}
       loading={customers.data === undefined}
       load={customers}
       empty="No customers yet."
       ask="Ask the owner to add your customers first."
-      form={(done, cancel) => (
+      form={(done, cancel) => found ? (
+        <CustomerFound
+          customer={found.customer}
+          typed=""
+          onUse={() => choose(found, done)}
+          onAnother={async () => {
+            newCustomers.made(found.ref);
+            answered(await create(found.name), done);
+          }}
+        />
+      ) : (
         <AddByName
           id={`${id}-add`}
           onCancel={cancel}
@@ -104,18 +163,8 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
             send: 'Add customer',
             maxLength: 200,
             onTyped,
-            create: (name) => {
-              sentName.current = name;
-              return retail.createCustomer({ name, client_ref: newCustomers.refFor(name) });
-            },
-            onAdded: (c: Customer) => {
-              newCustomers.made(sentName.current);
-              onMade?.(sentName.current, c);
-              queryClient.setQueryData<Customer[]>(CUSTOMERS, (was) => was && [...was.filter((x) => x.id !== c.id), c]);
-              void queryClient.invalidateQueries({ queryKey: CUSTOMERS });
-              screenToast?.(`Added the customer ${c.name ?? ''}.`, 'success');
-              done({ value: c.id ?? '', label: c.name ?? '' });
-            },
+            create,
+            onAdded: (answer: Answer) => answered(answer, done),
           }}
         />
       )}

@@ -55,10 +55,16 @@ the temporary ids on the server:
    A `client_ref` that is a record's own id, or another kind's temporary id, is refused (422 `client_ref_taken`). The record is
    made by every rule of an online add (a name already in the list is refused, and the person renames it on the phone).
    A customer is sent under one id however often its add is pressed (issue #1756): + Add a customer on Sell, orders and quotations,
-   Add this customer on a credit sale, and the one Sell keeps offline. The form's draft keeps the id with the name until the add is
-   answered, so it is the same after the sheet was closed or the app was opened again. Another name is another customer, and so is
-   the same name once the first was made. An answer that comes when Sell has gone offline chooses the customer and takes the typed
-   name away, unless another was chosen or typed meanwhile.
+   Add this customer on a credit sale, and the one Sell keeps offline. The phone keeps the id with the name and the phone number it was
+   sent with, for each person and beside the forms, so it is the same after the sheet was closed, the sale was saved or cleared, or the
+   app was opened again. It goes when the add is answered, after a day, or at a sign-out. Another name is another customer, and so is
+   the same name once the first was made.
+   An answer belongs to its own add. It chooses the customer only while the sheet that sent it is open, or while Sell's field still
+   holds that name and nobody is chosen; otherwise the customer is only in the list, and the app says so. It never ends the id of
+   another add. When the answer has another phone than the one typed (the last nine digits, as the server finds a number), Sell shows
+   the customer it found and asks: use this customer, or add another one with the typed phone, under a new id. The server makes that
+   second one, since a customer may share a name. Offline nobody can be asked, so a name kept there takes the id only of an add sent
+   with the same phone.
 4. **Resolved by the server, before anything else.** `POST /retail/products` resolves a temporary `category_id` and `unit_id`;
    `POST /retail/quick-add` the same; `POST /retail/expenses` a temporary `party_id`; `POST /retail/advances` a temporary
    `party_id` and `taken_by_party_id`; `POST /retail/purchases` a temporary `supplier_id`; `POST /retail/sales` a temporary

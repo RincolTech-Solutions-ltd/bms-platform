@@ -455,4 +455,158 @@ describe('one new customer on Sell, however often it is sent (issue #1756)', () 
     expect(refs[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(refs[1]).toBe(refs[0]);
   });
+
+  const toKeep = (name: string) => screen.findByRole('button', { name: `Keep ${name} as a new customer` });
+  /** The first add is on its way; its sheet is closed. */
+  const closed = async () => fireEvent.click(within(await screen.findByRole('dialog', { name: 'Add a customer' })).getByRole('button', { name: 'Cancel' }));
+
+  it('a late answer leaves the name of another add in the offline field', async () => {
+    const { net, answer } = await sent();
+    await closed();
+    createCustomer.mockImplementationOnce(() => new Promise(() => undefined));
+    fireEvent.change(screen.getByLabelText(/^Customer \(optional\)/), { target: { value: ADD_CHOICE } });
+    const sheet = await screen.findByRole('dialog', { name: 'Add a customer' });
+    fireEvent.change(within(sheet).getByLabelText(/^Name of the new customer/), { target: { value: 'Test Customer 10' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add customer' }));
+    await waitFor(() => expect(createCustomer).toHaveBeenCalledTimes(2));
+    net(false);
+    await waitFor(() => expect(offlineName()?.value).toBe('Test Customer 10'));
+    await answer({ id: 'b9', name: NAME });
+    expect(offlineName()?.value).toBe('Test Customer 10');
+  });
+
+  it('a late answer leaves another customer kept offline on the sale, also once the network is back', async () => {
+    const { net, answer, phone } = await sent();
+    net(false);
+    await waitFor(() => expect(offlineName()?.value).toBe(NAME));
+    fireEvent.change(offlineName() as HTMLInputElement, { target: { value: 'Test Customer 10' } });
+    fireEvent.click(await toKeep('Test Customer 10'));
+    await waitFor(() => expect(offlineName()).toBeNull());
+    const kept = phone.engine.snapshot().items[0]?.id;
+    net(true);
+    const picker = await screen.findByLabelText(/^Customer \(optional\)/) as HTMLSelectElement;
+    expect(picker.value).toBe(kept);
+    await answer({ id: 'b9', name: NAME });
+    expect((screen.getByLabelText(/^Customer \(optional\)/) as HTMLSelectElement).value).toBe(kept);
+  });
+
+  it('the id outlives the sale it was sent from, until its add is answered', async () => {
+    const first = await sent();
+    await first.lose();
+    cleanup();
+    sessionStorage.clear();
+    createCustomer.mockReset();
+    expect((await sent()).ref).toBe(first.ref);
+  });
+
+  it('a name typed as the last one is being kept stays in the field', async () => {
+    const { phone } = sell(false, wholesaler);
+    fireEvent.click(await row());
+    fireEvent.change(offlineName() as HTMLInputElement, { target: { value: NAME } });
+    fireEvent.click(await toKeep(NAME));
+    fireEvent.change(offlineName() as HTMLInputElement, { target: { value: 'Test Customer 10' } });
+    await screen.findByTestId('kept-buyer');
+    expect(phone.engine.snapshot().items).toHaveLength(1);
+    expect(offlineName()?.value).toBe('Test Customer 10');
+  });
+
+  it('the same name kept twice offline is two customers', async () => {
+    const { phone } = sell(false, wholesaler);
+    fireEvent.click(await row());
+    for (const n of [1, 2]) {
+      fireEvent.change(offlineName() as HTMLInputElement, { target: { value: NAME } });
+      fireEvent.click(await toKeep(NAME));
+      await waitFor(() => expect(offlineName()).toBeNull());
+      expect(phone.engine.snapshot().items).toHaveLength(n);
+      fireEvent.change(screen.getByLabelText('Customer saved on this phone'), { target: { value: '' } });
+    }
+  });
+
+  describe('on a credit sale', () => {
+    const onCredit = { ...admin, module_capabilities: { ...admin.module_capabilities, retail: ['customer_accounts'] } };
+    const refs = () => createCustomer.mock.calls.map((c) => (c[0] as { client_ref?: string }).client_ref);
+    const fields = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'Add a new customer' }));
+      fireEvent.change(screen.getByLabelText('Customer name'), { target: { value: NAME } });
+    };
+    const number = (value: string) => fireEvent.change(screen.getByLabelText('Phone (optional)'), { target: { value } });
+    async function press() {
+      const n = createCustomer.mock.calls.length + 1;
+      await waitFor(() => expect((screen.getByRole('button', { name: 'Add this customer' }) as HTMLButtonElement).disabled).toBe(false));
+      fireEvent.click(screen.getByRole('button', { name: 'Add this customer' }));
+      await waitFor(() => expect(createCustomer).toHaveBeenCalledTimes(n));
+    }
+    const buyer = () => screen.queryByLabelText('Customer') as HTMLSelectElement | null;
+    async function open() {
+      sell(true, onCredit);
+      fireEvent.click(await screen.findByRole('radio', { name: /credit/i }));
+      await fields();
+    }
+    /** Sent with one phone and no answer, then with another; the server has it with the first. */
+    async function corrected() {
+      await open();
+      createCustomer.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ id: 'b9', name: NAME, contact: '0772 000 111' });
+      number('0772 000 111');
+      await press();
+      number('0701 000 222');
+      await press();
+      return screen.findByTestId('customer-found');
+    }
+
+    it('says whose phone was found and lets the person use that customer', async () => {
+      const question = await corrected();
+      expect(question.textContent).toContain(`Already in your customers: ${NAME}, 0772 000 111.`);
+      expect(question.textContent).toContain('You typed 0701 000 222. Is it the same person?');
+      expect(refs()[1]).toBe(refs()[0]);
+      expect(buyer()).toBeNull();
+      fireEvent.click(within(question).getByRole('button', { name: 'Use this customer' }));
+      await waitFor(() => expect(buyer()?.value).toBe('b9'));
+      expect(createCustomer).toHaveBeenCalledTimes(2);
+    });
+
+    it('or adds another one with the typed phone, under one id of its own', async () => {
+      const question = await corrected();
+      createCustomer.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce({ id: 'b10', name: NAME, contact: '0701 000 222' });
+      fireEvent.click(within(question).getByRole('button', { name: 'Add another with 0701 000 222' }));
+      await waitFor(() => expect(createCustomer).toHaveBeenCalledTimes(3));
+      await press();
+      await waitFor(() => expect(buyer()?.value).toBe('b10'));
+      expect(createCustomer.mock.calls[2]?.[0]).toMatchObject({ name: NAME, contact: '0701 000 222' });
+      expect(refs()[2]).not.toBe(refs()[1]);
+      expect(refs()[3]).toBe(refs()[2]);
+    });
+
+    it('asks nothing when the number is only written another way, and the next one of that name is another customer', async () => {
+      await open();
+      createCustomer.mockResolvedValueOnce({ id: 'b9', name: NAME, contact: '+256772000111' }).mockResolvedValueOnce({ id: 'b10', name: NAME });
+      number('0772 000 111');
+      await press();
+      await waitFor(() => expect(buyer()?.value).toBe('b9'));
+      await fields();
+      await press();
+      await waitFor(() => expect(buyer()?.value).toBe('b10'));
+      expect(refs()[1]).not.toBe(refs()[0]);
+    });
+
+    it('a late answer leaves the customer chosen from the list meanwhile', async () => {
+      await open();
+      let ok: (c: unknown) => void = () => undefined;
+      createCustomer.mockImplementationOnce(() => new Promise((yes) => { ok = yes; }));
+      await press();
+      fireEvent.click(screen.getByRole('button', { name: 'Pick an existing customer' }));
+      fireEvent.change(buyer() as HTMLSelectElement, { target: { value: 'k1' } });
+      await act(async () => ok({ id: 'b9', name: NAME }));
+      expect(buyer()?.value).toBe('k1');
+    });
+
+    it('a late answer leaves another customer being typed', async () => {
+      await open();
+      let ok: (c: unknown) => void = () => undefined;
+      createCustomer.mockImplementationOnce(() => new Promise((yes) => { ok = yes; }));
+      await press();
+      fireEvent.change(screen.getByLabelText('Customer name'), { target: { value: 'Test Customer 10' } });
+      await act(async () => ok({ id: 'b9', name: NAME }));
+      expect((screen.getByLabelText('Customer name') as HTMLInputElement).value).toBe('Test Customer 10');
+    });
+  });
 });

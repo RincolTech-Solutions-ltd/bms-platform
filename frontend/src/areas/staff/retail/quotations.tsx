@@ -20,7 +20,7 @@ import { SaleLineCard } from './sale-line';
 import { PricesNotRead } from './sale-price-list';
 import { useUnitPrices } from './unit-prices';
 import { SEARCH_DELAY_MS, useSettledValue } from '../../../app/ui/useLiveSearch';
-import { CustomerPicker, useNewCustomers } from './customer-picker';
+import { CustomerPicker } from './customer-picker';
 import { Gate, Note, Problem, ProductPicker, buttonAmount, money, useBranchName, useBranchView, useIsPhone, useSingleBranch } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
@@ -239,7 +239,6 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
     },
     meta: { success: (saved: { number?: string }) => (saved?.number ? `Quotation ${saved.number} saved` : 'Quotation saved'), what: 'The new quotation', key },
   });
-  const newCustomers = useNewCustomers(draft, setDraft);
   const update = (patch: Partial<QuotationDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setLine = (i: number, patch: { qty?: string; price?: string; typed?: boolean; reason?: string }) => setDraft((d) => ({ ...d, lines: d.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));
   const add = (p: Product) => setDraft((d) => (d.lines.some((l) => l.product.id === p.id) ? d : { ...d, lines: [...d.lines, newLine(p)] }));
@@ -258,7 +257,7 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
           value={draft.customerId}
           // Issue #1216: another customer reprices every line from their list, a price typed for the last one included.
           onChange={(customerId) => setDraft((d) => ({ ...d, customerId, buyerName: '', buyerContact: '', lines: d.lines.map((l) => ({ ...l, price: String(defaultPrice(l.product, l.unitId)), typed: false, reason: undefined })) }))}
-          newCustomers={newCustomers} quietWhenEmpty />
+          quietWhenEmpty />
         {draft.customerId === '' && (
           <>
             <label htmlFor="quote-name">Buyer name</label>

@@ -92,7 +92,7 @@ function BuyStockSupplier() {
 }
 function Customers() {
   const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers() });
-  return <CustomerPicker id="customer" label="Customer" placeholder="No customer" customers={customers} value="" onChange={() => undefined} newCustomers={{ refFor: () => 'ref-1', made: () => undefined }} quietWhenEmpty />;
+  return <CustomerPicker id="customer" label="Customer" placeholder="No customer" customers={customers} value="" onChange={() => undefined} quietWhenEmpty />;
 }
 
 const FIELDS: [string, string, () => ReactElement][] = [
