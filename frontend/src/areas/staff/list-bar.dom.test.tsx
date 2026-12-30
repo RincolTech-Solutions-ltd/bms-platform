@@ -38,7 +38,7 @@ const syncing = (online: boolean, items: unknown[] = []) => {
   return {
     manager: true, othersWaiting: 0,
     connectivity: { online: () => online, subscribe: () => () => undefined },
-    engine: { subscribe: () => () => undefined, snapshot: () => snapshot },
+    engine: { subscribe: () => () => undefined, snapshot: () => snapshot, load: async () => undefined },
   } as unknown as Offline;
 };
 
