@@ -95,6 +95,8 @@ export function useWholesale(chosen: string | undefined, items: readonly Pick<Pr
 export const WHOLESALE_PRICES = 'Wholesale prices';
 /** Issue #1787: said under the prices, since a price in a list is the least that staff may sell at. */
 export const WHOLESALE_LEAST = 'Staff cannot sell below these prices.';
+/** With several lists on, a sale without a list goes by the lowest of them. */
+export const WHOLESALE_LEAST_OF_ALL = 'Staff cannot type less than the lowest price your lists have.';
 export const WHOLESALE_UNREAD = 'The price lists are not on this phone yet. Connect once, then set wholesale prices.';
 export const WHOLESALE_FAILED = 'The price lists could not be read. Check the connection.';
 export const WHOLESALE_OFF = 'Your price lists are switched off. Switch one on in Price lists first.';
@@ -216,7 +218,7 @@ export function WholesaleRow({ id, wholesale, item, units, typed, now, onTyped, 
           />
         );
       })}
-      {ready && wholesale.leastForStaff && <p className="hint" data-testid={`${id}-wholesale-least`}>{WHOLESALE_LEAST}</p>}
+      {ready && wholesale.leastForStaff && <p className="hint" data-testid={`${id}-wholesale-least`}>{state.on.length > 1 ? WHOLESALE_LEAST_OF_ALL : WHOLESALE_LEAST}</p>}
     </FoldedRow>
   );
 }

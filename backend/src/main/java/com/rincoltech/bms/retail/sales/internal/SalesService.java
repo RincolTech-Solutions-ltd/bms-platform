@@ -1042,7 +1042,8 @@ class SalesService {
             if (!agreed
                     || agreement.qtyChanged()
                             && !"retail".equals(agreement.source())
-                            && !pricing.stoodThen(list, sold, price, saleDate, ownPriceOn(p, pack, saleDate))) {
+                            && !pricing.stoodThen(
+                                    list, decided, sold, price, saleDate, ownPriceOn(p, pack, saleDate))) {
                 toHold.add(new ToHold(i + 1, sold, price, cost, decided, offlinePrice == OfflinePrice.PHONE));
             }
             if (pack != null) {
@@ -1495,6 +1496,7 @@ class SalesService {
                 && Boolean.TRUE.equals(r.keptPrice())
                 && pricing.stoodThen(
                         decided == null ? null : pricing.named(r.priceListId()),
+                        decided,
                         sold,
                         r.priceMinor(),
                         pricedOn,

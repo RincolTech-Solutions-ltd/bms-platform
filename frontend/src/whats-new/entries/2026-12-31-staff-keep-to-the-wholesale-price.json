@@ -1,5 +1,5 @@
 {
-  "text": "Set any wholesale price from the buying price up, and staff cannot sell below it.",
+  "text": "Set wholesale prices from the buying price up; staff cannot type less than your lowest.",
   "to": "/staff/retail/stock",
   "module": "retail",
   "capability": "price_lists",

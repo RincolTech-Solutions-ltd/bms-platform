@@ -10,7 +10,7 @@ import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import com.rincoltech.bms.retail.catalogue.RetailPricing;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.GroupRef;
-import com.rincoltech.bms.retail.catalogue.RetailPricing.LimitingList;
+import com.rincoltech.bms.retail.catalogue.RetailPricing.LimitingPrice;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.ListedPrice;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.PriceListRef;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Customer;
@@ -20,9 +20,15 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -223,12 +229,16 @@ class SalesPricing {
 
     /**
      * Whether the price of a line that is being corrected, whose quantity changed and whose price did not, was one the owner had
-     * for the new quantity on the day of the sale (issue #1787): in the list, or the item's own ({@code ownThen}, or the one of now).
+     * for the new quantity on the day of the sale (issue #1787), one it changed that day included: in the list, or the item's own ({@code ownThen}, or the one of
+     * now). For a line not priced from a list, any list that limits it.
      */
-    boolean stoodThen(Chosen list, Sold sold, long price, LocalDate day, long ownThen) {
+    boolean stoodThen(Chosen list, Decision d, Sold sold, long price, LocalDate day, long ownThen) {
         return price == ownThen
                 || price == sold.retailMinor()
-                || list != null && hadPrice(list.id(), sold, price, day, day);
+                || list != null && hadPrice(list.id(), sold, price, day, day)
+                || (d == null || !"list".equals(d.source()))
+                        && on()
+                        && counting(sold, day).keySet().stream().anyMatch(id -> hadPrice(id, sold, price, day, day));
     }
 
     private boolean hadPrice(UUID listId, Sold sold, long charged, LocalDate since, LocalDate today) {
@@ -365,37 +375,94 @@ class SalesPricing {
 
     /**
      * The least staff may type for a line that is not priced from a list, when {@code typedMinor} is below it, else null (issue
-     * #1787): the lowest price the owner's lists have for this unit and quantity on the day, and never more than the
-     * item's own selling price, which always sells. Only lists that are on and have no bands of their own count. A list given to a customer or
-     * a group holds their price, which must not lower the limit for everybody, so it counts only when no other list has a price
-     * for the item. Null while price lists are off.
+     * #1787): the lowest price the owner's lists come to for this unit and quantity on the day ({@link #comesTo}), and never
+     * more than the item's own selling price, which always sells. Null while price lists are off.
      */
     private Long ownersLowest(Sold sold, long typedMinor, LocalDate on) {
         boolean ownSet = sold.retailMinor() > 0;
         if (ownSet && typedMinor >= sold.retailMinor() || !on()) {
             return null;
         }
-        Long forAll = null;
-        Long forSome = null;
-        for (LimitingList l : pricing.limitingLists(sold.productId())) {
-            Decision d = priceIn(l.id(), sold, on);
-            boolean listed = "list".equals(d.source());
-            // A pack held at its lower retail price costs that much from the list too.
-            if (!listed && d.pieceMinor() == null) {
-                continue;
-            }
-            if (l.given()) {
-                forSome = forSome == null ? d.priceMinor() : Math.min(forSome, d.priceMinor());
-            } else {
-                forAll = forAll == null ? d.priceMinor() : Math.min(forAll, d.priceMinor());
-            }
-        }
-        Long lowest = forAll != null ? forAll : forSome;
-        if (lowest == null) {
+        OptionalLong lowest = counting(sold, on).values().stream()
+                .map(prices -> comesTo(prices, sold))
+                .filter(Objects::nonNull)
+                .mapToLong(Long::longValue)
+                .min();
+        if (lowest.isEmpty()) {
             return null;
         }
-        long least = ownSet ? Math.min(lowest, sold.retailMinor()) : lowest;
+        long least = ownSet ? Math.min(lowest.getAsLong(), sold.retailMinor()) : lowest.getAsLong();
         return typedMinor < least ? least : null;
+    }
+
+    /**
+     * The prices of the item in each list that limits what staff may type off a list. A list given to a customer or a group
+     * holds their price, which must not lower the limit for everybody, so it counts only when no other list prices the item.
+     */
+    private Map<UUID, List<LimitingPrice>> counting(Sold sold, LocalDate on) {
+        List<LimitingPrice> all = pricing.limitingPrices(sold.productId(), on);
+        boolean forAll = all.stream().anyMatch(p -> !p.given());
+        return all.stream()
+                .filter(p -> !forAll || !p.given())
+                .collect(Collectors.groupingBy(LimitingPrice::listId, LinkedHashMap::new, Collectors.toList()));
+    }
+
+    /**
+     * What one unit of the line comes to in a list, so that another unit or a smaller quantity is no way round its prices: its
+     * price as {@link #decide} finds it, a pack following the piece included; else its smallest break above the quantity, of the
+     * unit and then of the piece; else the lowest of the packs sold, per piece, for as many of them as the line holds.
+     * A share of a pack is rounded down, so a price worked out from the pack is never refused for its rounding.
+     */
+    static Long comesTo(List<LimitingPrice> list, Sold sold) {
+        List<LimitingPrice> own = of(list, sold.unitId());
+        List<LimitingPrice> piece = sold.pack() == null ? List.of() : of(list, sold.pieceUnitId());
+        LimitingPrice hit = at(own, sold.qty());
+        if (hit != null) {
+            return hit.priceMinor();
+        }
+        LimitingPrice each = at(piece, sold.baseQty());
+        if (each == null && !own.isEmpty()) {
+            return own.getFirst().priceMinor();
+        }
+        if (each == null && !piece.isEmpty()) {
+            each = piece.getFirst();
+        }
+        BigDecimal holds = sold.pack() == null ? BigDecimal.ONE : sold.pack().factor();
+        if (each != null) {
+            return Quantities.packPrice(each.priceMinor(), holds);
+        }
+        Long lowest = null;
+        for (UUID unit : list.stream()
+                .filter(p -> p.size() != null)
+                .map(LimitingPrice::unitId)
+                .distinct()
+                .toList()) {
+            List<LimitingPrice> pack = of(list, unit);
+            BigDecimal size = pack.getFirst().size();
+            LimitingPrice p = at(pack, sold.baseQty().divide(size, 3, RoundingMode.DOWN));
+            long share = BigDecimal.valueOf((p == null ? pack.getFirst() : p).priceMinor())
+                    .multiply(holds)
+                    .divide(size, 0, RoundingMode.DOWN)
+                    .longValueExact();
+            lowest = lowest == null ? share : Math.min(lowest, share);
+        }
+        return lowest;
+    }
+
+    /** The prices of one unit, the smallest break first. */
+    private static List<LimitingPrice> of(List<LimitingPrice> list, UUID unit) {
+        return list.stream()
+                .filter(p -> p.unitId().equals(unit))
+                .sorted(Comparator.comparing(LimitingPrice::minQty))
+                .toList();
+    }
+
+    /** The price of the largest break not above the quantity, or null. */
+    private static LimitingPrice at(List<LimitingPrice> breaks, BigDecimal qty) {
+        return breaks.stream()
+                .filter(p -> p.minQty().compareTo(qty) <= 0)
+                .reduce((a, b) -> b)
+                .orElse(null);
     }
 
     /**

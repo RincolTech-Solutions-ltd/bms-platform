@@ -268,13 +268,20 @@ attached to the list, about twelve phone screens away, and then anyone who may c
   decision of 12 Dec 2026 on #1067, for typed prices only: an item the list has no price for, and a package held at its own lower retail price, are
   still sold by the retail rule. The item's own selling price always passes this limit, also where it is under the wholesale price, so the limit
   is never above it. Whoever holds `retail.price.edit` or `retail.price.below_cost` is not held to it, and keeps the retail rule or none.
+- **Another unit or a smaller quantity is no way round it either.** Where a list has no price for the line itself, it still says what the goods may go
+  for: its smallest break above the quantity, of the unit sold and then of the piece; else the package's price divided by its size, for as many packages as the
+  line holds, and the lowest of them when it prices several. A share is rounded down, so a fair price is never refused for its rounding. This counts for a
+  sale without the list and for one from a list that fell back to the item's own price (`SalesPricing.comesTo`).
+- **On a line priced from a list the price in it stands**, also where the item's own selling price is lower: whoever sells at the item's own price takes the
+  list off.
 - **Which lists count off the list:** those switched on, with no set of their own. A list with a set is judged by that set, so its prices say
   nothing about the least. A list given to a customer or to a group that is on holds a price for them, and a special price for one buyer must not
   lower the limit for everybody: it counts only for an item no other list prices. Then it does count, since a walk-in should not be sold below the
   best price a chosen buyer gets, and since many shops keep their one wholesale list on a group. The list named Wholesale is for everybody
   whoever else has it, so giving it to one customer does not switch the limit off.
 - **An edit of a sale:** a line left as it was is not judged, so how a sale was paid can always be put right. A line whose quantity changed is
-  judged as a new one, but a price the owner had for the new quantity on the day of the sale stands: in the list, or the item's own.
+  judged as a new one, but a price the owner had for the new quantity on the day of the sale stands: in the list (off a list, in any that
+  counts), or the item's own. Any other price is refused as a new one would be, also one bargained before the cost rose.
 - **A list with its own set works as before**, for staff and owner alike.
 - **One rule, every caller.** `SalesPricing.hold` judges the sale, the live check, a sale made with no network, a quotation, an order and an edit. The
   check of a price while it is typed, the mark in the list and Where money is leaking read the same floor function with the list. Prices to

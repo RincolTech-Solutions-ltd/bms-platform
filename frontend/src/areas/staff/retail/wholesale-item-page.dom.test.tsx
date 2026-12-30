@@ -249,6 +249,15 @@ describe('the wholesale prices on the page of an item', () => {
     expect(await again.findByText(`Too low to sell at: the lowest price allowed is UGX ${((bulb.cost_minor ?? 0) + 100).toLocaleString('en-US')}.`)).toBeTruthy();
   });
 
+  it('speaks of the lowest price of all lists when several are on (issue #1787)', async () => {
+    await priced(4_400);
+    await shop.createPriceList({ name: 'Hotels' });
+    const s = await open();
+    await openRow(s);
+    expect(await s.findByText('Staff cannot type less than the lowest price your lists have.')).toBeTruthy();
+    expect(s.queryByText('Staff cannot sell below these prices.')).toBeNull();
+  });
+
   it('does not say it before it is known whether the list has a minimum profit of its own (issue #1787)', async () => {
     await priced(4_400);
     vi.spyOn(shop, 'profitBands').mockRejectedValue(new Error('no answer'));

@@ -92,7 +92,7 @@ class PricingLookup implements RetailPricing {
 
     @Override
     @Transactional(readOnly = true)
-    public List<LimitingList> limitingLists(UUID productId) {
-        return repo.limitingLists(productId, WholesalePrices.LIST_NAME);
+    public List<LimitingPrice> limitingPrices(UUID productId, LocalDate on) {
+        return repo.limitingPrices(productId, on, WholesalePrices.LIST_NAME);
     }
 }

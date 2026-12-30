@@ -2,7 +2,7 @@ package com.rincoltech.bms.retail.catalogue.internal;
 
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
-import com.rincoltech.bms.retail.catalogue.RetailPricing.LimitingList;
+import com.rincoltech.bms.retail.catalogue.RetailPricing.LimitingPrice;
 import com.rincoltech.bms.retail.catalogue.RetailPricing.ListedPrice;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.Group;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.Item;
@@ -190,24 +190,33 @@ class PriceListRepository {
                 .single();
     }
 
-    /** As {@link com.rincoltech.bms.retail.catalogue.RetailPricing#limitingLists}; {@code everybodys} is never a given list. */
-    List<LimitingList> limitingLists(UUID productId, String everybodys) {
+    /** As {@link com.rincoltech.bms.retail.catalogue.RetailPricing#limitingPrices}; {@code everybodys} is never a given list. */
+    List<LimitingPrice> limitingPrices(UUID productId, LocalDate on, String everybodys) {
         return jdbc.sql("""
                         SELECT l.id,
                                lower(l.name) <> lower(:everybodys)
                                  AND (EXISTS (SELECT 1 FROM retail_customers c WHERE c.price_list_id = l.id)
                                    OR EXISTS (SELECT 1 FROM retail_customer_groups g WHERE g.price_list_id = l.id AND g.active))
-                                 AS given
-                          FROM retail_price_lists l
-                         WHERE l.active
-                           AND EXISTS (SELECT 1 FROM retail_price_list_items i
-                                        WHERE i.price_list_id = l.id AND i.product_id = :product)
+                                 AS given,
+                               i.unit_id, u.factor, i.min_qty, i.price_minor
+                          FROM retail_price_list_items i
+                          JOIN retail_price_lists l ON l.id = i.price_list_id AND l.active
+                          LEFT JOIN retail_product_units u ON u.product_id = i.product_id AND u.unit_id = i.unit_id AND u.active
+                         WHERE i.product_id = :product
+                           AND i.valid_from <= :on AND (i.valid_to IS NULL OR i.valid_to >= :on)
                            AND bms_retail_profit_band_set_in(NULL::uuid, l.id) IS NULL
-                         ORDER BY l.id
+                         ORDER BY l.id, i.unit_id, i.min_qty
                         """)
                 .param("everybodys", everybodys)
                 .param("product", productId)
-                .query((rs, n) -> new LimitingList(rs.getObject("id", UUID.class), rs.getBoolean("given")))
+                .param("on", Date.valueOf(on))
+                .query((rs, n) -> new LimitingPrice(
+                        rs.getObject("id", UUID.class),
+                        rs.getBoolean("given"),
+                        rs.getObject("unit_id", UUID.class),
+                        rs.getBigDecimal("factor"),
+                        rs.getBigDecimal("min_qty"),
+                        rs.getLong("price_minor")))
                 .list();
     }
 

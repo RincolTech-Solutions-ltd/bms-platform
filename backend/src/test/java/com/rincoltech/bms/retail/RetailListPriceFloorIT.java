@@ -675,6 +675,41 @@ class RetailListPriceFloorIT extends IntegrationTest {
                 .isEqualTo(600_000);
     }
 
+    /** Another unit, or fewer than the break asks, is no way round the prices of the list, with the list chosen or not. */
+    @Test
+    void anotherUnitOrASmallerQuantityDoesNotGoRoundTheList() {
+        UUID rolls = cable("OTHER-UNIT", 5_000, 9_000, "100", null);
+        price(wholesale, rolls, roll, "0", 650_000);
+        price(wholesale, rolls, roll, "10", 600_050);
+        UUID many = item("OTHER-QTY", 5_000, 9_000);
+        price(wholesale, many, piece, "10", 6_000);
+        UUID manyPieces = cable("OTHER-BREAK", 5_000, 9_000, "100", null);
+        price(wholesale, manyPieces, piece, "500", 6_000);
+        for (UUID list : new UUID[] {wholesale, null}) {
+            assertThat(lowest(list, null, rolls, piece, "100", "owner_price", STAFF))
+                    .isEqualTo(6_500);
+            // As many pieces as ten rolls: the price of ten, its share rounded down.
+            assertThat(lowest(list, null, rolls, piece, "1000", "owner_price", STAFF))
+                    .isEqualTo(6_000);
+            assertThat(lowest(list, null, many, piece, "9", "owner_price", STAFF))
+                    .isEqualTo(6_000);
+            assertThat(lowest(list, null, manyPieces, roll, "1", "owner_price", STAFF))
+                    .isEqualTo(600_000);
+            refused(post("/sales", cash(list, null, line(rolls, piece, "100", 5_300L)), STAFF));
+            created(post("/sales", cash(list, null, line(rolls, piece, "1", null)), STAFF));
+            Map<String, Object> two = cash(list, null, line(many, piece, "5", 5_300L));
+            two.put("lines", List.of(line(many, piece, "5", 5_300L), line(many, piece, "5", 5_300L)));
+            refused(post("/sales", two, STAFF));
+            two.put("lines", List.of(line(many, piece, "5", 6_000L), line(many, piece, "5", null)));
+            JsonNode sale = created(post("/sales", two, STAFF));
+            // The item's own price stays good at another quantity, on a list that has none for it.
+            created(post(
+                    "/sales/" + sale.get("id").asString() + "/edit",
+                    body("reason", REASON, "lines", List.of(Map.of("line_no", 2, "qty", "4"))),
+                    EDITOR));
+        }
+    }
+
     @Test
     void onlyListsForEverybodyLowerTheLimit() {
         UUID item = item("WHICH", 5_000, 9_000);
@@ -917,6 +952,7 @@ class RetailListPriceFloorIT extends IntegrationTest {
         UUID item = item("EDIT-RAISED", 5_000, 9_000);
         price(item, 6_000);
         JsonNode sale = created(sell(item, piece, "3", null, STAFF));
+        JsonNode typed = created(walkIn(item, piece, "3", 6_000L, STAFF));
         ok(api.call(
                 HttpMethod.PUT,
                 "/products/" + item + "/wholesale-prices",
@@ -925,6 +961,8 @@ class RetailListPriceFloorIT extends IntegrationTest {
                 "*",
                 Map.of("Idempotency-Key", UUID.randomUUID().toString())));
         refused(sell(item, 6_000L, STAFF));
+        refused(walkIn(item, piece, "3", 6_000L, STAFF));
+        created(edit(typed, Map.of("qty", "2"), null, EDITOR));
         assertThat(kept(item, "2", 6_000, EDITOR).get("ok").asBoolean()).isTrue();
         assertThat(kept(item, "2", 5_999, EDITOR).get("ok").asBoolean()).isFalse();
         JsonNode paid = created(edit(sale, Map.of(), "bank", EDITOR));
