@@ -1516,7 +1516,7 @@ export function createMockRetail(): RetailApi {
       run(() => {
         const c: Customer = { id: nextId('c'), name: body.name.trim(), version: 1, ...(body.contact?.trim() ? { contact: body.contact.trim() } : {}) };
         customers.push(c);
-        return c;
+        return { ...c, replayed: false };
       }),
 
     updateCustomer: (id, version, body) =>

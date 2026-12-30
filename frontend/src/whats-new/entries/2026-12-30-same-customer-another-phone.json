@@ -1,0 +1,7 @@
+{
+  "text": "A credit sale asks who it is when a customer you add may be there already.",
+  "to": "/staff/retail/credit-sales",
+  "module": "retail",
+  "capability": "customer_accounts",
+  "needs": ["retail.sale.create"]
+}
