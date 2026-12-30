@@ -17,6 +17,9 @@ name, colour and logo, and the BMS icons as the fallback. The rest of decision 1
 Amended for issue #1520 (owner request, Dec 2026): decision 2a. After the sign-in of staff on a phone or tablet, one full page asked
 once a day takes the place of the small card and its 30 days of silence. The card stays on a laptop and on the pages before the sign-in.
 
+Amended for issue #1779 (Dec 2026): decision 12a. The switch and the card are one path, and neither says that turning on failed before the
+server's own list has been read.
+
 ## Context
 
 The staff app is a PWA (ADR-009) with a service worker, but it was not installable in any way a person would recognise: the manifest
@@ -134,8 +137,21 @@ protocol), who may be pushed to and how a device belongs to a person, which even
     worker enforces the same rule on the page it opens, and always shows a notification for a push it cannot read, because a browser
     requires it.
 12. **Asked only on a tap.** The settings switch (Notifications on this device) asks the browser for permission only when it is
-    tapped, never when a page loads. A refusal is a state shown in words ("Blocked in the browser settings for this site"), not an
+    tapped, never when a page loads. A refusal is a state shown in words with where to allow it again, not an
     error. On an iPhone the switch explains that notifications need the app on the home screen first, which is how iOS works.
+    **12a. On is the server's word, and so is not on (issue #1779).** An iPhone's owner allowed notifications, the server stored the device,
+    and the app said that it had failed: the answer to the request was lost, and a lost answer read as a failure.
+    - The switch and the card run the same `enable`: the browser's question first, before anything is awaited, then the server's key, the
+      worker, the subscription, and the `POST`.
+    - The `POST` is an upsert on the device's address, so with no answer it is sent again, three tries of 8 seconds. With still no answer
+      the person's list is read. The list never says an address, so this device is known by the id the server gave when it was stored,
+      kept in `localStorage` (`bms.push.device`), or by being the one id that was not in the list before the tap. Only then is it a failure.
+    - "On" means that the server lists this device for the person signed in, not only that the browser holds a subscription.
+    - A tap waits up to 30 seconds for all that comes before the `POST`, since the first open of an installed app is still installing its
+      worker; the phone's question has a minute. After the answer to it the whole ends in about a minute. Looking, the quiet registering
+      and sign-out keep their 2 seconds for the worker, and a sign-out in the middle stops the tries, so the next person never gets the device.
+    - A failure says what is so, one thing to do, and offers Try again in the same place. What the browser console gets is a code of the
+      step and the kind of error (`no_answer:TypeError`), never an address, a key or an error's own text.
 13. **Tours.** The Notifications and app page has a page tour (the install control, the switch, the device list), and the welcome tours
     of administrators, sellers and other staff have one step pointing at the Notifications tab.
 

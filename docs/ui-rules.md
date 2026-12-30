@@ -877,3 +877,9 @@ back to what opened it.
     one: the order is in ADR-244. It is there as Home opens or not at all: nothing comes in above what a person is about to tap. A change a person can see or do has its own file in `frontend/src/whats-new/entries/`, in the same pull
     request: one sentence of at most 90 characters that says what the person can do now, in the words of the screens, with the address of the
     screen and who sees it. No version, no "we", no praise, and nothing for a fix nobody noticed. `entries.test.ts` checks it.
+
+## A failure is said when it is known (issue #1779)
+
+76. A request that is safe to repeat and got no answer is not a failure yet: send it again, then ask the server what it holds, and only then say
+    that it did not work. The words say what is so ("Notifications are not on yet."), then one thing to do, each one short sentence, with Try
+    again in the same place and never only a pointer to another page. A wait that can be long has an end, and says how long it can take.

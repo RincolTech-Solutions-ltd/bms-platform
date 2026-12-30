@@ -34,7 +34,7 @@ async function load({ standalone = true } = {}) {
 function fakePush(state: PushState, after: PushState = 'on') {
   return {
     state: vi.fn(() => Promise.resolve(state)),
-    turnOn: vi.fn(() => Promise.resolve(after)),
+    enable: vi.fn(() => Promise.resolve(after)),
   };
 }
 
@@ -55,10 +55,10 @@ describe('the turn-on card', () => {
     const push = fakePush('off');
     render(<card.TurnOnCard push={push} />);
     expect(await screen.findByRole('heading', { name: 'Get told when something needs you?' })).toBeTruthy();
-    expect(push.turnOn).not.toHaveBeenCalled();
+    expect(push.enable).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
     await screen.findByText(/Notifications are on/);
-    expect(push.turnOn).toHaveBeenCalledTimes(1);
+    expect(push.enable).toHaveBeenCalledTimes(1);
   });
 
   it('does not show in a browser tab until the install is accepted, then shows', async () => {
@@ -175,7 +175,7 @@ describe('the turn-on card', () => {
     const api: PushApi = {
       config: vi.fn(() => Promise.resolve({ enabled: true, publicKey: 'BAAA' })),
       list: vi.fn(() => Promise.resolve([])),
-      subscribe: vi.fn(() => Promise.resolve({})),
+      subscribe: vi.fn(() => Promise.resolve({ id: 'd1' })),
       unsubscribe: vi.fn(() => Promise.resolve()),
       remove: vi.fn(() => Promise.resolve()),
     };
@@ -190,6 +190,35 @@ describe('the turn-on card', () => {
   });
 });
 
+describe('a try that did not go through (issue #1779)', () => {
+  it('stays on the card with what to do and Try again, which can still turn it on, and counts as no answer', async () => {
+    const { card, push } = await load();
+    const device = fakePush('off');
+    device.enable.mockRejectedValueOnce(new push.PushFailed('no_answer'));
+    render(<card.TurnOnCard push={device} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Check your internet, then try again.');
+    expect(screen.getByRole('heading', { name: 'Notifications are not on yet.' })).toBeTruthy();
+    expect(localStorage.getItem('bms.push.ask')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Notifications are on.')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says on an iPhone where to allow what was blocked', async () => {
+    const agent = navigator.userAgent;
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1', configurable: true });
+    try {
+      const { card } = await load();
+      render(<card.TurnOnCard push={fakePush('off', 'blocked')} />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }));
+      expect(await screen.findByText('Open Settings, tap Notifications, find this app, then allow them.')).toBeTruthy();
+    } finally {
+      Object.defineProperty(navigator, 'userAgent', { value: agent, configurable: true });
+    }
+  });
+});
+
 describe('the Notifications and app page', () => {
   it('has its sections, what the person came for first (#1515), and no turn-on card', async () => {
     vi.resetModules();
@@ -200,7 +229,6 @@ describe('the Notifications and app page', () => {
       disable: vi.fn(),
       sync: vi.fn(),
       forget: vi.fn(),
-      turnOn: vi.fn(),
     };
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -211,6 +239,6 @@ describe('the Notifications and app page', () => {
     const headings = screen.getAllByRole('heading').map((h) => h.textContent);
     expect(headings).toEqual(['Notifications', 'Notifications on this device', 'Your devices', 'Install the app', 'Appearance']);
     expect(title()).toBeNull();
-    expect(push.turnOn).not.toHaveBeenCalled();
+    expect(push.enable).not.toHaveBeenCalled();
   });
 });
