@@ -119,18 +119,20 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
     queryClient.setQueryData<Customer[]>(CUSTOMERS, (was) => was && [...was.filter((x) => x.id !== c.id), c]);
     void queryClient.invalidateQueries({ queryKey: CUSTOMERS });
   };
-  const choose = (answer: Answer, done: (row: Picked) => void, said = 'Added') => {
+  // Closes the sheet as it stands and chooses: an add sent again from a sheet opened again may be answered by its first send.
+  const doneNow = useRef<(row: Picked) => boolean>(() => false);
+  const choose = (answer: Answer, said = 'Added') => {
     const { customer: c } = answer;
     listed(answer);
     screenToast(`${said} the customer ${c.name ?? ''}.`, 'success');
-    done({ value: c.id ?? '', label: c.name ?? '' });
+    doneNow.current({ value: c.id ?? '', label: c.name ?? '' });
   };
-  const answered = (answer: Answer, done: (row: Picked) => void) => {
+  const answered = (answer: Answer) => {
     const { customer: c, name, ref } = answer;
     // No phone is typed here, so one in the answer is of a customer added before. So may be any answer to an id of an earlier form.
     const certain = newCustomers.isOurs(ref) && samePhone('', c.contact);
     if (sent.current === ref) {
-      if (certain) choose(answer, done);
+      if (certain) choose(answer);
       else setFound(answer);
       return;
     }
@@ -159,14 +161,16 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
       load={customers}
       empty="No customers yet."
       ask="Ask the owner to add your customers first."
-      form={(done, cancel) => found ? (
+      form={(done, cancel) => {
+        doneNow.current = done;
+        return found ? (
         <CustomerFound
           customer={found.customer}
           typed=""
-          onUse={() => choose(found, done, 'Chose')}
+          onUse={() => choose(found, 'Chose')}
           onAnother={async () => {
             newCustomers.made(found.ref);
-            answered(await create(found.name), done);
+            answered(await create(found.name));
           }}
         />
       ) : (
@@ -180,10 +184,11 @@ export function CustomerPicker({ id, label, placeholder, customers, value, onCha
             maxLength: 200,
             onTyped,
             create,
-            onAdded: (answer: Answer) => answered(answer, done),
+            onAdded: answered,
           }}
         />
-      )}
+      );
+      }}
     />
   );
 }
