@@ -1,5 +1,5 @@
 import { qtyWords } from '../areas/staff/retail/units-state';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { Product } from '../api/retail';
 import { useIsPhone } from '../components/side-menu';
 import { scanBeside } from '../areas/staff/retail/scan-button';
@@ -62,7 +62,7 @@ function SavedOption({ product: p, term, again }: { product: Product; term: stri
 }
 
 /** Search the items saved on this phone for the branch, with the price and the stock when the copy was made. */
-export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; onAdd: (p: Product) => void }) {
+export function OfflineProductPicker({ branchId, onAdd, offerWhenEmpty }: { branchId: string; onAdd: (p: Product) => void; /** See ItemCombobox (issue #1746). */ offerWhenEmpty?: (typed: string, close: () => void) => ReactNode }) {
   const search = useLiveSearch();
   const again = useReadingAgain(itemsScope(branchId));
   const known = useStockKnown(branchId);
@@ -84,6 +84,7 @@ export function OfflineProductPicker({ branchId, onAdd }: { branchId: string; on
       label="Find an item by name, code or category"
       search={search}
       results={found}
+      offerWhenEmpty={offerWhenEmpty}
       hint="Only the items saved on this phone show. Items are saved while the phone is online."
       emptyText={(term) => (catalogue ? `No item on this phone matches "${term}". Items are saved while the phone is online.` : 'No items are saved on this phone yet. Items are saved while the phone is online.')}
       optionKey={(p) => p.id ?? p.code ?? ''}

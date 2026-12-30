@@ -1,0 +1,381 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Product } from '../api/retail';
+import { ADD_CHOICE } from '../app/ui/PickerWithAdd';
+import { chooseCategory } from '../test-utils/category-picker';
+import { newItemRef } from './outbox';
+
+// Issue #1746: on Sell the online and the offline fields take each other's place when the network goes or comes back. What was
+// typed in Add it here, and the name of a customer, stay; the form says what can be done offline in the words the app has.
+// Fabricated people, items and amounts.
+
+vi.setConfig({ testTimeout: 20000 });
+vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new TypeError('Failed to fetch'))));
+vi.mock('@tanstack/react-router', async (original) => {
+  const real = await original<typeof import('@tanstack/react-router')>();
+  return { ...real, Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
+});
+
+const createProduct = vi.fn();
+const createStocktake = vi.fn();
+const createCustomer = vi.fn();
+const branchRoles = vi.fn();
+const scanned = vi.fn();
+vi.mock('../api/retail', async (original) => {
+  const real = await original<typeof import('../api/retail')>();
+  return {
+    ...real,
+    retail: {
+      ...real.retail,
+      listCategories: () => Promise.resolve([{ id: 'c1', name: 'Test Soaps', active: true, product_count: 1, version: 1, code_prefix: 'SOP', next_code: 'SOP-0002' }]),
+      listUnits: () => Promise.resolve([{ id: 'u1', name: 'piece', active: true, product_count: 1, version: 1 }]),
+      similarProducts: () => Promise.resolve({ exact: [], similar: [] }),
+      nameHints: () => Promise.resolve({ items: [], categories: [] }),
+      listProducts: () => Promise.resolve([]),
+      listCustomers: () => Promise.resolve([{ id: 'k1', name: 'Test Customer 01' }]),
+      branchRoles: () => branchRoles(),
+      findByBarcode: (...a: unknown[]) => scanned(...a),
+      stockedBranches: () => Promise.reject(new TypeError('Failed to fetch')),
+      createProduct: (...a: unknown[]) => createProduct(...a),
+      createStocktake: (...a: unknown[]) => createStocktake(...a),
+      commitStocktake: () => Promise.resolve({}),
+      createCustomer: (...a: unknown[]) => createCustomer(...a),
+    },
+  };
+});
+
+const { mockMe } = await import('../api/retail-mock');
+const { StaffContext } = await import('../areas/staff/context');
+const { RecordSale, COUNT_NOT_KEPT, COUNT_NOT_KEPT_YET } = await import('../areas/staff/retail/sale');
+const { KEPT_NOTE } = await import('../areas/staff/retail/new-item-here');
+const { PHOTO_NOT_KEPT } = await import('../areas/staff/retail/item-photo');
+const { OfflineProvider } = await import('./offline-context');
+const { testOffline } = await import('./test-kit');
+const { markDropped } = await import('../api/client');
+const { setAccessToken } = await import('../auth/session');
+
+const admin = mockMe('admin');
+const branch = admin.branches?.[0]?.id ?? '';
+const rope = { id: 'p-old', code: 'ROP-1', description: 'Test Rope 5m', unit: 'piece', sell_minor: 3000, cost_minor: 2000, qty: '4.000', active: true } as Product;
+const catalogue = { pricesAsOf: new Date(Date.now() - 3_600_000).toISOString(), products: { [branch]: [rope] }, customers: [] };
+
+beforeEach(() => {
+  branchRoles.mockImplementation(() => Promise.reject(new TypeError('Failed to fetch')));
+  setAccessToken('test-access-token');
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:test', revokeObjectURL: () => undefined }));
+});
+afterEach(() => {
+  cleanup();
+  createProduct.mockReset();
+  createStocktake.mockReset();
+  createCustomer.mockReset();
+  branchRoles.mockReset();
+  scanned.mockReset();
+  sessionStorage.clear();
+  localStorage.clear();
+});
+
+function sell(online: boolean, me = admin) {
+  const phone = testOffline(me, { online, catalogue });
+  if (!phone) throw new Error('an administrator sells offline');
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // The shop is chosen in a select beside the page, as in the side menu.
+  const at = (shop: string) => (
+    <QueryClientProvider client={client}>
+      <select aria-label="Shop in use" /><StaffContext.Provider value={{ me, branch: shop }}><OfflineProvider value={phone}><RecordSale /></OfflineProvider></StaffContext.Provider>
+    </QueryClientProvider>
+  );
+  const { rerender } = render(at(branch));
+  return { phone, net: (up: boolean) => act(() => phone.connectivity.set(up)), shop: (id: string) => rerender(at(id)) };
+}
+const form = () => screen.getByRole('group', { name: 'Add a new item' });
+const field = (label: RegExp) => within(form()).getByLabelText(label) as HTMLInputElement;
+const type = (label: RegExp, value: string) => fireEvent.change(field(label), { target: { value } });
+const typed = () => [/^Category/, /^Description/, /^Single unit/, /^Buying price/, /^Selling price/].map((l) => field(l).value);
+const save = () => fireEvent.click(within(form()).getByRole('button', { name: 'Save the item' }));
+const lines = () => [...document.querySelectorAll('.line-card')].map((c) => c.textContent ?? '');
+
+async function searchNothing() {
+  fireEvent.change(await screen.findByRole('combobox', { name: 'Find an item by name, code or category' }), { target: { value: 'Test Soap' } });
+  return screen.findByRole('button', { name: 'Not in the list? Add it here' });
+}
+async function fill() {
+  await within(form()).findByRole('option', { name: 'piece' });
+  await chooseCategory(field(/^Category/), 'Test Soaps');
+  type(/^Description/, 'Test Soap 09');
+  type(/^Single unit/, 'u1');
+  type(/^Buying price/, '1000');
+  type(/^Selling price/, '1500');
+}
+const photo = () => fireEvent.change(form().querySelector('input[type="file"]') as HTMLInputElement, { target: { files: [new File([new Uint8Array([137, 80, 78, 71])], 'soap.png', { type: 'image/png' })] } });
+
+describe('Add it here on Sell when the network goes or comes back (issue #1746)', () => {
+  it('stays open with what was typed when the network goes, says what is kept, and puts the item on the sale', async () => {
+    const { phone, net } = sell(true);
+    fireEvent.click(await searchNothing());
+    expect(field(/^Description/).value).toBe('Test Soap');
+    await fill();
+    type(/^How many you have here/, '3');
+    photo();
+    const [before, open] = [typed(), form()];
+    net(false);
+    expect(form()).toBe(open);
+    expect(typed()).toEqual(before);
+    expect(within(form()).getByTestId('sale-new-kept-note').textContent).toBe(KEPT_NOTE);
+    // The count needs the internet: said in place of the number typed, which is there again when the network is.
+    expect(within(form()).queryByLabelText(/^How many you have here/)).toBeNull();
+    expect([...within(form()).getByTestId('sale-new-qty-not-kept').children].map((p) => p.textContent)).toEqual(COUNT_NOT_KEPT_YET);
+    net(true);
+    expect(field(/^How many you have here/).value).toBe('3');
+    net(false);
+    save();
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    expect(lines()[0]).toContain('Test Soap 09');
+    expect(createProduct).not.toHaveBeenCalled();
+    expect(phone.engine.snapshot().items.map((i) => i.entry?.body)).toEqual([expect.objectContaining({ description: 'Test Soap 09', sell_minor: 1500, cost_minor: 1000 })]);
+    // What stayed behind is said under the button, and stays there when the network is back.
+    const left = `${COUNT_NOT_KEPT} ${PHOTO_NOT_KEPT}`;
+    expect(screen.getByTestId('sale-new-note').textContent).toBe(left);
+    net(true);
+    expect(screen.getByTestId('sale-new-note').textContent).toBe(left);
+  });
+
+  it('stays open with what was typed when the network comes back, and then asks how many are here', async () => {
+    const { phone, net } = sell(false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Not in the list? Add it here' }));
+    expect(within(form()).queryByLabelText(/^How many you have here/)).toBeNull();
+    await fill();
+    const [before, open] = [typed(), form()];
+    field(/^Selling price/).focus();
+    net(true);
+    expect(form()).toBe(open);
+    // The scan box, which a till with a mouse starts in, is back too: the cursor stays where the person is typing.
+    expect(document.getElementById('sale-scan')).toBeTruthy();
+    expect(document.activeElement).toBe(field(/^Selling price/));
+    expect(typed()).toEqual(before);
+    save();
+    expect(within(form()).getByText('Type how many you have here, more than 0.')).toBeTruthy();
+    expect(createProduct).not.toHaveBeenCalled();
+    type(/^How many you have here/, '3');
+    createProduct.mockResolvedValue({ id: 'p9', code: 'SOP-0002', description: 'Test Soap 09', unit: 'piece', sell_minor: 1500, active: true });
+    createStocktake.mockResolvedValue({ id: 'd1', lines: [] });
+    // A press that was refused holds the button for a moment (BusyButton).
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    save();
+    await waitFor(() => expect(createProduct).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(createStocktake).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(lines()).toHaveLength(1), { timeout: 5000 });
+    expect(createStocktake).toHaveBeenCalledWith(expect.objectContaining({ lines: [{ product_id: 'p9', counted_qty: '3.000' }] }));
+    expect(phone.engine.snapshot().items).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Not in the list? Add it here' })).toBeNull();
+  });
+
+  it('keeps the item on the phone under the id it was sent with when the network drops during the save', async () => {
+    const { phone } = sell(true);
+    fireEvent.click(await searchNothing());
+    await fill();
+    type(/^How many you have here/, '3');
+    createProduct.mockImplementation(() => Promise.reject(markDropped(new TypeError('Failed to fetch'))));
+    save();
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    const [kept] = phone.engine.snapshot().items;
+    expect(createProduct).toHaveBeenCalledTimes(1);
+    expect(createProduct.mock.calls[0]?.[0]).toMatchObject({ client_ref: kept ? newItemRef(kept) : 'none' });
+    expect(createStocktake).not.toHaveBeenCalled();
+    expect(screen.getByTestId('sale-new-note').textContent).toBe(COUNT_NOT_KEPT);
+  });
+});
+
+describe('Sell opened with no internet in a business with branch roles (review of #1753)', () => {
+  const withRoles = { ...admin, module_capabilities: { ...admin.module_capabilities, retail: ['branch_roles'] } };
+  const answers = () => {
+    let answer: (roles: unknown[]) => void = () => undefined;
+    branchRoles.mockImplementation(() => new Promise((done) => { answer = done; }));
+    return (canSell: boolean) => act(async () => answer([{ branch_id: branch, role: canSell ? 'shop' : 'store', can_sell: canSell, can_receive: true }]));
+  };
+
+  it('keeps the open form while the roles are read once the network is back, and after', async () => {
+    const roles = answers();
+    const { net } = sell(false, withRoles);
+    fireEvent.click(await screen.findByRole('button', { name: 'Not in the list? Add it here' }));
+    await fill();
+    // The category picker gives the cursor back to its button a moment after a choice.
+    await waitFor(() => expect(document.activeElement).toBe(field(/^Category/)));
+    const [before, open] = [typed(), form()];
+    field(/^Selling price/).focus();
+    net(true);
+    await waitFor(() => expect(branchRoles).toHaveBeenCalled());
+    expect(form()).toBe(open);
+    await roles(true);
+    expect(form()).toBe(open);
+    expect(typed()).toEqual(before);
+    expect(document.activeElement).toBe(field(/^Selling price/));
+  });
+
+  it('still stops the sale when the roles say this branch is a store', async () => {
+    const roles = answers();
+    const { net } = sell(false, withRoles);
+    await screen.findByRole('button', { name: 'Not in the list? Add it here' });
+    net(true);
+    await waitFor(() => expect(branchRoles).toHaveBeenCalled());
+    await roles(false);
+    expect(await screen.findByTestId('store-branch')).toBeTruthy();
+    expect(document.getElementById('sale-scan')).toBeNull();
+  });
+
+  it('opened with the network, waits for the roles before the form is drawn', async () => {
+    const roles = answers();
+    sell(true, withRoles);
+    expect(await screen.findByText('Loading')).toBeTruthy();
+    expect(document.getElementById('sale-scan')).toBeNull();
+    await roles(true);
+    await waitFor(() => expect(document.getElementById('sale-scan')).toBeTruthy());
+  });
+});
+
+describe('scanning after a change of shop (review of #1753)', () => {
+  it('takes the cursor from the shop select, so the next scan lands on the sale', async () => {
+    const { shop } = sell(true);
+    await waitFor(() => expect(document.getElementById('sale-scan')).toBeTruthy());
+    screen.getByLabelText('Shop in use').focus();
+    shop(admin.branches?.[1]?.id ?? '');
+    await waitFor(() => expect(document.activeElement?.id).toBe('sale-scan'));
+    scanned.mockResolvedValue({ product: rope });
+    const box = document.activeElement as HTMLInputElement;
+    fireEvent.change(box, { target: { value: '6001234567892' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    expect(lines()[0]).toContain('Test Rope 5m');
+  });
+});
+
+describe('what an earlier search offered (review of #1753)', () => {
+  it('goes when the network goes, and is not back with it for words no longer searched', async () => {
+    const { net } = sell(true);
+    await searchNothing();
+    expect(screen.getByRole('link', { name: /^Quick add "Test Soap"/ })).toBeTruthy();
+    net(false);
+    expect(screen.queryByRole('link', { name: /^Quick add/ })).toBeNull();
+    net(true);
+    await screen.findByRole('combobox', { name: 'Find an item by name, code or category' });
+    expect(screen.queryByRole('link', { name: /^Quick add/ })).toBeNull();
+  });
+});
+
+describe('Add it here on a phone, where the search covers the page (issue #1746)', () => {
+  const realMedia = window.matchMedia;
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 719px'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  });
+  afterEach(() => { vi.stubGlobal('matchMedia', realMedia); });
+  const search = () => screen.getByRole('dialog', { name: /by name, code or category/ });
+  const find = async (text: string) => {
+    fireEvent.click(await screen.findByRole('button', { name: /by name, code or category/ }));
+    fireEvent.change(within(search()).getByRole('combobox'), { target: { value: text } });
+  };
+
+  it.each([{ internet: 'with internet', online: true }, { internet: 'with no internet', online: false }])('$internet: the search that found nothing offers it, and the form opens on the same sale with what was typed', async ({ online }) => {
+    const { phone } = sell(online);
+    await find('rope');
+    fireEvent.click(await within(search()).findByRole('option', { name: /^Test Rope 5m/ }));
+    await waitFor(() => expect(lines()).toHaveLength(1));
+    await find('Test Soap 09');
+    fireEvent.click(await within(search()).findByRole('button', { name: 'Not in the list? Add it here' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(field(/^Description/).value).toBe('Test Soap 09');
+    expect(lines()).toHaveLength(1);
+    // Cancel goes back to the same sale; the search may offer it again.
+    fireEvent.click(within(form()).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('group', { name: 'Add a new item' })).toBeNull();
+    expect(lines()).toHaveLength(1);
+    await find('Test Soap 10');
+    fireEvent.click(await within(search()).findByRole('button', { name: 'Not in the list? Add it here' }));
+    expect(field(/^Description/).value).toBe('Test Soap 10');
+    await fill();
+    if (online) {
+      type(/^How many you have here/, '3');
+      createProduct.mockResolvedValue({ id: 'p9', code: 'SOP-0002', description: 'Test Soap 09', unit: 'piece', sell_minor: 1500, active: true });
+      createStocktake.mockResolvedValue({ id: 'd1', lines: [] });
+    }
+    save();
+    await waitFor(() => expect(lines()).toHaveLength(2));
+    expect(lines().join()).toContain('Test Soap 09');
+    expect(phone.engine.snapshot().items).toHaveLength(online ? 0 : 1);
+  });
+
+  it('the next new item does not start with the name of the last one, also when something stayed to be said (review of #1753)', async () => {
+    const { net } = sell(true);
+    await find('Test Soap 09');
+    fireEvent.click(await within(search()).findByRole('button', { name: 'Not in the list? Add it here' }));
+    await fill();
+    type(/^How many you have here/, '3');
+    net(false);
+    save();
+    expect((await screen.findByTestId('sale-new-note')).textContent).toBe(COUNT_NOT_KEPT);
+    fireEvent.click(screen.getByRole('button', { name: 'Not in the list? Add it here' }));
+    expect(field(/^Description/).value).toBe('');
+  });
+
+  it('a second search with the form open keeps what was typed in it', async () => {
+    sell(false);
+    await find('Test Soap 09');
+    fireEvent.click(await within(search()).findByRole('button', { name: 'Not in the list? Add it here' }));
+    await fill();
+    const before = typed();
+    await find('Another soap');
+    fireEvent.click(await within(search()).findByRole('button', { name: 'Not in the list? Add it here' }));
+    expect(typed()).toEqual(before);
+  });
+
+  it('says whom to ask in the search to someone who may not add items', async () => {
+    const seller = mockMe('sales');
+    sell(true, seller);
+    await find('Test Soap 09');
+    expect(await within(search()).findByText(/^Not in the list\? Ask the owner/)).toBeTruthy();
+    expect(within(search()).queryByRole('button', { name: 'Not in the list? Add it here' })).toBeNull();
+  });
+});
+
+describe('the customer on Sell when the network goes or comes back (issue #1746)', () => {
+  const wholesaler = { ...admin, module_capabilities: { ...admin.module_capabilities, retail: ['price_lists'] } };
+  const row = (name: RegExp) => screen.findByRole('button', { name });
+  const offlineName = () => screen.getByLabelText('Or the customer\'s name') as HTMLInputElement;
+  async function typeInSheet(name: string) {
+    fireEvent.click(await row(/^Customer/));
+    await screen.findByRole('option', { name: 'Test Customer 01' });
+    fireEvent.change(screen.getByLabelText(/^Customer \(optional\)/), { target: { value: ADD_CHOICE } });
+    const sheet = await screen.findByRole('dialog', { name: 'Add a customer' });
+    fireEvent.change(within(sheet).getByLabelText(/^Name of the new customer/), { target: { value: name } });
+    return sheet;
+  }
+
+  it('a name typed for a new customer goes on in the offline field, which offers to keep it', async () => {
+    const { net } = sell(true, wholesaler);
+    await typeInSheet('Test Customer 09');
+    net(false);
+    await waitFor(() => expect(offlineName().value).toBe('Test Customer 09'));
+    // The row stays open, so the name is seen where it went.
+    expect((await row(/^Customer/)).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Keep Test Customer 09 as a new customer' })).toBeTruthy();
+  });
+
+  it('a name in a sheet the person closed does not come back', async () => {
+    const { net } = sell(true, wholesaler);
+    fireEvent.click(within(await typeInSheet('Test Customer 09')).getByRole('button', { name: 'Cancel' }));
+    net(false);
+    await waitFor(() => expect(offlineName().value).toBe(''));
+  });
+
+  it('a name typed offline is the name on the receipt when the network is back, in the open row', async () => {
+    const { net } = sell(false);
+    fireEvent.click(await row(/^Customer/));
+    fireEvent.change(offlineName(), { target: { value: 'Test Customer 08' } });
+    net(true);
+    const name = await row(/^Name on the receipt/);
+    await waitFor(() => expect(name.textContent).toContain('Test Customer 08'));
+    expect(name.getAttribute('aria-expanded')).toBe('true');
+    expect((screen.getByLabelText('Customer name (optional)') as HTMLInputElement).value).toBe('Test Customer 08');
+  });
+});

@@ -6,6 +6,7 @@ import com.rincoltech.bms.core.approvals.Approvals.ActionRequest;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Kept;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
@@ -2009,14 +2010,21 @@ class SalesService {
 
     @Transactional
     Outcome<PaymentResult> pay(String idempotencyKey, UUID saleId, PaymentRequest r) {
-        return idempotency.once(
+        return idempotency.onceForGood(
                 idempotencyKey,
                 "POST",
                 PATH + "/" + saleId + "/payments",
                 // The key covers the request without its offline block (ADR-067 decision 13, issue #1055).
                 r.forKey(),
                 PaymentResult.class,
+                Kept.record(p -> p.payment().id(), id -> asItIsNow(saleId, id)),
                 () -> recordPayment(saleId, r));
+    }
+
+    /** Issue #1740 (ADR-249): a payment recorded earlier, with what its sale has been paid and owes now. */
+    private PaymentResult asItIsNow(UUID saleId, UUID paymentId) {
+        Sale s = repo.find(saleId, false).orElseThrow().sale();
+        return new PaymentResult(repo.payment(paymentId).orElseThrow(), s.paidMinor(), s.totalMinor() - s.paidMinor());
     }
 
     /**

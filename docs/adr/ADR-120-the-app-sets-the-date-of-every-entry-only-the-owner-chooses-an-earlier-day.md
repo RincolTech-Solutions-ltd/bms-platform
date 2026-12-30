@@ -61,6 +61,8 @@ asked, months ago, that the app set the date, and that only the owner may put an
    that named the old day as its date is judged as an earlier day.
    - The day's lock is needed before the day is known, so a save with no date locks today and tomorrow, in that order, and savings
      also the day before, for the day of their form (ADR-130). Locking the second day later, after the bank's lock, could make two saves wait for each other.
+   - The lock of the entry's key comes before all of these, and the row that keeps what the key became (ADR-249) is written last,
+     under that lock, so it waits for nobody.
    - An item new to a shop gets its stock row while the purchase takes its locks, in the same shop and item order as the others,
      so every wait for stock is before the reading and a purchase and a sale of the same items cannot wait for each other. Its
      average cost still starts at the cost of that purchase (ADR-079). A purchase that is refused leaves no row.

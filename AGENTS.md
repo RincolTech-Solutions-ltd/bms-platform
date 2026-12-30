@@ -2419,6 +2419,13 @@ and delete it later: a commit is permanent.
   `fixtures/retail/package-follows-piece-1621.json`. A new reader of list prices asks one of the two, never the rows alone. Tests: `RetailPackageFollowsPieceIT`,
   `package-follows-piece.test.ts`.
 
+- **Built (an entry of the phone is recorded once however late it is sent again, issue #1740, ADR-249):** migration `V203` (`recorded_entries`: what a
+  key became, for good; append only). **A new route whose entries the phone keeps calls `Idempotency.onceForGood`, not `once`, and has a row in
+  the table of ADR-249 (`entries.test.ts` fails without one)**, with how its record is
+  read again, and is added to `RetailEntrySentAgainLateIT`. On the phone `sinceRecorded` in `outbox.ts` reads what became of the entry since.
+  `SentFacts` tells another entry under the same key from the same one by the fields that were sent. **Never fill in or rename a field of such a
+  request before `onceForGood`**: an entry still on a phone would be refused.
+
 - **Built (buying prices without profit, issue #1652, ADR-247, FR-RET-151):** migration `V202` (permission `retail.cost.read`, role `retail_costs`, a tick on
   top of Sales person or Supervisor). `RetailCatalogue.maySeeCost` is the one question for a place that shows a buying price and no profit; the
   places are the table in the ADR. **A new cost field asks `retail.profit.read`** unless it is added to that table: a cost beside a sale,
@@ -3136,6 +3143,9 @@ Accepted (this list is the ADR index):
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
 - ADR-250 An import rehearsal counts file cache as free and leaves room for the live stack (Accepted, #1600; amends ADR-129 decision 5):
   `rh_require_room` in `deploy/restore-drill.sh` asks its need and 128 MB more (`RH_LIVE_MB`); all its containers are the kernel's first choice.
+- ADR-249 An entry of the phone is recorded once, however late it is sent again (Accepted, #1740; amends ADR-067): its key and the record it
+  became are kept for good; after 7 days the record answers as it is now, by the key, the person, the
+  route and what was sent; another entry under the same key is refused.
 - ADR-248 The frontend check runs its parts side by side (Accepted, #1678; as ADR-006 amended does for the backend): six parts by Vitest's
   `--shard`, the required check only collects; `test_ci_parts.py` fails on a part nobody waits for, a changed frontend command or a test file in no suite.
 - ADR-247 A person can see buying prices without profit (Accepted, #1652; amends ADR-055 and ADR-020 decision 10): `retail.cost.read`, the

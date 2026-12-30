@@ -57,45 +57,60 @@ const NEW_WORKER_MS = 10_000;
 /** How long one that is installed may wait to be in charge: WebKit lets it at once, Chromium not before the dead one has ended. */
 const TAKES_OVER_MS = 3_000;
 
-/** The dead worker that got a new one in its place, null when that did not work. Kept, so it happens once in the life of a page. */
-let revived: Promise<ServiceWorker | null | 'alive'> | null = null;
+/** The new worker of this page, from when it is asked for. Kept once the browser has it, so it happens once in the life of a page. */
+let revived: Promise<void> | null = null;
 
 /** The worker in charge of this page. */
 export const inCharge = () => (typeof navigator === 'undefined' ? null : (navigator.serviceWorker?.controller ?? null));
 
+/** What became of the worker that something was asked through. */
+export type Asked = 'alive' | 'replaced' | 'stuck';
+
 /**
  * Puts a new worker in the place of one that answers nothing at all (issue #1747, ADR-088 decision 16): every request of the page waits for that
  * one, those to the server too. It is asked itself, without the network, so a slow line is never taken for this. The other of two addresses of
- * the same script makes the browser install it anew in the same registration, so push notices stay and all that is saved is taken over;
- * two tabs ask for the same address, which the browser installs once. Whether `asked` was dead and has a new one now.
+ * the same script makes the browser install it anew in the same registration, so all that is saved is taken over; two tabs ask for the same
+ * address, which the browser installs once.
+ *
+ * Judged is `asked`, whoever is in charge by now: 'replaced' when it is dead and another is in charge, this tab's or another tab's; 'stuck' when it
+ * is dead and still in charge: the new one could not be fetched, takes long to install, or is kept waiting. It may take over later.
  */
-export async function reviveWorker(asked = inCharge()): Promise<boolean> {
-  const mine = (revived ??= putNewWorker().catch(() => null));
-  const dead = await mine;
-  // One that dies later in the life of this page is still found.
-  if (dead === 'alive' && revived === mine) revived = null;
-  return dead !== null && dead === asked;
+export async function reviveWorker(asked = inCharge()): Promise<Asked> {
+  if (!asked || (await told(asked, 'BMS_WHICH_BUILD', {}, DEAD_LOOKS, DEAD_LOOK_MS)) !== '') return 'alive';
+  if (inCharge() === asked) await (revived ??= putNewWorker(asked));
+  return inCharge() === asked ? 'stuck' : 'replaced';
 }
 
-async function putNewWorker(): Promise<ServiceWorker | null | 'alive'> {
-  const dead = inCharge();
-  if (!dead || (await told(dead, 'BMS_WHICH_BUILD', {}, DEAD_LOOKS, DEAD_LOOK_MS)) !== '') return 'alive';
-  // Another tab was first.
-  if (inCharge() !== dead) return dead;
+/** Ends when the new worker is in charge, or when nobody waits for it any more. */
+async function putNewWorker(dead: ServiceWorker): Promise<void> {
+  // The next tap may ask for it again: with no internet it cannot be fetched.
+  const failed = () => void (revived = null);
   const sw = navigator.serviceWorker;
-  const over = new Promise<ServiceWorker | null>((resolve) => {
-    sw.addEventListener('controllerchange', () => resolve(dead), { once: true });
-    setTimeout(() => resolve(null), NEW_WORKER_MS);
+  const over = new Promise<void>((resolve) => {
+    sw.addEventListener('controllerchange', () => resolve(), { once: true });
+    setTimeout(resolve, NEW_WORKER_MS);
   });
-  const reg = await sw.register(new URL(dead.scriptURL).search ? '/sw.js' : '/sw.js?again', { scope: '/' });
-  return Promise.race([over, heldBack(reg)]);
+  try {
+    const asking = sw.register(new URL(dead.scriptURL).search ? '/sw.js' : '/sw.js?again', { scope: '/' });
+    // Also when that is known only after nobody waits any more.
+    asking.catch(failed);
+    const reg = await Promise.race([over, asking]);
+    if (reg) await Promise.race([over, heldBack(reg, failed)]);
+  } catch {
+    failed();
+  }
 }
 
-/** Ends, with null, when the browser keeps the installed worker out of charge. */
-function heldBack(reg: ServiceWorkerRegistration): Promise<null> {
+/** Ends when the browser keeps the installed worker out of charge, or when it could not be installed, which `failed` hears of. */
+function heldBack(reg: ServiceWorkerRegistration, failed: () => void): Promise<void> {
   return new Promise((resolve) => {
     const next = reg.installing ?? reg.waiting;
-    const look = () => next?.state === 'installed' && setTimeout(resolve, TAKES_OVER_MS, null);
+    const look = () => {
+      if (next?.state === 'installed') setTimeout(resolve, TAKES_OVER_MS);
+      if (next?.state !== 'redundant') return;
+      failed();
+      resolve();
+    };
     next?.addEventListener('statechange', look);
     look();
   });

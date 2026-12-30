@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.stock.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Kept;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.kernel.ApiException;
@@ -102,7 +103,39 @@ class QuickAddService {
         // The key covers the request without its offline block (issue #1055, ADR-153), so an online request whose
         // answer was
         // lost, sent again from the phone with when it was made, is the same Quick add.
-        return idempotency.once(idempotencyKey, "POST", PATH, r.forKey(), QuickAdd.class, () -> addNow(r));
+        return idempotency.onceForGood(
+                idempotencyKey,
+                "POST",
+                PATH,
+                r.forKey(),
+                QuickAdd.class,
+                Kept.record(QuickAdd::productId, this::addedBefore),
+                () -> addNow(r));
+    }
+
+    /**
+     * Issue #1740 (ADR-249): a Quick add recorded earlier, answered with its item as it is now. Its temporary id alone kept the
+     * item from being made twice, not its stock from being added twice. No quantity is named, as nothing is added.
+     */
+    private QuickAdd addedBefore(UUID productId) {
+        ProductSnapshot item = catalogue.find(productId).orElseThrow(ApiException::notFound);
+        return new QuickAdd(
+                item.id(),
+                item.code(),
+                item.description(),
+                item.unit(),
+                false,
+                false,
+                false,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
     }
 
     private QuickAdd addNow(QuickAddRequest r) {

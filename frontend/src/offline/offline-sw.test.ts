@@ -488,6 +488,13 @@ describe('a worker or a storage that does not answer (issue #1747)', () => {
     await expect(open(HOME, 'cors')).rejects.toThrow('no answer in time');
   });
 
+  it("the server's own copy asked for on a line where nothing at all comes: the kept file in the end, and not an error", async () => {
+    const { deploy, server } = phone();
+    const open = await deploy(FIRST);
+    server.fault = hangs;
+    expect(await open(HOME, 'cors', { 'Bms-Fresh': '1' })).toBe(`home ${FIRST}`);
+  });
+
   // The storage says that it holds nothing, or says nothing; and what is known of the internet.
   const cleared = "The app's own files are not on this phone right now (the phone cleared them)";
   it.each([

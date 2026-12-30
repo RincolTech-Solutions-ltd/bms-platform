@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
@@ -109,6 +109,31 @@ describe('the owner dashboard range', () => {
     await screen.findByText('Loading the days you picked');
     expect(screen.getByText('Sales, Last 7 days')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows nothing of the last shop while the next one loads, nor of the last days with no internet (issue #1749)', async () => {
+    dashboard.mockImplementation((q: { branchId?: string; period: string }) => (q.branchId ? new Promise(() => undefined) : Promise.resolve(body('7d'))));
+    cashDaily.mockResolvedValue({ items: [] });
+    const me = mockMe('admin');
+    const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff'] }) });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const at = (branch: string) => <RouterContextProvider router={router}><QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch }}><RetailDashboard /></StaffContext.Provider></QueryClientProvider></RouterContextProvider>;
+    const { rerender } = render(at('all'));
+    await screen.findByText('Sales, Last 7 days');
+    rerender(at(me.branches![0]!.id!));
+    await waitFor(() => expect(screen.queryByText('Sales, Last 7 days')).toBeNull());
+    expect(document.body.textContent).not.toMatch(/UGX/);
+    expect(screen.getByText('Loading the dashboard')).toBeTruthy();
+    rerender(at('all'));
+    await screen.findByText('Sales, Last 7 days');
+    onlineManager.setOnline(false);
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Today' }));
+      expect(await screen.findByText('You are offline. This report opens when you are back online.')).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/UGX/);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   it('checks custom days before asking for them', async () => {

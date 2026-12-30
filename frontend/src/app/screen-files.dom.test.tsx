@@ -961,6 +961,85 @@ it('a slow line and a worker that answers: nothing is registered or loaded, howe
   expect(files()).toHaveLength(0);
 });
 
+it.each([11_000, 30_000])('the new worker takes over %i ms after it was asked for: the page loads once by itself then (#1747)', async (late) => {
+  const sw = deadWorker();
+  server[FILE] = whole;
+  const takeOver = sw.register.getMockImplementation()!;
+  sw.register.mockImplementation(async (script: string) => (setTimeout(() => void takeOver(script), late), {}) as never);
+  await open(hanging());
+  await pass(9_000);
+  expect(reload).not.toHaveBeenCalled();
+  await pass(late + 10_000);
+  expect(sw.register).toHaveBeenCalledTimes(1);
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it.each([1_000, 4_000, 6_000])('another tab puts a new worker there %i ms after the tap: this page loads once too, and registers none (#1747)', async (ms) => {
+  const sw = deadWorker();
+  server[FILE] = whole;
+  const { openScreen } = await import('./screen-files');
+  void openScreen(hanging()).catch(() => null);
+  await pass(ms);
+  await sw.register.getMockImplementation()!('/sw.js?again');
+  await pass(20_000);
+  expect(sw.register).not.toHaveBeenCalled();
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('no internet as the new worker is asked for: Try again asks for it once more, and the page loads (#1747)', async () => {
+  const sw = deadWorker();
+  sw.register.mockRejectedValueOnce(new TypeError('Load failed'));
+  const { openScreen } = await import('./screen-files');
+  let error: unknown;
+  // A file that failed, so that there is a Try again while the worker is still the dead one.
+  void openScreen(importing(() => false)).catch((e: unknown) => (error = e));
+  void openScreen(hanging()).catch(() => null);
+  await pass(60_000);
+  expect(sw.register).toHaveBeenCalledTimes(1);
+  expect(reload).not.toHaveBeenCalled();
+  server[FILE] = whole;
+  await show(error);
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  await pass(10_000);
+  expect(sw.register).toHaveBeenCalledTimes(2);
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('the app took the internet for gone, for nothing came through the dead worker: once the new one is there the server has the last word (#1747)', async () => {
+  deadWorker();
+  server[FILE] = whole;
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, value: false });
+  await open(hanging());
+  await pass(20_000);
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('an import that never ends although the worker lives is waited for 5 minutes, and not for ever (#1747)', async () => {
+  const sw = deadWorker(true);
+  server[FILE] = whole;
+  await open(hanging());
+  await pass(280_000);
+  expect(reload).not.toHaveBeenCalled();
+  await pass(40_000);
+  expect(sw.register).not.toHaveBeenCalled();
+  expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('a part of a page whose import never ends: no page load by itself, it is said, and never joined again (#1747)', async () => {
+  deadWorker();
+  server[FILE] = whole;
+  const { openScreen } = await import('./screen-files');
+  const load = hanging();
+  const ends: unknown[] = [];
+  void openScreen(load, false).catch((e: unknown) => ends.push(e));
+  await pass(20_000);
+  void openScreen(load, false).catch((e: unknown) => ends.push(e));
+  await pass(3_000);
+  expect(ends).toMatchObject([{ why: 'part' }, { why: 'part' }]);
+  expect(load).toHaveBeenCalledTimes(1);
+  expect(reload).not.toHaveBeenCalled();
+});
+
 it('a screen slow to come after a new worker took over is only slow (#1747)', async () => {
   const sw = deadWorker();
   server[FILE] = whole;

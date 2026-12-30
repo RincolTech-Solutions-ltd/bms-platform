@@ -1,6 +1,7 @@
 package com.rincoltech.bms.core.approvals.internal;
 
 import com.rincoltech.bms.core.approvals.ApprovalAction;
+import com.rincoltech.bms.core.approvals.ApprovalWaiting;
 import com.rincoltech.bms.core.approvals.Approvals;
 import com.rincoltech.bms.core.approvals.RequestSupersededException;
 import com.rincoltech.bms.core.approvals.internal.ApprovalController.ApprovalPage;
@@ -179,6 +180,25 @@ class ApprovalService implements Approvals {
                          WHERE action_type = ? AND status = 'pending' AND payload ->> ? = ?
                          ORDER BY requested_at, id LIMIT 1
                         """).params(actionType, field, value).query(UUID.class).optional();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Asked> asked(UUID approvalId) {
+        return jdbc.sql("""
+                        SELECT subject_id, action_type, amount_minor, currency, nullif(status, 'pending') AS ended
+                          FROM approval_requests WHERE id = ?
+                        """)
+                .param(approvalId)
+                .query((rs, n) -> new Asked(
+                        rs.getObject("subject_id", UUID.class),
+                        new ApprovalWaiting(
+                                approvalId,
+                                rs.getString("action_type"),
+                                rs.getObject("amount_minor", Long.class),
+                                rs.getString("currency"),
+                                rs.getString("ended"))))
+                .optional();
     }
 
     @Override

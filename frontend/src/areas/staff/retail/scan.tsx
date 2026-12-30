@@ -6,12 +6,13 @@ import { useStockKnown } from '../../../offline/item-figures';
 import { copyReadAt } from '../../../offline/catalogue';
 import { useOffline } from '../../../offline/offline-context';
 import { useBackCloses } from '../../../app/back';
-import { openScreen } from '../../../app/screen-files';
+import { openScreen, ScreenFileLost } from '../../../app/screen-files';
+import { PageMustLoad } from '../../../app/stale-app';
 import { icons } from '../../../components/icons';
 import { useStaff } from '../context';
 import { findByBarcodeIn, spreadsheetDamaged } from './barcode-state';
 import { holds } from './permissions';
-import { SCAN_EVENT, cameraSupported, finePointer } from './scan-button';
+import { CAMERA_NEEDS_PAGE, SCAN_EVENT, cameraSupported, finePointer } from './scan-button';
 import { Problem, ProductPicker, useIsPhone } from './ui';
 
 // Scanning on the sale, restock, move stock and stock count forms (ADR-070, issue #345; FR-RET-68). Three ways in,
@@ -20,11 +21,11 @@ import { Problem, ProductPicker, useIsPhone } from './ui';
 // form adds a line of one or adds one to the line it has. A scanner is read only through the Scan box (D7): keys typed
 // into a quantity, price or count field are never watched, so they are never taken for a scan.
 
-const cameraFile = () => lazy(() => openScreen(() => import('./camera-scan'), false).catch(() => ({ default: CameraLost })));
+const cameraFile = () => lazy(() => openScreen(() => import('./camera-scan'), false).catch((error) => ({ default: error instanceof ScreenFileLost && error.why === 'part' ? CameraNeedsPage : CameraLost })));
 let CameraScanner = cameraFile();
 
 /** The camera's own file did not arrive (issue #1670): the form behind it stays as it is, and the next press asks for the file again. */
-function CameraLost({ onClose, onType }: { onClose: () => void; onType?: () => void }) {
+function CameraLost({ onClose, onType, needsPage = false }: { onClose: () => void; onType?: () => void; needsPage?: boolean }) {
   const leave = (then: () => void) => () => {
     CameraScanner = cameraFile();
     then();
@@ -32,12 +33,15 @@ function CameraLost({ onClose, onType }: { onClose: () => void; onType?: () => v
   useBackCloses(true, leave(onClose));
   return (
     <div role="dialog" aria-modal="true" aria-label="Scan with the camera" className="camera-scan">
-      <p role="alert" className="alert alert-info">The camera did not load. Type the barcode, or load the page again.</p>
+      {needsPage ? <PageMustLoad words={CAMERA_NEEDS_PAGE} /> : <p role="alert" className="alert alert-info">The camera did not load. Type the barcode, or load the page again.</p>}
       {onType && <button type="button" onClick={leave(onType)}>Type the barcode or use a scanner</button>}
       <button type="button" onClick={leave(onClose)}>Close</button>
     </div>
   );
 }
+
+/** The same, when the next press would meet the same (issue #1747): the page has to load again, at a tap and never by itself. */
+const CameraNeedsPage = (props: { onClose: () => void; onType?: () => void }) => <CameraLost {...props} needsPage />;
 
 export { cameraSupported } from './scan-button';
 

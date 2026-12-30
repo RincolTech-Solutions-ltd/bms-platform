@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBackCloses } from '../../../app/back';
-import { openScreen } from '../../../app/screen-files';
+import { openScreen, ScreenFileLost } from '../../../app/screen-files';
+import { PageMustLoad } from '../../../app/stale-app';
+import { CAMERA_NEEDS_PAGE } from './scan-button';
 
 // The phone camera as a barcode reader (ADR-070, issue #345). Loaded only when Scan is tapped, so it never weighs on
 // the first load. The browser's own BarcodeDetector reads the frames where it exists (Chrome and Edge on Android);
@@ -138,7 +140,7 @@ export default function CameraScanner({ onCode, onClose, onType }: { onCode: (co
         void tick();
       } catch (error) {
         stop();
-        setProblem(cameraProblem(error));
+        setProblem(error instanceof ScreenFileLost && error.why === 'part' ? CAMERA_NEEDS_PAGE : cameraProblem(error));
       }
     })();
     return stop;
@@ -160,7 +162,9 @@ export default function CameraScanner({ onCode, onClose, onType }: { onCode: (co
   }
   return (
     <div role="dialog" aria-modal="true" aria-label="Scan with the camera" className="camera-scan">
-      {problem ? (
+      {problem === CAMERA_NEEDS_PAGE ? (
+        <PageMustLoad words={problem} />
+      ) : problem ? (
         <p role="alert" className="alert alert-danger">{problem}</p>
       ) : (
         <>

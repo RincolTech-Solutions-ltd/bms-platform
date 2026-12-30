@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.stock.internal;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
+import com.rincoltech.bms.core.operations.Idempotency.Kept;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
 import com.rincoltech.bms.core.tenancy.Branches.Branch;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
@@ -417,7 +418,15 @@ class StockService {
         if (key == null || key.isBlank()) {
             return new Outcome<>(createAndCommit(r), false);
         }
-        return idempotency.once(key, "POST", STOCKTAKES_PATH, r.forKey(), Stocktake.class, () -> createAndCommit(r));
+        return idempotency.onceForGood(
+                key,
+                "POST",
+                STOCKTAKES_PATH,
+                r.forKey(),
+                Stocktake.class,
+                Kept.record(
+                        Stocktake::id, id -> visible(repo.stocktake(id, false).orElseThrow())),
+                () -> createAndCommit(r));
     }
 
     /**
