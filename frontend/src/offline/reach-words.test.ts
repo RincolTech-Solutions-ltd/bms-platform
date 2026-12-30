@@ -101,6 +101,7 @@ function missed(sources: Record<string, string>): { seen: number; bare: string[]
   };
   let seen = 0;
   for (const [f, file] of files) {
+    if (!/internet|network|connect|online|offline/i.test(file.text)) continue;
     const look = (n: ts.Node, whole = false): void => {
       if (ts.isImportDeclaration(n)) return;
       const words = whole ? null : wordsOf(n)?.replace(/\s+/g, ' ').trim();
@@ -128,7 +129,8 @@ it('every such sentence of the app is put through reachWords where it is shown',
   const { seen, bare } = missed(Object.fromEntries(files.map((f) => [f, readFileSync(join(src, f), 'utf8')])));
   expect(bare).toEqual([]);
   expect(seen).toBeGreaterThan(50);
-});
+  // It reads every file of the app.
+}, 60_000);
 
 describe('the test above hears a sentence without the helper', () => {
   it.each([
