@@ -254,6 +254,9 @@ back to what opened it.
     nothing is lost. Nothing navigates away. It is one component, `PickerWithAdd` (a select) or its hook `useAddInPlace` (a
     picker that draws its own list, as the category picker does), in `frontend/src/app/ui/PickerWithAdd.tsx`. The design
     guard fails a record picker built without it unless the guard lists it as exempt with a reason.
+    An answer chooses only while the sheet that sent it is open (issue #1771): `done` answers false after that, the record is
+    only in the list, the form keeps what was chosen or typed since, and the app says "... is now in your suppliers, but not
+    chosen here." A form that adds a row by its name with no sheet (`AddByName`) is told the same by `onAdded`'s `open`.
     Since ADR-138 a record picker is drawn by the shared `ItemCombobox` (rule 27), and the add row moves with it: the same
     "+ Add a <thing>" through `useAddInPlace`, so the add sheet and its permission rule are unchanged. This guard keeps failing
     a hand-built select of records until the last one is converted; a picker that is not a select is not its business.

@@ -8,7 +8,7 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { Sheet } from '../../../app/ui/Sheet';
 import { retail, type Unit, type UsualPackRequest } from '../../../api/retail';
 import { notChosen } from '../../../app/ui/PickerWithAdd';
-import { useSayDone } from './toast';
+import { useSayLate } from './toast';
 import { PURPOSES, asPurpose, factorProblem, type Purpose } from './catalogue-packs';
 import { showQty } from './maths';
 import { quantityIn, unitWord } from './units-state';
@@ -74,7 +74,7 @@ export function UsualPackSheet({ unit, units, onClose, onSaved }: {
   onSaved: (text: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const say = useSayDone();
+  const say = useSayLate();
   const had = unit.usual_pack;
   const removeOnly = removeOnlyReason(unit, units);
   const choices = usualPackChoices(unit, units);

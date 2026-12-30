@@ -17,8 +17,9 @@ import { SupplierField, useSuppliers } from './purchasing-ui';
 import { RestockForm } from './restock';
 import { DoneToast, ScreenToast, doneToasts } from './toast';
 import { UnitPicker } from './unit-picker';
+import { UsualPackSheet } from './unit-usual-pack';
 
-// A record added in place whose answer comes after its sheet was closed: it goes into the list, and the form keeps what the person chose
+// Issue #1771. A record added in place whose answer comes after its sheet was closed: it goes into the list, and the form keeps what the person chose
 // or is typing since. An answer chooses only while the sheet that sent it is open. Fabricated names.
 
 vi.setConfig({ testTimeout: 20000 });
@@ -31,6 +32,8 @@ const admin = mockMe('admin');
 const me = { ...admin, module_capabilities: { ...admin.module_capabilities, retail: ['price_lists'] } };
 const branch = me.branches?.[0]?.id ?? '';
 const toast = vi.fn();
+/** Whether the screen gives its parts a toast of its own. */
+let ownToast = true;
 const row = (id: string, name: string) => ({ id, name, active: true, version: 1 });
 
 beforeEach(() => {
@@ -50,7 +53,7 @@ function draw(node: ReactElement, seed: (client: QueryClient) => void = () => un
   seed(client);
   render(
     <QueryClientProvider client={client}>
-      <StaffContext.Provider value={{ me, branch }}><ScreenToast.Provider value={toast}>{node}</ScreenToast.Provider><DoneToast /></StaffContext.Provider>
+      <StaffContext.Provider value={{ me, branch }}><ScreenToast.Provider value={ownToast ? toast : null}>{node}</ScreenToast.Provider><DoneToast /></StaffContext.Provider>
     </QueryClientProvider>,
   );
 }
@@ -125,6 +128,7 @@ const SHEETS: [string, Sheet][] = [
 ];
 
 describe.each(SHEETS)('the add sheet of a %s, answered after it was closed', (_, s) => {
+  beforeEach(() => { ownToast = true; });
   const sheet = () => screen.findByRole('dialog', { name: s.title });
   async function sentAndClosed() {
     const route = waiting(s.route);
@@ -138,7 +142,8 @@ describe.each(SHEETS)('the add sheet of a %s, answered after it was closed', (_,
     return () => route.answer(row('x9', 'Test Nine'));
   }
 
-  it('leaves what was chosen from the list meanwhile', async () => {
+  it.each([true, false])('leaves what was chosen from the list meanwhile, and says so (the screen has its own toast: %s)', async (own) => {
+    ownToast = own;
     const answer = await sentAndClosed();
     await s.other();
     await waitFor(() => expect(s.now()).toContain(s.second));
@@ -155,6 +160,8 @@ describe.each(SHEETS)('the add sheet of a %s, answered after it was closed', (_,
     await answer();
     expect((within(await sheet()).getByLabelText(s.name) as HTMLInputElement).value).toBe('Test Ten');
     expect(s.now()).not.toContain('x9');
+    // A sheet that keeps its name over a sign-in still keeps it.
+    if (s.route === 'createSupplier') expect(Object.values({ ...sessionStorage })).toContain('Test Ten');
   });
 });
 
@@ -192,6 +199,50 @@ describe('an add with no sheet of its own, answered after it was closed', () => 
     await group.answer(row('x9', 'Test Nine'));
     expect((await screen.findByLabelText('Customer group') as HTMLSelectElement).value).toBe('');
     expect(said()).toContain('Test Nine is now in your customer groups, but not chosen here.');
+  });
+
+  it('a picker that has gone chooses nothing', async () => {
+    const route = waiting('createUnit');
+    const Page = () => {
+      const [value, set] = useState('x1');
+      const [shown, show] = useState(true);
+      return (
+        <>
+          {shown && <UnitPicker id="u" units={[row('x1', 'one')] as Unit[]} loading={false} value={value} onChange={set} error={null} showError={false} />}
+          <button type="button" onClick={() => show(false)}>Another part</button>
+          <output data-testid="chosen">{value}</output>
+        </>
+      );
+    };
+    draw(<Page />);
+    await fromSelect(/^Single unit/).add();
+    const sheet = await screen.findByRole('dialog', { name: 'Add a unit' });
+    fireEvent.change(within(sheet).getByLabelText(/^Name of the new unit/), { target: { value: 'nine' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: 'Add unit' }));
+    await route.sent();
+    fireEvent.click(screen.getByRole('button', { name: 'Another part', hidden: true }));
+    await route.answer(row('x9', 'nine'));
+    expect(chosen()).toBe('x1');
+  });
+
+  it('the unit a pack holds stays the one chosen meanwhile', async () => {
+    const route = waiting('createUnit');
+    const pack = { ...row('p1', 'Test Box'), is_package: true } as Unit;
+    const Page = () => {
+      const [units, set] = useState<Unit[]>([pack]);
+      return <><UsualPackSheet unit={pack} units={units} onClose={() => undefined} onSaved={() => undefined} /><button type="button" onClick={() => set([pack, row('x2', 'two') as Unit])}>The list came</button></>;
+    };
+    draw(<Page />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a new unit' }));
+    fireEvent.change(screen.getByLabelText(/^Name of the new unit/), { target: { value: 'Test Nine' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add unit' }));
+    await route.sent();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'The list came', hidden: true }));
+    fireEvent.change(await screen.findByLabelText(/^It holds/), { target: { value: 'x2' } });
+    await route.answer(row('x9', 'Test Nine'));
+    expect((screen.getByLabelText(/^It holds/) as HTMLSelectElement).value).toBe('x2');
+    expect(said()).toContain('Test Nine is now in your units, but not chosen here.');
   });
 
   it('a line under an empty list tells its form whether it was still open', async () => {

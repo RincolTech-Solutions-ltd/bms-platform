@@ -6,7 +6,7 @@ import { HelpTip } from '../../../app/ui/HelpTip';
 import { PickerWithAdd, notChosen } from '../../../app/ui/PickerWithAdd';
 import { WORDS } from '../../../app/glossary';
 import { useStaff } from '../context';
-import { ScreenToast } from './toast';
+import { ScreenToast, useSayLate } from './toast';
 import { orExistingUnit, unitAddedText, type AddedUnit } from './units-state';
 import { keptWords } from '../../../offline/entries';
 import { useRecordAdd } from '../../../offline/keep-entry';
@@ -48,6 +48,7 @@ export function UnitPicker({ id, units: listed, loading, load, value, onChange, 
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const screenToast = useContext(ScreenToast);
+  const sayLate = useSayLate();
   const kept = useKeptRecords('unit', listed, keeps);
   const units: Unit[] = kept.length === 0 ? listed : [...listed, ...kept.map((r) => ({ id: r.id, name: r.name, active: true }))];
   const addRecord = useRecordAdd('unit');
@@ -95,7 +96,8 @@ export function UnitPicker({ id, units: listed, loading, load, value, onChange, 
               if (!unit.reused) queryClient.setQueryData<Unit[]>(UNITS, (was) => was && [...was.filter((u) => u.id !== unit.id), unit]);
               void queryClient.invalidateQueries({ queryKey: UNITS });
               const chosen = done({ value: unit.id ?? '', label: unit.name ?? '' });
-              screenToast?.(chosen ? unitAddedText(unit) : notChosen(unit.name, 'units'), chosen ? 'success' : 'info');
+              if (chosen) screenToast?.(unitAddedText(unit), 'success');
+              else sayLate(notChosen(unit.name, 'units'));
             },
           }}
         />

@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router';
 import { useCallback, useContext, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { retail, type Supplier } from '../../../api/retail';
 import { AddByName, EmptyChoice } from '../../../app/ui/EmptyChoice';
-import { useSayDone } from './toast';
+import { useSayLate } from './toast';
 import { PickerWithAdd, notChosen } from '../../../app/ui/PickerWithAdd';
 import { useOptionalStaff } from '../context';
 import { canUse } from './permissions';
@@ -135,7 +135,7 @@ export function SupplierField({ id, label = 'Supplier', value, suppliers, disabl
   const now = () => queryClient?.getQueryState(SUPPLIERS);
   const read = useSyncExternalStore(watch, now, now);
   const failed = read?.status === 'error';
-  const say = useSayDone();
+  const say = useSayLate();
   // Issue #1348: the name typed in the add sheet survives a sign-in, for this person in this tab.
   const keepAdd = me?.user_id ? `supplier:${me.user_id}:${id}` : undefined;
   // Issue #688: the list ends with "+ Add a supplier", added in a sheet over the order or invoice and chosen.

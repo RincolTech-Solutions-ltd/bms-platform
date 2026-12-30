@@ -34,7 +34,7 @@ import { AddButton, ScreenLink } from './screen-link';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { hasEarlierStep, readParam, useAddressText, useAddressValue, writeParams } from '../../../app/back';
 import { notChosen } from '../../../app/ui/PickerWithAdd';
-import { useSayDone, useToast } from './toast';
+import { useSayDone, useSayLate, useToast } from './toast';
 import { BranchRequired, Gate, Problem, WaitingForApproval, money, useBranchName, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
@@ -149,7 +149,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   // ADR-118 (issue #802): whoever records expenses adds a missing item in place, the same way as a new beneficiary.
   // A name the category has already picks that item; the new one goes into the list at once and is chosen.
   const [addingItem, setAddingItem] = useState(false);
-  const say = useSayDone();
+  const say = useSayLate();
   // The server also asks for retail.till.close on every cash book route (ADR-055), so the screen never offers less.
   const addItem: AddInline<ExpenseItem> | null = draft.categoryId !== '' && holdsAt(me, EXPENSE_RECORD, branchId) && holds(me, TILL) ? {
     label: 'Add a new item', name: 'Name of the new item', send: 'Add to the list', maxLength: 100,

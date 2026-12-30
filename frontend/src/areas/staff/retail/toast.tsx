@@ -1,5 +1,5 @@
 import { MutationCache, useQueryClient } from '@tanstack/react-query';
-import { createContext, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { icons } from '../../../components/icons';
 import { announceToSheet } from '../../../app/ui/announce';
@@ -257,6 +257,13 @@ export function useSayDone(): typeof sayDone {
   // Taken as the form opens: a form still drawn while its person signs out is drawn again, but stays theirs.
   const [say] = useState(doneTeller);
   return say;
+}
+
+/** For an answer that came after its add sheet was closed (issue #1771): the screen's own toast, or the app's where the screen gives none. */
+export function useSayLate(): (message: string) => void {
+  const screen = useContext(ScreenToast);
+  const app = useSayDone();
+  return (message) => (screen ? screen(message, 'info') : app(message));
 }
 
 /** The server's own refusal: nothing was saved. Anything else (no answer, a 5xx, the app updating, a key still being worked on) may have been. */

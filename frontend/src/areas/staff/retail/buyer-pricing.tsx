@@ -4,7 +4,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { retail, type Customer } from '../../../api/retail';
 import { useStaff } from '../context';
 import { notChosen } from '../../../app/ui/PickerWithAdd';
-import { useSayDone } from './toast';
+import { useSayLate } from './toast';
 import { PRICELIST_MANAGE, PRICE_LISTS, capabilityOn, holds } from './permissions';
 import { ChangedMeanwhile, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
 import { Problem, reloadIfStale } from './ui';
@@ -20,7 +20,7 @@ export function BuyerPricing({ row, onSaved, onRead }: { row: Customer; onSaved?
   // The lists and groups are read with retail.pricelist.manage (they are negotiated prices); without it a buyer shows nothing here.
   const on = capabilityOn(me, 'retail', PRICE_LISTS) && holds(me, PRICELIST_MANAGE);
   const queryClient = useQueryClient();
-  const say = useSayDone();
+  const say = useSayLate();
   // Over the customer as they were when the form opened (issue #1436). The server takes both choices together, so an untouched one goes
   // as it was then, with that version: a newer change by someone else is refused, never undone.
   const form = useEditForm<Customer>();

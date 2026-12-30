@@ -10,7 +10,7 @@ import { retail, type Category } from '../../../api/retail';
 import { icons } from '../../../components/icons';
 import { useIsPhone } from '../../../components/side-menu';
 import { useStaff } from '../context';
-import { ScreenToast } from './toast';
+import { ScreenToast, useSayLate } from './toast';
 import { Problem, requireVersion } from './ui';
 import { NamingHints } from './naming-hints';
 import { askConnection } from '../../../offline/connectivity';
@@ -318,6 +318,7 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
   const online = useNetworkUp();
   const queryClient = useQueryClient();
   const screenToast = useContext(ScreenToast);
+  const sayLate = useSayLate();
   // What the last add or switch on said, for a screen reader; the screen's toast may be silent, as its saves have a line too.
   const [said, setSaid] = useState('');
   const [open, setOpen] = useState(false);
@@ -345,9 +346,9 @@ export function CategoryPicker({ id, label = 'Category', thing = 'category', cat
       void queryClient.invalidateQueries({ queryKey: key });
     }
     void queryClient.invalidateQueries({ queryKey: ['retail', 'catalogue'] });
-    screenToast?.(message, chosen ? 'success' : 'info');
     setSaid(message);
-    if (!chosen) return;
+    if (!chosen) return sayLate(message);
+    screenToast?.(message, 'success');
     setKept(row);
     pick(row.id ?? '');
   };
