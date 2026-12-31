@@ -190,16 +190,16 @@ const PAGES: Record<string, { path: string; page: ReactElement }> = {
   settings: { path: '/staff/retail/settings', page: <RetailSettings /> },
   setup: { path: '/staff/setup', page: <Setup /> },
 };
-// Business set-up: the settings are there, and the cards over Plan and modules come later, as they do on a slow line (issue #1412).
+// Business set-up: the settings are there, and the cards over Plan and modules come later, as they do on a slow line (issue #1412): when the
+// test sends `late-cards`, never by a clock, or a slow runner has them before the first height is taken (issue #1812).
 if (query.get('page') === 'setup') {
   Object.assign(me, { is_owner: true, modules: ['retail'], permissions: [...(me.permissions ?? []), 'core.settings.manage'] });
   client.setQueryData(['settings'], { version: 1, display_name: 'Test Traders', setup_dismissed: true });
-  setTimeout(() => {
+  addEventListener('late-cards', () => {
     client.setQueryData(['plan'], { plan_name: 'Test plan', modules: ['retail'], modules_available: ['lending'], modules_in_plan: ['retail'], can_change: true, applies_at_once: true, requests: [], changes: [] });
     client.setQueryData(SHORT_LINK_QUERY, { link: 'example.test/traders', url: 'https://example.test/traders' });
     client.setQueryData(['retail', 'shop-locations'], Array.from({ length: 6 }, (_, i) => ({ branch_id: `b${i}`, branch_name: `Test shop ${i + 1}` })));
-    document.documentElement.dataset.late = 'here';
-  }, 800);
+  }, { once: true });
 }
 const { path, page } = PAGES[query.get('page') ?? 'items'] as { path: string; page: ReactElement };
 

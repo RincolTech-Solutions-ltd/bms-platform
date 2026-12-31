@@ -310,6 +310,9 @@ jobs:
         with:
           cosign-release: "v2.4.1"
       - name: Wait for the signatures
+        # The step ends by itself after 25 minutes. This and the job's 30 are for a hang nobody foresaw: a step that passes its limit
+        # fails its job, while a job that passes its own is cancelled, and a cancelled one is not announced.
+        timeout-minutes: 27
         env:
           SHA_TAG: ${{ needs.meta.outputs.sha_tag }}
         run: |
@@ -324,22 +327,82 @@ jobs:
           done
           [ -n "$keys" ] || { echo "::error::no public key on main; nothing can be verified"; exit 1; }
           echo "trusted keys (main):$keys"
-          deadline=$((SECONDS + 1500))   # one shared 25 minute budget for all three images
+          # Issue #1822, ADR-206 decision 6: what is worth another try. `refused` is a sign-in the registry did not take; `late` is a
+          # manifest it does not hold yet, or a network fault. deploy/tests/staging-pointer-test.sh runs this step with fakes.
+          refused() { printf '%s' "$1" | grep -qiE 'unauthorized|forbidden|denied|authentication required|insufficient_scope'; }
+          late() {
+            printf '%s' "$1" | grep -qiE 'not found|manifest[ _]unknown|no such manifest|no such host|timeout|timed out|deadline exceeded|connection (reset|refused)|broken pipe|unreachable|unexpected eof|: eof|temporary failure|server misbehaving|too many requests|internal server error|bad gateway|service unavailable|toomanyrequests|blob[ _]unknown'
+          }
+          short() { printf '%s' "$1" | tr '\n' ' ' | cut -c1-300; }
+          # One question to the registry takes 60 seconds at most, and no longer than what is left of the 25 minutes.
+          limit() { left=$((deadline - SECONDS)); [ "$left" -lt 60 ] || left=60; [ "$left" -gt 0 ] || left=1; }
+          deadline=$((SECONDS + 1500))   # one shared 25 minute budget for all three images: the digest reads and the signatures
           for image in api web proxy; do
             ref="${IMAGE_PREFIX}-${image}:${SHA_TAG}"
-            digest="$(docker buildx imagetools inspect "$ref" --format '{{ .Manifest.Digest }}')"
+            tries=0
+            while :; do
+              tries=$((tries + 1))
+              status=0
+              limit
+              digest="$(timeout -k 5 "$left" docker buildx imagetools inspect "$ref" --format '{{ .Manifest.Digest }}' 2> inspect-error.txt)" || status=$?
+              [ "$status" != 0 ] || break
+              err="$(cat inspect-error.txt)"
+              if [ "$status" = 124 ] || [ "$status" = 137 ]; then err="timed out after ${left} seconds. $err"; fi
+              if refused "$err"; then
+                echo "::error::the registry refused the sign-in while reading ${ref}: $(short "$err")"
+                exit 1
+              elif ! late "$err"; then
+                echo "::error::could not read the digest of ${ref}: $(short "$err")"
+                exit 1
+              elif [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::the registry did not give the digest of ${ref} in time (${tries} tries; last answer: $(short "$err")). Staging stays on the release it has; re-run this job (docs/runbooks/deploy.md, 'The registry is late')"
+                exit 1
+              fi
+              echo "try ${tries}: no digest for ${ref} yet: $(short "$err")"
+              sleep 20
+            done
             printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "::error::no digest for $ref"; exit 1; }
+            # Only a refused sign-in ends the wait early. cosign v2.4.1 exits 12 for a signature by another key, but also for one it could
+            # not read (the registry answered 429 or 404 for its content), and a first signature by a key we no longer trust may be
+            # followed by the second signer's. So every answer is waited on, and the reason is told apart only for the last error.
             ok=""
+            errs=""
+            why="was not checked: the registry gave its digest too late"
             while [ -z "$ok" ] && [ "$SECONDS" -lt "$deadline" ]; do
               errs=""
+              unsigned=""
+              unread=""
+              cut_off=""
               for pub in $keys; do
-                if err="$(cosign verify --key "$pub" --insecure-ignore-tlog=true "${IMAGE_PREFIX}-${image}@${digest}" 2>&1 > /dev/null)"; then ok="$pub"; break; fi
-                errs="${errs} [${pub}: $(printf '%s' "$err" | tail -1 | cut -c1-120)]"
+                status=0
+                limit
+                err="$(timeout -k 5 "$left" cosign verify --key "$pub" --insecure-ignore-tlog=true "${IMAGE_PREFIX}-${image}@${digest}" 2>&1 > /dev/null)" || status=$?
+                if [ "$status" = 0 ]; then ok="$pub"; break; fi
+                if [ "$status" = 124 ] || [ "$status" = 137 ]; then err="timed out after ${left} seconds"; cut_off=yes; fi
+                errs="${errs} [${pub}: $(printf '%s' "$err" | tail -1 | cut -c1-200)]"
+                # A bare 403 is not taken as a sign-in here: the storage behind the registry can answer it for the signature's content.
+                if printf '%s' "$err" | grep -qiE 'unauthorized|denied|authentication required|insufficient_scope'; then
+                  echo "::error::the registry refused the sign-in while reading the signature of ${image}@${digest}: $(short "$err")"
+                  exit 1
+                fi
+                if [ "$status" = 10 ]; then
+                  unsigned=yes
+                elif [ "$status" != 12 ] || late "$err" || ! printf '%s' "$err" | grep -q 'invalid signature when validating'; then
+                  unread=yes
+                fi
               done
+              # A round cut off by the end of the time says nothing new, so the reason of the round before it stands.
+              if [ -n "$unsigned" ]; then
+                why="was not signed in time: is the signer on the maintainer's Mac or the backup signer running?"
+              elif [ -z "$unread" ]; then
+                why="is signed, but by no trusted key; staging would refuse it"
+              elif [ -z "$cut_off" ] || [ "$left" = 60 ]; then
+                why="has a signature that could not be read in time"
+              fi
               [ -n "$ok" ] || sleep 20
             done
             if [ -z "$ok" ]; then
-              echo "::error::${image}@${digest} was not signed in time (last cosign message per key:${errs}): is the signer on the maintainer's Mac or the backup signer running? (docs/runbooks/deploy-signer.md)"
+              echo "::error::${image}@${digest} ${why} (last cosign message per key:${errs:- none}) (docs/runbooks/deploy-signer.md)"
               exit 1
             fi
             echo "${image} ${digest}" >> verified-digests.txt
