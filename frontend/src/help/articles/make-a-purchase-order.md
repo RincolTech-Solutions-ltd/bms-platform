@@ -15,3 +15,5 @@ An order tells a supplier what you want and at what cost. Nothing comes into sto
 3. Find each item. Under **Ordered by**, choose carton or piece, and type how many and the cost of one.
 4. Tap **Save draft order**. A draft orders nothing yet, so you can still change it.
 5. When it is right, tap **Send to the supplier**. The order then waits for the goods.
+
+> Your business may ask a second person to agree to a large order. It then says **Waits for approval**, and it is sent once an administrator approves it. If they say no, you can change it and send it again.

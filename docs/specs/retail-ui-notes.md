@@ -747,8 +747,13 @@ need `core.settings.manage`. Each page has a breadcrumb and a live search where 
   wrong under itself once left or once Save draft order is pressed, and the order's own line follows Save (issue #1221). The pack choice reads as on Sell,
   "carton (25 pieces)", and every count on the purchasing pages, landed cost lines included, has its unit in the plural, "10 cartons" (issue #1218);
   the documents print the same words (`CatalogueNames.counted` on the server, as `quantityIn`), and a unit name ending in a digit stays as typed. **The order** (`/purchase-orders/$orderId`, crumb "Purchase order") shows each line as ordered,
-  received and, for `retail.payable.manage`, billed, the receipts against it, and the actions Send (a 202 says it waits for a second administrator
-  holding `retail.purchase.approve`, decided in the approvals inbox), Change, Cancel (a reason of at least five characters) and Receive goods.
+  received and, for `retail.payable.manage`, billed, the receipts against it, and the actions Send, Change, Cancel (a reason of at least five characters) and Receive goods.
+  A large order waits for a second administrator holding `retail.purchase.approve` (issue #1811). The server says so on the order, so everybody
+  who opens it, also after a reload, reads the badge **Waits for approval** in place of Draft (on the list too) and a note that an administrator (or
+  another administrator, for a reader who is one and may not decide it) approves it. Send is left out while it waits and comes back once the request
+  is refused, taken back or past its expiry, when the page is next read. Whoever may decide it has **Approve or reject** in the bar, which opens that
+  request on Approvals, whatever branch is in use; whoever asked has a link to see or cancel it; nobody else is led there. A second Send from a page
+  read earlier is refused right above the bar. On Approvals the row of an order has **Open the order**.
 - **Receive goods** (`/purchase-orders/$orderId/receive`) and **Receive without an order** (`/goods-received/new`) are one form: the branch or store
   the goods go into (only branches in scope), the quantity of each line (pre-filled with what is still to come), its cost (pre-filled from the order)
   and an optional new selling price, the delivery note number and a note. The server's refusals are shown in plain words (more than ordered, not a

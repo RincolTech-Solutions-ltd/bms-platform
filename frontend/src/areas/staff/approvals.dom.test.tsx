@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Approval, Me } from '../../api/client';
 import { LendingApiContext } from '../../api/lending-context';
@@ -15,8 +15,12 @@ const requests: Record<string, Approval> = {
   r1: { id: 'r1', action_type: 'collateral_release', subject_id: 'c1', payload: { collected_by: 'Test Collector 01', note: 'Loan paid in full' } as unknown as Approval['payload'] },
 };
 
+/** What the list of the branch in use holds. */
+let listed: Approval[] = [];
+
 vi.mock('../../api/client', async (original) => ({
   ...(await original<typeof import('../../api/client')>()),
+  listPendingApprovals: async () => ({ items: listed }),
   getApproval: async (id: string) => {
     const r = requests[id];
     if (!r) throw new Error('Not found.');
@@ -24,7 +28,7 @@ vi.mock('../../api/client', async (original) => ({
   },
 }));
 
-const { What } = await import('./approvals');
+const { Approvals, What } = await import('./approvals');
 
 afterEach(cleanup);
 
@@ -89,5 +93,42 @@ describe('the approvals inbox action column', () => {
   it('keeps the type of an action it does not know', () => {
     show('test_action');
     expect(document.body.textContent).toBe('test_action');
+  });
+});
+
+describe('a request opened from the record it is about (issue #1811)', () => {
+  const order = (id: string, over: Partial<Approval> = {}): Approval => ({ id, action_type: 'retail_purchase_order', subject_id: `po-${id}`, status: 'pending', can_decide: true, currency: 'UGX', amount_minor: 5_000_000, requested_by_name: `Test Buyer ${id}`, ...over });
+  const open = (hash: string) => {
+    window.history.replaceState(null, '', `/staff/approvals${hash}`);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <StaffContext.Provider value={{ me: { permissions: [] } as unknown as Me, branch: 'b1' }}><Approvals /></StaffContext.Provider>
+      </QueryClientProvider>,
+    );
+  };
+  const rows = () => [...document.querySelectorAll('tbody tr')].map((r) => /Test Buyer (\w+)/.exec(r.textContent ?? '')?.[1]);
+  afterEach(() => { listed = []; delete requests.far; delete requests.done; window.history.replaceState(null, '', '/'); });
+
+  it('stands on that request among the others', async () => {
+    listed = [order('one'), order('two')];
+    open('#approval-two');
+    await waitFor(() => expect(document.activeElement?.id).toBe('approval-two'));
+    expect(rows()).toEqual(['one', 'two']);
+  });
+  it('shows a request of another branch, or one past the first page, on top', async () => {
+    listed = [order('one')];
+    requests.far = order('far');
+    open('#approval-far');
+    await waitFor(() => expect(document.activeElement?.id).toBe('approval-far'));
+    expect(rows()).toEqual(['far', 'one']);
+  });
+  it('shows nothing extra for a request that was answered meanwhile, or that this person may not see', async () => {
+    requests.done = order('done', { status: 'rejected', can_decide: false });
+    open('#approval-done');
+    expect(await screen.findByText(/^Nothing waiting\./)).toBeTruthy();
+    cleanup();
+    open('#approval-hidden');
+    expect(await screen.findByText(/^Nothing waiting\./)).toBeTruthy();
+    expect(rows()).toEqual([]);
   });
 });

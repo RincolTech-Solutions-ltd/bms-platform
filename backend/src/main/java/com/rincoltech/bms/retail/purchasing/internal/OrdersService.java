@@ -178,6 +178,9 @@ class OrdersService {
                 == 0) {
             throw Versions.conflict(repo.find(id, false).map(OrderRow::version).orElse(expected));
         }
+        // Issue #1811: what was asked is no longer what the order says, so the request ends now and the draft can be
+        // sent again, instead of waiting for a checker who could only find it changed (FR-APR-08).
+        approvals.markStale(PurchaseOrderAction.TYPE, id, "The order was changed after it was sent for approval.");
         audit.record(new AuditLog.Entry(
                 "retail.purchase_order.updated",
                 ORDER,
@@ -211,6 +214,16 @@ class OrdersService {
                     "This order has been sent or cancelled already.");
         }
         Approvals.Rule rule = approvals.rule(PurchaseOrderAction.TYPE);
+        // Issue #1811: said in plain words, whatever the rule says now, rather than as a clash of requests; the order
+        // is locked. A request past its expiry is ended here, so the order is asked for again before the nightly run.
+        approvals.expireOverdue(PurchaseOrderAction.TYPE, id);
+        if (!approvals.waiting(PurchaseOrderAction.TYPE, List.of(id)).isEmpty()) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "order_waits_for_approval",
+                    "Order waits for approval",
+                    "This order already waits for approval, so it was not sent again.");
+        }
         if (rule.asks(o.totalMinor())) {
             // ADR-094: refused before a checker is asked; a direct send is checked once, in markSent.
             sending.requireActiveItems(o);
@@ -252,6 +265,7 @@ class OrdersService {
         if (repo.markCancelled(id, CurrentPrincipal.require().userId(), reason) == 0) {
             throw new ApiException(HttpStatus.CONFLICT, "order_closed", "Order closed", "This order is closed.");
         }
+        approvals.markStale(PurchaseOrderAction.TYPE, id, "The order was cancelled.");
         audit.record(new AuditLog.Entry(
                 "retail.purchase_order.cancelled",
                 ORDER,
@@ -335,7 +349,14 @@ class OrdersService {
                         Cursor.encode(items.getLast().createdAt() + "|"
                                 + items.getLast().id()))
                 : null;
-        return new OrderList(items.stream().map(x -> view(x, false)).toList(), next);
+        Map<UUID, UUID> waiting = approvals.waiting(
+                PurchaseOrderAction.TYPE,
+                items.stream()
+                        .filter(x -> x.status().equals("draft"))
+                        .map(OrderRow::id)
+                        .toList());
+        return new OrderList(
+                items.stream().map(x -> view(x, false, waiting.get(x.id()))).toList(), next);
     }
 
     // ---- Helpers ---------------------------------------------------------------------------
@@ -404,6 +425,14 @@ class OrdersService {
 
     /** The order for the caller; received and billed figures are on one order only, billed ones with the payables permission. */
     Order view(OrderRow o, boolean detail) {
+        UUID waiting = o.status().equals("draft")
+                ? approvals.waiting(PurchaseOrderAction.TYPE, List.of(o.id())).get(o.id())
+                : null;
+        return view(o, detail, waiting);
+    }
+
+    private Order view(OrderRow o, boolean detail, UUID waiting) {
+        Approvals.Reader reader = detail && waiting != null ? approvals.reader(waiting) : null;
         List<OrderLine> ls = List.of();
         List<ReceiptRef> receipts = null;
         if (detail) {
@@ -438,6 +467,9 @@ class OrdersService {
                 o.cancelledAt(),
                 o.cancelledBy(),
                 o.cancelReason(),
+                waiting,
+                reader == null ? null : reader.canDecide(),
+                reader == null ? null : reader.canCancel(),
                 o.version());
     }
 

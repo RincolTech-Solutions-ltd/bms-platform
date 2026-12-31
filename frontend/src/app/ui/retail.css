@@ -626,6 +626,13 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   color: var(--color-warning);
 }
 
+/* A state that asks something of somebody ("Waits for approval") is never cut: it takes a second line where one is too narrow. */
+.record-state {
+  display: block;
+  color: var(--color-warning);
+  white-space: normal;
+}
+
 .record-more {
   flex: 1 1 0;
   width: 0;

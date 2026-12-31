@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Product, PurchaseOrder, PurchaseOrderLine } from '../../../api/retail';
 import {
   blankOrder, blankReceipt, blindLineFor, bpToPercentText, buildOrderRequest, buildReceiptRequest, canCancelOrder, canEditOrder, canReceiveOrder, canSendOrder, canShareOrder,
-  defaultReceiveQty, formFromOrder, orderLineFor, orderLineProblem, orderLineTotal, orderProblem, orderStatusWords, orderTotal, overOrdered, percentTextToBp,
-  receiptProblem, receiveFormFor, sendOutcomeWords, receiveLineProblem, receiveTotal, stillToComeMilli, withOrderUnit, withReceiveUnit, type OrderForm, type ReceiveForm,
+  defaultReceiveQty, formFromOrder, orderLineFor, orderLineProblem, orderLineTotal, orderProblem, orderStateWords, orderStatusWords, orderTotal, orderWaits, overOrdered, percentTextToBp,
+  receiptProblem, receiveFormFor, sentWords, receiveLineProblem, receiveTotal, stillToComeMilli, withOrderUnit, withReceiveUnit, type OrderForm, type ReceiveForm,
 } from './purchasing-state';
 
 // The rules of the purchase order form, the goods received form and the tolerance settings (ADR-033, issue #198).
@@ -104,6 +104,15 @@ describe('what may be done to an order', () => {
     expect(orderStatusWords('cancelled')).toBe('Cancelled');
     expect(orderStatusWords('something_new')).toBe('something_new');
   });
+
+  it('says that a draft waits while its request does, and is not sent again meanwhile (issue #1811)', () => {
+    const waiting = order({ status: 'draft', pending_approval_id: 'a1' });
+    expect([orderWaits(waiting), orderStateWords(waiting), canSendOrder(waiting)]).toEqual([true, 'Waits for approval', false]);
+    // Still changed and cancelled as a draft; the server ends the request.
+    expect([canEditOrder(waiting), canCancelOrder(waiting), canShareOrder(waiting)]).toEqual([true, true, false]);
+    const refused = order({ status: 'draft' });
+    expect([orderWaits(refused), orderStateWords(refused), canSendOrder(refused)]).toEqual([false, 'Draft', true]);
+  });
 });
 
 describe('receiving against an order', () => {
@@ -193,11 +202,7 @@ describe('tolerances in percent', () => {
 });
 
 describe('sending an order', () => {
-  it('says sent when it went, and that it waits for a second person on a 202', () => {
-    expect(sendOutcomeWords({ executed: true, order: order({ order_no: 'PO-0007' }) })).toBe('Sent PO-0007. You can now receive goods against it.');
-    const waiting = sendOutcomeWords({ executed: false, approval_id: 'a1' });
-    expect(waiting).toMatch(/second person/);
-    expect(waiting).toMatch(/stays a draft/);
-    expect(waiting).toMatch(/Approvals/);
+  it('says sent when it went', () => {
+    expect(sentWords(order({ order_no: 'PO-0007' }))).toBe('Sent PO-0007. You can now receive goods against it.');
   });
 });

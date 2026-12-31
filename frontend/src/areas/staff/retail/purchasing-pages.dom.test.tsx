@@ -3,12 +3,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { retail } from '../../../api/retail';
+import type { Me } from '../../../api/client';
+import { retail, type PurchaseOrder } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
 import { StaffContext } from '../context';
 import { GoodsReceiptPage } from './goods-received';
 import { ReceiveAgainstOrderPage } from './goods-receive';
 import { PurchaseOrderPage } from './purchase-order';
+import { PurchaseOrdersPage } from './purchase-orders';
 import { PurchaseOrderEditPage, PurchaseOrderNewPage } from './purchase-order-form';
 import { SupplierBillNewPage } from './supplier-bill-new';
 import { SupplierPaymentNewPage } from './supplier-payment-new';
@@ -20,7 +22,9 @@ import { pickItem } from '../../../test-utils/item-picker';
 
 const BRANCH = mockMe('admin').branches?.[0]?.id ?? '';
 const SUPPLIER = 's0000000-0000-4000-8000-000000000001';
-const ADMIN = { ...mockMe('admin'), module_capabilities: { retail: ['purchasing'] } };
+// The administrator of the server's matrix also approves large orders, on Approvals.
+const APPROVER = ['retail.purchase.approve', 'core.approvals.read'];
+const ADMIN = { ...mockMe('admin'), permissions: [...(mockMe('admin').permissions ?? []), ...APPROVER], permission_scopes: { ...mockMe('admin').permission_scopes, ...Object.fromEntries(APPROVER.map((p) => [p, { all_branches: true, branch_ids: [] }])) }, module_capabilities: { retail: ['purchasing'] } };
 
 afterEach(cleanup);
 
@@ -34,12 +38,12 @@ beforeEach(async () => {
 
 const NAV_TARGETS = ['/purchase-orders/$orderId', '/goods-received/$receiptId', '/supplier-bills/$billId', '/supplier-payments/$paymentId'];
 
-function mount(path: string, Page: () => JSX.Element, url: string) {
+function mount(path: string, Page: () => JSX.Element, url: string, me: Me = ADMIN) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const root = createRootRoute({
     component: () => (
       <QueryClientProvider client={client}>
-        <StaffContext.Provider value={{ me: ADMIN, branch: BRANCH }}>
+        <StaffContext.Provider value={{ me, branch: BRANCH }}>
           <Outlet />
         </StaffContext.Provider>
       </QueryClientProvider>
@@ -142,30 +146,100 @@ describe('the purchase order pages', () => {
     expect(screen.getByText('Sent', { exact: true })).toBeTruthy();
   });
 
-  it('says a large order waits for a second person, and keeps it a draft', async () => {
-    const draft = await retail.createPurchaseOrder({ supplier_id: SUPPLIER, branch_id: BRANCH, lines: [{ product_id: await bulbId(), qty: '1000', cost_minor: 5_000_000 }] }, 'k-big');
+  /** A large draft: at or above the amount that needs a second person. */
+  const largeDraft = async (key: string) => retail.createPurchaseOrder({ supplier_id: SUPPLIER, branch_id: BRANCH, lines: [{ product_id: await bulbId(), qty: '1000', cost_minor: 5_000_000 }] }, key);
+  const note = () => screen.getByTestId('approval-waiting');
+  const send = () => screen.queryByRole('button', { name: 'Send to the supplier' });
+
+  it('says a large order just sent waits for approval, and keeps it a draft', async () => {
+    const draft = await largeDraft('k-big');
     mount('/purchase-orders/$orderId', PurchaseOrderPage, `/staff/retail/purchase-orders/${draft.id}`);
     fireEvent.click(await screen.findByRole('button', { name: 'Send to the supplier' }, wait));
-    await waitFor(() => expect(screen.getAllByRole('status').some((s) => /second person.*stays a draft/.test(s.textContent ?? ''))).toBe(true), wait);
-
-    // These words stay on the page, since nothing on the order says it waits, and no message says them again (issue #1795).
-    const waits = screen.getAllByText(/stays a draft/);
-    expect(waits).toHaveLength(1);
-    expect(waits[0]?.closest('.toast')).toBeNull();
+    expect((await screen.findByTestId('approval-waiting', undefined, wait)).textContent).toContain('Nothing changes until another administrator approves it.');
+    expect(note().getAttribute('role')).toBe('status');
     // The words stand at the top of the page and Send at the bottom, so a short message says at once that the press worked.
     expect(document.querySelector('.toast')?.textContent).toContain('Sent for approval');
     expect((await retail.getPurchaseOrder(draft.id ?? '')).status).toBe('draft');
+    expect(send()).toBeNull();
     expect(screen.queryByRole('link', { name: 'Receive goods' })).toBeNull();
   });
 
-  /** A large order, sent and waiting for a second person. */
-  async function waitingOrder(key: string) {
-    const draft = await retail.createPurchaseOrder({ supplier_id: SUPPLIER, branch_id: BRANCH, lines: [{ product_id: await bulbId(), qty: '1000', cost_minor: 5_000_000 }] }, key);
-    const page = mount('/purchase-orders/$orderId', PurchaseOrderPage, `/staff/retail/purchase-orders/${draft.id}`);
-    fireEvent.click(await screen.findByRole('button', { name: 'Send to the supplier' }, wait));
-    await screen.findByText(/stays a draft/, undefined, wait);
+  /** A large order that waits, opened afresh by this person: nothing was pressed on this page. */
+  async function waitingOrder(key: string, as: Partial<PurchaseOrder> = {}, me: Me = ADMIN) {
+    const draft = await largeDraft(key);
+    await retail.sendPurchaseOrder(draft.id ?? '', `${key}-send`);
+    const read = retail.getPurchaseOrder;
+    // beforeEach puts the real read back.
+    retail.getPurchaseOrder = async (id) => { const o = await read(id); return o.pending_approval_id ? { ...o, ...as } : o; };
+    const page = mount('/purchase-orders/$orderId', PurchaseOrderPage, `/staff/retail/purchase-orders/${draft.id}`, me);
+    await screen.findByTestId('approval-waiting', undefined, wait);
     return { id: draft.id ?? '', ...page };
   }
+  const refused = (id: string) => { const read = retail.getPurchaseOrder; retail.getPurchaseOrder = async () => { const { pending_approval_id: _, may_approve: _a, may_withdraw: _w, ...o } = await read(id); return o; }; };
+
+  it('says that an order waits after the page is opened again, with no Send (issue #1811)', async () => {
+    await waitingOrder('k-again');
+    expect(screen.getByText('Waits for approval', { exact: true })).toBeTruthy();
+    expect(screen.queryByText('Draft', { exact: true })).toBeNull();
+    expect(send()).toBeNull();
+    // Whoever asked may take it back on Approvals.
+    const see = screen.getByRole('link', { name: 'See it, or cancel it, on Approvals' });
+    expect(see.getAttribute('href')).toMatch(/^\/staff\/approvals#approval-/);
+  });
+
+  it('says to somebody who may not approve who does, and leads them nowhere (issue #1811)', async () => {
+    const clerk = { ...ADMIN, permissions: (ADMIN.permissions ?? []).filter((p) => p !== 'retail.purchase.approve' && p !== 'core.approvals.read') };
+    await waitingOrder('k-clerk', { may_withdraw: false }, clerk);
+    expect(note().textContent).toContain('Nothing changes until an administrator approves it.');
+    expect(document.querySelector('a[href^="/staff/approvals"]')).toBeNull();
+    expect(send()).toBeNull();
+  });
+
+  it('gives whoever may approve it one tap to that request (issue #1811)', async () => {
+    const { id } = await waitingOrder('k-approver', { may_approve: true, may_withdraw: false });
+    const { pending_approval_id } = await retail.getPurchaseOrder(id);
+    const open = screen.getByRole('link', { name: 'Approve or reject' });
+    expect(open.getAttribute('href')).toBe(`/staff/approvals#approval-${pending_approval_id}`);
+    expect(open.closest('.action-bar')).toBeTruthy();
+    expect(note().textContent).toContain('You can approve it.');
+  });
+
+  it('gives that one tap also to an approver who makes orders for another shop only (issue #1811)', async () => {
+    const elsewhere = { ...ADMIN, permission_scopes: { ...ADMIN.permission_scopes, 'retail.purchase.create': { all_branches: false, branch_ids: ['another-shop'] } } };
+    await waitingOrder('k-elsewhere', { may_approve: true, may_withdraw: false }, elsewhere);
+    expect(screen.getAllByRole('link', { name: 'Approve or reject' })).toHaveLength(1);
+    expect(screen.queryByRole('link', { name: 'Change this order' })).toBeNull();
+  });
+
+  it('drops the note and gives Send back when the request is refused while the page is open (issue #1811)', async () => {
+    const { id, client } = await waitingOrder('k-refused');
+    refused(id);
+    void client.invalidateQueries();
+    expect(await screen.findByRole('button', { name: 'Send to the supplier' }, wait)).toBeTruthy();
+    expect(screen.queryByTestId('approval-waiting')).toBeNull();
+    expect(screen.getByText('Draft', { exact: true })).toBeTruthy();
+  });
+
+  it('explains a second Send beside the button, and says that the order waits (issue #1811)', async () => {
+    const draft = await largeDraft('k-second');
+    const { client } = mount('/purchase-orders/$orderId', PurchaseOrderPage, `/staff/retail/purchase-orders/${draft.id}`);
+    const button = await screen.findByRole('button', { name: 'Send to the supplier' }, wait);
+    // A colleague sends it while this page is open.
+    await retail.sendPurchaseOrder(draft.id ?? '', 'k-second-colleague');
+    fireEvent.click(button);
+    const said = await screen.findByRole('alert', undefined, wait);
+    expect(said.textContent).toBe('This order already waits for approval, so it was not sent again.');
+    // Where the button stood: the first thing of the actions after the links, and in the focus.
+    expect(said.closest('[data-tour="order-actions"]')).toBeTruthy();
+    expect(document.activeElement).toBe(said);
+    await screen.findByTestId('approval-waiting', undefined, wait);
+    expect(send()).toBeNull();
+    // Refused later: the words go with the note.
+    refused(draft.id ?? '');
+    void client.invalidateQueries();
+    expect(await screen.findByRole('button', { name: 'Send to the supplier' }, wait)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 
   it('no longer says it waits once it is cancelled (issue #1795)', async () => {
     await waitingOrder('k-big-cancel');
@@ -173,17 +247,23 @@ describe('the purchase order pages', () => {
     type(/Why is it cancelled/, 'Ordered twice');
     click('Cancel the order');
     expect(await screen.findByText('Cancelled', { exact: true }, wait)).toBeTruthy();
-    expect(screen.queryByText(/stays a draft/)).toBeNull();
+    expect(screen.queryByTestId('approval-waiting')).toBeNull();
   });
 
   it('no longer says it waits once the second person approved it (issue #1795)', async () => {
     const { id, client } = await waitingOrder('k-big-approved');
     const now = await retail.getPurchaseOrder(id);
-    // beforeEach puts the real read back.
-    retail.getPurchaseOrder = async () => ({ ...now, status: 'sent' });
+    retail.getPurchaseOrder = async () => ({ ...now, status: 'sent', pending_approval_id: undefined });
     void client.invalidateQueries();
     expect(await screen.findByRole('link', { name: 'Receive goods' }, wait)).toBeTruthy();
-    expect(screen.queryByText(/stays a draft/)).toBeNull();
+    expect(screen.queryByTestId('approval-waiting')).toBeNull();
+  });
+
+  it('says on the list which orders wait (issue #1811)', async () => {
+    const draft = await largeDraft('k-list');
+    await retail.sendPurchaseOrder(draft.id ?? '', 'k-list-send');
+    mount('/purchase-orders', PurchaseOrdersPage, '/staff/retail/purchase-orders');
+    expect(await screen.findByText('Waits for approval', undefined, wait)).toBeTruthy();
   });
 
   it('cancels with a reason', async () => {

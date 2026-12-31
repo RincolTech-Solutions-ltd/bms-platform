@@ -22256,10 +22256,19 @@ export interface components {
             /** Format: int32 */
             line_count?: number;
             lines?: components["schemas"]["RetailPurchaseOrderLine"][];
+            /** @description Whether the caller may decide that request, as can_decide of the approvals queue: a holder of retail.purchase.approve who neither wrote, last changed nor sent the order. Only on one order while a request waits */
+            may_approve?: boolean;
+            /** @description Whether the caller asked for that approval, so may cancel the request. Only on one order while a request waits */
+            may_withdraw?: boolean;
             note?: string;
             order_no?: string;
             /** Format: date */
             ordered_on?: string;
+            /**
+             * Format: uuid
+             * @description The request to send this draft that waits for a checker (issue #1811); absent when none waits, also once it was refused, cancelled or expired
+             */
+            pending_approval_id?: string;
             receipts?: components["schemas"]["RetailPurchaseOrderReceiptRef"][];
             /** Format: date-time */
             sent_at?: string;

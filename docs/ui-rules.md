@@ -635,7 +635,8 @@ back to what opened it.
     `loan-top.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.
     The lines of one saved record (a sale, a receipt, a purchase order, a delivery, a supplier's invoice, credit note or payment, landed costs) are a
     `LineTable` (`frontend/src/app/ui/LineTable.tsx`, issue #1795). Under 720px on a screen each line has the shape it has on Sell: the item with its
-    total at the right, "2 x UGX 1,000" under it, then what else is said of it, each on a line behind its name. Only a total that the
+    total at the right, "2 x UGX 1,000" under it, then what else is said of it, each on a line behind its name. With very large text the price
+    stands on its own line right under its quantity (issue #1811). Only a total that the
     quantity and the price under it come to stands without its name; any other figure (what an invoice says, a share of charges) is `more`. From 720px and on paper it is the
     table. It is one table for a screen reader at every width. `layout/phone-faults.layout.test.ts`.
 

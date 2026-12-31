@@ -106,7 +106,7 @@ export interface RecordLine {
   note: string;
   /** What else tells it apart (a reference, the shop): cut where the line has no room, since the record's page has it. */
   more?: string;
-  first: string;
+  first: ReactNode;
   /** An amount in the first column in place of `first`, never cut; its heading says UGX. */
   firstMinor?: number;
   second: string;

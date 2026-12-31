@@ -180,6 +180,10 @@ tfoot td {
     font-weight: var(--weight-semibold);
   }
 
+  .table-cards tr[id] {
+    scroll-margin-top: calc(var(--under-the-bars, 56px) + var(--space-2));
+  }
+
   .table-cards td.cell-stack {
     display: grid;
     justify-content: stretch;
@@ -379,7 +383,8 @@ tfoot td {
 
 /*
  * The lines of a saved record on a phone (issue #1795, LineTable.tsx): the item with its total at the right, then how many and at what
- * price, then the rest, each on its own line. Where very large text leaves no room beside the name, the total stands under the rest.
+ * price, then the rest, each on its own line. Where very large text leaves no room beside the name, the price stands right under the
+ * quantity it goes with, then the rest, and the total last (issue #1811).
  */
 @media screen and (max-width: 719px) {
   .line-table {
@@ -479,20 +484,21 @@ tfoot td {
 
   @container line-table (max-width: 15.5rem) {
     .line-table :is(tbody, tfoot) > tr {
-      display: flex;
-      flex-wrap: wrap;
+      grid-template-columns: minmax(0, 1fr);
     }
 
-    .line-table td:is(.lt-item, .lt-more) {
-      flex: 0 0 100%;
+    .line-table td.lt-item {
+      grid-area: 1 / 1;
     }
 
-    .line-table td.lt-item:has(> .figure-link) {
-      flex-basis: calc(100% - 18px);
+    .line-table td.lt-price {
+      grid-area: 3 / 1;
     }
 
     .line-table td.lt-total {
-      margin-left: auto;
+      grid-area: auto / 1;
+      justify-self: end;
+      padding-left: 0;
     }
   }
 }

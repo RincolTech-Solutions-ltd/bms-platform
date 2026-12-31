@@ -21,6 +21,8 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -180,6 +182,35 @@ class ApprovalService implements Approvals {
                          WHERE action_type = ? AND status = 'pending' AND payload ->> ? = ?
                          ORDER BY requested_at, id LIMIT 1
                         """).params(actionType, field, value).query(UUID.class).optional();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<UUID, UUID> waiting(String actionType, Collection<UUID> subjectIds) {
+        Map<UUID, UUID> out = new HashMap<>();
+        if (subjectIds.isEmpty()) {
+            return out;
+        }
+        jdbc.sql("""
+                        SELECT subject_id, id FROM approval_requests
+                         WHERE action_type = :type AND subject_id IN (:subjects) AND status = 'pending' AND expires_at > :now
+                        """)
+                .param("type", actionType)
+                .param("subjects", subjectIds)
+                .param("now", Timestamp.from(clock.now()))
+                .query(rs -> {
+                    out.put(rs.getObject("subject_id", UUID.class), rs.getObject("id", UUID.class));
+                });
+        return out;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Reader reader(UUID approvalId) {
+        Principal principal = CurrentPrincipal.require();
+        return find(approvalId)
+                .map(r -> new Reader(canDecide(principal, r), canCancel(principal, r)))
+                .orElse(new Reader(false, false));
     }
 
     @Override
@@ -624,16 +655,9 @@ class ApprovalService implements Approvals {
             String executionError) {}
 
     private ApprovalResponse response(Principal principal, Row r, boolean withPayload) {
-        Instant now = clock.now();
-        boolean pending = "pending".equals(r.status()) && now.isBefore(r.expiresAt());
+        boolean pending = waits(r);
         String status = "pending".equals(r.status()) && !pending ? "expired" : r.status();
         ApprovalAction action = actions.get(r.actionType());
-        boolean canDecide = pending
-                && action != null
-                && !r.requestedBy().equals(principal.userId())
-                && action.mayDecide(principal, r.branchId(), r.payload())
-                && !action.conflictedDeciders(r.subjectId(), r.payload()).contains(principal.userId());
-        boolean canCancel = pending && r.requestedBy().equals(principal.userId());
         // The notice and the action's decider-only keys can name what the checker decides on (a loan of another branch
         // and its payoff), so only one who may decide reads them; the notice is worked out again (a quote) only on the
         // detail of a pending request, never per row.
@@ -671,8 +695,25 @@ class ApprovalService implements Approvals {
                 r.executionError(),
                 withPayload ? payload : null,
                 notice,
-                canDecide,
-                canCancel);
+                canDecide(principal, r),
+                canCancel(principal, r));
+    }
+
+    private boolean waits(Row r) {
+        return "pending".equals(r.status()) && clock.now().isBefore(r.expiresAt());
+    }
+
+    private boolean canDecide(Principal principal, Row r) {
+        ApprovalAction action = actions.get(r.actionType());
+        return waits(r)
+                && action != null
+                && !r.requestedBy().equals(principal.userId())
+                && action.mayDecide(principal, r.branchId(), r.payload())
+                && !action.conflictedDeciders(r.subjectId(), r.payload()).contains(principal.userId());
+    }
+
+    private boolean canCancel(Principal principal, Row r) {
+        return waits(r) && r.requestedBy().equals(principal.userId());
     }
 
     private boolean visible(Principal principal, Row r) {

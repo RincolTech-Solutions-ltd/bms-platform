@@ -4,7 +4,7 @@ import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { retail, type PurchaseOrder } from '../../../api/retail';
-import { orderStatusWords } from './purchasing-state';
+import { orderStateWords, orderWaits } from './purchasing-state';
 import { MoreButton, StatusBadge, useCursorList } from './purchasing-ui';
 import { showDate } from './transfers';
 import { Gate, Problem, money, useIsPhone } from './ui';
@@ -32,7 +32,7 @@ export function OrderRow({ row }: { row: PurchaseOrder }) {
   return (
     <li className="rt-card" data-testid={`order-${row.order_no}`}>
       <p>
-        <strong>{row.order_no}</strong> <StatusBadge words={orderStatusWords(row.status)} warn={row.status === 'cancelled'} />
+        <strong>{row.order_no}</strong> <StatusBadge words={orderStateWords(row)} warn={row.status === 'cancelled' || orderWaits(row)} />
         <br />
         {row.supplier_name}, {showDate(row.ordered_on)}, <strong><Amounts>{money(row.total_minor ?? 0)}</Amounts></strong>
       </p>
@@ -83,7 +83,7 @@ export function PurchaseOrdersPage() {
               label="Purchase orders" heads={heads} to={(id) => ({ to: '/staff/retail/purchase-orders/$orderId', params: { orderId: id } })}
               lines={list.rows.map((o) => ({
                 id: o.id ?? '', name: o.supplier_name, note: o.order_no ?? '', more: [`${o.line_count ?? 0} ${o.line_count === 1 ? 'item' : 'items'}`, o.expected_on && `expected ${showDate(o.expected_on)}`].filter(Boolean).join(', '),
-                first: orderStatusWords(o.status), second: showDate(o.ordered_on), amount: o.total_minor ?? 0,
+                first: orderWaits(o) ? <span className="record-state">{orderStateWords(o)}</span> : orderStateWords(o), second: showDate(o.ordered_on), amount: o.total_minor ?? 0,
               }))}
             />
           </SearchResults>

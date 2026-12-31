@@ -88,6 +88,7 @@ const BY_CODE: Record<string, string> = {
   return_voided: 'This return has already been voided.',
   return_stock_moved: 'The goods this return put back are no longer all in stock, so it cannot be voided.',
   quantity_not_representable: 'That quantity does not convert exactly to the item\'s base unit. Change it.',
+  order_waits_for_approval: 'This order already waits for approval, so it was not sent again.',
   approval_already_pending: 'A return of this sale is already waiting for a second administrator.',
   // Optional purchasing (ADR-033, issue #198). JUSTIFICATION-A3: one table entry per new server code, nothing existing carries them.
   order_not_draft: 'This order has been sent already, so it can no longer be changed. Cancel it and make a new one if it is wrong.',
