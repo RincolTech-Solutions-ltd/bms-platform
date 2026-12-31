@@ -1,6 +1,6 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import { clientBuildHeader, forceUpdate, updater } from '../app/auto-update';
-import { getAccessToken, refreshFailedOffline, refreshSession, subjectOf, tenantHeaders } from '../auth/session';
+import { getAccessToken, refreshFailedOffline, refreshSession, signInRefused, signInTaken, subjectOf, tenantHeaders } from '../auth/session';
 import { REQUEST_DEADLINE_MS, WRITE_DEADLINE_MS, noteLineMoved, noteRequestAnswered, noteRequestTimedOut, noteServerUnreachable } from '../offline/connectivity';
 import { notOurServer } from '../offline/reach';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from './retail-errors';
@@ -74,6 +74,7 @@ const auth: Middleware = {
     return request;
   },
   async onResponse({ request, response, options }) {
+    if (response.ok && request.url.endsWith('/me')) signInTaken();
     if (response.status !== 401 || authPath(request)) return response;
     const copy = takeSpare(request);
     const sent = sentWith.get(request) ?? null;
@@ -99,6 +100,10 @@ const auth: Middleware = {
       if (handled instanceof Response) return handled;
       throw handled ?? error;
     }
+    // The renewed token was taken. Only this and the profile say so (issue #1539): a server that refuses the profile alone would
+    // otherwise be asked without end, each other read counting as proof.
+    if (answer.status === 401) signInRefused();
+    else if (answer.status < 500 && !notOurServer(answer)) signInTaken();
     return gapAnswer(retry, answer, options.fetch);
   },
 };

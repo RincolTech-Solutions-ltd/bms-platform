@@ -452,19 +452,26 @@ describe('the profile refused although the sign-in is renewed (issue #1539)', ()
     }));
     const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/more'] }) });
     render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: 1 } } })}>
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
     return { shop, path: () => router.state.location.pathname };
   }
-  const quiet = () => act(() => new Promise<void>((done) => setTimeout(done, 1_000)));
+  /** Until the profile is no longer being asked for (a failed read is tried once more, a second later), and a moment past it. */
+  const quiet = async () => {
+    await act(() => new Promise<void>((done) => setTimeout(done, 500)));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' }).getAttribute('aria-busy')).toBeNull(), { timeout: 5_000 });
+    await act(() => new Promise<void>((done) => setTimeout(done, 200)));
+  };
 
   it('stops after a few renewals, keeps the page and the person signed in, and Try again asks once more', async () => {
     const { shop, path } = open('taken');
     const menu = await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10_000 });
     shop.takes = false;
     act(() => setAccessToken(tokenFor(A).replace(/sig$/, 'later')));
+    await act(() => new Promise<void>((done) => setTimeout(done, 1_000)));
+    expect(shop.renewals).toBeLessThanOrEqual(4);
     await quiet();
     expect(shop.renewals).toBeLessThanOrEqual(4);
     expect(screen.getByText(NOTICE)).toBeTruthy();

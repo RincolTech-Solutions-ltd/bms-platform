@@ -93,6 +93,48 @@ export function showsFor(userId: string | null): void {
   heldFor = userId;
 }
 
+/** Renewals in a row that may bring a token nothing was taken with, before the next one waits (issue #1539). */
+export const RENEWALS_UNPROVEN_MOST = 3;
+/** How long the next renewal then waits, unless the person asks for it. */
+export const SIGN_IN_PAUSE_MS = 60_000;
+/** Renewals since the server last took a token: a server that gives out tokens and refuses them would be asked without end. */
+let unproven = 0;
+/** The time (`performance.now()`, which no change of the phone's clock moves) of the next renewal, while renewing waits. */
+let pausedUntil: number | null = null;
+const pauseListeners = new Set<Listener>();
+
+function pauseUntil(at: number | null): void {
+  if (pausedUntil === at) return;
+  pausedUntil = at;
+  pauseListeners.forEach((l) => l());
+}
+
+/** Not null while renewing waits because the server refuses the tokens it gives out: the sign-in cannot be checked, and nobody is signed out. */
+export function signInPause(): number | null {
+  return pausedUntil;
+}
+
+export function onSignInPause(listener: Listener): () => void {
+  pauseListeners.add(listener);
+  return () => pauseListeners.delete(listener);
+}
+
+/** The server took a token just renewed, or answered with the profile: the sign-in is good. */
+export function signInTaken(): void {
+  unproven = 0;
+  pauseUntil(null);
+}
+
+/** The server refused a token just renewed: after a few in a row, renewing waits. */
+export function signInRefused(): void {
+  if (unproven >= RENEWALS_UNPROVEN_MOST && pausedUntil === null) pauseUntil(performance.now() + SIGN_IN_PAUSE_MS);
+}
+
+/** The person pressed Try again: the next request refused may renew once, now. */
+export function trySignInNow(): void {
+  if (pausedUntil !== null) pauseUntil(performance.now());
+}
+
 export function setAccessToken(token: string | null): void {
   // A new sign-in replaced the refresh cookie: the session left behind by an offline sign-out is no longer this device's.
   if (token !== null) {
@@ -100,6 +142,7 @@ export function setAccessToken(token: string | null): void {
     clearLogoutPending();
   }
   accessToken = token;
+  if (token === null) signInTaken(); // Nobody's sign-in is left to check: the next one starts anew.
   if (token !== null) {
     lastUser = subjectOf(token);
     // Before anybody is told of the new token, so no screen draws the last person's figures under it.
@@ -229,6 +272,17 @@ export function refreshSession(startup = false): Promise<boolean> {
     unreachable = false;
     return Promise.resolve(false);
   }
+  if (!inFlight && accessToken !== null && unproven >= RENEWALS_UNPROVEN_MOST) {
+    const now = performance.now();
+    const waits = pausedUntil === null || now < pausedUntil;
+    // The one try let through starts the next wait itself, so requests refused together never bring two.
+    if (pausedUntil === null || !waits) pauseUntil(now + SIGN_IN_PAUSE_MS);
+    if (waits) {
+      // Read as no answer, never as a refusal: nobody is signed out and what is being saved stays on the phone (ADR-222).
+      unreachable = true;
+      return Promise.resolve(false);
+    }
+  }
   if (!inFlight) {
     const generation = signInGeneration;
     inFlight = acrossTabs(() => rotation())
@@ -245,6 +299,7 @@ export function refreshSession(startup = false): Promise<boolean> {
           return false;
         }
         const body = (await response.json()) as { access_token?: string | null };
+        unproven += 1;
         setAccessToken(body.access_token ?? null);
         return Boolean(body.access_token);
       })

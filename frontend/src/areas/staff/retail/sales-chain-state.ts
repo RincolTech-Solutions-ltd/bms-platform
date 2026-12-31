@@ -209,6 +209,24 @@ export function shutGroup(open: OpenGroups, key: string): Map<string, string> {
   return open.has(key) ? toggleGroup(open, key, '') : new Map(open);
 }
 
+/**
+ * The first opened year, month or day with no day in common with the chosen days, narrowed by what was opened above it (issue
+ * #1758): asked for, its days would end before they start. Undefined when every opened period has some of them.
+ */
+export function outsideDays(open: OpenGroups, days: Picked): string | undefined {
+  let sel: Selection = { from: days.from, to: days.to };
+  for (const path of open.keys()) {
+    const step = path.slice(path.lastIndexOf('/') + 1);
+    const at = step.indexOf(':');
+    const [level, key] = [step.slice(0, at) as ChainLevel, step.slice(at + 1)];
+    // The All row (drill-ui.tsx ALL_KEY) is every period.
+    if (!isTimeLevel(level) || key.startsWith('\u0000')) continue;
+    sel = selectGroup(sel, level, periodOf(key));
+    if (sel.from && sel.to && sel.from > sel.to) return path;
+  }
+  return undefined;
+}
+
 export interface Crumb {
   key: string;
   label: string;
