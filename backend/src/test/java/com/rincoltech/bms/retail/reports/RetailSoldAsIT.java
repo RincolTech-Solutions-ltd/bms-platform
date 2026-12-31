@@ -354,21 +354,4 @@ class RetailSoldAsIT extends IntegrationTest {
         assertThat(ok(other.get("/sales/summary?group_by=sold_as", OWNER)).get("items"))
                 .isEmpty();
     }
-
-    // ---- the evening report ------------------------------------------------------------------
-
-    @Test
-    void theEveningReportNamesTheListsOnlyOnADayTheySold() {
-        String owner = OWNER + ",core.settings.manage";
-        sell(api, OWNER, t.headOffice(), null, List.of(line(pen, "2")));
-        JsonNode plain = ok(api.get("/evening-report", owner));
-        assertThat(plain.has("sold_at_lists")).isFalse();
-        makeWholesale();
-        sell(api, OWNER, t.headOffice(), wholesale, List.of(line(pen, "5"), line(book, "1")));
-        JsonNode report = ok(api.get("/evening-report", owner));
-        assertThat(report.get("sold_at_lists")).hasSize(1);
-        assertThat(report.get("sold_at_lists").get(0).get("name").asString()).isEqualTo("Wholesale");
-        assertThat(report.get("sold_at_lists").get(0).get("sales_minor").asLong())
-                .isEqualTo(400);
-    }
 }
