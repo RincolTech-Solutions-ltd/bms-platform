@@ -69,3 +69,17 @@ list and its columns.
   existing list is the one place the screen already reads.
 - **A new permission instead of a switch.** Roles are not editable by a business yet; the owner's question is one on or off for
   the whole business.
+
+## Amendment of 2026-12-31 (issue #1540): an open page learns that the switch is off
+
+**Context.** Decision 4 kept the switch out of `/me`. Since a renewed sign-in keeps the page on screen (ADR-014, issue #1537), a My stock
+page left open went on showing the other shops' quantities after the owner switched them off, until its own next read.
+
+**Decision.** While `other_shops_stock` is off, `/me` lists `own_shop_stock_only` among the retail capabilities, as it lists
+`credit_on_payment`. It is listed when off and not when on, so `/me` is unchanged for a business that never touched the switch. The
+profile is read again at each renewal of the sign-in; when the name has appeared, the other shops' quantities leave every My stock list in
+memory at once and the lists are read again. No page is emptied and nothing typed is lost. The copy kept for reading offline, made under
+the other choice, is thrown away as for any change of what a person may see (ADR-116).
+
+**Consequences.** A phone that is offline keeps the last figures until it is online again. A business that had already switched it off
+loses its offline copy once, at the first start after the release, and reads it again. **Tests.** `RetailCapabilityGroupTest`, `read-cache.test.ts`.

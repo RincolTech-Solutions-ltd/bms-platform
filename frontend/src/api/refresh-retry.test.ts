@@ -59,7 +59,8 @@ import { getAccessToken, setAccessToken } from '../auth/session';
 // The tokens are shaped like real ones (header.claims.signature), so the person they are for can be read: test-person-a
 // in both, with an expired and a fresh one. A token this page cannot read never counts as the same person (review of #1349).
 import { branches } from './branches';
-import { APP_UPDATING_CHECK, api, updatingRetry } from './client';
+import { APP_UPDATING_CHECK, api, droppedConnection, updatingRetry } from './client';
+import { sendFeedback } from './feedback';
 import { RetailError, retail } from './retail';
 
 const SESSION_ENDED = 'Your session has ended. Sign in again.';
@@ -246,5 +247,108 @@ describe('the resend after a refresh', () => {
     // A read saves nothing and is still sent again.
     const { error } = await api.GET('/api/v1/me');
     expect(error).toBeUndefined();
+  });
+});
+
+describe('a server that refuses the tokens it gives out (issue #1539)', () => {
+  /** Another token of the same person at each refresh, none of which the server takes. */
+  const refusing = () => {
+    server.valid = 'none';
+    server.refresh = () => Promise.resolve(new Response(JSON.stringify({ access_token: `h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s${server.refreshes}` }), { status: 200 }));
+  };
+  const me = () => api.GET('/api/v1/me');
+
+  it('is asked for a few renewals, then for one a minute, and the person stays signed in', async () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    try {
+      refusing();
+      for (let i = 0; i < 10; i++) await me();
+      expect(server.refreshes).toBe(3);
+      expect(getAccessToken()).not.toBeNull();
+      // Not "Your session has ended": nobody knows that, so it reads as a server that could not be reached and a sale stays on the phone.
+      const { error, response } = await me();
+      expect(response.status).toBe(503);
+      expect(droppedConnection(error)).toBe(true);
+
+      clock.mockReturnValue(61_001);
+      for (let i = 0; i < 5; i++) await me();
+      expect(server.refreshes).toBe(4);
+
+      // The server is right again: the next try is taken, and a token that expires later is renewed as ever.
+      clock.mockReturnValue(121_002);
+      server.refresh = () => { server.valid = 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.good'; return Promise.resolve(new Response(JSON.stringify({ access_token: server.valid }), { status: 200 })); };
+      expect((await me()).response.status).toBe(200);
+      expect(server.refreshes).toBe(5);
+      refusing();
+      for (let i = 0; i < 10; i++) await me();
+      expect(server.refreshes).toBe(8);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  // Review of #1813: on a weak line the resend and the profile may both be lost after a renewal. No token was refused, so nothing is counted.
+  it.each([
+    ['no answer', () => { throw new TypeError('Failed to fetch'); }],
+    ['a failure of the server', () => new Response(JSON.stringify({ code: 'internal_error' }), { status: 500, headers: { 'content-type': 'application/problem+json' } })],
+    ['a gateway in place of the server', () => new Response('<html>', { status: 502 })],
+  ] as const)('a renewal whose first request and profile get %s never makes a later one wait', async (_what, lost) => {
+    // A token lives a quarter of an hour, so each renewal comes that long after the one before.
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    let weak = false;
+    server.answer = () => (weak ? lost() : undefined);
+    const expire = (i: number) => {
+      clock.mockReturnValue(i * 15 * 60_000);
+      server.valid = 'expired';
+      server.refresh = () => { server.valid = `h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.w${i}`; return Promise.resolve(new Response(JSON.stringify({ access_token: server.valid }), { status: 200 })); };
+    };
+    for (let i = 1; i <= 3; i++) {
+      expire(i);
+      weak = true;
+      await api.GET('/api/v1/settings').catch(() => undefined);
+      await me().catch(() => undefined);
+      weak = false;
+      // The token is good: an ordinary read is answered with it.
+      expect((await api.GET('/api/v1/settings')).response.status).toBe(200);
+      expect(server.refreshes).toBe(i);
+    }
+    expire(4);
+    expect((await api.GET('/api/v1/settings')).response.status).toBe(200);
+    expect(server.refreshes).toBe(4);
+    clock.mockRestore();
+  });
+
+  it('counts one refused token once, however many requests were sent again with it', async () => {
+    refusing();
+    await Promise.all(Array.from({ length: 8 }, () => api.GET('/api/v1/settings')));
+    expect(server.refreshes).toBe(1);
+    await me();
+    await me();
+    expect(server.refreshes).toBe(3);
+    expect((await me()).response.status).toBe(503);
+    expect(server.refreshes).toBe(3);
+  });
+
+  it('feedback sent while renewing waits says the words of the notice, never that the session has ended', async () => {
+    refusing();
+    for (let i = 0; i < 3; i++) await me();
+    const said = await sendFeedback({ kind: 'idea', message: 'Test words' }).catch((e: Error) => e.message);
+    expect(said).toMatch(/^Your sign-in could not be checked\. You are still signed in and nothing you saved is lost\./);
+    expect(said).toContain('not sent');
+  });
+
+  it('feedback whose renewal gets no answer says to check the connection', async () => {
+    server.valid = 'none';
+    server.refresh = () => Promise.reject(new TypeError('Failed to fetch'));
+    await expect(sendFeedback({ kind: 'idea', message: 'Test words' })).rejects.toThrow('Your feedback was not sent. Check the connection and try again.');
+  });
+
+  it('renewals whose first request is taken are never counted together', async () => {
+    for (let i = 0; i < 12; i++) {
+      server.refresh = () => { server.valid = `h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.t${i}`; return Promise.resolve(new Response(JSON.stringify({ access_token: server.valid }), { status: 200 })); };
+      server.valid = 'expired';
+      expect((await api.GET('/api/v1/settings')).response.status).toBe(200);
+    }
+    expect(server.refreshes).toBe(12);
   });
 });

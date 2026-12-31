@@ -424,6 +424,24 @@ export function lostAccess(before: string, after: string): boolean {
   }
 }
 
+/** Whether the owner keeps other shops' stock off My stock (issue #1540), as {@link accessOf} wrote it. */
+function hidesOtherShops(access: string): boolean {
+  try {
+    return grants((JSON.parse(access) as unknown[])[5]).get('retail')?.includes('own_shop_stock_only') === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Takes the other shops' quantities off every My stock list in memory; its other figures and their time stand until it is read again. */
+function dropOtherShops(client: QueryClient): void {
+  for (const { queryKey, state } of client.getQueryCache().findAll({ queryKey: ['retail', 'stock'] })) {
+    if (!Array.isArray(state.data)) continue;
+    const rows = (state.data as { shops?: unknown }[]).map(({ shops: _, ...row }) => row);
+    client.setQueryData(queryKey, rows, { updatedAt: state.dataUpdatedAt });
+  }
+}
+
 /** Reads that do not depend on what the person may see: the profile (just read), and the business's name, colours and logo. */
 const NOT_BY_RIGHTS = new Set<unknown>(['me', 'app-config', 'branding', 'branding-logo']);
 
@@ -431,7 +449,8 @@ const NOT_BY_RIGHTS = new Set<unknown>(['me', 'app-config', 'branding', 'brandin
  * The person's rights changed while they are signed in (issue #1537). The page stays on screen through a renewed sign-in, so it is
  * told here. Rights lost: every answer read under the old ones is dropped, on screen too, and what is on screen is read again; an
  * answer can depend on the rights while its key does not (all sellers' sales, or one's own, ADR-055). Rights only gained: read again
- * quietly, so a form on screen is never taken away from an owner who has just switched something on.
+ * quietly, so a form on screen is never taken away from an owner who has just switched something on. The owner hiding other shops'
+ * stock is a choice of the business and empties no page: only those quantities go at once (issue #1540).
  */
 export function rereadUnderNewRights(client: QueryClient, before: string, after: string): void {
   restoredAt.clear();
@@ -440,6 +459,7 @@ export function rereadUnderNewRights(client: QueryClient, before: string, after:
     void client.resetQueries({ predicate: byRights });
     return;
   }
+  if (hidesOtherShops(after) && !hidesOtherShops(before)) dropOtherShops(client);
   client.removeQueries({ type: 'inactive', predicate: (q) => keptForReading(q.queryKey) });
   void client.invalidateQueries({ predicate: byRights });
 }

@@ -677,6 +677,7 @@ export function AllSales() {
   // Issue #1079 (review of 18b8eea): the empty period is open-ended, `to: ''` in the value and the address, read as the
   // business day only where the period is used. Nothing stored moves at midnight, and a list left open overnight still
   // takes the new day's sales with no "Up to" nobody chose.
+  // Before the levels' hook (useChainView) on purpose: on Back the days are read first, so an opened year is never checked against the days left (issue #1758).
   const [days, setDays] = useAddressValue<{ from: string; to: string }>('days', kept ? { from: kept.from, to: kept.to } : usual, (d) => `${d.from}~${d.to}`, (raw) => {
     const [a, b] = raw.split('~');
     return a !== undefined && b !== undefined && /^(\d{4}-\d{2}-\d{2})?$/.test(a) && /^(\d{4}-\d{2}-\d{2})?$/.test(b) ? { from: a, to: b } : undefined;

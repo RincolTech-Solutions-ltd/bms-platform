@@ -413,4 +413,36 @@ describe('rights changed while the page stays on screen (issue #1537)', () => {
     await vi.waitFor(() => expect(seen.getCurrentResult().data).toBe('more'));
     off();
   });
+
+  // Issue #1540: /me lists `own_shop_stock_only` while the owner keeps other shops' stock to themselves.
+  it("takes other shops' quantities off My stock at once when the owner hides them, and keeps the rest of the screen", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const row = { product_id: 'p1', description: 'Test Lamp', qty: '2.000' };
+    const listed = [{ ...row, shops: [{ branch_id: 'b1', qty: '2.000', here: true }, { branch_id: 'b2', qty: '7.000', here: false }] }];
+    let asked = 0;
+    let give: (v: unknown) => void = () => undefined;
+    const seen = new QueryObserver<unknown>(client, { queryKey: ['retail', 'stock', 'b1', ''], queryFn: () => ((asked += 1) === 1 ? Promise.resolve(listed) : new Promise((resolve) => { give = resolve; })) });
+    const off = seen.subscribe(() => undefined);
+    await vi.waitFor(() => expect(seen.getCurrentResult().data).toEqual(listed));
+    const readAt = seen.getCurrentResult().dataUpdatedAt;
+    client.setQueryData(['retail', 'capabilities'], 'what is typed stands on this');
+    const hidden = rights({ module_capabilities: { retail: ['own_shop_stock_only', 'packs'] } });
+
+    rereadUnderNewRights(client, rights(), hidden);
+    // Before any answer, and with no blank page: this shop's own quantity stands.
+    expect(seen.getCurrentResult().data).toEqual([row]);
+    expect(seen.getCurrentResult().dataUpdatedAt).toBe(readAt);
+    expect(client.getQueryData(['retail', 'capabilities'])).toBe('what is typed stands on this');
+    await vi.waitFor(() => expect(asked).toBe(2));
+    give([row]);
+    await vi.waitFor(() => expect(seen.getCurrentResult().isFetching).toBe(false));
+
+    // Switched on again: read again quietly, nothing taken away.
+    rereadUnderNewRights(client, hidden, rights());
+    expect(seen.getCurrentResult().data).toEqual([row]);
+    await vi.waitFor(() => expect(asked).toBe(3));
+    give(listed);
+    await vi.waitFor(() => expect(seen.getCurrentResult().data).toEqual(listed));
+    off();
+  });
 });

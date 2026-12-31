@@ -5,7 +5,7 @@ import { api, fetchMe, fetchSettings, type Me } from '../../api/client';
 import { loadRetailMock, retailMockEnabled, setBusinessZone } from '../../api/retail';
 import { backFromSignIn, movedTo, type ReturnTo } from '../../auth/return-to';
 import { forgetEveryAddName, setKeptAddPolicy } from '../../app/ui/EmptyChoice';
-import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, refreshFailedOffline, refreshSession, sentToSignIn, showsFor, setAccessToken, signedInUser, signedOutOnPurpose, subjectOf, subscribe } from '../../auth/session';
+import { endPendingLogout, getAccessToken, logoutPending, markLogoutPending, onSignInPause, refreshFailedOffline, refreshSession, sentToSignIn, showsFor, setAccessToken, signInPause, signedInUser, signedOutOnPurpose, subjectOf, subscribe } from '../../auth/session';
 import { onLineMoved, PING_EVERY_MS, REQUEST_DEADLINE_MS } from '../../offline/connectivity';
 import { saveWithoutAnswer, signedOutOfTab, useTabWork } from '../../app/tab-work';
 import { OfflineProvider, forgetReads, lastProfile, useOfflineSupport, waitingNow } from '../../offline/offline-context';
@@ -28,6 +28,7 @@ import { ExportPlaces } from '../../app/ui/ExportButton';
 import { placesOfExport } from './page-scope';
 import { BarToolsSlot } from '../../app/ui/bar-tools';
 import { BusyButton } from '../../app/ui/BusyButton';
+import { SignInUnchecked } from '../../app/ui/SignInUnchecked';
 import { RefreshButton } from '../../app/refresh-button';
 import { BackArrow } from '../../app/back';
 import { useHelpSheet } from '../../tour/host';
@@ -262,6 +263,7 @@ function StaffLayout() {
   const [myDetails, setMyDetails] = useState(false);
 
   const me = useProfile(token, mock);
+  const signInWaits = useSyncExternalStore(onSignInPause, signInPause) !== null;
   const profileBase = me.data ?? offlineMe ?? undefined;
   // Not when the session is back but the profile is still on its way: with none of the two the loader took the open screen away (#1622).
   const live = me.data !== undefined;
@@ -376,6 +378,7 @@ function StaffLayout() {
   // never only `profileNow` and `ready`; the saved branch's layout can still be switched to by hand once it is open.
   // Issue #1734: no form opens before what this person's closed tabs left is back in this one. It waits a few seconds at most by itself.
   if (((restoring || !profileNow || !ready || opening) && !(patient && profileNow !== undefined)) || !tabReady) {
+    if (signInWaits) return <SignInUnchecked busy={me.isFetching} ask={me.refetch} />;
     if (me.isError) return <p role="alert" className="alert alert-danger">Could not load your profile.</p>;
     const label = patient && logoutPending() ? PATIENT_SIGNING_OUT_LABEL : loadingLabel;
     return <BrandLoader label={label} />;
@@ -457,6 +460,7 @@ function StaffLayout() {
             <StaffSideNav me={profile} onBranch={choose} busy={signingOut} onSignOut={() => void signOut()} />
             <div className="nav-layout-main">
               <StaffBar me={profile} branch={branch} onBranch={choose} busy={signingOut} onSignOut={() => void signOut()} onSignOutEverywhere={() => setAskEverywhere(true)} onMyDetails={() => setMyDetails(true)} signOutInBar={mustSetUp(profile)} />
+              <SignInUnchecked busy={me.isFetching} ask={me.refetch} />
               <InstallPrompt />
               <OthersWaitingNote />
               {!mock && <NewLogoCard />}

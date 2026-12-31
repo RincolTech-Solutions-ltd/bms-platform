@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, type Me } from '../../api/client';
@@ -427,4 +427,78 @@ describe('opened on what is saved, and the internet comes back (issue #1622)', (
     await waitFor(() => expect(menu.getAttribute('aria-label')).toContain('Test Seller 06'));
     expect(menu.isConnected).toBe(true);
   }, 25_000);
+});
+
+// The real shell, client and session: only the network is the test's own. The server gives out tokens it then refuses.
+describe('the profile refused although the sign-in is renewed (issue #1539)', () => {
+  const A = '00000000-0000-4000-8000-0000000000a1';
+  const headers = { 'Content-Type': 'application/json', 'Bms-Build': 'x' };
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
+  const seller = { user_id: A, full_name: 'Test Seller 07', kind: 'staff', permissions: [], modules: ['lending'], branches: [], tours: { 'tours-off': { status: 'dismissed', version: 1 } } };
+  const NOTICE = /^Your sign-in could not be checked\./;
+
+  function open(first: 'taken' | 'refused') {
+    const shop = { takes: first === 'taken', renewals: 0, asked: 0 };
+    vi.stubGlobal('fetch', vi.fn((asked: RequestInfo | URL) => {
+      const url = asked instanceof Request ? asked.url : String(asked);
+      if (url.includes('/auth/refresh')) {
+        shop.renewals += 1;
+        // The test's own stop, so a loop fails the test and never hangs it.
+        return shop.renewals > 40 ? new Promise(() => undefined) : Promise.resolve(json({ access_token: tokenFor(A).replace(/sig$/, `sig${shop.renewals}`) }));
+      }
+      if (!url.endsWith('/api/v1/me')) return new Promise(() => undefined);
+      shop.asked += 1;
+      return Promise.resolve(shop.takes ? json(seller) : json({ code: 'unauthenticated', detail: 'Sign in again.' }, 401));
+    }));
+    const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/more'] }) });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: 1 } } })}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return { shop, path: () => router.state.location.pathname };
+  }
+  /** Until the profile is no longer being asked for (a failed read is tried once more, a second later), and a moment past it. */
+  const quiet = async () => {
+    await act(() => new Promise<void>((done) => setTimeout(done, 500)));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Try again' }).getAttribute('aria-busy')).toBeNull(), { timeout: 5_000 });
+    await act(() => new Promise<void>((done) => setTimeout(done, 200)));
+  };
+
+  it('stops after a few renewals, keeps the page and the person signed in, and Try again asks once more', async () => {
+    const { shop, path } = open('taken');
+    const menu = await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10_000 });
+    shop.takes = false;
+    act(() => setAccessToken(tokenFor(A).replace(/sig$/, 'later')));
+    await act(() => new Promise<void>((done) => setTimeout(done, 1_000)));
+    expect(shop.renewals).toBeLessThanOrEqual(4);
+    await quiet();
+    expect(shop.renewals).toBeLessThanOrEqual(4);
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+    expect(menu.isConnected).toBe(true);
+    expect(path()).toBe('/staff/more');
+
+    // Still refused: one more renewal for one tap, never a new run of them.
+    const before = shop.renewals;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await quiet();
+    expect(shop.renewals).toBe(before + 1);
+    expect(screen.getByText(NOTICE)).toBeTruthy();
+
+    shop.takes = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
+    expect(menu.isConnected).toBe(true);
+  }, 20_000);
+
+  it('at the start, with nothing saved on the phone: the same plain words, never the sign-in page', async () => {
+    const { shop, path } = open('refused');
+    expect(await screen.findByText(NOTICE, {}, { timeout: 5_000 })).toBeTruthy();
+    await quiet();
+    expect(shop.renewals).toBeLessThanOrEqual(4);
+    expect(path()).toBe('/staff/more');
+    shop.takes = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('button', { name: /^Menu for / }, { timeout: 5_000 })).toBeTruthy();
+  }, 20_000);
 });

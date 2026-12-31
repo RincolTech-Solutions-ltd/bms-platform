@@ -217,6 +217,19 @@ class RetailCapabilityGroupTest {
                 .isInstanceOf(ApiException.class);
     }
 
+    /** Issue #1540: a phone learns at the next renewal of its sign-in that other shops' stock is hidden. */
+    @Test
+    void meListsOwnShopStockOnlyWhileTheOwnerHidesOtherShopsStock() {
+        Map<String, Object> usual = group.normalise(Map.of(), Map.of());
+        assertThat(group.enabledCapabilities(usual)).doesNotContain("own_shop_stock_only");
+
+        Map<String, Object> hidden = group.normalise(usual, Map.of("other_shops_stock", false));
+        assertThat(group.enabledCapabilities(hidden)).containsExactly("own_shop_stock_only");
+
+        Map<String, Object> shown = group.normalise(hidden, Map.of("other_shops_stock", true));
+        assertThat(group.enabledCapabilities(shown)).isEmpty();
+    }
+
     @Test
     void creditSaleRecognitionDefaultsToOnSaleSoNothingChangesForAnyTenant() {
         Map<String, Object> g = group.normalise(Map.of(), Map.of());

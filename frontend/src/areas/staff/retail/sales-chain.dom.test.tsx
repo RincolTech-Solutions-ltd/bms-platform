@@ -231,6 +231,24 @@ describe('another choice while its answer loads (issue #1749)', () => {
     await waitFor(() => expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'item', from: today, to: today })));
   });
 
+  it('reads the place under All and an opened year while the levels above load (issue #1758)', async () => {
+    const year = today.slice(0, 4);
+    writeChain(chainUser(me), 'all', ['branch', 'category', 'year', 'item']);
+    summary.mockImplementation(async (q) => (q.level === 'year' ? { ...(await answer(q)), items: [group(year, year, { period: year, from: `${year}-01-01`, to: `${year}-12-31` })] } : answer(q)));
+    page(<AllSales />);
+    fireEvent.click(await head(/^Test Branch Gayaza /));
+    await head(/^Test Category Cables /);
+    fireEvent.click(await head(/^All /));
+    fireEvent.click(await head(new RegExp(`^${year} `)));
+    await head(/^Test Product Cable 2m /);
+    summary.mockImplementation(never);
+    takeToday();
+    await waits();
+    const asked = await exported();
+    for (const words of [`"from":"${today}"`, `"to":"${today}"`, '"level":"item"', '"branch_id":["b1"]']) expect(asked).toContain(words);
+    expect(asked).not.toContain('category_id":"');
+  });
+
   /** The lines under an item (or under All of them), then a search: the summary and the sales answer it as `then` says. */
   const searchLines = async (row: RegExp, then: () => void) => {
     writeChain(chainUser(me), 'all', ['item']);
@@ -315,6 +333,40 @@ describe('another choice while its answer loads (issue #1749)', () => {
     pickShow('Still owing', 'Paid');
     await waitFor(() => expect(screen.queryByText(/Test Buyer One/)).toBeNull());
     expect(screen.getByText('Loading')).toBeTruthy();
+  });
+});
+
+describe('days chosen that leave out the opened period (issue #1758)', () => {
+  const today = businessToday();
+  const last = String(Number(today.slice(0, 4)) - 1);
+  const years = (from: string) => [today.slice(0, 4), last].filter((y) => from <= `${y}-12-31`).map((y) => group(y, y, { period: y, from: `${y}-01-01`, to: `${y}-12-31` }));
+
+  it('closes the opened year and lists the new days, with no error', async () => {
+    writeChain(chainUser(me), 'all', ['branch', 'year', 'item']);
+    // As the server does: days that end before they start are refused.
+    summary.mockImplementation(async (q) => {
+      if (q.from && q.to && q.from > q.to) throw new Error('The first day is after the last day.');
+      return q.level === 'year' ? { ...(await answer(q)), items: years(q.from ?? '') } : answer(q);
+    });
+    show(<AllSales />);
+    fireEvent.click(await head(/^Test Branch Gayaza /));
+    fireEvent.click(await head(new RegExp(`^${last} `)));
+    await head(/^Test Product Cable 2m /);
+    fireEvent.click(screen.getByRole('button', { name: /^Days: / }));
+    fireEvent.click(screen.getByRole('button', { name: /^Today/ }));
+    // The shop stays open; only the year that ended before today is closed, so the years of today are the list.
+    await head(new RegExp(`^${today.slice(0, 4)} `));
+    expect(screen.queryByRole('alert')).toBeNull();
+    const crumbs = (await trail()).textContent;
+    expect(crumbs).toContain('Test Branch Gayaza');
+    expect(crumbs).not.toContain(last);
+    expect(summary.mock.calls.filter(([q]) => q.from && q.to && q.from > q.to)).toEqual([]);
+    expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'year', branchId: 'b1', from: today, to: today }));
+    // The address says the same place, and one step back is the year and the days as they were.
+    expect(new URLSearchParams(window.location.search).get('drill')).not.toContain(last);
+    window.history.back();
+    await waitFor(async () => expect((await trail()).textContent).toContain(last));
+    await head(/^Test Product Cable 2m /);
   });
 });
 

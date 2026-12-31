@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  DEFAULT_CHAIN, addLevel, chainUser, dropLevel, droppedLevels, effectiveChain, moveLevel, offersSales, overLines, parseChain, pathKey, periodOf, readChain, selectGroup, shutGroup, toggleGroup, trailOf, usableChain, usableLevels, usualLevels, wholeSalesNote, writeChain,
+  DEFAULT_CHAIN, addLevel, chainUser, dropLevel, droppedLevels, effectiveChain, moveLevel, offersSales, outsideDays, overLines, parseChain, pathKey, periodOf, readChain, selectGroup, shutGroup, toggleGroup, trailOf, usableChain, usableLevels, usualLevels, wholeSalesNote, writeChain,
   type ChainLevel,
 } from './sales-chain-state';
 
@@ -177,5 +177,27 @@ describe('a period named by its key alone (issue #1749)', () => {
     expect(periodOf('2026')).toEqual({ key: '2026', from: '2026-01-01', to: '2026-12-31' });
     expect(periodOf('2028-02')).toEqual({ key: '2028-02', from: '2028-02-01', to: '2028-02-29' });
     expect(periodOf('2026-10-19')).toEqual({ key: '2026-10-19', from: '2026-10-19', to: '2026-10-19' });
+  });
+});
+
+describe('an opened period outside the chosen days (issue #1758)', () => {
+  const open = (...keys: string[]) => new Map(keys.map((_, i) => [`/${keys.slice(0, i + 1).join('/')}`, '']));
+  const all = '\u0000all';
+
+  it('is the first one with none of the days', () => {
+    const today = { from: '2026-10-22', to: '2026-10-22' };
+    expect(outsideDays(open('branch:b1', 'year:2025', 'month:2025-03'), today)).toBe('/branch:b1/year:2025');
+    // The year has today in it, the month has not: only the month closes.
+    expect(outsideDays(open('year:2026', `seller:${all}`, 'month:2026-09', 'category:c1'), today)).toBe(`/year:2026/seller:${all}/month:2026-09`);
+    // A day outside the month opened above it (a hand-typed address).
+    expect(outsideDays(open('month:2026-09', 'day:2026-10-22'), { from: '', to: '2026-10-22' })).toBe('/month:2026-09/day:2026-10-22');
+  });
+
+  it('is none while each has some of them, every day and the All row included', () => {
+    expect(outsideDays(open('year:2026', 'month:2026-10', 'day:2026-10-22'), { from: '2026-10-22', to: '2026-11-05' })).toBeUndefined();
+    expect(outsideDays(open(`year:${all}`, `month:${all}`, 'item:p1'), { from: '2026-10-22', to: '2026-10-22' })).toBeUndefined();
+    expect(outsideDays(open('year:2025'), { to: '2026-10-22' })).toBeUndefined();
+    expect(outsideDays(open('year:2025'), {})).toBeUndefined();
+    expect(outsideDays(new Map(), { from: '2026-10-22', to: '2026-10-22' })).toBeUndefined();
   });
 });

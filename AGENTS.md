@@ -1276,7 +1276,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `GET /retail/stock` carries `shops` (`{branch_id, name, qty, negative, here}` per active shop that keeps goods, the listed one
   first), from one read of the stock balances per page, for everyone who may read stock at the listed shop; absent while the
   retail setting `other_shops_stock` (on by default, Retail settings, "Show other shops' stock to everyone") is off or
-  fewer than two shops would be listed. My stock lists the shops on each card and in the In stock cell, "In stock here" first; the Switch to
+  fewer than two shops would be listed (`/me` then lists `own_shop_stock_only`, #1540). My stock lists the shops on each card and in the In stock cell, "In stock here" first; the Switch to
   button of #728 is gone. Tests: `RetailAllShopsStockIT`, `RetailAllShopsStockReadsIT`, `all-shops-stock.dom.test.tsx`, `where-is-my-stock.dom.test.tsx`,
   `layout/my-stock.layout.test.ts`.
 - **Built (where each sale and usage entry is made, issue #826, ADR-122, FR-RET-87):** migration `V132`

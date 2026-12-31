@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // a stopped upload that never starts, a lost connection and a timeout as unknown outcomes, and progress passed on.
 
 const refresh = vi.hoisted(() => vi.fn(async () => true));
-vi.mock('../auth/session', () => ({ getAccessToken: () => 'token-1', refreshSession: refresh, tenantHeaders: () => ({}), onPersonLeft: () => () => undefined }));
+const signIn = vi.hoisted(() => ({ paused: null as number | null, noAnswer: false }));
+vi.mock('../auth/session', async (original) => ({
+  ...(await original<typeof import('../auth/session')>()),
+  getAccessToken: () => 'token-1', refreshSession: refresh, tenantHeaders: () => ({}), onPersonLeft: () => () => undefined,
+  signInPause: () => signIn.paused, refreshFailedOffline: () => signIn.noAnswer,
+}));
 
 import { FormError, postFile, unknownOutcome } from './lending-forms';
 
@@ -89,6 +94,27 @@ describe('postFile', () => {
     FakeXhr.sent = [];
     expect((await failure(upload())).status).toBe(401);
     expect(FakeXhr.sent).toHaveLength(1);
+  });
+
+  // Review of #1813: nobody knows that the session ended, and nothing was saved: the server refused the request before it did anything.
+  it('never says the session has ended while the sign-in cannot be checked', async () => {
+    const refused = { status: 401, body: { code: 'token_expired' } };
+    try {
+      Object.assign(signIn, { paused: 1, noAnswer: true });
+      refresh.mockResolvedValueOnce(false);
+      FakeXhr.replies = [refused];
+      const waiting = await failure(upload());
+      expect(waiting.message).toMatch(/^Your sign-in could not be checked\. You are still signed in and nothing you saved is lost\./);
+      expect(waiting.message).toContain('not sent');
+      expect(unknownOutcome(waiting)).toBe(false);
+
+      signIn.paused = null;
+      refresh.mockResolvedValueOnce(false);
+      FakeXhr.replies = [refused];
+      expect((await failure(upload())).message).toBe('The upload did not reach the server. Check the connection and try again.');
+    } finally {
+      Object.assign(signIn, { paused: null, noAnswer: false });
+    }
   });
 
   it('maps the server\'s refusals to plain words that are not seen as a lost answer', async () => {

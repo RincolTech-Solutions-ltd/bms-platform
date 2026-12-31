@@ -94,6 +94,13 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
     static final String OTHER_SHOPS_STOCK = "other_shops_stock";
 
     /**
+     * Issue #1540: the name {@code /me} lists while the owner has switched {@link #OTHER_SHOPS_STOCK} off, so a My stock page left
+     * open drops the other shops' quantities at the next renewal of the sign-in. Listed when off, not when on, so nothing changes in
+     * {@code /me} for a business that never touched the switch.
+     */
+    static final String OWN_SHOP_STOCK_ONLY = "own_shop_stock_only";
+
+    /**
      * Issue #1125 (ADR-165): an item with no level of its own is low at this many or fewer; 0 means only its own level
      * counts. The catalogue reads it as {@code RetailCatalogue.LOW_STOCK_LEVEL}, which this module may not depend on.
      */
@@ -267,6 +274,9 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
                 .toList());
         if ("on_payment".equals(normalised.get(CREDIT_RECOGNITION))) {
             out.add(ON_PAYMENT_FLAG);
+        }
+        if (Boolean.FALSE.equals(normalised.get(OTHER_SHOPS_STOCK))) {
+            out.add(OWN_SHOP_STOCK_ONLY);
         }
         if (!eveningTenants.isEmpty() && eveningTenants.contains(tenantId())) {
             out.add(EVENING_REPORT);

@@ -1,6 +1,6 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import { clientBuildHeader, forceUpdate, updater } from '../app/auto-update';
-import { getAccessToken, refreshFailedOffline, refreshSession, subjectOf, tenantHeaders } from '../auth/session';
+import { getAccessToken, refreshFailedOffline, refreshSession, SIGN_IN_UNCHECKED, signInPause, signInRefused, signInTaken, subjectOf, tenantHeaders } from '../auth/session';
 import { REQUEST_DEADLINE_MS, WRITE_DEADLINE_MS, noteLineMoved, noteRequestAnswered, noteRequestTimedOut, noteServerUnreachable } from '../offline/connectivity';
 import { notOurServer } from '../offline/reach';
 import { APP_UPDATING, APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED } from './retail-errors';
@@ -74,9 +74,11 @@ const auth: Middleware = {
     return request;
   },
   async onResponse({ request, response, options }) {
+    if (response.ok && request.url.endsWith('/me')) signInTaken();
     if (response.status !== 401 || authPath(request)) return response;
     const copy = takeSpare(request);
     const sent = sentWith.get(request) ?? null;
+    if (sent !== null) signInRefused(sent);
     const current = getAccessToken();
     const renewed = current !== null && current !== sent ? true : await refreshSession();
     // The refresh got no real answer (ADR-222): whether the session lives is not known, and the 401 proves nothing was saved, so this
@@ -87,7 +89,8 @@ const auth: Middleware = {
     // the outbox to send.
     if (isWrite(request) && (!copy || !samePerson(sent, getAccessToken()))) return response;
     const retry = copy ?? new Request(request);
-    retry.headers.set('Authorization', `Bearer ${getAccessToken() ?? ''}`);
+    const token = getAccessToken() ?? '';
+    retry.headers.set('Authorization', `Bearer ${token}`);
     // The resend meets a deploy the same way the first attempt would (review of #1349): it goes through the deploy-gap rules,
     // so a 502 while the server switches over is worded, never shown raw.
     if (keyed(retry)) keepSpare(retry);
@@ -99,6 +102,10 @@ const auth: Middleware = {
       if (handled instanceof Response) return handled;
       throw handled ?? error;
     }
+    // The renewed token was refused, or taken. Only this and the profile say it was taken (issue #1539): a server that refuses the
+    // profile alone would otherwise be asked without end, each other read counting as proof. A lost answer or a 5xx says neither.
+    if (answer.status === 401) signInRefused(token);
+    else if (answer.status < 500 && !notOurServer(answer)) signInTaken();
     return gapAnswer(retry, answer, options.fetch);
   },
 };
@@ -344,6 +351,15 @@ for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
       return answer;
     });
   };
+}
+
+/**
+ * What to say of a request refused for its token whose renewal then brought none. Undefined when the server ended the session; else
+ * nobody knows that it ended, and `notReached` or the words of the wait are said, never "Your session has ended".
+ */
+export function notRenewedWords(notReached: string): string | undefined {
+  if (signInPause() !== null) return `${SIGN_IN_UNCHECKED} This was not sent. Try again in a minute.`;
+  return refreshFailedOffline() ? notReached : undefined;
 }
 
 /** The problem body of a failed call, for showing its detail (chapter 7 section 7.7). */

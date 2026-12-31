@@ -6,7 +6,7 @@ import { ExportButton } from '../../../app/ui/ExportButton';
 import { SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import {
-  ALL_LEVELS, LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, periodOf, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
+  ALL_LEVELS, LEVEL_PLURALS, emptyChainWords, isTimeLevel, outsideDays, overLines, pathKey, periodOf, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
   type ChainLevel, type ChainList, type OpenGroups, type Selection,
 } from './sales-chain-state';
 import {
@@ -170,7 +170,13 @@ export function GroupTrail({ view, rootLabel }: { view: Pick<ChainView, 'open' |
 }
 
 export function SalesChain({ range, rootLabel, empty, exporting, ...shared }: Shared & { range: Selection; rootLabel: string; empty?: ReactNode; exporting?: SalesExportSpec }) {
-  const { view } = shared;
+  // Issue #1758: other days were chosen and the opened year, month or day has none of them. It is closed at once, so the list of the new
+  // days is asked for and never days that end before they start; then the address is put right in place, so Back is still one step.
+  const outside = outsideDays(shared.view.open, range);
+  const view = outside === undefined ? shared.view : { ...shared.view, open: shutGroup(shared.view.open, outside) };
+  const trim = useRef(shared.view.trim);
+  trim.current = shared.view.trim;
+  useEffect(() => { if (outside !== undefined) trim.current(outside); }, [outside]);
   const crumbs = trailOf(view.open);
   const [here, setHere] = useState<{ level?: ChainLevel; sel: Selection }>({ level: shared.chain[0], sel: range });
   return (
@@ -179,7 +185,7 @@ export function SalesChain({ range, rootLabel, empty, exporting, ...shared }: Sh
       <DrillTrail
         crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} backButton={false}
       />
-      <LevelList index={0} sel={range} parent="" root empty={empty} onHere={exporting ? (level, sel) => setHere({ level, sel }) : undefined} {...shared} />
+      <LevelList index={0} sel={range} parent="" root empty={empty} onHere={exporting ? (level, sel) => setHere({ level, sel }) : undefined} {...shared} view={view} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { problemOf, whileSending } from './client';
+import { notRenewedWords, problemOf, whileSending } from './client';
 import { LendingError, lendingMessage } from './lending';
 import type { RetailProblem } from './retail-errors';
 import { getAccessToken, refreshSession, tenantHeaders } from '../auth/session';
@@ -157,6 +157,8 @@ export function unwrapForm<T>(result: { data?: T; error?: unknown; response: Res
   return result.data;
 }
 
+const NOT_REACHED = 'The upload did not reach the server. Check the connection and try again.';
+
 /** The progress of an upload: bytes sent so far and the total. */
 export type UploadProgress = (sent: number, total: number) => void;
 
@@ -198,7 +200,7 @@ export function postFile<T>(
         }
         resolve({ status: xhr.status, body });
       };
-      xhr.onerror = () => reject(new FormError('The upload did not reach the server. Check the connection and try again.', 0, 'network'));
+      xhr.onerror = () => reject(new FormError(NOT_REACHED, 0, 'network'));
       xhr.onabort = () => reject(new FormError('The upload was stopped.', 0, 'aborted'));
       opts.signal?.addEventListener('abort', () => xhr.abort(), { once: true });
       const form = new FormData();
@@ -209,7 +211,14 @@ export function postFile<T>(
     });
   return whileSending(async () => {
     let r = await once();
-    if (r.status === 401 && (await refreshSession())) r = await once();
+    if (r.status === 401) {
+      if (await refreshSession()) r = await once();
+      else {
+        const words = notRenewedWords(NOT_REACHED);
+        // Still the 401: the server refused it before it did anything, so nothing was saved.
+        if (words) throw new FormError(words, r.status, undefined);
+      }
+    }
     if (r.status >= 200 && r.status < 300) {
       opts.onStatus?.(r.status);
       return r.body as T;

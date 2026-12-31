@@ -65,10 +65,11 @@ and never deleted when it is switched off; it is simply not offered and not appl
 that changes how a sale is computed (`price_lists`, `units`, `branch_roles`, `customer_accounts`, `returns`)
 is ignored by the sale path when off, even if rows exist. This is what makes switching off safe.
 
-The group also holds two settings that are not capabilities and are never listed in `/me`: the slow mover rules of Stock
+The group also holds settings that are not capabilities and are not listed in `/me` under their own name: the slow mover rules of Stock
 health (issue #414), `slow_mover_months` (whole, 1 to 24, default 4) and `slow_mover_min_sold` (whole, 0 to 1,000,000, default
 0 meaning off). A profile never changes them. It also holds `other_shops_stock` (issue #807, ADR-119; boolean, true unless the
-owner switched it off): My stock shows every shop's quantity of each item to everyone who may read stock. A profile never
+owner switched it off): My stock shows every shop's quantity of each item to everyone who may read stock; while it is off, `/me` lists
+`own_shop_stock_only`, so an open page learns of it (issue #1540). A profile never
 changes it either. And it holds `low_stock_level` (issue #1125, ADR-165; whole, 0 to 100,000, default 10): an item with no level
 of its own is low at this many or fewer on the stock lists, Home, the dashboard and the sale screen; at 0 such an item is low
 only when out of stock. A profile never changes it.
