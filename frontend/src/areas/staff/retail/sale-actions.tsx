@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { withoutOwn } from '../../../offline/being-changed';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { useRef, useState } from 'react';
 import { RETAIL_CURRENCY, RetailError, isWaiting, retail, type Sale } from '../../../api/retail';
@@ -6,7 +7,7 @@ import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useWhileHere } from '../../../app/ui/still-here';
 import { useStaff } from '../context';
-import { draftInProgress, usePersistedDraft, withChoices } from './idempotency';
+import { draftInProgress, draftKey, usePersistedDraft, withChoices } from './idempotency';
 import { MaybeSaved, SaveButton, SentEarlier, type EntryOf } from './clear-form';
 import { keptOnSale } from './kept-payments';
 import { PaymentFields } from './payment-fields';
@@ -81,6 +82,9 @@ export function PayFormView({ sale, today, form, full, bar = false, busy, error,
   );
 }
 
+/** The name each way of paying keeps its draft under. */
+export const payDraftOf = (userId: string | undefined, saleId: string | undefined, way: 'part' | 'full'): string => `sale-pay:${userId ?? ''}:${saleId ?? ''}:${way}`;
+
 /**
  * Mounted only while the form is open. Each way of paying has its own draft and Idempotency-Key, so "Mark as paid" never reuses the key
  * of an earlier part payment whose answer was lost. A refusal that says the sale moved on reloads it; a reused key resets the form.
@@ -93,7 +97,7 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
   const today = useBusinessToday();
   // The server says a sale is counted when the buyer pays; its payment is then dated today whatever a stored draft holds (ADR-043).
   const todayOnly = sale.counted_when_paid === true;
-  const draftOf = `sale-pay:${me.user_id ?? ''}:${saleId}:${full ? 'full' : 'part'}`;
+  const draftOf = payDraftOf(me.user_id, saleId, full ? 'full' : 'part');
   // A form only looked at holds nothing the person chose, so it opens as new (one kept by an older app holds the day it was opened on).
   const { key, draft, setDraft, discard, name } = usePersistedDraft<PayDraft>(draftOf, BLANK_PAY, (saved) => (draftInProgress(draftOf) ? saved : BLANK_PAY));
   const form = payFormOf(draft, sale, today);
@@ -189,7 +193,8 @@ export function PaySaleAction({ sale: loaded, compact = false, read }: { sale: S
   const [mode, setMode] = useState<'part' | 'full' | null>(null);
   // Payments of this sale kept on the phone and not sent yet (issue #1055, review of #1057) come off what it still owes here,
   // so a second payment kept offline is never more than the balance and refused once sent.
-  const outbox = useOutbox();
+  // One that is put right in this form does not come off what it pays (issue #1741).
+  const outbox = withoutOwn(useOutbox(), ...['part', 'full'].map((way) => draftKey(payDraftOf(me.user_id, loaded.id, way as 'part' | 'full'))));
   const kept = keptOnSale(keptEntries(outbox), loaded.id);
   const off = keptOnSale(notInRead(outbox, read), loaded.id);
   const sale = off > 0 ? { ...loaded, balance_minor: Math.max(0, (loaded.balance_minor ?? 0) - off) } : loaded;

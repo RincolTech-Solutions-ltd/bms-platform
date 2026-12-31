@@ -1,6 +1,6 @@
-import { FORM_SLACK_MS, applyOutcome, formMayHold, classify, classifyEntry, dueAt, expired, inOrder, markDiscarded, mayLeave, neverSent, newItemRef, nextToSend, requeue, sendable, type OutboxEntry, type OutboxItem, type SendOutcome } from './outbox';
+import { FORM_SLACK_MS, applyOutcome, formMayHold, classify, classifyEntry, dueAt, expired, inOrder, markDiscarded, mayLeave, changedBy, neverSent, newItemRef, nextToSend, requeue, sendable, usedBy, type OutboxEntry, type OutboxItem, type SendOutcome } from './outbox';
 import { SENT_FOR_MS } from '../app/tab-work';
-import type { OfflineStore, SettledHow } from './store';
+import { DiscardedHere, WentMeanwhile, type OfflineStore, type SettledHow } from './store';
 import { ITEMS_SKIPPED_CODE, itemsSkipped } from './entries';
 import { nextStep } from './read-order';
 
@@ -117,6 +117,8 @@ export interface SyncSnapshot {
   past?: OutboxItem[];
   /** What the last Send again, Fix or Discard met, when it did nothing: the entry is settled, or it was `late`, as the entry was on its way (issue #1741). */
   notSent?: SettledHow | 'late';
+  /** Which entry that is said of. */
+  notSentId?: string;
 }
 
 /**
@@ -149,6 +151,7 @@ export class SyncEngine {
   private settledIds: Record<string, SettledHow> = {};
   private past: OutboxItem[] = [];
   private notSent: SettledHow | 'late' | undefined;
+  private notSentId: string | undefined;
   private sweptSigns = false;
   /** The entries being taken off the phone just now. */
   private readonly taking = new Map<string, Promise<OutboxItem | undefined>>();
@@ -170,7 +173,7 @@ export class SyncEngine {
     for (const { id, state } of this.items) {
       if (state === 'sent' && this.sentSteps[id] === undefined && !this.sentBefore?.has(id)) this.sentSteps = { ...this.sentSteps, [id]: nextStep() };
     }
-    this.snap = { items: inOrder(this.items), syncing: this.syncing, needsSignIn: this.needsSignIn, formHeld: [...this.formHeld], sentSteps: this.sentSteps, settled: this.settledIds, past: this.past, notSent: this.notSent };
+    this.snap = { items: inOrder(this.items), syncing: this.syncing, needsSignIn: this.needsSignIn, formHeld: [...this.formHeld], sentSteps: this.sentSteps, settled: this.settledIds, past: this.past, notSent: this.notSent, notSentId: this.notSent && this.notSentId };
     this.listeners.forEach((l) => l());
   }
 
@@ -232,18 +235,74 @@ export class SyncEngine {
 
   /**
    * Puts a sale in the outbox; it is written to the device before this resolves. It is added, never written over: a sale
-   * already queued under its client sale id (a second tap, another tab) stays as it is.
+   * already queued under its client sale id (a second tap, another tab) stays as it is. An entry changed in its form takes the place of the one that was
+   * there, in the one step of the store (issue #1741).
    */
   async queue(item: OutboxItem): Promise<boolean> {
     if (item.scope !== this.deps.scope) throw new Error('an outbox item belongs to its own person');
+    let old: OutboxItem | undefined;
     try {
-      await this.deps.store.addItem(item);
+      old = await this.deps.store.addItem(item);
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === 'ConstraintError')) throw e;
+      if (!(e instanceof DOMException && e.name === 'ConstraintError')) {
+        // It says that this tab does not know yet how things stand on the phone.
+        if (e instanceof DiscardedHere || e instanceof WentMeanwhile) await this.load().catch(() => undefined);
+        throw e;
+      }
       await this.load();
       return false;
     }
-    this.items = [...this.items.filter((i) => i.id !== item.id), item];
+    if (old) {
+      for (const id of [old.id, ...(old.fixing ?? [])].filter((k) => k !== item.id)) {
+        this.settledIds = { ...this.settledIds, [id]: 'fixed' };
+        this.deps.gone?.(id);
+      }
+    }
+    this.items = [...this.items.filter((i) => i.id !== item.id && i.id !== old?.id), item];
+    this.emit();
+    return true;
+  }
+
+  /**
+   * The entry that the form with `key` is changing (issue #1741), as the phone has it now, whichever tab began that; undefined for a form that makes a
+   * new one. What this tab last read decides when the phone cannot be read.
+   */
+  async changing(key: string): Promise<OutboxItem | undefined> {
+    const items = await this.deps.store.outbox(this.deps.scope).catch(() => this.items);
+    return changedBy(items, key);
+  }
+
+  /**
+   * Its maker changes an entry that was never sent (issue #1741), in the form whose Idempotency-Key is `key`. It stays on the phone as it was, so it is
+   * as safe as while it waited, and it is not sent until the form saves it or it is left as it was. False when it went, is used, or was taken off.
+   */
+  async change(id: string, key: string): Promise<boolean> {
+    this.notSent = undefined;
+    // Another tab may have made a sale of it.
+    await this.load();
+    const free = this.items.some((i) => i.id === id && i.entry && (i.fixing !== undefined || usedBy(i, this.items).length === 0));
+    const item = free ? await this.deps.store.changeItem(this.deps.scope, id, (now) => (neverSent(now) ? { ...now, fixing: [...(now.fixing ?? []), key] } : undefined)) : undefined;
+    return this.changed(id, item);
+  }
+
+  /** It is left as it was, and goes at the next run, as its turn comes. */
+  async leaveAsItWas(id: string): Promise<boolean> {
+    this.notSent = undefined;
+    const item = await this.deps.store.changeItem(this.deps.scope, id, (now) => (now.fixing ? { ...now, fixing: undefined } : undefined));
+    const left = await this.changed(id, item);
+    if (left) await this.load().catch(() => undefined);
+    return left;
+  }
+
+  /** What a change on the phone gave: `item` is as it is now, or it was not to be changed any more, which is said. */
+  private async changed(id: string, item: OutboxItem | undefined): Promise<boolean> {
+    if (!item) {
+      if (!(await this.onPhone(id))) this.deps.gone?.(id);
+      await this.load();
+      this.missed(id);
+      return false;
+    }
+    this.items = this.items.map((i) => (i.id === id ? item : i));
     this.emit();
     return true;
   }
@@ -381,6 +440,7 @@ export class SyncEngine {
     if (!item) this.deps.gone?.(id);
     await this.load();
     this.notSent = this.settledIds[id];
+    this.notSentId = id;
     this.emit();
     return undefined;
   }
@@ -433,6 +493,7 @@ export class SyncEngine {
   private missed(id: string): void {
     const now = this.items.find((i) => i.id === id);
     this.notSent = this.settledIds[id] ?? (now && now.state !== 'failed' && !neverSent(now) ? 'late' : undefined);
+    this.notSentId = id;
     this.emit();
   }
 
@@ -451,16 +512,9 @@ export class SyncEngine {
       // The server refused what it was, so of what it is now nothing was sent.
       return failed ? { ...requeue({ ...now, entry, error: undefined, refusals: 0, lost: undefined }, this.deps.now()), serverTries: undefined, wasSent: undefined } : { ...now, entry };
     });
-    if (!item) {
-      if (!(await this.onPhone(id))) this.deps.gone?.(id);
-      await this.load();
-      this.missed(id);
-      return false;
-    }
-    this.items = this.items.map((i) => (i.id === id ? item : i));
-    this.emit();
-    if (failed) await this.sync();
-    return true;
+    const changed = await this.changed(id, item);
+    if (changed && failed) await this.sync();
+    return changed;
   }
 
   private async run(): Promise<void> {
@@ -518,7 +572,7 @@ export class SyncEngine {
    */
   private claim(id: string): Promise<OutboxItem | undefined> {
     return this.deps.store.changeItem(this.deps.scope, id, (now) => {
-      if (this.formHeld.has(id) || formMayHold(now, this.deps.now()) || (now.state !== 'queued' && now.state !== 'sending')) return undefined;
+      if (now.fixing || this.formHeld.has(id) || formMayHold(now, this.deps.now()) || (now.state !== 'queued' && now.state !== 'sending')) return undefined;
       return now.state === 'sending' ? { ...now, lost: true, refusals: 0 } : { ...now, state: 'sending' };
     });
   }

@@ -347,6 +347,23 @@ export const PHONE_REVIEW = 'on-this-phone';
 /** The draft name Fix of a refused count puts its counts back under, for Count stock to take in. */
 export const COUNT_FIX_DRAFT = 'count-fix';
 
+/** The key that Fix gave a waiting count (issue #1741): the count kept on this device under `countKey` changes it, also after a reload. */
+export function countChanges(key: string): string | null {
+  try {
+    return localStorage.getItem(`${key}.fix`);
+  } catch {
+    return null;
+  }
+}
+export function setCountChanges(key: string, fixKey: string | null): void {
+  try {
+    if (fixKey === null) localStorage.removeItem(`${key}.fix`);
+    else localStorage.setItem(`${key}.fix`, fixKey);
+  } catch {
+    // Blocked storage: the entry still waits in the list, where it is fixed again or sent as it was.
+  }
+}
+
 /** What Fix of a refused count brings back: the branch, the counts as they were saved, and why it was refused. */
 export interface CountFix extends CountState {
   branchId: string;

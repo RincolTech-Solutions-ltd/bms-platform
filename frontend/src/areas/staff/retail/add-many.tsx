@@ -12,8 +12,9 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useStillHere } from '../../../app/ui/still-here';
 import { failureTeller } from './toast';
 import { parseMinor } from '../../../components/money';
+import { useChanging } from '../../../offline/being-changed';
 import { EntryState } from '../../../offline/entry-state';
-import { OfflineFormNote, isKept, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
+import { NamesDiscarded, OfflineFormNote, isKept, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
 import { keepsPriceLists } from '../../../offline/price-lists';
 import type { OutboxItem } from '../../../offline/outbox';
 import { AddsTo } from '../branch-picker';
@@ -51,6 +52,8 @@ export const ADD_MANY = 'Add many items';
 const COUNT = 'retail.stocktake.commit';
 const SAVE = 'Save the list';
 const BUY = 'retail.purchase.create';
+/** A list that waited on the phone is changed as a whole: a row left out would be nowhere (issue #1741). */
+export const WHOLE_LIST = 'Nothing was saved. Put every item on the list right, or take it off the list, then tap Save the list.';
 /** Review of #1163: Add to its stock on credit before the supplier is chosen. */
 export const SUPPLIER_FIRST = 'Choose the supplier you owe, then tap Save the list.';
 export const PAID_OFFLINE = 'You are offline. Paying for stock needs the internet. Save the list when the phone is back online, or choose Stock I had before using the app to keep it on this phone.';
@@ -207,6 +210,7 @@ function AddManyFields() {
 
   const stillHere = useStillHere();
   const listKey = draft.listKey ?? draftKey;
+  const changing = useChanging(listKey) !== undefined;
   const save = useMutation({
     // An entry kept on the phone is said by the toast itself (doneToasts); a saved list says how many were added.
     meta: { success: (done: ImportResult) => resultLine((done?.added ?? 0) + (done?.stock_added ?? 0), 0).replace(/\.$/, ''), what: 'The list of items', key: (plan: Plan) => plan.key },
@@ -272,7 +276,7 @@ function AddManyFields() {
       }
       // Nothing was saved: a new key for the next try, and the import's words say why.
       setNotSure(false);
-      setDraft({ ...draft, pending: null, listKey: newIdempotencyKey() });
+      setDraft({ ...draft, pending: null, listKey: error instanceof NamesDiscarded ? draft.listKey : newIdempotencyKey() });
       setResult(null);
       setRefusal(error);
     },
@@ -288,7 +292,8 @@ function AddManyFields() {
     setResult(null);
     setDraft((d) => ({ ...d, rows: d.rows.map((x) => (x.key === r.key ? next : x)) }));
     const [c] = checkRows([next], { ...context, groups: [groups[index] ?? ''] });
-    if (!c?.send || save.isPending || checking || draft.pending) return;
+    // A list that waits on the phone (issue #1741) is saved whole, in its place.
+    if (!c?.send || save.isPending || checking || draft.pending || changing) return;
     // Review of #1163: what holds the one tap is said, never a silent no-op; the row waits for Save the list.
     if (buys([c.send]) && cannotBuyHere) return setResult(cannotBuyLine);
     if (buys([c.send]) && entries.offlineMode) return setResult(PAID_OFFLINE);
@@ -336,6 +341,8 @@ function AddManyFields() {
       if (first) setTimeout(() => document.getElementById(`am-name-${first.key}`)?.focus());
       return;
     }
+    // Issue #1741: what is left out would no longer be on the phone.
+    if (changing && good.length < filled) return setResult(WHOLE_LIST);
     // Issue #1161: money leaves a till only online, and a credit purchase names its supplier; said before anything is sent.
     const buying = buys(good.map((g) => g.send));
     if (buying && cannotBuyHere) return setResult(cannotBuyLine);
@@ -354,6 +361,7 @@ function AddManyFields() {
         setResult(resultLine(0, filled));
         return;
       }
+      if (changing && passed.length < good.length) return setResult(WHOLE_LIST);
       save.mutate(planOf(passed));
     } catch (error) {
       setRefusal(error);

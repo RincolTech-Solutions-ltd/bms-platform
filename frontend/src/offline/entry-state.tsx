@@ -11,6 +11,7 @@ import { Amounts } from '../components/Amounts';
 import { exponentOf, formatMinor, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
 import type { SettledHow } from './store';
+import { BEING_CHANGED_WORDS, LEAVE_IT, emptyForm, formHas, leaveAsItWas } from './being-changed';
 import { draftInProgress, forgetDraft, keepForFix, sayRestored } from '../areas/staff/retail/idempotency';
 import { DAY_FIELDS } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
@@ -49,11 +50,12 @@ export const SEND_AGAIN_WORDS = 'This may already be recorded. Send again to che
 export const SETTLED_WORDS: Record<SettledHow, string> = {
   fixed: 'This was put right already. Check whether it was recorded before you enter it again.',
   discarded: 'This was discarded already, so it is not sent. Start a new entry if you still need it.',
+  left: 'The entry was left as it was, so this change is not saved. Look at it in the list before you enter it again.',
 };
 /** Fix or Discard came too late (issue #1741): the entry was on its way, so nothing here changed it. */
 export const LATE_WORDS = 'It was already on its way, so it was not changed. When it is recorded, you can change it in its list.';
 /** Under an entry that waits but may have reached the server, or is on its way now: why there is no Fix and no Discard. */
-export const MAY_HAVE_GONE_WORDS = 'It may already have reached the server, so it cannot be changed here.';
+export const MAY_HAVE_GONE_WORDS = 'It may already be recorded, so it cannot be changed here. Once it is sent, you can change it in its list.';
 export const GOING_WORDS = 'It cannot be changed while it is being sent.';
 /** Under a sale that went without its customer (issue #1803). */
 export const NO_CUSTOMER_WORDS = 'It was recorded without the customer, so it is not in that customer\'s sales.';
@@ -76,6 +78,7 @@ export function entryStateWords(item: OutboxItem, name?: string): string {
   if (mayBeRecorded(item)) return SEND_AGAIN_WORDS;
   if (item.state === 'failed') return `Not recorded: ${item.error?.message ?? ''}`;
   if (item.state === 'sending') return 'Sending';
+  if (item.fixing) return BEING_CHANGED_WORDS;
   if (neverSent(item)) return 'Waiting to be sent';
   return item.attempts > 0 ? `Waiting to try again: ${item.error?.message ?? ''}` : 'Waiting to be sent';
 }
@@ -117,8 +120,9 @@ function usedWords(item: OutboxItem, users: number, here: boolean): string {
 
 /**
  * The state, and what its maker can do. A refused entry: Fix (its form opens on it, with a new key), Send again, or Discard (asked first). One that was
- * never sent (issue #1741): Fix or Discard, and any other one that waits says why not. No manager decides an entry: the server never recorded it.
- * `onFixed`: it is off the phone and its form opens, so what stands in the place of that form goes.
+ * never sent (issue #1741): Fix or Discard, and any other one that waits says why not. While it is fixed it stays
+ * here, and can be sent as it was. No manager decides an entry: the server never recorded it.
+ * `onFixed`: its form opens on it, so what stands in the place of that form goes.
  */
 export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () => void }) {
   const offline = useOffline();
@@ -132,7 +136,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
   const online = useOnline();
   const busy = useRef(false);
   // Issue #1055: an entry that uses a new item added on the phone says which one it waits for, and why.
-  const waits = item.state === 'queued' ? waitsOnWords(item, outbox.items) : '';
+  const waits = item.state === 'queued' && !item.fixing ? waitsOnWords(item, outbox.items) : '';
   const waiting = neverSent(item) && !outbox.formHeld?.includes(item.id);
   // A held entry has nothing to Fix, Send again or Discard (issue #852): it is kept as it is and goes with its maker.
   if (item.state !== 'failed' && !waiting) {
@@ -162,7 +166,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
   // is not offered, and Fix opens the price as the server has it, so only online.
   const stalePrice = item.entry?.kind === 'price' && item.error?.code === VERSION_CONFLICT;
   const inUse = waiting && users > 0;
-  const fix = maybeRecorded || inUse || (stalePrice && !online) ? undefined : item.entry?.fix;
+  const fix = maybeRecorded || (inUse && !item.fixing) || (stalePrice && !online) ? undefined : item.entry?.fix;
   // Issue #1161 (ADR-174): a new item refused because its maker may not see profit cannot be fixed on this phone: it
   // says who adds it, and only Discard is offered.
   const noCostAccess = item.error?.code === ADD_NEEDS_COST_CODE;
@@ -174,6 +178,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       const back = await offline?.engine.takeBack(item.id, how);
       // Another tab was first, and the phone could not be read after it: the entry still stands here (issue #1766).
       if (!back && offline?.engine.snapshot().items.some((i) => i.id === item.id && i.state === 'failed')) setNotChanged(true);
+      if (back) emptyForm(back);
       return back;
     } catch {
       setNotChanged(true);
@@ -183,27 +188,48 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
   const fixIt = async () => {
     if (fixHere) return setFixing(true);
     if (!fix || busy.current) return;
+    const open = () => {
+      onFixed?.();
+      sayRestored(fix.draftName);
+      const target = fixTarget(fix);
+      void router?.navigate({ to: target.to, ...(target.search ? { search: target.search } : {}) });
+    };
+    // Its form in this tab has the change already, with what was typed since.
+    if (formHas(item)) return open();
     // The form already holds other work (review of #839): nothing is written over it and the entry stays here.
     if (draftInProgress(fix.draftName)) {
       setFormInUse(true);
       return;
     }
-    // A count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
+    // A refused count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
     // A new advance gets a temporary id of its own: the first one is saved under the old one, which the server makes once.
     const draft = reused && item.entry?.kind === 'advance' ? { ...(fix.draft as object), clientRef: undefined } : fix.draft;
-    // Its form has it before it leaves the phone, so an app that dies in between, or a phone with no room, never loses it (issue #1741).
-    if (!keepForFix(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft)) return setNotChanged(true);
+    // Its form has it before anything changes here, so an app that dies in between, or a phone with no room, never loses it (issue #1741).
+    const key = keepForFix(fix.draftName, item.entry?.kind === 'stocktake' && !waiting ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft);
+    if (key === null) return setNotChanged(true);
+    // One that was never sent stays here, not sent, until its form saves the changed one: nothing of it is lost by a sign-out or a closed app.
+    if (waiting) {
+      busy.current = true;
+      setNotChanged(false);
+      const begun = await offline?.engine.change(item.id, key).catch(() => undefined).finally(() => (busy.current = false));
+      if (begun) return open();
+      if (begun === undefined) setNotChanged(true);
+      return forgetDraft(fix.draftName);
+    }
     // A refused advance stays in the outbox while it is fixed (ADR-154), so a repayment kept after it keeps waiting; its form
-    // saves the fixed one under the same temporary id and takes this one off then. One never sent would go meanwhile, as it was.
-    if (item.entry?.kind !== 'advance' || reused || waiting) {
+    // saves the fixed one under the same temporary id and takes this one off then.
+    if (item.entry?.kind !== 'advance' || reused) {
       busy.current = true;
       const back = await takeOff('fixed').finally(() => (busy.current = false));
       if (!back) return forgetDraft(fix.draftName);
     }
-    onFixed?.();
-    sayRestored(fix.draftName);
-    const target = fixTarget(fix);
-    void router?.navigate({ to: target.to, ...(target.search ? { search: target.search } : {}) });
+    open();
+  };
+  const leave = async () => {
+    if (!offline || busy.current) return;
+    busy.current = true;
+    setNotChanged(false);
+    await leaveAsItWas(offline, item, online).catch(() => setNotChanged(true)).finally(() => (busy.current = false));
   };
   return (
     <>
@@ -218,7 +244,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       ) : (
         <p className="sync-reason">{entryStateWords(item)}</p>
       )}
-      {inUse && <p className="muted" data-testid="in-use">{usedWords(item, users, fixHere)}</p>}
+      {inUse && <p className="muted" data-testid="in-use">{usedWords(item, users, fixHere || item.fixing !== undefined)}</p>}
       {noCostAccess && !maybeRecorded && <p className="muted" data-testid="needs-cost-discard">Ask the owner to add this item, then Discard it here.</p>}
       {stalePrice && !maybeRecorded && !online && <p className="muted" data-testid="stale-price-online"><Reach>Fix it when the phone is back online: the price is then read again.</Reach></p>}
       {formInUse && <p role="alert">That form has other work in it. Save or clear it first, then tap {reused ? 'This is a new entry' : 'Fix'} again.</p>}
@@ -251,6 +277,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
               {reused ? 'This is a new entry' : 'Fix'}
             </button>
           )}
+          {item.fixing && <button type="button" className="btn-sm" onClick={() => void leave()}>{LEAVE_IT}</button>}
           {/* While it may be recorded this is the only button there is, so no refusal takes it away: the next answer brings the others back. */}
           {!waiting && (maybeRecorded || (!stalePrice && !noCostAccess && !reused)) && (
             <button type="button" className="btn-sm" onClick={() => void offline?.engine.sendAgain(item.id)}>

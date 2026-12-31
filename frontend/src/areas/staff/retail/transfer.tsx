@@ -34,6 +34,7 @@ import { entryWarnings } from './entry-checks-state';
 import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { canManageBranches } from '../branches/state';
+import { useOwnDay } from '../../../offline/being-changed';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { newItemsOf } from '../../../offline/catalogue';
@@ -87,7 +88,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
   const outbox = useOutbox();
   const reasonsRequired = useChangeReasons();
   const today = useBusinessToday();
-  const dated = entryDate(ownersHere, entries.offlineMode ? today : draft.transferDate, draft.dateReason, today, false, reasonsRequired);
+  const dated = entryDate(ownersHere, entries.offlineMode ? today : draft.transferDate, draft.dateReason, today, false, reasonsRequired, useOwnDay(key));
   const built = { ...buildTransfer(fromBranchId, { ...draft, transferDate: dated.sent?.date ?? '' }), ...dateFields(dated, 'transfer_date') };
   // Sent again while it may be recorded, it goes as it first went: after midnight the day would be in it too (issue #1576).
   const again = sentAs<typeof built>(key, draft);

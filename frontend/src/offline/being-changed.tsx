@@ -1,0 +1,70 @@
+import { useCallback, useState } from 'react';
+import { draftKey, forgetDraft, sayRestored } from '../areas/staff/retail/idempotency';
+import { whatItIs } from '../areas/staff/retail/entry-nouns';
+import { Amounts } from '../components/Amounts';
+import { formDay } from './entries';
+import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
+import { changedBy, type OutboxItem } from './outbox';
+import type { SyncSnapshot } from './sync-engine';
+
+// Issue #1741: an entry that waits on the phone and is being changed in its form. It stays in the outbox as it was, so it is as safe as while it waited,
+// and is not sent until the form is saved. The form knows it by its own Idempotency-Key.
+
+/** The entry that the form with `key` is changing; undefined for a form that makes a new one. */
+export const useChanging = (key: string): OutboxItem | undefined => changedBy(useOutbox().items, key);
+
+/** The day of that entry, which its form keeps without asking why; undefined for a new entry. */
+export const useOwnDay = (key: string): string | undefined => formDay(useChanging(key)?.entry?.fix?.draft);
+
+/** The outbox without what the forms with `keys` are changing: an amount being put right does not count against itself. */
+export const withoutOwn = (outbox: SyncSnapshot, ...keys: (string | null | undefined)[]): SyncSnapshot =>
+  outbox.items.some((i) => i.fixing) ? { ...outbox, items: outbox.items.filter((i) => !keys.some((k) => k && i.fixing?.includes(k))) } : outbox;
+
+/** The form of `item` in this tab holds the change of it. */
+export const formHas = (item: OutboxItem): boolean => {
+  const name = item.entry?.fix?.draftName;
+  const key = name === undefined ? null : draftKey(name);
+  return key !== null && item.fixing?.includes(key) === true;
+};
+
+/** Empties the form of `item` in this tab when it holds the change of it, also while it is open: that change is not saved any more. */
+export function emptyForm(item: OutboxItem): void {
+  const name = item.entry?.fix?.draftName;
+  if (name === undefined || !formHas(item)) return;
+  forgetDraft(name);
+  sayRestored(name);
+}
+
+/** Leaves an entry as it was, and sends it when its turn comes. False when that could not be done. */
+export async function leaveAsItWas(offline: Offline, item: OutboxItem, online: boolean): Promise<boolean> {
+  const left = await offline.engine.leaveAsItWas(item.id);
+  if (!left) return false;
+  emptyForm(item);
+  if (online) void offline.engine.sync();
+  return true;
+}
+
+export const BEING_CHANGED_WORDS = 'You are changing this entry. It is not sent until you save the change.';
+export const LEAVE_IT = 'Send it as it was';
+
+/** At the top of a form that changes a waiting entry: which one, that it waits for Save, and the way to leave it. `onLeft`: for a form that keeps no draft. */
+export function BeingChanged({ formKey, onLeft }: { formKey: string; onLeft?: () => void }) {
+  const offline = useOffline();
+  const online = useOnline();
+  const item = useChanging(formKey);
+  const [failed, setFailed] = useState(false);
+  const leave = useCallback(async () => {
+    if (!offline || !item) return;
+    const left = await leaveAsItWas(offline, item, online).catch(() => false);
+    setFailed(!left);
+    if (left) onLeft?.();
+  }, [offline, item, online, onLeft]);
+  if (!item) return null;
+  return (
+    <div className="alert alert-info stack entry-note" data-testid="being-changed">
+      <p role="status">You are changing <Amounts>{whatItIs(item).replace(/^An? /, (a) => a.toLowerCase())}</Amounts> that waits on this phone. It is not sent until you save the change.</p>
+      {failed && <p role="alert">This could not be done. Try again.</p>}
+      <button type="button" onClick={() => void leave()}>{LEAVE_IT}</button>
+    </div>
+  );
+}

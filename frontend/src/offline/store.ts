@@ -1,6 +1,6 @@
 import type { Me } from '../api/client';
 import type { Customer, Product } from '../api/retail';
-import { mayLeave, newItemRef, type OutboxItem } from './outbox';
+import { changedBy, discardedIn, mayLeave, neverSent, newItemRef, type OutboxItem } from './outbox';
 import type { SavedPriceList } from './price-lists';
 import type { ReadCache } from './read-cache';
 
@@ -24,8 +24,11 @@ export interface Catalogue {
   listsOff?: boolean;
 }
 
-/** What became of an entry that its maker took off the phone (issue #1734): Fix opened it in its form under a new key, or it was discarded. */
-export type SettledHow = 'fixed' | 'discarded';
+/**
+ * What became of an entry that its maker took off the phone (issue #1734): Fix put another in its place, or it was discarded. `left`, under the key of a
+ * form that was changing one: it was left as it was, so nothing goes under that key (issue #1741).
+ */
+export type SettledHow = 'fixed' | 'discarded' | 'left';
 /**
  * The sign it leaves under its old id, so no other tab, and none after a restart, sends it again under the old key. Nothing of the entry is in it.
  * `at`: when, by the server's clock; put in later when that was not known.
@@ -37,8 +40,12 @@ export interface OfflineStore {
   /** Every queued item on this device, whoever made it (to say what other people left waiting on a shared phone). */
   allOutbox(): Promise<OutboxItem[]>;
   putItem(item: OutboxItem): Promise<void>;
-  /** Adds a new item; rejects with a `ConstraintError` when one with its id is there already, or was taken off the phone. */
-  addItem(item: OutboxItem): Promise<void>;
+  /**
+   * Adds a new item; rejects with a `ConstraintError` when one with its id is there already, or was taken off the phone. In the same step (issue #1741):
+   * with a {@link DiscardedHere} when it names a record that was discarded, in any tab; and when it is an entry changed in its form, it takes the place
+   * of the one that was there, which it gives back, or rejects with {@link WentMeanwhile}.
+   */
+  addItem(item: OutboxItem): Promise<OutboxItem | undefined>;
   deleteItem(id: string): Promise<void>;
   /**
    * Writes what `to` makes of the item as it is on the phone now, in one step, so no other tab changes it in between (issue #1741). Undefined, and
@@ -71,13 +78,47 @@ export function scopeOf(host: string, userId: string): string {
   return `${host}|${userId}`;
 }
 
+/** What was to be kept names a record of this phone that was discarded before it was sent; `ref` is that record's id. */
+export class DiscardedHere extends Error {
+  constructor(readonly ref: string) {
+    super('It names a record that was discarded on this phone.');
+  }
+}
+/** The entry that was being changed went to the server meanwhile, as it was. */
+export class WentMeanwhile extends Error {}
+
 const SIGNS = 'settled:';
 const takenOff = (item: OutboxItem | undefined, scope: string, all: OutboxItem[]): item is OutboxItem => item?.scope === scope && mayLeave(item, all);
-/** The signs with that of `item`; of a discarded new record also under the id that others name it by, so nothing is kept that names it. */
-const signed = (signs: Record<string, Settled> | undefined, item: OutboxItem, sign: Settled): Record<string, Settled> => {
-  const ref = sign.how === 'discarded' ? newItemRef(item) : undefined;
-  return { ...signs, [item.id]: sign, ...(ref ? { [ref]: sign } : {}) };
+type Signs = Record<string, Settled>;
+const listOf = (item: OutboxItem): string | undefined => {
+  const ref = item.entry?.body.wholesale_list_ref;
+  return typeof ref === 'string' ? ref : undefined;
 };
+const under = (ids: (string | undefined)[], sign: Settled): Signs => Object.fromEntries(ids.filter((id): id is string => id !== undefined).map((id) => [id, sign]));
+/**
+ * The signs with that of `item`, also under the keys of the forms that were changing it; of a discarded one also under the id that others name it by, so
+ * nothing is kept that names it: a new record's own, and that of the price list it was to make, unless something else in `all` makes the same one.
+ */
+const signed = (signs: Signs | undefined, item: OutboxItem, sign: Settled, all: OutboxItem[]): Signs => {
+  const list = listOf(item);
+  const madeStill = all.some((i) => i.id !== item.id && i.state !== 'discarded' && listOf(i) === list);
+  return { ...signs, ...under([item.id, ...(item.fixing ?? []), ...(sign.how === 'discarded' ? [newItemRef(item), madeStill ? undefined : list] : [])], sign) };
+};
+/** What adding `item` comes to, by what is on the phone in that same step: the entry whose place it takes, and the signs then; or the error it stops with. */
+function added(item: OutboxItem, all: OutboxItem[], signs: Signs = {}): { old?: OutboxItem; signs?: Signs; error?: Error } {
+  if (signs[item.id]) return { error: takenBefore() };
+  const ref = discardedIn(item, signs);
+  if (ref) return { error: new DiscardedHere(ref) };
+  const old = changedBy(all, item.id);
+  if (old && !neverSent(old)) return { error: new WentMeanwhile('The entry was sent as it was.') };
+  // It makes the list after all.
+  const { [listOf(item) ?? '']: _made, ...rest } = signs;
+  const { [item.id]: _own, ...others } = old ? signed(rest, old, { how: 'fixed' }, all) : rest;
+  return { old, ...(old || _made ? { signs: others } : {}) };
+}
+/** An entry that is no longer being changed: the keys of the forms that were changing it are used up. */
+const letGo = (signs: Signs | undefined, before: OutboxItem | undefined, after: OutboxItem | undefined): Signs | undefined =>
+  before?.fixing && after && !after.fixing ? { ...signs, ...under(before.fixing, { how: 'left' }) } : undefined;
 const takenBefore = () => new DOMException('An item with this id was taken off the phone.', 'ConstraintError');
 /** What is left of `signs` at `now`. */
 const swept = (signs: Record<string, Settled>, now: number, keepMs: number): Record<string, Settled> =>
@@ -92,22 +133,29 @@ export function memoryStore(): OfflineStore {
     allOutbox: async () => [...items.values()].map(copy),
     putItem: async (item) => void items.set(item.id, copy(item)),
     addItem: async (item) => {
-      if ((kv.get(SIGNS + item.scope) as Record<string, Settled> | undefined)?.[item.id]) throw takenBefore();
+      const step = added(item, [...items.values()].filter((i) => i.scope === item.scope), kv.get(SIGNS + item.scope) as Signs | undefined);
+      if (step.error) throw step.error;
       if (items.has(item.id)) throw new DOMException('An item with this id is queued already.', 'ConstraintError');
+      if (step.old) items.delete(step.old.id);
+      if (step.signs) kv.set(SIGNS + item.scope, copy(step.signs));
       items.set(item.id, copy(item));
+      return copy(step.old);
     },
     deleteItem: async (id) => void items.delete(id),
     changeItem: async (scope, id, to) => {
       const now = items.get(id);
       const next = now?.scope === scope && !(kv.get(SIGNS + scope) as Record<string, Settled> | undefined)?.[id] ? to(copy(now)) : undefined;
+      const signs = letGo(kv.get(SIGNS + scope) as Signs | undefined, now, next);
       if (next) items.set(id, copy(next));
+      if (signs) kv.set(SIGNS + scope, copy(signs));
       return copy(next);
     },
     settle: async (scope, id, sign) => {
       const item = items.get(id);
-      if (!takenOff(item, scope, [...items.values()].filter((i) => i.scope === scope))) return undefined;
+      const all = [...items.values()].filter((i) => i.scope === scope);
+      if (!takenOff(item, scope, all)) return undefined;
       items.delete(id);
-      kv.set(SIGNS + scope, signed(kv.get(SIGNS + scope) as Record<string, Settled> | undefined, item, copy(sign)));
+      kv.set(SIGNS + scope, signed(kv.get(SIGNS + scope) as Signs | undefined, item, copy(sign), all));
       return copy(item);
     },
     settled: async (scope) => copy((kv.get(SIGNS + scope) as Record<string, Settled> | undefined) ?? {}),
@@ -164,7 +212,7 @@ export function indexedDbStore(factory: IDBFactory = indexedDB): OfflineStore {
     return database.transaction(names, mode);
   };
   /** What `result` gives once `t` is written for good. */
-  const done = <T,>(t: IDBTransaction, result: () => T, error: () => DOMException | null = () => null): Promise<T> =>
+  const done = <T,>(t: IDBTransaction, result: () => T, error: () => Error | null = () => null): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       const failed = () => reject(t.error ?? error() ?? new Error('This phone could not save it.'));
       t.oncomplete = () => resolve(result());
@@ -185,31 +233,41 @@ export function indexedDbStore(factory: IDBFactory = indexedDB): OfflineStore {
     putItem: async (item) => void (await tx('outbox', 'readwrite', (s) => s.put(item))),
     addItem: async (item) => {
       const t = await begin(['outbox', 'kv'], 'readwrite');
-      const signs = t.objectStore('kv').get(SIGNS + item.scope) as IDBRequest<Record<string, Settled> | undefined>;
-      let error: DOMException | null = null;
+      const [outbox, kv] = [t.objectStore('outbox'), t.objectStore('kv')];
+      const signs = kv.get(SIGNS + item.scope) as IDBRequest<Signs | undefined>;
+      let error: Error | null = null;
+      let old: OutboxItem | undefined;
       signs.onsuccess = () => {
-        if (signs.result?.[item.id]) error = takenBefore();
-        else {
-          const added = t.objectStore('outbox').add(item);
-          added.onerror = () => void (error = added.error);
-          return;
-        }
-        t.abort();
+        const all = outbox.index('scope').getAll(item.scope) as IDBRequest<OutboxItem[]>;
+        all.onsuccess = () => {
+          const step = added(item, all.result, signs.result);
+          if (step.error) {
+            error = step.error;
+            return t.abort();
+          }
+          old = step.old;
+          const add = outbox.add(item);
+          add.onerror = () => void (error = add.error);
+          if (old) outbox.delete(old.id);
+          if (step.signs) kv.put(step.signs, SIGNS + item.scope);
+        };
       };
-      return done(t, () => undefined, () => error);
+      return done(t, () => old, () => error);
     },
     deleteItem: async (id) => void (await tx('outbox', 'readwrite', (s) => s.delete(id))),
     changeItem: async (scope, id, to) => {
       const t = await begin(['outbox', 'kv'], 'readwrite');
-      const outbox = t.objectStore('outbox');
+      const [outbox, kv] = [t.objectStore('outbox'), t.objectStore('kv')];
       let next: OutboxItem | undefined;
-      const signs = t.objectStore('kv').get(SIGNS + scope) as IDBRequest<Record<string, Settled> | undefined>;
+      const signs = kv.get(SIGNS + scope) as IDBRequest<Signs | undefined>;
       signs.onsuccess = () => {
         if (signs.result?.[id]) return;
         const read = outbox.get(id) as IDBRequest<OutboxItem | undefined>;
         read.onsuccess = () => {
           next = read.result?.scope === scope ? to(read.result) : undefined;
           if (next) outbox.put(next);
+          const free = letGo(signs.result, read.result, next);
+          if (free) kv.put(free, SIGNS + scope);
         };
       };
       return done(t, () => next);
@@ -226,7 +284,7 @@ export function indexedDbStore(factory: IDBFactory = indexedDB): OfflineStore {
         taken = item;
         outbox.delete(id);
         const signs = kv.get(SIGNS + scope) as IDBRequest<Record<string, Settled> | undefined>;
-        signs.onsuccess = () => void kv.put(signed(signs.result, item, sign), SIGNS + scope);
+        signs.onsuccess = () => void kv.put(signed(signs.result, item, sign, read.result), SIGNS + scope);
       };
       return done(t, () => taken);
     },

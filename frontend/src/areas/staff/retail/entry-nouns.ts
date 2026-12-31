@@ -20,7 +20,7 @@ export const FORM_NOUNS: Record<string, string> = {
 };
 const KIND_NOUNS: Partial<Record<EntryKind, string>> = {
   expense: 'An expense', savings: 'A savings record', banking: 'A banking', withdrawal: 'A withdrawal', purchase: 'A purchase', transfer: 'A stock move', usage: 'A usage or damage record',
-  items: 'A list of items', 'sale-payment': 'A payment', 'account-payment': 'A payment', advance: 'An advance', repayment: 'A repayment',
+  items: 'A list of items', price: 'A price change', stocktake: 'A stock count', 'sale-payment': 'A payment', 'account-payment': 'A payment', advance: 'An advance', repayment: 'A repayment',
 };
 
 /** "An expense was sent on 22 Dec. Check whether it was recorded before you enter it again." The day is all that is still known. */

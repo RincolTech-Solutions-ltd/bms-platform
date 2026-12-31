@@ -218,6 +218,31 @@ export function itemsSkipped(entry: OutboxEntry, body: unknown): { message: stri
   return { message, fix: { ...entry.fix, draft: { ...draft, rows: again, keys: undefined, pending: null } } };
 }
 
+/** The day that a form shows for its entry, by its draft; undefined for a form without one. */
+export function formDay(draft: unknown): string | undefined {
+  const d = (draft ?? {}) as { date?: string; transferDate?: string; purchasedOn?: string; paidOn?: string };
+  return d.date ?? d.transferDate ?? d.purchasedOn ?? d.paidOn;
+}
+
+/**
+ * The outbox item of an entry that was changed in its form while it waited on the phone (issue #1741). It was made when `old` was: it keeps that time, the
+ * server's time when the phone was last online then, and the day fields, so it is recorded on that day and before what came after it. Another day chosen
+ * in the form is a new choice: then it is dated now, with that day in it. A count says itself when it was made (`madeAt`).
+ */
+export function changedEntry(old: OutboxItem, spec: EntrySpec & { scope: string }, nowOnlineAsOf?: string): OutboxItem {
+  const same = formDay(spec.fix?.draft) === formDay(old.entry?.fix?.draft);
+  const was = old.entry?.body ?? {};
+  const first = (was.offline as { online_as_of?: string } | undefined)?.online_as_of;
+  const item = offlineEntry({ ...spec, now: spec.madeAt ?? (same ? new Date(old.occurredAt) : new Date()), onlineAsOf: spec.onlineAsOf ?? (same ? first : nowOnlineAsOf) });
+  if (!item.entry || UNDATED_KINDS.includes(spec.kind)) return item;
+  const dates = [...new Set([...DATE_FIELDS, ...DAY_FIELDS])];
+  const from = same ? was : spec.body;
+  const body = { ...Object.fromEntries(Object.entries(item.entry.body).filter(([k]) => !dates.includes(k))), ...Object.fromEntries(dates.filter((f) => from[f] !== undefined).map((f) => [f, from[f]])) };
+  // The reason of a chosen day may be put right too.
+  if (same && was.date_reason !== undefined && spec.body.date_reason) body.date_reason = spec.body.date_reason;
+  return { ...item, entry: { ...item.entry, body } };
+}
+
 /** What a form's save returns when the entry was kept on the phone instead of answered by the server. */
 export interface Kept {
   kept: OutboxItem;

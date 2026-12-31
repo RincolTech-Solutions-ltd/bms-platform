@@ -28,6 +28,7 @@ import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
+import { useOwnDay } from '../../../offline/being-changed';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { Amounts } from '../../../components/Amounts';
 import { useFromTheTop } from '../../../app/ui/kept-place';
@@ -86,7 +87,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   const { left: touched, setLeft: setTouched, box, form } = useLeftBox(draft.amount.trim() !== '');
   const [reasonOpen, setReasonOpen] = useState(false);
   // ADR-137: today or one of the last 7 days for anyone, any earlier day for the owner (ADR-120), with the figures of the chosen day.
-  const entry = useEntryDate(branchId, draft.date, draft.dateReason, true);
+  const entry = useEntryDate(branchId, draft.date, draft.dateReason, true, useOwnDay(key));
   // Issue #799: a seller without the till goes through the sales staff routes while the owner's switch is on.
   const salesStaff = savesAsSalesStaff(me);
   // The sales staff route has its own cache entry, so a till answer (or a 403) cached under one is never served for the other.

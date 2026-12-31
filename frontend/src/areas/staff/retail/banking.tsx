@@ -28,6 +28,7 @@ import { showDate } from './transfers';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
+import { useOwnDay, withoutOwn } from '../../../offline/being-changed';
 import { KeptOnPhone, OfflineFormNote, isKept, mayForget, useEntrySave } from '../../../offline/keep-entry';
 import { notInRead } from '../../../offline/kept-money';
 import { useOthersWaiting, useOutbox } from '../../../offline/offline-context';
@@ -110,7 +111,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const { key, draft, setDraft, finish, discard, putBack, name } = usePersistedDraft<BankingDraft>(`banking:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), amount: null, reference: '' });
-  const entry = useEntryDate(branchId, draft.date, draft.dateReason);
+  const entry = useEntryDate(branchId, draft.date, draft.dateReason, false, useOwnDay(key));
   const today = useBusinessToday();
   const expected = useQuery({ queryKey: ['retail', 'banking-expected', branchId, entry.day], queryFn: () => retail.bankingExpected({ branchId, date: entry.day }) });
   // Issue #1511: opened for the cash of earlier days, the form starts from that cash. It is read again here, never taken from the
@@ -126,7 +127,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
   const ofBefore = waits !== undefined && waits.minor > 0 ? waits : undefined;
   // Issue #1575: a banking of this shop that the server does not have, or that these figures were read without, is still in the cash to bank
   // here. Filled in again it would be saved under a new key and recorded twice.
-  const outbox = useOutbox();
+  const outbox = withoutOwn(useOutbox(), key);
   const notCounted = [...new Set([...notInRead(outbox, expected), ...notInRead(outbox, book), ...outbox.items.filter((i) => i.state === 'failed')])]
     .filter((i) => i.entry?.kind === 'banking' && i.branchId === branchId);
   const others = useOthersWaiting('banking', branchId);

@@ -16,6 +16,7 @@ import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { SkeletonList } from '../../../components/states';
+import { withoutOwn } from '../../../offline/being-changed';
 import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
@@ -33,12 +34,12 @@ import {
 import { useLeave } from './cash-ui';
 import { daysTo, dueWords } from './credit-buyers-state';
 import { MaybeSaved, SaveButton, SentEarlier, type EntryOf } from './clear-form';
-import { draftInProgress, usePersistedDraft, withChoices } from './idempotency';
+import { draftInProgress, draftKey, usePersistedDraft, withChoices } from './idempotency';
 import { keptForCustomer, keptOnSale, lessKept } from './kept-payments';
 import { showDate } from './maths';
 import { PaymentFields } from './payment-fields';
 import { ALL_SELLERS, SALE_CREATE, branchesWhere, canOpenAccount, canTakePayments, holds, holdsAt, reachesAt, sellingBranches } from './permissions';
-import { PayPanel } from './sale-actions';
+import { PayPanel, payDraftOf } from './sale-actions';
 import { keyReused, payFailureWords, takesPayment } from './sale-actions-state';
 import { SaleRow } from './sale-row';
 import { useSales } from './sales-data';
@@ -185,7 +186,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   // Issue #1055 (ADR-152): offline, or when the network drops, the payment is kept on the phone and keeps the day it was taken.
   const entries = useEntrySave();
   useKeptShown(entries.kept !== null, onKept);
-  const outbox = useOutbox();
+  const outbox = withoutOwn(useOutbox(), key);
   const mine = lessKept(open.filter((s) => reachesAt(me, SALE_CREATE, s.branch_id)), notInRead(outbox, read), customerId);
   const [otherwise, setOtherwise] = useState<readonly AccountAllocation[] | null>(null);
   useFromTheTop(otherwise ?? entries.kept);
@@ -265,7 +266,8 @@ function SalePayment({ sales, read, nothing, onKept, onDone }: {
   const { me } = useStaff();
   const nameOf = useBranchName();
   const today = useBusinessToday();
-  const outbox = useOutbox();
+  // One that is put right here does not come off what its sale owes (issue #1741).
+  const outbox = withoutOwn(useOutbox(), ...sales.map((s) => draftKey(payDraftOf(me.user_id, s.id, 'part'))));
   const counted = notInRead(outbox, read);
   // What the server answered a sale still owes, until the sales are read again: a sale just paid is never offered at its old balance.
   const [answered, setAnswered] = useState<Record<string, { left: number; readAt: number; counted: readonly string[] }>>({});

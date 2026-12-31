@@ -65,20 +65,26 @@ export const DRAFT_RESTORED = 'retail-draft-restored';
  * the form opens on it, or, already open, reads it again. The new key makes the fixed entry a new request.
  */
 export function restoreDraft<T>(name: string, draft: T, store: DraftStore | null = tabStore()): boolean {
-  if (!keepForFix(name, draft, store)) return false;
+  if (keepForFix(name, draft, store) === null) return false;
   sayRestored(name);
   return true;
 }
 
-/** The first half of {@link restoreDraft}: true once the draft can be read back, so that what it is made from may go (issue #1741). */
-export function keepForFix<T>(name: string, draft: T, store: DraftStore | null = tabStore()): boolean {
+/** The first half of {@link restoreDraft}: the new key, once the draft can be read back under it (issue #1741); null when it cannot. */
+export function keepForFix<T>(name: string, draft: T, store: DraftStore | null = tabStore()): string | null {
   // A form with work in it is never written over (review of #839): the person finishes or clears it first.
-  if (draftInProgress(name, store)) return false;
+  if (draftInProgress(name, store)) return null;
   const key = newIdempotencyKey();
   saveDraft(store, name, { key, draft });
-  if (loadDraft<T | null>(store, name, null).key !== key) return false;
+  if (loadDraft<T | null>(store, name, null).key !== key) return null;
   markInProgress(store, name, true);
-  return true;
+  return key;
+}
+
+/** The key of the draft kept under `name` in this tab; null when there is none. */
+export function draftKey(name: string, store: DraftStore | null = tabStore()): string | null {
+  const saved = loadDraft<unknown>(store, name, null);
+  return saved.draft === null ? null : saved.key;
 }
 
 /** The second half: a form under `name` that is open reads it. */

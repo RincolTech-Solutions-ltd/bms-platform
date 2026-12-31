@@ -121,6 +121,11 @@ export interface OutboxItem {
   stayed?: number;
   /** A request of it went out that its tries do not count: from its form, or before they were counted from none again (issue #1741). */
   wasSent?: boolean;
+  /**
+   * Its maker is changing it in its form (issue #1741): it stays on the phone as it was, in the list, and is not sent until the form saves it, which puts
+   * the changed one in its place, or until it is left as it was. The keys of the forms it was opened in: a save under any of them is that change.
+   */
+  fixing?: string[];
   /** How many times the server refused this item under its key since a try without an answer (issue #812: a lost entry is Fixed only after two). */
   refusals?: number;
   /** The server's refusal of a failed item, or the last reason a try did not go through. */
@@ -234,7 +239,8 @@ function countsBefore(item: OutboxItem, items: OutboxItem[], text: string): Outb
   // A refused count recorded nothing, so a sale is not held behind it (review of #1059, round 3: a day's sales never sit only
   // on the phone): a count fixed is made later, and one sent again as it was meets the sale as the counter's own later sale,
   // a clash the server refuses. Other stock entries, which the server cannot tell apart so, stay behind it until it is fixed.
-  const held = (c: OutboxItem) => c.state !== 'sent' && c.state !== 'discarded' && !(c.state === 'failed' && !item.entry);
+  // One that is being changed (issue #1741) is counted again at its own time, so nothing waits for the person to finish it.
+  const held = (c: OutboxItem) => c.state !== 'sent' && c.state !== 'discarded' && !c.fixing && !(c.state === 'failed' && !item.entry);
   return order.filter((c, n) => n < at && c.entry?.kind === 'stocktake' && held(c)
     && ((c.entry.body.lines ?? []) as { product_id?: string }[]).some((l) => typeof l.product_id === 'string' && text.includes(`"${l.product_id}"`)));
 }
@@ -258,7 +264,7 @@ export function waitsOnWords(item: OutboxItem, items: OutboxItem[]): string {
  */
 export function sendable(items: OutboxItem[], held: readonly string[] = []): OutboxItem[] {
   // Judged against every item, held ones too: a new item a form is still sending is still waited for.
-  return inOrder(items).filter((i) => (i.state === 'queued' || i.state === 'sending') && !held.includes(i.id) && waitsOn(i, items).length === 0);
+  return inOrder(items).filter((i) => (i.state === 'queued' || i.state === 'sending') && !i.fixing && !held.includes(i.id) && waitsOn(i, items).length === 0);
 }
 
 /**
@@ -335,6 +341,27 @@ export const DISCARDED_CODE = 'offline_sale_discarded';
 
 export function failedCount(items: OutboxItem[]): number {
   return items.filter((i) => i.state === 'failed').length;
+}
+
+/** It does not go by itself: it was refused, or its maker is changing it (issue #1741). */
+export const needsSomebody = (item: OutboxItem): boolean => item.state === 'failed' || item.fixing !== undefined;
+
+/** The entry that the form with `key` is changing (issue #1741); undefined for a form that makes a new one. */
+export const changedBy = (items: readonly OutboxItem[], key: string): OutboxItem | undefined => items.find((i) => i.fixing?.includes(key));
+
+/** What the server is given of it that may name another record: its body or request, and the parts of its route. */
+const namesIn = (item: OutboxItem): string => {
+  // The temporary id of a list it makes itself names nothing.
+  const { wholesale_list_ref: _makes, ...body } = item.entry?.body ?? {};
+  return JSON.stringify([item.request ?? body, ...(item.entry?.path.split(/[/?]/) ?? [])]);
+};
+
+/** The id of a record made on this phone and discarded before it was sent that `item` names, which the server would refuse (issue #1741). */
+export function discardedIn(item: OutboxItem, signs: Record<string, { how: string }> = {}): string | undefined {
+  const gone = Object.keys(signs).filter((id) => signs[id]?.how === 'discarded' && id !== item.id && id !== newItemRef(item));
+  if (gone.length === 0) return undefined;
+  const text = namesIn(item);
+  return gone.find((id) => text.includes(`"${id}"`));
 }
 
 /** "3 waiting to sync", or an empty string when nothing waits. */

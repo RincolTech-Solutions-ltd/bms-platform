@@ -2037,9 +2037,15 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
 - **Before it is sent** (issue #1741, ADR-253): an entry that was certainly never sent has **Fix** and **Discard** beside "Waiting to be
   sent", there and in the sheet. Fix opens the form with what was typed. Discard asks "Discard this entry? It was not sent yet, so
   it is not recorded." **Discard** or **Keep it**. While it is sent it says "It cannot be changed while it is being sent."; after a try
-  whose answer was lost, "It may already have reached the server, so it cannot be changed here."; and when it went just before the
+  whose answer was lost, "It may already be recorded, so it cannot be changed here. Once it is sent, you can change it in its list."; and when it went just before the
   tap, "It was already on its way, so it was not changed. When it is recorded, you can change it in its list." One that others on the
   phone use says "1 sale or entry on this phone uses this item, so it cannot be discarded before it is sent." A sale has neither.
+- **While it is changed** the entry stays in the list, without the red of a refused one, with "You are changing this entry. It is not sent until you
+  save the change." and **Fix** (back to the form), **Send it as it was** and **Discard**. The form says the same at its top, with **Send it as it was**. The
+  dot counts it as needing attention. A sign-out adds "An expense of UGX 20,000 from 3 Nov is still being changed. It is not sent until you finish the
+  change: open the list of what waits, then tap Fix." The changed entry keeps the first one's day and time, and its own day asks for no reason.
+- **The rows of the open list stay where they are** while entries go: a row keeps its height when its buttons go, and a sent one reads "Sent. It is
+  recorded." in its place until the list is opened again. What is said of one entry stands under that entry.
 - **Online**, a save with no answer within the 8 seconds a sale waits, or lost on the network, is kept on the phone the same
   way, under the same key. Measured on a slow phone: about 1 second on 3G, about 2.5 on Slow 3G.
 - **Refused for its time**: an entry kept for more than 7 days, sent by anyone but the owner, reads "Not recorded: This entry
@@ -2078,7 +2084,7 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
 - **The sheet** lists entries beside sales, as "Expense, Transport, Fuel 3 Nov 10:12, Test Shop A, UGX 20,000", with the same
   state words and buttons, and the entries sent in the last day under **Sent in the last day**. Its words add: "So are expenses, savings, banking,
   withdrawals, deliveries, stock moves, usage and damage. An entry that was not sent yet can be fixed or discarded here. A sale cannot:
-  change it in Sales once it is sent. Changing a saved entry needs the internet." A sale that was recorded first without its customer
+  change it in Sales once it is sent. (a seller who may not change sales reads "A sale cannot: once it is sent, ask a manager to change it.") Changing a saved entry needs the internet." A sale that was recorded first without its customer
   (issue #1803) says under **Sent in the last day**, and on its receipt, "It was recorded without the customer, so it is not in that
   customer's sales."
 - **Edit** of a saved expense or delivery offline says "You are offline. Changing a saved entry needs the internet. Your change is
