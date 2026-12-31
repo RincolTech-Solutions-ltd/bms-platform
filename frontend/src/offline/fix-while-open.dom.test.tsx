@@ -22,6 +22,7 @@ import { PaySaleAction, payDraftOf } from '../areas/staff/retail/sale-actions';
 import { AddSavingsScreen } from '../areas/staff/retail/savings';
 import { StocktakePage } from '../areas/staff/retail/stocktake';
 import { MoveStock } from '../areas/staff/retail/transfer';
+import { DoneToast } from '../areas/staff/retail/toast';
 import { UsagePage } from '../areas/staff/retail/usage';
 import { AddWithdrawalScreen } from '../areas/staff/retail/withdrawals';
 import { ENTRY_ANSWER_MS, NoAnswer, rememberOnline } from './connectivity';
@@ -79,6 +80,7 @@ function Shell({ page, at, chosen }: { page: ReactElement; at: string; chosen: (
     <StaffContext.Provider value={{ me, branch: inUse, chooseBranch: (id) => { if (chosen(id) === false) return false; setInUse(id); return true; } }}>
       <Waiting />
       <div data-testid="page">{page}</div>
+      <DoneToast />
     </StaffContext.Provider>
   );
 }
@@ -94,6 +96,8 @@ function open(phone: Phone, page: ReactElement, at = branch, chosen = vi.fn((_: 
   return chosen;
 }
 const page = () => within(screen.getByTestId('page'));
+/** What the app says, whichever page is open. */
+const toasts = () => [...document.querySelectorAll('.toast-words')].map((t) => t.textContent).join(' ');
 const rowOf = (id: string) => screen.queryByTestId(`row-${id}`);
 const fixOf = (id: string) => act(async () => void fireEvent.click(within(screen.getByTestId(`row-${id}`)).getByRole('button', { name: 'Fix' })));
 const typed = (name: string, draft: object, key = 'k-typed') => {
@@ -255,6 +259,29 @@ describe('Fix while the page of the form is open and something else stands in th
     await submit(/^Save payment/);
     await act(async () => void fireEvent.click(within(await page().findByTestId('kept-on-phone')).getByRole('button', { name: 'Fix' })));
     expect(await page().findByTestId('being-changed')).toBeTruthy();
+  });
+
+  // Issue #1829: the panel stayed the one of the other way of paying, with its own draft and key, so saving sent that one.
+  it.each([['part', 'full'], ['full', 'part']] as const)('a payment of a sale (%s), with the other form (%s) open: the form shows the payment that Fix was tapped on, and saving changes that one', async (way, before) => {
+    const phone = phoneOf();
+    const draft = { amount: way === 'part' ? '300' : '900', method: 'mobile_money', paidOn: today };
+    await anotherOf(phone, { kind: 'sale-payment', name: payDraftOf(uid, 'sale-1', way), draft, to: '/staff/retail/sales/sale-1' });
+    open(phone, <PaySaleAction sale={sale} read={{ dataUpdatedAt: Date.now() } as never} />);
+    fireEvent.click(page().getByRole('button', { name: before === 'part' ? 'Record payment' : 'Mark as paid' }));
+    const formOf = (which: 'part' | 'full') => page().queryByRole('form', { name: which === 'part' ? 'Record a payment' : 'Mark as paid' });
+    expect(formOf(before)).toBeTruthy();
+    if (before === 'part') fireEvent.change(page().getByLabelText(/^Amount/), { target: { value: '70' } });
+    await fixOf('k-wait');
+    expect(await page().findByTestId('being-changed')).toBeTruthy();
+    expect(formOf(way)).toBeTruthy();
+    expect(formOf(before)).toBeNull();
+    expect(page().getByRole('radio', { name: 'Mobile money' }).getAttribute('aria-checked')).toBe('true');
+    if (way === 'part') expect(page().getByLabelText(/^Amount/)).toHaveProperty('value', '300');
+    // What was typed in the other form is still that form's.
+    if (before === 'part') expect(sessionStorage.getItem(`retail-draft:${payDraftOf(uid, 'sale-1', 'part')}`)).toContain('"70"');
+    await submit(way === 'part' ? /^Save payment/ : /^Mark as paid/);
+    await waitFor(() => expect(phone.items().map((i) => i.id)).not.toContain('k-wait'));
+    expect(phone.items().map((i) => i.entry?.body)).toEqual([expect.objectContaining({ amount_minor: way === 'part' ? 300 : 900, method: 'mobile_money' })]);
   });
 
   it('a payment on account: the page still says which sales the last one paid', async () => {
@@ -493,6 +520,7 @@ describe('Fix while a save of that form has no answer yet', () => {
     expect(page().queryByTestId('kept-on-phone')).toBeNull();
   }
 
+  const PAY: Form = { form: 'a payment of a sale', kind: 'sale-payment', name: payDraftOf(uid, 'sale-1', 'part'), draft: { amount: '300', method: 'cash', paidOn: today }, to: '/staff/retail/sales/sale-1', page: () => <PaySaleAction sale={sale} read={{ dataUpdatedAt: Date.now() } as never} />, button: /^Save payment/ };
   const WAIT = 'The last entry from that form is still being saved. Wait a moment, then tap Fix again.';
   const rowSays = (id: string) => within(screen.getByTestId(`row-${id}`)).queryByRole('alert')?.textContent ?? '';
 
@@ -531,8 +559,27 @@ describe('Fix while a save of that form has no answer yet', () => {
     expect(phone.items().find((i) => i.id === 'k-wait')).toEqual(before[0]);
     expect(switched).not.toHaveBeenCalled();
     await end('it is saved');
+    // It goes by itself, once it is not so any more (issue #1829).
+    expect(rowSays('k-wait')).toBe('');
     await fixOf('k-wait');
     expect(await page().findByTestId('being-changed')).toBeTruthy();
+  });
+
+  it.each(ENDS)('a payment of a sale, while the other way of paying has no answer yet: its form stays as Fix opened it when %s', async (how) => {
+    const phone = phoneOf(true);
+    await anotherOf(phone, PAY);
+    open(phone, PAY.page());
+    fireEvent.click(page().getByRole('button', { name: 'Mark as paid' }));
+    const end = held();
+    await submit(/^Mark as paid/);
+    await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+    await fixOf('k-wait');
+    expect(page().getByRole('form', { name: 'Record a payment' })).toBeTruthy();
+    await end(how);
+    // One that is on the phone now comes off what the sale still owes, so there is nothing to pay in the form.
+    expect(inDraft(PAY)).toContain('"300"');
+    expect(page().queryByTestId('kept-on-phone')).toBeNull();
+    if (how !== ENDS[1]) expect(page().getByRole('form', { name: 'Record a payment' })).toBeTruthy();
   });
 
   it('a save that never gets an answer gives up by itself, and Fix works then', async () => {
@@ -638,6 +685,7 @@ describe('Fix while a save of that form has no answer yet', () => {
       await takeOff(false);
       expect(page().queryByRole('button', { name: /Review the count/ })).toBeNull();
       expect(phone.items()).toEqual([]);
+      expect(toasts()).toContain('Your count is still being saved. The one you are fixing opens after it.');
       await end('it is saved');
       await counted();
       expect(stored()).toEqual(['p1']);
@@ -654,8 +702,11 @@ describe('Fix while a save of that form has no answer yet', () => {
     const end = held();
     await submit(f.button);
     await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
-    // It opens once the save has its answer.
+    // It opens once the save has its answer. Its row is gone by then, so that is said by the app (issue #1829).
+    expect(toasts()).toBe('');
     await takeOff(false);
+    expect(rowOf('k-wait')).toBeNull();
+    expect(toasts()).toContain('The last entry from that form is still being saved. The one you are fixing opens after it.');
     expect(page().queryByDisplayValue('270')).toBeNull();
     await end(how);
     await stands(f);
@@ -672,7 +723,6 @@ describe('Fix while a save of that form has no answer yet', () => {
     expect(inDraft(f)).toBe('');
   });
 
-  const PAY: Form = { form: 'a payment of a sale', kind: 'sale-payment', name: payDraftOf(uid, 'sale-1', 'part'), draft: { amount: '300', method: 'cash', paidOn: today }, to: '/staff/retail/sales/sale-1', page: () => <PaySaleAction sale={sale} read={{ dataUpdatedAt: Date.now() } as never} />, button: /^Save payment/ };
   it.each([...FORMS, PAY].flatMap((f) => (['it is saved', ENDS[1]] as const).map((how) => ({ ...f, how }))))('$form: the end of a save leaves a draft that came in meanwhile where it is, when $how', async ({ how, ...f }) => {
     const phone = phoneOf(true);
     typed(f.name, f.draft);
