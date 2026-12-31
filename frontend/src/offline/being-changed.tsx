@@ -48,7 +48,7 @@ export async function leaveAsItWas(offline: Offline, item: OutboxItem, online: b
 export const BEING_CHANGED_WORDS = 'You are changing this entry. It is not sent until you save the change.';
 export const LEAVE_IT = 'Send as it was';
 /** A refused payment stays refused (issue #1829): it is sent again only by Send again. */
-export const leaveWords = (item: OutboxItem): string => (item.state === 'failed' ? 'Leave it as it was' : LEAVE_IT);
+export const leaveWords = (item: OutboxItem): string => (item.state === 'failed' ? 'Leave as it was' : LEAVE_IT);
 
 /**
  * For a payment that waits on the phone and is being changed (issue #1815): saved again it is dated today when `todayOnly`, and not the day the money was

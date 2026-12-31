@@ -2060,9 +2060,9 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   then tap Fix again." (a count: "Your count is still being saved. ..."), and the line goes when that save has ended. When the save began just after the
   tap, the app's message says "The last entry from that form is still being saved. The one you are fixing opens after it.", and the form opens then (issue #1829).
   **Fix never takes a payment off the list** (issue #1829): a refused payment of a sale, payment on account or repayment stays there, marked as being changed,
-  as one that waits does. The list says "Not recorded: ... You are changing this entry. It is not sent until you save the change.", with **Fix**, **Leave it as it
+  as one that waits does. The list says "Not recorded: ... You are changing this entry. It is not sent until you save the change.", with **Fix**, **Leave as it
   was** and **Discard**. The note in its form says "You are changing a payment of UGX 300 that was not recorded. It is not sent until you save the change.",
-  with **Leave it as it was**: it is then refused as before, and only **Send again** sends it. Saving puts the changed one in its place in one step.
+  with **Leave as it was**: it is then refused as before, and only **Send again** sends it. Saving puts the changed one in its place in one step.
   **A payment that has no form** is named in the place of the form, with **Discard** ("Discard this payment?", **Discard it**, **Keep it**;
   `offline/not-saved.tsx`): "A payment of UGX 300 (cash) is not saved. This sale owes nothing more." The page works it out each time from what is on the phone
   and what is owed now, so it is the same in every tab and after the app was closed. A payment that is being changed does not count against what is owed. Other reasons:

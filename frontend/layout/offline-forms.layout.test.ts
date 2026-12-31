@@ -194,14 +194,16 @@ describe('an entry that is being changed (review of #1806)', () => {
       if (what === 'marked') {
         await page.getByTestId('sync-dot').click();
         const row = page.getByRole('listitem').filter({ hasText: 'Not recorded' });
-        await inside(page, row, ['Fix', 'Leave it as it was', 'Discard']);
+        await inside(page, row, ['Fix', 'Leave as it was', 'Discard']);
+        const tops = await row.getByRole('button').evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
+        if (font === 1 && width >= 360) expect(new Set(tops).size, 'on one line').toBe(1);
         await row.scrollIntoViewIfNeeded();
         await shot(page, name('row'));
       }
       await page.close();
     }
     const form = await at(width, theme, `payment&refused&font=${font}`, (p) => p.getByTestId('being-changed'));
-    await inside(form, form.getByTestId('being-changed'), ['Leave it as it was']);
+    await inside(form, form.getByTestId('being-changed'), ['Leave as it was']);
     await shot(form, name('refused-form'));
     await form.close();
   });

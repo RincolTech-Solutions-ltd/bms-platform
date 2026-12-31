@@ -438,7 +438,7 @@ describe('Fix while the page of the form is open and something else stands in th
       expect(line()).toEqual([]);
       await paymentOf(phone, repay('a1'), true, 'k-owes');
       // The form holds the change of the first, so that one is left as it was before the other can be changed.
-      await act(async () => void fireEvent.click(within(screen.getByTestId('row-k-gone')).getByRole('button', { name: 'Leave it as it was' })));
+      await act(async () => void fireEvent.click(within(screen.getByTestId('row-k-gone')).getByRole('button', { name: 'Leave as it was' })));
       await fixOf('k-owes');
       await waitFor(() => expect(page().getByLabelText('Advance being repaid')).toHaveProperty('value', 'a1'));
       expect(phone.items().map((i) => i.id).sort()).toEqual(['k-gone', 'k-owes']);
@@ -600,7 +600,7 @@ describe('Fix while the page of the form is open and something else stands in th
       await fixOf('k-wait');
       const note = within(await page().findByTestId('being-changed'));
       expect(note.getByRole('status').textContent).toContain('that was not recorded. It is not sent until you save the change.');
-      await act(async () => void fireEvent.click(note.getByRole('button', { name: 'Leave it as it was' })));
+      await act(async () => void fireEvent.click(note.getByRole('button', { name: 'Leave as it was' })));
       expect(phone.items().map((i) => [i.id, i.state, i.fixing])).toEqual([['k-wait', 'failed', undefined]]);
       expect(within(screen.getByTestId('row-k-wait')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Fix', 'Send again', 'Discard']);
     });
