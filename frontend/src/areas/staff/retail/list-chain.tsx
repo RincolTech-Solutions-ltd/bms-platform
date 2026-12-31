@@ -1,5 +1,6 @@
+import { overlayOpen } from '../../../app/back';
 import { hashKey, onlineManager, useInfiniteQuery } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ListRow } from '../../../app/ui/ListRow';
 import { Segmented } from '../../../app/ui/Segmented';
 import { ReportTool, showRange } from '../../../app/ui/PeriodPicker';
@@ -9,7 +10,7 @@ import { useIsPhone } from '../../../components/side-menu';
 import { GroupPick } from './group-pick';
 import { icons } from '../../../components/icons';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { shutGroup, toggleGroup, trailOf, type OpenGroups } from './sales-chain-state';
+import { outsideDays, periodOf, shutGroup, toggleGroup, trailOf, type OpenGroups } from './sales-chain-state';
 import {
   ALL_KEY, DayShortcuts, DrillTrail, LevelSearch, clearDrillPath, filterByTitle, openChildKey, pathFollowsChain, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath,
 } from './drill-ui';
@@ -78,6 +79,8 @@ export function useListView<L extends string>(
     shutAll: () => drill.go(() => new Map()),
     /** Cuts the open path back above `key` in place: a choice the list no longer has (useMissingChoice). */
     trim: (key: string) => drill.swap((o) => shutGroup(o, key)),
+    /** Shuts `key` because the days chosen have none of it: the next Back is one level up (issue #1814). */
+    leave: (key: string) => drill.leave((o) => shutGroup(o, key)),
   };
 }
 export type ListViewState<L extends string> = ReturnType<typeof useListView<L>>;
@@ -308,8 +311,24 @@ function useLevel<L extends string, G extends TreeGroup>({ kind, filterKey, chai
   return { query, items, local: local !== undefined };
 }
 
-export function ListChain<L extends string, G extends TreeGroup>({ range, rootLabel, empty, exporting, ...shared }: Shared<L, G> & { range: ListSelection; rootLabel: string; empty?: ReactNode; exporting?: ListExport<L> }) {
-  const { view, chain } = shared;
+export function ListChain<L extends string, G extends TreeGroup>({ range, rootLabel, empty, exporting, ...given }: Shared<L, G> & { range: ListSelection; rootLabel: string; empty?: ReactNode; exporting?: ListExport<L> }) {
+  const { chain } = given;
+  // Issue #1814, as Sales by levels (#1758): other days were chosen and the opened year, month or day has none of them. It is closed at
+  // once, so nothing is asked for days that end before they start. The address follows, once the sheet of the days is off the history.
+  const outside = outsideDays(given.view.open, { from: range.from, to: range.to });
+  const view = outside === undefined ? given.view : { ...given.view, open: shutGroup(given.view.open, outside) };
+  const shared = { ...given, view };
+  const leave = useRef(given.view.leave);
+  leave.current = given.view.leave;
+  useEffect(() => {
+    if (outside === undefined) return;
+    const close = () => {
+      if (!overlayOpen()) leave.current(outside);
+    };
+    close();
+    window.addEventListener('popstate', close);
+    return () => window.removeEventListener('popstate', close);
+  }, [outside]);
   const [here, setHere] = useState<{ level?: L; sel: ListSelection }>({ level: chain[0], sel: range });
   // Review of #1162: a path that does not follow the levels drawn now, in their order (Back onto a step written under an older
   // Group by order: the year first, the supplier now), opens nowhere; it is cut back to the top in place, so the screen never
@@ -376,7 +395,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
       if (!local && query.error) return <><Problem error={query.error} /><button type="button" onClick={() => void query.refetch()}>Try again</button></>;
       return !local && query.isPending && query.fetchStatus === 'paused' ? <ReadWaiting read={query} what="list" /> : <p className="loading">Loading</p>;
     }
-    const here = selectIn(sel, level, group ?? { key: chosenKey, from: chosenKey, to: chosenKey });
+    const here = selectIn(sel, level, group ?? periodOf(chosenKey));
     if (last) return <><Here<L> onHere={shared.onHere} level={undefined} sel={here} />{renderRows(here)}</>;
     return <LevelList<L, G> index={index + 1} sel={here} parent={path} empty={empty} above={group && whole ? { group } : undefined} {...shared} />;
   }

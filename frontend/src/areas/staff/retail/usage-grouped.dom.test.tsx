@@ -103,6 +103,12 @@ afterEach(() => {
   history.mockReset();
 });
 
+/** Waits until the address holds this many levels and no sheet's step is over it. */
+const stepsOff = (levels: number) => waitFor(() => {
+  expect((JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]') as unknown[]).length).toBe(levels);
+  expect((window.history.state as { overlay?: number } | null)?.overlay).toBeUndefined();
+});
+
 describe('Past usage and damage grouped (issue #816)', () => {
   it('totals each shop, year, month, day, category and item of a fabricated set across two shops and two months', async () => {
     arrange(true);
@@ -177,13 +183,37 @@ describe('Past usage and damage grouped (issue #816)', () => {
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/^September 2026/));
     await head(/^Friday 25 September 2026/);
+    const crumbs = () => screen.getByRole('navigation', { name: 'Where you are' }).textContent;
     takeDays('This month');
     expect((await head(/^October 2026/)).textContent).toContain('UGX 3,750');
-    const trail = screen.getByRole('navigation', { name: 'Where you are' }).textContent;
+    const trail = crumbs();
     expect(trail).toContain('Test Branch A');
     expect(trail).toContain('2026');
     expect(trail).not.toContain('September');
     expect(summary.mock.calls.map(([q]) => q as UsageSummaryQuery).filter((q) => q.from && q.to && q.from > q.to)).toEqual([]);
+    // Back is one step: the years of the shop, never the same months again.
+    await stepsOff(2);
+    window.history.back();
+    await waitFor(() => expect(crumbs()).toBe('AllTest Branch A'));
+    await head(/^2026/);
+  });
+
+  it('closes several levels at once, and Back is still one step (issue #1814)', async () => {
+    arrange(true);
+    render(show(admin));
+    fireEvent.click(await head(/^Test Branch A/));
+    fireEvent.click(await head(/^2026/));
+    fireEvent.click(await head(/^September 2026/));
+    fireEvent.click(await head(/^Friday 25 September 2026/));
+    fireEvent.click(await head(/^Test lights/));
+    await head(/^Test bulb/);
+    takeDays('This month');
+    await head(/^October 2026/);
+    await stepsOff(2);
+    window.history.back();
+    await head(/^2026/);
+    window.history.back();
+    await head(/^Test Branch B/);
   });
 
   // Issue #1139: a custom period at the top limits the years, months and days, and their totals are for it alone.

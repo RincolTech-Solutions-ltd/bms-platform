@@ -93,12 +93,20 @@ export function showsFor(userId: string | null): void {
   heldFor = userId;
 }
 
-/** Renewals in a row that may bring a token nothing was taken with, before the next one waits (issue #1539). */
-export const RENEWALS_UNPROVEN_MOST = 3;
+/** Renewed tokens in a row that the server may refuse before the next renewal waits (issue #1539). */
+export const RENEWALS_REFUSED_MOST = 3;
 /** How long the next renewal then waits, unless the person asks for it. */
 export const SIGN_IN_PAUSE_MS = 60_000;
-/** Renewals since the server last took a token: a server that gives out tokens and refuses them would be asked without end. */
-let unproven = 0;
+/**
+ * The renewed tokens refused since the server last took one: a server that gives out tokens and refuses them would be asked without end.
+ * Only a refusal counts, each token once: an answer that was lost, or a failure of the server, says nothing about the token.
+ */
+const refusedTokens = new Set<string>();
+/**
+ * The token of the last renewal and when it came. A token refused within a minute of that was never good; one refused later has ended,
+ * as every token does, also when no answer with it ever came through.
+ */
+let renewed: { token: string; at: number } | null = null;
 /** The time (`performance.now()`, which no change of the phone's clock moves) of the next renewal, while renewing waits. */
 let pausedUntil: number | null = null;
 const pauseListeners = new Set<Listener>();
@@ -119,15 +127,21 @@ export function onSignInPause(listener: Listener): () => void {
   return () => pauseListeners.delete(listener);
 }
 
+/** Said wherever something waits for that: also by what is sent outside the API client (an upload, feedback). */
+export const SIGN_IN_UNCHECKED = 'Your sign-in could not be checked. You are still signed in and nothing you saved is lost.';
+
 /** The server took a token just renewed, or answered with the profile: the sign-in is good. */
 export function signInTaken(): void {
-  unproven = 0;
+  refusedTokens.clear();
+  renewed = null;
   pauseUntil(null);
 }
 
-/** The server refused a token just renewed: after a few in a row, renewing waits. */
-export function signInRefused(): void {
-  if (unproven >= RENEWALS_UNPROVEN_MOST && pausedUntil === null) pauseUntil(performance.now() + SIGN_IN_PAUSE_MS);
+/** The server refused this token. If it was just renewed it counts, and after a few in a row renewing waits. */
+export function signInRefused(token: string): void {
+  if (pausedUntil !== null || renewed?.token !== token || performance.now() - renewed.at > SIGN_IN_PAUSE_MS) return;
+  refusedTokens.add(token);
+  if (refusedTokens.size >= RENEWALS_REFUSED_MOST) pauseUntil(performance.now() + SIGN_IN_PAUSE_MS);
 }
 
 /** The person pressed Try again: the next request refused may renew once, now. */
@@ -272,12 +286,12 @@ export function refreshSession(startup = false): Promise<boolean> {
     unreachable = false;
     return Promise.resolve(false);
   }
-  if (!inFlight && accessToken !== null && unproven >= RENEWALS_UNPROVEN_MOST) {
+  if (!inFlight && accessToken !== null && pausedUntil !== null) {
     const now = performance.now();
-    const waits = pausedUntil === null || now < pausedUntil;
-    // The one try let through starts the next wait itself, so requests refused together never bring two.
-    if (pausedUntil === null || !waits) pauseUntil(now + SIGN_IN_PAUSE_MS);
-    if (waits) {
+    if (now >= pausedUntil) {
+      // The one try let through starts the next wait itself, so requests refused together never bring two.
+      pauseUntil(now + SIGN_IN_PAUSE_MS);
+    } else {
       // Read as no answer, never as a refusal: nobody is signed out and what is being saved stays on the phone (ADR-222).
       unreachable = true;
       return Promise.resolve(false);
@@ -299,7 +313,7 @@ export function refreshSession(startup = false): Promise<boolean> {
           return false;
         }
         const body = (await response.json()) as { access_token?: string | null };
-        unproven += 1;
+        renewed = body.access_token ? { token: body.access_token, at: performance.now() } : null;
         setAccessToken(body.access_token ?? null);
         return Boolean(body.access_token);
       })

@@ -173,9 +173,17 @@ export const stepKey = (state: unknown): string | undefined => {
   return typeof key === 'string' ? key : undefined;
 };
 
-/** Writes a drill-down path into the address: `push` adds one history step (a level opened, a crumb tapped). */
+/** Writes a drill-down path into the address: `push` adds one history step (a level opened, a crumb tapped), marked with the path it was opened from. */
 export function writeDrill(open: DrillPath, push: boolean): void {
-  writeParams({ [DRILL_PARAM]: drillToParam(open) }, push);
+  writeParams({ [DRILL_PARAM]: drillToParam(open) }, push, { drillUnder: drillToParam(currentDrill()) });
+}
+
+/** The path the current step's level was opened from, when that is a level above it (issue #1814). */
+export function drillUnder(): Map<string, string> | undefined {
+  const text = (window.history.state as { drillUnder?: unknown } | null)?.drillUnder;
+  if (typeof text !== 'string' || !hasEarlierStep()) return undefined;
+  const [under, now] = [drillFromParam(text), currentDrill()];
+  return under.size < now.size && [...under.keys()].every((k) => now.has(k)) ? under : undefined;
 }
 
 /**

@@ -64,9 +64,11 @@ describe('the operator portal without its profile (issue #1539)', () => {
 
     // Still refused: one renewal for one tap, and the same words.
     const again = () => screen.getByRole('button', { name: 'Try again' });
+    const quiet = () => waitFor(() => expect(again().getAttribute('aria-busy')).toBeNull());
+    await quiet();
     fireEvent.click(again());
     await act(() => new Promise<void>((done) => setTimeout(done, 300)));
-    await waitFor(() => expect(again().getAttribute('aria-busy')).toBeNull());
+    await quiet();
     expect(server.renewals).toBe(4);
     expect(screen.getByText(NOTICE)).toBeTruthy();
 

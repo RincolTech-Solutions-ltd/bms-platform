@@ -1,5 +1,5 @@
 import { getAccessToken, refreshSession, tenantHeaders } from '../auth/session';
-import { api, problemOf, whileSending } from './client';
+import { api, notRenewedWords, problemOf, whileSending } from './client';
 import type { components } from './schema';
 import { clientBuildFields } from '../app/about';
 
@@ -55,14 +55,19 @@ export async function sendFeedback(body: FeedbackSend): Promise<FeedbackItem> {
     return fetch('/api/v1/feedback', { method: 'POST', body: form, headers });
   };
   let response: Response;
+  let notRenewed: string | undefined;
   try {
     response = await whileSending(async () => {
       const first = await once();
-      return first.status === 401 && (await refreshSession()) ? once() : first;
+      if (first.status !== 401) return first;
+      if (await refreshSession()) return once();
+      notRenewed = notRenewedWords(SEND_FAILED);
+      return first;
     });
   } catch {
     throw new FeedbackError(SEND_FAILED, 0, 'network');
   }
+  if (notRenewed) throw new FeedbackError(notRenewed, response.status);
   const json: unknown = await response.json().catch(() => undefined);
   if (!response.ok) fail(json, response.status, SEND_FAILED);
   return json as FeedbackItem;

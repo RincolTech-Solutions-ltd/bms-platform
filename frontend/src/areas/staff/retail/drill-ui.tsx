@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { DRILL_EVENT, currentDrill, drillToParam, hasDrillParam, overlayOpen, stepBack, writeDrill } from '../../../app/back';
+import { DRILL_EVENT, currentDrill, drillToParam, drillUnder, hasDrillParam, overlayOpen, stepBack, stepKey, takeOwnStepOff, writeDrill } from '../../../app/back';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { matchesSearch, type LiveSearch } from '../../../app/ui/useLiveSearch';
 import { SearchBox } from '../../../app/ui/SearchBox';
@@ -189,6 +189,8 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
     // Once per mount: the address is read again on every step after that.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /** The step `leave` is taking off, until the history has moved. */
+  const leaving = useRef<string | undefined>(undefined);
   const write = (next: DrillOpen, push: boolean) => {
     if (sameDrill(next, latest.current)) return;
     latest.current = next;
@@ -202,6 +204,23 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
     go: (update: (open: DrillOpen) => DrillOpen) => write(update(latest.current), true),
     /** The current step corrected in place (a choice the list no longer has), never a step of its own. */
     swap: (update: (open: DrillOpen) => DrillOpen) => write(update(latest.current), false),
+    /**
+     * Levels the list closed itself (issue #1814): their steps are taken off, one after the other, so the next Back is a level up and never
+     * the same screen again. A step that was not opened one level at a time (days with a step of their own, a link) is corrected in place.
+     */
+    leave: (update: (open: DrillOpen) => DrillOpen) => {
+      const at = currentDrill();
+      const next = update(at);
+      const step = stepKey(window.history.state);
+      if (sameDrill(next, at) || (step !== undefined && leaving.current === step)) return;
+      if ((drillUnder()?.size ?? -1) < next.size) return write(next, false);
+      leaving.current = step;
+      takeOwnStepOff(() => {
+        const ours = !overlayOpen() && stepKey(window.history.state) === step;
+        if (!ours) leaving.current = undefined;
+        return ours;
+      });
+    },
     reset: () => write(new Map(), false),
   };
 }

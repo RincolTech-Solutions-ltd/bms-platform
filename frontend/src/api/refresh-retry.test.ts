@@ -293,9 +293,12 @@ describe('a server that refuses the tokens it gives out (issue #1539)', () => {
     ['a failure of the server', () => new Response(JSON.stringify({ code: 'internal_error' }), { status: 500, headers: { 'content-type': 'application/problem+json' } })],
     ['a gateway in place of the server', () => new Response('<html>', { status: 502 })],
   ] as const)('a renewal whose first request and profile get %s never makes a later one wait', async (_what, lost) => {
+    // A token lives a quarter of an hour, so each renewal comes that long after the one before.
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
     let weak = false;
     server.answer = () => (weak ? lost() : undefined);
     const expire = (i: number) => {
+      clock.mockReturnValue(i * 15 * 60_000);
       server.valid = 'expired';
       server.refresh = () => { server.valid = `h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.w${i}`; return Promise.resolve(new Response(JSON.stringify({ access_token: server.valid }), { status: 200 })); };
     };
@@ -312,6 +315,7 @@ describe('a server that refuses the tokens it gives out (issue #1539)', () => {
     expire(4);
     expect((await api.GET('/api/v1/settings')).response.status).toBe(200);
     expect(server.refreshes).toBe(4);
+    clock.mockRestore();
   });
 
   it('counts one refused token once, however many requests were sent again with it', async () => {

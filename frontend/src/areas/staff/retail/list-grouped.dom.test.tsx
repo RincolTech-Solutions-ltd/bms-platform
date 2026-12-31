@@ -865,7 +865,6 @@ describe('days chosen that leave out the opened period of Past purchases (issue 
     fireEvent.click(await head(/^Test Branch/));
     fireEvent.click(await head(new RegExp(`^${last}`)));
     await head(/^Test Supplier 01/);
-    const opened = crumbs();
     takeDays('Today');
     await head(new RegExp(`^${now}`));
     expect(screen.queryByRole('alert')).toBeNull();
@@ -874,8 +873,34 @@ describe('days chosen that leave out the opened period of Past purchases (issue 
     expect(asked().filter((q) => q.from && q.to && q.from > q.to)).toEqual([]);
     expect(asked()).toContainEqual(expect.objectContaining({ level: 'year', branchId: expect.any(String), from: today, to: today }));
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('drill')).not.toContain(last));
+    await waitFor(() => expect((window.history.state as { overlay?: number } | null)?.overlay).toBeUndefined());
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull());
+    await head(/^Test Branch/);
+  });
+
+  it('days picked by hand are a step of their own: Back brings them and the year back together', async () => {
+    const answer = purchaseAnswer();
+    purchasesSummary.mockImplementation(async (q) => {
+      if (q.from && q.to && q.from > q.to) throw new Error('The first day is after the last day.');
+      const at = q.level === 'year' && (q.from ?? '') > '2025-12-31' ? [year()] : [year({ key: '2025', label: '2025', from: '2025-01-01', to: '2025-12-31' }), year()];
+      return q.level === 'year' ? { ...(await answer(q)), group_by: 'year', items: at } as PurchasesSummary : answer(q);
+    });
+    listPurchases.mockResolvedValue({ items: [] });
+    writeChainOf(user, 'restocks', ['branch', 'year', 'supplier']);
+    window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/restocks');
+    show(<RestocksPage />);
+    const crumbs = () => screen.getByRole('navigation', { name: 'Where you are' }).textContent;
+    fireEvent.click(await head(/^Test Branch/));
+    fireEvent.click(await head(/^2025/));
+    await head(/^Test Supplier 01/);
+    const opened = crumbs();
+    act(() => writeParams({ days: '2026-09-01~2026-09-05' }, true));
+    await head(/^2026/);
+    expect(crumbs()).not.toContain('2025');
     act(() => window.history.back());
     await waitFor(() => expect(crumbs()).toBe(opened));
     await head(/^Test Supplier 01/);
+    expect(asked().filter((q) => q.from && q.to && q.from > q.to)).toEqual([]);
   });
 });

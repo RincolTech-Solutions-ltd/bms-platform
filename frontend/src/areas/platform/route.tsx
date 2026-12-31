@@ -5,8 +5,9 @@ import { api } from '../../api/client';
 import { platformMe } from '../../api/onboarding';
 import { saveWithoutAnswer, signedOutOfTab, useTabWork } from '../../app/tab-work';
 import { BusyButton } from '../../app/ui/BusyButton';
+import { SignInUnchecked } from '../../app/ui/SignInUnchecked';
 import { SideMenu, SideNav, useIsPhone } from '../../components/side-menu';
-import { getAccessToken, refreshSession, setAccessToken, setSessionScope, subscribe } from '../../auth/session';
+import { getAccessToken, onSignInPause, refreshSession, setAccessToken, setSessionScope, signInPause, subscribe } from '../../auth/session';
 import { SignOutWarning } from '../../offline/sign-out-warning';
 import { TourProvider } from '../../tour/host';
 import { OPERATOR } from '../../tour/tours-operator';
@@ -22,6 +23,7 @@ function PortalLayout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const token = useSyncExternalStore(subscribe, getAccessToken);
+  const signInWaits = useSyncExternalStore(onSignInPause, signInPause) !== null;
   const [restoring, setRestoring] = useState(token === null);
   const [busy, setBusy] = useState(false);
   const [askSignOut, setAskSignOut] = useState(0);
@@ -56,10 +58,16 @@ function PortalLayout() {
   }
 
   if (restoring || !me.data || !tabReady) {
+    if (signInWaits) return <SignInUnchecked busy={me.isFetching} ask={me.refetch} />;
     return me.isError ? (
-      <p role="alert" className="alert alert-danger">
-        Could not load your profile. Sign in again.
-      </p>
+      <div role="alert" className="alert alert-danger stack">
+        <p>Could not load your profile.</p>
+        <p>
+          <BusyButton type="button" busy={me.isFetching} onClick={() => void me.refetch()}>
+            Try again
+          </BusyButton>
+        </p>
+      </div>
     ) : (
       <p role="status" className="loading">
         Loading
