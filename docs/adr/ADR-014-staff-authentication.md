@@ -460,15 +460,20 @@ refuses the tokens it has just given out (clocks far apart, a wrong key after a 
 
 **Decision.**
 
-1. The app counts the renewals since the server last took a token. A request sent again after a renewal and answered, or the profile
-   answered, sets the count back to none. No other read does: a server that refuses the profile alone would otherwise never be stopped.
-2. After three such renewals in a row the next one waits a minute (`RENEWALS_UNPROVEN_MOST`, `SIGN_IN_PAUSE_MS` in
+1. The app counts the renewed tokens the server refuses with 401, each token once, and only within a minute of its renewal: refused
+   later it has simply ended, as every token does. A request sent again after a renewal and answered, or the profile answered, sets the
+   count back to none. No other read does: a server that refuses the profile alone would otherwise never be stopped.
+2. After three such tokens in a row the next renewal waits a minute (`RENEWALS_REFUSED_MOST`, `SIGN_IN_PAUSE_MS` in
    `auth/session.ts`). After that one renewal is let through each minute, or at once when the person presses Try again.
 3. While it waits a renewal reads as "no answer", never as a refusal (ADR-222): nobody is signed out, and a sale stays on the phone. Only our
    API's own refusal of the refresh cookie ends a session, as before.
 4. The staff area says "Your sign-in could not be checked", that the person is still signed in, and offers Try again. The open page stays.
+   The platform console says the same while its profile is not there, and offers Try again too when the profile got no answer.
+5. An upload and feedback, sent outside the API client, say the same words while it waits, and that it was not sent. When the renewal got no
+   answer they say to check the connection. "Your session has ended" stays for a session the server ended.
 
-A slow or missing network never counts: only an answered renewal does.
+A slow or missing network never counts: an answer that was lost and a failure of the server (5xx) say nothing about the token. If every
+answer after a renewal is lost, nothing is counted and nothing waits; each try then ends with its own lost answer, so it is no endless run.
 
 **Consequences.** The phone recovers by itself within a minute of the server being right again. Until then each open tab renews once a
-minute. The platform console has the same stop, without the notice. **Tests.** `refresh-retry.test.ts`, `route.dom.test.tsx`.
+minute. **Tests.** `refresh-retry.test.ts`, `post-file.test.ts`, and `route.dom.test.tsx` of the staff area and of the platform console.

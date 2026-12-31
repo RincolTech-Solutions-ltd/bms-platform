@@ -97,6 +97,11 @@ same on "all screens and pages and views". Four things in our app worked against
    tapped on Cash summary before its days had loaded, shut by itself when they arrived and pushed their levels over its step.
    Such a seed waits while an overlay's step is current and is written once the history is back on the screen's own step.
 
+**Amendment of 2026-12-31 (issue #1814).** Days chosen that leave out an opened period close it. Where the days are no step of their own
+(Past usage, a named choice on Past purchases and the cash lists), the closed levels' steps are taken off the history (`leave` in
+`drill-ui.tsx`), or Back would show the same screen again. Each level's step says which path it was opened from (`drillUnder`), so only
+steps opened one level at a time are taken off; any other is corrected in place.
+
 ## Consequences
 
 **Better:** the arrow, the phone's Back, swipe-back and a reload agree on one place, in the order opened, on every staff screen
