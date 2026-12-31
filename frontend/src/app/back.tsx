@@ -178,12 +178,10 @@ export function writeDrill(open: DrillPath, push: boolean): void {
   writeParams({ [DRILL_PARAM]: drillToParam(open) }, push, { drillUnder: drillToParam(currentDrill()) });
 }
 
-/** The path the current step's level was opened from, when that is a level above it (issue #1814). */
+/** The path the current step was opened from, which is the step under it (issues #1814, #1816): a level above, or a deeper one for a crumb. */
 export function drillUnder(): Map<string, string> | undefined {
   const text = (window.history.state as { drillUnder?: unknown } | null)?.drillUnder;
-  if (typeof text !== 'string' || !hasEarlierStep()) return undefined;
-  const [under, now] = [drillFromParam(text), currentDrill()];
-  return under.size < now.size && [...under.keys()].every((k) => now.has(k)) ? under : undefined;
+  return typeof text === 'string' && hasEarlierStep() ? drillFromParam(text) : undefined;
 }
 
 /**

@@ -16,6 +16,14 @@ const RETAIL = 'retail';
 export const soldAsRows = (groups: SalesSummaryGroup[]): SalesSummaryGroup[] =>
   groups.some((g) => g.key !== RETAIL && (g.sales_count ?? 0) > 0) ? groups.filter((g) => (g.sales_count ?? 0) > 0) : [];
 
+/** A sale with both kinds is in both rows, so the numbers of sales can come to more than the total (issue #1821); the money never does. */
+const BOTH_KINDS = 'A sale with both kinds counts in both rows.';
+
+/** Says so under the rows, only where it shows. */
+export function BothKinds({ rows, total }: { /** The number of sales of each row. */ rows: (number | undefined)[]; total: number }) {
+  return rows.reduce<number>((n, r) => n + (r ?? 0), 0) > total ? <p className="hint">{BOTH_KINDS}</p> : null;
+}
+
 /** `offered`: the server says this business has price lists (`available_levels`), so any other is not asked at all. */
 export function useSoldAs(filter: GroupedFilter, range: { from?: string; to: string }, offered: boolean): SalesSummaryGroup[] {
   const { query, items } = useGroupLevel('sold_as', { ...filter, soldAs: undefined }, range, offered);
@@ -29,7 +37,7 @@ function metaOf(g: SalesSummaryGroup, profit: boolean): string {
   return g.profit_minor === undefined ? count : `${count}, profit ${money(g.profit_minor)}`;
 }
 
-export function SoldAsCard({ groups, view, onPick }: { groups: SalesSummaryGroup[]; view: ReportView; /** Opens the items sold this way. */ onPick: (key: string) => void }) {
+export function SoldAsCard({ groups, total, view, onPick }: { groups: SalesSummaryGroup[]; /** The page's own number of sales. */ total: number; view: ReportView; /** Opens the items sold this way. */ onPick: (key: string) => void }) {
   if (groups.length === 0) return null;
   const profit = view === 'profit';
   const shown = (minor: number | undefined) => (minor === undefined ? undefined : money(minor));
@@ -38,6 +46,7 @@ export function SoldAsCard({ groups, view, onPick }: { groups: SalesSummaryGroup
       <RowList label="Sold as">
         {groups.map((g) => <ListRow key={g.key} title={g.label ?? 'Unknown'} meta={metaOf(g, profit)} amount={shown(profit ? g.profit_minor : (g.total_minor ?? 0))} onClick={() => onPick(g.key ?? '')} />)}
       </RowList>
+      <BothKinds rows={groups.map((g) => g.sales_count)} total={total} />
     </Card>
   );
 }

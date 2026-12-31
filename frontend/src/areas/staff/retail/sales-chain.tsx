@@ -294,12 +294,7 @@ function LinesUnder({ sel, group, filter, enabled, renderLines }: {
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline, enabled)) return <NothingSaved />;
   const error = shownError(query);
   if (error || isFetchNextPageError) {
-    return (
-      <>
-        <Problem error={error} />
-        <button type="button" onClick={() => void (isFetchNextPageError ? fetchNextPage() : query.refetch())}>Try again</button>
-      </>
-    );
+    return <Problem error={error ?? query.error} retry={() => void (isFetchNextPageError ? fetchNextPage() : query.refetch())} />;
   }
   if (!query.data || query.isPlaceholderData || hasNextPage) return <p className="loading">Loading</p>;
   return <>{renderLines(sel, group, new Set(items.map((g) => g.key ?? '')))}</>;
@@ -404,8 +399,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
         return (
           <>
             {place}
-            <Problem error={failed} />
-            <button type="button" onClick={() => void query.refetch()}>Try again</button>
+            <Problem error={failed} retry={() => void query.refetch()} />
           </>
         );
       }
@@ -428,8 +422,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
     return (
       <>
         {place}
-        <Problem error={error} />
-        <button type="button" onClick={() => void query.refetch()}>Try again</button>
+        <Problem error={error} retry={() => void query.refetch()} />
       </>
     );
   }

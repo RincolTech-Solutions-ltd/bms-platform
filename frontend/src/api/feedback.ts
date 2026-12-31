@@ -1,5 +1,5 @@
 import { getAccessToken, refreshSession, tenantHeaders } from '../auth/session';
-import { api, notRenewedWords, problemOf, whileSending } from './client';
+import { api, notRenewedWords, problemOf, SIGN_IN_NOT_SENT, whileSending } from './client';
 import type { components } from './schema';
 import { clientBuildFields } from '../app/about';
 
@@ -60,7 +60,12 @@ export async function sendFeedback(body: FeedbackSend): Promise<FeedbackItem> {
     response = await whileSending(async () => {
       const first = await once();
       if (first.status !== 401) return first;
-      if (await refreshSession()) return once();
+      if (await refreshSession()) {
+        const second = await once();
+        // Refused with the token just given out, which says nothing of the session (issue #1816).
+        if (second.status === 401) notRenewed = SIGN_IN_NOT_SENT;
+        return second;
+      }
       notRenewed = notRenewedWords(SEND_FAILED);
       return first;
     });

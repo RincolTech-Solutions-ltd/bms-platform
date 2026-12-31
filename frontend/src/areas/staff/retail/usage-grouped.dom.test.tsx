@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { StockMovement, UsageSummaryQuery } from '../../../api/retail';
@@ -9,6 +9,7 @@ import { summariseUsage } from '../../../api/retail-grouping-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
 import { takeDays } from '../../../app/ui/days-kit';
+import { writeDrillPath } from './drill-ui';
 
 // Past usage and damage grouped by shop, year, month, day, category and item with totals (issue #816, as the owner's old app
 // did; the year and the day of issue #1139, as All sales opens): the
@@ -214,6 +215,84 @@ describe('Past usage and damage grouped (issue #816)', () => {
     await head(/^2026/);
     window.history.back();
     await head(/^Test Branch B/);
+  });
+
+  // Issue #1816: the three ways a Back or a Forward still met the closed period.
+  const drill = () => (JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]') as unknown[]).length;
+  const crumbs = () => screen.getByRole('navigation', { name: 'Where you are' }).textContent;
+  const step = () => (window.history.state as { __TSR_index?: number } | null)?.__TSR_index;
+  const still = () => act(() => new Promise<void>((done) => setTimeout(done, 150)));
+
+  it('opened again with a remembered place outside its days: the first Back is a level up (issue #1816)', async () => {
+    arrange(true);
+    writeDrillPath(admin.user_id ?? 'staff', 'usage', new Map([[`/branch:${a}`, 'Test Branch A'], [`/branch:${a}/year:2026`, '2026'], [`/branch:${a}/year:2026/month:2026-07`, 'July 2026'], [`/branch:${a}/year:2026/month:2026-07/day:2026-07-04`, 'Saturday 4 July 2026']]));
+    window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/usage-history');
+    render(show(admin));
+    await head(/^October 2026/);
+    expect(crumbs()).toBe('AllTest Branch A2026');
+    await stepsOff(2);
+    window.history.back();
+    await head(/^2026/);
+    expect(crumbs()).toBe('AllTest Branch A');
+  });
+
+  it('a crumb tapped from deeper, then days without that month: one Back shows another screen (issue #1816)', async () => {
+    arrange(true);
+    window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/usage-history?drill=%5B%5D');
+    render(show(admin));
+    fireEvent.click(await head(/^Test Branch A/));
+    fireEvent.click(await head(/^2026/));
+    fireEvent.click(await head(/^September 2026/));
+    fireEvent.click(await head(/^Friday 25 September 2026/));
+    await head(/^Test lights/);
+    // To a crumb inside the month that closes.
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Where you are' })).getByRole('button', { name: 'September 2026' }));
+    await head(/^Friday 25 September 2026/);
+    takeDays('This month');
+    await head(/^October 2026/);
+    await stepsOff(2);
+    await still();
+    window.history.back();
+    await head(/^2026/);
+    expect(crumbs()).toBe('AllTest Branch A');
+  });
+
+  it('a crumb tapped above the month, then days without it: one Back is a level up (issue #1816)', async () => {
+    arrange(true);
+    window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/usage-history?drill=%5B%5D');
+    render(show(admin));
+    fireEvent.click(await head(/^Test Branch A/));
+    fireEvent.click(await head(/^2026/));
+    fireEvent.click(await head(/^September 2026/));
+    await head(/^Friday 25 September 2026/);
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Where you are' })).getByRole('button', { name: '2026' }));
+    await head(/^September 2026/);
+    takeDays('This month');
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: /^September 2026/ })).toHaveLength(0));
+    await stepsOff(2);
+    await still();
+    window.history.back();
+    await head(/^2026/);
+    expect(crumbs()).toBe('AllTest Branch A');
+  });
+
+  it('Forward after a month closed stays where the screen is, in the address too (issue #1816)', async () => {
+    arrange(true);
+    window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/usage-history?drill=%5B%5D');
+    render(show(admin));
+    fireEvent.click(await head(/^Test Branch A/));
+    fireEvent.click(await head(/^2026/));
+    fireEvent.click(await head(/^September 2026/));
+    await head(/^Friday 25 September 2026/);
+    takeDays('This month');
+    await head(/^October 2026/);
+    await stepsOff(2);
+    const at = step();
+    window.history.forward();
+    await still();
+    expect(drill()).toBe(2);
+    expect(step()).toBe(at);
+    expect(crumbs()).toBe('AllTest Branch A2026');
   });
 
   // Issue #1139: a custom period at the top limits the years, months and days, and their totals are for it alone.

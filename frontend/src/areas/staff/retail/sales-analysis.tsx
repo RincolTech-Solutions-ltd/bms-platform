@@ -23,6 +23,7 @@ import { Segmented } from '../../../app/ui/Segmented';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { ItemByShopReport } from './item-by-shop';
 import { salesWord } from './sales-grouped-state';
+import { BothKinds } from './sold-as';
 import { Amounts } from '../../../components/Amounts';
 
 // Sales analysis (issue #149, step 1): totals over time and by branch, category, item and seller for a
@@ -121,7 +122,7 @@ function Stocked({ items, total, empty }: { items: StockedItem[]; total: number;
  * Retail and each price list used (issue #1817, ADR-255), a row that opens to the items sold that way. The server sends them only when
  * something was sold at a price list in these days, and they add up to the totals above, goods taken back included.
  */
-function SoldAsRows({ groups, profit }: { groups: SoldAs[]; profit: boolean }) {
+function SoldAsRows({ groups, total, profit }: { groups: SoldAs[]; total: number; profit: boolean }) {
   return (
     <Section title="Sold as">
       <FoldedRows label="Sold as">
@@ -139,6 +140,7 @@ function SoldAsRows({ groups, profit }: { groups: SoldAs[]; profit: boolean }) {
           );
         })}
       </FoldedRows>
+      <BothKinds rows={groups.map((g) => g.sale_count)} total={total} />
     </Section>
   );
 }
@@ -186,7 +188,7 @@ export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
       )}
       {profit && <Hint>Profit here is sales less the cost the items had when they were sold. Usage, damage and stock count differences are in Daily profit.</Hint>}
 
-      {(data.sold_as ?? []).length > 0 && <SoldAsRows groups={data.sold_as ?? []} profit={profit} />}
+      {(data.sold_as ?? []).length > 0 && <SoldAsRows groups={data.sold_as ?? []} total={totals.sale_count ?? 0} profit={profit} />}
 
       {shown(series) && <Section title="Over time">
         {series.length === 0 ? <Empty /> : (

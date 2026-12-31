@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openLayout, settle } from './open';
+import { onDay, openLayout, settle } from './open';
 
 // The cash lists, who owes and the supplier pages as rows (issue #1513, part of #1408; docs/ui-rules.md rule 68) in a real browser: a row
 // is at most 72px high and holds no button of its own, no red button stands on a list, enough rows are on the first screen, and
@@ -22,8 +22,9 @@ const TOP_BAR = 72;
 const LISTS = ['expenses', 'savings', 'banking', 'withdrawals', 'advances', 'suppliers', 'payables'];
 const ROW = 'main .row-list .list-row';
 
-async function open(name: string, width: number, height: number, theme = 'light', more = ''): Promise<Page> {
+async function open(name: string, width: number, height: number, theme = 'light', more = '', day = ''): Promise<Page> {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 1024, isMobile: width < 1024 });
+  if (day) await onDay(page, day);
   await openLayout(page, `layout/money-pages.html?page=${name}&theme=${theme}${more}`, page.locator(more ? 'main .key-figure-value' : ROW));
   await settle(page.locator('main'));
   return page;
@@ -55,9 +56,11 @@ async function faults(page: Page) {
 }
 
 // The rows on the first screen, a row counted when its name shows above the bar at the bottom.
-describe.each([[412, 915, 7], [360, 760, 4]])('rows on a phone %i by %i', (width, height, atLeast) => {
+// In a new year most days in the lists are of the last one and carry their year (issue #1832): the rows stay as low, and as many.
+describe.each([[412, 915, 7, ''], [360, 760, 4, ''], [412, 915, 7, '2027-01-02'], [360, 760, 4, '2027-01-02']])('rows on a phone %i by %i, at least %i of them %s', (width, height, atLeast, day) => {
   it.each(LISTS)('%s: low rows with no buttons on them, enough of them at once', async (name) => {
-    const page = await open(name, width, height);
+    const page = await open(name, width, height, 'light', '', day);
+    if (day && !['expenses', 'payables'].includes(name)) expect(await page.locator('main').innerText(), 'a day of last year').toMatch(/ Dec 2026/);
     const seen = await page.evaluate(({ sel, top }) => {
       const bar = document.querySelector('.action-bar')?.getBoundingClientRect().top ?? window.innerHeight;
       const rows = [...document.querySelectorAll<HTMLElement>(sel)].filter((e) => e.getBoundingClientRect().height > 0);

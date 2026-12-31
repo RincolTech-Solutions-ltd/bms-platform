@@ -156,10 +156,15 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
   useEffect(() => {
     // Seeded once (StrictMode runs this twice; the second finds the path already in the address): the step under it is the
     // top, then one pushed step per level, as if each had been tapped in turn.
+    // Issue #1832: every write is heard by `read` below, which then showed the level above the last one, so a list whose rows came
+    // while a sheet was open stood one level above its address. The list already shows the whole path: nothing is read meanwhile.
+    let seeding = false;
     const seed = () => {
+      const path = [...latest.current];
+      seeding = true;
       writeDrill(new Map(), false);
-      const keys = [...latest.current.keys()];
-      for (let i = 1; i <= keys.length; i++) writeDrill(new Map([...latest.current].slice(0, i)), true);
+      for (let i = 1; i <= path.length; i++) writeDrill(new Map(path.slice(0, i)), true);
+      seeding = false;
     };
     const already = hasDrillParam() && sameDrill(currentDrill(), first.open);
     // Issue #1166: a list whose rows arrive while a sheet is open (Custom tapped on Cash summary before its days had loaded)
@@ -172,6 +177,7 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
       seed();
     }
     const read = () => {
+      if (seeding) return;
       if (pendingSeed.current) {
         if (overlayOpen()) return;
         pendingSeed.current = false;
@@ -189,8 +195,6 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
     // Once per mount: the address is read again on every step after that.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  /** The step `leave` is taking off, until the history has moved. */
-  const leaving = useRef<string | undefined>(undefined);
   const write = (next: DrillOpen, push: boolean) => {
     if (sameDrill(next, latest.current)) return;
     latest.current = next;
@@ -199,28 +203,63 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
     setOpen(next);
     writeDrill(next, push);
   };
-  return {
-    open,
-    go: (update: (open: DrillOpen) => DrillOpen) => write(update(latest.current), true),
-    /** The current step corrected in place (a choice the list no longer has), never a step of its own. */
-    swap: (update: (open: DrillOpen) => DrillOpen) => write(update(latest.current), false),
-    /**
-     * Levels the list closed itself (issue #1814): their steps are taken off, one after the other, so the next Back is a level up and never
-     * the same screen again. A step that was not opened one level at a time (days with a step of their own, a link) is corrected in place.
-     */
-    leave: (update: (open: DrillOpen) => DrillOpen) => {
-      const at = currentDrill();
-      const next = update(at);
-      const step = stepKey(window.history.state);
-      if (sameDrill(next, at) || (step !== undefined && leaving.current === step)) return;
-      if ((drillUnder()?.size ?? -1) < next.size) return write(next, false);
+  /** What the days chosen leave of a path, on a list that closes the periods they have none of (issue #1814). */
+  const shut = useRef<((open: DrillOpen) => DrillOpen) | null>(null);
+  /** The step being taken off, until the history has moved. */
+  const leaving = useRef<string | undefined>(undefined);
+  /**
+   * The history follows what the list closed (issues #1814, #1816): a step that shows the same screen as the step under it is taken off,
+   * one after the other, so the next Back is always another screen, whether the levels were tapped, remembered, reached by a crumb or by
+   * Forward. A closed step with another screen under it (a link) is corrected in place.
+   */
+  const settle = () => {
+    const step = stepKey(window.history.state);
+    if (!shut.current || pendingSeed.current || overlayOpen() || (step !== undefined && leaving.current === step)) return;
+    const at = currentDrill();
+    const next = shut.current(at);
+    // A path of other levels (an older Group by) is not this list's to correct here.
+    if (next.size > 0 && !fitsNow.current(next)) return;
+    const under = drillUnder();
+    const closed = !sameDrill(next, at);
+    if (under && sameDrill(shut.current(under), next) && (closed || !sameDrill(under, next))) {
       leaving.current = step;
       takeOwnStepOff(() => {
         const ours = !overlayOpen() && stepKey(window.history.state) === step;
         if (!ours) leaving.current = undefined;
         return ours;
       });
-    },
+    } else if (closed) write(next, false);
+  };
+  const settleNow = useRef(settle);
+  settleNow.current = settle;
+  /** Keeps the history to what `fit` leaves of every path, until the returned stop is called. */
+  const [within] = useState(() => (fit: (open: DrillOpen) => DrillOpen) => {
+    shut.current = fit;
+    const page = window.location.pathname;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // A moment later: the arrival's own steps are written by then, and the list has read the days of the step it landed on.
+    const soon = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { if (window.location.pathname === page) settleNow.current(); }, 0);
+    };
+    const popped = () => {
+      leaving.current = undefined;
+      soon();
+    };
+    soon();
+    window.addEventListener('popstate', popped);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('popstate', popped);
+      if (shut.current === fit) shut.current = null;
+    };
+  });
+  return {
+    open,
+    go: (update: (open: DrillOpen) => DrillOpen) => write(update(latest.current), true),
+    /** The current step corrected in place (a choice the list no longer has), never a step of its own. */
+    swap: (update: (open: DrillOpen) => DrillOpen) => write(update(latest.current), false),
+    within,
     reset: () => write(new Map(), false),
   };
 }

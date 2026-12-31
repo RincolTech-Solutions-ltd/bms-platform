@@ -368,8 +368,7 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
   return (
     <>
       {query.isPending && <p className="loading">Loading</p>}
-      <Problem error={shownError(query)} />
-      {shownError(query) && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
+      <Problem error={shownError(query)} retry={() => void query.refetch()} />
       <SearchResults fetching={query.isPlaceholderData}>
       {query.data && (byAmount && items.length > 0 ? (
         <AmountGroups key={byAmount} items={items} view={byAmount} more={query.hasNextPage} renderSales={(list) => <SaleList items={list} today={today} credit={credit} onOpen={onOpen} branchOf={branchOf} term={term} action={actionOf} saved={saved} />} />
@@ -437,10 +436,8 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false }:
   return (
     <>
       {(query.isPending || (incomplete && !isFetchNextPageError)) && <p className="loading">Loading</p>}
-      <Problem error={shownError(query)} />
-      {(shownError(query) || isFetchNextPageError) && (
-        <button type="button" onClick={() => (isFetchNextPageError ? void fetchNextPage() : void query.refetch())}>Try again</button>
-      )}
+      {/* Older sales that did not come say why, with their Try again. */}
+      <Problem error={shownError(query) ?? (isFetchNextPageError ? query.error : null)} retry={() => (isFetchNextPageError ? void fetchNextPage() : void query.refetch())} />
       {query.data && !incomplete && (rows.length === 0 && !hasNextPage ? <p className="empty-state">No sales here.</p> : (
         <>
           {total && <p className="rt-group-note"><Amounts>{total}</Amounts></p>}

@@ -78,6 +78,11 @@ describe('sales analysis', () => {
     expect(html).toContain('Profit UGX 1,500');
     expect(html).toContain('2 sales for UGX 4,500, margin 33.33%');
     expect(html).toContain('Showing 1 of 12.');
+    // Issue #1821: said only where the numbers of sales come to more than the total.
+    const both = 'A sale with both kinds counts in both rows.';
+    const counted = (sale_count: number) => renderToString(<SalesAnalysisView data={{ ...withProfit, totals: { ...withProfit.totals, sale_count }, sold_as: soldAs }} />);
+    expect(counted(2)).toContain(both);
+    expect(counted(3)).not.toContain(both);
     const seller = renderToString(<SalesAnalysisView data={{ ...stripped(), sold_as: soldAs.map(({ gross_profit_minor: _, margin_bp: __, ...g }) => ({ ...g, items: [] })) }} />);
     expect(seller).toContain('Wholesale');
     expect(seller).not.toMatch(/profit|margin/i);

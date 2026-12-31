@@ -98,9 +98,13 @@ same on "all screens and pages and views". Four things in our app worked against
    Such a seed waits while an overlay's step is current and is written once the history is back on the screen's own step.
 
 **Amendment of 2026-12-31 (issue #1814).** Days chosen that leave out an opened period close it. Where the days are no step of their own
-(Past usage, a named choice on Past purchases and the cash lists), the closed levels' steps are taken off the history (`leave` in
+(Past usage, a named choice on Past purchases and the cash lists), the closed levels' steps are taken off the history (`within` in
 `drill-ui.tsx`), or Back would show the same screen again. Each level's step says which path it was opened from (`drillUnder`), so only
 steps opened one level at a time are taken off; any other is corrected in place.
+
+**Added on 2027-01-01 (issue #1816).** The rule is now about what the person sees: a step that shows the same screen as the step under it, because
+a period closed, is taken off. That holds however the step came to be: a remembered place opened outside the days, a crumb tapped from
+deeper, or the browser's Forward onto a closed period, which returns to the open step. It is looked at when the days change and after every step.
 
 ## Consequences
 

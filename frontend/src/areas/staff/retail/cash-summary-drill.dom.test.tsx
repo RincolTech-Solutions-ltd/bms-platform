@@ -242,6 +242,48 @@ describe('the Cash summary page (issue #1164)', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('Cash that should be in the shop')).toBeTruthy();
   });
+
+  // Issue #1832: the levels written when the sheet closes were read back one by one, so the list stood one level above the one in
+  // the address. Whether it happened hung on whether the days came before or after the sheet was gone.
+  it.each([
+    ['the days of the newest month', ['2026-12-15', '2026-12-14'], ['All', '2026', 'December 2026']],
+    ['the one day of the newest month', ['2026-12-01', '2026-11-30'], ['All', '2026', 'December 2026']],
+  ])('opens %s the same whether they come before the sheet is closed or after', async (_name, days, names) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${days[0]}T12:00:00+03:00`) });
+    const drawn = async (first: 'days' | 'sheet') => {
+      window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/cash-summary');
+      let answer: (value: Awaited<ReturnType<typeof retail.cashDaily>>) => void = () => {};
+      vi.spyOn(retail, 'cashDaily').mockImplementation(() => new Promise((done) => { answer = done; }));
+      render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <StaffContext.Provider value={{ me: admin, branch: a }}><CashSummary /></StaffContext.Provider>
+        </QueryClientProvider>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /^Days/ }));
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Days' })).getByText('Last 7 days'));
+      const sheetGone = () => waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect((window.history.state as { overlay?: number } | null)?.overlay ?? 0).toBe(0);
+      });
+      await sheetGone();
+      otherDays();
+      const come = () => act(async () => answer({ currency: 'UGX', from: days[1], to: days[0], items: days.map((d) => day(a, d)) }));
+      const close = async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+        await sheetGone();
+      };
+      if (first === 'days') { await come(); await close(); } else { await close(); await come(); }
+      await waitFor(() => expect(new URLSearchParams(window.location.search).get('drill') ?? '').toContain(days[0]!.slice(0, 7)));
+      await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
+      const seen = { address: new URLSearchParams(window.location.search).get('drill'), names: trailNames(), text: document.body.querySelector('[data-tour="cash-days"]')?.textContent };
+      cleanup();
+      return seen;
+    };
+    const after = await drawn('sheet');
+    expect(after.names.slice(0, 3)).toEqual(names);
+    expect(await drawn('days')).toEqual(after);
+    vi.useRealTimers();
+  });
 });
 
 describe('the figures of a row on a phone (issue #1406)', () => {

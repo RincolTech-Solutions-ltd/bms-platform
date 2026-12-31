@@ -117,6 +117,15 @@ describe('postFile', () => {
     }
   });
 
+  it('says the same when the second try is refused before the wait has begun (issue #1816)', async () => {
+    FakeXhr.replies = [{ status: 401, body: { code: 'token_expired' } }, { status: 401, body: { code: 'token_expired' } }];
+    const refused = await failure(upload());
+    expect(FakeXhr.sent).toHaveLength(2);
+    expect(refused.message).toMatch(/^Your sign-in could not be checked\. You are still signed in and nothing you saved is lost\./);
+    expect(refused.message).toContain('not sent');
+    expect(unknownOutcome(refused)).toBe(false);
+  });
+
   it('maps the server\'s refusals to plain words that are not seen as a lost answer', async () => {
     FakeXhr.replies = [{ status: 413, body: { code: 'file_too_large' } }];
     const big = await failure(upload());
