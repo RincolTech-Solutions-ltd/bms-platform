@@ -4,11 +4,12 @@ import type { PriceList, PriceListItem, Product, ResolvedLine, WholesalePrice, W
 import type { ListChange } from '../api/saved-items';
 import { lineTotalMinor, milliOf, qtyString } from '../areas/staff/retail/maths';
 import { baseQtyMilli, chosenPack, packPriceFromPiece } from '../areas/staff/retail/units-state';
-import { PRICELIST_MANAGE, PRICE_LISTS, capabilityOn, holds } from '../areas/staff/retail/permissions';
+import { PRICELIST_MANAGE, PRICELIST_USE, PRICE_LISTS, SALE_CREATE, capabilityOn, holds, holdsAt } from '../areas/staff/retail/permissions';
 import { newItemRef, type OutboxItem } from './outbox';
 import type { Catalogue } from './store';
 
-// The price lists on the phone (issue #1613, ADR-243): kept with the items copy, for whoever sets them, so Sell takes a price from a list
+// The price lists on the phone (issue #1613, ADR-243): kept with the items copy, for whoever sets them and, of the lists opened to staff
+// (issue #1808, ADR-254), for whoever sells, so Sell takes a price from a list
 // and Buy stock shows the prices as they are now with no network. A price saved with Quick add or Buy stock is put in the copy from the
 // server's answer; one still waiting on the phone is read from the entry that holds it. Only the prices are kept, never a cost.
 
@@ -21,11 +22,24 @@ export const WHOLESALE = 'Wholesale';
  */
 export interface SavedPrice { product_id: string; unit_id: string; min_qty: string; price_minor: number; valid_from?: string; valid_to?: string; ended_by?: string }
 
-/** A list that is switched on. `made`: made on this phone and not sent yet, under its temporary id. */
-export interface SavedPriceList { id: string; name: string; strict: boolean; prices: SavedPrice[]; made?: true }
+/** A list that is switched on. `staff`: opened to everyone who sells. `made`: made on this phone and not sent yet, under its temporary id. */
+export interface SavedPriceList { id: string; name: string; strict: boolean; prices: SavedPrice[]; staff?: true; made?: true }
 
-/** Whoever sets the lists has them on the phone: a list is what a customer was promised, so nobody else does. */
-export const keepsPriceLists = (me: Pick<Me, 'permissions' | 'module_capabilities'>): boolean => capabilityOn(me, 'retail', PRICE_LISTS) && holds(me, PRICELIST_MANAGE);
+type Who = Pick<Me, 'permissions' | 'module_capabilities'>;
+
+/** This person sets the price lists of a business that uses them. */
+export const setsPriceLists = (me: Who): boolean => capabilityOn(me, 'retail', PRICE_LISTS) && holds(me, PRICELIST_MANAGE);
+
+/** Whoever sets the lists has them on the phone, and whoever sells has those opened to staff: any other is what a customer was promised. */
+export const keepsPriceLists = (me: Who): boolean => setsPriceLists(me) || (capabilityOn(me, 'retail', PRICE_LISTS) && holds(me, SALE_CREATE));
+
+/** The lists of the copy this person may still have there: a list closed to staff, or a right taken away, leaves nothing behind. */
+export const listsFor = (me: Who, lists: SavedPriceList[] | undefined): SavedPriceList[] | undefined =>
+  (!keepsPriceLists(me) ? undefined : setsPriceLists(me) || !lists?.some((l) => !l.staff) ? lists : lists.filter((l) => l.staff));
+
+/** May sell at this shop from any list, as the owner does; anyone else who sells there takes only a list opened to staff (the server's rule). */
+export const takesAnyList = (me: Pick<Me, 'permissions' | 'permission_scopes' | 'branches'>, branchId: string | null | undefined): boolean =>
+  holdsAt(me, PRICELIST_USE, branchId) && holds(me, PRICELIST_MANAGE);
 
 /** A row of a list as the phone keeps it. */
 export const savedPriceOf = (i: PriceListItem): SavedPrice => ({
@@ -84,9 +98,13 @@ function withRow(list: SavedPriceList, item: PriceListItem, today: string): Save
   return { ...list, prices: over ? rest : [...rest, row] };
 }
 
-/** Whether a list was switched on whose prices the phone has not: it is read before Sell offers it, never shown without its prices. */
+/**
+ * Whether the lists are read again for this change: a list was switched on whose prices the phone has not, so that Sell never offers it without
+ * them, or a price was saved in a list the phone does not know, such as the Wholesale made with it. The answer of that save does not say whether
+ * staff may use the list (issue #1808).
+ */
 export const listToRead = (catalogue: Catalogue, change: ListChange): boolean =>
-  'list' in change && change.list.active !== false && (change.list.current_items ?? 0) > 0 && !catalogue.priceLists?.some((l) => l.id === change.list.id);
+  'prices' in change ? catalogue.priceLists !== undefined && !catalogue.priceLists.some((l) => l.id === change.prices.price_list_id) : 'list' in change && change.list.active !== false && (change.list.current_items ?? 0) > 0 && !catalogue.priceLists?.some((l) => l.id === change.list.id);
 
 /** The copy with a change the server has just made to the price lists; unchanged when no lists are kept. */
 export function withListChange(catalogue: Catalogue, change: ListChange, today: string = businessToday()): Catalogue {
@@ -102,7 +120,7 @@ function withList(catalogue: Catalogue, lists: SavedPriceList[], list: PriceList
   if (list.active === false) return { ...catalogue, priceLists: rest, listsOff: rest.length === 0 };
   if (listToRead(catalogue, { list })) return { ...catalogue, listsOff: false };
   const held = lists.find((l) => l.id === list.id);
-  return { ...catalogue, listsOff: false, priceLists: [...rest, { id: list.id ?? '', name: list.name ?? '', strict: list.strict === true, prices: held?.prices ?? [] }] };
+  return { ...catalogue, listsOff: false, priceLists: [...rest, { id: list.id ?? '', name: list.name ?? '', strict: list.strict === true, ...(list.staff_may_use ? { staff: true as const } : {}), prices: held?.prices ?? [] }] };
 }
 
 interface Body { wholesale_list_id?: string; wholesale_list_ref?: string; wholesale_prices?: WholesalePrice[]; lines?: { product_id: string; wholesale_prices?: WholesalePrice[] }[] }

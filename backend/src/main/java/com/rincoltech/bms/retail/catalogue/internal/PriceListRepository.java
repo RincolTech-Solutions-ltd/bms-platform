@@ -39,7 +39,7 @@ class PriceListRepository {
     // ---- Lists -------------------------------------------------------------------------------
 
     private static final String SELECT_LIST = """
-            SELECT l.id, l.name, l.currency, l.strict, l.active, l.version,
+            SELECT l.id, l.name, l.currency, l.strict, l.active, l.staff_may_use, l.version,
                    (SELECT count(*) FROM retail_price_list_items i
                      WHERE i.price_list_id = l.id
                        AND (i.valid_to IS NULL OR i.valid_to >= :today AND i.valid_to >= i.valid_from)) AS current_items,
@@ -59,6 +59,7 @@ class PriceListRepository {
                 rs.getString("currency").strip(),
                 rs.getBoolean("strict"),
                 rs.getBoolean("active"),
+                rs.getBoolean("staff_may_use"),
                 rs.getInt("current_items"),
                 rs.getInt("current_products"),
                 rs.getInt("prices_today"),
@@ -89,29 +90,34 @@ class PriceListRepository {
                 .optional();
     }
 
-    void insertList(UUID id, String name, String currency, boolean strict, UUID by) {
+    void insertList(UUID id, String name, String currency, boolean strict, boolean staffMayUse, UUID by) {
         jdbc.sql("""
-                        INSERT INTO retail_price_lists (id, tenant_id, name, currency, strict, created_by)
-                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?)
-                        """).params(id, name, currency, strict, by).update();
+                        INSERT INTO retail_price_lists (id, tenant_id, name, currency, strict, staff_may_use, created_by)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?)
+                        """).params(id, name, currency, strict, staffMayUse, by).update();
     }
 
-    /** The list, unless one of its name exists (names ignore case): two saves that both make the first list make one. */
+    /**
+     * The list Wholesale, opened to everyone who sells (issue #1808), unless one of its name exists (names ignore case): two
+     * saves that both make the first list make one.
+     */
     boolean insertListIfNew(UUID id, String name, String currency, UUID by) {
         return jdbc.sql("""
-                        INSERT INTO retail_price_lists (id, tenant_id, name, currency, strict, created_by)
-                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, false, ?)
+                        INSERT INTO retail_price_lists (id, tenant_id, name, currency, strict, staff_may_use, created_by)
+                        VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, false, true, ?)
                         ON CONFLICT DO NOTHING
                         """).params(id, name, currency, by).update() == 1;
     }
 
     /** Rows changed: 0 when the version moved since it was read. */
-    int updateList(UUID id, String name, boolean strict, boolean active, int expectedVersion) {
+    int updateList(UUID id, String name, boolean strict, boolean active, boolean staffMayUse, int expectedVersion) {
         return jdbc.sql("""
-                        UPDATE retail_price_lists SET name = ?, strict = ?, active = ?, updated_at = now(),
-                               version = version + 1
+                        UPDATE retail_price_lists SET name = ?, strict = ?, active = ?, staff_may_use = ?,
+                               updated_at = now(), version = version + 1
                          WHERE id = ? AND version = ?
-                        """).params(name, strict, active, id, expectedVersion).update();
+                        """)
+                .params(name, strict, active, staffMayUse, id, expectedVersion)
+                .update();
     }
 
     // ---- Items -------------------------------------------------------------------------------

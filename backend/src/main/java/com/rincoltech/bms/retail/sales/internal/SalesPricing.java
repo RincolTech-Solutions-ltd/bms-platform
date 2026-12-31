@@ -35,9 +35,10 @@ import org.springframework.stereotype.Component;
 /**
  * Which price a sale line takes while the {@code price_lists} capability is on (ADR-033, issue #195;
  * docs/specs/trade-capabilities.md section 3.2). The server decides, in this order: the list the sale names (a list
- * other than the customer's own or the customer group's needs {@code retail.pricelist.use}), else the customer's own
- * list, else the customer group's list, else none. In the list, the item for the product and the sale unit with the
- * largest quantity break not above the line's quantity, valid on the sale date. A pack with no such item follows the
+ * other than the customer's own or the customer group's needs {@code retail.pricelist.use}, or the owner's switch that
+ * opens the list to everyone who sells, issue #1808), else the customer's own list, else the customer group's list, else
+ * none. In the list, the item for the product and the sale unit with the largest quantity break not above the line's
+ * quantity, valid on the sale date. A pack with no such item follows the
  * piece (issue #1621, ADR-246): the piece's price in the list times the size of the pack, never more than the pack's
  * own retail price. Nothing in the list for either: the retail price of that unit, unless the list is strict. A price
  * the seller types that differs from the resolved one is an override. Money here is integer minor units; a price worked
@@ -124,34 +125,45 @@ class SalesPricing {
         if (group != null && group.id().equals(requested)) {
             return group;
         }
-        Chosen asked = active(requested, "request");
+        PriceListRef asked =
+                pricing.priceList(requested).filter(PriceListRef::active).orElse(null);
         if (asked == null) {
             problems.add(new FieldProblem(
                     "price_list_id", "unknown_price_list", "No such price list, or it is switched off."));
             return automatic;
         }
-        if (!CurrentPrincipal.require().may(USE, branch)) {
+        if (!mayTake(asked, branch)) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
                     "permission_denied",
                     "Permission denied",
                     "You do not have permission to price a sale from a list other than the customer's own.");
         }
-        return asked;
+        return chosen(asked, "request");
+    }
+
+    /**
+     * Whether the caller may sell at this shop from a list that is not the buyer's: {@code retail.pricelist.use}, or the owner
+     * opened the list to everyone who sells (issue #1808, ADR-254).
+     */
+    private static boolean mayTake(PriceListRef list, UUID branch) {
+        Principal caller = CurrentPrincipal.require();
+        return caller.may(USE, branch) || list.openTo(caller, branch);
     }
 
     /**
      * Issue #1073: whether a sale at this branch for this buyer could be priced from this list without a refusal, as
-     * {@link #choose} decides it: the list is switched on, and it is the buyer's own or group's list or the caller
-     * holds {@code retail.pricelist.use} there. The live floor check passes over any other list, as the sale would
+     * {@link #choose} decides it: the list is switched on, and it is the buyer's own or group's list, one opened
+     * to staff, or the caller holds {@code retail.pricelist.use} there. The live floor check passes over any other list, as the sale would
      * refuse it, so the check never answers for a band set the sale cannot use.
      */
     boolean usable(UUID branch, UUID listId, Customer customer) {
-        Chosen asked = active(listId, "request");
+        PriceListRef asked =
+                pricing.priceList(listId).filter(PriceListRef::active).orElse(null);
         if (asked == null) {
             return false;
         }
-        if (CurrentPrincipal.require().may(USE, branch)) {
+        if (mayTake(asked, branch)) {
             return true;
         }
         Chosen own = own(customer);
@@ -181,7 +193,11 @@ class SalesPricing {
             return null;
         }
         Optional<PriceListRef> list = pricing.priceList(listId).filter(PriceListRef::active);
-        return list.map(l -> new Chosen(l.id(), l.name(), l.strict(), origin)).orElse(null);
+        return list.map(l -> chosen(l, origin)).orElse(null);
+    }
+
+    private static Chosen chosen(PriceListRef l, String origin) {
+        return new Chosen(l.id(), l.name(), l.strict(), origin);
     }
 
     /**

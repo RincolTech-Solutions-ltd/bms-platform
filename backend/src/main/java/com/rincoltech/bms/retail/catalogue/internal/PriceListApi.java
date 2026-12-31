@@ -34,10 +34,22 @@ final class PriceListApi {
             @NotBlank @Size(max = 100) String name,
 
             @Schema(description = "Refuse a product that is not in the list instead of using the retail price")
-            Boolean strict) {}
+            Boolean strict,
+
+            @Schema(
+                    description =
+                            "Everyone who sells can use these prices (issue #1808); absent means yes for a list named Wholesale"
+                                    + " and no for any other")
+            Boolean staffMayUse) {}
 
     @Schema(name = "RetailPriceListUpdate", description = "Omitted fields are unchanged; a list is never deleted")
-    record UpdatePriceListRequest(@Size(min = 1, max = 100) String name, Boolean strict, Boolean active) {}
+    record UpdatePriceListRequest(
+            @Size(min = 1, max = 100) String name,
+            Boolean strict,
+            Boolean active,
+
+            @Schema(description = "Everyone who sells can use these prices (issue #1808)")
+            Boolean staffMayUse) {}
 
     @Schema(name = "RetailPriceList")
     record PriceList(
@@ -46,6 +58,11 @@ final class PriceListApi {
             String currency,
             boolean strict,
             boolean active,
+
+            @Schema(
+                    description =
+                            "Everyone who sells can use these prices (issue #1808): they read the list and may sell from it")
+            boolean staffMayUse,
 
             @Schema(description = "Items that apply today or later")
             int currentItems,

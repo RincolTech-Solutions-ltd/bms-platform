@@ -8,11 +8,12 @@ import type { Customer, Pack, PriceList, Product, ResolvedLine } from '../../../
 // Prices for this sale and the unit choice of an item, as a seller uses them (issue #1502). Every name and figure is invented.
 
 let lists: PriceList[] = [];
+const groups = vi.fn(() => Promise.resolve([{ id: 'g', name: 'Test group', price_list_id: 'w', active: true }]));
 vi.mock('../../../api/retail', async (original) => ({
   ...(await original<typeof import('../../../api/retail')>()),
   retail: {
     listPriceLists: () => Promise.resolve(lists),
-    listCustomerGroups: () => Promise.resolve([{ id: 'g', name: 'Test group', price_list_id: 'w', active: true }]),
+    listCustomerGroups: () => groups(),
   },
 }));
 const { PriceListChoice } = await import('./sale-price-list');
@@ -50,6 +51,14 @@ describe('Prices for this sale', () => {
     expect(chosen()).toEqual(['Wholesale']);
     expect((screen.getByRole('radio', { name: 'Retail' }) as HTMLButtonElement).disabled).toBe(true);
     expect(chose).not.toHaveBeenCalled();
+  });
+
+  it('asks for no customer groups for a seller, who may not read them (issue #1808)', async () => {
+    lists = [{ ...list('w', 'Wholesale'), staff_may_use: true } as PriceList];
+    groups.mockClear();
+    show(<PriceListChoice value={undefined} onChange={() => undefined} customer={grouped} answer={undefined} staff />);
+    await screen.findByRole('radio', { name: 'Wholesale' });
+    expect(groups).not.toHaveBeenCalled();
   });
 
   it('keeps a list the seller chose when a customer with another list is chosen after it', async () => {

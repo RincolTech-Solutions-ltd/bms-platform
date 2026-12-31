@@ -3,7 +3,8 @@
 ## Status: Accepted
 
 Proposed 2026-10-11 (issue #190), accepted on merge. Builds on ADR-020 (retail vertical) and keeps
-its decision 11 (retail is generic). Design: `docs/specs/trade-capabilities.md`.
+its decision 11 (retail is generic). Design: `docs/specs/trade-capabilities.md`. Amended by ADR-254
+(issue #1808): the owner may open a price list to everyone who sells.
 
 ## Context
 

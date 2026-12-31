@@ -1,6 +1,7 @@
 package com.rincoltech.bms.retail.catalogue.internal;
 
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.kernel.AuthenticatedEndpoint;
 import com.rincoltech.bms.kernel.RequiresPermission;
 import com.rincoltech.bms.retail.catalogue.WholesalePrices;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.EndItemRequest;
@@ -39,8 +40,9 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * {@code /api/v1/retail} price list and customer group routes (ADR-033, issue #195; chapter 7 section 7.11.20). All of
  * them answer 404 {@code capability_not_enabled} while the {@code price_lists} capability is off. Reading needs
- * {@code retail.pricelist.manage} too: a list is a customer's negotiated price, so a seller never lists them; the sale
- * asks {@code POST /retail/prices/resolve} for the price it needs.
+ * {@code retail.pricelist.manage} too, since a list may be a customer's negotiated price; whoever sells reads the lists the
+ * owner opened to staff, and those alone (issue #1808, ADR-254): the two reads marked for any signed-in person check it in
+ * {@link PriceListService}.
  */
 @RestController
 @RequestMapping(path = "/api/v1/retail", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -56,8 +58,11 @@ class PriceListController {
     }
 
     @GetMapping("/price-lists")
-    @RequiresPermission("retail.pricelist.manage")
-    @Operation(summary = "The price lists (issue #195)", operationId = "listRetailPriceLists")
+    @AuthenticatedEndpoint(kind = "staff")
+    @Operation(
+            summary =
+                    "The price lists (issue #195); without retail.pricelist.manage a seller gets those opened to staff (issue #1808)",
+            operationId = "listRetailPriceLists")
     PriceListList lists() {
         return service.lists();
     }
@@ -124,7 +129,8 @@ class PriceListController {
     @PatchMapping("/price-lists/{price_list_id}")
     @RequiresPermission("retail.pricelist.manage")
     @Operation(
-            summary = "Rename, make strict or switch a list off under If-Match; never deleted (issue #195)",
+            summary =
+                    "Rename, make strict, open to staff or switch a list off under If-Match; never deleted (issue #195)",
             operationId = "updateRetailPriceList")
     ResponseEntity<PriceList> updateList(
             @PathVariable("price_list_id") UUID id,
@@ -135,9 +141,11 @@ class PriceListController {
     }
 
     @GetMapping("/price-lists/{price_list_id}/items")
-    @RequiresPermission("retail.pricelist.manage")
+    @AuthenticatedEndpoint(kind = "staff")
     @Operation(
-            summary = "The items of a list, by product; ended items only with include_ended (issue #195)",
+            summary =
+                    "The items of a list, by product; ended items only with include_ended and retail.pricelist.manage (issue #195)."
+                            + " A seller reads a list opened to staff; any other is 404 (issue #1808)",
             operationId = "listRetailPriceListItems")
     ItemPage items(
             @PathVariable("price_list_id") UUID id,

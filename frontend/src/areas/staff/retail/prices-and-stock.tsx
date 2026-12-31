@@ -10,12 +10,13 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { EmptyState, SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { stockScope, useReadingAgain } from '../../../offline/item-figures';
-import { EachShop, IN_ALL, IN_STOCK, PhoneHeadings, PhoneLines, Price, Quantity, READING_AGAIN, Warnings, columnsOf, inPacks, linesOf, useOpenLines, type LinesProps, type Read } from './item-lines';
+import { EachShop, IN_ALL, IN_STOCK, ListedPrice, PhoneHeadings, PhoneLines, Price, Quantity, READING_AGAIN, Warnings, columnsOf, inPacks, linesOf, useOpenLines, type LinesProps, type Read } from './item-lines';
 import { PRICES_AND_STOCK, PRICE_LISTS, canUse, capabilityOn, needsOf } from './permissions';
 import { FindBar, NoItem, onlyMatch, useFindTerm } from './phone-find';
 import { ItemLink } from './screen-link';
 import { allBranchesKey } from './stock-elsewhere';
 import { ReadingRest } from './stock-rows';
+import { OpenPriceHints, useOpenPrices, withOpenPrices } from './staff-prices';
 import { BranchRequired, ClosedNotCounted, Gate, NoStockHere, Problem, useBranchView, useIsPhone } from './ui';
 import { Reach } from '../../../offline/not-the-internet';
 
@@ -23,7 +24,8 @@ import { Reach } from '../../../offline/not-the-internet';
 // nothing but a search over it. The figures are the stock list's own reads (the same answers and the same keys as My stock with no
 // filter), so opening it from My stock is instant and the phone keeps it for offline as it keeps My stock. The buying price is a
 // column only when the server sent one: it leaves it out without retail.profit.read at the shop, or at every shop for All branches.
-// The selling price is the item's own, one for the whole business; only a customer on a price list pays another.
+// The selling price is the item's own, one for the whole business; a list the owner opened to staff (issue #1808) stands beside it, and a
+// customer on any other list pays another.
 
 /** On a laptop: the same figures as a table. */
 const TableLines = memo(function TableLines({ lines, columns, open, onToggle }: LinesProps) {
@@ -36,6 +38,7 @@ const TableLines = memo(function TableLines({ lines, columns, open, onToggle }: 
           <th className="num">{lines[0]?.shops ? IN_ALL : IN_STOCK}</th>
           {columns.cost && <th className="num" aria-label={WORDS.buyingPrice}>{WORDS.buyingPrice} <HelpTip tip="averageBuyingPrice" /></th>}
           {columns.sell && <th className="num">{WORDS.sellingPrice}</th>}
+          {columns.lists?.map((l) => <th key={l.id} className="num">{l.name}</th>)}
         </tr>
       </thead>
       <tbody>
@@ -51,9 +54,10 @@ const TableLines = memo(function TableLines({ lines, columns, open, onToggle }: 
                 {l.shops && <div><button type="button" className="btn-sm" aria-expanded={open.has(l.id)} aria-controls={open.has(l.id) ? `${base}-${l.id}` : undefined} aria-label={`Each shop: ${l.name}`} onClick={() => onToggle(l.id)}>Each shop</button></div>}
               </td>
               {columns.cost && <td className="num"><Price minor={l.cost} /></td>}
-              {columns.sell && <td className="num"><Price minor={l.sell} /></td>}
+              {columns.sell && <td className="num"><Price minor={l.sell} /><OpenPriceHints prices={l.open} withOwn={!columns.lists} /></td>}
+              {columns.lists?.map((list) => <td key={list.id} className="num"><ListedPrice line={l} list={list} /></td>)}
             </tr>
-            {l.shops && open.has(l.id) && <tr className="row-detail"><td colSpan={2 + Number(columns.cost) + Number(columns.sell)}><EachShop line={l} id={`${base}-${l.id}`} /></td></tr>}
+            {l.shops && open.has(l.id) && <tr className="row-detail"><td colSpan={2 + Number(columns.cost) + Number(columns.sell) + (columns.lists?.length ?? 0)}><EachShop line={l} id={`${base}-${l.id}`} /></td></tr>}
           </Fragment>
         ))}
       </tbody>
@@ -107,9 +111,14 @@ export function PricesAndStockPage() {
   const search = useLiveSearch();
   const list = useLines(canUse(me, 'pricesAndStock'), all, branchId, search.term);
   const [open, toggle] = useOpenLines();
-  const lines = list.lines;
+  // Issue #1808: the prices staff may use stand beside the selling price, in a column each; a phone has room for one, beside no buying price.
+  const openPrices = useOpenPrices();
+  const lines = useMemo(() => list.lines && withOpenPrices(list.lines, openPrices), [list.lines, openPrices]);
   const { cost, sell } = columnsOf(lines);
-  const columns = useMemo(() => ({ cost, sell }), [cost, sell]);
+  const columns = useMemo(() => {
+    const beside = sell && openPrices.lists.length > 0 && (!phone || (!cost && openPrices.lists.length === 1));
+    return { cost, sell, ...(beside ? { lists: openPrices.lists } : {}) };
+  }, [cost, sell, phone, openPrices]);
   const some = lines !== undefined && lines.length > 0;
   const none = lines !== undefined && lines.length === 0;
   const Lines = phone ? PhoneLines : TableLines;

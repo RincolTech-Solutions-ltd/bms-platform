@@ -7114,7 +7114,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The price lists (issue #195) */
+        /** The price lists (issue #195); without retail.pricelist.manage a seller gets those opened to staff (issue #1808) */
         get: operations["listRetailPriceLists"];
         put?: never;
         /** Create a price list (issue #195) */
@@ -7156,7 +7156,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Rename, make strict or switch a list off under If-Match; never deleted (issue #195) */
+        /** Rename, make strict, open to staff or switch a list off under If-Match; never deleted (issue #195) */
         patch: operations["updateRetailPriceList"];
         trace?: never;
     };
@@ -7167,7 +7167,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The items of a list, by product; ended items only with include_ended (issue #195) */
+        /** The items of a list, by product; ended items only with include_ended and retail.pricelist.manage (issue #195). A seller reads a list opened to staff; any other is 404 (issue #1808) */
         get: operations["listRetailPriceListItems"];
         put?: never;
         /** Add a price: a product in a unit from a quantity and a date; an open ended one replaces the current one from its first day (issue #195) */
@@ -21537,6 +21537,8 @@ export interface components {
              * @description Prices that apply today, those still to start left out (issue #1613)
              */
             prices_today?: number;
+            /** @description Everyone who sells can use these prices (issue #1808): they read the list and may sell from it */
+            staff_may_use?: boolean;
             strict?: boolean;
             /**
              * Format: int32
@@ -21619,6 +21621,8 @@ export interface components {
         };
         RetailPriceListRequest: {
             name: string;
+            /** @description Everyone who sells can use these prices (issue #1808); absent means yes for a list named Wholesale and no for any other */
+            staff_may_use?: boolean;
             /** @description Refuse a product that is not in the list instead of using the retail price */
             strict?: boolean;
         };
@@ -21626,6 +21630,8 @@ export interface components {
         RetailPriceListUpdate: {
             active?: boolean;
             name?: string;
+            /** @description Everyone who sells can use these prices (issue #1808) */
+            staff_may_use?: boolean;
             strict?: boolean;
         };
         /** @description Issue #395: a price list price that was not copied to a new size */

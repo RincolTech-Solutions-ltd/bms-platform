@@ -18,7 +18,7 @@ import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { SkeletonList } from '../../../components/states';
 import { isKept, useEntrySave } from '../../../offline/keep-entry';
-import { keepsPriceLists } from '../../../offline/price-lists';
+import { setsPriceLists } from '../../../offline/price-lists';
 import { useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { useStaff } from '../context';
 import { ExistsPanel, SimilarPanel, existingOf, type ExistingItem } from './catalogue-names';
@@ -57,7 +57,7 @@ type Session = Parameters<typeof holds>[0] & Parameters<typeof holdsAt>[0] & { b
 
 /** True when this person may change something of an item: its quantity at the shop (at any shop when none is chosen), its name or its prices. */
 export function mayChange(me: Session, branchId: string | null): boolean {
-  return holds(me, MANAGE) || holds(me, PRICE) || keepsPriceLists(me) || (branchId !== null ? holdsAt(me, COUNT, branchId) : (me.branches ?? []).some((b) => holdsAt(me, COUNT, b.id ?? '')));
+  return holds(me, MANAGE) || holds(me, PRICE) || setsPriceLists(me) || (branchId !== null ? holdsAt(me, COUNT, branchId) : (me.branches ?? []).some((b) => holdsAt(me, COUNT, b.id ?? '')));
 }
 
 /** The one button, wherever an item is shown, and its sheet. `branchId`: the shop chosen at the top, null while every shop is. */
@@ -480,6 +480,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
         <ul className="row-list fold-rows line-fold">
           <WholesaleRow
             id={id}
+            standing
             wholesale={wholesale}
             item={{ productId: from.id }}
             units={unitsOfItem(from, { unitsOn, costMinor: profit ? from.cost_minor : undefined, retailMinor: sellMinor ?? from.sell_minor ?? null })}

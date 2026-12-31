@@ -49,8 +49,10 @@ function serve() {
   vi.spyOn(api, 'GET').mockImplementation(((path: string) => answer(path)) as never);
 }
 
+// The same object each time, as the engine gives it.
+const NOTHING_KEPT = { items: [], syncing: false, needsSignIn: false };
 const offlineSupport = (reachable: boolean) =>
-  ({ connectivity: { online: () => reachable, subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => ({ items: [], syncing: false, needsSignIn: false }) } }) as unknown as Offline;
+  ({ connectivity: { online: () => reachable, subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => NOTHING_KEPT } }) as unknown as Offline;
 
 function show(client: QueryClient, ui: ReactElement, reachable: boolean) {
   return render(

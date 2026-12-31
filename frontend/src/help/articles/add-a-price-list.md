@@ -36,6 +36,12 @@ End a price that has not started yet, and the price before it goes on. If it was
 
 A last day you chose yourself stays, and the app says from which day the retail price counts.
 
+**Let your staff use a list.** Turn on **Everyone who sells can use these prices** on the list, in **Price lists**. Staff then see its prices beside the selling price on My stock and on Prices and stock, and can choose the list on Sell. They cannot change the prices. A new Wholesale list starts with this on, and any list you had before has it off. Keep it off for a list you made for one customer. Turn it off, and staff cannot use the list from the next sale. A phone with no internet may still sell at it until it is online again, and that sale is marked for you to look at.
+
+When you add or change an item, a line under **Wholesale prices** says who can use the list. Tap **Change in Price lists** there to change it. If you typed something, the app asks before you leave.
+
+If you gave the list its own minimum profit, staff who may change a price can go below its prices, down to that minimum. The list says so under the switch.
+
 Each list says how many prices it has, and for how many items when that is not the same. An item with a price for the piece and for the carton has 2 prices and is still 1 item.
 
 A list you switch off moves to **Switched off** at the bottom of the screen. Tap it to see those lists, and tap **Switch on** to use one again.
