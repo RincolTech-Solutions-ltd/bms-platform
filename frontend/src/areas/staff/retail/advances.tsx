@@ -588,7 +588,7 @@ export function OutstandingView({ report, onWho }: { report: AdvanceReport; onWh
           {people.map((p) => (
             <ListRow
               key={p.party_id} title={p.party_name} amount={money(p.balance_minor ?? 0)}
-              meta={`${advancesWord(p.count)}${p.oldest_advance_date ? `, since ${shortRange(p.oldest_advance_date, p.oldest_advance_date, today)}` : ''}`}
+              meta={advancesWord(p.count)} tag={p.oldest_advance_date && `since ${shortRange(p.oldest_advance_date, p.oldest_advance_date, today)}`}
               onClick={onWho && (() => onWho(p.party_id ?? ''))}
             />
           ))}

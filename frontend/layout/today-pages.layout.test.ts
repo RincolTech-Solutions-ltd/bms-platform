@@ -134,14 +134,14 @@ describe.each([[412, 915], [360, 760]])('the days at %i by %i (issue #1406)', (w
     const page = await open(width, height, 'page=cash&below=1');
     await page.locator('.rh-days').click();
     await page.getByRole('dialog').getByText('Last 7 days', { exact: true }).click();
-    await page.locator('.rt-drill-list').waitFor();
-    // The first screen is what stands there with the sheet gone and nothing scrolled.
+    // The first screen is what stands there with the sheet gone, its days drawn and nothing scrolled.
     await page.locator('.sheet-panel').waitFor({ state: 'detached' });
+    await page.locator(DAYS).nth(6).waitFor();
     await page.evaluate(() => window.scrollTo(0, 0));
-    // The week may begin in the month before; the newest month's days are open, so all of them only when it does not.
-    const inMonth = await page.locator(DAYS).count();
     await settle(page.locator('main'));
-    expect(await whole(page, DAYS), 'whole days on the first screen').toBeGreaterThanOrEqual(Math.min(5, inMonth));
+    // Issue #1832: the list could stand one level up, on the month, which hung on whether the days came before the sheet was gone.
+    expect(await page.locator(DAYS).count(), 'the seven days themselves, not their month').toBe(7);
+    expect(await whole(page, DAYS), 'whole days on the first screen').toBeGreaterThanOrEqual(5);
     const minus = await page.locator(DAYS).evaluateAll((all) => all.filter((r) => /-\s?UGX|UGX -/.test(r.textContent ?? '')).map((r) => r.textContent ?? ''));
     expect(minus.length, 'a day below zero').toBeGreaterThan(0);
     for (const words of minus) expect(words).toContain('Below zero: something was entered wrongly.');

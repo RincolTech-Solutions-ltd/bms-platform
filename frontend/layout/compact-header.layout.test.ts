@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { openLayout, settle } from './open';
+import { onDay, openLayout, settle } from './open';
 
 // Issue #1159 (ADR-169 decision 6, docs/ui-rules.md rule 50) on the owner's phone, 412 by 900: on every drill-down list the
 // figures come first. The compact header (the period on one row, the back arrow and breadcrumb on one line, Totals and Group by
@@ -69,6 +69,31 @@ describe.each(PAGES)('the %s list at 412 by 900 (#1159)', (name) => {
       await settle(page.locator('main'));
     }
     expect(tops.length, 'at least the top and one level under it').toBeGreaterThanOrEqual(2);
+    await page.close();
+  });
+});
+
+// Issue #1832: on the 1st the newest month has one day, so these lists open on the records of that day (issue #1142: a level with one group is
+// not a step). The days before it are of other months, and of another year on 1 January: each is reached by taps from the line at the top.
+describe.each([['2026-12-01', '2026', 'November 2026', /30 November 2026/], ['2027-01-01', '2026', 'December 2026', /31 December 2026/]] as const)('the first day of a month, %s', (day, year, month, before) => {
+  it.each([412, 360])('opens on its records, and the days before it are reached from the top at %i wide', async (width) => {
+    const page = await browser.newPage({ viewport: { width, height: HEIGHT }, hasTouch: true, isMobile: true });
+    await onDay(page, day);
+    await openLayout(page, 'layout/compact-header.html?page=banking&by=levels', page.locator('main .row-list .list-row'));
+    await settle(page.locator('main'));
+    const trail = page.locator('main .rt-group-trail');
+    expect(await trail.innerText()).toMatch(new RegExp(day.endsWith('01-01') ? '1 January 2027' : '1 December 2026'));
+    expect(await page.locator('main .row-list .list-row').allInnerTexts()).toHaveLength(1);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-of-${day}-${width}.png` });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    // All, then the year, the month and its days.
+    await trail.locator('li:first-child button').click();
+    for (const step of [year, month]) {
+      await page.locator('main .rt-drill-list .list-row').filter({ hasText: step }).first().click();
+      await settle(page.locator('main'));
+    }
+    await page.locator('main .rt-drill-list .list-row').filter({ hasText: before }).waitFor();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-of-${day}-${width}-days.png` });
     await page.close();
   });
 });

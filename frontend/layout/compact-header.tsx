@@ -38,8 +38,8 @@ const branch = me.branches?.[0]?.id ?? '';
 const today = businessToday();
 const from = daysBefore(today, 29);
 const scope = [branch];
-// The last fourteen days of this month, each one day of records.
-const days = Array.from({ length: 14 }, (_, i) => daysBefore(today, i)).filter((d) => d.slice(0, 7) === today.slice(0, 7));
+// The last fourteen days, each one day of records; in the middle of a month they are all in it.
+const days = Array.from({ length: 14 }, (_, i) => daysBefore(today, i));
 const expenses: Expense[] = days.flatMap((d, i) => [0, 1, 2].map((k) => ({
   id: `e${i}-${k}`, branch_id: branch, business_date: d, amount_minor: 1000 * (k + 1),
   category_id: `c${k}`, category_name: `Test category ${k + 1}`, item_id: `i${k}`, item_name: `Test item ${k + 1}`,

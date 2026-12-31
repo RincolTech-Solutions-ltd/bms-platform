@@ -1,3 +1,4 @@
+import { showDayMonth } from '../../../api/business-day';
 import { businessToday, daysBefore, type SalePayment } from '../../../api/retail';
 import { presetRange, showRange } from '../../../app/ui/PeriodPicker';
 import { periodName, shortRange } from '../../../app/ui/ReportHead';
@@ -8,12 +9,15 @@ import { periodTitle, salesWord } from './sales-grouped-state';
 /** The days All sales opens on: this week, up to whatever day it is. */
 export const usualDays = (today: string) => ({ from: presetRange('week', today).from, to: '' });
 
-/** "Today, 24 Dec", "Yesterday, 23 Dec", "Tuesday 22 Dec"; the year only when it is not this one. */
+/**
+ * "Today, 24 Dec", "Yesterday, 23 Dec", "Tuesday 22 Dec". A day of another year has its year and the short weekday, "Wed 30 Dec 2026", so it
+ * is no longer than the others and a row keeps its one line on a phone (issue #1832). Yesterday is never in doubt, so it has no year on 1 January.
+ */
 export function dayName(day: string, today: string = businessToday()): string {
   const near = day === today ? 'Today' : day === daysBefore(today, 1) ? 'Yesterday' : null;
-  if (near) return `${near}, ${shortRange(day, day, today)}`;
+  if (near) return `${near}, ${showDayMonth(day)}`;
   const weekday = periodTitle('day', day).split(' ')[0] ?? '';
-  return `${weekday} ${shortRange(day, day, today)}`;
+  return `${day.slice(0, 4) === today.slice(0, 4) ? weekday : weekday.slice(0, 3)} ${shortRange(day, day, today)}`;
 }
 
 const NAMED: Record<string, string> = {
