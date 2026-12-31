@@ -3271,4 +3271,6 @@ ADR-242, FR-RET-149.
   year is "Tuesday 22 Dec", as before. A day of another year has its year and the short weekday: "Wed 30 Dec 2026", so the name stays on one line at
   360px and the row at 72px. Today and Yesterday have no year, also on 1 January: "Yesterday, 31 Dec".
 - **Who owes** on Advances says since when under the amount ("since 3 Dec", "since 3 Dec 2026"), and how many advances under the name.
+- **Levels that open by themselves** are written to the address together, and the list does not read them back while it writes. It did, and a list whose
+  rows came while a sheet was open stood one level above its address: the month instead of its days (`cash-summary-drill.dom.test.tsx`).
 - Tests: `sales-days.dom.test.tsx`, `layout/cash-lists.layout.test.ts` (rows with days of last year), `layout/compact-header.layout.test.ts` (the 1st of a month).
