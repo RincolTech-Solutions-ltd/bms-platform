@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -646,9 +647,7 @@ class LoanRequestIT extends LoanFixtures {
                 .sql("UPDATE tenants SET status = 'suspended' WHERE id = ?")
                 .param(t.tenantId())
                 .update();
-        app.sql("SELECT lending_loan_requests_housekeeping()")
-                .query(Integer.class)
-                .single();
+        housekeeping();
         assertThat(TestDatabase.owner()
                         .sql("SELECT full_name FROM lending_loan_requests WHERE tenant_id = ? ORDER BY full_name")
                         .param(t.tenantId())
@@ -660,12 +659,90 @@ class LoanRequestIT extends LoanFixtures {
                 .isEqualTo(2);
     }
 
+    /** Each sending is promised to be gone within 6 months, however often the request is sent again. */
+    @Test
+    void anEarlierVersionIsDeleted90DaysAfterItWasSentItself() {
+        for (int amount = 1; amount <= 4; amount++) {
+            ask(form("Test Borrower 01", "0700000001", amount * 100_000));
+        }
+        String id = only("new");
+        versionSent(id, 1, 200);
+        versionSent(id, 2, 91);
+        versionSent(id, 3, 89);
+        housekeeping();
+        JsonNode one = detail(id);
+        assertThat(one.get("amount_minor").asLong())
+                .as("the request itself stays")
+                .isEqualTo(400_000);
+        assertThat(one.get("times_sent").asInt()).isEqualTo(4);
+        assertThat(amounts(one.get("earlier"))).containsExactly(300_000L);
+
+        ask(form("Test Borrower 01", "0700000001", 500_000));
+        assertThat(amounts(detail(id).get("earlier")))
+                .as("changed again after its first version is gone")
+                .containsExactly(300_000L, 400_000L);
+
+        versionSent(id, 3, 91);
+        versionSent(id, 4, 91);
+        housekeeping();
+        assertThat(detail(id).get("earlier").size()).isZero();
+        assertThat(count("lending_loan_requests")).isEqualTo(1);
+    }
+
+    /** The nightly deletion runs up to a day late, and a request may be answered in that day: 90 and 90 days could be 182. */
+    @Test
+    void noRequestIsKeptMoreThan180DaysAfterItWasLastSentWhateverTheAnswer() {
+        for (int i = 1; i <= 2; i++) {
+            ask(form("Test Borrower 0" + i, "070000000" + i, 100_000));
+        }
+        for (JsonNode item : list("new")) {
+            refuse(item.get("id").asString(), false);
+        }
+        age("Test Borrower 01", 181, 89);
+        age("Test Borrower 02", 179, 89);
+        housekeeping();
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT full_name FROM lending_loan_requests WHERE tenant_id = ?")
+                        .param(t.tenantId())
+                        .query(String.class)
+                        .list())
+                .containsExactly("Test Borrower 02");
+    }
+
+    void housekeeping() {
+        app.sql("SELECT lending_loan_requests_housekeeping()")
+                .query(Integer.class)
+                .single();
+    }
+
+    static List<Long> amounts(JsonNode versions) {
+        return IntStream.range(0, versions.size())
+                .mapToObj(i -> versions.get(i).get("amount_minor").asLong())
+                .toList();
+    }
+
+    void versionSent(String request, int version, int daysAgo) {
+        assertThat(TestDatabase.owner()
+                        .sql("UPDATE lending_loan_request_versions SET sent_at = now() - make_interval(days => ?)"
+                                + " WHERE request_id = ? AND version_no = ?")
+                        .params(daysAgo, UUID.fromString(request), version)
+                        .update())
+                .isEqualTo(1);
+    }
+
     void age(String name, int days) {
-        TestDatabase.owner().sql("""
+        age(name, days, days);
+    }
+
+    void age(String name, int sentDaysAgo, int answeredDaysAgo) {
+        TestDatabase.owner()
+                .sql("""
                         UPDATE lending_loan_requests
                            SET first_sent_at = now() - interval '200 days', last_sent_at = now() - make_interval(days => ?),
                                decided_at = CASE WHEN decided_at IS NULL THEN NULL ELSE now() - make_interval(days => ?) END
                          WHERE tenant_id = ? AND full_name = ?
-                        """).params(days, days, t.tenantId(), name).update();
+                        """)
+                .params(sentDaysAgo, answeredDaysAgo, t.tenantId(), name)
+                .update();
     }
 }

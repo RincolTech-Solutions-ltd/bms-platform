@@ -10,6 +10,8 @@ import com.rincoltech.bms.kernel.TenantContext;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import com.rincoltech.bms.testsupport.Api;
 import com.rincoltech.bms.testsupport.Api.Role;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -434,7 +436,7 @@ class PushPublishersIT extends IntegrationTest {
         assertThat(sent.getStatusCode()).as("%s", sent.getBody()).isEqualTo(HttpStatus.ACCEPTED);
     }
 
-    /** ADR-256: after twenty requests in a day the list still fills and the phones stay quiet until the next day. */
+    /** ADR-256: after twenty requests in a day one last notice says that more are waiting, and the phones stay quiet until the next day. */
     @Test
     void theFirstTwentyLoanRequestsOfADayAreTold() {
         t = TestDatabase.tenant("pushday", true);
@@ -454,8 +456,15 @@ class PushPublishersIT extends IntegrationTest {
                         """).param(t.tenantId()).update();
         askForALoan("0700000001", 1_000);
         assertThat(told("lending.loan_request_received")).as("the twentieth").hasSize(1);
+        assertThat(told("lending.loan_requests_waiting")).as("not yet").isEmpty();
         askForALoan("0700000002", 1_000);
         assertThat(told("lending.loan_request_received")).as("the twenty first").hasSize(1);
+        toldOnly("lending.loan_requests_waiting", owner);
+        askForALoan("0700000004", 1_000);
+        assertThat(told("lending.loan_request_received"))
+                .as("the twenty second")
+                .hasSize(1);
+        toldOnly("lending.loan_requests_waiting", owner);
 
         // The last second of yesterday where the business is.
         TestDatabase.owner().sql("""
@@ -468,6 +477,14 @@ class PushPublishersIT extends IntegrationTest {
         assertThat(told("lending.loan_request_received"))
                 .as("the first of the next day")
                 .hasSize(2);
+        // Once a day: the day where the business is stands in the key of the notice.
+        assertThat(TestDatabase.owner()
+                        .sql(
+                                "SELECT idempotency_key FROM notification_outbox WHERE tenant_id = ? AND idempotency_key LIKE ?")
+                        .params(t.tenantId(), "push:lending.loan_requests_waiting:%")
+                        .query(String.class)
+                        .single())
+                .contains(":" + LocalDate.now(ZoneId.of("Africa/Kampala")) + ":");
     }
 
     // ---- Deactivation ------------------------------------------------------------------------------
