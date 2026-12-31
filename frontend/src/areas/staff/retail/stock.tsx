@@ -23,6 +23,7 @@ import { allOf, placesWord } from '../covers-words';
 import { PRICES_AND_STOCK, needsOf } from './permissions';
 import { ALL_KEY } from './drill-ui';
 import { ordinaryCase } from './naming-rules';
+import { OpenPriceHints, OpenPriceList, useOpenPrices, withOpenPrices } from './staff-prices';
 import { WorthHeadings, type WorthHeads } from './stock-worth';
 import { ListGroupBy, ViewSwitch, useListView } from './list-chain';
 import { STOCK_NAMES, STOCK_ORDER, listUser, withoutShop, type ListSelection } from './list-chain-state';
@@ -108,9 +109,10 @@ export function StockLines({ data, showCost, showValue = false, showSellValue = 
   /** Which items are low and out, as the server has it. */
   levels?: Levels;
 }) {
+  const openPrices = useOpenPrices();
   const lines = useMemo(() => {
     // ADR-055: the buying price is the server's to send and the screen's to ask for; what the stock is worth is for its readers only.
-    const shown = linesOf(data).map((l) => (showCost ? l : { ...l, cost: undefined }));
+    const shown = withOpenPrices(linesOf(data), openPrices).map((l) => (showCost ? l : { ...l, cost: undefined }));
     if (Array.isArray(data)) {
       return shown.map((l, i) => {
         const r = data[i] as StockRow;
@@ -125,7 +127,7 @@ export function StockLines({ data, showCost, showValue = false, showSellValue = 
       const worth = worthOf(r.balances?.length ? r.balances.map((c) => c.qty) : [r.total_qty], r, showSellValue);
       return { ...l, notes: worth ? [worth] : [], shops: l.shops?.map((s) => ({ ...s, worth: worthOf([s.qty], r, showSellValue) })) };
     });
-  }, [data, showCost, showValue, showSellValue, elsewhere]);
+  }, [data, showCost, showValue, showSellValue, elsewhere, openPrices]);
   const some = lines.length > 0;
   const [open, toggle] = useOpenLines(first);
   const branchId = correctable?.branchId;
@@ -134,6 +136,7 @@ export function StockLines({ data, showCost, showValue = false, showSellValue = 
     return (
       <>
         {branchId !== undefined && <ChangeItem main productId={line.id} name={line.name} branchId={branchId} />}
+        <OpenPriceList name={line.name} prices={line.open} sell={line.sell} />
         <CategoryLabel category={line.category} />
         {row && shopsOf(row) && <ShopQuantities row={row} />}
         {line.shops && <ShopLines line={line} />}
@@ -158,6 +161,7 @@ export function StockTable({ rows, showCost, searching = false, filterKey = '', 
     const at = noneHere(r.qty) && !shopsOf(r) ? elsewhere?.get(r.product_id ?? '') : undefined;
     return at && <ElsewhereNote at={at} id={r.product_id ?? ''} />;
   };
+  const openPrices = useOpenPrices();
   const g = useCategoryGroups({ screen: 'stock', items: rows, categoryOf: (r) => r.category, subtotalOf: stockSubtotal, resetKey: filterKey, searching, pending });
   const grouping = g.active && !flat;
   if (rows.length === 0) return <EmptyState title="No items found.">Try another name or code, or buy stock to add items.</EmptyState>;
@@ -178,7 +182,7 @@ export function StockTable({ rows, showCost, searching = false, filterKey = '', 
           {keptWords(r.qty, r.reserved_qty) && <div className="hint">{keptWords(r.qty, r.reserved_qty)}</div>}
         </td>
         {showCost && <td className="num">{r.cost_minor !== undefined ? money(r.cost_minor) : ''}</td>}
-        <td className="num">{r.sell_minor !== undefined ? money(r.sell_minor) : ''}</td>
+        <td className="num">{r.sell_minor !== undefined ? money(r.sell_minor) : ''}<OpenPriceHints prices={openPrices.of(r.product_id ?? '')} /></td>
       </tr>
     </Fragment>
   );
@@ -278,6 +282,7 @@ export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValu
   const showCost = mayCost && data.items.some((r) => r.cost_minor !== undefined);
   // Only a reader of buying prices sees what the stock cost, and only a reader of profit what it sells for (ADR-055, ADR-247).
   const showValue = askedValue && mayCost;
+  const openPrices = useOpenPrices();
   const g = useCategoryGroups({ screen: 'stock', items: data.items, categoryOf: (r) => r.category, subtotalOf: totalsSubtotal, resetKey: filterKey, searching, pending });
   const grouping = g.active && !flat;
   if (data.items.length === 0) return <EmptyState title="No items found.">Try another name or code, or buy stock to add items.</EmptyState>;
@@ -289,7 +294,7 @@ export function AllBranchesTable({ data, showCost: mayCost, showValue: askedValu
         <td key={c.branch_id} className={r.standard_pack ? 'num qty-packs' : 'num'}><Qty qty={c.qty ?? '0'} unit={r.standard_pack ? r.unit : undefined} negative={c.negative} pack={r.standard_pack} />{showValue && <ValueLine qtys={[c.qty]} sell={r.sell_minor} cost={showCost ? r.cost_minor : undefined} sells={showSellValue} />}</td>
       ))}
       {showCost && <td className="num">{r.cost_minor !== undefined ? money(r.cost_minor) : ''}</td>}
-      <td className="num">{r.sell_minor !== undefined ? money(r.sell_minor) : ''}</td>
+      <td className="num">{r.sell_minor !== undefined ? money(r.sell_minor) : ''}<OpenPriceHints prices={openPrices.of(r.product_id ?? '')} /></td>
     </tr>
   );
   return (

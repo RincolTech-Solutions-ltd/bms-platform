@@ -243,7 +243,8 @@ snapshots, never from lists (ADR-020 decision 5), so editing a list never change
   branch (omitted, never null). The price list screens are for `retail.pricelist.manage`;
   the editor's "margin" column and the below-cost warning need `retail.profit.read` and are absent
   without it. Resolving a price returns the price and its source, never the cost.
-- **Managing and reading lists** needs `retail.pricelist.manage`; seeded to administrators only. A seller sees a price only through the resolved price of a sale line.
+- **Managing and reading lists** needs `retail.pricelist.manage`; seeded to administrators only. A seller sees a price only through the resolved price of a sale line,
+  unless the owner opened the list to everyone who sells (`staff_may_use`, issue #1808, ADR-254): then they read it and may choose it for a sale.
 
 ### 3.4 Effective dates and overlaps
 

@@ -130,7 +130,7 @@ export function createPricingMock(env: PricingEnv): PricingMock {
   };
 
   const add = (name: string, strict: boolean): PriceList => {
-    const l: PriceList = { id: env.nextId('d'), name, currency: 'UGX', strict, active: true, current_items: 0, current_products: 0, version: 1 };
+    const l: PriceList = { id: env.nextId('d'), name, currency: 'UGX', strict, active: true, staff_may_use: name.toLowerCase() === 'wholesale', current_items: 0, current_products: 0, version: 1 };
     lists.push(l);
     return l;
   };
@@ -196,7 +196,9 @@ export function createPricingMock(env: PricingEnv): PricingMock {
     createPriceList: (body) =>
       gate(() => {
         if (lists.some((l) => l.name?.toLowerCase() === body.name.trim().toLowerCase())) env.refuse(409, 'duplicate_price_list', 'A price list with this name exists.');
-        return counted(add(body.name.trim(), body.strict === true));
+        const made = add(body.name.trim(), body.strict === true);
+        if (body.staff_may_use !== undefined) made.staff_may_use = body.staff_may_use;
+        return counted(made);
       }),
 
     updatePriceList: (id, version, body) =>
@@ -204,7 +206,7 @@ export function createPricingMock(env: PricingEnv): PricingMock {
         const l = lists.find((x) => x.id === id);
         if (!l) return env.refuse(404, 'not_found', 'That could not be found.');
         stale(l, version);
-        Object.assign(l, { name: body.name?.trim() ?? l.name, strict: body.strict ?? l.strict, active: body.active ?? l.active, version: (l.version ?? 1) + 1 });
+        Object.assign(l, { name: body.name?.trim() ?? l.name, strict: body.strict ?? l.strict, active: body.active ?? l.active, staff_may_use: body.staff_may_use ?? l.staff_may_use, version: (l.version ?? 1) + 1 });
         return counted(l);
       }),
 

@@ -148,9 +148,10 @@ describe('reading the copy', () => {
   const read = (who: Me, from: CatalogueSource, before?: Catalogue) => refreshCatalogue(from, who, 's', memoryStore(), new Date(), before);
   const lists = async () => ({ lists: [list({ prices: [price(900)] })], off: false });
 
-  it('keeps the lists only for whoever sets them, while the business uses price lists', async () => {
+  it('keeps the lists for whoever sets them, and for a seller only those opened to staff (issue #1808), while the business uses price lists', async () => {
     const held = copy([list({ prices: [price(900)] })]);
-    for (const [who, kept] of [[me(['retail.pricelist.manage']), 1], [me([]), undefined], [me(['retail.pricelist.manage'], []), undefined]] as const) {
+    const store: Me = { ...me([]), permissions: ['retail.stock.read'] };
+    for (const [who, kept] of [[me(['retail.pricelist.manage']), 1], [me([]), 0], [store, undefined], [me(['retail.pricelist.manage'], []), undefined]] as const) {
       expect((await readPriceLists(source(lists), who))?.priceLists?.length).toBe(kept);
       expect((await read(who, source(lists), held)).priceLists?.length).toBe(kept);
     }

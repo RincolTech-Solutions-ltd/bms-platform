@@ -445,6 +445,10 @@ li.item-shop {
   margin: 0 0 var(--space-1);
 }
 
+.ps .find-bar .ps-headings {
+  padding-top: var(--space-1);
+}
+
 .ps .find-bar label {
   margin-top: 0;
 }
@@ -489,6 +493,8 @@ li.item-shop {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-align: right;
 }
 

@@ -610,9 +610,10 @@ export interface RetailApi {
   setWholesalePrices(productId: string, body: WholesalePricesRequest, key: string): Promise<WholesaleSaved>;
   /** Saves nothing; one answer for each price sent, in its order. */
   checkWholesalePrices(body: WholesaleCheckRequest): Promise<{ prices?: WholesaleCheck[] }>;
-  createPriceList(body: { name: string; strict?: boolean }): Promise<PriceList>;
-  /** Under If-Match with the list's version: rename, make strict or switch off; never deleted. */
-  updatePriceList(id: string, version: number, body: { name?: string; strict?: boolean; active?: boolean }): Promise<PriceList>;
+  /** `staff_may_use` left out: a list named Wholesale starts opened to everyone who sells, any other closed (issue #1808). */
+  createPriceList(body: { name: string; strict?: boolean; staff_may_use?: boolean }): Promise<PriceList>;
+  /** Under If-Match with the list's version: rename, make strict, open to staff or switch off; never deleted. */
+  updatePriceList(id: string, version: number, body: { name?: string; strict?: boolean; active?: boolean; staff_may_use?: boolean }): Promise<PriceList>;
   listPriceListItems(listId: string, q: { query?: string; productId?: string; includeEnded?: boolean; cursor?: string; limit?: number; signal?: AbortSignal }): Promise<PriceListItemPage>;
   /** A new price; an open ended one takes over from the current open ended one from its first day (409 price_item_overlap otherwise). */
   addPriceListItem(listId: string, body: NewPriceListItem): Promise<PriceListItem>;

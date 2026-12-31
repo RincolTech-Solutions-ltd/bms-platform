@@ -923,14 +923,17 @@ class RetailPriceListsIT extends IntegrationTest {
         assertThat(api.post("/price-lists", Map.of("name", "Late"), CLERK).getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         // Reading needs retail.pricelist.manage too: a list is a customer's negotiated price. The sales role gets 403
-        // on
-        // every read of a list, its items and the groups, and 200 on the resolve route its sale form uses.
+        // on a list itself and on the groups, and 200 on the resolve route its sale form uses. Of the lists and their
+        // items it reads those opened to staff only (issue #1808, RetailListsForSellersIT), and this one is not.
         assertThat(api.get("/price-lists", MANAGER).getBody().get("items")).hasSize(1);
-        for (String path : List.of(
-                "/price-lists",
-                "/price-lists/" + wholesale,
-                "/price-lists/" + wholesale + "/items",
-                "/customer-groups")) {
+        TestDatabase.owner()
+                .sql("UPDATE retail_price_lists SET staff_may_use = false WHERE id = ?")
+                .param(wholesale)
+                .update();
+        assertThat(api.get("/price-lists", CLERK).getBody().get("items")).isEmpty();
+        assertThat(api.get("/price-lists/" + wholesale + "/items", CLERK).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        for (String path : List.of("/price-lists/" + wholesale, "/customer-groups")) {
             assertThat(api.get(path, CLERK).getStatusCode()).as(path).isEqualTo(HttpStatus.FORBIDDEN);
             assertThat(api.get(path, CLERK_NO_OVERRIDE).getStatusCode())
                     .as(path)

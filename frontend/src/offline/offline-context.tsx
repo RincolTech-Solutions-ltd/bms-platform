@@ -13,7 +13,7 @@ import { sentWords } from './entries';
 import { NO_CUSTOMER_WORDS } from './entry-state';
 import { GAVE_UP_CODE, formMayHold, isMoneyOwed, mayBeRecorded, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { figuresOf } from './item-figures';
-import { keepsPriceLists, listToRead, savedPriceOf, withKeptPrices, withListChange, type SavedPriceList } from './price-lists';
+import { keepsPriceLists, listToRead, listsFor, savedPriceOf, withKeptPrices, withListChange, type SavedPriceList } from './price-lists';
 import { followReads, nextStep, readAgain } from './read-order';
 import { accessOf, followConnectivity, forgetInMemory, keepReads, keptUnderOlderForm, rereadUnderNewRights, restore, usable, type ReadKeeper } from './read-cache';
 import { deviceStore, scopeOf, type Catalogue, type OfflineStore } from './store';
@@ -75,6 +75,8 @@ export interface Offline {
   othersWaiting: number;
   /** Fetches the catalogue copy again (when online). */
   refresh(): Promise<void>;
+  /** Reads only the price lists of the copy again (issue #1808): not while they are on their way, nor within two minutes of the last read. */
+  refreshLists?(): Promise<void>;
   /** At sign-out: the figures kept for reading, the catalogue copy, the saved profile and its pointer go; the outbox stays for their next sign-in here. */
   forget(): Promise<void>;
 }
@@ -218,6 +220,8 @@ function bodyOf(item: OutboxItem) {
   return item.request as NonNullable<OutboxItem['request']>;
 }
 
+/** Price lists read less than this ago are not read again because a page opens (issue #1808), as the item picker has it (issue #999). */
+const LISTS_FRESH_MS = 2 * 60 * 1000;
 /** How often one refresh reads the items copy, when a save made on the way leaves it out of date. */
 export const COPY_TRIES = 3;
 
@@ -250,7 +254,7 @@ export function browserServices(): OfflineServices {
             prices.push(...(page.items ?? []).map(savedPriceOf));
             cursor = page.next_cursor || undefined;
           } while (cursor);
-          lists.push({ id: l.id ?? '', name: l.name ?? '', strict: l.strict === true, prices });
+          lists.push({ id: l.id ?? '', name: l.name ?? '', strict: l.strict === true, ...(l.staff_may_use ? { staff: true as const } : {}), prices });
         }
         return { lists, off: all.length > 0 && lists.length === 0 };
       },
@@ -360,6 +364,7 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
   // Issue #1613 (ADR-243): the price lists are read after the items are in use, on their own, so the items never wait for them and a read
   // that fails leaves the lists of before. A price saved while they are on their way may not be in the answer, so it is put in it.
   const listsReading = useRef<{ again: boolean; since: ListChange[] } | null>(null);
+  const listsReadAt = useRef(0);
   const readLists = useMemo(
     () => async (): Promise<void> => {
       const current = profile.current;
@@ -372,9 +377,10 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
       listsReading.current = mine;
       try {
         const read = await readPriceLists(svc.source, current);
+        listsReadAt.current = svc.now().getTime();
         // Another person may have signed in meanwhile: their copy is not this one's.
         if (read && held.current && profile.current?.user_id === current.user_id) {
-          held.current = mine.since.reduce((c, change) => withListChange(c, change), { ...held.current, ...read });
+          held.current = mine.since.reduce<Catalogue>((c, change) => withListChange(c, change), { ...held.current, ...read, priceLists: listsFor(profile.current ?? current, read.priceLists) });
           setCatalogue(held.current);
           await svc.store.putCatalogue(scope, held.current);
         }
@@ -434,6 +440,15 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
       return run;
     },
     [svc, scope, lookAtOthers, client, readLists],
+  );
+
+  // A copy being read has its lists read right after it.
+  const refreshLists = useMemo(
+    () => async (): Promise<void> => {
+      if (!svc || reading.current || listsReading.current || svc.now().getTime() - listsReadAt.current < LISTS_FRESH_MS) return;
+      await readLists();
+    },
+    [svc, readLists],
   );
 
   // Issue #1603: what a save changed is put in the copy too, as soon as the server has said how many there are.
@@ -641,6 +656,7 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
       catalogue,
       catalogueLoading: readScope !== scope,
       refresh,
+      refreshLists,
       forget: async () => {
         // The kept reads leave memory first, and a restore still reading the copy is turned off, so nothing comes back; a
         // device store that fails here never stops the rest of the sign-out.
@@ -653,7 +669,7 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
         await svc.store.setLastPerson(svc.host, null);
       },
     };
-  }, [svc, scope, engine, catalogue, readScope, refresh, manager, admin, userId, name, others, client]);
+  }, [svc, scope, engine, catalogue, readScope, refresh, refreshLists, manager, admin, userId, name, others, client]);
 }
 
 /** Asks the browser to keep this site's storage (the outbox) when space runs low; a refusal or no support changes nothing. */

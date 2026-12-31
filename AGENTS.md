@@ -2434,6 +2434,10 @@ and delete it later: a commit is permanent.
   order; `mayGoBelowListPrice` (`retail.price.edit`) is the one place that says who may go below the list. Off the list a price staff type is held to the lowest one the lists have (`ownersLowest`, rule `owner_price`; of the lists that price the item the first step counts: never
   given or Wholesale, given before and nobody's now, of a group, of a customer; `LimitingPrice.whose`, `given_at` of migration `V207`, #1789; a set of 0 on a list is no set). An edit judges only lines that changed (`Agreement.qtyChanged`, `stoodThen`), a kept price by the buying price saved on the line or today's, whichever allows it (`SalesPricing.holdKept`, #1790, #1804). A new caller asks `hold`, not the floor alone.
   Tests: `RetailListPriceFloorIT`, `RetailProfitBandSetsIT`, `sale-price-floor.dom.test.tsx`, `wholesale-item-page.dom.test.tsx`, `profit-bands.dom.test.tsx`.
+- **Built (a price list opened to everyone who sells, issue #1808, ADR-254, FR-RET-155):** migration `V208` (`retail_price_lists.staff_may_use`, off for every list of
+  before, on for a new one named Wholesale). `RetailPricing.PriceListRef.openTo` is the one rule for a seller who reads a list or sells from it, and `listsFor` and `takesAnyList` in
+  `offline/price-lists.ts` on the phone. **Never grant the sales role `retail.pricelist.*`**: `role_permissions` is for every business. A new reader of list prices asks `openTo`; a list that is not open is left out
+  or 404. `staff-prices.tsx` draws them on My stock and Prices and stock. Tests: `RetailListsForSellersIT`, `staff-lists.dom.test.tsx`, `staff-prices.dom.test.tsx`.
 - **Built (a package with no price of its own in a list follows the single unit, issue #1621, ADR-246):** no migration. `SalesPricing.decide` takes what a line is
   sold in (`Sold`) and is the one place on the server that prices it; `resolvedHere` in `offline/price-lists.ts` does the same on the phone, both by the cases of
   `fixtures/retail/package-follows-piece-1621.json`. A new reader of list prices asks one of the two, never the rows alone. Tests: `RetailPackageFollowsPieceIT`,
@@ -3165,6 +3169,8 @@ Accepted (this list is the ADR index):
   `frontend/src/offline/outbox.ts` decides, whatever is not certain counts as sent; the engine's `claim` and the store's `settle` are one step each, so an entry
   is sent or taken off, never both; one being changed (`fixing`) stays, unsent,
   until `addItem` puts the changed one in its place with the first one's time (`changedEntry`); `addItem` also refuses what names a discarded record; a sale and what others use stay; two copies of one sale at the same moment are both answered with it.
+- ADR-254 The owner opens a price list to everyone who sells (Accepted, #1808; amends ADR-033 and ADR-243): a switch on the list, not a permission; off for
+  every list of before, on for a new Wholesale; a list that is not open is in no answer to a seller; a sale made offline before it was closed is recorded and marked.
 - ADR-252 A help video never covers the app it shows, and the recorder refuses one that is not right (Accepted, #1773; amends ADR-183
   decisions 4, 5 and 7): the app in a phone on #05090c, the caption in a band above it, one calm blue ring (#00aeef) exact on its control,
   no red, no dimming; opening (the article's title) and closing (`outcome`); no silence over 3 s; a ring off its control, an error not

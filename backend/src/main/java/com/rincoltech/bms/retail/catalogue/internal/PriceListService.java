@@ -8,10 +8,12 @@ import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Cursor;
+import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.kernel.Search;
 import com.rincoltech.bms.kernel.Versions;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailPricing;
+import com.rincoltech.bms.retail.catalogue.WholesalePrices;
 import com.rincoltech.bms.retail.catalogue.internal.CatalogueApi.Product;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.EndItemRequest;
 import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.Group;
@@ -35,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -49,6 +52,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class PriceListService {
 
+    static final String MANAGE = "retail.pricelist.manage";
     static final String LIST = "retail.price_list";
     static final String ITEM = "retail.price_list_item";
     static final String GROUP = "retail.customer_group";
@@ -96,8 +100,29 @@ class PriceListService {
 
     @Transactional(readOnly = true)
     PriceListList lists() {
+        // Refused before the capability is looked at, as on every route whose permission is missing.
+        Predicate<PriceList> mayRead = mayRead();
         requireCapability();
-        return new PriceListList(repo.lists(today()));
+        return new PriceListList(repo.lists(today()).stream().filter(mayRead).toList());
+    }
+
+    /**
+     * Which lists the caller may read (issue #1808, ADR-254): every one for whoever manages them, the ones opened to staff for
+     * anyone else who sells, and none, which is refused, for the rest.
+     */
+    private static Predicate<PriceList> mayRead() {
+        Principal caller = CurrentPrincipal.require();
+        if (caller.hasPermission(MANAGE)) {
+            return l -> true;
+        }
+        if (!caller.hasPermission(RetailPricing.SELL)) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "permission_denied",
+                    "Permission denied",
+                    "You do not have permission to read price lists.");
+        }
+        return l -> PricingLookup.ref(l).openTo(caller, null);
     }
 
     @Transactional(readOnly = true)
@@ -114,24 +139,29 @@ class PriceListService {
         if (name.isEmpty()) {
             throw ApiException.validation(List.of(new FieldProblem("name", "invalid", "The name must not be blank.")));
         }
+        boolean strict = Boolean.TRUE.equals(r.strict());
+        boolean staffMayUse =
+                r.staffMayUse() == null ? WholesalePrices.LIST_NAME.equalsIgnoreCase(name) : r.staffMayUse();
         try {
             repo.insertList(
                     id,
                     name,
                     tenant.profile().currency(),
-                    Boolean.TRUE.equals(r.strict()),
+                    strict,
+                    staffMayUse,
                     CurrentPrincipal.require().userId());
         } catch (DuplicateKeyException e) {
             throw duplicate("duplicate_price_list", "A price list with this name exists (names ignore case).");
         }
-        auditCreated(id, name, Boolean.TRUE.equals(r.strict()));
+        auditCreated(id, name, strict, staffMayUse);
         return repo.list(id, today()).orElseThrow();
     }
 
-    void auditCreated(UUID id, String name, boolean strict) {
+    void auditCreated(UUID id, String name, boolean strict, boolean staffMayUse) {
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("name", name);
         after.put("strict", strict);
+        after.put("staff_may_use", staffMayUse);
         audit.record(AuditLog.Entry.created("retail.price_list.created", LIST, id, null, after));
     }
 
@@ -146,6 +176,7 @@ class PriceListService {
         String name = r.name() == null ? before.name() : r.name().trim();
         boolean strict = r.strict() == null ? before.strict() : r.strict();
         boolean active = r.active() == null ? before.active() : r.active();
+        boolean staffMayUse = r.staffMayUse() == null ? before.staffMayUse() : r.staffMayUse();
         if (name.isEmpty()) {
             throw ApiException.validation(List.of(new FieldProblem("name", "invalid", "The name must not be blank.")));
         }
@@ -154,11 +185,12 @@ class PriceListService {
         diff(was, now, "name", before.name(), name);
         diff(was, now, "strict", before.strict(), strict);
         diff(was, now, "active", before.active(), active);
+        diff(was, now, "staff_may_use", before.staffMayUse(), staffMayUse);
         if (now.isEmpty()) {
             return before;
         }
         try {
-            if (repo.updateList(id, name, strict, active, expected) == 0) {
+            if (repo.updateList(id, name, strict, active, staffMayUse, expected) == 0) {
                 throw Versions.conflict(
                         repo.list(id, today()).map(PriceList::version).orElse(expected));
             }
@@ -173,9 +205,14 @@ class PriceListService {
 
     @Transactional(readOnly = true)
     ItemPage items(UUID listId, UUID productId, String query, Boolean includeEnded, Integer limit, String cursor) {
+        Predicate<PriceList> mayRead = mayRead();
         requireCapability();
         LocalDate today = today();
-        repo.list(listId, today).orElseThrow(ApiException::notFound);
+        // A list the caller may not read answers as one that is not there, so its id says nothing.
+        repo.list(listId, today).filter(mayRead).orElseThrow(ApiException::notFound);
+        // What a price was before is the business of whoever sets it.
+        boolean ended =
+                Boolean.TRUE.equals(includeEnded) && CurrentPrincipal.require().hasPermission(MANAGE);
         int size = limit == null ? DEFAULT_LIMIT : Math.clamp(limit, 1, MAX_LIMIT);
         Search.Query search = Search.parse(query);
         Search.After position = Search.unwrap(search, cursor);
@@ -184,7 +221,7 @@ class PriceListService {
                 listId,
                 productId,
                 search,
-                Boolean.TRUE.equals(includeEnded),
+                ended,
                 today,
                 position.rank(),
                 after == null ? null : after.sortKey(),

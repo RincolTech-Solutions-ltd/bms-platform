@@ -2553,6 +2553,27 @@ In Retail settings General and each set are `FoldedRow`s that say what is set an
 error stays open, and Undo beside Save takes typed changes back. One line there says "These do not apply to wholesale and other price lists without a set of their own." Rules touched: 17 (plain words), 25, 30, rows and not cards. Tests: `wholesale-item-page.dom.test.tsx`,
 `wholesale-prices.dom.test.tsx`, `sale-price-floor.dom.test.tsx`, `profit-bands.dom.test.tsx`, `profit-bands-state.test.ts`, `layout/profit-bands.layout.test.ts`.
 
+## The prices of a list opened to staff (issue #1808, ADR-254, FR-RET-155)
+
+The owner's switch is one `SettingRow type="switch"`, "Everyone who sells can use these prices", with one line under it: "Staff see them beside the selling
+price and can choose them on Sell. Keep it off for a list you made for one customer." It stands on the list's card in Price lists and nowhere else. It is not drawn for a list that is
+switched off, or with a server that does not know it. On a list with its own minimum profit a line under it says "This list has its own minimum profit. Staff who may change a
+price can go below these prices, down to that minimum."
+
+Under the wholesale prices on Quick add and Change one quiet line says how the list stands: "Everyone who sells can use Wholesale prices." or "Only administrators can use
+Wholesale prices.", and under it the row "Change in Price lists". With something typed and not saved, the row asks first, in place: "What you typed here is not
+saved yet. If you leave, it is lost." with Stay here and Leave without saving. Buy stock has none of it, nor has any form offline.
+
+Sell draws Prices for this sale for a seller as for the owner, with the open lists only. A list closed during a sale says "You can no longer sell at the
+prices chosen for this sale. Choose others to save it." with Use the normal prices. A customer's own list that is closed to staff stands in the choice by its name while that customer
+is on the sale, and Retail is not offered, so a seller who tapped Wholesale can go back to it. When the lists cannot be read a seller is told nothing: the sale is at the normal prices.
+
+My stock says "Sell 3,000, Wholesale 2,500 a metre" on the row, and the opened row lists every price, one to a line: "Retail, one metre", "Wholesale, one metre",
+"Wholesale, from 100 metres", "Retail, one box", "Wholesale, one box". Prices and stock has a column for the list beside Selling price: on a phone only when it is
+the one open list and there is no buying price column; otherwise, as for the owner, the price is a grey line under the figures. "Same" means that the list has no price for the item, so it sells at its own; "Not in it"
+that a strict list has none. Packages are a grey line, "One box: UGX 28,000, Wholesale UGX 24,000". Both pages read the copy on the phone (`staff-prices.tsx`), so they say the same
+offline. Rules touched: 17 (plain words), 64 (one setting, one row). Tests: `staff-prices.dom.test.tsx`, `staff-lists.dom.test.tsx`, `layout/staff-prices.layout.test.ts`.
+
 ## The Beneficiary field is the shared data picker (issue #1030, pilot shop owner, ADR-138 amendment, FR-RET-102)
 
 The pilot shop's owner asked for the Expenses Beneficiary field to search and type as the Item field already does, with many names he
