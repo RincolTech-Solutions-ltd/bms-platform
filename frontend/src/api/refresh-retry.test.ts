@@ -60,6 +60,7 @@ import { getAccessToken, setAccessToken } from '../auth/session';
 // in both, with an expired and a fresh one. A token this page cannot read never counts as the same person (review of #1349).
 import { branches } from './branches';
 import { APP_UPDATING_CHECK, api, droppedConnection, updatingRetry } from './client';
+import { sendFeedback } from './feedback';
 import { RetailError, retail } from './retail';
 
 const SESSION_ENDED = 'Your session has ended. Sign in again.';
@@ -284,6 +285,58 @@ describe('a server that refuses the tokens it gives out (issue #1539)', () => {
     } finally {
       clock.mockRestore();
     }
+  });
+
+  // Review of #1813: on a weak line the resend and the profile may both be lost after a renewal. No token was refused, so nothing is counted.
+  it.each([
+    ['no answer', () => { throw new TypeError('Failed to fetch'); }],
+    ['a failure of the server', () => new Response(JSON.stringify({ code: 'internal_error' }), { status: 500, headers: { 'content-type': 'application/problem+json' } })],
+    ['a gateway in place of the server', () => new Response('<html>', { status: 502 })],
+  ] as const)('a renewal whose first request and profile get %s never makes a later one wait', async (_what, lost) => {
+    let weak = false;
+    server.answer = () => (weak ? lost() : undefined);
+    const expire = (i: number) => {
+      server.valid = 'expired';
+      server.refresh = () => { server.valid = `h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.w${i}`; return Promise.resolve(new Response(JSON.stringify({ access_token: server.valid }), { status: 200 })); };
+    };
+    for (let i = 1; i <= 3; i++) {
+      expire(i);
+      weak = true;
+      await api.GET('/api/v1/settings').catch(() => undefined);
+      await me().catch(() => undefined);
+      weak = false;
+      // The token is good: an ordinary read is answered with it.
+      expect((await api.GET('/api/v1/settings')).response.status).toBe(200);
+      expect(server.refreshes).toBe(i);
+    }
+    expire(4);
+    expect((await api.GET('/api/v1/settings')).response.status).toBe(200);
+    expect(server.refreshes).toBe(4);
+  });
+
+  it('counts one refused token once, however many requests were sent again with it', async () => {
+    refusing();
+    await Promise.all(Array.from({ length: 8 }, () => api.GET('/api/v1/settings')));
+    expect(server.refreshes).toBe(1);
+    await me();
+    await me();
+    expect(server.refreshes).toBe(3);
+    expect((await me()).response.status).toBe(503);
+    expect(server.refreshes).toBe(3);
+  });
+
+  it('feedback sent while renewing waits says the words of the notice, never that the session has ended', async () => {
+    refusing();
+    for (let i = 0; i < 3; i++) await me();
+    const said = await sendFeedback({ kind: 'idea', message: 'Test words' }).catch((e: Error) => e.message);
+    expect(said).toMatch(/^Your sign-in could not be checked\. You are still signed in and nothing you saved is lost\./);
+    expect(said).toContain('not sent');
+  });
+
+  it('feedback whose renewal gets no answer says to check the connection', async () => {
+    server.valid = 'none';
+    server.refresh = () => Promise.reject(new TypeError('Failed to fetch'));
+    await expect(sendFeedback({ kind: 'idea', message: 'Test words' })).rejects.toThrow('Your feedback was not sent. Check the connection and try again.');
   });
 
   it('renewals whose first request is taken are never counted together', async () => {

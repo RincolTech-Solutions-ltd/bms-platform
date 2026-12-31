@@ -7,6 +7,7 @@ import { stepBack, writeParams } from '../../../app/back';
 import type { AllBranchesStock, Purchase, PurchasesSummary, PurchasesSummaryGroup, PurchasesSummaryQuery, StockRow, StockSummary, StockSummaryGroup, StockSummaryQuery } from '../../../api/retail';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { showDate } from '../../../app/ui/DateField';
+import { takeDays } from '../../../app/ui/days-kit';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
@@ -840,5 +841,41 @@ describe('the past restocks, one level at a time', () => {
     expect(await head(/Test Supplier 01/)).toBeTruthy();
     // The breadcrumb's first crumb, All (issue #1159), is not a row.
     expect(screen.queryAllByRole('button', { name: /^All/ }).filter((b) => !b.closest('.rt-group-trail'))).toHaveLength(0);
+  });
+});
+
+describe('days chosen that leave out the opened period of Past purchases (issue #1814)', () => {
+  it('closes the opened year, keeps the shop, and Back is one step', async () => {
+    const today = businessToday();
+    const [now, last] = [today.slice(0, 4), String(Number(today.slice(0, 4)) - 1)];
+    const answer = purchaseAnswer();
+    // As the server does: the years of the days asked for, and days that end before they start are refused.
+    purchasesSummary.mockImplementation(async (q) => {
+      if (q.from && q.to && q.from > q.to) throw new Error('The first day is after the last day.');
+      if (q.level !== 'year') return answer(q);
+      const items = [now, last].filter((y) => (q.from ?? '') <= `${y}-12-31`).map((y) => year({ key: y, label: y, from: `${y}-01-01`, to: `${y}-12-31` }));
+      return { ...(await answer(q)), group_by: 'year', items } as PurchasesSummary;
+    });
+    listPurchases.mockResolvedValue({ items: [] });
+    // An order of their own opens the page grouped, on every day.
+    writeChainOf(user, 'restocks', ['branch', 'year', 'supplier']);
+    window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/restocks');
+    show(<RestocksPage />);
+    const crumbs = () => screen.getByRole('navigation', { name: 'Where you are' }).textContent;
+    fireEvent.click(await head(/^Test Branch/));
+    fireEvent.click(await head(new RegExp(`^${last}`)));
+    await head(/^Test Supplier 01/);
+    const opened = crumbs();
+    takeDays('Today');
+    await head(new RegExp(`^${now}`));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(crumbs()).toContain('Test Branch');
+    expect(crumbs()).not.toContain(last);
+    expect(asked().filter((q) => q.from && q.to && q.from > q.to)).toEqual([]);
+    expect(asked()).toContainEqual(expect.objectContaining({ level: 'year', branchId: expect.any(String), from: today, to: today }));
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('drill')).not.toContain(last));
+    act(() => window.history.back());
+    await waitFor(() => expect(crumbs()).toBe(opened));
+    await head(/^Test Supplier 01/);
   });
 });

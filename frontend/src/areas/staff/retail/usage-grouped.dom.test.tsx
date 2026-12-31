@@ -170,6 +170,22 @@ describe('Past usage and damage grouped (issue #816)', () => {
     }
   });
 
+  it('closes an opened month with none of the days chosen, and what was opened above it stays (issue #1814)', async () => {
+    arrange(true);
+    render(show(admin));
+    fireEvent.click(await head(/^Test Branch A/));
+    fireEvent.click(await head(/^2026/));
+    fireEvent.click(await head(/^September 2026/));
+    await head(/^Friday 25 September 2026/);
+    takeDays('This month');
+    expect((await head(/^October 2026/)).textContent).toContain('UGX 3,750');
+    const trail = screen.getByRole('navigation', { name: 'Where you are' }).textContent;
+    expect(trail).toContain('Test Branch A');
+    expect(trail).toContain('2026');
+    expect(trail).not.toContain('September');
+    expect(summary.mock.calls.map(([q]) => q as UsageSummaryQuery).filter((q) => q.from && q.to && q.from > q.to)).toEqual([]);
+  });
+
   // Issue #1139: a custom period at the top limits the years, months and days, and their totals are for it alone.
   it('shows only the months and days of the period chosen at the top', async () => {
     arrange(true);
