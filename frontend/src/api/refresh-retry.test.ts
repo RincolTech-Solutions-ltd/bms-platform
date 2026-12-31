@@ -337,6 +337,26 @@ describe('a server that refuses the tokens it gives out (issue #1539)', () => {
     expect(said).toContain('not sent');
   });
 
+  // Issue #1816: the server gave a token out and refused it, which says nothing of the session, also before the wait has begun.
+  it.each(['feedback', 'a save with a key', 'a save'])('%s refused twice, before the wait, never says the session has ended', async (what) => {
+    refusing();
+    const send = what === 'feedback' ? sendFeedback({ kind: 'idea', message: 'Test words' }) : what === 'a save' ? retail.createSupplier(supplier) : retail.createPurchase(purchase, 'test-key-1816-a');
+    const failure = await send.catch((e: Error) => e) as RetailError;
+    expect(server.refreshes).toBe(1);
+    expect(failure.status).toBe(401);
+    expect(failure.message).toMatch(/^Your sign-in could not be checked\. You are still signed in and nothing you saved is lost\./);
+    expect(failure.message).toContain('not sent');
+  });
+
+  it('a list refused says in plain words that the sign-in could not be checked, before the wait and during it (issue #1816)', async () => {
+    server.answer = null;
+    refusing();
+    for (let i = 0; i < 5; i++) {
+      const failure = await retail.listSuppliers().catch((e: Error) => e) as RetailError;
+      expect(failure.message, `read ${i + 1}`).toBe('Your sign-in could not be checked, so this could not be shown.');
+    }
+  });
+
   it('feedback whose renewal gets no answer says to check the connection', async () => {
     server.valid = 'none';
     server.refresh = () => Promise.reject(new TypeError('Failed to fetch'));
