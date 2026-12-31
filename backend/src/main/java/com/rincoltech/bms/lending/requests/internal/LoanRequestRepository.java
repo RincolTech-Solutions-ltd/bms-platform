@@ -174,10 +174,7 @@ class LoanRequestRepository {
         return jdbc.sql("""
                         UPDATE lending_loan_requests SET status = ?, loan_id = ?, decided_by = ?, decided_at = ?
                          WHERE id = ? AND status = 'new'
-                        """)
-                        .params(status, loanId, by, Timestamp.from(at), id)
-                        .update()
-                == 1;
+                        """).params(status, loanId, by, Timestamp.from(at), id).update() == 1;
     }
 
     /** The id of the block, or empty when the number was blocked before. */

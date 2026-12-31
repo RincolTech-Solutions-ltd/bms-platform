@@ -131,8 +131,7 @@ class LoanRequestIT extends LoanFixtures {
         assertThat(refused.getBody().get("code").asString()).isEqualTo("not_open");
         assertThat(count("lending_loan_requests")).isZero();
 
-        ResponseEntity<JsonNode> byOfficer =
-                asOfficer(HttpMethod.PUT, STAFF + "/settings", null, Map.of("open", true));
+        ResponseEntity<JsonNode> byOfficer = asOfficer(HttpMethod.PUT, STAFF + "/settings", null, Map.of("open", true));
         assertThat(byOfficer.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
         JsonNode on = switchLink(true).getBody();
@@ -299,13 +298,16 @@ class LoanRequestIT extends LoanFixtures {
 
     @Test
     void aBusinessTakesALimitedNumberOfNewRequestsADay() {
-        TestDatabase.owner().sql("""
+        TestDatabase.owner()
+                .sql("""
                         INSERT INTO lending_loan_requests (id, tenant_id, full_name, phone_e164, amount_minor, currency,
                             purpose_category, term_count, term_unit, last_key, first_sent_at, last_sent_at)
                         SELECT gen_random_uuid(), ?, 'Test Borrower ' || n, '+2567000' || lpad(n::text, 5, '0'), 1000, 'UGX', 'business', 1,
                                'month', gen_random_uuid(), now(), now()
                           FROM generate_series(1, ?) n
-                        """).params(t.tenantId(), PublicLoanRequestService.PER_DAY).update();
+                        """)
+                .params(t.tenantId(), PublicLoanRequestService.PER_DAY)
+                .update();
         for (String phone : List.of("0700000001", "0709999999")) {
             ResponseEntity<JsonNode> full = ask(form("Test Borrower 01", phone, 100_000));
             assertThat(full.getStatusCode())
@@ -322,8 +324,9 @@ class LoanRequestIT extends LoanFixtures {
         assertThat(refused.get("blocked").asBoolean()).isTrue();
         ask(form("Test Borrower 01", "0700000001", 100_000));
         assertThat(list("new").size()).isZero();
-        JsonNode blocks =
-                asOfficer(HttpMethod.GET, STAFF + "/blocked", null, null).getBody().get("items");
+        JsonNode blocks = asOfficer(HttpMethod.GET, STAFF + "/blocked", null, null)
+                .getBody()
+                .get("items");
         assertThat(blocks.size()).isEqualTo(1);
         String block = STAFF + "/blocked/" + blocks.get(0).get("id").asString();
         assertThat(asOfficer(HttpMethod.DELETE, block, null, null).getStatusCode())
@@ -408,7 +411,8 @@ class LoanRequestIT extends LoanFixtures {
         for (int i = 1; i <= 3; i++) {
             ask(form("Test Borrower 0" + i, "070000000" + i, 100_000));
         }
-        JsonNode first = asOfficer(HttpMethod.GET, STAFF + "?limit=2", null, null).getBody();
+        JsonNode first =
+                asOfficer(HttpMethod.GET, STAFF + "?limit=2", null, null).getBody();
         assertThat(first.get("items").get(0).get("full_name").asString()).isEqualTo("Test Borrower 03");
         JsonNode rest = asOfficer(
                         HttpMethod.GET,
@@ -472,14 +476,11 @@ class LoanRequestIT extends LoanFixtures {
     }
 
     void age(String name, int days) {
-        TestDatabase.owner()
-                .sql("""
+        TestDatabase.owner().sql("""
                         UPDATE lending_loan_requests
                            SET first_sent_at = now() - interval '200 days', last_sent_at = now() - make_interval(days => ?),
                                decided_at = CASE WHEN decided_at IS NULL THEN NULL ELSE now() - make_interval(days => ?) END
                          WHERE tenant_id = ? AND full_name = ?
-                        """)
-                .params(days, days, t.tenantId(), name)
-                .update();
+                        """).params(days, days, t.tenantId(), name).update();
     }
 }

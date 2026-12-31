@@ -31,8 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 class PublicLoanRequestController {
 
     /** Requests from one internet address: 30 an hour, since a mobile network puts many phones behind one address. */
-    static final RateBuckets.Limit PER_ADDRESS =
-            new RateBuckets.Limit("loan-request-address", 30, Duration.ofHours(1));
+    static final RateBuckets.Limit PER_ADDRESS = new RateBuckets.Limit("loan-request-address", 30, Duration.ofHours(1));
 
     static final String ANSWER = "Your request was sent. The business will call you.";
 

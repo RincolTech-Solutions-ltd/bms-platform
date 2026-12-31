@@ -24,14 +24,15 @@ final class LoanRequestApi {
 
     @Schema(name = "PublicLoanRequestPage", description = "What the public page needs to show itself")
     record PublicPage(
-            @Schema(description = "False when the link is off or the business takes no requests") boolean open,
+            @Schema(description = "False when the link is off or the business takes no requests")
+            boolean open,
+
             String businessName,
             String currency) {}
 
     @Schema(name = "PublicLoanRequestForm")
     record Form(
-            @NotNull
-            @Schema(description = "Made by the page for what is typed now; the same key again changes nothing")
+            @NotNull @Schema(description = "Made by the page for what is typed now; the same key again changes nothing")
             UUID requestKey,
 
             @NotBlank @Size(max = 120) String fullName,
@@ -45,14 +46,20 @@ final class LoanRequestApi {
             @NotNull @Min(1) @Max(520) Integer termCount,
             @NotNull @Pattern(regexp = "week|month") String termUnit) {}
 
-    @Schema(name = "PublicLoanRequestAccepted", description = "The same words whatever the business knows of the number")
+    @Schema(
+            name = "PublicLoanRequestAccepted",
+            description = "The same words whatever the business knows of the number")
     record Accepted(String message) {}
 
     @Schema(name = "LoanRequestSummary")
     record Summary(
             @Schema(description = "The link takes requests") boolean open,
-            @Schema(description = "The page on the business's own address") String link,
-            @Schema(description = "Requests nobody has answered") long waiting) {}
+
+            @Schema(description = "The page on the business's own address")
+            String link,
+
+            @Schema(description = "Requests nobody has answered")
+            long waiting) {}
 
     @Schema(name = "LoanRequestSettingsRequest")
     record SettingsRequest(@NotNull Boolean open) {}
@@ -98,14 +105,17 @@ final class LoanRequestApi {
             UUID loanId,
             String loanNo,
             @Schema(description = "The number is blocked") boolean blocked,
-            @Schema(description = "Members with this number whom the caller may read") List<Match> members,
+
+            @Schema(description = "Members with this number whom the caller may read")
+            List<Match> members,
 
             @Schema(description = "A member with this number belongs to a branch the caller may not read")
             boolean memberElsewhere) {}
 
     @Schema(name = "RefuseLoanRequest")
     record RefuseRequest(
-            @Schema(description = "Also drop whatever this number sends from now on") Boolean blockPhone) {}
+            @Schema(description = "Also drop whatever this number sends from now on")
+            Boolean blockPhone) {}
 
     @Schema(name = "BlockedLoanRequestPhone")
     record Blocked(UUID id, String phone, Instant blockedAt, String blockedByName) {}

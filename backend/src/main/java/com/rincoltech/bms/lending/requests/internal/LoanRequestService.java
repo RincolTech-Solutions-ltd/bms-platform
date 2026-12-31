@@ -134,8 +134,8 @@ class LoanRequestService implements LoanRequests {
     Detail refuse(UUID id, boolean blockPhone) {
         Row r = repo.find(id).orElseThrow(ApiException::notFound);
         answer(id, "refused", null);
-        audit.record(
-                AuditLog.Entry.created("lending.loan_request.refused", SUBJECT, id, null, Map.of("blocked", blockPhone)));
+        audit.record(AuditLog.Entry.created(
+                "lending.loan_request.refused", SUBJECT, id, null, Map.of("blocked", blockPhone)));
         if (blockPhone) {
             repo.block(r.phone(), CurrentPrincipal.require().userId(), clock.now())
                     .ifPresent(block -> audit.record(AuditLog.Entry.created(
@@ -152,8 +152,8 @@ class LoanRequestService implements LoanRequests {
                     List.of(new FieldProblem("loan_request_id", "unknown_loan_request", "No such loan request.")));
         }
         answer(requestId, "taken", loanId);
-        audit.record(
-                AuditLog.Entry.created("lending.loan_request.taken", SUBJECT, requestId, null, Map.of("loan_id", loanId)));
+        audit.record(AuditLog.Entry.created(
+                "lending.loan_request.taken", SUBJECT, requestId, null, Map.of("loan_id", loanId)));
     }
 
     @Transactional(readOnly = true)
