@@ -3,7 +3,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { helpCorpus } from '../vite.config';
-import { keptPlace, savedPurchase, savedSale, sentMessage } from './phone-faults-checks';
+import { keptOnShop, keptPlace, savedPurchase, savedSale, sentMessage } from './phone-faults-checks';
 import { SHOP_CAPS } from './shop-caps';
 
 // Issue #1783 (docs/ui-rules.md rules 15 and 67), in the whole shop on the retail mock, on a phone of 320, 360 and 412: a long message stays
@@ -42,6 +42,7 @@ const CHECKS: [string, (page: Page, base: string, theme: string) => Promise<stri
   ['the title is clear of the bar after a sale is saved', savedSale],
   ['the title is clear of the bar after a purchase is saved', savedPurchase],
   ['Made so far stays where the person tapped', keptPlace],
+  ['Made so far of one shop stays too, on the first tap', keptOnShop],
 ];
 
 describe.each([[320, 568], [360, 640], [412, 915]])('on a phone %i by %i', (width, height) => {

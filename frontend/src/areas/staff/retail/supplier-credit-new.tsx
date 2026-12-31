@@ -26,7 +26,7 @@ import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { useNavigateHere } from '../../../app/ui/still-here';
-import { useSaid } from '../../../app/ui/said';
+import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 
 // The supplier credit note form (the purchasing capability, issue #199). Choose the supplier invoice the credit note is against, say
 // whether goods are sent back or a price is adjusted, and type, line by line, how many are sent back (or how much is taken off), then
@@ -62,9 +62,13 @@ export function InvoicePicker({ onPick }: { onPick: (bill: SupplierBill) => void
 
 function CreditLineCard({ line, kind, index, onChange }: { line: CreditLineForm; kind: CreditForm['kind']; index: number; onChange: (l: CreditLineForm) => void }) {
   const used = lineUsed(line, kind);
-  const problem = useSaid(used ? creditLineProblem(line, kind) : null);
+  const wrong = used ? creditLineProblem(line, kind) : null;
+  // With the credit the invoice charged, what is still wrong is the quantity.
+  const noQty = wrong !== null && kind === 'goods' && creditLineProblem({ ...line, unitCredit: String(line.unitPriceMinor) }, kind) !== null;
+  const typed = useTypedBox();
+  const problem = useLateWords(typed, wrong, kind === 'price' ? /^ca-/ : noQty ? /^cq-/ : /^cu-/);
   return (
-    <li className="rt-card" data-testid={`credit-line-${index}`}>
+    <li className="rt-card" data-testid={`credit-line-${index}`} {...typed.on}>
       <p>
         <strong>{line.description}</strong> from {line.receiptNo}
         <span className="hint">
@@ -77,21 +81,21 @@ function CreditLineCard({ line, kind, index, onChange }: { line: CreditLineForm;
         <div className="rt-row">
           <div>
             <label htmlFor={`cq-${index}`}>Quantity of {line.description} sent back</label>
-            <input id={`cq-${index}`} inputMode="decimal" value={line.qty} placeholder="0" onChange={(e) => onChange({ ...line, qty: e.target.value })} aria-invalid={problem !== null} />
+            <input id={`cq-${index}`} inputMode="decimal" value={line.qty} placeholder="0" onChange={(e) => onChange({ ...line, qty: e.target.value })} aria-invalid={problem !== null && noQty} data-needed={noQty || undefined} />
           </div>
           <div>
             <label htmlFor={`cu-${index}`}>Credit for one {line.unit} of {line.description}</label>
-            <MoneyAmountInput id={`cu-${index}`} value={line.unitCredit} onChange={(v) => onChange({ ...line, unitCredit: v })} aria-invalid={problem !== null} />
+            <MoneyAmountInput id={`cu-${index}`} value={line.unitCredit} onChange={(v) => onChange({ ...line, unitCredit: v })} aria-invalid={problem !== null && !noQty} data-needed={(wrong !== null && !noQty) || undefined} />
           </div>
         </div>
       ) : (
         <>
           <label htmlFor={`ca-${index}`}>Amount to take off {line.description}</label>
-          <MoneyAmountInput id={`ca-${index}`} value={line.amount} placeholder="0" onChange={(v) => onChange({ ...line, amount: v })} aria-invalid={problem !== null} />
+          <MoneyAmountInput id={`ca-${index}`} value={line.amount} placeholder="0" onChange={(v) => onChange({ ...line, amount: v })} aria-invalid={problem !== null} data-needed={wrong !== null || undefined} />
         </>
       )}
       {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
-      {used && problem === null && <p data-testid={`credit-line-total-${index}`}>Credit <strong><Amounts>{money(lineCredit(line, kind))}</Amounts></strong></p>}
+      {used && wrong === null && <p data-testid={`credit-line-total-${index}`}>Credit <strong><Amounts>{money(lineCredit(line, kind))}</Amounts></strong></p>}
     </li>
   );
 }
@@ -111,10 +115,12 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
   const reasonsAsked = useChangeReasons();
   const problem = creditProblem(form, bill?.open_minor, reasonsAsked);
   const used = usedLines(form);
-  const said = useSaid(form.billId !== '' && used.length > 0 ? problem : null);
+  const typed = useTypedBox();
+  const about = form.supplierRef.trim() === '' ? /^credit-ref$/ : reasonsAsked && form.reason.trim().length < MIN_REASON ? /^credit-reason$/ : /^(credit-total$|c[qua]-)/;
+  const said = useLateWords(typed, form.billId !== '' && used.length > 0 ? problem : null, about);
   const setLine = (i: number, line: CreditLineForm) => onChange({ ...form, lines: form.lines.map((l, n) => (n === i ? line : l)) });
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="credit-form">
+    <form className="stack" {...typed.on} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="credit-form">
       {bill && (
         <section className="rt-card" aria-label="The invoice" data-testid="credit-invoice">
           <p>

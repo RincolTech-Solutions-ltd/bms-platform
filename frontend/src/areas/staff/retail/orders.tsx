@@ -39,7 +39,7 @@ import { Figures } from '../../../app/ui/Figures';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
-import { useSaid } from '../../../app/ui/said';
+import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 
 // Customer orders with delivery (issue #385, ADR-052): orders that come by WhatsApp, Instagram, Facebook, a phone call or at the
 // counter. Saving an order keeps its items aside so the till cannot sell them; nothing is paid yet. The order is packed, sent out
@@ -73,11 +73,12 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
     },
   });
   const problem = deliverProblem(order, form);
-  const said = useSaid(problem);
+  const typed = useTypedBox();
+  const said = useLateWords(typed, problem, /^paid-/);
   const fig = deliverFigures(order, form);
   const later = form.choice === 'part' || form.choice === 'credit' || form.choice === 'account';
   return (
-    <fieldset data-testid="deliver-panel">
+    <fieldset data-testid="deliver-panel" {...typed.on}>
       <legend>Delivered</legend>
       <p className="hint">Items <Amounts>{money(order.items_total_minor ?? 0)}</Amounts> and delivery <Amounts>{money(order.delivery_fee_minor ?? 0)}</Amounts>: <strong><Amounts>{money(order.total_minor ?? 0)}</Amounts></strong></p>
       <HowPaid id={`pay-${order.id}`} ways={payChoicesFor(order)} value={form.choice} onChange={(choice) => setForm({ ...form, choice })} />

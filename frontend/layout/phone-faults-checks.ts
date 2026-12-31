@@ -27,7 +27,7 @@ export async function openShop(page: Page, base: string, path: string, theme: st
   // The card's own step comes off the history a moment later, and a page opened before that would be left again.
   await page.waitForFunction(() => typeof (window.history.state as { overlay?: unknown } | null)?.overlay !== 'number');
   await page.evaluate((to) => (window as unknown as Shop).appRouter.navigate({ to }), path);
-  await page.waitForFunction((to) => window.location.pathname === to, path);
+  await page.waitForFunction((to) => window.location.pathname === to.split('?')[0], path);
 }
 
 /** A purchase order sent to its supplier: the message that says so, and its place on the screen. */
@@ -158,4 +158,21 @@ export async function keptPlace(page: Page, base: string, theme: string): Promis
   await page.evaluate(() => window.scrollTo(0, 0));
   seen(await tap('a card', () => page.getByRole('button', { name: 'See it by year, month and day' }).nth(1).click(), 'Gross profit by month'));
   return wrong;
+}
+
+/** Opened on one shop, as after a reload: the shops are read after the page is drawn, and the first tap on Gross still moves nothing. */
+export async function keptOnShop(page: Page, base: string, theme: string): Promise<string[]> {
+  await answerEvaluation(page);
+  await openShop(page, base, `/staff/retail/evaluation?shop=${SHOP}`, theme);
+  await page.locator('#profit-drill .row-list button').first().waitFor();
+  await page.getByRole('button', { name: 'See it by year, month and day' }).first().waitFor();
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.scrollTo(0, (document.querySelector('#profit-drill')?.getBoundingClientRect().top ?? 0) + window.scrollY - 150));
+  const before = await page.evaluate(() => Math.round(window.scrollY));
+  await page.getByRole('radio', { name: 'Gross' }).click();
+  await page.getByRole('list', { name: 'Gross profit by year' }).waitFor();
+  await page.waitForTimeout(300);
+  const [after, title] = await page.evaluate(() => [Math.round(window.scrollY), document.querySelector('#profit-drill h2')?.textContent ?? ''] as const);
+  const wrong = title.includes('All shops') ? ['the page is not on the one shop'] : [];
+  return Math.abs(after - before) > 1 ? [...wrong, `Gross on one shop: the page moved from ${before} to ${after}`] : wrong;
 }

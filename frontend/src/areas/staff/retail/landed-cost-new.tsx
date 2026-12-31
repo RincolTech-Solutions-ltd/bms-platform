@@ -25,7 +25,7 @@ import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { useNavigateHere } from '../../../app/ui/still-here';
 import { useFromTheTop } from '../../../app/ui/kept-place';
-import { useSaid } from '../../../app/ui/said';
+import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 
 // The landed cost form (the purchasing capability, issue #199). Choose who is owed (the forwarder or agent, one of your supplier
 // rows) and their invoice, type the charges and the total printed on the invoice, choose how to share them over the goods, find the
@@ -62,10 +62,15 @@ export function GoodsPicker({ onAdd, chosen }: { onAdd: (receipt: GoodsReceipt) 
   );
 }
 
+/** The boxes whose sum the invoice total is held to, and the total. */
+const SUM = /^(landed-total$|charge-amount-)/;
+
 function ChargeRow({ charge, index, onChange, onRemove }: { charge: ChargeForm; index: number; onChange: (c: ChargeForm) => void; onRemove?: () => void }) {
-  const problem = useSaid(charge.amount.trim() === '' ? null : chargeProblem(charge));
+  const typed = useTypedBox();
+  const wrong = chargeProblem(charge) !== null;
+  const problem = useLateWords(typed, charge.amount.trim() === '' ? null : chargeProblem(charge), /^charge-amount-/);
   return (
-    <li className="rt-card" data-testid={`charge-${index}`}>
+    <li className="rt-card" data-testid={`charge-${index}`} {...typed.on}>
       <div className="rt-row">
         <div>
           <label htmlFor={`charge-kind-${index}`}>Kind of charge {index + 1}</label>
@@ -75,7 +80,7 @@ function ChargeRow({ charge, index, onChange, onRemove }: { charge: ChargeForm; 
         </div>
         <div>
           <label htmlFor={`charge-amount-${index}`}>Amount of charge {index + 1}</label>
-          <MoneyAmountInput id={`charge-amount-${index}`} value={charge.amount} onChange={(v) => onChange({ ...charge, amount: v })} aria-invalid={problem !== null} />
+          <MoneyAmountInput id={`charge-amount-${index}`} value={charge.amount} onChange={(v) => onChange({ ...charge, amount: v })} aria-invalid={problem !== null} data-needed={wrong || undefined} />
         </div>
       </div>
       <label htmlFor={`charge-what-${index}`}>What charge {index + 1} is for (optional)</label>
@@ -88,9 +93,11 @@ function ChargeRow({ charge, index, onChange, onRemove }: { charge: ChargeForm; 
 
 function GoodsLineRow({ line, method, onChange }: { line: GoodsLineForm; method: LandedForm['method']; onChange: (l: GoodsLineForm) => void }) {
   const touched = (method === 'weight' && line.weight.trim() !== '') || (method === 'manual' && line.amount.trim() !== '');
-  const problem = useSaid(line.ticked && touched ? lineProblem(line, method) : null);
+  const typed = useTypedBox();
+  const wrong = line.ticked && lineProblem(line, method) !== null;
+  const problem = useLateWords(typed, wrong && touched ? lineProblem(line, method) : null, /^l[wa]-/);
   return (
-    <li className="rt-card" data-testid={`landed-line-${line.receiptLineId}`}>
+    <li className="rt-card" data-testid={`landed-line-${line.receiptLineId}`} {...typed.on}>
       <label>
         <input type="checkbox" checked={line.ticked} onChange={(e) => onChange({ ...line, ticked: e.target.checked })} />
         <span>
@@ -101,13 +108,13 @@ function GoodsLineRow({ line, method, onChange }: { line: GoodsLineForm; method:
       {line.ticked && method === 'weight' && (
         <>
           <label htmlFor={`lw-${line.receiptLineId}`}>Weight of {line.description}</label>
-          <input id={`lw-${line.receiptLineId}`} inputMode="decimal" value={line.weight} onChange={(e) => onChange({ ...line, weight: e.target.value })} aria-invalid={problem !== null} />
+          <input id={`lw-${line.receiptLineId}`} inputMode="decimal" value={line.weight} onChange={(e) => onChange({ ...line, weight: e.target.value })} aria-invalid={problem !== null} data-needed={wrong || undefined} />
         </>
       )}
       {line.ticked && method === 'manual' && (
         <>
           <label htmlFor={`la-${line.receiptLineId}`}>Share of {line.description}</label>
-          <MoneyAmountInput id={`la-${line.receiptLineId}`} value={line.amount} onChange={(v) => onChange({ ...line, amount: v })} aria-invalid={problem !== null} />
+          <MoneyAmountInput id={`la-${line.receiptLineId}`} value={line.amount} onChange={(v) => onChange({ ...line, amount: v })} aria-invalid={problem !== null} data-needed={wrong || undefined} />
         </>
       )}
       {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
@@ -124,17 +131,19 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
   onReview: () => void;
 }) {
   const problem = landedProblem(form);
-  const typed = typedTotal(form);
+  const total = typedTotal(form);
   const charges = chargesTotal(form);
-  const mismatch = useSaid(typed !== null && typed !== charges ? 'The total you typed is not the sum of the charges. Check both against the invoice.' : null);
-  const problemSaid = useSaid(problem);
   const left = sharesLeft(form);
+  const typed = useTypedBox();
+  const mismatch = useLateWords(typed, total !== null && total !== charges ? 'The total you typed is not the sum of the charges. Check both against the invoice.' : null, SUM);
+  const about = form.supplierRef.trim() === '' ? /^landed-ref$/ : total !== charges || form.charges.some((c) => chargeProblem(c) !== null) ? SUM : /^l[wa]-/;
+  const problemSaid = useLateWords(typed, problem, about);
   // What is left is counted while a share is typed; it is marked as wrong once the box is left.
-  const uneven = useSaid(left === 0 ? null : 'uneven') !== null;
+  const uneven = useLateWords(typed, left === 0 ? null : 'uneven', /^la-/) !== null;
   const setCharge = (i: number, c: ChargeForm) => onChange({ ...form, charges: form.charges.map((x, n) => (n === i ? c : x)) });
   const setLine = (id: string, l: GoodsLineForm) => onChange({ ...form, lines: form.lines.map((x) => (x.receiptLineId === id ? l : x)) });
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem) onReview(); }} data-tour="landed-form">
+    <form className="stack" {...typed.on} onSubmit={(e) => { e.preventDefault(); if (!problem) onReview(); }} data-tour="landed-form">
       <div className="stack" data-tour="landed-who">
         <h2>Who is owed</h2>
         <SupplierField id="landed-supplier" label="Who is owed (the forwarder, carrier or agent)" value={form.supplierId} suppliers={suppliers} onChange={(supplierId) => onChange({ ...form, supplierId })} />
@@ -154,7 +163,7 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
       <p><button type="button" className="btn-sm" onClick={() => onChange({ ...form, charges: [...form.charges, blankCharge(newIdempotencyKey())] })}>Add a charge</button></p>
       <p className="rt-total" aria-live="polite" data-testid="landed-charges-total">The charges come to <Amounts>{money(charges)}</Amounts></p>
       <label htmlFor="landed-total">Invoice total, as printed</label>
-      <MoneyAmountInput id="landed-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />
+      <MoneyAmountInput id="landed-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} aria-invalid={mismatch !== null} data-needed={(total === null || total !== charges) || undefined} />
       {mismatch && <p role="alert" className="rt-flag" data-testid="landed-total-mismatch">{mismatch}</p>}
 
       <fieldset data-tour="landed-method">
@@ -190,7 +199,7 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
       <label htmlFor="landed-note">Note (optional)</label>
       <input id="landed-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />
       {problemSaid && <p role="alert" className="rt-flag" data-testid="landed-problem"><Amounts>{problemSaid}</Amounts></p>}
-      <ActionBar><button type="submit" className="rt-primary" disabled={problem !== null} data-tour="landed-review">Review</button></ActionBar>
+      <ActionBar><BusyButton type="submit" className="rt-primary" busy={false} notReady={problem !== null} data-tour="landed-review">Review</BusyButton></ActionBar>
     </form>
   );
 }

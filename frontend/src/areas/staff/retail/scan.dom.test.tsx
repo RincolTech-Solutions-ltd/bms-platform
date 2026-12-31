@@ -16,6 +16,7 @@ import { ScanBar } from './scan';
 import { OfflineProvider, type Offline } from '../../../offline/offline-context';
 import type { Product } from '../../../api/retail';
 import { TransferForm } from './transfer';
+import { UsageForm } from './usage';
 import { PACK_UNUSABLE } from './barcode-state';
 import { pickItem } from '../../../test-utils/item-picker';
 
@@ -109,6 +110,57 @@ function scan(code: string) {
 const BULB15 = '00000000-0000-4000-8000-0000000b0004';
 
 const qtyOf = (i: number) => (screen.getByLabelText(/^Quantity/, { selector: `#qty-${i}` }) as HTMLInputElement).value;
+
+// Issue #1783: what is wrong with a line waits while its own box is typed in, never for the cursor in the Scan box.
+describe('what a scan makes wrong is said at once, the cursor staying in the Scan box', () => {
+  it('more than the shop has', async () => {
+    await retail.addBarcode(LAMP, { code: EAN });
+    const match = await retail.findByBarcode(EAN, BRANCH);
+    vi.spyOn(retail, 'findByBarcode').mockResolvedValue({ ...match, product: { ...match?.product, qty: '1.000' } } as never);
+    screenOf(<SaleForm branchId={BRANCH} />);
+    scan(EAN);
+    await waitFor(() => expect(qtyOf(0)).toBe('1'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    scan(EAN);
+    await waitFor(() => expect(qtyOf(0)).toBe('2'));
+    expect(screen.getByRole('alert').textContent).toMatch(/1 /);
+    expect(document.activeElement?.id).toBe('sale-scan');
+  });
+
+  it('a price under the lowest one', async () => {
+    await retail.addBarcode(LAMP, { code: EAN });
+    vi.spyOn(retail, 'checkPriceFloor').mockResolvedValue({ ok: false } as never);
+    screenOf(<SaleForm branchId={BRANCH} />);
+    scan(EAN);
+    await waitFor(() => expect(screen.getByTestId('price-floor-0').getAttribute('role')).toBe('alert'), { timeout: 5000 });
+    expect(document.querySelector('#price-0')?.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement?.id).toBe('sale-scan');
+  });
+});
+
+describe('the first press of Save goes to the wrong box (issue #1783)', () => {
+  const typeIn = (box: HTMLInputElement, value: string) => { box.focus(); fireEvent.input(box, { target: { value } }); };
+
+  it.each([
+    ['a sale', () => <SaleForm branchId={BRANCH} />, '#qty-0', /^Record sale/],
+    ['usage', () => <UsageForm branchId={BRANCH} />, '#uq-0', /^Record usage/],
+  ])('of %s', async (_, form, at, save) => {
+    await retail.addBarcode(LAMP, { code: EAN });
+    screenOf(form());
+    scan(EAN);
+    await waitFor(() => expect(document.querySelector(at)).toBeTruthy());
+    const box = document.querySelector(at) as HTMLInputElement;
+    typeIn(box, '');
+    await waitFor(() => expect(box.value).toBe(''));
+    expect(box.getAttribute('aria-invalid')).toBe('false');
+    const button = screen.getByRole('button', { name: save });
+    fireEvent.pointerDown(button);
+    button.focus();
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(box);
+    await waitFor(() => expect(box.getAttribute('aria-invalid')).toBe('true'));
+  });
+});
 
 describe('FR-RET-68 scanning on the sale form', () => {
   it('adds a scanned item at 1, and one more on the next scan', async () => {

@@ -31,6 +31,8 @@ export function useSavePress(pressed?: () => void) {
     leave: (words: () => void) => { if (pressing.current) waiting.current.push(words); else words(); },
     form: {
       onPointerDownCapture: (e: { target: EventTarget }) => { const save = onSave(e); pressing.current = save !== null; waiting.current = []; if (save) watch(save); },
+      // A key ends a press that never did (let go outside the window).
+      onKeyDownCapture: say,
       onSubmitCapture: press,
       onClickCapture: (e: { target: EventTarget }) => { if (onSave(e)) press(); },
     },

@@ -45,7 +45,7 @@ import { useSales } from './sales-data';
 import { ScreenLink } from './screen-link';
 import { Problem, buttonAmount, money, useBranchName } from './ui';
 import { useFromTheTop } from '../../../app/ui/kept-place';
-import { useSaid } from '../../../app/ui/said';
+import { NO_BOX, useLateWords, useTypedBox } from '../../../app/ui/late-words';
 
 // Record payment from a customer (issue #1510, ADR-232): the one page that takes money from a customer who owes, opened from their row in
 // Customers who owe, from Collect credit, from Credit sales and from their account, so nobody looks for the sale first. What the money
@@ -98,7 +98,8 @@ export function PaymentPanel({ form, open, branches, today, busy, error, entry, 
   const todayOnly = splitCountsWhenPaid(form, open);
   const shown = settledPayment(form, open, today);
   const problem = paymentProblem(shown, open, today);
-  const said = useSaid(form.amount.trim() === '' ? null : problem);
+  const typed = useTypedBox();
+  const said = useLateWords(typed, form.amount.trim() === '' ? null : problem, form.branchId === '' ? NO_BOX : /^(pay-amount$|alloc-)/);
   const preview = !form.manual && problem === null ? oldestFirst(open, buildPaymentRequest(shown).amount_minor, shown.paidOn).parts : [];
   const rowOf = (saleId: string): ManualRow => form.rows.find((r) => r.saleId === saleId) ?? { saleId, text: '' };
   const setRow = (saleId: string, text: string) =>
@@ -107,7 +108,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, entry, 
   const at = (saleId: string) => (shopOf && shops.size > 1 ? `, ${shopOf(open.find((s) => s.sale_id === saleId)?.branch_id)}` : '');
   const save = <BusyButton busy={busy ?? false} type="submit" className="rt-primary" notReady={problem !== null}><ActionWords amount={buttonAmount(parseMinor(form.amount, RETAIL_CURRENCY))}>Save payment</ActionWords></BusyButton>;
   return (
-    <form className="stack" aria-label="Record a payment" data-tour="customer-pay-form" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }}>
+    <form className="stack" aria-label="Record a payment" data-tour="customer-pay-form" {...typed.on} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }}>
       <p className="hint">Up to <Amounts>{money(allocatableMinor(open))}</Amounts> can be paid here.</p>
       {branches.length === 0 ? (
         <EmptyChoice id="pay-branch" label="Branch that received the money" text="No branch where you may take payments." ask="Ask the owner to give you a branch first." />

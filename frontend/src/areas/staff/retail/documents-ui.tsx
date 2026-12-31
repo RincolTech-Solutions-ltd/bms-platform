@@ -11,7 +11,7 @@ import { DOCUMENT_ISSUE, canIssueDocuments, holdsAt } from './permissions';
 import { Problem, money } from './ui';
 import { BranchLink } from './screen-link';
 import { Hint } from '../../../app/ui/Hint';
-import { useSaid } from '../../../app/ui/said';
+import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 import { Amounts } from '../../../components/Amounts';
 
 // The parts of the optional documents screens that more than one page shows (documents capability, ADR-033, issue #197):
@@ -153,9 +153,10 @@ export function SeriesRow({ series, canEdit, busy, onSave }: { series: DocumentS
   const [typed, setTyped] = useState(series.prefix ?? '');
   const problem = prefixProblem(typed);
   const changed = typed !== (series.prefix ?? '');
-  const said = useSaid(changed ? problem : null);
+  const typedBox = useTypedBox();
+  const said = useLateWords(typedBox, changed ? problem : null, /^prefix-/);
   return (
-    <li className="rt-card" data-testid={`series-${type}`}>
+    <li className="rt-card" data-testid={`series-${type}`} {...typedBox.on}>
       <strong>{typeLabel(type)}</strong>
       {canEdit ? (
         <div className="rt-row">

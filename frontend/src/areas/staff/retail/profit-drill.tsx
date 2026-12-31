@@ -184,15 +184,15 @@ export function Meanings() {
 
 /**
  * The drill itself (issue #1255). `shop` is one shop's id, or undefined for every shop the person may see together; `shopName`
- * says which in the heading. `basis` and `onBasis` are the Gross | Net switch, kept in the address by the page.
+ * says which in the heading; `at` is the shop in the address, there from the first render, before the shops are read. `basis` and `onBasis` are the Gross | Net switch, kept in the address by the page.
  */
-export function ProfitDrill({ shop, shopName, basis, onBasis }: { shop?: string; shopName: string; basis: Basis; onBasis: (b: Basis) => void }) {
+export function ProfitDrill({ at = '', shop, shopName, basis, onBasis }: { at?: string; shop?: string; shopName: string; basis: Basis; onBasis: (b: Basis) => void }) {
   const headingId = useId();
   const drill = useDrillOpen(() => new Map(), fitsDrill);
   // Every level, the shop and Gross | Net are in the address: what was opened comes into view, and Gross | Net moves nothing (issue #1783).
   const part = useRef<HTMLElement>(null);
   useUnderTheBars();
-  usePartInPlace(part, `${shop ?? ''}${[...drill.open.keys()].at(-1) ?? ''}`, basis);
+  usePartInPlace(part, `${at}${[...drill.open.keys()].at(-1) ?? ''}`, basis);
   const place = placeOf(drill.open);
   const path = steps(drill.open) ?? [];
   const title = path.length === 0 ? 'Every year' : periodWords(path.at(-1)?.level ?? 'year', path.at(-1)?.value ?? '');

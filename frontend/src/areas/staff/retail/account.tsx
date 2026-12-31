@@ -31,7 +31,7 @@ import { showDate } from './maths';
 import { PeriodButton } from '../../../app/ui/ReportHead';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
-import { useSaid } from '../../../app/ui/said';
+import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
 import { RetailRefused } from '../switched-off';
@@ -70,7 +70,10 @@ export function AccountSummary({ account, canManage, busy, error, onSave, onRead
   const held = clash.open(form).length > 0;
   const editing = from !== null;
   const problem = accountProblem(form);
-  const said = useSaid(problem);
+  const typed = useTypedBox();
+  const badLimit = accountProblem({ ...form, terms: '' }) !== null;
+  const badTerms = accountProblem({ ...form, limit: '' }) !== null;
+  const said = useLateWords(typed, problem, badLimit ? /^credit-limit$/ : /^credit-terms$/);
   const save = async () => {
     if (!from) return;
     const was = accountFormOf(from);
@@ -111,21 +114,22 @@ export function AccountSummary({ account, canManage, busy, error, onSave, onRead
       {canManage && editing && (
         <form
           className="stack"
+          {...typed.on}
           onSubmit={(e) => {
             e.preventDefault();
             if (!problem && !busy && !held) void save();
           }}
         >
           <label htmlFor="credit-limit">Credit limit (leave empty for no limit)</label>
-          <MoneyAmountInput id="credit-limit" value={form.limit} onChange={(v) => setForm({ ...form, limit: v })} aria-invalid={said !== null} />
+          <MoneyAmountInput id="credit-limit" value={form.limit} onChange={(v) => setForm({ ...form, limit: v })} aria-invalid={said !== null && badLimit} data-needed={badLimit || undefined} />
           <label htmlFor="credit-terms">Payment terms in days (leave empty for none)</label>
-          <input id="credit-terms" inputMode="numeric" value={form.terms} onChange={(e) => setForm({ ...form, terms: e.target.value })} aria-invalid={said !== null} />
+          <input id="credit-terms" inputMode="numeric" value={form.terms} onChange={(e) => setForm({ ...form, terms: e.target.value })} aria-invalid={said !== null && badTerms} data-needed={badTerms || undefined} />
           <Hint full>A credit sale to this buyer is refused above the limit unless someone who may override gives a reason. The terms set the date a sale falls due.</Hint>
           {said && <p role="alert" className="rt-flag"><Amounts>{said}</Amounts></p>}
           {edit.refused && !edit.refused.fresh && <ChangedMeanwhile name={account.name ?? 'this account'} refused={edit.refused} />}
           {clash.notice(account.name ?? 'this account', form, (key, value) => setForm((f) => ({ ...f, [key]: value })))}
           <p className="cluster">
-            <BusyButton id="credit-save" busy={busy ?? false} type="submit" disabled={problem !== null || held}>Save</BusyButton>
+            <BusyButton id="credit-save" busy={busy ?? false} type="submit" disabled={held} notReady={problem !== null}>Save</BusyButton>
             {held && <HeldNote id="credit" />}
             <button type="button" className="btn-ghost" onClick={edit.close}>Cancel</button>
           </p>

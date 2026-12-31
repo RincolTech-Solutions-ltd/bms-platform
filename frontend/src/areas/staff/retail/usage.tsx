@@ -29,7 +29,7 @@ import { useOutbox } from '../../../offline/offline-context';
 import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, ReceiptPhotoChoice, receiptRowValue, sendReceiptPhotoAfter } from './receipt-photo';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { useFromTheTop } from '../../../app/ui/kept-place';
-import { useSaid } from '../../../app/ui/said';
+import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 
 // Usage and damage (FR-RET-07): items taken out of stock for use in the shop or because they are
 // damaged, with a reason. Valued at cost by the server; no cost is shown here.
@@ -47,12 +47,14 @@ export function usageQtyProblem(qty: string): string | null {
 interface Line { product: Product; qty: string }
 
 function UsageQty({ index, line, onChange }: { index: number; line: Line; onChange: (qty: string) => void }) {
-  const said = useSaid(usageQtyProblem(line.qty));
+  const typed = useTypedBox();
+  const problem = usageQtyProblem(line.qty);
+  const said = useLateWords(typed, problem, /^uq-/);
   return (
-    <>
-      <Stepper id={`uq-${index}`} label={`Quantity (${line.product.unit})`} name={line.product.description} value={line.qty} min={1} inputMode="decimal" invalid={said !== null} onChange={onChange} />
+    <div {...typed.on}>
+      <Stepper id={`uq-${index}`} label={`Quantity (${line.product.unit})`} name={line.product.description} value={line.qty} min={1} inputMode="decimal" invalid={said !== null} needed={problem !== null} onChange={onChange} />
       {said && <p role="alert" className="rt-flag">{said}</p>}
-    </>
+    </div>
   );
 }
 

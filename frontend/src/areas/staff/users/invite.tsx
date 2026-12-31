@@ -12,7 +12,7 @@ import { RolePick } from './role-pick';
 import { WhoCanDoWhat } from './who-can-do-what';
 import { ADD_ONS, COSTS, COSTS_HINTS, TILL, canManageUsers, costsFit, emptyInvite, hasProblems, inviteBody, inviteProblems, offeredChoices, purchasingOffered, roleChoices, type InviteDraft, type InviteProblems } from './state';
 import { useFromTheTop } from '../../../app/ui/kept-place';
-import { useSaid } from '../../../app/ui/said';
+import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 
 // Invite a staff user (issue #319; FR-IAM-01). Phone first: most staff are reached on a phone, so the phone box comes before the
 // email and either one is enough. After the invitation the one-time link is shown once, in a box with WhatsApp and Copy buttons.
@@ -41,8 +41,9 @@ export function InviteScreen() {
   useFromTheTop(link);
 
   const problems = inviteProblems(draft);
-  const phoneSaid = useSaid(draft.phone.trim() === '' ? null : problems.phone);
-  const emailSaid = useSaid(draft.email.trim() === '' ? null : problems.email);
+  const typed = useTypedBox();
+  const phoneSaid = useLateWords(typed, draft.phone.trim() === '' ? null : problems.phone, /^invite-phone$/);
+  const emailSaid = useLateWords(typed, draft.email.trim() === '' ? null : problems.email, /^invite-email$/);
 
   if (!allowed) {
     return (
@@ -114,6 +115,7 @@ export function InviteScreen() {
         className="rt-card form-stack"
         aria-label="Invite someone"
         noValidate
+        {...typed.on}
         onSubmit={(e) => {
           e.preventDefault();
           void submit();

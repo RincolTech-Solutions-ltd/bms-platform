@@ -79,7 +79,7 @@ export default {
         await d.tap(d.page.locator('main .row-list button').filter({ hasText: '2026' }).first());
         const month = d.page.locator('main .row-list button').filter({ hasText: 'December 2026' }).first();
         await d.see(month, 'the months of 2026');
-        // The tap brings Made so far to the top of the screen; December may be further down.
+        // The screen goes back to its top with the tap: bring the months into view.
         await d.show(month);
       },
     },

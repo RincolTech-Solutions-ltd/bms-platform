@@ -24,7 +24,7 @@ import { WORDS } from '../../../app/glossary';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useNavigateHere } from '../../../app/ui/still-here';
-import { useSaid } from '../../../app/ui/said';
+import { NO_BOX, useLateWords, useTypedBox } from '../../../app/ui/late-words';
 
 // The supplier payment form (ADR-033, issue #198; no capability needed since issue #557): choose the supplier and the branch that
 // pays, how it is paid, the amount and the day it was paid (today or before; it pays only what was owed on that day). By default the payment clears the oldest first (an invoice or a credit restock, by its due date). Choosing
@@ -47,13 +47,15 @@ function OwedList({ items }: { items: SupplierOpenItem[] }) {
 
 /** What the payment gives to one thing owed, when the person chooses. */
 function PayItem({ item: i, text, onChange }: { item: SupplierOpenItem; text: string; onChange: (v: string) => void }) {
-  const said = useSaid(itemAmountProblem(i, text));
+  const typed = useTypedBox();
+  const problem = itemAmountProblem(i, text);
+  const said = useLateWords(typed, problem, /^amt-/);
   return (
-    <div className="rt-card">
+    <div className="rt-card" {...typed.on}>
       <label htmlFor={`amt-${itemKey(i)}`}>
         Pay on {KIND_WORDS[i.kind ?? 'bill']} {i.number}{i.supplier_ref ? ` (invoice ${i.supplier_ref})` : ''}, due {showDate(i.due_date)}, {lateWords(i.days_past_due).toLowerCase()}, owed <Money minor={i.open_minor ?? 0} />
       </label>
-      <MoneyAmountInput id={`amt-${itemKey(i)}`} value={text} onChange={onChange} aria-invalid={said !== null} />
+      <MoneyAmountInput id={`amt-${itemKey(i)}`} value={text} onChange={onChange} aria-invalid={said !== null} data-needed={problem !== null || undefined} />
       {said && <p role="alert" className="rt-flag num"><Amounts>{said}</Amounts></p>}
     </div>
   );
@@ -77,9 +79,11 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
   const phone = useIsPhone();
   const today = useBusinessToday();
   const leftBox = useLeftBox(form.amount.trim() !== '');
-  const said = useSaid(leftBox.left && (form.amount.trim() !== '' || form.supplierId !== '') ? problem : null);
+  const typed = useTypedBox();
   // No amount, or more than the supplier is owed: the first press of Save goes to it.
   const paid = paymentAmount(form);
+  const amounts = form.supplierId !== '' && form.branchId !== '';
+  const said = useLateWords(typed, leftBox.left && (form.amount.trim() !== '' || form.supplierId !== '') ? problem : null, amounts ? /^(pay-amount$|amt-)/ : NO_BOX);
   const bad = form.amount.trim() !== '' && (paid === null || (form.allocation === 'oldest_first' && owed !== undefined && paid > owed));
   // Issue #1407: on a phone the amount comes right after the supplier, so it is on the first screen.
   const amount = (
@@ -89,7 +93,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
     </>
   );
   return (
-    <form className="stack form-flow" {...leftBox.form} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="payment-form">
+    <form className="stack form-flow" {...typed.on} {...leftBox.form} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="payment-form">
       <FieldsNeededNote />
       <div className="stack" data-tour="payment-supplier">
         <SupplierField id="pay-supplier" required value={form.supplierId} suppliers={suppliers} disabled={busy === true} onChange={(supplierId) => onChange({ ...form, supplierId, amounts: {} })} />

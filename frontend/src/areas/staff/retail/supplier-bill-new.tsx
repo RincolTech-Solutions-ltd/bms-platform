@@ -22,7 +22,7 @@ import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { useNavigateHere } from '../../../app/ui/still-here';
-import { useSaid } from '../../../app/ui/said';
+import { useLateWords, useTypedBox, type TypedBox } from '../../../app/ui/late-words';
 
 // The supplier invoice form (the purchasing capability, ADR-033, issue #198). Choose the supplier and the goods received from them
 // that the invoice is for, then type what the invoice says: its number, dates, the supplier's price and the total as printed. The
@@ -30,10 +30,13 @@ import { useSaid } from '../../../app/ui/said';
 // by line, what the invoice says, what the goods were received at, and the difference. A difference above what the business allows
 // needs a reason; a total that is not the sum of the lines stops the save.
 
+/** The boxes the invoice's sum is made of, and its total. */
+const AMOUNTS = /^(bill-total$|b[qp]-)/;
+
 /** The three-way check: for each line what the invoice says, what the goods were received at, and the difference. */
-export function MatchPanel({ match, checking }: { match: SupplierBillMatch; checking?: boolean }) {
-  const mismatch = useSaid(match.total_mismatch ? 'The total you typed is not the sum of the lines. Check both against the paper invoice before saving.' : null);
-  const differs = useSaid(match.reason_required ? 'This invoice differs from the goods received by more than the business allows. Say why below before saving.' : null);
+export function MatchPanel({ match, checking, typed }: { match: SupplierBillMatch; checking?: boolean; typed: TypedBox }) {
+  const mismatch = useLateWords(typed, match.total_mismatch ? 'The total you typed is not the sum of the lines. Check both against the paper invoice before saving.' : null, AMOUNTS);
+  const differs = useLateWords(typed, match.reason_required ? 'This invoice differs from the goods received by more than the business allows. Say why below before saving.' : null, AMOUNTS);
   return (
     <section className="rt-card" aria-label="Check against the goods received" data-testid="bill-match" aria-busy={checking}>
       <h2>Checked against the goods received</h2>
@@ -72,9 +75,13 @@ export function MatchPanel({ match, checking }: { match: SupplierBillMatch; chec
 
 function BillLineCard({ line, index, onChange }: { line: BillLineForm; index: number; onChange: (line: BillLineForm) => void }) {
   const problem = line.ticked ? billLineProblem(line) : null;
-  const said = useSaid(problem);
+  // With a price that can be read, what is still wrong is the quantity.
+  const noQty = problem !== null && billLineProblem({ ...line, price: '1' }) !== null;
+  const noPrice = problem !== null && parseMinor(line.price, RETAIL_CURRENCY) === null;
+  const typed = useTypedBox();
+  const said = useLateWords(typed, problem, noQty ? /^bq-/ : /^bp-/);
   return (
-    <li className="rt-card" data-testid={`bill-line-${index}`}>
+    <li className="rt-card" data-testid={`bill-line-${index}`} {...typed.on}>
       <label>
         <input type="checkbox" checked={line.ticked} onChange={(e) => onChange({ ...line, ticked: e.target.checked })} />
         <span>
@@ -86,11 +93,11 @@ function BillLineCard({ line, index, onChange }: { line: BillLineForm; index: nu
         <div className="rt-row">
           <div>
             <label htmlFor={`bq-${index}`}>Quantity billed of {line.description}</label>
-            <input id={`bq-${index}`} inputMode="decimal" value={line.qty} onChange={(e) => onChange({ ...line, qty: e.target.value })} aria-invalid={said !== null} />
+            <input id={`bq-${index}`} inputMode="decimal" value={line.qty} onChange={(e) => onChange({ ...line, qty: e.target.value })} aria-invalid={said !== null && noQty} data-needed={noQty || undefined} />
           </div>
           <div>
             <label htmlFor={`bp-${index}`}>Supplier&apos;s price for one {line.unit} of {line.description}</label>
-            <MoneyAmountInput id={`bp-${index}`} value={line.price} onChange={(v) => onChange({ ...line, price: v })} aria-invalid={said !== null} />
+            <MoneyAmountInput id={`bp-${index}`} value={line.price} onChange={(v) => onChange({ ...line, price: v })} aria-invalid={said !== null && noPrice} data-needed={noPrice || undefined} />
           </div>
         </div>
       )}
@@ -115,12 +122,15 @@ export function BillFormView({ form, suppliers, loadingLines, match, checking, m
 }) {
   const reasonsAsked = useChangeReasons();
   const problem = billProblem(form, match, reasonsAsked);
-  const said = useSaid(ticked(form).length > 0 ? problem : null);
+  const typed = useTypedBox();
+  const needsRef = form.supplierRef.trim() === '';
+  const amountsRight = match?.total_mismatch !== true && parseMinor(form.total, RETAIL_CURRENCY) !== null && ticked(form).every((l) => billLineProblem(l) === null);
+  const said = useLateWords(typed, ticked(form).length > 0 ? problem : null, needsRef ? /^bill-ref$/ : amountsRight ? /^bill-reason$/ : AMOUNTS);
   // The box for the reason comes with the words that ask for it, never while a price is typed.
-  const asksWhy = useSaid(match?.reason_required ? 'why' : null) !== null;
+  const asksWhy = useLateWords(typed, match?.reason_required ? 'why' : null, AMOUNTS) !== null;
   const setLine = (i: number, line: BillLineForm) => onChange({ ...form, lines: form.lines.map((l, n) => (n === i ? line : l)) });
   return (
-    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy && !checking) onSubmit(); }} data-tour="bill-form">
+    <form className="stack" {...typed.on} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy && !checking) onSubmit(); }} data-tour="bill-form">
       <div className="stack" data-tour="bill-goods">
         <SupplierField id="bill-supplier" value={form.supplierId} suppliers={suppliers} onChange={(supplierId) => onChange({ ...form, supplierId, lines: [], varianceReason: '' })} />
         {form.supplierId !== '' && (
@@ -145,7 +155,7 @@ export function BillFormView({ form, suppliers, loadingLines, match, checking, m
       {ticked(form).length > 0 && <p className="hint" data-testid="bill-lines-total">The lines you ticked come to <Amounts>{money(billLinesTotal(form))}</Amounts>.</p>}
       {checking && <p className="hint" role="status">Checking against the goods received</p>}
       <Problem error={matchError} />
-      {match && <MatchPanel match={match} checking={checking} />}
+      {match && <MatchPanel match={match} checking={checking} typed={typed} />}
       {asksWhy && reasonsAsked && (
         <>
           <label htmlFor="bill-reason">Why does the invoice differ from the goods received? (at least {MIN_REASON} characters)</label>

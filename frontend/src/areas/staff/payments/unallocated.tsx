@@ -8,7 +8,7 @@ import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { NoAccess } from '../../../app/ui/EmptyState';
 import { Hint } from '../../../app/ui/Hint';
-import { useSaid } from '../../../app/ui/said';
+import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 import { money } from '../lending/loan-state';
 import { GroupedCards, useCategoryGroups } from '../retail/category-groups';
 import { monthLabel } from '../retail/cash-state';
@@ -86,15 +86,17 @@ export function ReceiptActionForm({ receipt, action, onDone, onCancel }: { recei
     },
     meta: { success: 'Asked for approval', what: `The request to ${action === 'allocate' ? 'use' : 'refund'} the payment${receipt.amount_minor != null ? ` of ${money(receipt.amount_minor, receipt.currency)}` : ''}`, key: () => key.current },
   });
-  const subjectSaid = useSaid(subject === '' ? null : subjectProblem(subject));
-  const referenceSaid = useSaid(reference === '' ? null : referenceProblem(reference));
-  const reasonSaid = useSaid(reason === '' ? null : reasonProblem(reason));
+  const typed = useTypedBox();
+  const subjectSaid = useLateWords(typed, subject === '' ? null : subjectProblem(subject), /^subject-/);
+  const referenceSaid = useLateWords(typed, reference === '' ? null : referenceProblem(reference), /^reference-/);
+  const reasonSaid = useLateWords(typed, reason === '' ? null : reasonProblem(reason), /^reason-/);
   const problems = [action === 'allocate' ? subjectProblem(subject) : referenceProblem(reference), reasonProblem(reason)];
   const ready = problems.every((p) => p === null);
   return (
     <form
       className="stack"
       aria-label={action === 'allocate' ? 'Put this payment on a loan or account' : 'Record that this payment was sent back'}
+      {...typed.on}
       onSubmit={(e) => {
         e.preventDefault();
         if (ready && !ask.isPending) ask.mutate();
@@ -109,24 +111,24 @@ export function ReceiptActionForm({ receipt, action, onDone, onCancel }: { recei
             ))}
           </select>
           <label htmlFor={`subject-${receipt.id}`}>Loan or savings account identifier</label>
-          <input id={`subject-${receipt.id}`} value={subject} onChange={(e) => setSubject(e.target.value)} autoComplete="off" spellCheck={false} aria-invalid={subjectSaid !== null} />
+          <input id={`subject-${receipt.id}`} value={subject} onChange={(e) => setSubject(e.target.value)} autoComplete="off" spellCheck={false} aria-invalid={subjectSaid !== null} data-needed={subjectProblem(subject) !== null || undefined} />
           {subjectSaid && <p role="alert" className="field-error">{subjectSaid}</p>}
         </>
       ) : (
         <>
           <HowPaid id={`method-${receipt.id}`} label="How did it go back?" ways={REFUND_METHODS} value={method} onChange={setMethod} />
           <label htmlFor={`reference-${receipt.id}`}>Your reference for the refund</label>
-          <input id={`reference-${receipt.id}`} value={reference} onChange={(e) => setReference(e.target.value)} autoComplete="off" spellCheck={false} aria-invalid={referenceSaid !== null} />
+          <input id={`reference-${receipt.id}`} value={reference} onChange={(e) => setReference(e.target.value)} autoComplete="off" spellCheck={false} aria-invalid={referenceSaid !== null} data-needed={referenceProblem(reference) !== null || undefined} />
           {referenceSaid && <p role="alert" className="field-error">{referenceSaid}</p>}
           <Hint full>The system does not send the money. Send it first, then record it here; a second person checks the record.</Hint>
         </>
       )}
       <label htmlFor={`reason-${receipt.id}`}>Why</label>
-      <textarea id={`reason-${receipt.id}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} rows={2} />
+      <textarea id={`reason-${receipt.id}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} rows={2} aria-invalid={reasonSaid !== null} data-needed={reasonProblem(reason) !== null || undefined} />
       {reasonSaid && <p role="alert" className="field-error">{reasonSaid}</p>}
       {ask.error && <p role="alert" className="alert alert-danger">{messageOf(ask.error)}</p>}
       <p className="cluster">
-        <BusyButton type="submit" className="rt-primary" busy={ask.isPending} disabled={!ready}>Ask for approval</BusyButton>
+        <BusyButton type="submit" className="rt-primary" busy={ask.isPending} notReady={!ready}>Ask for approval</BusyButton>
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
       </p>
     </form>
