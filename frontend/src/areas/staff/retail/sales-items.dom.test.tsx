@@ -249,7 +249,7 @@ describe('All items on All sales (issue #1616)', () => {
       await waitFor(() => expect(asked('item').at(-1)).toMatchObject({ soldAs: LIST }));
       await waitFor(() => expect(asked('method').at(-1)).toMatchObject({ soldAs: LIST }));
       expect(new URLSearchParams(window.location.search).get('sold')).toBe(LIST);
-      await waitFor(async () => expect((await figure()).textContent).toContain('Wholesale: Sold this week'));
+      await waitFor(async () => expect((await figure()).textContent).toContain('Wholesale, sold this week'));
       expect(within(screen.getByRole('navigation', { name: 'Where you are' })).getByText('Wholesale')).toBeTruthy();
       await waitFor(async () => expect((await rows()).length).toBe(1));
       expect(screen.queryByRole('list', { name: 'Sold as' })).toBeNull();
@@ -269,14 +269,20 @@ describe('All items on All sales (issue #1616)', () => {
       await waitFor(() => expect(asked('item').at(-1)).toMatchObject({ soldAs: LIST, from: day, to: day }));
       expect(new URLSearchParams(window.location.search).get('day')).toBeFalsy();
       await pickAllItems();
-      await waitFor(() => expect(new URLSearchParams(window.location.search).get('sold')).toBeFalsy());
+      // Every item again, and it stays so once the menu has taken its own step off.
+      await screen.findByRole('list', { name: 'Sold as' });
+      await new Promise((done) => setTimeout(done, 100));
+      expect(new URLSearchParams(window.location.search).get('sold')).toBeFalsy();
+      expect(new URLSearchParams(window.location.search).get('by')).toBe('items');
+      expect(asked('item').at(-1)?.soldAs).toBeUndefined();
+      expect(asked('item').at(-1)).toMatchObject({ from: day, to: day });
     });
 
     it('leads with the profit of each in the Profit view, and shows none that the server did not send', async () => {
       withLists();
       window.history.replaceState(null, '', '/?by=items&view=profit');
       show();
-      expect((await screen.findByRole('list', { name: 'Sold as' })).textContent).toMatch(/Wholesale.*2 sales for UGX 35,000.*UGX 2,000/);
+      await waitFor(() => expect(screen.getByRole('list', { name: 'Sold as' }).textContent).toMatch(/Wholesale.*2 sales for UGX 35,000.*UGX 2,000/));
       cleanup();
       withLists(split.map(({ profit_minor: _, ...g }) => g));
       window.history.replaceState(null, '', '/?by=items');

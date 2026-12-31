@@ -57,6 +57,7 @@ export function SalesItems({ filter, from, to, picked, view, shops, onShop, swit
   const soldAs = useSoldAs(filter, range, enabled && (methods.query.data?.pages[0]?.available_levels ?? []).includes('sold_as'));
   const phone = useIsPhone();
   const chosen = filter.soldAs ? (soldAs.find((g) => g.key === filter.soldAs)?.label ?? (filter.soldAs === 'retail' ? 'Retail' : 'Price list')) : '';
+  const label = figureLabel({ from, to, picked, day: '', method: filter.paymentMethod ?? '', profit });
   const wait = waiting(methods, offline, range.from);
   const ways = wait ? [] : methods.items;
   const count = ways.reduce((n, g) => n + (g.sales_count ?? 0), 0);
@@ -103,7 +104,7 @@ export function SalesItems({ filter, from, to, picked, view, shops, onShop, swit
       <div className="figure-line">
         {wait ?? (
           <KeyFigure
-            label={[chosen, figureLabel({ from, to, picked, day: '', method: filter.paymentMethod ?? '', profit })].filter(Boolean).join(': ')}
+            label={chosen ? `${chosen}, ${label.charAt(0).toLowerCase()}${label.slice(1)}` : label}
             covers={<Covers of={methods.query.data?.pages[0]?.covers} />}
             value={shown(total) ?? 'Not shown'}
             note={figureNote(count, range.from ?? '', range.to)}

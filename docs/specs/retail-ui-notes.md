@@ -3239,7 +3239,7 @@ ADR-242, FR-RET-149.
 - **All sales** has a card "Sold as" with one row for Retail and one for each price list used in the days on screen: the sales and the profit in the muted line, the
   amount on the right (the other way round in the Profit view). On a phone it stands between the total and the list; on a wide screen it is the first of the facts at the side.
   A row opens All items narrowed to what was sold that way (`by=items&sold=`), one step, so Back returns; the line "All > Wholesale" takes the filter off, and the big
-  amount says "Wholesale: Sold this week".
+  amount says "Wholesale, sold this week".
 - **Sales analysis** has a part "Sold as" right under the totals, each row opening in place to its items, at most as many as Rows to show.
 - **The small word.** A sale with goods sold at a list says its name in the muted line, "Wholesale", or "part Wholesale" when other goods in it went at the
   shop's own price. Retail is never marked. The lines of an opened sale say "Price list Wholesale" as before.

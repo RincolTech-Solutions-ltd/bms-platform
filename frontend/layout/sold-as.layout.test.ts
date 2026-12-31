@@ -71,7 +71,7 @@ describe.each(CASES)('Retail and wholesale apart at %ipx, %s (#1817)', (width, t
     await page.locator(ROWS).nth(1).click();
     await page.locator('.rt-group-trail').waitFor();
     await settle(page.locator('.key-figure'));
-    expect(await page.locator('.key-figure').innerText()).toContain('Wholesale: Sold this week');
+    expect(await page.locator('.key-figure').innerText()).toContain('Wholesale, sold this week');
     expect(await page.locator('[aria-label="All items"] .list-row').count()).toBe(2);
     await shot(page, `wholesale-items-${width}-${theme}`);
     await fits(page, width, 'main');

@@ -75,6 +75,7 @@ describe('sales analysis', () => {
     ];
     const html = renderToString(<SalesAnalysisView data={{ ...withProfit, sold_as: soldAs }} />);
     expect(html).toContain('Sold as');
+    expect(html).toContain('Profit UGX 1,500');
     expect(html).toContain('2 sales for UGX 4,500, margin 33.33%');
     expect(html).toContain('Showing 1 of 12.');
     const seller = renderToString(<SalesAnalysisView data={{ ...stripped(), sold_as: soldAs.map(({ gross_profit_minor: _, margin_bp: __, ...g }) => ({ ...g, items: [] })) }} />);

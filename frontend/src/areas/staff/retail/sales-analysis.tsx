@@ -130,7 +130,7 @@ function SoldAsRows({ groups, profit }: { groups: SoldAs[]; profit: boolean }) {
           const count = salesWord(g.sale_count ?? 0);
           return (
             <FoldedRow
-              key={g.price_list_id ?? 'retail'} label={g.label ?? 'Unknown'} value={profit ? moneyOrNone(g.gross_profit_minor) : money(g.sales_minor ?? 0)}
+              key={g.price_list_id ?? 'retail'} label={g.label ?? 'Unknown'} value={profit ? `Profit ${moneyOrNone(g.gross_profit_minor)}` : money(g.sales_minor ?? 0)}
               meta={profit ? `${count} for ${money(g.sales_minor ?? 0)}${percentOrNone(g.margin_bp) ? `, margin ${percentOrNone(g.margin_bp)}` : ''}` : count}
             >
               <RowsTable title="Item" rows={items} profit={profit} />

@@ -1,5 +1,5 @@
 {
-  "text": "See what wholesale and retail each bring in, sales and profit, on All sales and Sales analysis.",
+  "text": "See on All sales what wholesale and retail each bring in, sales and profit.",
   "to": "/staff/retail/sales",
   "module": "retail",
   "capability": "price_lists",
