@@ -175,7 +175,8 @@ protocol), who may be pushed to and how a device belongs to a person, which even
       sessions and deletes no row, so alone it does not stop the notifications of a lost phone. The way is Sign out everywhere, sign in
       again, then Remove the lost phone, which can then not register again; both help articles say so. The server's part is issue #1792.
     - Where the quiet registering got no answer or was refused, and no id is kept, the switch does not say Off, which could be false: it asks once more,
-      then says that it could not check, with Try again there.
+      then says that it could not check, with Try again and Turn off on this device there. The second is the way out where the server goes on
+      refusing this browser: it always works, and after it other devices can be removed from here again.
     - After a change of the server's key the quiet registering gives the browser 30 seconds to subscribe again, not 2. The 2 seconds for the
       worker stay.
     - The code of a failed turning off or removal keeps its cause (`off:no_answer:TypeError`, `remove:refused:internal_error`).

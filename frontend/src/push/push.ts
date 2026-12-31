@@ -106,6 +106,7 @@ export const blockedHelp = (ios: boolean) =>
 // Which of the person's devices this one is. The server's list never says an address, so the id it gave when this device was stored is
 // kept here: on means that id is in the list of the person signed in now (an id stays when a device moves to the next person).
 const DEVICE_KEY = 'bms.push.device';
+/** In the page's memory only where the storage cannot keep it, as for the note of a turning off: another window may end it. */
 let deviceId: string | null = null;
 /** The ids in the list before a try that got no answer, and until when a Try again may still use them to find the one that try added. */
 let listedBefore: { ids: Set<string>; until: number } | null = null;
@@ -155,12 +156,13 @@ function knownId(): string | null {
 }
 
 function keepId(id: string | null): void {
-  deviceId = id;
+  deviceId = null;
   listedBefore = null;
   try {
     if (id) localStorage.setItem(DEVICE_KEY, id);
     else localStorage.removeItem(DEVICE_KEY);
   } catch {
+    deviceId = id;
     // Private mode: known until the page closes, and the next open registers the device again.
   }
 }
@@ -452,7 +454,7 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
           const registration = await env.registration(READY_MS);
           const held = async () => (await registration?.pushManager.getSubscription()) ?? null;
           if (await held()) await push.sync();
-          if (!knownId() && (await held())) throw unsure ?? new PushFailed('no_answer');
+          if (!knownId() && (await held())) throw unsure ?? new PushFailed('refused');
         }
         if (env.supported() && id === knownId()) await turnOff(id);
         else

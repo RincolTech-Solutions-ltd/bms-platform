@@ -632,6 +632,36 @@ describe('off and removed hold (issue #1782)', () => {
     expect(await b.state()).toBe('on');
   });
 
+  it('stays off when another window ended the same turning off first', async () => {
+    const { open, api, works } = phone();
+    const a = await open();
+    api.unsubscribe.mockImplementationOnce((address) => pause(3_000).then(() => works.unsubscribe(address)));
+    const off = a.disable();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await open();
+    expect(await ended(off)).toEqual({ value: 'off' });
+    expect(await a.state()).toBe('off');
+  });
+
+  it('can always be turned off where the server refuses to register, and then other devices can be removed', async () => {
+    const { open, api, rows, held } = phone();
+    api.subscribe.mockImplementation(() => Promise.reject(new Refusal('x', 'validation_failed')));
+    const push = await open();
+    expect((await ended(push.remove('laptop'))).error).toBeDefined();
+    expect(await ended(push.disable())).toEqual({ value: 'off' });
+    expect(held()).toBeNull();
+    expect(await push.state()).toBe('off');
+    await ended(push.remove('laptop'));
+    expect(rows.has('laptop')).toBe(false);
+  });
+
+  it('does not name the internet as the cause when the server has notifications switched off', async () => {
+    const { open, api } = phone();
+    api.config.mockResolvedValue({ enabled: false, publicKey: KEY });
+    const push = await open();
+    expect((await ended(push.remove('laptop'))).error).toMatchObject({ code: 'remove:refused' });
+  });
+
   it('removes nothing and never says Off while the server refuses to say which device this is', async () => {
     const { open, api, rows } = phone();
     api.subscribe.mockImplementation(() => Promise.reject(new Refusal('x', 'internal_error')));

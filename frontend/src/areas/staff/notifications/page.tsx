@@ -45,20 +45,41 @@ export function stateWords(state: PushState | undefined, ios: boolean): string {
   }
 }
 
-/** What did not go through, what to do about it, and Try again in the same place (ui rule 76). */
-function Failure({ error, busy, again }: { error: Error; busy: boolean; again: () => void }) {
+/** What did not go through, what to do about it, and Try again in the same place (ui rule 76), with the way out where there is one. */
+function Failure({ error, busy, again, turnOff }: { error: Error; busy: boolean; again: () => void; turnOff?: () => void }) {
   return (
     <div className="alert alert-danger alert-stack">
       <div role="alert">
         {error instanceof PushFailed && <strong>{error.title} </strong>}
         {messageOf(error)}
       </div>
-      <BusyButton type="button" className="btn-sm" busy={busy} onClick={again}>
-        Try again
-      </BusyButton>
+      {turnOff ? (
+        <Unchecked busy={busy} again={again} turnOff={turnOff} />
+      ) : (
+        <BusyButton type="button" className="btn-sm" busy={busy} onClick={again}>
+          Try again
+        </BusyButton>
+      )}
     </div>
   );
 }
+
+/** What a person can do while it is not known whether this device is on: the switch cannot be used then, so off has its own button. */
+function Unchecked({ busy, again, turnOff }: { busy: boolean; again: () => void; turnOff: () => void }) {
+  return (
+    <div className="cluster">
+      <BusyButton type="button" className="btn-primary" busy={busy} onClick={again}>
+        Try again
+      </BusyButton>
+      <button type="button" /* busy-exempt: the switch says Working itself, and this button goes then */ onClick={turnOff}>
+        Turn off on this device
+      </button>
+    </div>
+  );
+}
+
+/** Why the check of this device did not go through, and what to do. */
+const uncheckedWords = (e: unknown) => `Could not check this device. ${e instanceof PushFailed ? e.message : 'Check your internet, then try again.'}`;
 
 export function PushToggle({ push = defaultPush }: { push?: ReturnType<typeof createPush> }) {
   const queryClient = useQueryClient();
@@ -100,14 +121,12 @@ export function PushToggle({ push = defaultPush }: { push?: ReturnType<typeof cr
         aria-describedby="push-state-words"
       />
       <p id="push-state-words" role="status">
-        {change.isPending ? 'Working. This can take up to a minute.' : state.isError ? 'Could not check this device. Check your internet, then try again.' : stateWords(current, isIosDevice())}
+        {change.isPending ? 'Working. This can take up to a minute.' : state.isError ? (error ? 'Could not check this device.' : uncheckedWords(state.error)) : stateWords(current, isIosDevice())}
       </p>
-      {error && !change.isPending && <Failure error={error} busy={change.isPending} again={() => start(change.variables?.on ?? true)} />}
+      {error && !change.isPending && <Failure error={error} busy={change.isPending} again={() => start(change.variables?.on ?? true)} turnOff={state.isError && change.variables?.on ? () => start(false) : undefined} />}
       {/* An installed app has no button to reload a page, so the check is asked again here (issue #1782). */}
       {state.isError && !error && !change.isPending && (
-        <BusyButton type="button" className="btn-sm" busy={state.isFetching} onClick={() => void state.refetch()}>
-          Try again
-        </BusyButton>
+        <Unchecked busy={state.isFetching} again={() => void state.refetch()} turnOff={() => start(false)} />
       )}
     </div>
   );

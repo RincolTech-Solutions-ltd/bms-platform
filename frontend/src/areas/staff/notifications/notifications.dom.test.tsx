@@ -121,6 +121,32 @@ describe('a device that could not be checked (issue #1782)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(toggle().checked).toBe(true));
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Turn off on this device' })).toBeNull();
+  });
+
+  it('can be turned off there, although the switch cannot be used', async () => {
+    const push = fakePush('on');
+    push.state.mockRejectedValue(new PushFailed('refused'));
+    await show(push);
+    expect(await screen.findByText('Could not check this device. Try again, and tell us in Send feedback if it goes on.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off on this device' }));
+    expect(push.disable).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText('Off. Turn it on to hear when something needs you.')).toBeTruthy();
+    expect(ready(toggle())).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Turn off on this device' })).toBeNull();
+  });
+
+  it('can be turned off also while a turning on that failed is on the page', async () => {
+    const push = fakePush('off');
+    await show(push);
+    await waitFor(() => expect(ready(toggle())).toBe(true));
+    push.enable.mockRejectedValue(new PushFailed('refused'));
+    push.state.mockRejectedValue(new PushFailed('refused'));
+    fireEvent.click(toggle());
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn off on this device' }));
+    expect(push.disable).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(await screen.findByText('Off. Turn it on to hear when something needs you.')).toBeTruthy();
   });
 });
 
