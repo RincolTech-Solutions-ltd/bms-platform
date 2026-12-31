@@ -369,6 +369,24 @@ describe('a tab that sees late what another one wrote', () => {
     expect(four.sent.keyMayBeRecorded('k1')).toBe(true);
   });
 
+  it('takes all of it, also when something is written here in the middle (issue #1798)', async () => {
+    await closedWith('k1', 'k2');
+    const two = await openTab();
+    const ask = two.locks!.request;
+    const free: boolean[] = [];
+    two.locks!.request = async (name, options, run) => {
+      // It has k1 and not yet k2, and neither is in this tab: a form writes.
+      if (name === 'bms-tab-entry:k2') {
+        two.work.tabWork.setItem('retail-draft:other', '{}');
+        free.push(!locks.held.has('bms-tab-entry:k1'));
+      }
+      return ask(name, options, run);
+    };
+    await two.settle(A);
+    expect(free).toEqual([false]);
+    expect(two.keys().filter(Boolean).sort()).toEqual(['k1', 'k2']);
+  });
+
   it('still gets what the other could not take, because it has that form open', async () => {
     await closedWith('k1', 'k2');
     const views = [new LateView(phone), new LateView(phone)];

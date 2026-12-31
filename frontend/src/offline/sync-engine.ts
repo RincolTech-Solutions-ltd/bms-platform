@@ -113,9 +113,20 @@ export interface SyncSnapshot {
   sentSteps?: Record<string, number>;
   /** The entries that were fixed or discarded, by their old id (issue #1734): nothing goes under it any more. */
   settled?: Record<string, SettledHow>;
+  /** Sales that were on the phone, sent or discarded, and are past their day (issue #1798): shown nowhere, but their id is used. */
+  past?: OutboxItem[];
   /** What the last Send again met, when nothing was sent because its entry is settled. */
   notSent?: SettledHow;
 }
+
+/**
+ * The server refuses the id of a discarded sale for good (ADR-067 decision 8), so for 30 days the phone still knows it: another sale is never saved under
+ * it, to end as discarded though nobody discarded it (issue #1798).
+ */
+const idStaysUsed = (item: OutboxItem, now: number): boolean => item.state === 'discarded' && (item.discardedAt ?? 0) + SENT_FOR_MS > now;
+
+/** What is kept of such a sale: not what was sold, nor to whom. */
+const onlyItsId = (item: OutboxItem): OutboxItem => ({ ...item, request: undefined, lines: [] });
 
 export class SyncEngine {
   private items: OutboxItem[] = [];
@@ -136,6 +147,7 @@ export class SyncEngine {
   private readonly formHeld = new Set<string>();
   private sentSteps: Record<string, number> = {};
   private settledIds: Record<string, SettledHow> = {};
+  private past: OutboxItem[] = [];
   private notSent: SettledHow | undefined;
   private sweptSigns = false;
   /** The entries being taken off the phone just now. */
@@ -158,15 +170,23 @@ export class SyncEngine {
     for (const { id, state } of this.items) {
       if (state === 'sent' && this.sentSteps[id] === undefined && !this.sentBefore?.has(id)) this.sentSteps = { ...this.sentSteps, [id]: nextStep() };
     }
-    this.snap = { items: inOrder(this.items), syncing: this.syncing, needsSignIn: this.needsSignIn, formHeld: [...this.formHeld], sentSteps: this.sentSteps, settled: this.settledIds, notSent: this.notSent };
+    this.snap = { items: inOrder(this.items), syncing: this.syncing, needsSignIn: this.needsSignIn, formHeld: [...this.formHeld], sentSteps: this.sentSteps, settled: this.settledIds, past: this.past, notSent: this.notSent };
     this.listeners.forEach((l) => l());
   }
 
-  /** Reads the person's outbox from the device and drops sent items past their day. */
+  /** Reads the person's outbox from the device and drops sent and discarded items past their day. */
   async load(): Promise<void> {
     const now = this.deps.now();
     const all = await this.deps.store.outbox(this.deps.scope);
-    for (const old of all.filter((i) => expired(i, now))) await this.deps.store.deleteItem(old.id);
+    const over = all.filter((i) => expired(i, now));
+    for (const old of over) {
+      if (!idStaysUsed(old, now)) await this.deps.store.deleteItem(old.id);
+      // Written once; a phone that cannot write it keeps it as it was, and the next start tries again.
+      else if (old.request) await this.deps.store.putItem(onlyItsId(old)).catch(() => undefined);
+    }
+    // Also one that another tab dropped since this one last read the outbox.
+    const dropped = this.items.filter((i) => (i.state === 'sent' || i.state === 'discarded') && !all.some((a) => a.id === i.id));
+    this.past = [...new Map([...this.past, ...dropped, ...over].filter((i) => !i.entry).map((i) => [i.id, i])).values()];
     // One read back as on its way: the app ended, or another tab sends it now, so nobody here knows what became of that try (issue #1734).
     this.items = all.filter((i) => !expired(i, now)).map((i) => (i.state === 'sending' ? { ...i, lost: true, refusals: 0 } : i));
     await this.readSigns();

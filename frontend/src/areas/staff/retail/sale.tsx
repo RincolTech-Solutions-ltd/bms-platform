@@ -11,16 +11,16 @@ import { RetailError, retail, type Customer, type Product, type Sale, type SaleP
 import { droppedConnection } from '../../../api/client';
 import { clashOf, retailMessage } from '../../../api/retail-errors';
 import { getAccessToken, refreshFailedOffline } from '../../../auth/session';
-import { mayKeepOnPhone, offlineProblem, offlineSale } from '../../../offline/catalogue';
+import { mayKeepOnPhone, offlineProblem, offlineSale, sentOnline } from '../../../offline/catalogue';
 import { NoAnswer, SALE_ANSWER_MS, answerWithin } from '../../../offline/connectivity';
 import { useCatalogue, useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { listPrice, listRefOf, listsToOffer, realListId, resolvedHere } from '../../../offline/price-lists';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keptWords } from '../../../offline/entries';
 import { keyMayBeRecorded } from '../../../api/sent-keys';
-import { NotSaved, keepSale, mayForget, saleOnPhone, useRecordAdd, useKeptShown } from '../../../offline/keep-entry';
+import { NotSaved, buyerNote, keepSale, mayForget, saleKeptAs, useRecordAdd, useKeptShown } from '../../../offline/keep-entry';
 import { OfflineNote, OfflineProductPicker, ProvisionalReceipt } from '../../../offline/offline-sale';
-import { newItemRef, type OutboxItem } from '../../../offline/outbox';
+import { formMayHold, newItemRef, type OutboxItem } from '../../../offline/outbox';
 import { SaleFirst, useHeldInOutbox, useSentEarlier } from './clear-form';
 import { newIdempotencyKey } from './idempotency';
 import { useStaff } from '../context';
@@ -399,11 +399,19 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       // Issue #844: the sale is on the phone before its request goes, in flight from this form, so the sync engine leaves it
       // alone, the dot does not count it, and a phone that dies during the wait sends it on its next start. A phone that
       // cannot write it now still sends it online.
+      saleKeptAs(offline.engine, item);
       const held = await offline.engine.hold(item, SALE_ANSWER_MS).catch(() => false);
-      if (!held) saleOnPhone(offline.engine.snapshot().items, item);
+      // Issue #1798: another tab has this very sale on the phone. Its request may be written otherwise (made offline it has every price), and the server
+      // would call the second one to arrive another sale. So the outbox sends it. While the form of the other tab still waits, its request goes as it went there.
+      const there = held ? undefined : saleKeptAs(offline.engine, item);
+      if (there && !formMayHold(there, Date.now())) {
+        // Waited for, so that the run asked for next does not read it as refused meanwhile. The receipt shows how it stands.
+        if (there.state === 'failed') await answerWithin(offline.engine.sendAgain(there.id), SALE_ANSWER_MS).catch(() => undefined);
+        return { kept: there, note: buyerNote(there, item) };
+      }
       const answered = () => (held ? offline.engine.formAnswered(item.id).catch(() => undefined) : Promise.resolve());
       try {
-        const sale = await answerWithin(retail.createSale(body, key), SALE_ANSWER_MS);
+        const sale = await answerWithin(retail.createSale(there?.request ? sentOnline(there.request) : body, key), SALE_ANSWER_MS);
         await answered();
         return { sale };
       } catch (e) {
@@ -424,7 +432,10 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           await answered();
           throw new Error(`${retailMessage({ code: 'unauthenticated' }, 401)} Then tap Try again: the same sale is sent, never twice.`);
         }
-        if (!held) return await keepSale(offline.engine, item);
+        if (!held) {
+          const { kept } = await keepSale(offline.engine, there ? { ...there, formUntil: undefined } : item);
+          return { kept, note: buyerNote(kept, item) };
+        }
         await offline.engine.formUnanswered(item.id);
         return { kept: item, note: null };
       }

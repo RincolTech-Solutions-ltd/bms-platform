@@ -112,10 +112,12 @@ export const FIRST_BUYER_STAYS = 'This sale was already saved on this phone. The
 /**
  * The sale that is on the phone under the id of `item`, put there by another tab (issue #1793); undefined for none. When that is another sale, or one a
  * manager discarded, this one is said not to be saved. It goes on under a new key, but not one that was sent and may be recorded.
+ * `past`: those that are past their day (issue #1798). The same sale sent then is not on the phone any more, and may go again: the server knows it by its id.
  */
-export function saleOnPhone(items: readonly OutboxItem[], item: OutboxItem): OutboxItem | undefined {
-  const found = items.find((i) => i.id === item.id);
-  if (!found || (found.state !== 'discarded' && sameSale(found, item))) return found;
+export function saleOnPhone(items: readonly OutboxItem[], item: OutboxItem, past: readonly OutboxItem[] = []): OutboxItem | undefined {
+  const here = items.find((i) => i.id === item.id);
+  const found = here ?? past.find((i) => i.id === item.id);
+  if (!found || (found.state !== 'discarded' && sameSale(found, item))) return here;
   const again = !keyMayBeRecorded(item.id);
   if (again) spendKey(item.id);
   throw new NotSaved(found, again);
@@ -134,10 +136,20 @@ async function putOnPhone(engine: Offline['engine'], item: OutboxItem, onPhone: 
   }
   throw new Error(NOT_KEPT);
 }
+/** {@link saleOnPhone} by what the outbox knows now. */
+export function saleKeptAs(engine: Offline['engine'], item: OutboxItem): OutboxItem | undefined {
+  const { items, past } = engine.snapshot();
+  return saleOnPhone(items, item, past);
+}
+/** What the receipt says when the sale `kept` on the phone has another buyer than `item`, which is the same sale. */
+export const buyerNote = (kept: OutboxItem, item: OutboxItem): string | null => (buyerOf(kept) === buyerOf(item) ? null : FIRST_BUYER_STAYS);
 /** Keeps a sale on the phone; `note`, when the one there has another buyer than this one. */
 export async function keepSale(engine: Offline['engine'], item: OutboxItem): Promise<{ kept: OutboxItem; note: string | null }> {
-  const kept = await putOnPhone(engine, item, () => saleOnPhone(engine.snapshot().items, item));
-  return { kept, note: buyerOf(kept) === buyerOf(item) ? null : FIRST_BUYER_STAYS };
+  const onPhone = () => saleKeptAs(engine, item);
+  // Asked first too: one that is past its day may be gone from the outbox, and then nothing stands in the way of its id.
+  onPhone();
+  const kept = await putOnPhone(engine, item, onPhone);
+  return { kept, note: buyerNote(kept, item) };
 }
 
 export function useEntrySave(): EntrySave {
