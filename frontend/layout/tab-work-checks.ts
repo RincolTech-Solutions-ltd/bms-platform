@@ -44,6 +44,25 @@ export async function checkOneTabTakesIt(browser: Browser, options: BrowserConte
   await close();
 }
 
+/** Two tabs that have one entry, as the race of issue #1793 left them, load again together, as after an update of the app: one of them has it after that. */
+export async function checkSharedEntry(browser: Browser, options: BrowserContextOptions) {
+  for (const how of ['type', 'lose'] as const) {
+    const { open, close } = await phone(browser, options);
+    const both = await Promise.all([open(), open()]);
+    await Promise.all(both.map((p) => settle(p)));
+    for (const p of both) await p.evaluate((h) => window.tab[h]('expense:a:1', 'k1'), how);
+    await Promise.all(both.map(async (p) => {
+      await p.reload();
+      await p.getByTestId('ready').waitFor();
+      await settle(p);
+    }));
+    expect((await Promise.all(both.map(keys))).flat()).toEqual(['k1']);
+    const marks = await Promise.all(both.map(async (p) => [(await keys(p)).length, await p.evaluate(() => window.tab.mayBeRecorded('k1'))]));
+    expect(marks.find(([has]) => has === 1)).toEqual([1, how === 'lose']);
+    await close();
+  }
+}
+
 /** A page load gives the tab its own things back, and does not take them for a copy's. */
 export async function checkReloadKeepsIt(browser: Browser, options: BrowserContextOptions) {
   const { open, close } = await phone(browser, options);

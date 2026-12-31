@@ -31,12 +31,17 @@ One thing must never happen: one payment sent from two places, or under two keys
    - **Amended for issue #1793: the locks say who has an entry, never the storage.** WebKit shows another tab's change of `localStorage` late, also to a tab
      that gets a lock after that change (measured: 100 of 800 reads under one lock were old; none in Chromium). Two tabs that opened at once so both took one
      entry, in 6 of 100 runs of the test. A tab now takes a lock for each entry, by its key, before it takes the entry over or goes on with it after a page
-     load. It holds the lock until it gives the entry up or ends. A tab that does not get it leaves the entry where it is, whatever it reads, and writes nothing for it.
+     load. It holds the lock until the entry is finished, discarded or given up, or the tab ends. A tab that does not get it leaves the entry where it is, whatever it reads, and writes nothing for it.
    - **When in doubt an entry is shown in two tabs, never in none.** A tab that comes back with an entry whose lock another tab holds waits 1.5 seconds. It then
      gives its marks to that other tab's record and lets the entry go, but only when a record says that it is there. Otherwise it keeps it.
+     A tab never gives up an entry whose lock it holds. So of two tabs that load again together with one entry, one keeps it and the other gives it up.
    - **One entry in two tabs is still recorded once.** The server keeps one entry for a key, also when both arrive at the same moment, and refuses a changed one: "The first
      entry sent from this form was saved, and this is a different one, so it was not saved." With no internet the outbox keeps the first one. A changed one is refused there
-     too, and for a sale as well, which before said "Sale saved on this phone" and was gone: "Not saved. This form already saved another entry on this phone".
+     too, and for a sale as well, which before said "Sale saved on this phone" and was gone: "Not saved. This form already saved another entry on this phone". The same is
+     said of one a manager discarded. Nothing is called saved on this phone that is not there: it is added once more, and else "Not saved on this phone. Try again."
+   - **What makes another sale is what the server compares:** the shop, the way of paying, and for each line the item, the pack, the quantity and the price, by their ids. An item renamed
+     between the two tabs changes nothing. Two different customers make two sales, but a sale tried online may leave its customer out, so one without a customer is the same sale.
+     When only the customer, the name or the phone differs, the first one stays and the receipt says so.
 4. **A tab copied by the browser (Duplicate tab) starts empty.** It finds the lock of its name held, after 1.5 seconds, and leaves everything to the first.
 5. **How long.** A draft that was never sent is given to a later tab for 24 hours from when it was first kept, as in ADR-137. The tab it was typed in
    keeps it as long as that tab lives, also when the phone put it to sleep, so nothing goes from under somebody who is still at it. A save without an answer stays as it is for 6 days,

@@ -292,6 +292,7 @@ export const tabWork = {
       sessionStorage.setItem(key, value);
     }
     mirror();
+    unclaimGone();
   },
   removeItem(key: string): void {
     if (key.startsWith(MARK)) dropMark(key);
@@ -300,6 +301,7 @@ export const tabWork = {
       sessionStorage.removeItem(key);
     }
     mirror();
+    unclaimGone();
   },
 };
 
@@ -316,8 +318,11 @@ async function claim(l: LockManager, key: string, ms?: number): Promise<boolean>
   if (release) claims.set(key, release);
   return release !== null;
 }
-/** What is not in this tab after all is free for the others. */
+/** Entries are being claimed to be taken over, before they are here. */
+let taking = false;
+/** What is not in this tab, or no longer, is free for the others. */
 function unclaimGone(): void {
+  if (taking || claims.size === 0) return;
   const here = new Set(itemsHere().map((i) => i.key));
   [...claims.keys()].filter((key) => !here.has(key)).forEach(unclaim);
 }
@@ -437,10 +442,13 @@ function takeOver(name: string): void {
   if (!writeRecord(name, { items: stays })) drop(local(), name);
 }
 
-/** The tab of `name` is open and holds an entry that this one holds too: it keeps it, with the marks of both. */
+/**
+ * The tab of `name` is open and holds an entry that this one holds too: it keeps it, with the marks of both. Never one whose lock is this tab's: the other
+ * one gives that up itself, and its record may be read late, so both could give it up (issue #1793).
+ */
 function leaveTo(name: string): void {
   const theirs = new Set(readRecord(name)?.items.map((i) => i.key));
-  itemsHere().filter((i) => theirs.has(i.key) && giveMarks(name, i)).forEach(takeAway);
+  itemsHere().filter((i) => !claims.has(i.key) && theirs.has(i.key) && giveMarks(name, i)).forEach(takeAway);
   mirror();
 }
 
@@ -562,10 +570,12 @@ async function settle(l: LockManager, person: string, late: () => boolean): Prom
           const own = name.startsWith(`${RECORD}${person}|`);
           if (!free) return own ? leaveTo(name) : undefined;
           if (own) {
-            for (const i of readRecord(name)?.items.flatMap((x) => stillKept(x) ?? []) ?? []) await claim(l, i.key);
+            taking = true;
             try {
+              for (const i of readRecord(name)?.items.flatMap((x) => stillKept(x) ?? []) ?? []) await claim(l, i.key);
               if (!late() && me?.id === id) takeOver(name);
             } finally {
+              taking = false;
               unclaimGone();
             }
             return;

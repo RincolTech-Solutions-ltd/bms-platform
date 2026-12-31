@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { retailMessage } from '../api/retail-errors';
 
@@ -41,6 +42,14 @@ class LateView extends Store {
   setItem(k: string, v: string) { super.setItem(k, v); this.phone.setItem(k, v); }
 }
 
+/** The phone as tabs that are open together see it: each its own writes at once, and those of the others `ms` later. */
+class DelayedView extends LateView {
+  constructor(phone: Store, private all: DelayedView[], private ms: number) { super(phone); all.push(this); }
+  private tell(write: (map: Map<string, string>) => void) { this.all.filter((v) => v !== this).forEach((v) => (this.ms === 0 ? write(v.map) : setTimeout(() => write(v.map), this.ms))); }
+  removeItem(k: string) { super.removeItem(k); this.tell((map) => map.delete(k)); }
+  setItem(k: string, v: string) { super.setItem(k, v); this.tell((map) => map.set(k, v)); }
+}
+
 /** The browser's locks: one holder for each name, the others wait in turn; a tab that ends gives back all it holds and asks nothing more. */
 class Locks {
   held = new Map<string, { tab: number; free: () => void }>();
@@ -60,7 +69,9 @@ class Locks {
     };
     return {
       query: async () => ({ held: [...this.held.keys()].map((name) => ({ name })), pending: [] }),
-      request: async (name: string, options: { ifAvailable?: boolean; signal?: AbortSignal }, run: (lock: unknown) => unknown) => {
+      request: async (name: string, options: { ifAvailable?: boolean; signal?: AbortSignal }, asked: (lock: unknown) => unknown) => {
+        // What a tab asked runs as that tab, whoever let the lock go.
+        const run = AsyncResource.bind(asked);
         if (this.slow > 0) await new Promise((r) => setTimeout(r, this.slow));
         if (!this.held.has(name)) return take(name, run);
         if (options.ifAvailable) return Promise.resolve(run(null));
@@ -107,6 +118,8 @@ async function openTab(session = new Store(), withLocks = true, view: Store = ph
   const forms = await import('../areas/staff/retail/idempotency');
   const tab = {
     session,
+    view,
+    locks: own,
     use,
     work, sent, time,
     settle: (person: string) => { use(); return work.settleTab(person); },
@@ -122,6 +135,24 @@ async function openTab(session = new Store(), withLocks = true, view: Store = ph
     close: () => locks.endTab(id),
   };
   return tab;
+}
+
+type OpenTab = Awaited<ReturnType<typeof openTab>>;
+/** Every tab opens for `person` at the same moment, each with its own storage however their steps mix. */
+async function settleTogether(tabs: OpenTab[], person: string) {
+  const now = new AsyncLocalStorage<OpenTab>();
+  const as = (of: (tab: OpenTab) => Store) => new Proxy({} as Store, {
+    get: (_, name) => {
+      const store = of(now.getStore()!);
+      const value = Reflect.get(store, name) as unknown;
+      return typeof value === 'function' ? value.bind(store) : value;
+    },
+  });
+  vi.stubGlobal('sessionStorage', as((t) => t.session));
+  vi.stubGlobal('localStorage', as((t) => t.view));
+  Object.defineProperty(navigator, 'locks', { configurable: true, get: () => now.getStore()?.locks });
+  await Promise.all(tabs.map((t) => now.run(t, () => t.work.settleTab(person))));
+  await new Promise((r) => setTimeout(r, 20));
 }
 
 const answered = (status: number, code?: string) => async (): Promise<{ response: Response; error?: { code: string } }> => ({ response: new Response(null, { status }), ...(code ? { error: { code } } : {}) });
@@ -396,6 +427,52 @@ describe('a tab that sees late what another one wrote', () => {
     expect([...recorded]).toEqual([['k', '500']]);
   }, 10_000);
 
+  describe.each([0, 2, 5])('%s ms late', (ms) => {
+    it.each(['a draft', 'a save with no answer'])('%s in two tabs that load again together is in one of them after it', async (what) => {
+      const [one, two] = [await openTab(), await openTab()];
+      for (const tab of [one, two]) {
+        await tab.settle(A);
+        tab.type('expense:a:1', 'k', { amount: '500' });
+        if (what !== 'a draft') await tab.lose('k');
+      }
+      one.close();
+      two.close();
+      const views: DelayedView[] = [];
+      const again = [await openTab(one.session, true, new DelayedView(phone, views, ms)), await openTab(two.session, true, new DelayedView(phone, views, ms))];
+      await settleTogether(again, A);
+      expect(again.flatMap((t) => t.keys())).toEqual(['k']);
+      const has = again.find((t) => t.keys().length > 0)!;
+      expect([...has.session.map.keys()].includes('bms-key-sent:k')).toBe(what !== 'a draft');
+      // And it is in the record of that tab, so closing it loses nothing.
+      again.forEach((t) => t.close());
+      const later = await openTab();
+      await later.settle(A);
+      expect(later.keys()).toEqual(['k']);
+    }, 10_000);
+  });
+
+  it.each(['finished', 'given up for a new entry'])('an entry that one tab has %s is free: what another tab made of it shows in a new tab', async (how) => {
+    const one = await closedWith('k');
+    const before = new LateView(phone);
+    const two = await openTab();
+    await two.settle(A);
+    const woken = await openTab(one.session, true, before);
+    await woken.settle(A);
+    expect([two.keys(), woken.keys()]).toEqual([['k'], ['k']]);
+    two.use();
+    two.sent.forgetKey('k');
+    if (how === 'finished') {
+      two.work.tabWork.removeItem('retail-draft:expense:a:k');
+      two.work.tabWork.removeItem('retail-draft-busy:expense:a:k');
+    } else two.type('expense:a:k', 'k-new', { amount: '1' });
+    woken.use();
+    woken.type('expense:a:k', 'k', { amount: '900' });
+    woken.close();
+    const three = await openTab();
+    await three.settle(A);
+    expect(three.draft('expense:a:k')).toEqual({ key: 'k', draft: { amount: '900' } });
+  }, 10_000);
+
   it('a tab whose person signs out gives back the entries it took, though it stays open', async () => {
     await closedWith('k1');
     const two = await openTab();
@@ -517,12 +594,15 @@ describe('a tab that the phone ended comes back', () => {
     const id = (JSON.parse(one.session.getItem('bms-tab')!) as { id: string }).id;
     // The first one is open again and has not looked at the other yet.
     let free!: () => void;
+    let freeEntry!: () => void;
     void locks.of(99).request(`bms-tab:${id}`, {}, () => new Promise<void>((r) => (free = r)));
+    void locks.of(99).request('bms-tab-entry:k', {}, () => new Promise<void>((r) => (freeEntry = r)));
     const later = await openTab(two.session);
     await later.settle(A);
     expect(later.keys()).toEqual([]);
     free();
-    await Promise.resolve();
+    freeEntry();
+    await new Promise((r) => setTimeout(r, 0));
     const first = await openTab(one.session);
     await first.settle(A);
     expect(first.keys()).toEqual(['k']);
