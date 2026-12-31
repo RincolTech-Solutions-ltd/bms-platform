@@ -171,6 +171,41 @@ describe('an entry that is being changed (review of #1806)', () => {
     await savings.close();
   });
 
+  it.each([412, 360, 320].flatMap((w) => (['light', 'dark'] as const).flatMap((t) => [[w, t, 1], [w, t, 1.5]] as const)))('a payment that has no form is named with Discard, and its note and its row fit, at %ipx, %s, text %s (issue #1829)', async (width, theme, font) => {
+    const inside = async (page: Page, root: ReturnType<Page['locator']>, names: string[]) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      for (const name of names) await fits(page, name, width, root);
+      const wide = await root.evaluate((el) => [el, ...el.querySelectorAll('*')].filter((e) => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => e.outerHTML.slice(0, 80)));
+      expect(wide).toEqual([]);
+    };
+    const name = (what: string) => `${what}-${width}-${theme}-${font}`;
+    for (const [what, query, words] of [
+      ['closed', '', 'This sale owes nothing more.'], ['covered', '&covered', 'Another payment that waits on this phone covers what this sale owes.'], ['marked', '&marked', 'Tap Fix in the list of what waits to go on.'],
+    ] as const) {
+      const page = await at(width, theme, `closed${query}&font=${font}`, (p) => p.getByTestId('payment-not-saved'));
+      const line = page.getByTestId('payment-not-saved');
+      await line.getByText(words).waitFor();
+      await inside(page, line, ['Discard']);
+      await shot(page, name(what));
+      await line.getByRole('button', { name: 'Discard' }).click();
+      await line.getByText('Discard this payment?').waitFor();
+      await inside(page, line, ['Discard it', 'Keep it']);
+      await shot(page, name(`${what}-asked`));
+      if (what === 'marked') {
+        await page.getByTestId('sync-dot').click();
+        const row = page.getByRole('listitem').filter({ hasText: 'Not recorded' });
+        await inside(page, row, ['Fix', 'Leave it as it was', 'Discard']);
+        await row.scrollIntoViewIfNeeded();
+        await shot(page, name('row'));
+      }
+      await page.close();
+    }
+    const form = await at(width, theme, `payment&refused&font=${font}`, (p) => p.getByTestId('being-changed'));
+    await inside(form, form.getByTestId('being-changed'), ['Leave it as it was']);
+    await shot(form, name('refused-form'));
+    await form.close();
+  });
+
   it('the rows of the open list stay where they are while the entries go', async () => {
     const page = await at(390, 'light', 'sheet&changing', (p) => p.getByTestId('sync-dot'));
     const answers: (() => void)[] = [];
