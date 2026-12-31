@@ -93,7 +93,9 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   const priceWrong = lineFigures({ ...line, qty: '1' }) === null;
   const priceBad = useLateWords(typed, priceWrong ? 'price' : null, inPrice) !== null;
   // The one thing that is wrong, and both only when both are (issue #1795).
-  const check = useLateWords(typed, f !== null ? null : noQty && priceWrong ? 'Type the quantity and price' : noQty ? 'Type the quantity' : 'Type the selling price', noQty ? (priceWrong ? new RegExp(`^(qty|price)-${i}$`) : inQty) : inPrice);
+  // Type what is missing, check what was typed and cannot be used.
+  const verb = (noQty && line.qty.trim() !== '') || (priceWrong && line.price.trim() !== '') ? 'Check' : 'Type';
+  const check = useLateWords(typed, f !== null ? null : `${verb} the ${noQty && priceWrong ? 'quantity and price' : noQty ? 'quantity' : 'selling price'}`, noQty ? (priceWrong ? new RegExp(`^(qty|price)-${i}$`) : inQty) : inPrice);
   const wrong = useLateWords(typed, hint, aboutPrice(hint) ? inPrice : inQty);
   const floor = useLateWords(typed, floorBelow ? floorWords ?? PRICE_FLOOR_MESSAGE : null, inPrice);
   const forced = !unpriced && (floor !== null || priceAsked || priceBad || aboutPrice(wrong)

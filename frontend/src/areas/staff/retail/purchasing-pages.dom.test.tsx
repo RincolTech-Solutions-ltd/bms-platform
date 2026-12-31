@@ -152,8 +152,38 @@ describe('the purchase order pages', () => {
     const waits = screen.getAllByText(/stays a draft/);
     expect(waits).toHaveLength(1);
     expect(waits[0]?.closest('.toast')).toBeNull();
+    // The words stand at the top of the page and Send at the bottom, so a short message says at once that the press worked.
+    expect(document.querySelector('.toast')?.textContent).toContain('Sent for approval');
     expect((await retail.getPurchaseOrder(draft.id ?? '')).status).toBe('draft');
     expect(screen.queryByRole('link', { name: 'Receive goods' })).toBeNull();
+  });
+
+  /** A large order, sent and waiting for a second person. */
+  async function waitingOrder(key: string) {
+    const draft = await retail.createPurchaseOrder({ supplier_id: SUPPLIER, branch_id: BRANCH, lines: [{ product_id: await bulbId(), qty: '1000', cost_minor: 5_000_000 }] }, key);
+    const page = mount('/purchase-orders/$orderId', PurchaseOrderPage, `/staff/retail/purchase-orders/${draft.id}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to the supplier' }, wait));
+    await screen.findByText(/stays a draft/, undefined, wait);
+    return { id: draft.id ?? '', ...page };
+  }
+
+  it('no longer says it waits once it is cancelled (issue #1795)', async () => {
+    await waitingOrder('k-big-cancel');
+    click('Cancel this order');
+    type(/Why is it cancelled/, 'Ordered twice');
+    click('Cancel the order');
+    expect(await screen.findByText('Cancelled', { exact: true }, wait)).toBeTruthy();
+    expect(screen.queryByText(/stays a draft/)).toBeNull();
+  });
+
+  it('no longer says it waits once the second person approved it (issue #1795)', async () => {
+    const { id, client } = await waitingOrder('k-big-approved');
+    const now = await retail.getPurchaseOrder(id);
+    // beforeEach puts the real read back.
+    retail.getPurchaseOrder = async () => ({ ...now, status: 'sent' });
+    void client.invalidateQueries();
+    expect(await screen.findByRole('link', { name: 'Receive goods' }, wait)).toBeTruthy();
+    expect(screen.queryByText(/stays a draft/)).toBeNull();
   });
 
   it('cancels with a reason', async () => {

@@ -9,6 +9,7 @@ import { Amounts } from '../../components/Amounts';
 export interface LineColumn<T> {
   head: string;
   /** What the cell is on a phone: the item, how many, the price of one, the total of the line, or more to say of it. */
+  // A total has no name on a phone: it is what the quantity and the price under the item come to. A figure without those two is `more`.
   is: 'item' | 'qty' | 'price' | 'total' | 'more';
   cell: (line: T) => ReactNode;
   /** A figure, at the right of its column. A quantity, a price and a total always are. */

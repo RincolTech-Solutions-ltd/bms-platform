@@ -109,12 +109,12 @@ export function AllocationTable({ lines, total, received }: {
         testId="landed-allocation"
         rows={lines}
         keyOf={(l, i) => l.receipt_line_id ?? i}
-        foot={shares ? 'Total of the charges' : <>Total of the charges: <Amounts>{money(sum)}</Amounts></>}
+        foot={shares ? 'Total' : <>Total of the charges: <Amounts>{money(sum)}</Amounts></>}
         columns={[
           { head: 'Item', is: 'item', cell: (l) => <ItemLink productId={l.product_id}>{l.description}</ItemLink> },
           { head: 'Delivery', is: 'more', cell: (l) => (l.receipt_id && openReceipts ? <Link to="/staff/retail/goods-received/$receiptId" params={{ receiptId: l.receipt_id }}>{l.receipt_no}</Link> : l.receipt_no) },
           { head: 'Received', is: 'more', num: true, cell: (l) => received?.[l.receipt_line_id ?? ''] || lineQtyWords(l.qty, '') },
-          shares && { head: 'Share of the charges', is: 'total', cell: (l) => (l.allocated_minor === undefined ? '' : money(l.allocated_minor)), sum: money(sum) },
+          shares && { head: 'Share of the charges', is: 'more', num: true, cell: (l) => (l.allocated_minor === undefined ? '' : money(l.allocated_minor)), sum: money(sum) },
           profit && { head: 'Added to the stock you still have', is: 'more', num: true, cell: (l) => money(l.to_inventory_minor ?? 0) },
           profit && { head: 'Counted against what is already sold', is: 'more', num: true, cell: (l) => money(l.to_cogs_minor ?? 0) },
           profit && { head: 'What happened to the cost', is: 'more', cell: (l) => costEffectWords(l) },

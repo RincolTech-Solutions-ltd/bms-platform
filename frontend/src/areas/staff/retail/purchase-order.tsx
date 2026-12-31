@@ -87,7 +87,8 @@ export function PurchaseOrderPage() {
   const { show, toast } = useToastOf();
   const nameOf = useBranchName();
   const keys = useActionKeys();
-  const [waits, setWaits] = useState<string | null>(null);
+  // The order just sent that needs a second person. The order itself only says it is a draft, so the page says it while that is so.
+  const [waits, setWaits] = useState<{ id: string; words: string } | null>(null);
   const allowed = canUse(me, 'purchaseOrders');
   const order = useQuery({ queryKey: ['retail', 'purchase-order', orderId], queryFn: () => retail.getPurchaseOrder(orderId), enabled: allowed });
   useCrumbLabel(order.data?.order_no);
@@ -95,15 +96,17 @@ export function PurchaseOrderPage() {
     show(text, 'success');
     void queryClient.invalidateQueries({ queryKey: ['retail'] });
   };
-  // toast-exempt: said elsewhere: done above shows the success toast; an order that waits for a second person says so on the page
+  // toast-exempt: said elsewhere: done above shows the success toast, or a short message where it waits for a second person
   const send = useMutation({
     meta: { what: `The sending of ${order.data?.order_no ? `purchase order ${order.data.order_no}` : 'the purchase order'}`, key: () => keys.keyFor(orderId, 'send') },
     mutationFn: () => retail.sendPurchaseOrder(orderId, keys.keyFor(orderId, 'send')),
     onSuccess: (r) => {
       keys.done(orderId);
-      // Nothing on the order itself says it waits, so these words stay, and no message goes over them.
-      if (r.executed === false) setWaits(sendOutcomeWords(r));
-      else done(sendOutcomeWords(r));
+      // Those words stand under the title and the button at the bottom of the screen, so a short message says that the press worked.
+      if (r.executed === false) {
+        setWaits({ id: orderId, words: sendOutcomeWords(r) });
+        show('Sent for approval', 'info');
+      } else done(sendOutcomeWords(r));
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
   });
@@ -113,6 +116,7 @@ export function PurchaseOrderPage() {
     mutationFn: (reason: string) => retail.cancelPurchaseOrder(orderId, reason, keys.keyFor(orderId, reason)),
     onSuccess: (o) => {
       keys.done(orderId);
+      setWaits(null);
       done(`Cancelled ${o.order_no ?? 'the order'}.`);
     },
   });
@@ -124,7 +128,7 @@ export function PurchaseOrderPage() {
       <PageTitle title={o?.order_no ?? 'Purchase order'} />
       {order.isPending && <SkeletonList label="Loading the order" />}
       <Problem error={order.error} />
-      {waits && <p role="status" className="alert alert-info">{waits}</p>}
+      {waits?.id === orderId && o?.status === 'draft' && <p role="status" className="alert alert-info">{waits.words}</p>}
       {o && <PurchaseOrderView order={o} nameOf={nameOf} payable={canUse(me, 'supplierPayments')} />}
       {o && mayAct && (
         <div className="stack" data-tour="order-actions">

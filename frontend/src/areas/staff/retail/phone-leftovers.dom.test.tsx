@@ -13,6 +13,8 @@ import { blankPayment, type PaymentForm } from './payables-state';
 import { PayFormView } from './sale-actions';
 import { SaleLineCard } from './sale-line';
 import { newLine, type DraftLine as Row } from './sale-state';
+import { AllocationTable } from './landed-costs';
+import { MatchPanel } from './supplier-bill-new';
 import { PaymentFormView } from './supplier-payment-new';
 
 // Issue #1795 (docs/ui-rules.md rule 10): what was left after #1783. A line pushed down in the middle of a press outside it, words about a date
@@ -75,6 +77,10 @@ describe('a line of a sale', () => {
     ['', '1', 'Type the selling price'],
     ['100', '', 'Type the quantity'],
     ['', '', 'Type the quantity and price'],
+    // Something is typed that cannot be used.
+    ['100', '0', 'Check the quantity'],
+    ['100', '1.2345', 'Check the quantity'],
+    ['', '0', 'Check the quantity and price'],
   ])('with the price "%s" and the quantity "%s" says %s, and nothing else', (price, qty, words) => {
     render(<Sell />);
     for (const [at, value] of [['#price-0', price], ['#qty-0', qty]] as const) {
@@ -82,7 +88,7 @@ describe('a line of a sale', () => {
       leave($(at));
     }
     expect(screen.getByTestId('line-total-0').textContent).toBe(words);
-    expect([$('#qty-0'), $('#price-0')].map((b) => b.getAttribute('aria-invalid'))).toEqual([String(qty === ''), String(price === '')]);
+    expect([$('#qty-0'), $('#price-0')].map((b) => b.getAttribute('aria-invalid'))).toEqual([String(words.includes('quantity')), String(words.includes('price'))]);
   });
 });
 
@@ -116,6 +122,68 @@ describe('words about a date', () => {
     leave($('#pay-amount'));
     typing($('#pay-amount'), '4', '40');
     expect(screen.getByText('A payment cannot be dated in the future.')).toBeTruthy();
+  });
+});
+
+describe('a figure with no "2 x UGX 1,000" under it says its own name on a phone, in the total row too', () => {
+  const named = (name: string) => [...document.querySelectorAll('.line-table td')].filter((c) => c.getAttribute('data-label') === name).map((c) => c.textContent);
+
+  it('what the invoice says, beside what the goods were received at', () => {
+    const match = { lines: [{ receipt_line_id: 'r1', description: 'Test pen', line_total_minor: 9000, cleared_minor: 8000, variance_minor: 1000 }], total_minor: 9000, cleared_minor: 8000, variance_minor: 1000, tolerance_minor: 0 };
+    render(<MatchPanel match={match as never} typed={{ box: null, on: {} as never }} />);
+    expect(named('Invoice says')).toEqual(['UGX 9,000', 'UGX 9,000']);
+    expect(named('Received at')).toEqual(['UGX 8,000', 'UGX 8,000']);
+    expect(named('Difference')).toEqual(['UGX 1,000', 'UGX 1,000']);
+  });
+
+  it('the share of the charges', () => {
+    render(<AllocationTable lines={[{ receipt_line_id: 'r1', receipt_no: 'GR-0001', description: 'Test pen', qty: '2.000', allocated_minor: 6000 }] as never} total={6000} />);
+    expect(named('Share of the charges')).toEqual(['UGX 6,000', 'UGX 6,000']);
+  });
+});
+
+describe('Choose which sales it pays', () => {
+  const open = [['s1', 'S-0001', 9000], ['s2', 'S-0002', 5000]].map(([sale_id, sale_no, balance_minor]) => ({ sale_id, sale_no, sale_date: '2026-12-01', balance_minor, days_past_due: 0 })) as unknown as OpenSale[];
+  const NONE = 'Enter an amount against at least one sale.';
+  function Panel() {
+    const [form, setForm] = useState({ ...blankCustomerPayment('b1', TODAY), amount: '4000' });
+    return <PaymentPanel form={form} open={open} branches={[{ id: 'b1', code: 'BR1', name: 'Test Branch A' }]} today={TODAY} onChange={setForm} onSubmit={() => undefined} />;
+  }
+  const tick = () => fireEvent.click(screen.getByLabelText('Choose which sales it pays'));
+
+  it('says nothing as it is ticked, and does once the box of a sale is left empty', () => {
+    render(<Panel />);
+    tick();
+    expect(screen.queryByRole('alert')).toBeNull();
+    act(() => $('#alloc-s1').focus());
+    expect(screen.queryByRole('alert')).toBeNull();
+    leave($('#alloc-s1'));
+    expect(screen.getByRole('alert').textContent).toBe(NONE);
+    // Ticked anew, it starts anew.
+    tick();
+    tick();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('goes to the box of the first sale on Save, and says it then', () => {
+    render(<Panel />);
+    tick();
+    const save = screen.getByRole('button', { name: /^Save payment/ });
+    fireEvent.pointerDown(save);
+    act(() => save.focus());
+    fireEvent.click(save);
+    expect(document.activeElement).toBe($('#alloc-s1'));
+    expect(screen.getByRole('alert').textContent).toBe(NONE);
+  });
+
+  it('goes to the box that is wrong, not to the first', () => {
+    render(<Panel />);
+    tick();
+    typing($('#alloc-s1'), '1000');
+    typing($('#alloc-s2'), '5001');
+    fireEvent.click(screen.getByRole('button', { name: /^Save payment/ }));
+    expect(document.activeElement).toBe($('#alloc-s2'));
+    expect(screen.getByRole('alert').textContent).toContain('S-0002 owes only');
   });
 });
 

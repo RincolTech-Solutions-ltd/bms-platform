@@ -31,13 +31,14 @@ export async function openShop(page: Page, base: string, path: string, theme: st
 }
 
 /** Makes a purchase order and opens it. */
-async function openOrder(page: Page): Promise<void> {
-  const id = await page.evaluate(async (shop) => {
+async function openOrder(page: Page, large = false): Promise<void> {
+  const id = await page.evaluate(async ([shop, big]) => {
     const { shopApi } = window as unknown as Shop;
     await shopApi.changeCapabilities({ purchasing: true }, (await shopApi.capabilities()).version);
-    const [[supplier], [item]] = await Promise.all([shopApi.listSuppliers(), shopApi.listProducts({})]);
-    return (await shopApi.createPurchaseOrder({ supplier_id: supplier?.id, branch_id: shop, lines: [{ product_id: item?.id, qty: '4', cost_minor: 185_000 }] }, 'layout-order')).id ?? '';
-  }, SHOP);
+    const [[supplier], items] = await Promise.all([shopApi.listSuppliers(), shopApi.listProducts({})]);
+    const lines = items.slice(0, big ? 5 : 1).map((item) => ({ product_id: item.id, qty: big ? '1000' : '4', cost_minor: big ? 5_000_000 : 185_000 }));
+    return (await shopApi.createPurchaseOrder({ supplier_id: supplier?.id, branch_id: shop, lines }, 'layout-order')).id ?? '';
+  }, [SHOP, large] as const);
   await page.evaluate((to) => (window as unknown as Shop).appRouter.navigate({ to }), `/staff/retail/purchase-orders/${id}`);
 }
 
@@ -58,6 +59,33 @@ export async function sentMessage(page: Page, base: string, theme: string): Prom
     if (t.scrollWidth > t.clientWidth + 1) wrong.push('its words are cut');
     return wrong;
   })];
+}
+
+/** An order that waits for a second person: Send says so where the person looks, and the words that stay go once the order is cancelled. */
+export async function waitingOrder(page: Page, base: string, theme: string): Promise<string[]> {
+  await openShop(page, base, '/staff/retail/purchase-orders', theme);
+  await openOrder(page, true);
+  const send = page.getByRole('button', { name: 'Send to the supplier' });
+  await send.waitFor();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await send.click();
+  const toast = page.locator('.toast').filter({ hasText: 'Sent for approval' });
+  await toast.waitFor();
+  await toast.evaluate((t) => Promise.all(t.getAnimations().map((a) => a.finished)));
+  const wrong = await toast.evaluate((t) => {
+    const at = t.getBoundingClientRect();
+    const met = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
+    return at.top >= 0 && at.bottom <= window.innerHeight && at.left >= 8 && at.right <= window.innerWidth - 8 && t.contains(met) ? [] : [`the message is at ${Math.round(at.top)} to ${Math.round(at.bottom)}, not seen`];
+  });
+  const stays = page.getByText('It stays a draft');
+  wrong.push(...await page.evaluate(readLines));
+  if (await stays.count() !== 1) wrong.push('the page does not say that it waits');
+  await page.getByRole('button', { name: 'Cancel this order' }).click();
+  await page.getByLabel(/Why is it cancelled/).fill('Test reason');
+  await page.getByRole('button', { name: 'Cancel the order' }).click();
+  await page.getByText('Cancelled', { exact: true }).waitFor();
+  if (await stays.count() > 0) wrong.push('a cancelled order still says that it waits');
+  return wrong;
 }
 
 /** Puts the shop's first item on the form by its search. */
@@ -189,7 +217,8 @@ function readLines(): string[] {
   const wrong: string[] = [];
   const at = (e: Element) => {
     const words = document.createRange();
-    words.selectNodeContents(e);
+    // The words of a link, not the room round them for a finger.
+    words.selectNodeContents(e.querySelector('.figure-link') ?? e);
     return words.getBoundingClientRect();
   };
   const rows = [...document.querySelectorAll('main .line-table > tbody > tr')];
@@ -199,7 +228,7 @@ function readLines(): string[] {
     const name = row.querySelector('.lt-item')?.textContent ?? '?';
     const inside = row.getBoundingClientRect();
     if (Math.abs(total.top - item.top) > 24) wrong.push(`${name}: the total is not on the first line`);
-    if (inside.right - total.right > 24) wrong.push(`${name}: the total is not at the right`);
+    if (inside.right - total.right > 24 || inside.right - total.right < 8) wrong.push(`${name}: the total is not at the right`);
     if (qty.top < item.bottom - 1 || Math.abs(price.bottom - qty.bottom) > 1) wrong.push(`${name}: the quantity and the price are not together under the name`);
     for (const cell of row.children) if (at(cell).right > inside.right + 0.5) wrong.push(`${name}: ${cell.textContent} runs out of its row`);
   }

@@ -48,7 +48,7 @@ export function MatchPanel({ match, checking, typed }: { match: SupplierBillMatc
           foot="Total"
           columns={[
             { head: 'Item', is: 'item', cell: (l) => l.description },
-            { head: 'Invoice says', is: 'total', cell: (l) => money(l.line_total_minor ?? 0), sum: money(match.total_minor ?? 0) },
+            { head: 'Invoice says', is: 'more', num: true, cell: (l) => money(l.line_total_minor ?? 0), sum: money(match.total_minor ?? 0) },
             { head: 'Received at', is: 'more', num: true, cell: (l) => money(l.cleared_minor ?? 0), sum: money(match.cleared_minor ?? 0) },
             { head: 'Difference', is: 'more', num: true, cell: (l) => money(l.variance_minor ?? 0), sum: money(match.variance_minor ?? 0) },
           ]}

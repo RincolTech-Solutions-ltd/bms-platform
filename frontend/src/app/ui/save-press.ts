@@ -6,6 +6,8 @@ import { useEffect, useRef } from 'react';
 // Save itself, right after any other click, or once the finger slid off or a scroll took the press over (the box was left after all).
 
 const PRESSED = 'button, a, label, summary, input, select, textarea, [role="button"], [role="option"]';
+// How long a click may take to follow the end of its press.
+const CLICK_MS = 350;
 const isSave = (at: EventTarget) => at instanceof Element && at.closest('button[type="submit"]') !== null;
 
 /** `form`: the handlers of the <form>. `leave(say)`: says it now, or after a press that is under way. */
@@ -25,7 +27,8 @@ export function useSavePress(pressed?: () => void) {
     const clicked = (e: MouseEvent) => { clearTimeout(done); if (e.target && isSave(e.target)) over(); else done = setTimeout(over); };
     const begin = (e: PointerEvent) => {
       over();
-      if (!(e.target instanceof Element)) return;
+      // Only the main button presses: a right click is followed by no click.
+      if (!(e.target instanceof Element) || e.button > 0) return;
       const on = e.target.closest(PRESSED) ?? e.target;
       pressing.current = true;
       press = new AbortController();
@@ -33,7 +36,8 @@ export function useSavePress(pressed?: () => void) {
       window.addEventListener('pointerup', (up) => {
         // A finger's events all go to where it went down, so what is under it now is asked of the page. Let go on what was pressed, a click follows.
         const at = document.elementFromPoint?.(up.clientX, up.clientY) ?? up.target;
-        if (!(at instanceof Node && on.contains(at)) || (on as HTMLButtonElement).disabled) over();
+        if (!(at instanceof Node && on.contains(at)) || on.matches(':disabled')) over();
+        else done = setTimeout(over, CLICK_MS);
       }, during);
       window.addEventListener('pointercancel', over, during);
       window.addEventListener('click', clicked, during);

@@ -384,6 +384,7 @@ tfoot td {
 @media screen and (max-width: 719px) {
   .line-table {
     container: line-table / inline-size;
+    position: relative;
   }
 
   .line-table,
@@ -421,6 +422,24 @@ tfoot td {
     overflow-wrap: anywhere;
   }
 
+  /* A name that opens its item runs on as words do, its arrow after the last one, so one line and two have the same air round them.
+     The finger still has 48px: the padding of words in a line takes no room, and lies over the room and the plain words round it; a link
+     under it is drawn later and keeps its own line. */
+  .line-table td.lt-item > .figure-link {
+    display: inline;
+    padding-block: calc((var(--tap) - 1.3em) / 2);
+  }
+
+  /* Out of the line, so it never goes to a line alone: it stands where the words end, in the room the cell keeps free. */
+  .line-table td.lt-item > .figure-link::after {
+    position: absolute;
+    margin: 0.18em 0 0 2px;
+  }
+
+  .line-table td.lt-item:has(> .figure-link) {
+    margin-right: 18px;
+  }
+
   .line-table td.lt-total {
     grid-area: 1 / 4;
     padding-left: var(--space-2);
@@ -436,8 +455,9 @@ tfoot td {
     grid-area: 2 / 1;
   }
 
+  /* Under the total too, or a long price pushes the total out of the row. */
   .line-table td.lt-price {
-    grid-area: 2 / 2;
+    grid-area: 2 / 2 / 3 / -1;
   }
 
   .line-table td.lt-price::before {
@@ -465,6 +485,10 @@ tfoot td {
 
     .line-table td:is(.lt-item, .lt-more) {
       flex: 0 0 100%;
+    }
+
+    .line-table td.lt-item:has(> .figure-link) {
+      flex-basis: calc(100% - 18px);
     }
 
     .line-table td.lt-total {

@@ -72,7 +72,7 @@ back to what opened it.
     about, and are said when the box is left, on Enter, or on a press of a button. Everything else is said at once: a scan, plus and minus, a
     change made elsewhere, another box's problem: a date or a branch, chosen and not typed, is `NO_BOX`. A press anywhere on the page holds the
     words until its click, so what is pressed never moves from under the finger or the mouse (`app/ui/save-press.ts`, issue #1795). Words name
-    the one thing that is wrong ("Type the selling price"), and two only when both are. Words said before go as soon as they are not what is wrong any more. The red edge
+    the one thing that is wrong ("Type the selling price", or "Check the quantity" where what is typed cannot be used), and two only when both are. Words said before go as soon as they are not what is wrong any more. The red edge
     (`aria-invalid`) comes with the words; `data-needed` is on the wrong box from the start, so the first press of Save goes to it. The send
     button is `notReady`, never `disabled`: Enter does nothing at all in a form whose button is off.
     Buy stock's "Enter a quantity for at least one branch." shows once a line typed in is left or Save is pressed, never the
@@ -632,7 +632,8 @@ back to what opened it.
     `loan-top.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.
     The lines of one saved record (a sale, a receipt, a purchase order, a delivery, a supplier's invoice, credit note or payment, landed costs) are a
     `LineTable` (`frontend/src/app/ui/LineTable.tsx`, issue #1795). Under 720px on a screen each line has the shape it has on Sell: the item with its
-    total at the right, "2 x UGX 1,000" under it, then what else is said of it, each on a line behind its name. From 720px and on paper it is the
+    total at the right, "2 x UGX 1,000" under it, then what else is said of it, each on a line behind its name. Only a total that the
+    quantity and the price under it come to stands without its name; any other figure (what an invoice says, a share of charges) is `more`. From 720px and on paper it is the
     table. It is one table for a screen reader at every width. `layout/phone-faults.layout.test.ts`.
 
 ## A total says what it covers (issue #1401)

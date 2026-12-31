@@ -106,6 +106,29 @@ describe('useLateWords', () => {
     await waitFor(() => expect(said()).toBe(WORDS));
   });
 
+  it.each([
+    ['a press with no click after it', () => <p>Test words</p>, 0],
+    ['a button switched off by its group', () => <fieldset disabled><button type="button">Test words</button></fieldset>, 0],
+  ])('is not held by %s (issue #1795)', async (_, Other, button) => {
+    render(<><Phone /><Other /></>);
+    type('071');
+    const on = screen.getByText('Test words');
+    fireEvent.pointerDown(on, { button });
+    act(() => box().blur());
+    expect(said()).toBeNull();
+    fireEvent.pointerUp(on, { button });
+    await waitFor(() => expect(said()).toBe(WORDS));
+  });
+
+  it('is not held by a press of another button than the main one (issue #1795)', () => {
+    render(<><Phone /><p>Test words</p></>);
+    type('071');
+    const down = new MouseEvent('pointerdown', { bubbles: true, button: 2 });
+    act(() => { screen.getByText('Test words').dispatchEvent(down); });
+    act(() => box().blur());
+    expect(said()).toBe(WORDS);
+  });
+
   it('is not held by a press that never ended', () => {
     render(<Phone />);
     type('071');

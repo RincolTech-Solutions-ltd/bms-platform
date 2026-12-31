@@ -28,9 +28,10 @@ import { allPlaces } from '../page-scope';
 import { RetailRefused } from '../switched-off';
 import {
   BLANK_PAYMENT, allocatableMinor, buildPaymentRequest, oldestFirst, payableSales, paymentFormOf, paymentMovedOn, paymentProblem, settledPayment, sharedOtherwise, splitCountsWhenPaid, type ManualRow,
-  type PaymentDraft, type PaymentForm,
+  type PaymentDraft, type PaymentForm, saleToFix,
 } from './account-state';
-import { useLeave } from './cash-ui';
+import { useLeave, useLeftBox } from './cash-ui';
+import { bothForms } from '../../../app/ui/save-press';
 import { daysTo, dueWords } from './credit-buyers-state';
 import { MaybeSaved, SaveButton, SentEarlier, type EntryOf } from './clear-form';
 import { draftInProgress, usePersistedDraft, withChoices } from './idempotency';
@@ -101,7 +102,11 @@ export function PaymentPanel({ form, open, branches, today, busy, error, entry, 
   const typed = useTypedBox();
   // The branch and the date are chosen, not typed: with a right amount typed the words would be the same (issue #1795).
   const chosen = problem !== null && problem === paymentProblem({ ...shown, amount: '1', manual: false }, open, today);
-  const said = useLateWords(typed, form.amount.trim() === '' ? null : problem, chosen ? NO_BOX : /^(pay-amount$|alloc-)/);
+  // What is wrong with the amounts against the sales, and nothing before them, is said once one of their boxes was left, or on Save.
+  const inSales = form.manual && problem !== null && !chosen && (parseMinor(form.amount, RETAIL_CURRENCY) ?? 0) > 0;
+  const salesBox = useLeftBox(form.rows.some((r) => r.text.trim() !== ''));
+  const fix = inSales ? saleToFix(shown, open) : undefined;
+  const said = useLateWords(typed, form.amount.trim() === '' || (inSales && !salesBox.left) ? null : problem, chosen ? NO_BOX : /^(pay-amount$|alloc-)/);
   const preview = !form.manual && problem === null ? oldestFirst(open, buildPaymentRequest(shown).amount_minor, shown.paidOn).parts : [];
   const rowOf = (saleId: string): ManualRow => form.rows.find((r) => r.saleId === saleId) ?? { saleId, text: '' };
   const setRow = (saleId: string, text: string) =>
@@ -110,7 +115,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, entry, 
   const at = (saleId: string) => (shopOf && shops.size > 1 ? `, ${shopOf(open.find((s) => s.sale_id === saleId)?.branch_id)}` : '');
   const save = <BusyButton busy={busy ?? false} type="submit" className="rt-primary" notReady={problem !== null}><ActionWords amount={buttonAmount(parseMinor(form.amount, RETAIL_CURRENCY))}>Save payment</ActionWords></BusyButton>;
   return (
-    <form className="stack" aria-label="Record a payment" data-tour="customer-pay-form" {...typed.on} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }}>
+    <form className="stack" aria-label="Record a payment" data-tour="customer-pay-form" {...typed.on} {...bothForms(typed.on, salesBox.form)} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }}>
       <p className="hint">Up to <Amounts>{money(allocatableMinor(open))}</Amounts> can be paid here.</p>
       {branches.length === 0 ? (
         <EmptyChoice id="pay-branch" label="Branch that received the money" text="No branch where you may take payments." ask="Ask the owner to give you a branch first." />
@@ -125,7 +130,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, entry, 
       )}
       <PaymentFields id="pay" value={shown} today={today} todayOnly={todayOnly} noteId="account-pay-today-only" onChange={(change) => onChange({ ...form, ...change })} />
       <label className="check">
-        <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={form.manual} onChange={(e) => onChange({ ...form, manual: e.target.checked, rows: [] })} />
+        <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={form.manual} onChange={(e) => { salesBox.setLeft(false); onChange({ ...form, manual: e.target.checked, rows: [] }); }} />
         Choose which sales it pays
       </label>
       {!form.manual && preview.length > 0 && (
@@ -141,7 +146,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, entry, 
           {payable.map((s) => (
             <div key={s.sale_id}>
               <label htmlFor={`alloc-${s.sale_id}`}><span>{s.sale_no}{at(s.sale_id ?? '')}, {showDate(s.sale_date)}, owes <Amounts>{money(s.balance_minor ?? 0)}</Amounts></span></label>
-              <MoneyAmountInput id={`alloc-${s.sale_id}`} value={rowOf(s.sale_id ?? '').text} onChange={(v) => setRow(s.sale_id ?? '', v)} />
+              <MoneyAmountInput id={`alloc-${s.sale_id}`} value={rowOf(s.sale_id ?? '').text} onChange={(v) => setRow(s.sale_id ?? '', v)} {...salesBox.box} data-needed={fix === s.sale_id || undefined} />
             </div>
           ))}
         </div>
