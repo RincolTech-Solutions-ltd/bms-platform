@@ -30,13 +30,17 @@ open the page, so what it takes in cannot be trusted, and what it answers must t
 6. **Limits in two layers.** Buckets in memory for an address and a number (`kernel.RateBuckets`, taken out of the sign-up limiter, which now
    extends it), and a count in the database for the business: 200 new requests
    in 24 hours. One address can send a business at most 40 in 24 hours (`AddressDays`, in memory, so that no address is stored; every sending counts,
-   whatever became of it). It is not lower because many customers share the address of one mobile network. Staff get a notice for the first 20 new requests of a
-   day, and the list shows the rest. A number over its limit, or blocked, is dropped without a word. No outside captcha.
+   whatever became of it). It is not lower because many customers share the address of one mobile network. Staff get a notice for each of the first 20 new requests of a
+   day, and with the next one a single last notice that more are waiting; the list shows them all. A number over its limit, or blocked, is dropped without a word. No outside captcha.
 7. **The tenant comes from the address**, as for every public route, and forced row-level security holds for the public write. There is no definer function.
    A business that is suspended, has ended or is closing answers 404 `not_open`, as when the link is off: the route is let through the read-only gate of ADR-073
    and refuses by itself.
 8. **No new permission.** `lending.loans.create` answers requests, `core.settings.manage` switches the link. Off by default.
-9. **Kept 90 days** after the answer, or after the last sending when nobody answered. Erasure and "Download my data" cover the tables, the
+9. **Kept 90 days** after the answer, or after the last sending when nobody answered, and never more than 180 days after the last sending. An earlier version
+   is deleted 90 days after it was sent itself, since later sendings, also a stranger's, keep its request. The deletion runs once a night, so **the longest
+   possible time from a sending until what it said is gone is 181 days**, the length of the shortest six months; the page says "within 6 months". A
+   request that is sent again and again has no end of its own: its number and the details sent last stay while somebody goes on sending, and
+   each sending starts its own time. Erasure and "Download my data" cover the tables, the
    earlier versions too. A blocked number is kept until staff unblock it, and the page says so. The audit rows of what a customer sent hold no internet
    address, since they outlive the request.
 
@@ -46,6 +50,11 @@ open the page, so what it takes in cannot be trusted, and what it answers must t
 - A number is not proven to be the sender's. Staff call before they write anything. Proof by text message costs money for each request and can be added later
   without changing the record.
 - A request has no branch, so an officer of one branch sees requests meant for another.
-- One address can take a fifth of a day's requests, so a flood needs at least five. The day's limit for a business is what bounds it; when it is reached, real customers
-  wait until the next day as well, and the owner can switch the link off.
+- One address can take a fifth of a day's requests, so a flood needs at least five, and five are cheap. A /64 of IPv6 counts as one address, but a line that is
+  given a /56 holds 256 of them and a /48 holds 65,536: **one person with a wide IPv6 line can still fill the 200**. The day's limit bounds what is stored; when it is
+  reached, real customers wait until places open again, and the owner can switch the link off.
+- **A costly way to tell numbers apart is left.** Only a request kept as new counts towards the 200. Whoever has filled the day can wait for one place to open,
+  send a number and then one of their own: 429 for their own means the first was kept, 202 means that it is blocked or has an open request. It says
+  nothing about members, needs at least five addresses and most of a day's requests in front of staff, and gives one answer for each place that opens. We accept it.
+- Twenty one requests at once use up the notices of a day, and later customers of that day are seen only in the list.
 - A customer who sends more than five times in an hour is not told that the later changes were dropped.

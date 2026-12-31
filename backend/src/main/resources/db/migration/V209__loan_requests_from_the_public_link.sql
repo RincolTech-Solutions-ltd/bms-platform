@@ -7,9 +7,9 @@
 -- file runs, given up after 5 seconds.
 --
 -- PRIVACY: a request holds the name and phone number of a person who may be nobody's customer. It is deleted 90 days after it was
--- answered, or after it was last sent when nobody answered (lending.loan-request-retention), and with the business. A request answered on
--- its last day is so kept nearly twice 90 days, and the page says "within 6 months". A blocked number is kept until staff unblock it, and the
--- page says that too.
+-- answered, or after it was last sent when nobody answered (lending.loan-request-retention), and with the business. The page says "within
+-- 6 months": what somebody sent is gone 181 days after that sending at the latest, the nightly run included. A blocked number is kept until
+-- staff unblock it, and the page says that too.
 
 SET LOCAL lock_timeout = '5s';
 
@@ -61,7 +61,7 @@ SELECT bms_apply_tenant_rls('lending_loan_requests');
 SELECT bms_grant_app('lending_loan_requests', 'SELECT, INSERT, UPDATE, DELETE');
 
 -- What an open request said before a later sending changed it: whoever knows a number can change its request, so staff see both. The first
--- version and the last four are kept, and they go with their request.
+-- version and the last four are kept. Each goes 90 days after it was sent, and all go with their request.
 CREATE TABLE lending_loan_request_versions (
     tenant_id        uuid         NOT NULL REFERENCES tenants (id),
     request_id       uuid         NOT NULL,
@@ -139,14 +139,18 @@ END
 $$;
 
 -- Nightly, for every business, also one that is suspended or has switched lending off: 90 days after the answer, or after the last sending when
--- nobody answered. The earlier versions go with their request (ON DELETE CASCADE).
+-- nobody answered, and never later than 180 days after the last sending, whenever it was answered. An earlier version goes 90 days after it
+-- was sent itself, since each later sending keeps its request, and with its request (ON DELETE CASCADE). Returns the requests deleted.
 CREATE FUNCTION lending_loan_requests_housekeeping() RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
     deleted integer;
 BEGIN
-    DELETE FROM lending_loan_requests WHERE coalesce(decided_at, last_sent_at) < now() - interval '90 days';
+    DELETE FROM lending_loan_requests
+     WHERE coalesce(decided_at, last_sent_at) < now() - interval '90 days'
+        OR last_sent_at < now() - interval '180 days';
     GET DIAGNOSTICS deleted = ROW_COUNT;
+    DELETE FROM lending_loan_request_versions WHERE sent_at < now() - interval '90 days';
     RETURN deleted;
 END
 $$;

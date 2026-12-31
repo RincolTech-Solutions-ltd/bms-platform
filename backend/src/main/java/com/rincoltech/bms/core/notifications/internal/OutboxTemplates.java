@@ -838,6 +838,11 @@ class OutboxTemplates {
                             "Someone asked for a loan",
                             "A new loan request came in from your link. Open it to see the details and call them.")),
             Map.entry(
+                    "lending.loan_requests_waiting",
+                    new Template(
+                            "More loan requests are waiting",
+                            "Many came in today, so this is the last notice until tomorrow. Open the list to see them all.")),
+            Map.entry(
                     "retail.low_stock",
                     new Template("Stock is running low", "{item_name} at {branch_name} is {reason}. Buy more soon.")),
             Map.entry(

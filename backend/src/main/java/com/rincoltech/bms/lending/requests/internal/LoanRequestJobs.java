@@ -19,9 +19,10 @@ class LoanRequestJobs {
     static final String RETENTION = "lending.loan-request-retention";
 
     /**
-     * Deletes a request 90 days after the answer, or 90 days after the last sending when nobody answered, with its earlier versions. The page
-     * tells the customer "within 6 months", which holds for a request answered on its last day too. Every night for every business, also a
-     * suspended one or one that has switched lending off, so through a definer function (V209).
+     * Deletes a request 90 days after the answer, or 90 days after the last sending when nobody answered, and never later than 180 days after
+     * the last sending; an earlier version 90 days after it was sent itself. So what a customer sent is gone 181 days later at the latest, which
+     * the page calls "within 6 months". Every night for every business, also a suspended one or one that has switched lending off, so through a
+     * definer function (V209).
      */
     @Bean
     RecurringTask<Void> loanRequestRetention(JdbcClient jdbc) {

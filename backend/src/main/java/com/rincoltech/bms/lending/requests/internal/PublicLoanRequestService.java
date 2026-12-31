@@ -16,6 +16,7 @@ import com.rincoltech.bms.lending.requests.internal.LoanRequestRepository.Detail
 import com.rincoltech.bms.lending.requests.internal.LoanRequestRepository.Stored;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +45,7 @@ class PublicLoanRequestService {
     /** Of those, what one internet address can send a business in 24 hours: many phones of a mobile network share one address. */
     static final int PER_ADDRESS_A_DAY = 40;
 
-    /** Requests a day staff get a notice for; the list shows the later ones too. */
+    /** Requests a day staff get a notice for. The next one brings one last notice, that more are waiting; the list shows all. */
     static final int NOTICES_A_DAY = 20;
 
     /**
@@ -54,6 +55,7 @@ class PublicLoanRequestService {
     private static final Pattern NOT_TEXT = Pattern.compile("[\\p{Cc}\\p{Cs}]");
 
     static final String RECEIVED = "lending.loan_request_received";
+    static final String WAITING = "lending.loan_requests_waiting";
     static final String ANSWERERS = "lending.loans.create";
 
     private final LoanRequestRepository repo;
@@ -132,15 +134,17 @@ class PublicLoanRequestService {
                 purposeText,
                 form.termCount(),
                 form.termUnit());
-        long today = repo.firstSentSince(clock.today(business.timezone())
-                .atStartOfDay(business.timezone())
-                .toInstant());
+        LocalDate day = clock.today(business.timezone());
+        long today = repo.firstSentSince(day.atStartOfDay(business.timezone()).toInstant());
         Stored stored = repo.store(details, phone, form.requestKey(), now);
         switch (stored.outcome()) {
             case NEW -> {
                 audit("lending.loan_request.received", stored.id());
                 if (today < NOTICES_A_DAY) {
-                    announce(stored.id());
+                    announce(RECEIVED, stored.id().toString(), "/staff/lending/requests/" + stored.id());
+                } else {
+                    // The day is the event, so everyone is told once however many more come.
+                    announce(WAITING, day.toString(), "/staff/lending/requests");
                 }
             }
             case CHANGED -> audit("lending.loan_request.changed", stored.id());
@@ -174,14 +178,10 @@ class PublicLoanRequestService {
     }
 
     /** Tells whoever may take an application, wherever their role is given: a request belongs to no branch. */
-    private void announce(UUID id) {
+    private void announce(String template, String eventRef, String path) {
         List<PushNotice.Audience> audience = new ArrayList<>();
         audience.add(new PushNotice.Holders(ANSWERERS, null, null));
         branches.withoutClosed(null).forEach(b -> audience.add(new PushNotice.BranchStaff(ANSWERERS, b, null)));
-        events.publishEvent(new PushNotice(
-                RECEIVED,
-                id.toString(),
-                new PushNotice.AnyOf(audience),
-                Map.of("path", "/staff/lending/requests/" + id)));
+        events.publishEvent(new PushNotice(template, eventRef, new PushNotice.AnyOf(audience), Map.of("path", path)));
     }
 }

@@ -183,6 +183,14 @@ describe('one request', () => {
     for (const words of ['Test Borrower 07', '90,000', '6 weeks', 'A sewing machine', '29 Dec 2026']) expect(before.textContent).toContain(words);
   });
 
+  it('whose first version is deleted by its age still reads right: it was changed, and each version has its own day', async () => {
+    const at = (sent_at: string, amount_minor: number) => ({ sent_at, full_name: 'Test Borrower 07', amount_minor, currency: 'UGX', purpose_category: 'business', term_count: 6, term_unit: 'week' });
+    open({ times_sent: 4, first_sent_at: '2026-09-20T08:00:00Z', earlier: [at('2026-12-10T08:00:00Z', 80_000), at('2026-12-29T08:00:00Z', 90_000)] });
+    const before = await screen.findByRole('region', { name: 'Changed since it was first sent' });
+    expect(within(before).getAllByRole('listitem').map((e) => /Sent on (\d+ \w+)/.exec(e.textContent ?? '')?.[1])).toEqual(['10 Dec', '29 Dec']);
+    expect(document.body.textContent).not.toContain('20 Sep');
+  });
+
   it('that was never changed says nothing of it', async () => {
     open({ earlier: [] });
     await screen.findByText('No member has this number.');

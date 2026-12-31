@@ -3160,8 +3160,8 @@ Built: loan requests from the public link (issue #1823, ADR-256, migration V209)
 `full_name`, `phone_e164`, `amount_minor`, `currency`, `purpose_category`, `purpose_text`, `term_count`, `term_unit` `week` or `month`,
 `last_key`, `times_sent`, `first_sent_at`, `last_sent_at`, `decided_by`, `decided_at`, `loan_id`), with one `new` row per phone number (partial
 unique index). `lending_loan_request_versions` (`request_id`, `version_no`, `request_key`, `sent_at` and the details) keeps what an open request said before
-a later sending changed it, the first version and the last four, and goes with its request (`ON DELETE CASCADE`). `lending_loan_request_blocks` (`phone_e164` unique per business). `lending_loan_requests_housekeeping()` deletes answered rows 90
-days after the answer and others 90 days after they were last sent, for every business; `lending_erase_personal_data()` clears the
+a later sending changed it, the first version and the last four; each goes 90 days after its own `sent_at`, and with its request (`ON DELETE CASCADE`). `lending_loan_request_blocks` (`phone_e164` unique per business). `lending_loan_requests_housekeeping()` deletes answered rows 90
+days after the answer and others 90 days after they were last sent, none later than 180 days after the last sending, and the old versions, for every business; `lending_erase_personal_data()` clears the
 requests, earlier versions and blocks of a business that closes.
 
 Optional tables and columns for the trade capabilities (FR-RET-33 to FR-RET-40): `retail_branch_roles`,
