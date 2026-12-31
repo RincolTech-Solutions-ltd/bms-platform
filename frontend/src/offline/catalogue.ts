@@ -220,6 +220,12 @@ export function mayKeepOnPhone(sent: { body: SaleRequest } | undefined): boolean
   return sent?.body.payment_method !== 'credit';
 }
 
+/** The request of a sale that a form keeps on the phone while it waits for its answer, as that form sent it: without what the outbox adds. */
+export function sentOnline(request: SaleRequest): SaleRequest {
+  const { occurred_at: _at, recorded_offline: _offline, prices_as_of: _prices, ...sent } = request;
+  return sent;
+}
+
 /** The outbox item of an offline sale: every line priced as charged, the client sale id and the time it happened. */
 export function offlineSale(args: {
   draft: Draft;

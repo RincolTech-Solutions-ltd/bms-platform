@@ -825,15 +825,21 @@ describe('Record a sale offline', () => {
   describe('that another tab saved already', () => {
     const key = 'c0ffee00-0000-4000-8000-000000001793';
     const many = { ...bulb, qty: '9.000' } as Product;
+    const sentFromOutbox: OutboxItem[] = [];
     const name = `retail-draft:sale:${seller.user_id ?? ''}:${branch}`;
     /** `there`: how the other tab's sale stands by now. `typed`: what was changed here. */
-    async function secondTab(online: boolean, qty: string, there: Partial<OutboxItem> = {}, typed: object = {}, item: Product = many) {
+    async function secondTab(online: boolean, qty: string, there: Partial<OutboxItem> = {}, typed: object = {}, item: Product = many, meanwhile?: (store: ReturnType<typeof memoryStore>) => Promise<void>) {
       listProducts.mockResolvedValue([many]);
       const store = memoryStore();
-      const here = testOffline(seller, { online, catalogue, store })!;
+      const send = async (i: OutboxItem) => {
+        sentFromOutbox.push(i);
+        return { status: 201, body: { id: 'sale-3', sale_no: 'RS00000045' } };
+      };
+      const here = testOffline(seller, { online, catalogue, store, deps: online ? { send } : {} })!;
       await here.engine.load();
       const draft = { branchId: branch, method: 'cash' as const, customerId: '', newBuyerName: '', newBuyerContact: '', dueDate: '', lines: [{ product: many, qty: '1', price: '5000' }] };
       await store.putItem({ ...offlineSale({ draft: draft as never, clientSaleId: key, key, scope: here.scope, branchName: 'Test Branch A', buyerName: 'Test Buyer 21', now: new Date() }), ...there });
+      await meanwhile?.(store);
       sessionStorage.setItem(name, JSON.stringify({ key, draft: { ...draft, newBuyerName: 'Test Buyer 21', ...typed, lines: [{ product: item, qty, price: '5000' }] } }));
       screenWith(here);
       const save = await screen.findByRole('button', { name: online ? /^Record sale/ : /^Save on this phone/ });
@@ -865,10 +871,57 @@ describe('Record a sale offline', () => {
       expect(await kept(store)).toEqual([[true, 5000]]);
     });
 
-    it('and sent 25 hours ago, changed here: the changed one is on the phone before it says so', async () => {
-      const store = await secondTab(false, '3', { state: 'sent', sentAt: Date.now() - 25 * 3_600_000 });
+    const LONG_AGO = Date.now() - 25 * 3_600_000;
+    const tapAgain = async () => {
+      const save = await screen.findByRole('button', { name: /^Save on this phone/ });
+      await waitFor(() => expect(ready(save)).toBe(true));
+      fireEvent.click(save);
       expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
-      expect(await kept(store)).toEqual([[true, 15000]]);
+    };
+    // Issue #1798: under the old id the server answers with the discard of the first one, or refuses it.
+    it.each([
+      ['sent', { state: 'sent', sentAt: LONG_AGO }, NOT_SAVED],
+      ['discarded by a manager', { state: 'discarded', discardedAt: LONG_AGO }, 'Not saved. A manager discarded what this form saved before: a sale, UGX 5,000. Check it first. If this is one more, save it again.'],
+    ] as const)('and %s 25 hours ago, changed here: it never goes under the old id', async (_, there, words) => {
+      const store = await secondTab(false, '3', there);
+      await alertSays(words);
+      expect(screen.queryByText('Sale saved on this phone')).toBeNull();
+      await tapAgain();
+      expect((await kept(store)).filter(([, total]) => total === 15000)).toEqual([[false, 15000]]);
+    });
+
+    it('and discarded 25 hours ago, and yet another tab read the outbox since: the changed one does not go under the old id either', async () => {
+      const store = await secondTab(false, '3', { state: 'discarded', discardedAt: LONG_AGO }, {}, many, async (s) => testOffline(seller, { store: s })!.engine.load());
+      await alertSays('Not saved. A manager discarded what this form saved before: a sale, UGX 5,000. Check it first. If this is one more, save it again.');
+      await tapAgain();
+      expect((await kept(store)).filter(([, total]) => total === 15000)).toEqual([[false, 15000]]);
+    });
+
+    it('and sent 25 hours ago, unchanged: it goes again under its id, by which the server knows it', async () => {
+      const store = await secondTab(false, '1', { state: 'sent', sentAt: LONG_AGO });
+      expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
+      expect(await kept(store)).toEqual([[true, 5000]]);
+    });
+
+    // Issue #1798: the copy made offline has every price and the online request only a changed one, so the server takes the second for another sale.
+    it.each(['queued', 'failed'] as const)('unchanged, with the internet, and %s: the outbox sends it, and nothing goes from the form', async (state) => {
+      createSale.mockRejectedValue(new RetailError('A different sale was already recorded with this client sale id. Start a new sale for the changes.', 422, 'client_sale_conflict'));
+      sentFromOutbox.length = 0;
+      await secondTab(true, '1', { state });
+      expect(await screen.findByRole('region', { name: 'Sale receipt' })).toBeTruthy();
+      await waitFor(() => expect(screen.getByTestId('receipt-number').textContent).toContain('RS00000045'));
+      expect(createSale).not.toHaveBeenCalled();
+      expect(sentFromOutbox).toMatchObject([{ id: key, request: { lines: [{ unit_price_minor: 5000 }] } }]);
+      expect(document.body.textContent).not.toMatch(/Start a new sale/);
+    });
+
+    it('unchanged, with the internet, while the form of the other tab waits for its answer: the same request goes', async () => {
+      createSale.mockResolvedValue({ id: 'sale-2', sale_no: 'RS00000044', total_minor: 5000, lines: [] });
+      const body = { branch_id: branch, payment_method: 'cash', customer_id: 'c1', client_sale_id: key, lines: [{ product_id: many.id!, qty: '1.000' }] } as const;
+      const request = { ...body, lines: [...body.lines], occurred_at: new Date().toISOString(), recorded_offline: true, prices_as_of: catalogue.pricesAsOf };
+      await secondTab(true, '1', { request, formUntil: Date.now() + SALE_ANSWER_MS });
+      await waitFor(() => expect(createSale).toHaveBeenCalledTimes(1));
+      expect(createSale.mock.calls[0]).toEqual([body, key]);
     });
 
     it('and a manager discarded: it says so, and the next tap saves this one under a new key', async () => {
