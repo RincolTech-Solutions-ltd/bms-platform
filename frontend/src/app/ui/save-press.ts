@@ -20,8 +20,9 @@ export function useSavePress(pressed?: () => void) {
     let press = new AbortController();
     let done: ReturnType<typeof setTimeout> | undefined;
     const over = () => { clearTimeout(done); press.abort(); say(); };
-    // After the click and not during it: the form drawn anew in the middle of a click puts a tick back before its own handler hears of it.
-    const clicked = () => { clearTimeout(done); done = setTimeout(over); };
+    // Save says them with the click, for a line's card as well, which it stands outside of. Any other press right after the click: the form
+    // drawn anew in the middle of one puts a tick back before its own handler hears of it.
+    const clicked = (e: MouseEvent) => { clearTimeout(done); if (e.target && isSave(e.target)) over(); else done = setTimeout(over); };
     const begin = (e: PointerEvent) => {
       over();
       if (!(e.target instanceof Element)) return;
