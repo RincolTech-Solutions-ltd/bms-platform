@@ -203,14 +203,14 @@ describe('while it is being changed', () => {
     expect((screen.getByLabelText(/^Amount/) as HTMLInputElement).value.replace(/\D/g, '')).toBe('40');
   });
 
-  it.each(['the list', 'the form'])('Send it as it was, in %s: it goes as it was, and its form is empty again', async (where) => {
+  it.each(['the list', 'the form'])('Send as it was, in %s: it goes as it was, and its form is empty again', async (where) => {
     const phone = phoneOf();
     await phone.engine.queue(expense(phone));
     show(phone, <><Waiting /><ExpenseForm branchId={branch} /></>);
     await tap('Fix');
     typeAmount(/^Amount/, '40');
     const place = where === 'the list' ? rows() : within(screen.getByTestId('being-changed'));
-    await act(async () => void fireEvent.click(place.getByRole('button', { name: 'Send it as it was' })));
+    await act(async () => void fireEvent.click(place.getByRole('button', { name: 'Send as it was' })));
     await waitFor(() => expect((screen.getByLabelText(/^Amount/) as HTMLInputElement).value).toBe(''));
     expect(screen.queryByTestId('being-changed')).toBeNull();
     await act(() => phone.engine.syncNow());

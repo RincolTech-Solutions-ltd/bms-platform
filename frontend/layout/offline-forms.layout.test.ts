@@ -97,7 +97,9 @@ describe('an entry that is being changed (review of #1806)', () => {
     await list.getByTestId('sync-dot').click();
     const row = list.getByRole('listitem').filter({ hasText: 'Cleaning, Soap' });
     await row.getByText('You are changing this entry. It is not sent until you save the change.').waitFor();
-    for (const name of ['Fix', 'Send it as it was', 'Discard']) await fits(list, name, width, row);
+    for (const name of ['Fix', 'Send as it was', 'Discard']) await fits(list, name, width, row);
+    const tops = await row.getByRole('button').evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
+    expect(new Set(tops).size, 'on one line').toBe(1);
     expect(await list.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await shot(list, `list-${width}-${theme}`);
     await row.scrollIntoViewIfNeeded();
@@ -112,7 +114,7 @@ describe('an entry that is being changed (review of #1806)', () => {
     await shot(form, `kept-${width}-${theme}`);
     await form.getByRole('button', { name: 'Fix', exact: true }).click();
     await form.getByTestId('being-changed').waitFor();
-    await fits(form, 'Send it as it was', width);
+    await fits(form, 'Send as it was', width);
     expect(await form.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await shot(form, `changing-${width}-${theme}`);
     await form.close();

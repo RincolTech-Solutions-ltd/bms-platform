@@ -45,7 +45,7 @@ export async function leaveAsItWas(offline: Offline, item: OutboxItem, online: b
 }
 
 export const BEING_CHANGED_WORDS = 'You are changing this entry. It is not sent until you save the change.';
-export const LEAVE_IT = 'Send it as it was';
+export const LEAVE_IT = 'Send as it was';
 
 /** At the top of a form that changes a waiting entry: which one, that it waits for Save, and the way to leave it. `onLeft`: for a form that keeps no draft. */
 export function BeingChanged({ formKey, onLeft }: { formKey: string; onLeft?: () => void }) {

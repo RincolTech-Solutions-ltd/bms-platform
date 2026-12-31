@@ -34,7 +34,7 @@ knows: whether anything ever left it. Three things make that hard to say:
    nothing is kept on the phone again under its old id.
 5. **An entry that is being changed stays on the phone, and is not sent.** Fix writes the draft in the form, reads it back, and marks the entry with the key of that form (`fixing`). It stays in the
    list as it was: "You are changing this entry. It is not sent until you save the change." So it is as safe as while it waited: it is there after a sign-out, a day later, on a closed app, and for
-   its maker alone, while the draft in the form is not. The list and the dot count it as one that needs attention, and a sign-out says which entry is not finished. **Send it as it was** leaves
+   its maker alone, while the draft in the form is not. The list and the dot count it as one that needs attention, and a sign-out says which entry is not finished. **Send as it was** leaves
    the change. Saving the form writes the changed entry and takes the first one away in one step of the phone's store, so there are never two and never none, also
    when it was opened in two tabs. With no room on the phone, or with other work in that form, nothing changes and the entry says so.
 6. **What others on the phone use stays.** A new item that a waiting sale sells cannot be discarded: the server would refuse the sale, whose money was taken. Its name and price can be put

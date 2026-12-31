@@ -91,7 +91,7 @@ const SIGNS = 'settled:';
 const takenOff = (item: OutboxItem | undefined, scope: string, all: OutboxItem[]): item is OutboxItem => item?.scope === scope && mayLeave(item, all);
 type Signs = Record<string, Settled>;
 const listOf = (item: OutboxItem): string | undefined => {
-  const ref = item.entry?.body.wholesale_list_ref;
+  const ref = item.entry?.body?.wholesale_list_ref;
   return typeof ref === 'string' ? ref : undefined;
 };
 const under = (ids: (string | undefined)[], sign: Settled): Signs => Object.fromEntries(ids.filter((id): id is string => id !== undefined).map((id) => [id, sign]));

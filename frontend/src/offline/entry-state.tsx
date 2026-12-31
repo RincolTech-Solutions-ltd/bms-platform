@@ -140,7 +140,9 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
   const waiting = neverSent(item) && !outbox.formHeld?.includes(item.id);
   // A held entry has nothing to Fix, Send again or Discard (issue #852): it is kept as it is and goes with its maker.
   if (item.state !== 'failed' && !waiting) {
-    const why = item.state === 'sending' ? GOING_WORDS : item.state === 'queued' ? MAY_HAVE_GONE_WORDS : '';
+    // In one paragraph, so the row in the list needs no more room than its buttons had (review of #1806).
+    if (item.state === 'sending' && item.entry) return <p className="muted">{entryStateWords(item)}. <span data-testid="why-not-changed">{GOING_WORDS}</span></p>;
+    const why = item.state === 'queued' ? MAY_HAVE_GONE_WORDS : '';
     return (
       <>
         <p className="muted" data-testid={waits ? 'waits-on' : undefined}><Amounts>{waits || `${entryStateWords(item, makerName(offline, item))}${serverHasWords(item)}`}</Amounts></p>
