@@ -32,6 +32,9 @@ export async function settle(target: Locator, frames = 120): Promise<void> {
   }, frames);
 }
 
+/** Puts the page on another day than the suite's (issue #1832), noon in Kampala: before it is opened, the 1st of a month or a new year. */
+export const onDay = (page: Page, day: string): Promise<void> => page.clock.setFixedTime(new Date(`${day}T12:00:00+03:00`));
+
 /** Opens `path` (for example `layout/my-stock.html?font=2`) on the layout server and waits for `ready` to show. */
 export async function openLayout(page: Page, path: string, ready: Locator): Promise<Page> {
   const report: string[] = [];
