@@ -26,6 +26,7 @@ import com.rincoltech.bms.retail.sales.internal.SalesApi.UpdateCustomerRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.VoidRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesSummaryApi.Summary;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -155,6 +156,9 @@ class SalesController {
             @RequestParam(name = "seller_id", required = false) UUID sellerId,
             @RequestParam(name = "category_id", required = false) UUID categoryId,
             @RequestParam(name = "item_id", required = false) UUID itemId,
+            @Parameter(description = "Only the lines sold this way (issue #1817): retail, or a price list's id")
+                    @RequestParam(name = "sold_as", required = false)
+                    String soldAs,
             @RequestParam(name = "offset", required = false) Integer offset) {
         return summaryService.summary(new SalesSummaryService.Query(
                 groupBy,
@@ -170,6 +174,7 @@ class SalesController {
                 sellerId,
                 categoryId,
                 itemId,
+                soldAs,
                 offset));
     }
 

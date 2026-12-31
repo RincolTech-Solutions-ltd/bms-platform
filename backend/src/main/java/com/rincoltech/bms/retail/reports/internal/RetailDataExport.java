@@ -735,32 +735,35 @@ class RetailDataExport implements DataExportSection {
      * the unit's size), the line's cost and its profit.
      */
     private void saleLines(DataExportSheets sheets) {
+        // Issue #1817: what each line was sold as, only in the copy of a business that has sold at a price list.
+        boolean lists = jdbc.sql("SELECT EXISTS (SELECT 1 FROM retail_sale_lines WHERE price_list_id IS NOT NULL)")
+                .query(Boolean.class)
+                .single();
+        List<Column> columns = new ArrayList<>(List.of(
+                new Column("date", "Date", Kind.DATE),
+                new Column("time", "Time", Kind.TIME),
+                new Column("sale_no", "Sale no", Kind.TEXT),
+                BRANCH,
+                new Column("line", "Line", Kind.COUNT),
+                CODE,
+                PRODUCT,
+                CATEGORY,
+                QUANTITY,
+                new Column("unit", "Unit", Kind.TEXT),
+                new Column("unit_price", "Selling price", Kind.MONEY),
+                new Column("line_total", "Line total", Kind.MONEY),
+                UNIT_COST,
+                new Column("line_cost", "Line cost", Kind.MONEY),
+                new Column("line_profit", "Line profit", Kind.MONEY),
+                new Column("price_note", "Price changed because", Kind.TEXT),
+                new Column("payment", "Payment", Kind.TEXT),
+                new Column("sold_by", "Sold by", Kind.TEXT),
+                new Column("sale_status", "Sale status", Kind.TEXT)));
+        if (lists) {
+            columns.add(new Column("sold_as", "Sold as", Kind.TEXT));
+        }
         DatedRows rows = sheets.dated(
-                "sale_lines",
-                "Sale lines",
-                List.of(
-                        new Column("date", "Date", Kind.DATE),
-                        new Column("time", "Time", Kind.TIME),
-                        new Column("sale_no", "Sale no", Kind.TEXT),
-                        BRANCH,
-                        new Column("line", "Line", Kind.COUNT),
-                        CODE,
-                        PRODUCT,
-                        CATEGORY,
-                        QUANTITY,
-                        new Column("unit", "Unit", Kind.TEXT),
-                        new Column("unit_price", "Selling price", Kind.MONEY),
-                        new Column("line_total", "Line total", Kind.MONEY),
-                        UNIT_COST,
-                        new Column("line_cost", "Line cost", Kind.MONEY),
-                        new Column("line_profit", "Line profit", Kind.MONEY),
-                        new Column("price_note", "Price changed because", Kind.TEXT),
-                        new Column("payment", "Payment", Kind.TEXT),
-                        new Column("sold_by", "Sold by", Kind.TEXT),
-                        new Column("sale_status", "Sale status", Kind.TEXT)),
-                count("SELECT count(*) FROM retail_sale_lines"),
-                Set.of(),
-                COSTS);
+                "sale_lines", "Sale lines", columns, count("SELECT count(*) FROM retail_sale_lines"), Set.of(), COSTS);
         each(
                 """
                 SELECT s.sale_date, coalesce(s.occurred_at, s.created_at) AS at, s.historical, s.sale_no,
@@ -769,7 +772,7 @@ class RetailDataExport implements DataExportSection {
                        coalesce(l.sale_unit_price_minor, l.unit_price_minor) AS unit_price, l.line_total_minor,
                        round(l.unit_cost_minor * coalesce(l.unit_factor, 1))::bigint AS unit_cost, l.line_cost_minor,
                        l.price_override_reason, s.payment_method, coalesce(u.full_name, r.source_user) AS sold_by,
-                       s.status
+                       s.status, coalesce(pl.name, 'Retail') AS sold_as
                   FROM retail_sale_lines l
                   JOIN retail_sales s ON s.tenant_id = l.tenant_id AND s.id = l.sale_id
                   JOIN branches b ON b.tenant_id = s.tenant_id AND b.id = s.branch_id
@@ -777,6 +780,7 @@ class RetailDataExport implements DataExportSection {
                   LEFT JOIN retail_categories c ON c.tenant_id = p.tenant_id AND c.id = p.category_id
                   LEFT JOIN retail_units su ON su.tenant_id = l.tenant_id AND su.id = l.sale_unit_id
                   LEFT JOIN retail_units pu ON pu.tenant_id = p.tenant_id AND pu.id = p.unit_id
+                  LEFT JOIN retail_price_lists pl ON pl.tenant_id = l.tenant_id AND pl.id = l.price_list_id
                   LEFT JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.created_by
                   LEFT JOIN (SELECT target_id, min(source_user) AS source_user FROM retail_import_refs
                               WHERE target_type = 'retail.sale' AND source_user IS NOT NULL
@@ -784,27 +788,32 @@ class RetailDataExport implements DataExportSection {
                 %s
                  ORDER BY s.sale_date, s.created_at, s.id, l.line_no
                 """.formatted(inPeriod(sheets, "s.sale_date")),
-                rs -> rows.row(
-                        day(rs, "sale_date"),
-                        day(rs, "sale_date"),
-                        clock(sheets, rs.getTimestamp("at"), rs.getBoolean("historical")),
-                        rs.getString("sale_no"),
-                        rs.getString("branch"),
-                        rs.getInt("line_no"),
-                        rs.getString("code"),
-                        rs.getString("description"),
-                        rs.getString("category"),
-                        rs.getBigDecimal("qty"),
-                        rs.getString("unit"),
-                        money(rs, "unit_price"),
-                        money(rs, "line_total_minor"),
-                        money(rs, "unit_cost"),
-                        money(rs, "line_cost_minor"),
-                        less(rs, "line_total_minor", "line_cost_minor"),
-                        rs.getString("price_override_reason"),
-                        plain(rs.getString("payment_method")),
-                        rs.getString("sold_by"),
-                        plain(rs.getString("status"))),
+                rs -> {
+                    List<Object> cells = new ArrayList<>(java.util.Arrays.asList(
+                            day(rs, "sale_date"),
+                            clock(sheets, rs.getTimestamp("at"), rs.getBoolean("historical")),
+                            rs.getString("sale_no"),
+                            rs.getString("branch"),
+                            rs.getInt("line_no"),
+                            rs.getString("code"),
+                            rs.getString("description"),
+                            rs.getString("category"),
+                            rs.getBigDecimal("qty"),
+                            rs.getString("unit"),
+                            money(rs, "unit_price"),
+                            money(rs, "line_total_minor"),
+                            money(rs, "unit_cost"),
+                            money(rs, "line_cost_minor"),
+                            less(rs, "line_total_minor", "line_cost_minor"),
+                            rs.getString("price_override_reason"),
+                            plain(rs.getString("payment_method")),
+                            rs.getString("sold_by"),
+                            plain(rs.getString("status"))));
+                    if (lists) {
+                        cells.add(rs.getString("sold_as"));
+                    }
+                    rows.row(day(rs, "sale_date"), cells.toArray());
+                },
                 period(sheets));
     }
 

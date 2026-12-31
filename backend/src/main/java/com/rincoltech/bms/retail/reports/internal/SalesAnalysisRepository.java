@@ -5,6 +5,7 @@ import com.rincoltech.bms.retail.stock.ImportedSellers;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,6 +22,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 class SalesAnalysisRepository {
 
+    /** What a line no price list priced was sold as. */
+    static final String RETAIL = "Retail";
+
     private final JdbcClient jdbc;
 
     SalesAnalysisRepository(JdbcClient jdbc) {
@@ -32,7 +36,9 @@ class SalesAnalysisRepository {
         CATEGORY,
         /** A product, or the whole item for the sizes and colours of one (ADR-051): the rows of an item with sizes add up. */
         ITEM,
-        SELLER
+        SELLER,
+        /** The price list that gave the line its price, by its name; no list is the shop's own price (issue #1817, ADR-255). */
+        SOLD_AS
     }
 
     /** Sums over completed sales; {@code cost} is read here and leaves the module only for a profit reader. */
@@ -61,7 +67,7 @@ class SalesAnalysisRepository {
      * the day of the return, in the shape of {@code retail_sales s} joined to {@code retail_sale_lines l}, so a statement
      * written for sales reads net of returns without another change. A return line has no sale id (it is not a sale, so
      * {@code count(DISTINCT s.id)} still counts sales) and belongs to the seller of its sale ({@code origin_id} is the sale's
-     * id on both halves, issue #1252). A line written off as damaged gives back its credit and not its cost: the goods are gone, so the cost of the sale stands. The planner pushes the date filter into both halves, but the plans are
+     * id on both halves, issue #1252) and to the price list of the line it takes back ({@code s.price_list_id}, issue #1817). A line written off as damaged gives back its credit and not its cost: the goods are gone, so the cost of the sale stands. The planner pushes the date filter into both halves, but the plans are
      * NOT the plans of the sales alone: the returns half adds scans of two small tables and an index scan of retail_sales, and the
      * lateral join is one more node. Measured on a scratch database of tens of thousands of sales: +0 to +4 percent with no
      * returns, +7 to +24 percent with returns for about a seventh of the sales (ADR-033, the amendment on returns).
@@ -69,14 +75,17 @@ class SalesAnalysisRepository {
     static final String NET_LINES = """
               (SELECT s0.tenant_id, s0.id, s0.id AS origin_id, s0.sale_date, s0.branch_id, s0.created_by, s0.status,
                       s0.payment_method,
-                      s0.historical, s0.sale_date AS origin_date, s0.created_at AS origin_created_at, l0.product_id, l0.qty, l0.line_total_minor, l0.line_cost_minor
+                      s0.historical, s0.sale_date AS origin_date, s0.created_at AS origin_created_at, l0.product_id, l0.qty, l0.line_total_minor, l0.line_cost_minor,
+                      l0.price_list_id
                  FROM retail_sales s0
                  JOIN retail_sale_lines l0 ON l0.tenant_id = s0.tenant_id AND l0.sale_id = s0.id
                 WHERE s0.status = 'completed'
                UNION ALL
                SELECT s0.tenant_id, CAST(NULL AS uuid), s0.id, r0.returned_on, r0.branch_id, s0.created_by, s0.status,
                       s0.payment_method, s0.historical, s0.sale_date, s0.created_at, rl0.product_id, -rl0.qty, -rl0.line_total_minor,
-                      CASE WHEN rl0.disposition = 'write_off' THEN 0 ELSE -rl0.line_cost_minor END
+                      CASE WHEN rl0.disposition = 'write_off' THEN 0 ELSE -rl0.line_cost_minor END,
+                      (SELECT sl0.price_list_id FROM retail_sale_lines sl0
+                        WHERE sl0.tenant_id = rl0.tenant_id AND sl0.id = rl0.sale_line_id)
                  FROM retail_sale_returns r0
                  JOIN retail_sales s0 ON s0.tenant_id = r0.tenant_id AND s0.id = r0.sale_id
                  JOIN retail_sale_return_lines rl0 ON rl0.tenant_id = r0.tenant_id AND rl0.return_id = r0.id
@@ -127,13 +136,16 @@ class SalesAnalysisRepository {
                 .list();
     }
 
-    /** Sales at a price list's price over the window (price lists, ADR-033 trade 5): the wholesale figure of the AI brief (#422). */
+    /**
+     * Sales at a price list's price over the window (price lists, ADR-033 trade 5): the wholesale figure of the AI brief (#422).
+     * A price changed by hand on a list's price stays with the list, as in the sales report (ADR-255).
+     */
     long listPricedSales(List<UUID> branchIds, LocalDate from, LocalDate to) {
         if (branchIds != null && branchIds.isEmpty()) {
             return 0;
         }
         return jdbc.sql("SELECT coalesce(sum(l.line_total_minor), 0)" + GROSS_LINES + WHERE + branchClause(branchIds)
-                        + " AND l.price_source = 'list'")
+                        + " AND l.price_list_id IS NOT NULL")
                 .params(params(branchIds, from, to))
                 .query(Long.class)
                 .single();
@@ -189,12 +201,39 @@ class SalesAnalysisRepository {
             Order order,
             Integer belowTargetBp,
             int limit) {
-        return grouped(dimension, branchIds, from, to, order, belowTargetBp, limit, null);
+        return grouped(dimension, branchIds, from, to, order, belowTargetBp, limit, null, null);
+    }
+
+    /** The lines sold one way: at the prices of a list, or, with none, at the shop's own price. */
+    record SoldAs(UUID priceListId) {}
+
+    /** The items sold one way, the biggest first (issue #1817): {@link Agg#total} is how many there are before the limit. */
+    List<Agg> itemsSoldAs(SoldAs soldAs, List<UUID> branchIds, LocalDate from, LocalDate to, int limit) {
+        return grouped(Dimension.ITEM, branchIds, from, to, Order.SALES, null, limit, null, soldAs);
+    }
+
+    /**
+     * What was sold at the shop's own price and at each price list, Retail (no id) first and there even with nothing sold, then
+     * the lists, the biggest first. Empty when no line of the window was sold at a list: there is nothing to tell apart.
+     */
+    List<Agg> soldAs(List<UUID> branchIds, LocalDate from, LocalDate to) {
+        List<Agg> found = grouped(Dimension.SOLD_AS, branchIds, from, to, Order.SALES, null, SalesTables.ROWS);
+        List<Agg> lists = found.stream().filter(a -> a.id() != null).toList();
+        if (lists.isEmpty()) {
+            return List.of();
+        }
+        List<Agg> out = new ArrayList<>();
+        out.add(found.stream()
+                .filter(a -> a.id() == null)
+                .findFirst()
+                .orElse(new Agg(null, null, RETAIL, null, BigDecimal.ZERO, 0, 0, 0, found.size())));
+        out.addAll(lists);
+        return List.copyOf(out);
     }
 
     /** The sums of one branch, category, product or seller over the window, if it sold (the dashboard's comparison, issue #428). */
     Optional<Agg> one(Dimension dimension, List<UUID> branchIds, LocalDate from, LocalDate to, UUID id) {
-        return grouped(dimension, branchIds, from, to, Order.SALES, null, 1, id).stream()
+        return grouped(dimension, branchIds, from, to, Order.SALES, null, 1, id, null).stream()
                 .findFirst();
     }
 
@@ -206,7 +245,8 @@ class SalesAnalysisRepository {
             Order order,
             Integer belowTargetBp,
             int limit,
-            UUID only) {
+            UUID only,
+            SoldAs soldAs) {
         if (branchIds != null && branchIds.isEmpty()) {
             return List.of();
         }
@@ -236,6 +276,11 @@ class SalesAnalysisRepository {
                 label = "coalesce(f.name, p.description)";
                 unit = "u.name";
             }
+            case SOLD_AS -> {
+                join = " LEFT JOIN retail_price_lists pl ON pl.tenant_id = s.tenant_id AND pl.id = s.price_list_id";
+                key = "s.price_list_id";
+                label = "coalesce(pl.name, '" + RETAIL + "')";
+            }
             default -> {
                 // Issue #1252 (ADR-190): an imported sale's seller is its source name when no user made it;
                 // a return line belongs to the seller of the sale it returns (origin_id).
@@ -249,6 +294,7 @@ class SalesAnalysisRepository {
             case CATEGORY -> "c.id, c.name";
             case ITEM ->
                 "coalesce(p.family_id, p.id), coalesce(f.base_code, p.code), coalesce(f.name, p.description), u.name";
+            case SOLD_AS -> "s.price_list_id, pl.name";
             default -> key;
         };
         String orderBy = switch (order) {
@@ -271,6 +317,12 @@ class SalesAnalysisRepository {
         if (only != null) {
             one = " AND " + key + " = :only";
             params.put("only", only);
+        }
+        if (soldAs != null) {
+            one += soldAs.priceListId() == null ? " AND s.price_list_id IS NULL" : " AND s.price_list_id = :priceList";
+            if (soldAs.priceListId() != null) {
+                params.put("priceList", soldAs.priceListId());
+            }
         }
         return jdbc.sql("SELECT " + key + " AS k, " + code + " AS code, " + label + " AS label, " + unit + " AS unit,"
                         + " sum(l.qty) AS qty, sum(l.line_total_minor) AS sales, sum(l.line_cost_minor) AS cost,"

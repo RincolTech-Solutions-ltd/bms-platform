@@ -16,8 +16,9 @@ import { More, useSales } from './sales-data';
 import { dayName, figureLabel, figureNote } from './sales-days-state';
 import { useGroupLevel, type GroupedFilter } from './sales-grouped';
 import { salesWord } from './sales-grouped-state';
+import { SoldAsCard, useSoldAs } from './sold-as';
 import type { ReportView, ShopFigures } from './shop-rail';
-import { Problem, money } from './ui';
+import { Problem, money, useIsPhone } from './ui';
 
 // All sales, day by day (issue #1509): what was sold in the days chosen as the one big amount, the newest day as its sales, and every
 // earlier day as a row that opens. Every amount is one the server summed (GET /retail/sales/summary): the total and the counts of the
@@ -86,7 +87,7 @@ function DayOfSales({ day, group, whole, opened, onDay, filter, view, byAmount, 
   );
 }
 
-export function SalesDays({ from, to, picked, day, onDay, method, onMethod, shops, onShop, switches, exporting, empty, onEveryDay, ...rows }: Rows & {
+export function SalesDays({ from, to, picked, day, onDay, method, onMethod, shops, onShop, switches, exporting, empty, onEveryDay, onSoldAs, ...rows }: Rows & {
   from: string;
   to: string;
   /** The choice of days tapped, by its name. */
@@ -105,6 +106,8 @@ export function SalesDays({ from, to, picked, day, onDay, method, onMethod, shop
   /** In place of the plain words, when a search or a filter found nothing. */
   empty?: ReactNode;
   onEveryDay: () => void;
+  /** Opens the items sold at retail or at one price list (issue #1817). */
+  onSoldAs: (key: string) => void;
 }) {
   const { filter, view, sellers } = rows;
   const today = businessToday();
@@ -115,6 +118,8 @@ export function SalesDays({ from, to, picked, day, onDay, method, onMethod, shop
   const methods = useGroupLevel('method', filter, range, enabled);
   const days = useGroupLevel('day', paid, range, enabled);
   const people = useGroupLevel('seller', paid, range, enabled && sellers);
+  const soldAs = useSoldAs(paid, range, enabled && (methods.query.data?.pages[0]?.available_levels ?? []).includes('sold_as'));
+  const phone = useIsPhone();
   const wait = waiting(methods, offline, range.from);
   const ways = wait ? [] : methods.items.filter(sold);
   const counted = method ? ways.filter((g) => g.key === method) : ways;
@@ -157,8 +162,10 @@ export function SalesDays({ from, to, picked, day, onDay, method, onMethod, shop
     );
   }
 
+  const split = !wait && soldAs.length > 0 && <SoldAsCard groups={soldAs} view={view} onPick={onSoldAs} />;
   const facts = !wait && ways.length > 0 && (
     <>
+      {!phone && split}
       {!method && (
         <Card title="How it was paid">
           <RowList label="How it was paid">
@@ -202,6 +209,7 @@ export function SalesDays({ from, to, picked, day, onDay, method, onMethod, shop
       {exporting}
       {/* Nothing to choose when the read failed, or when nothing was sold: a way of paying already chosen stays, to be taken off. */}
       {!(wait && methods.query.isError) && (method !== '' || wait || ways.length > 0) && <CountChips label="How it was paid" tour="sales-paid" chips={chips} value={method} onChange={onMethod} />}
+      {phone && split}
       <PageColumns label="These sales in short" facts={facts || <></>}>
         <div data-tour="sales-groups" className="sales-list">{list}</div>
       </PageColumns>

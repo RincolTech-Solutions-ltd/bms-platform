@@ -19,6 +19,8 @@ Most reports have a small **Export** button: All sales, the cash book, expenses,
 
 > The sales analysis file has the slow movers and the items not sold when you may see stock, and the profit by item file has the price changes in the days you picked. A very long list stops at a limit, and the file says how many rows it left out.
 
+> When something was sold at a price list, the All sales and Sales analysis files show retail and each price list apart, and each sale says how it was sold under **Sold as**.
+
 > Past purchases, goods received and purchase orders leave voided and cancelled ones out of the totals. Someone who may not see profit gets only the ones they recorded, as on the screen.
 
 > Supplier invoices leave voided ones out of the totals and payments leave reversed ones out. The suppliers file has the bank account only for people who may edit suppliers, as on the screen. The items file has prices only for people who may see them, and buying prices only for people who may see buying prices.

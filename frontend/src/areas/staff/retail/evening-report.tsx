@@ -265,6 +265,7 @@ export function EveningReportView({ r, known = JUST_READ }: { r: EveningReport; 
           <>
             <KeyFigure label="Sales" covers={covers} value={money(total.sales_minor ?? 0)}>
               <KeyFigureRow label="Profit" value={money(total.profit_minor ?? 0)} />
+              {(r.sold_at_lists ?? []).map((l) => <KeyFigureRow key={l.name} label={`${l.name ?? 'Price list'} sales`} value={money(l.sales_minor ?? 0)} />)}
               <Paid day={total} />
             </KeyFigure>
             {besideTotalWords(known).map((w) => <p key={w} className="hint">{w}</p>)}

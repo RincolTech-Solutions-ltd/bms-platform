@@ -285,7 +285,8 @@ class EveningLinesTest {
                         List.of(),
                         null,
                         null,
-                        null),
+                        null,
+                        List.of()),
                 new Moment(AT, lastWeek, r.nextBoolean(), r.nextBoolean()));
     }
 
@@ -451,7 +452,8 @@ class EveningLinesTest {
                     List.of(),
                     null,
                     null,
-                    null);
+                    null,
+                    List.of());
             for (Point p : EveningLines.points(big, new Moment(AT, then, i % 2 == 0, true))) {
                 assertThat(p.text())
                         .hasSizeLessThanOrEqualTo(EveningLines.MAX_CHARS)
@@ -512,7 +514,8 @@ class EveningLinesTest {
                 List.of(),
                 null,
                 null,
-                null);
+                null,
+                List.of());
     }
 
     /** The cases of the review of pull request #1379, each with the figures it gave. */

@@ -19287,6 +19287,8 @@ export interface components {
              */
             sent_copy_at?: string;
             shops?: components["schemas"]["RetailEveningShopDay"][];
+            /** @description What was sold at each price list, net of goods taken back, the most first; absent when nothing was, and on a copy sent before issue #1817 */
+            sold_at_lists?: components["schemas"]["RetailEveningSoldAtList"][];
             /**
              * @description The business's time zone, for the times of the day
              * @example Africa/Kampala
@@ -19384,6 +19386,11 @@ export interface components {
             /** Format: int64 */
             savings_minor?: number;
             yesterday?: components["schemas"]["RetailEveningCompare"];
+        };
+        RetailEveningSoldAtList: {
+            name?: string;
+            /** Format: int64 */
+            sales_minor?: number;
         };
         RetailExpense: {
             /** Format: int64 */
@@ -23688,6 +23695,8 @@ export interface components {
              * @description Present only with retail.stock.read and retail.sale.read in the branches the report covers
              */
             slow_movers_total?: number;
+            /** @description Retail first, then each price list used, adding up to the totals; present only when something was sold at a price list in the range (issue #1817) */
+            sold_as?: components["schemas"]["RetailSalesAnalysisSoldAs"][];
             /** Format: date */
             to?: string;
             /** Format: int32 */
@@ -23739,6 +23748,40 @@ export interface components {
             /** Format: int64 */
             sales_minor?: number;
             unit?: string;
+        };
+        /** @description What was sold at the shop's own price (Retail, no price_list_id) or at one price list, net of returns as the totals are (issue #1817) */
+        RetailSalesAnalysisSoldAs: {
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers
+             */
+            gross_profit_minor?: number;
+            /** @description The top items sold this way, by sales */
+            items?: components["schemas"]["RetailSalesAnalysisRow"][];
+            /**
+             * Format: int32
+             * @description How many items were sold this way in all
+             */
+            items_total?: number;
+            /** @description Retail, or the price list's name as it is now */
+            label?: string;
+            /**
+             * Format: int64
+             * @description Present only with retail.profit.read in every branch the report covers
+             */
+            margin_bp?: number;
+            /**
+             * Format: uuid
+             * @description Absent on Retail
+             */
+            price_list_id?: string;
+            /**
+             * Format: int64
+             * @description Sales with a line sold this way; a sale of both kinds counts in each
+             */
+            sale_count?: number;
+            /** Format: int64 */
+            sales_minor?: number;
         };
         RetailSalesAnalysisTotals: {
             /**
@@ -23792,9 +23835,9 @@ export interface components {
              * @description First calendar day of the period; year, month and day only; not narrowed by the from filter
              */
             from?: string;
-            /** @description What the group is: a branch id, a user id, a category id, a product id, a payment method (cash, mobile_money, bank, credit), or the period (2026, 2026-10 or 2026-10-19); pass it back as the matching filter of the next level */
+            /** @description What the group is: a branch id, a user id, a category id, a product id, a payment method (cash, mobile_money, bank, credit), retail or a price list's id (sold_as), or the period (2026, 2026-10 or 2026-10-19); pass it back as the matching filter of the next level */
             key?: string;
-            /** @description What to show: the branch, person, category or item name, the payment method in words, or the period key */
+            /** @description What to show: the branch, person, category or item name, the payment method in words, Retail or the price list's name, or the period key */
             label?: string;
             /** @description 2026, 2026-10 or 2026-10-19; year, month and day only */
             period?: string;
@@ -23807,7 +23850,7 @@ export interface components {
             quantity?: string;
             /**
              * Format: int64
-             * @description Completed sales; voided sales are not counted. Under a category or an item: the completed sales that have a line in it
+             * @description Completed sales; voided sales are not counted. Under a category, an item or what it was sold as: the completed sales that have a line in it
              */
             sales_count?: number;
             /**
@@ -23817,7 +23860,7 @@ export interface components {
             to?: string;
             /**
              * Format: int64
-             * @description Total of the completed sales. Under a category or an item: the total of its lines
+             * @description Total of the completed sales. Under a category, an item or what it was sold as: the total of its lines
              */
             total_minor?: number;
             /**
@@ -42679,6 +42722,8 @@ export interface operations {
                 seller_id?: string;
                 category_id?: string;
                 item_id?: string;
+                /** @description Only the lines sold this way (issue #1817): retail, or a price list's id */
+                sold_as?: string;
                 offset?: number;
             };
             header?: never;

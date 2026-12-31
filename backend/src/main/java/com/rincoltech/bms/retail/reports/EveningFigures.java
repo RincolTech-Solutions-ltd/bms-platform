@@ -50,6 +50,8 @@ public interface EveningFigures {
      * @param runningOut items whose stock lasts fewer than {@link #RUN_OUT_DAYS} days at the pace of the last 30 days
      * @param owing the buyers who owe most, now
      * @param sellers the sales each person entered that day, most first
+     * @param soldAtLists what was sold at each price list, net of goods taken back, the most first; empty when nothing was
+     *     (issue #1817)
      * @param cancels the sales cancelled and the goods taken back that day, newest first; a sale corrected by an edit is not cancelled
      */
     record Day(
@@ -60,7 +62,8 @@ public interface EveningFigures {
             List<RunningOut> runningOut,
             List<Owing> owing,
             List<Seller> sellers,
-            List<Cancel> cancels) {
+            List<Cancel> cancels,
+            List<SoldAtList> soldAtLists) {
 
         public Day {
             shops = List.copyOf(shops);
@@ -69,6 +72,7 @@ public interface EveningFigures {
             owing = List.copyOf(owing);
             sellers = List.copyOf(sellers);
             cancels = List.copyOf(cancels);
+            soldAtLists = List.copyOf(soldAtLists);
         }
     }
 
@@ -106,6 +110,9 @@ public interface EveningFigures {
     record Owing(String name, long owedMinor, long overdueMinor, Integer oldestDays) {}
 
     record Seller(String name, long salesMinor, long saleCount) {}
+
+    /** @param name the price list's name as it is now */
+    record SoldAtList(String name, long salesMinor) {}
 
     /**
      * @param kind {@code cancelled} (a sale voided) or {@code returned} (goods taken back)

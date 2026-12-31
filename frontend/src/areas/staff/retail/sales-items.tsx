@@ -6,11 +6,13 @@ import { PageColumns } from '../../../app/ui/PageFrame';
 import { useReportOffline } from '../../../offline/saved-report';
 import { Covers } from '../covers';
 import { figureLabel, figureNote } from './sales-days-state';
+import { DrillTrail } from './drill-ui';
 import { waiting } from './sales-days';
 import { useGroupLevel, type GroupedFilter } from './sales-grouped';
 import { itemAmount, itemMeta } from './sales-items-state';
 import type { ReportView, ShopFigures } from './shop-rail';
-import { money } from './ui';
+import { SoldAsCard, useSoldAs } from './sold-as';
+import { money, useIsPhone } from './ui';
 
 // All sales, All items (issue #1616): every item sold in the days chosen, one row each with its quantity, amount and profit across
 // every sale, instead of the sales one by one. The big amount and the count are the server's, for the very filters of the day by day
@@ -26,8 +28,8 @@ export function useSellers(filter: GroupedFilter, from: string, to: string, enab
   return items.map((g) => ({ id: g.key ?? '', name: g.label ?? 'Unknown' }));
 }
 
-export function SalesItems({ filter, from, to, picked, view, shops, onShop, switches, exporting, empty, onEveryDay }: {
-  /** The page's filters: the shop, the way of paying, the salesperson, the buyer and the item. */
+export function SalesItems({ filter, from, to, picked, view, shops, onShop, switches, exporting, empty, onEveryDay, onSoldAs }: {
+  /** The page's filters: the shop, the way of paying, the salesperson, the buyer, the item and what it was sold as. */
   filter: GroupedFilter;
   from: string;
   to: string;
@@ -43,6 +45,8 @@ export function SalesItems({ filter, from, to, picked, view, shops, onShop, swit
   /** In place of the plain words, when a search or a filter found nothing. */
   empty?: ReactNode;
   onEveryDay: () => void;
+  /** Narrows the items to those sold at retail or at one price list (issue #1817); '' shows them all again. */
+  onSoldAs: (key: string) => void;
 }) {
   const offline = useReportOffline();
   const range = { from: from || undefined, to };
@@ -50,6 +54,9 @@ export function SalesItems({ filter, from, to, picked, view, shops, onShop, swit
   const profit = view === 'profit';
   const methods = useGroupLevel('method', filter, range, enabled);
   const items = useGroupLevel('item', filter, range, enabled);
+  const soldAs = useSoldAs(filter, range, enabled && (methods.query.data?.pages[0]?.available_levels ?? []).includes('sold_as'));
+  const phone = useIsPhone();
+  const chosen = filter.soldAs ? (soldAs.find((g) => g.key === filter.soldAs)?.label ?? (filter.soldAs === 'retail' ? 'Retail' : 'Price list')) : '';
   const wait = waiting(methods, offline, range.from);
   const ways = wait ? [] : methods.items;
   const count = ways.reduce((n, g) => n + (g.sales_count ?? 0), 0);
@@ -76,20 +83,27 @@ export function SalesItems({ filter, from, to, picked, view, shops, onShop, swit
     );
   }
 
-  const facts = shops.length > 1 && (
-    <Card title="Which shop">
-      <RowList label="Which shop">
-        {shops.map((s) => <ListRow key={s.id} title={s.name} amount={shown(profit ? s.profitMinor : s.salesMinor)} onClick={() => onShop(s.id)} />)}
-      </RowList>
-    </Card>
+  const split = !wait && !chosen && soldAs.length > 0 && <SoldAsCard groups={soldAs} view={view} onPick={onSoldAs} />;
+  const facts = ((!phone && split) || shops.length > 1) && (
+    <>
+      {!phone && split}
+      {shops.length > 1 && (
+        <Card title="Which shop">
+          <RowList label="Which shop">
+            {shops.map((s) => <ListRow key={s.id} title={s.name} amount={shown(profit ? s.profitMinor : s.salesMinor)} onClick={() => onShop(s.id)} />)}
+          </RowList>
+        </Card>
+      )}
+    </>
   );
 
   return (
     <>
+      <DrillTrail crumbs={chosen ? [{ key: filter.soldAs ?? '', label: chosen }] : []} onRoot={() => onSoldAs('')} onJump={() => undefined} backButton={false} />
       <div className="figure-line">
         {wait ?? (
           <KeyFigure
-            label={figureLabel({ from, to, picked, day: '', method: filter.paymentMethod ?? '', profit })}
+            label={[chosen, figureLabel({ from, to, picked, day: '', method: filter.paymentMethod ?? '', profit })].filter(Boolean).join(': ')}
             covers={<Covers of={methods.query.data?.pages[0]?.covers} />}
             value={shown(total) ?? 'Not shown'}
             note={figureNote(count, range.from ?? '', range.to)}
@@ -98,6 +112,7 @@ export function SalesItems({ filter, from, to, picked, view, shops, onShop, swit
         <div className="figure-choices">{switches}</div>
       </div>
       {exporting}
+      {phone && split}
       <PageColumns label="These sales in short" facts={facts || undefined}>
         <div className="sales-list">{list}</div>
       </PageColumns>

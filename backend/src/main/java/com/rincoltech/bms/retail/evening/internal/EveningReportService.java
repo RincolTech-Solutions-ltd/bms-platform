@@ -18,6 +18,7 @@ import com.rincoltech.bms.retail.evening.internal.EveningApi.Report;
 import com.rincoltech.bms.retail.evening.internal.EveningApi.RunningOut;
 import com.rincoltech.bms.retail.evening.internal.EveningApi.Seller;
 import com.rincoltech.bms.retail.evening.internal.EveningApi.ShopDay;
+import com.rincoltech.bms.retail.evening.internal.EveningApi.SoldAtList;
 import com.rincoltech.bms.retail.reports.EveningFigures;
 import com.rincoltech.bms.retail.reports.ShopDayCash;
 import java.sql.Date;
@@ -254,7 +255,10 @@ class EveningReportService {
                         shops.stream().map(ShopDay::name).toList(),
                         figures.shops().size(),
                         // The report holds open shops only: a shop closed since has its sales of that day left out.
-                        places.all().stream().anyMatch(b -> !b.active() && b.sellsGoods())));
+                        places.all().stream().anyMatch(b -> !b.active() && b.sellsGoods())),
+                day.soldAtLists().stream()
+                        .map(l -> new SoldAtList(l.name(), l.salesMinor()))
+                        .toList());
     }
 
     private static Map<UUID, EveningFigures.ShopDay> byShop(EveningFigures.Day day) {

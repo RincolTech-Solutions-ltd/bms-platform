@@ -20,6 +20,16 @@ export function saleTag(sale: Sale, today: string): { tag: string; act: boolean 
   return { tag: sale.payment_method === 'credit' ? `${way}, paid` : way, act: false };
 }
 
+/**
+ * The small word on a sale with something sold at a price list (issue #1817): "Wholesale", or "part Wholesale" when other goods in it
+ * went at the shop's own price. Nothing for a sale all at Retail.
+ */
+export function soldAsWord(sale: Sale): string {
+  const names = (sale.lines ?? []).map((l) => (l.price?.price_list_id ? (l.price.price_list ?? '') : ''));
+  const lists = [...new Set(names.filter((n) => n !== ''))];
+  return lists.length === 0 ? '' : `${names.includes('') ? 'part ' : ''}${lists.join(' and ')}`;
+}
+
 export function SaleRow({ sale, today, onOpen, amount, seller = false, dated = false, buyer = true, due, branchOf }: {
   sale: Sale;
   today: string;
@@ -39,6 +49,7 @@ export function SaleRow({ sale, today, onOpen, amount, seller = false, dated = f
   const { tag, act } = due ?? saleTag(sale, today);
   const about: ReactNode = [
     dated ? shortRange(sale.sale_date ?? '', sale.sale_date ?? '', today) : saleTime(sale.created_at),
+    soldAsWord(sale),
     seller && sale.seller_name,
     buyer && sale.buyer_name && `for ${sale.buyer_name}`,
     branchOf?.(sale.branch_id),

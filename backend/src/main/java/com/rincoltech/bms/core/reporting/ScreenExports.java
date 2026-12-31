@@ -156,6 +156,7 @@ public final class ScreenExports {
             case "day" -> "Day";
             case "seller" -> "Salesperson";
             case "method" -> "Paid by";
+            case "sold_as" -> "Sold as";
             case "category" -> "Category";
             case "item" -> "Item";
             case "variant" -> "Size and colour";

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.retail.evening.internal.EveningApi.Report;
 import com.rincoltech.bms.retail.evening.internal.EveningApi.ShopDay;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** The evening report's words and sums (FR-RET-121, issue #1144): money, changes, the all-shops total and the WhatsApp caption. */
@@ -63,5 +64,32 @@ class EveningTextTest {
                 .endsWith(link)
                 .contains("Open this report in BMS, to save it as Excel or PDF (for the owner, works for 7 days):");
         assertThat(EveningText.caption(EveningSamples.report())).doesNotContain("#link=");
+    }
+
+    /** Issue #1817: one short line under the sales and the profit, only on a day with sales at a price list. */
+    @Test
+    void theCaptionSaysWhatWasSoldAtAPriceListOnlyWhenSomethingWas() {
+        EveningApi.Report r = EveningSamples.report();
+        assertThat(EveningText.caption(r)).doesNotContain("Wholesale");
+        EveningApi.Report sold = new EveningApi.Report(
+                r.businessDate(),
+                r.businessName(),
+                r.currency(),
+                r.timezone(),
+                r.total(),
+                r.shops(),
+                r.topItems(),
+                r.runningOut(),
+                r.owing(),
+                r.sellers(),
+                r.cancels(),
+                r.aiLines(),
+                r.sentAt(),
+                r.sentCopyAt(),
+                r.covers(),
+                List.of(new EveningApi.SoldAtList("Wholesale", 480_000)));
+        assertThat(EveningText.caption(sold).lines().toList().get(2)).isEqualTo("Wholesale sales UGX 480,000.");
+        // The copy sent keeps it.
+        assertThat(EveningText.caption(sold.withLines(List.of()).sent(null))).contains("Wholesale sales UGX 480,000.");
     }
 }

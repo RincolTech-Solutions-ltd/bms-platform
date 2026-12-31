@@ -235,6 +235,7 @@ class SalesAnalysisExport implements ScreenExport {
                 Agg::sales);
         List<Agg> sellers = repo.grouped(Dimension.SELLER, filter, from, to, Order.SALES, null, SalesTables.ROWS);
         SalesTables.write(out, "by_seller", "Sales by salesperson", "Salesperson", sellers, false, profit, null);
+        writeSoldAs(out, filter, from, to, profit);
         if (Boolean.TRUE.equals(run.scope().get("stocked"))) {
             // As on screen (ADR-041 amendment, issue #1582): a closed branch's sales count as sales, its stock is left
             // out.
@@ -251,6 +252,50 @@ class SalesAnalysisExport implements ScreenExport {
                     profit);
             writeStocked(
                     out, "not_sold", "Items not sold in the period", repo.noSales(stock, open, from, to, rows), profit);
+        }
+    }
+
+    /**
+     * What was sold at the shop's own price and at each price list, then every item once for each way it was sold (issue #1817).
+     * Neither table when nothing was sold at a price list.
+     */
+    private void writeSoldAs(ReportOutput out, List<UUID> filter, LocalDate from, LocalDate to, boolean profit) {
+        List<Agg> ways = repo.soldAs(filter, from, to);
+        if (ways.isEmpty()) {
+            return;
+        }
+        SalesTables.write(out, "sold_as", "Retail and price lists", "Sold as", ways, false, profit, null);
+        List<Column> columns = new ArrayList<>(List.of(
+                new Column("sold_as", "Sold as", Kind.TEXT),
+                new Column("name", "Item", Kind.TEXT),
+                new Column("code", "Code", Kind.TEXT),
+                new Column("unit", "Unit", Kind.TEXT),
+                new Column("qty", "Quantity sold", Kind.QUANTITY),
+                new Column("sales_minor", "Sales", Kind.MONEY)));
+        if (profit) {
+            columns.add(new Column("profit_minor", "Gross profit", Kind.MONEY));
+            columns.add(new Column("margin_bp", "Margin", Kind.BASIS_POINTS));
+        }
+        String title = "Items by how they were sold";
+        ReportOutput.Table table = out.table("item_sold_as", title, columns);
+        for (Agg way : ways) {
+            List<Agg> items =
+                    repo.itemsSoldAs(new SalesAnalysisRepository.SoldAs(way.id()), filter, from, to, SalesTables.ROWS);
+            for (Agg a : items) {
+                out.checkpoint();
+                List<Object> cells = new ArrayList<>(
+                        java.util.Arrays.asList(way.label(), a.label(), a.code(), a.unit(), a.qty(), a.sales()));
+                if (profit) {
+                    cells.add(a.sales() - a.cost());
+                    cells.add(AnalyticsSupport.marginBp(a.sales() - a.cost(), a.sales()));
+                }
+                table.row(cells.toArray());
+            }
+            ScreenExports.cutNote(
+                    out,
+                    title + ", " + way.label(),
+                    items.size(),
+                    items.isEmpty() ? 0 : items.getFirst().total());
         }
     }
 

@@ -67,6 +67,22 @@ describe('sales analysis', () => {
     expect(html).toContain('Unknown');
   });
 
+  it('shows Retail and each price list with its items, only when the server sent them (issue #1817)', () => {
+    const row = withProfit.by_product?.[0] ?? {};
+    const soldAs = [
+      { label: 'Retail', sales_minor: 900, sale_count: 1, gross_profit_minor: 300, margin_bp: 3333, items: [], items_total: 0 },
+      { price_list_id: 'l1', label: 'Wholesale', sales_minor: 4500, sale_count: 2, gross_profit_minor: 1500, margin_bp: 3333, items: [row], items_total: 12 },
+    ];
+    const html = renderToString(<SalesAnalysisView data={{ ...withProfit, sold_as: soldAs }} />);
+    expect(html).toContain('Sold as');
+    expect(html).toContain('2 sales for UGX 4,500, margin 33.33%');
+    expect(html).toContain('Showing 1 of 12.');
+    const seller = renderToString(<SalesAnalysisView data={{ ...stripped(), sold_as: soldAs.map(({ gross_profit_minor: _, margin_bp: __, ...g }) => ({ ...g, items: [] })) }} />);
+    expect(seller).toContain('Wholesale');
+    expect(seller).not.toMatch(/profit|margin/i);
+    expect(renderToString(<SalesAnalysisView data={withProfit} />)).not.toContain('Sold as');
+  });
+
   it('leaves out the stocked lists when the server sent none (no stock read)', () => {
     const noStock = { ...withProfit, slow_movers: undefined, slow_movers_total: undefined, no_sales: undefined, no_sales_total: undefined };
     const html = renderToString(<SalesAnalysisView data={noStock} />);

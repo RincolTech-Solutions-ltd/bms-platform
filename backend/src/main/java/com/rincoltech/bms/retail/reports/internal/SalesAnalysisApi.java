@@ -60,6 +60,32 @@ final class SalesAnalysisApi {
             @Schema(description = PROFIT_ONLY) Long grossProfitMinor,
             @Schema(description = PROFIT_ONLY) Long marginBp) {}
 
+    @Schema(
+            name = "RetailSalesAnalysisSoldAs",
+            description =
+                    "What was sold at the shop's own price (Retail, no price_list_id) or at one price list, net of"
+                            + " returns as the totals are (issue #1817)")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record SoldAs(
+            @Schema(description = "Absent on Retail") UUID priceListId,
+
+            @Schema(description = "Retail, or the price list's name as it is now")
+            String label,
+
+            long salesMinor,
+
+            @Schema(description = "Sales with a line sold this way; a sale of both kinds counts in each")
+            long saleCount,
+
+            @Schema(description = PROFIT_ONLY) Long grossProfitMinor,
+            @Schema(description = PROFIT_ONLY) Long marginBp,
+
+            @Schema(description = "The top items sold this way, by sales")
+            List<Row> items,
+
+            @Schema(description = "How many items were sold this way in all")
+            int itemsTotal) {}
+
     @Schema(name = "RetailStockedItem", description = "A product with stock on hand, summed over the reported branches")
     record StockedItem(
             UUID productId,
@@ -99,6 +125,12 @@ final class SalesAnalysisApi {
             List<Row> topByQuantity,
 
             List<Row> bySeller,
+
+            @Schema(
+                    description = "Retail first, then each price list used, adding up to the totals; present only when"
+                            + " something was sold at a price list in the range (issue #1817)")
+            List<SoldAs> soldAs,
+
             int slowDays,
 
             @Schema(

@@ -17,4 +17,6 @@ Every evening, one picture of all your shops' day can come to your WhatsApp: sal
 
 > The message ends with a link that opens the same day in BMS, where you can export it. The link works only for you and the other people who see profit in every shop, and only for 7 days. If you are not signed in, sign in and the day opens. Forwarding the message gives no one else the figures through the link.
 
+> On a day with sales at a price list, the message has one more line with what they came to, such as the **Wholesale** sales. The Evening report page shows the same.
+
 > **What to look at** is off unless you switch it on. It adds up to three short lines on what stands out in the day, such as sales down or stock running out. BMS writes them from your own figures, and nothing is sent to an AI.
