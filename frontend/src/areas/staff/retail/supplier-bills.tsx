@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { LineTable } from '../../../app/ui/LineTable';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
@@ -153,32 +154,19 @@ export function SupplierBillView({ bill, nameOf, landedCostId, payable }: { bill
         ]}
       />
       <div className="table-wrap" tabIndex={0} data-tour="bill-lines">
-        <table>
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th>Delivery</th>
-              <th className="num">Billed</th>
-              <th className="num">Price of one</th>
-              <th className="num">Invoice says</th>
-              <th className="num">Received at</th>
-              <th className="num">Difference</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(bill.lines ?? []).map((l) => (
-              <tr key={l.id}>
-                <td><ItemLink productId={l.product_id}>{l.description}</ItemLink></td>
-                <td>{l.receipt_id && openReceipts ? <Link to="/staff/retail/goods-received/$receiptId" params={{ receiptId: l.receipt_id }}>{l.receipt_no}</Link> : l.receipt_no}</td>
-                <td className="num">{qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit)}</td>
-                <td className="num">{money(l.unit_price_minor ?? 0)}</td>
-                <td className="num">{money(l.line_total_minor ?? 0)}</td>
-                <td className="num">{money(l.cleared_minor ?? 0)}</td>
-                <td className="num">{money(l.variance_minor ?? 0)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <LineTable
+          rows={bill.lines ?? []}
+          keyOf={(l) => l.id ?? ''}
+          columns={[
+            { head: 'Item', is: 'item', cell: (l) => <ItemLink productId={l.product_id}>{l.description}</ItemLink> },
+            { head: 'Delivery', is: 'more', cell: (l) => (l.receipt_id && openReceipts ? <Link to="/staff/retail/goods-received/$receiptId" params={{ receiptId: l.receipt_id }}>{l.receipt_no}</Link> : l.receipt_no) },
+            { head: 'Billed', is: 'qty', cell: (l) => qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit) },
+            { head: 'Price of one', is: 'price', cell: (l) => money(l.unit_price_minor ?? 0) },
+            { head: 'Invoice says', is: 'total', cell: (l) => money(l.line_total_minor ?? 0) },
+            { head: 'Received at', is: 'more', num: true, cell: (l) => money(l.cleared_minor ?? 0) },
+            { head: 'Difference', is: 'more', num: true, cell: (l) => money(l.variance_minor ?? 0) },
+          ]}
+        />
       </div>
     </section>
   );

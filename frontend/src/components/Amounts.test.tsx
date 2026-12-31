@@ -16,6 +16,11 @@ describe('Amounts (issue #1409)', () => {
     expect(html('Nothing owed')).toBe('Nothing owed');
   });
 
+  it('marks an amount of ten digits or more, which gives way in size where its row is too narrow for it (issue #1795)', () => {
+    expect(html('UGX 999,999,999')).toContain('class="amount"');
+    expect(html('UGX 9,999,999,999')).toContain('class="amount amount-long"');
+  });
+
   it('is one piece of a button or an alert, so its words never stand in columns beside its amount (issue #1774)', () => {
     const drawn = renderToStaticMarkup(<button type="button"><Amounts>Take UGX 123,456,789 and send the renewal</Amounts></button>);
     expect(drawn).toBe('<button type="button"><span>Take <span class="amount">UGX 123,456,789</span> and send the renewal</span></button>');

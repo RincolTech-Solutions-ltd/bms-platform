@@ -1,3 +1,4 @@
+import { LineTable } from '../../../app/ui/LineTable';
 import { HowPaid, MONEY_WAYS, type PaidWay } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useNavigate, useSearch } from '@tanstack/react-router';
@@ -104,29 +105,18 @@ export function Receipt({ sale, received }: { sale: Sale; /** Cash the customer 
       </p>
       {/* On a line of its own, so the name that opens the account (issue #936) is a whole target and never wraps a sentence. */}
       {sale.buyer_name && <p className={opens(sale.customer_id) ? 'target-line' : undefined}>Buyer: <BuyerLink customerId={sale.customer_id}>{sale.buyer_name}</BuyerLink></p>}
-      <div className="table-wrap" tabIndex={0}><table>
-        <thead>
-          <tr>
-            <th>Item</th>
-            <th className="num">Qty</th>
-            <th className="num">Selling price</th>
-            <th className="num">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(sale.lines ?? []).map((l) => (
-            <tr key={l.product_id}>
-              <td>
-                {l.description}
-                {l.price && <small className="hint" data-testid="price-note"><br /><Amounts>{receiptNote(l, money)}</Amounts></small>}
-              </td>
-              <td className="num">{enteredQty(l)}</td>
-              <td className="num">{money(enteredPriceMinor(l))}</td>
-              <td className="num">{money(l.line_total_minor ?? 0)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table></div>
+      <div className="table-wrap" tabIndex={0}>
+        <LineTable
+          rows={sale.lines ?? []}
+          keyOf={(l, i) => l.id ?? i}
+          columns={[
+            { head: 'Item', is: 'item', cell: (l) => <>{l.description}{l.price && <small className="hint" data-testid="price-note"><br /><Amounts>{receiptNote(l, money)}</Amounts></small>}</> },
+            { head: 'Qty', is: 'qty', cell: enteredQty },
+            { head: 'Selling price', is: 'price', cell: (l) => money(enteredPriceMinor(l)) },
+            { head: 'Total', is: 'total', cell: (l) => money(l.line_total_minor ?? 0) },
+          ]}
+        />
+      </div>
       <p className="rt-total">Total <Amounts>{money(sale.total_minor ?? 0)}</Amounts></p>
       <ReceiptChange sale={sale} received={received} />
       {(sale.balance_minor ?? 0) > 0 && (

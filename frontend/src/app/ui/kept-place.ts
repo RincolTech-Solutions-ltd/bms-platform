@@ -46,14 +46,16 @@ export function usePartInPlace(part: RefObject<HTMLElement>, goes: string, stays
 /**
  * What takes the place of a form once it is saved, and the next form after it, is read from its top: it is shorter than the form, and
  * the browser left the page wherever the press of Save was, with the title half under the top bar. `shown` is what was saved, or null;
- * where a page has several such steps (Count stock) it names the one on screen.
+ * where a page has several such steps (Count stock) it names the one on screen. A form in a card far down its page gives the card as
+ * `part`, with the class `kept-part`: what takes its place is read from the top of the card (issue #1795, a repayment on a loan).
  */
-export function useFromTheTop(shown: unknown): void {
+export function useFromTheTop(shown: unknown, part?: RefObject<HTMLElement>): void {
   const view = typeof shown === 'string' ? shown : Boolean(shown);
   const was = useRef(view);
   useLayoutEffect(() => {
     if (was.current === view) return;
     was.current = view;
-    window.scrollTo(0, 0);
-  }, [view]);
+    if (part) part.current?.scrollIntoView?.({ block: 'start' });
+    else window.scrollTo(0, 0);
+  }, [view, part]);
 }

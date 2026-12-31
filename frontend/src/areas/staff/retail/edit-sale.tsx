@@ -21,13 +21,25 @@ import { ReasonField, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords, Answers } from '../../../app/ui/ActionBar';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
-import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
+import { useLateWords, useTypedBox, type TypedBox } from '../../../app/ui/late-words';
 
 // Edit this sale (issue #1010, ADR-044, the sale's counterpart of Edit on a delivery): fix a wrong price or quantity on the same date,
 // without deleting the sale first. Underneath, the server voids the sale and records the corrected one in one call, with the same date,
 // so a refusal changes nothing. The server checks every rule again; the screen says each in plain words.
 
 const SALE_CREATE = 'retail.sale.create';
+
+/** A line's price, with why it is refused: said once the box is left, as on Sell (issue #1795), and Save goes to it from the start. */
+function EditPrice({ id, testId, typed, value, refused, onChange }: { id: string; testId: string; typed: TypedBox; value: string; refused: string | null; onChange: (v: string) => void }) {
+  const said = useLateWords(typed, refused, new RegExp(`^${id}$`));
+  return (
+    <>
+      <label htmlFor={id}>Selling price</label>
+      <MoneyAmountInput id={id} value={value} aria-invalid={said !== null} data-needed={refused !== null || undefined} onChange={onChange} />
+      {said && <p role="alert" className="rt-flag" data-testid={testId}>{said}</p>}
+    </>
+  );
+}
 
 /** The edit form: each line's quantity and price, how it was paid, why, and what the corrected sale comes to before anything is sent. */
 export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floorAskable, floorChecking, floorWords, floorConfirm = PRICE_FLOOR_CONFIRM, mayBelowCost, onChange, onSubmit, onCancel }: {
@@ -97,15 +109,16 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
       {form.lines.map((line, i) => {
         const source = sale.lines?.[i];
         const lineSum = lineTotal(line);
-        const floorBelow = floorOk?.[i] === false;
         return (
           <fieldset key={line.lineNo} className="stack" data-testid={`edit-line-${line.lineNo}`}>
             <legend>{source?.description ?? `Line ${line.lineNo}`}{source?.sale_unit ? ` (${source.sale_unit})` : ''}</legend>
             <label htmlFor={`${id}-qty-${line.lineNo}`}>Quantity</label>
             <input id={`${id}-qty-${line.lineNo}`} inputMode="decimal" value={line.qty} onChange={(e) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, qty: e.target.value } : l)) })} />
-            <label htmlFor={`${id}-price-${line.lineNo}`}>Selling price</label>
-            <MoneyAmountInput id={`${id}-price-${line.lineNo}`} value={line.price} aria-invalid={floorBelow} onChange={(v) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, price: v } : l)) })} />
-            {floorBelow && <p role="alert" className="rt-flag" data-testid={`edit-price-floor-${i}`}>{floorWords?.[i] ?? PRICE_FLOOR_MESSAGE}</p>}
+            <EditPrice
+              id={`${id}-price-${line.lineNo}`} testId={`edit-price-floor-${i}`} typed={typed} value={line.price}
+              refused={floorOk?.[i] === false ? floorWords?.[i] ?? PRICE_FLOOR_MESSAGE : null}
+              onChange={(v) => onChange({ ...form, lines: form.lines.map((l, j) => (j === i ? { ...l, price: v } : l)) })}
+            />
             <p className="num" data-testid={`edit-line-total-${line.lineNo}`}>Line total <Amounts>{lineSum === null ? '' : money(lineSum)}</Amounts></p>
           </fieldset>
         );

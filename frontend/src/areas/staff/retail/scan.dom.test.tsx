@@ -172,9 +172,10 @@ describe('the first press of Save goes to the wrong box (issue #1783)', () => {
     const button = screen.getByRole('button', { name: /^Record sale/ });
     fireEvent.pointerDown(button);
     button.focus();
-    // The line says it as its box is left, before the click.
-    await waitFor(() => expect(price.getAttribute('aria-invalid')).toBe('true'));
+    // The line says it with the click, never while the press is on: words that come then push the button away (issue #1795).
+    expect(price.getAttribute('aria-invalid')).toBe('false');
     fireEvent.click(button);
+    await waitFor(() => expect(price.getAttribute('aria-invalid')).toBe('true'));
     expect(document.activeElement).toBe(price);
     expect(document.querySelector('#qty-0')?.getAttribute('aria-invalid')).toBe('false');
   });

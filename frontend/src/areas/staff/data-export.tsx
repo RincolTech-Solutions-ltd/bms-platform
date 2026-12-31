@@ -255,6 +255,7 @@ export function DataExportCard({ modules, zone }: { modules?: string[] | null; z
             {data.last_weekly && data.last_weekly.status !== 'emailed' ? '. Use Get my data in Excel above to get a copy.' : '.'}
           </p>
           <SettingRow
+            type="switch"
             title="Email the Owner a copy every week"
             hint="With no contact details or ID numbers; a link when it is too large."
             checked={data.weekly_email}

@@ -83,8 +83,9 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
   const typed = useTypedBox();
   // No amount, or more than the supplier is owed: the first press of Save goes to it.
   const paid = paymentAmount(form);
-  const amounts = form.supplierId !== '' && form.branchId !== '';
-  const said = useLateWords(typed, leftBox.left && (form.amount.trim() !== '' || form.supplierId !== '') ? problem : null, amounts ? /^(pay-amount$|amt-)/ : NO_BOX);
+  // The supplier, the branch and the date are chosen, not typed: with a right amount typed the words would be the same (issue #1795).
+  const chosen = problem !== null && problem === paymentProblem({ ...form, amount: '1', allocation: 'oldest_first' }, items, undefined);
+  const said = useLateWords(typed, leftBox.left && (form.amount.trim() !== '' || form.supplierId !== '') ? problem : null, chosen ? NO_BOX : /^(pay-amount$|amt-)/);
   const bad = form.amount.trim() !== '' && (paid === null || (form.allocation === 'oldest_first' && owed !== undefined && paid > owed));
   // Issue #1407: on a phone the amount comes right after the supplier, so it is on the first screen.
   const amount = (

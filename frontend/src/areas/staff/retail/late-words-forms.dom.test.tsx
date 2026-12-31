@@ -169,18 +169,18 @@ describe('a line of a sale', () => {
     );
   }
 
-  it('does not say Check quantity and price while the old price is wiped for a new one', () => {
+  it('does not ask for the selling price while the old price is wiped for a new one', () => {
     render(<Line />);
     const price = document.querySelector('#price-0') as HTMLInputElement;
     typing(price, '');
-    expect(screen.queryByText('Check quantity and price')).toBeNull();
+    expect(screen.queryByText('Type the selling price')).toBeNull();
     expect(price.getAttribute('aria-invalid')).toBe('false');
     leave(price);
-    expect(screen.getByText('Check quantity and price')).toBeTruthy();
+    expect(screen.getByText('Type the selling price')).toBeTruthy();
     expect(price.getAttribute('aria-invalid')).toBe('true');
     typing(price, '1', '12', '120');
     leave(price);
-    expect(screen.queryByText('Check quantity and price')).toBeNull();
+    expect(screen.queryByText('Type the selling price')).toBeNull();
     expect(screen.getByTestId('line-total-0').textContent).toContain('120');
   });
 });

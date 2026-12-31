@@ -106,6 +106,24 @@ export const paymentFormOf = (draft: PaymentDraft, branchId: string, today: stri
     branchId: draft.branchId ?? draft.tried?.branchId ?? branchId, paidOn: draft.paidOn ?? draft.tried?.paidOn ?? today,
   });
 
+const typedRows = (form: PaymentForm) => form.rows.filter((r) => (manualAmount(r) ?? 0) !== 0 || r.text.trim() !== '');
+
+function rowProblem(r: ManualRow, payable: readonly OpenSale[], paidOn: string): string | null {
+  const value = manualAmount(r);
+  const sale = payable.find((s) => s.sale_id === r.saleId);
+  if (value === null || value <= 0 || !sale) return 'Check the amounts against the sales.';
+  if (value > (sale.balance_minor ?? 0)) return `Sale ${sale.sale_no} owes only ${fmt(sale.balance_minor ?? 0)}.`;
+  if ((sale.sale_date ?? '') > paidOn) return `Sale ${sale.sale_no} is dated after the payment.`;
+  return null;
+}
+
+/** The sale whose box a press of Save goes to, while the amounts typed against the sales are what is wrong: the one that is, or the first. */
+export function saleToFix(form: PaymentForm, open: readonly OpenSale[]): string | undefined {
+  const payable = payableSales(open);
+  const wrong = typedRows(form).find((r) => rowProblem(r, payable, form.paidOn) !== null && payable.some((s) => s.sale_id === r.saleId));
+  return wrong?.saleId ?? payable[0]?.sale_id;
+}
+
 /** What stops the payment being saved, in plain words, or null. The server checks all of it again. */
 export function paymentProblem(form: PaymentForm, open: readonly OpenSale[], today: string): string | null {
   if (form.branchId === '') return 'Choose the branch that received the money.';
@@ -118,14 +136,11 @@ export function paymentProblem(form: PaymentForm, open: readonly OpenSale[], tod
     const placed = oldestFirst(open, amount, form.paidOn);
     return placed.leftMinor > 0 ? `At most ${fmt(allocatableMinor(open))} can be paid here; ${fmt(amount)} was entered.` : null;
   }
-  const rows = form.rows.filter((r) => (manualAmount(r) ?? 0) !== 0 || r.text.trim() !== '');
+  const rows = typedRows(form);
   if (rows.length === 0) return 'Enter an amount against at least one sale.';
   for (const r of rows) {
-    const value = manualAmount(r);
-    const sale = payable.find((s) => s.sale_id === r.saleId);
-    if (value === null || value <= 0 || !sale) return 'Check the amounts against the sales.';
-    if (value > (sale.balance_minor ?? 0)) return `Sale ${sale.sale_no} owes only ${fmt(sale.balance_minor ?? 0)}.`;
-    if ((sale.sale_date ?? '') > form.paidOn) return `Sale ${sale.sale_no} is dated after the payment.`;
+    const wrong = rowProblem(r, payable, form.paidOn);
+    if (wrong) return wrong;
   }
   const total = manualTotal(rows);
   return total === amount ? null : 'The amounts against the sales must add up to the payment.';
