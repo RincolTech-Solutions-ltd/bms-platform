@@ -50,14 +50,17 @@ class OfflineSalesService {
     private final RetailCatalogue catalogue;
 
     private final NewRecordRefs refs;
+    private final SalesRepository sales;
 
     OfflineSalesService(
             OfflineSalesRepository repo,
+            SalesRepository sales,
             AuditLog audit,
             RetailBranchContext branches,
             RetailCatalogue catalogue,
             NewRecordRefs refs) {
         this.refs = refs;
+        this.sales = sales;
         this.catalogue = catalogue;
         this.repo = repo;
         this.audit = audit;
@@ -107,8 +110,8 @@ class OfflineSalesService {
      * The device of the person who made the sale reports a refusal. Idempotent on the client sale id: a second report of an
      * open one gives it the newest words, and so does a retry refused again, which goes back to open; a decided one is
      * returned as it is. A sale the phone once gave up on stays one that may already be recorded (issue #1763). A
-     * report of a sale already recorded under its id is closed by that sale only when it is the same request (the same
-     * request hash); any other is a conflict and stays open, whatever refusal code the device sends.
+     * report of a sale already recorded under its id is closed by that sale only when it is the same sale ({@link
+     * #sameSale}); any other is a conflict and stays open, whatever refusal code the device sends.
      */
     @Transactional
     Failure report(FailureRequest r) {
@@ -338,18 +341,25 @@ class OfflineSalesService {
 
     /**
      * The sale recorded under the client sale id when it is the reported request itself: decided by comparing the request
-     * hash ({@link SalesService#requestHash}) with the one recorded, never by the refusal code the device sends.
+     * hash ({@link SalesService#requestHash}) with the one recorded, or the lines with what was charged ({@link SameSale}),
+     * never by the refusal code the device sends. What a line without a price would cost now is not asked here, so one that
+     * differs only there stays open for a manager.
      */
     private Optional<UUID> sameSale(Optional<OfflineSalesRepository.Recorded> sale, Map<String, Object> request) {
-        return sale.filter(s -> s.requestHash() != null && s.requestHash().equals(hashOf(request)))
+        SalesApi.SaleRequest r = asRecorded(request);
+        return sale.filter(s -> r != null && s.requestHash() != null)
+                .filter(s -> s.requestHash().equals(SalesService.requestHash(r))
+                        || SameSale.asCharged(
+                                sales.find(s.saleId(), false).orElseThrow().sale(), r, line -> null))
                 .map(OfflineSalesRepository.Recorded::saleId);
     }
 
     /**
-     * The fingerprint of a reported request as the sale would be recorded: issue #1055 (ADR-151), the phone keeps a new
-     * item's temporary id in the request, and the recorded sale names the item it became, so the ids are resolved first.
+     * A reported request as the sale would be recorded, or null when it cannot be read as one: issue #1055 (ADR-151), the
+     * phone keeps a new item's temporary id in the request, and the recorded sale names the item it became, so the ids are
+     * resolved first.
      */
-    private String hashOf(Map<String, Object> request) {
+    private SalesApi.SaleRequest asRecorded(Map<String, Object> request) {
         SalesApi.SaleRequest r = repo.saleRequest(request);
         if (r == null) {
             return null;
@@ -360,6 +370,6 @@ class OfflineSalesService {
         // Issue #1055 (ADR-153): a customer added on the phone offline (and its first price list) is resolved as the
         // sale route resolves it.
         SalesApi.SaleRequest resolved = SalesService.withRefs(r, catalogue.newItemRefs(SalesService.productIds(r)));
-        return SalesService.requestHash(SalesService.withNewRecords(resolved, refs));
+        return SalesService.withNewRecords(resolved, refs);
     }
 }

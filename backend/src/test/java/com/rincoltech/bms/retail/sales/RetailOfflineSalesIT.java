@@ -382,12 +382,12 @@ class RetailOfflineSalesIT extends IntegrationTest {
         while (System.nanoTime() < until) {
             long waiting =
                     TestDatabase.owner().sql("""
-                        SELECT count(DISTINCT w.pid) FROM pg_locks w
-                         WHERE NOT w.granted
-                           AND EXISTS (SELECT 1 FROM unnest(pg_blocking_pids(w.pid)) AS b(pid)
-                                        WHERE b.pid IN (SELECT pid FROM pg_locks WHERE locktype = 'transactionid'
-                                                           AND NOT granted AND transactionid::text = ?))
-                        """).param(txid).query(Long.class).single();
+                            SELECT count(DISTINCT w.pid) FROM pg_locks w
+                             WHERE NOT w.granted
+                               AND EXISTS (SELECT 1 FROM unnest(pg_blocking_pids(w.pid)) AS b(pid)
+                                            WHERE b.pid IN (SELECT pid FROM pg_locks WHERE locktype = 'transactionid'
+                                                               AND NOT granted AND transactionid::text = ?))
+                            """).param(txid).query(Long.class).single();
             if (waiting > 0) {
                 return true;
             }
@@ -544,8 +544,8 @@ class RetailOfflineSalesIT extends IntegrationTest {
         assertThat(api.get("/sale-clashes?status=resolved", MANAGER).getBody().get("items"))
                 .hasSize(1);
         assertThat(TestDatabase.owner()
-                        .sql("SELECT count(*) FROM audit_log WHERE action = 'retail.sale_clash.resolved' AND"
-                                + " entity_id = ?")
+                        .sql(
+                                "SELECT count(*) FROM audit_log WHERE action = 'retail.sale_clash.resolved' AND entity_id = ?")
                         .param(UUID.fromString(clash))
                         .query(Long.class)
                         .single())
@@ -853,8 +853,12 @@ class RetailOfflineSalesIT extends IntegrationTest {
         capability("price_lists", true);
         String perms = ADMIN + ",retail.pricelist.manage,retail.pricelist.use";
         UUID list = RetailTestSupport.id(api.post("/price-lists", Map.of("name", "Test Trade"), perms));
-        ResponseEntity<JsonNode> item =
-                api.post("/price-lists/" + list + "/items", Map.of("product_id", product, "price_minor", 1_800), perms);
+        UUID piece = UUID.fromString(
+                api.get("/products/" + product, ADMIN).getBody().get("unit_id").asString());
+        ResponseEntity<JsonNode> item = api.post(
+                "/price-lists/" + list + "/items",
+                Map.of("product_id", product, "unit_id", piece, "price_minor", 1_800),
+                perms);
         assertThat(item.getStatusCode()).as("%s", item.getBody()).isEqualTo(HttpStatus.CREATED);
         Map<String, Object> online = onlineLines(UUID.randomUUID(), List.of(Map.of("product_id", product, "qty", "1")));
         online.put("price_list_id", list);
@@ -1484,12 +1488,12 @@ class RetailOfflineSalesIT extends IntegrationTest {
         assertThat(soldToo.getStatusCode()).as("%s", soldToo.getBody()).isEqualTo(HttpStatus.CREATED);
         TestDatabase.owner()
                 .sql("""
-                    INSERT INTO retail_offline_failures (id, tenant_id, client_sale_id, branch_id, made_by, occurred_at,
-                        payment_method, total_minor, request, code, message)
-                    SELECT gen_random_uuid(), tenant_id, client_sale_id, branch_id, created_by, occurred_at, 'cash',
-                           2000, ?::jsonb, 'period_closed', 'The period is closed.'
-                      FROM retail_sales WHERE client_sale_id = ?
-                    """)
+                        INSERT INTO retail_offline_failures (id, tenant_id, client_sale_id, branch_id, made_by, occurred_at,
+                            payment_method, total_minor, request, code, message)
+                        SELECT gen_random_uuid(), tenant_id, client_sale_id, branch_id, created_by, occurred_at, 'cash',
+                               2000, ?::jsonb, 'period_closed', 'The period is closed.'
+                          FROM retail_sales WHERE client_sale_id = ?
+                        """)
                 .params(
                         "{\"branch_id\":\"" + t.headOffice()
                                 + "\",\"payment_method\":\"cash\",\"lines\":[{\"product_id\":\"" + product

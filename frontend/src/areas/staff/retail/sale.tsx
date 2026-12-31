@@ -18,7 +18,7 @@ import { listPrice, listRefOf, listsToOffer, realListId, resolvedHere } from '..
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keptWords } from '../../../offline/entries';
 import { keyMayBeRecorded } from '../../../api/sent-keys';
-import { NotSaved, buyerNote, keepSale, mayForget, saleKeptAs, useRecordAdd, useKeptShown } from '../../../offline/keep-entry';
+import { NotSaved, buyerNote, type Buyer, keepSale, mayForget, saleKeptAs, useRecordAdd, useKeptShown } from '../../../offline/keep-entry';
 import { OfflineNote, OfflineProductPicker, ProvisionalReceipt } from '../../../offline/offline-sale';
 import { formMayHold, newItemRef, type OutboxItem } from '../../../offline/outbox';
 import { SaleFirst, useHeldInOutbox, useSentEarlier } from './clear-form';
@@ -389,6 +389,10 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const notSent = (e: unknown) => e instanceof NotSaved && !keyMayBeRecorded(e.earlier.id);
   /** What the receipt of a kept sale says beside it: its photo, and the buyer. */
   const keptNote = (buyer: string | null) => [receipt ? RECEIPT_KEPT_NOTE : null, buyer].filter(Boolean).join(' ') || null;
+  /** The name and phone typed for a sale paid now, in either field. */
+  const typedBuyer: Buyer = { buyer_name: draft.newBuyerName.trim() || (draft.cashName ?? '').trim(), buyer_contact: draft.newBuyerName.trim() ? undefined : draft.cashPhone?.trim() };
+  /** Who buys by the form: an online request may leave it out (issue #1801). */
+  const formBuyer = (): Buyer => (draft.customerId ? { customer_id: draft.customerId } : typedBuyer);
   const save = useMutation({
     meta: { success: (r: { sale: Sale } | { kept: OutboxItem }) => (r && 'kept' in r ? 'Sale saved on this phone' : r?.sale?.total_minor !== undefined ? `Sale of ${money(r.sale.total_minor)} saved` : 'Sale saved'), what: () => `The sale of ${money(draftTotal(shown.lines))}`, key },
     mutationFn: async ({ body, at, pricesAt }: { body: SaleRequest; at: string; pricesAt?: string }): Promise<{ sale: Sale } | { kept: OutboxItem; note: string | null }> => {
@@ -407,7 +411,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       if (there && !formMayHold(there, Date.now())) {
         // Waited for, so that the run asked for next does not read it as refused meanwhile. The receipt shows how it stands.
         if (there.state === 'failed') await answerWithin(offline.engine.sendAgain(there.id), SALE_ANSWER_MS).catch(() => undefined);
-        return { kept: there, note: buyerNote(there, item) };
+        return { kept: there, note: buyerNote(there, formBuyer()) };
       }
       const answered = () => (held ? offline.engine.formAnswered(item.id).catch(() => undefined) : Promise.resolve());
       try {
@@ -434,7 +438,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         }
         if (!held) {
           const { kept } = await keepSale(offline.engine, there ? { ...there, formUntil: undefined } : item);
-          return { kept, note: buyerNote(kept, item) };
+          return { kept, note: buyerNote(kept, formBuyer()) };
         }
         await offline.engine.formUnanswered(item.id);
         return { kept: item, note: null };
@@ -874,8 +878,8 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         // A request sent online was priced from the items as read then (#769), absent when not known; offline, from the copy.
         pricesAsOf: draft.sent ? draft.sent.pricesAt : offline.catalogue?.pricesAsOf,
         // A name typed for the receipt while online goes with a sale the network then made wait (issue #760).
-        buyerName: draft.newBuyerName.trim() || (draft.cashName ?? '').trim(),
-        buyerContact: draft.newBuyerName.trim() ? undefined : draft.cashPhone,
+        buyerName: typedBuyer.buyer_name,
+        buyerContact: typedBuyer.buyer_contact,
         // ADR-122: where the phone is, kept with the sale in the outbox until it is sent.
         location: where.now().location,
         now: new Date(),

@@ -357,7 +357,8 @@ class SalesService {
 
     /**
      * The sale recorded with this request's client sale id, when the caller made it with the same request; 422 when someone
-     * else did, or when the request differs from the one recorded (a changed sale is never answered with the old one).
+     * else did, or when the request differs from the one recorded (a changed sale is never answered with the old one). One that
+     * is only written otherwise, with the price that was charged or without it, is the same sale (issue #1801).
      */
     private Optional<Sale> recordedAs(SaleRequest r) {
         Optional<SalesRepository.ByClient> found = repo.byClientSaleId(r.clientSaleId());
@@ -368,13 +369,51 @@ class SalesService {
             throw ApiException.rule(
                     "client_sale_id_reused", "This client sale id belongs to a sale someone else recorded.");
         }
-        if (found.get().requestHash() != null && !found.get().requestHash().equals(requestHash(r))) {
+        Sale sale = repo.find(found.get().saleId(), false).orElseThrow().sale();
+        String hash = found.get().requestHash();
+        if (hash != null && !hash.equals(requestHash(r)) && !SameSale.asCharged(sale, r, l -> priceNow(r, l))) {
             throw ApiException.rule(
                     "client_sale_conflict",
                     "A different sale was already recorded with this client sale id. Start a new sale for the changes.");
         }
-        return Optional.of(
-                visible(repo.find(found.get().saleId(), false).orElseThrow().sale()));
+        return Optional.of(visible(sale));
+    }
+
+    /**
+     * What a sale of this request would charge now for a line it sends without a price, by the same list and rules as {@link
+     * #priceLines}; null when the sale would be refused for it.
+     */
+    private Long priceNow(SaleRequest r, SaleLineRequest l) {
+        ProductSnapshot p = catalogue.find(l.productId()).orElse(null);
+        if (p == null) {
+            return null;
+        }
+        PackUnit pack = null;
+        BigDecimal baseQty = l.qty();
+        if (l.unitId() != null) {
+            pack = catalogue.packUnit(p.id(), l.unitId()).orElse(null);
+            baseQty = pack == null
+                    ? null
+                    : Quantities.toBase(l.qty(), pack.factor()).orElse(null);
+            if (baseQty == null) {
+                return null;
+            }
+        }
+        long own = walkInPrice(p, pack);
+        if (!pricing.on()) {
+            return r.priceListId() == null ? own : null;
+        }
+        Customer buyer =
+                r.customerId() == null ? null : repo.customer(r.customerId()).orElse(null);
+        if (r.priceListId() != null && !pricing.usable(r.branchId(), r.priceListId(), buyer)) {
+            return null;
+        }
+        Chosen list = pricing.choose(r.branchId(), r.priceListId(), buyer, new ArrayList<>());
+        LocalDate day = r.saleDate() != null
+                ? r.saleDate()
+                : clock.today(tenant.profile().timezone());
+        Decision d = pricing.decide(list, new Sold(p.id(), p.unitId(), pack, l.qty(), baseQty, own), day);
+        return d.refused() ? null : d.priceMinor();
     }
 
     /**

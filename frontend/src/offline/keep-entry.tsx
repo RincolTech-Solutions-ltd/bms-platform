@@ -104,7 +104,6 @@ const soldIn = ({ branchId, method, request, lines }: OutboxItem) =>
 /** A sale tried online leaves out the customer of a sale paid now without price lists, so only two customers make two sales. */
 const sameSale = (a: OutboxItem, b: OutboxItem): boolean =>
   soldIn(a) === soldIn(b) && (!a.request?.customer_id || !b.request?.customer_id || a.request.customer_id === b.request.customer_id);
-const buyerOf = ({ request }: OutboxItem) => JSON.stringify([request?.customer_id, request?.buyer_name, request?.buyer_contact].map((v) => v ?? ''));
 
 /** Said where only the buyer was changed, which makes no other sale: the first one is kept as it is. */
 export const FIRST_BUYER_STAYS = 'This sale was already saved on this phone. The customer, name and phone saved with it first stay as they were.';
@@ -141,15 +140,20 @@ export function saleKeptAs(engine: Offline['engine'], item: OutboxItem): OutboxI
   const { items, past } = engine.snapshot();
   return saleOnPhone(items, item, past);
 }
-/** What the receipt says when the sale `kept` on the phone has another buyer than `item`, which is the same sale. */
-export const buyerNote = (kept: OutboxItem, item: OutboxItem): string | null => (buyerOf(kept) === buyerOf(item) ? null : FIRST_BUYER_STAYS);
+export type Buyer = Pick<NonNullable<OutboxItem['request']>, 'customer_id' | 'buyer_name' | 'buyer_contact'>;
+/**
+ * What the receipt says when the form names a `buyer` that the sale `kept` on the phone does not have, which is the same sale. Not where the form names
+ * less: nobody may have changed that (issue #1801).
+ */
+export const buyerNote = (kept: OutboxItem, buyer: Buyer = {}): string | null =>
+  (['customer_id', 'buyer_name', 'buyer_contact'] as const).some((f) => (buyer[f] ?? '') !== '' && buyer[f] !== kept.request?.[f]) ? FIRST_BUYER_STAYS : null;
 /** Keeps a sale on the phone; `note`, when the one there has another buyer than this one. */
 export async function keepSale(engine: Offline['engine'], item: OutboxItem): Promise<{ kept: OutboxItem; note: string | null }> {
   const onPhone = () => saleKeptAs(engine, item);
   // Asked first too: one that is past its day may be gone from the outbox, and then nothing stands in the way of its id.
   onPhone();
   const kept = await putOnPhone(engine, item, onPhone);
-  return { kept, note: buyerNote(kept, item) };
+  return { kept, note: buyerNote(kept, item.request) };
 }
 
 export function useEntrySave(): EntrySave {
