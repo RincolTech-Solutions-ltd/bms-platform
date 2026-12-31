@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useLateWords, useTypedBox } from './late-words';
@@ -93,7 +93,7 @@ describe('useLateWords', () => {
     expect(said()).toBe(WORDS);
   });
 
-  it('waits for the end of a press outside the form too (issue #1795)', () => {
+  it('waits for the end of a press outside the form too, and is said after the click, never during it (issue #1795)', async () => {
     render(<><Phone /><a href="#next">Next</a></>);
     type('071');
     const next = screen.getByRole('link', { name: 'Next' });
@@ -101,7 +101,9 @@ describe('useLateWords', () => {
     act(() => box().blur());
     expect(said()).toBeNull();
     fireEvent.click(next);
-    expect(said()).toBe(WORDS);
+    // Drawn in the middle of a click, a tick would be put back and the tap lost (customer-payment.layout.test.ts).
+    expect(said()).toBeNull();
+    await waitFor(() => expect(said()).toBe(WORDS));
   });
 
   it('is not held by a press that never ended', () => {

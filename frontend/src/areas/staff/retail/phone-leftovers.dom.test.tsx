@@ -48,7 +48,7 @@ function Sell() {
 }
 
 describe('a line of a sale', () => {
-  it('waits with its words until a press on a control outside it is over, so that control does not move away', () => {
+  it('waits with its words until a press on a control outside it is over, so that control does not move away', async () => {
     render(<Sell />);
     typing($('#price-0'), '');
     const next = screen.getByRole('button', { name: /^Next line/ });
@@ -59,7 +59,7 @@ describe('a line of a sale', () => {
     expect(screen.queryByText('Type the selling price')).toBeNull();
     fireEvent.click(next);
     expect(next.textContent).toBe('Next line, 1');
-    expect(screen.getByText('Type the selling price')).toBeTruthy();
+    expect(await screen.findByText('Type the selling price')).toBeTruthy();
   });
 
   it('says them once a press slid off what it began on', () => {

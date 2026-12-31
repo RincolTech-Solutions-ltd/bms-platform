@@ -18,7 +18,7 @@ async function open(address: string) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, userAgent: IPHONE, hasTouch: true, isMobile: true });
   // The installed app: the card is for it.
   await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
-  await openLayout(page, address, page.locator('.notify-card, [role=switch]'));
+  await openLayout(page, address, page.locator('.notify-card, #push-state-words'));
   return page;
 }
 const shot = async (page: Awaited<ReturnType<typeof open>>, name: string) => {
@@ -117,6 +117,8 @@ describe.each(['light', 'dark'])('turning notifications on at 390px, %s (#1779)'
     }
     const off = page.getByRole('button', { name: 'Turn off on this device' });
     await off.waitFor();
+    // Not known whether it is on, so no switch says Off (issue #1795).
+    expect(await page.getByRole('switch').count()).toBe(0);
     await settle(page.locator('main'));
     await shot(page, `page-${end}-${theme}`);
     for (const button of [off, page.getByRole('button', { name: 'Try again' })]) expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(48);

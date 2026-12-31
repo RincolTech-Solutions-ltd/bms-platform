@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 // A press leaves the box the person was in first (issue #1407, docs/ui-rules.md rule 10). Words said at that moment move what is pressed
 // from under the finger or the mouse and the press is lost: the Save of the form, but also a button or a box of the next line, outside the
 // card that says them (issue #1795). So what leaving a box would say waits until the press is over, wherever it began: it is said on the
-// click itself, or once the finger slid off or a scroll took the press over (the box was left after all).
+// Save itself, right after any other click, or once the finger slid off or a scroll took the press over (the box was left after all).
 
 const PRESSED = 'button, a, label, summary, input, select, textarea, [role="button"], [role="option"]';
 const isSave = (at: EventTarget) => at instanceof Element && at.closest('button[type="submit"]') !== null;
@@ -18,7 +18,10 @@ export function useSavePress(pressed?: () => void) {
   };
   useEffect(() => {
     let press = new AbortController();
-    const over = () => { press.abort(); say(); };
+    let done: ReturnType<typeof setTimeout> | undefined;
+    const over = () => { clearTimeout(done); press.abort(); say(); };
+    // After the click and not during it: the form drawn anew in the middle of a click puts a tick back before its own handler hears of it.
+    const clicked = () => { clearTimeout(done); done = setTimeout(over); };
     const begin = (e: PointerEvent) => {
       over();
       if (!(e.target instanceof Element)) return;
@@ -32,12 +35,12 @@ export function useSavePress(pressed?: () => void) {
         if (!(at instanceof Node && on.contains(at)) || (on as HTMLButtonElement).disabled) over();
       }, during);
       window.addEventListener('pointercancel', over, during);
-      window.addEventListener('click', over, during);
+      window.addEventListener('click', clicked, during);
       // A key ends a press that never did (let go outside the window).
       window.addEventListener('keydown', over, during);
     };
     window.addEventListener('pointerdown', begin, true);
-    return () => { press.abort(); window.removeEventListener('pointerdown', begin, true); };
+    return () => { clearTimeout(done); press.abort(); window.removeEventListener('pointerdown', begin, true); };
   }, []);
   const press = () => { say(); pressed?.(); };
   return {
