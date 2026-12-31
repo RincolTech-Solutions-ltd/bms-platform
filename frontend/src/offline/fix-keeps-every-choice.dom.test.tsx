@@ -232,6 +232,23 @@ describe('Fix keeps every choice of the entry: saved again as it is, the server 
     expect(draftThere()).toContain('Test why');
   });
 
+  it('a count begun in Sell in the same moment: a refused entry stays in the list and says why, and opens on the next Fix', async () => {
+    const phone = phoneOf();
+    let answers = false;
+    await ofAnotherShop(phone, () => answers);
+    await phone.store.putItem({ ...phone.items()[0]!, state: 'failed', attempts: 1, error: { code: 'validation_failed', message: 'Test refusal.' } });
+    await act(() => phone.engine.load());
+    const [before] = phone.items();
+    await fix();
+    expect(phone.items()).toEqual([before]);
+    expect(rows().getByRole('alert').textContent).toContain('the shop cannot be switched now');
+    expect(draftThere()).not.toContain('Test why');
+    answers = true;
+    await fix();
+    expect(phone.items()).toEqual([]);
+    expect(draftThere()).toContain('Test why');
+  });
+
   /** No room for the draft of the form; the rest of the phone works. */
   const noRoom = () => {
     const put = Storage.prototype.setItem;
@@ -443,6 +460,16 @@ describe('Add many items', () => {
     await waitFor(() => expect(phone.items()[0]?.id).not.toBe(undefined));
     expect(phone.items()).toHaveLength(1);
     expect(bodyOf(phone.items()[0]).body).toEqual(first);
+  });
+
+  it('Fix from the list while the page is open: the line about the last list goes', async () => {
+    const phone = phoneOf();
+    await keptList(phone);
+    expect(screen.getByTestId('am-result').textContent).toContain('1 item saved on this phone');
+    await fix();
+    await waitFor(() => expect(input('am-name-1').value).toBe('Test Basin'));
+    expect(screen.queryByTestId('am-result')).toBeNull();
+    expect(phone.items()[0]?.fixing).toHaveLength(1);
   });
 
   it('holds only the rows that were saved, and what was left in the form stays there', async () => {

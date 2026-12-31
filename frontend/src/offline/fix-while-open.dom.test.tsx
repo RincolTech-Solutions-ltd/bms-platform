@@ -202,6 +202,37 @@ describe('Fix while the page of the form is open and something else stands in th
     expect(page().queryByTestId('kept-on-phone')).toBeNull();
   });
 
+  it('an expense: the page still says that the last one was sent for approval', async () => {
+    const phone = phoneOf(true);
+    const f = FORMS[0]!;
+    online.mockResolvedValueOnce({ approval_id: 'ap-1', status: 'pending', amount_minor: 400 } as never);
+    typed(f.name, f.draft);
+    open(phone, f.page());
+    await submit(f.button);
+    await page().findByRole('region', { name: 'Expense sent for approval' });
+    await anotherOf(phone, f);
+    await fixOf('k-wait');
+    expect(await page().findByTestId('being-changed')).toBeTruthy();
+    expect(page().queryByRole('region', { name: 'Expense sent for approval' })).toBeNull();
+  });
+
+  it('a refused entry of another shop that the phone could not take off stays in the list, and the form of its shop is empty', async () => {
+    const phone = phoneOf();
+    const f = FORMS[0]!;
+    await anotherOf(phone, f);
+    await phone.store.putItem({ ...phone.items()[0]!, state: 'failed', attempts: 1, error: { code: 'validation_failed', message: 'Test refusal.' } });
+    await act(() => phone.engine.load());
+    open(phone, f.page(), other);
+    const takeBack = vi.spyOn(phone.engine, 'takeBack').mockRejectedValueOnce(new Error('full'));
+    await fixOf('k-wait');
+    expect(within(screen.getByTestId('row-k-wait')).getByRole('alert').textContent).toBe('This could not be changed. Try again.');
+    expect(sessionStorage.getItem(`retail-draft:${f.name}`) ?? '').not.toContain('Test why');
+    takeBack.mockRestore();
+    await fixOf('k-wait');
+    expect(phone.items()).toEqual([]);
+    expect(await page().findByDisplayValue('400')).toBeTruthy();
+  });
+
   it.each(['part', 'full'] as const)('a payment of a sale (%s): its page shows only the two buttons, or opens after Fix', async (way) => {
     const phone = phoneOf();
     const pay = { kind: 'sale-payment' as const, name: payDraftOf(uid, 'sale-1', way), draft: { amount: way === 'part' ? '300' : '900', method: 'cash', paidOn: today }, to: '/staff/retail/sales/sale-1' };
@@ -241,12 +272,15 @@ describe('Fix while the page of the form is open and something else stands in th
     expect(await page().findByTestId('being-changed')).toBeTruthy();
   });
 
-  it('a price change: the form of that item is open', async () => {
+  it.each([true, false])('a price change: the form of that item is open (something typed in it: %s)', async (before) => {
     const phone = phoneOf();
     await anotherOf(phone, { kind: 'price', name: priceFixName(uid, 'p1'), draft: { sell: '120', reason: 'Test reason' }, to: '/staff/retail/catalogue/products' });
     open(phone, <PriceForm product={product} onSaved={() => undefined} onCancel={() => undefined} />);
+    if (before) fireEvent.change(document.getElementById('price-sell')!, { target: { value: '150' } });
     await fixOf('k-wait');
     expect(await page().findByTestId('being-changed')).toBeTruthy();
     expect((document.getElementById('price-sell') as HTMLInputElement).value.replace(/\D/g, '')).toBe('120');
+    // What was typed is gone, and that is said.
+    expect(page().queryByText('You now see the price change that you are fixing, in place of what you had typed.') !== null).toBe(before);
   });
 });
