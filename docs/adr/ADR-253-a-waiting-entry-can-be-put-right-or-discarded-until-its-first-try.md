@@ -55,6 +55,10 @@ knows: whether anything ever left it. Three things make that hard to say:
 
 11. **The changed entry keeps the time of the first one**: when it was made, and when the phone was last online then. So a banking or a withdrawal of the evening that is put right after midnight stays on its
    day, and a delivery stays before the sale of its goods. Its own day asks for no reason. Only another day chosen in the form gives it a new time. A stock count has the time of its own review, as always.
+12. **Fix loses no choice.** What the form gets is what the entry holds: the money and how it was paid, the shop, the day, the supplier or the customer, also where the form had filled it in by itself, such as the
+   cash to bank or the shop in use. Add many items is given only the rows that are in the entry. A list kept by an older version does not say how it was paid, so that is read from the entry: with no `paid_from` it is
+   stock the shop had, never a purchase. When another shop is in use, Fix goes to the shop of the entry first. Stock used keeps the place where it was recorded. Savings are the exception: an amount left to the suggestion is the
+   suggestion of the moment of saving, because the server takes no older one; the form names the first amount at its top.
 
 ## Consequences
 
@@ -71,6 +75,7 @@ knows: whether anything ever left it. Three things make that hard to say:
 - A tab with an older version knows no mark. It sends the copy it holds in memory, writes that copy back without the mark, or sends an entry although the mark is on it. So the step that marks an
   entry also writes a sign `changing` under the key of the form (`settled:<scope>`), which the older version leaves alone. A save under a key with that sign, for which no unsent entry carries the mark any more, is
   refused by `addItem`, with and without internet: "It was already on its way, so it was not changed. When it is recorded, you can change it in its list." What was typed stays in the form, and a new entry is a
-  choice of its own. So the entry is recorded once, as it was. What is left is one moment: the older tab has just read an entry from the phone to send it, and in the milliseconds before it writes it back
+  choice of its own. So the entry is recorded once, as it was. Every form shows these words, and a way to a new entry.
+  A stock count is the exception: a count sets what is there, so one saved after the first went is right as a count of its own, and it is kept. The page says "The first count was already sent. This is saved as a new count." What is left is one moment: the older tab has just read an entry from the phone to send it, and in the milliseconds before it writes it back
   the change is saved. Then both are recorded. It ends with the update of that tab.
 - An app that closes in the middle of a send leaves the entry as on its way. The next start sends it again under its key, and it can no longer be changed.

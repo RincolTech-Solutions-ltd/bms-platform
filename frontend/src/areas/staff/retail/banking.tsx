@@ -157,7 +157,9 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       if (before && mayForget(error, key)) putBack((d) => ({ ...d, amount: before.typed }));
     },
     mutationFn: () => entries.save(
-      { kind: 'banking', body, key, branchId, detail: draft.reference.trim() || undefined, amountMinor: body.amount_minor, fix: { to: ADD_BANKING, draftName: name, draft } },
+      { kind: 'banking', body, key, branchId, detail: draft.reference.trim() || undefined, amountMinor: body.amount_minor,
+        // With the amount that the form filled in: the cash to bank may be another one when it is put right.
+        fix: { to: ADD_BANKING, draftName: name, draft: filled } },
       () => retail.createBanking(body, key),
     ),
     meta: { success: (saved: Banking) => {

@@ -218,6 +218,21 @@ export function itemsSkipped(entry: OutboxEntry, body: unknown): { message: stri
   return { message, fix: { ...entry.fix, draft: { ...draft, rows: again, keys: undefined, pending: null } } };
 }
 
+/**
+ * The draft that Fix of `item` puts in its form. A list of items kept before the review of #1806 does not say how it was paid, which shop it was for, or
+ * which rows were in it, so that is read from the entry itself: with no `paid_from` it is stock the shop had, never a purchase.
+ */
+export function fixDraftOf(item: OutboxItem): unknown {
+  const { draft } = item.entry?.fix ?? {};
+  if (item.entry?.kind !== 'items') return draft;
+  const { body } = item.entry;
+  const old = (draft ?? {}) as { rows?: { key: number }[]; keys?: number[]; where?: string | null; paidWith?: string; supplierId?: string };
+  return {
+    ...old, where: old.where ?? body.branch_id ?? null, paidWith: old.paidWith ?? body.paid_from ?? 'had', supplierId: old.supplierId ?? body.supplier_id,
+    ...(old.keys && old.rows ? { rows: old.rows.filter((r) => old.keys?.includes(r.key)) } : {}),
+  };
+}
+
 /** The day that a form shows for its entry, by its draft; undefined for a form without one. */
 export function formDay(draft: unknown): string | undefined {
   const d = (draft ?? {}) as { date?: string; transferDate?: string; purchasedOn?: string; paidOn?: string };
@@ -240,6 +255,11 @@ export function changedEntry(old: OutboxItem, spec: EntrySpec & { scope: string 
   const body = { ...Object.fromEntries(Object.entries(item.entry.body).filter(([k]) => !dates.includes(k))), ...Object.fromEntries(dates.filter((f) => from[f] !== undefined).map((f) => [f, from[f]])) };
   // The reason of a chosen day may be put right too.
   if (same && was.date_reason !== undefined && spec.body.date_reason) body.date_reason = spec.body.date_reason;
+  // Stock used says where the phone was when it was made (ADR-122), as it says when.
+  if (spec.kind === 'usage') {
+    if (was.location) body.location = was.location;
+    else delete body.location;
+  }
   return { ...item, entry: { ...item.entry, body } };
 }
 

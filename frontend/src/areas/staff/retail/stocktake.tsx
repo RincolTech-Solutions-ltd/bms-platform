@@ -720,6 +720,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     setDraft(null);
   };
 
+  // The waiting count that this one was to change is not to be changed any more: what is saved now is a count of its own, which is right for the stock.
+  const wentAs = fixKey && !changing && valid.length > 0 ? outbox.settled?.[fixKey] : undefined;
+  const countedAnew = wentAs && <p role="status" className="alert alert-info" data-testid="count-anew">{wentAs === 'went' ? 'The first count was already sent.' : 'The first count was changed or left as it was somewhere else.'} This is saved as a new count.</p>;
   if (entries.kept) {
     return <KeptOnPhone item={entries.kept} onNew={entries.another} newLabel="Start another count" />;
   }
@@ -763,6 +766,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   if (draft) {
     return (
       <>
+        {countedAnew}
         {draft.id === PHONE_REVIEW && <p className="hint" data-testid="count-phone-review"><Reach>{PHONE_REVIEW_WORDS}</Reach></p>}
         <StocktakeReview key={draft.id} stocktake={draft} busy={commit.isPending || keep.isPending} onCommit={(acknowledged) => {
           if (draft.id === PHONE_REVIEW) return keep.mutate({ acknowledged, from: draft, key: changing && fixKey ? fixKey : newIdempotencyKey() });
@@ -963,6 +967,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     <>
       {!only && <>
       {fixKey && <BeingChanged formKey={fixKey} onLeft={leftAsItWas} />}
+      {countedAnew}
       <WaitingCounts folded={phone} />
       <OwnCounts branchId={branchId} folded={phone} />
       <UnfinishedCounts branchId={branchId} onFinish={openDraft} folded={phone} />

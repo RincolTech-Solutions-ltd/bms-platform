@@ -13,7 +13,7 @@ import { useOptionalStaff } from '../areas/staff/context';
 import type { SettledHow } from './store';
 import { BEING_CHANGED_WORDS, LEAVE_IT, emptyForm, formHas, leaveAsItWas } from './being-changed';
 import { draftInProgress, forgetDraft, keepForFix, newIdempotencyKey, sayRestored } from '../areas/staff/retail/idempotency';
-import { DAY_FIELDS } from './entries';
+import { DAY_FIELDS, fixDraftOf } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
 import { beingChanged, KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, neverSent, newItemRef, recordNoun, sinceWords, usedBy, waitsOnWords, type OutboxItem } from './outbox';
 import { Reach } from './not-the-internet';
@@ -129,6 +129,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
   const offline = useOffline();
   const outbox = useOutbox();
   const router = useRouter({ warn: false });
+  const staff = useOptionalStaff();
   const [asking, setAsking] = useState(false);
   const [askingNew, setAskingNew] = useState(false);
   const [formInUse, setFormInUse] = useState(false);
@@ -195,6 +196,9 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       onFixed?.();
       sayRestored(fix.draftName);
       const target = fixTarget(fix);
+      // The form of one shop has its draft under that shop: with another one in use it would open empty (review of #1806).
+      const ofShop = item.entry?.kind === 'stocktake' || fix.draftName.split(':').includes(item.branchId);
+      if (ofShop && staff && staff.branch !== item.branchId && (staff.me.branches ?? []).some((b) => b.id === item.branchId)) staff.chooseBranch?.(item.branchId);
       void router?.navigate({ to: target.to, ...(target.search ? { search: target.search } : {}) });
     };
     // Its form in this tab has the change already, with what was typed since.
@@ -206,7 +210,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
     }
     // A refused count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
     // A new advance gets a temporary id of its own: the first one is saved under the old one, which the server makes once.
-    const draft = reused && item.entry?.kind === 'advance' ? { ...(fix.draft as object), clientRef: undefined } : fix.draft;
+    const draft = reused && item.entry?.kind === 'advance' ? { ...(fix.draft as object), clientRef: undefined } : fixDraftOf(item);
     // One that was never sent stays here, not sent, until its form saves the changed one: nothing of it is lost by a sign-out or a closed app. It is marked
     // before its form has the draft, so an app that dies in between leaves no filled form beside an entry that still goes (issue #1741).
     if (waiting) {

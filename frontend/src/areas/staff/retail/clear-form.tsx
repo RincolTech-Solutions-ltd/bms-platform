@@ -115,7 +115,7 @@ export function MaybeSaved({ onClear, sentKey, error, row = false, reused = fals
   const check = useCheckWords(sentKey, formNameOf(sentKey));
   if (held) return null;
   const old = check.settled || sentTooLongAgo(sentKey);
-  const said = reused || (old && (error as { code?: string } | null | undefined)?.code === SENT_EARLIER);
+  const said = reused || (error as { code?: string } | null | undefined)?.code === SENT_EARLIER;
   const way = asking ? <ClearQuestion reused={reused} onYes={() => { setAsking(false); onClear(); }} onNo={() => setAsking(false)} />
     : row ? <ListRow title={children} tone="danger" chevron={false} onClick={() => setAsking(true)} />
       : <button type="button" onClick={() => setAsking(true)}>{children}</button>;
