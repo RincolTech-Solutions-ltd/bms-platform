@@ -208,8 +208,8 @@ manual one in `docs/runbooks/sms-setup.md`.
   signature out of the public Rekor transparency log: this repository is private, and a log entry would
   publish its name and commit shas. The staging host marks a release failed for good when a signature does
   not verify, so `staging-pointer` first waits (up to 25 minutes, the digest reads included) until `cosign verify --key
-  deploy/cosign.pub` passes for all three digests; a missing manifest or a network fault is tried again, while a refused sign-in or a
-  signature by no trusted key fails at once (ADR-206 decision 6, issue #1822). Only then does it create the `staging` tags from those
+  deploy/cosign.pub` passes for all three digests; a missing manifest or a network fault is tried again, a signature is waited for
+  to the end whatever cosign says, and only a refused sign-in fails at once (ADR-206 decision 6, issue #1822). Only then does it create the `staging` tags from those
   verified digests (`docker buildx imagetools create` copies no content, so nothing needs signing twice). If the signer is off the pointer simply does not move.
   **Backup signer (ADR-040 amendment 2026-12-26, issue #1580).** The same script runs on the owner's always-on Linux server
   as the dedicated user `bmssigner` under `bms-signer.service` (`MemoryMax=150M`, `CPUQuota=20%`), with its own key pair

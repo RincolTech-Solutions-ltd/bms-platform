@@ -100,13 +100,17 @@ STILL FAILING every 6 hours, and RESOLVED when a later run gets through. The err
 |---|---|---|
 | `the registry did not give the digest of <image> in time` | The registry was late or down for the whole 25 minutes | Look at githubstatus.com, then re-run the failed job: `gh run rerun <run id> --failed`. Nothing is built again. If it says "not found" again, re-run the whole run, which builds and pushes the images again |
 | `the registry refused the sign-in` | The job's own token was not taken | Re-run the failed job once. If it is refused again, check that the repository still has write access to the three packages |
-| `was not signed in time` | No signer signed the image | `deploy-signer.md`, "When the pointer job times out" |
-| `is signed, but by no trusted key` | A signature is there, by a key that is not on main | Do not work around it: find out who signed it. After a change of keys, `deploy-signer.md`, "Rotate the key" |
+| `was not signed in time` | No signer signed the image in the 25 minutes | `deploy-signer.md`, "When the pointer job times out" |
+| `has a signature that could not be read in time` | The image is signed, but the registry did not hand over the signature (429, 404, no answer) for the whole time; nothing is known to be wrong with the key | As for a late registry: githubstatus.com, then re-run the failed job |
+| `was not checked` | The registry gave the digest only when the time was nearly over | Re-run the failed job |
+| `is signed, but by no trusted key` | To the end of the 25 minutes the only signatures were by keys that are not on main | Do not work around it: find out who signed it. After a change of keys, `deploy-signer.md`, "Rotate the key" |
 | `could not read the digest of <image>` | An answer the step does not know | Read it. If it is a passing fault, re-run the failed job |
 
-The staging host sends the message: it asks GitHub's public API how the newest Deploy run on `main` ended. `cannot read the newest Deploy
-run from GitHub` in its journal means that it got no answer it could use, so nothing is announced until it does; that is a fault only when
-the line keeps coming. `state/run_alert` holds the release that stopped, in the form of `state/deploy_alert` above.
+The staging host sends the message: when it has nothing new to deploy it asks GitHub's public API how the last Deploy runs on `main` ended,
+and looks at each one once. A stopped release that a newer one has already overtaken is not announced. `cannot read the Deploy runs from
+GitHub` in its journal means that it got no answer it could use, so nothing is announced until it does; that is a fault only when the line
+keeps coming (no `python3` on the host gives the same line). `state/run_alert` holds the release that stopped, in the form of
+`state/deploy_alert` above, and `state/run_checked` the runs already looked at; without that file only the newest ended run is looked at.
 
 ### The migrate step fails with "An I/O error occurred while sending to the backend"
 

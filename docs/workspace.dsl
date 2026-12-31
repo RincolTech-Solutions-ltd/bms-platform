@@ -550,7 +550,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
             staging.alertServer.piOnlineAlert -> staging.alertServer.whatsappBridge "Hands over the offline and back online messages" "HTTP"
             staging.github.walkthroughTests -> staging.cloudflare.edge "Signs in to the staging demo businesses and runs the walkthrough scripts every night, with names marked by the run (ADR-185)" "HTTPS"
             staging.host.puller -> staging.github.registry "Reads the staging pointer; pulls sha-<short> images anonymously" "HTTPS"
-            staging.host.puller -> staging.github.deployRuns "Asks, without a token, whether the newest run on main stopped before it moved the pointer (ADR-206)" "HTTPS"
+            staging.host.puller -> staging.github.deployRuns "Asks, without a token, whether a run on main stopped before it moved the pointer (ADR-206)" "HTTPS"
             staging.host.puller -> staging.alertsNode.alertsChat "Posts PROBLEM, STILL FAILING and RESOLVED for releases; the bot token goes on stdin, never the command line (ADR-206)" "HTTPS"
             staging.laptop.deployRunner -> staging.github.registry "Pushes sha-<short> images with the job token; waits for the cosign signatures, then moves the staging pointer" "HTTPS"
             staging.laptop.deployRunner -> staging.github.helpVideos "Fetches the help videos the manifest names into the web image and checks each SHA-256 (frontend/scripts/help-videos.mjs)" "HTTPS"

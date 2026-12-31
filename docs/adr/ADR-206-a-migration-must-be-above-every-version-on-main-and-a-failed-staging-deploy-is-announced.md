@@ -85,15 +85,20 @@ of decision 3 come from the staging host, and the host only sees a release once 
 6. **The digest reads share the step's 25 minutes with the signatures.** The step "Wait for the signatures" asks for the digest of
    the api, web and proxy images again every 20 seconds while the answer is a missing manifest or a network fault (a read
    that hangs is cut off after 60 seconds). No check is weaker: the pointer still moves only to the exact digests that a trusted
-   key verified. What waiting cannot cure fails at the first answer, with the reason in the error:
-   - the registry refuses the sign-in, for a digest or for a signature;
-   - the image is signed, but by no key we trust (cosign ends with 12 for every key). Until now this waited the whole 25
-     minutes. An image with no signature yet is still waited for, and so is a signature the network kept back;
-   - any other answer nobody foresaw.
+   key verified. A refused sign-in, for a digest or for a signature, fails at the first answer, and so does an answer to a digest read
+   that nobody foresaw. **A signature is waited for to the end of the 25 minutes, whatever cosign says.** cosign v2.4.1 ends with 12 for a
+   signature by another key, but also when the registry answered 429 or 404 for the content of a good one; and a first signature by a key
+   that main no longer trusts may be followed two minutes later by the second signer's. Only when the time is over does the error say
+   which it was: not signed, signed by no trusted key, or a signature that could not be read. Each question to cosign or the registry
+   takes 60 seconds at most, and never more than what is left; the step has a limit of its own, 27 minutes, under the job's 30, so a hang
+   fails the job and does not cancel it.
 7. **A release that stops at "Point staging" is announced by the staging host**, with the same messages and rhythm as a failed
    release (`release_stopped_check` in `pull-staging.sh`, state in `state/run_alert`): PROBLEM once with a link to the run, STILL
-   FAILING every six hours, RESOLVED when a later run gets through. The host asks GitHub's public API, without a token, how the newest
-   Deploy run of main ended. The answer only decides whether a message is sent, never what is deployed.
+   FAILING every six hours, RESOLVED when the release or a newer one gets through. The host asks GitHub's public API, without a token, how
+   the last 20 Deploy runs of main ended, and looks once at each that ended since the last look (`state/run_checked`), so a stopped release is
+   not hidden by a newer run that failed in its build. Runs of pull requests do not count: a fork may have a branch called main. It asks
+   only when the pointer names nothing new, with 5 seconds a question, so it never holds up a release. The answer only
+   decides whether a message is sent, never what is deployed.
 
 **Not chosen.** A message sent by the workflow: the Telegram token would have to become a secret of a runner that must hold none
 (ADR-040). A marker tag in the registry: the job could write it with the permission it has, but not while the registry is the fault.
@@ -102,10 +107,12 @@ of decision 3 come from the staging host, and the host only sees a release once 
 
 - **Better:** a registry that is late by minutes no longer costs a release, and one that stops here is known within about ten minutes
   of the end of its run.
-- **Worse:** an image that never arrives now fails after 25 minutes, not at once. The host depends on one more address, api.github.com;
+- **Worse:** an image that never arrives now fails after 25 minutes, not at once; an image signed by a wrong key fails after 25
+  minutes, as before. The host depends on one more address, api.github.com;
   when it does not answer there is a log line and no message.
 - **Watch for:** the API answers without a token only while the repository is public. If it becomes private these announcements stop,
-  and the journal says "cannot read the newest Deploy run". Only the job "Point staging" is covered: a run that fails earlier (a
+  and the journal says "cannot read the Deploy runs". Only the job "Point staging" is covered: a run that fails earlier (a
   refused migration, a build) is still seen only on the Actions page. The host finds the job by the start of its name, "Point staging at", so
-  rename both together. The announcement starts with the first release that deploys after this change, because the host's own copy
+  rename both together. A stopped release that a newer one has already overtaken when the host looks is not announced: its commit is on
+  staging with the newer one. With two stopped releases, STILL FAILING and RESOLVED speak of the one announced last. The announcement starts with the first release that deploys after this change, because the host's own copy
   of the script is replaced only then.

@@ -30,12 +30,13 @@ sed -n \
     -e '/^deploy_blocked() {/,/^}/p' \
     -e '/^deploy_unblocked() {/,/^}/p' \
     -e '/^RUNS_API=/p' \
+    -e '/^release_stopped_alert() {/,/^}/p' \
     -e '/^release_stopped_check() {/,/^}/p' \
     "$HERE/../pull-staging.sh" > "$WORK/functions.sh"
 # shellcheck source=/dev/null
 . "$WORK/functions.sh"
 for f in env_value telegram_configured alert_problem alert_resolved deploy_alert_failed deploy_alert_resolved deploy_blocked \
-    deploy_unblocked write_state lock_held release_stopped_check; do
+    deploy_unblocked write_state lock_held release_stopped_alert release_stopped_check; do
     declare -F "$f" > /dev/null || { echo "FAIL could not copy $f out of pull-staging.sh"; exit 1; }
 done
 
@@ -251,28 +252,40 @@ deploy_unblocked lock
 if [[ "$(sent)" == 2 && ! -e state/block_alert ]]; then ok "RESOLVED once the lock is taken again"; else fail "RESOLVED once the lock is taken again"; fi
 
 # 16. Issue #1822: a Deploy run that stopped at "Point staging" is announced like a failed release. GitHub's answers are files.
-SHA_A=2222222000000000000000000000000000000000
+# A run is "<number> <commit digit> <status> <conclusion> [attempt] [event]"; its id is 100 + number, its commit seven times the digit.
 # shellcheck disable=SC2034 # read by the copied function
-POINTER=staging
+POINTER=staging POINTER_PREFIX=ghcr.io/example/app RELEASE_PREFIX=ghcr.io/example/app
 github_get() {
     printf '%s\n' "$1" >> "$ROOT/asked"
     case "$1" in
-        */workflows/deploy.yml/runs\?branch=main\&per_page=1) cat "$ROOT/run.json" ;;
-        */runs/77/jobs\?per_page=100) cat "$ROOT/jobs.json" ;;
+        */workflows/deploy.yml/runs\?branch=main\&per_page=20) cat "$ROOT/runs.json" ;;
+        */runs/*/jobs\?per_page=100) local id="${1%/jobs*}"; cat "$ROOT/jobs-${id##*/}.json" ;;
         *) return 22 ;;
     esac
 }
-newest_run() { printf '{"total_count": 9, "workflow_runs": [{"id": 77, "status": "%s", "conclusion": %s, "head_sha": "%s"}]}' "$1" "$2" "${3:-$SHA_A}" > "$ROOT/run.json"; }
-stopped_at() { printf '{"jobs": [{"name": "Resolve tags", "conclusion": "success"}, {"name": "%s", "conclusion": "failure"}]}' "$1" > "$ROOT/jobs.json"; }
+runs() {
+    local run number digit status conclusion attempt event list=""
+    for run in "$@"; do
+        read -r number digit status conclusion attempt event <<< "$run"
+        [[ "$conclusion" == null ]] || conclusion="\"$conclusion\""
+        list="{\"id\": $(( 100 + number )), \"run_number\": $number, \"run_attempt\": ${attempt:-1}, \"event\": \"${event:-push}\", \"status\": \"$status\", \"conclusion\": $conclusion, \"head_sha\": \"$(printf "$digit%.0s" {1..40})\"}${list:+, }$list"
+    done
+    printf '{"workflow_runs": [%s]}' "$list" > "$ROOT/runs.json"
+}
+stopped_at() { printf '{"jobs": [{"name": "Resolve tags", "conclusion": "success"}, {"name": "%s", "conclusion": "failure"}]}' "$2" > "$ROOT/jobs-$(( 100 + $1 )).json"; }
 asked() { wc -l 2> /dev/null < "$ROOT/asked" | tr -d ' '; }
+POINT="Point staging at sha-0000000"
+GOOD="1 1 completed success"
+# A host whose first look has been: it knows the good run 1.
+watching() { fresh; runs "$GOOD"; release_stopped_check sha-1111111; : > "$ROOT/asked"; }
 
-fresh
-newest_run completed '"failure"'; stopped_at "Point staging at sha-2222222"
+watching
+runs "$GOOD" "2 2 completed failure"; stopped_at 2 "$POINT"
 release_stopped_check sha-1111111
 NOW=$(( NOW + 600 ))
 release_stopped_check sha-1111111
 if [[ "$(sent)" == 1 && "$(asked)" == 3 ]] \
-    && grep -q '^\[BMS staging\] PROBLEM deploy: sha-2222222 did not reach staging .*staging stays on sha-1111111\. .*actions/runs/77\..*The registry is late' "$SENT"; then
+    && grep -q '^\[BMS staging\] PROBLEM deploy: sha-2222222 did not reach staging .*staging stays on sha-1111111\. .*actions/runs/102\..*The registry is late' "$SENT"; then
     ok "a run that stopped at Point staging sends one PROBLEM, and its jobs are read once"
 else
     fail "a run that stopped at Point staging sends one PROBLEM: $(cat "$SENT") ($(asked) questions)"
@@ -284,51 +297,121 @@ if [[ "$(sent)" == 2 ]] && tail -n 1 "$SENT" | grep -q 'STILL FAILING deploy: sh
 else
     fail "and STILL FAILING after six hours: $(cat "$SENT")"
 fi
-newest_run in_progress null
+runs "$GOOD" "2 2 in_progress null 2"
 release_stopped_check sha-1111111
-if [[ "$(sent)" == 2 && -e state/run_alert ]]; then ok "a run in progress changes nothing"; else fail "a run in progress changes nothing"; fi
-newest_run completed '"success"'
+if [[ "$(sent)" == 2 && -e state/run_alert ]]; then ok "its re-run in progress changes nothing, though an older run passed"; else fail "a re-run in progress changes nothing: $(cat "$SENT")"; fi
+runs "$GOOD" "2 2 completed success 2"
 release_stopped_check sha-2222222
 release_stopped_check sha-2222222
-if [[ "$(sent)" == 3 && ! -e state/run_alert ]] && tail -n 1 "$SENT" | grep -q 'RESOLVED deploy: the staging pointer moves again (sha-2222222 stopped from 2027-01-15T08:00:00Z)'; then
-    ok "RESOLVED once when a run gets through"
+if [[ "$(sent)" == 3 && ! -e state/run_alert ]] && tail -n 1 "$SENT" | grep -q 'RESOLVED deploy: sha-2222222 is on staging or a newer release is (it stopped at .* from 2027-01-15T08:00:00Z)'; then
+    ok "RESOLVED once when the re-run gets through"
 else
-    fail "RESOLVED once when a run gets through: $(cat "$SENT")"
+    fail "RESOLVED once when the re-run gets through: $(cat "$SENT")"
 fi
 
+# The missed message of the review of PR #1831: a second merge starts at once and fails in its build before anyone looked.
+watching
+runs "$GOOD" "2 2 completed failure" "3 3 completed failure"; stopped_at 2 "$POINT"; stopped_at 3 "Build and push web"
+release_stopped_check sha-1111111
+release_stopped_check sha-1111111
+if [[ "$(sent)" == 1 ]] && grep -q 'PROBLEM deploy: sha-2222222 ' "$SENT"; then
+    ok "a stopped release behind a newer run that failed in its build is announced"
+else
+    fail "a stopped release behind a newer failed run: $(cat "$SENT")"
+fi
+runs "$GOOD" "2 2 completed failure" "3 3 completed failure" "4 4 completed success"
+release_stopped_check sha-4444444
+if [[ "$(sent)" == 2 ]] && tail -n 1 "$SENT" | grep -q RESOLVED; then ok "and RESOLVED by a newer run that gets through"; else fail "RESOLVED by a newer run: $(cat "$SENT")"; fi
+
+watching
+runs "$GOOD" "2 2 in_progress null" "3 3 completed failure"; stopped_at 3 "$POINT"
+release_stopped_check sha-1111111
+runs "$GOOD" "2 2 completed failure" "3 3 completed failure"; stopped_at 2 "$POINT"
+release_stopped_check sha-1111111
+release_stopped_check sha-1111111
+if [[ "$(sent)" == 2 && "$(grep -c 'PROBLEM deploy: sha-2222222' "$SENT")" == 1 && "$(grep -c 'PROBLEM deploy: sha-3333333' "$SENT")" == 1 ]]; then
+    ok "two stopped releases are announced once each, also when the older run ends last"
+else
+    fail "two stopped releases are announced once each: $(cat "$SENT")"
+fi
+
+watching
+runs "$GOOD" "2 2 completed failure" "3 3 completed failure" "4 4 completed failure"
+for n in 2 3 4; do stopped_at "$n" "$POINT"; done
+TELEGRAM_UP=no
+release_stopped_check sha-1111111
+TELEGRAM_UP=yes
+for n in 1 2 3; do release_stopped_check sha-1111111; done
+if [[ "$(grep -o 'PROBLEM deploy: sha-.......' "$SENT" | cut -c21- | tr '\n' ' ')" == "2222222 3333333 4444444 " ]]; then
+    ok "a message Telegram did not take is not overtaken by the next one: all three arrive, in order"
+else
+    fail "a message Telegram did not take is not overtaken: $(cat "$SENT")"
+fi
+
+watching
+runs "$GOOD" "2 2 completed failure" "3 3 completed success"; stopped_at 2 "$POINT"
+release_stopped_check sha-3333333
+runs "$GOOD" "4 4 completed failure" "5 5 completed cancelled"; stopped_at 4 "Build and push web"; stopped_at 5 "$POINT"
+release_stopped_check sha-1111111
+runs "$GOOD" "6 6 completed failure"; stopped_at 6 "$POINT"
+release_stopped_check sha-6666666
+if [[ "$(sent)" == 0 && ! -e state/run_alert ]]; then
+    ok "nothing for a release a newer one overtook, a run stopped elsewhere, a cancelled run, or a release that is on staging"
+else
+    fail "nothing to announce: $(cat "$SENT")"
+fi
+
+# A pull request from a fork whose branch is called main: neither its failure nor its success counts.
+watching
+runs "$GOOD" "2 2 completed failure 1 pull_request"; stopped_at 2 "$POINT"
+release_stopped_check sha-1111111
+if [[ "$(sent)" == 0 ]]; then ok "a pull request's run is not announced"; else fail "a pull request's run: $(cat "$SENT")"; fi
+runs "$GOOD" "3 3 completed failure" "4 4 completed success 1 pull_request"; stopped_at 3 "$POINT"
+release_stopped_check sha-1111111
+if [[ "$(sent)" == 1 ]] && grep -q sha-3333333 "$SENT"; then ok "and does not hide a stopped release"; else fail "a pull request's run hides a stopped release: $(cat "$SENT")"; fi
+
+# The first look of a host: only the newest ended run counts, not the history.
 fresh
-newest_run completed '"failure"'; stopped_at "Build and push web"
+runs "2 2 completed failure" "3 3 completed failure"; stopped_at 2 "$POINT"; stopped_at 3 "$POINT"
 release_stopped_check sha-1111111
-newest_run completed '"cancelled"'; stopped_at "Point staging at sha-2222222"
 release_stopped_check sha-1111111
-if [[ "$(sent)" == 0 && ! -e state/run_alert ]]; then ok "a run that failed at another job, or was cancelled, is not this problem"; else fail "a run that failed at another job: $(cat "$SENT")"; fi
-newest_run completed '"failure"'
-release_stopped_check sha-2222222
-if [[ "$(sent)" == 0 ]]; then ok "a release the pointer already names did reach staging"; else fail "a release the pointer already names: $(cat "$SENT")"; fi
+if [[ "$(sent)" == 1 ]] && grep -q sha-3333333 "$SENT"; then ok "the first look announces the newest run only"; else fail "the first look: $(cat "$SENT")"; fi
 
 # An answer that is no use: a log line, no message, no error that could stop a deploy.
-fresh
+watching
+before="$(cat state/run_checked)"
 # shellcheck disable=SC2016 # a made-up answer that must never be run
-for answer in '' 'not json' '{"workflow_runs": []}' '{"message": "API rate limit exceeded"}' '{"workflow_runs": [{"id": 77, "status": "completed", "conclusion": "failure", "head_sha": "$(touch x)"}]}'; do
-    printf '%s' "$answer" > "$ROOT/run.json"
+for answer in '' 'not json' '{"workflow_runs": []}' '{"message": "API rate limit exceeded"}' '{"workflow_runs": [{"id": 77, "run_number": 9, "run_attempt": 1, "event": "push", "status": "completed", "conclusion": "failure", "head_sha": "$(touch x)"}]}'; do
+    printf '%s' "$answer" > "$ROOT/runs.json"
     release_stopped_check sha-1111111 || fail "an unreadable answer returned non-zero"
 done
-newest_run completed '"failure"'; printf 'not json' > "$ROOT/jobs.json"
+runs "$GOOD" "2 2 completed failure"; printf 'not json' > "$ROOT/jobs-102.json"
 release_stopped_check sha-1111111 || fail "an unreadable list of jobs returned non-zero"
-if [[ "$(sent)" == 0 && ! -e state/run_alert && "$(logged 'cannot read the newest Deploy run')" == 5 && "$(logged 'cannot read the jobs')" == 1 ]]; then
-    ok "an answer that cannot be read is logged and never announced"
+if [[ "$(sent)" == 0 && ! -e state/run_alert && "$(cat state/run_checked)" == "$before" && "$(logged 'cannot read the Deploy runs')" == 5 && "$(logged 'cannot read the jobs')" == 1 ]]; then
+    ok "an answer that cannot be read is logged, never announced, and looked at again"
 else
     fail "an answer that cannot be read: $(cat "$LOG" "$SENT")"
 fi
+stopped_at 2 "$POINT"
+release_stopped_check sha-1111111
+if [[ "$(sent)" == 1 ]]; then ok "and announced once it can be read"; else fail "announced once it can be read: $(cat "$SENT")"; fi
 
 # GitHub is asked in 3 minutes of every 10, so a run every two minutes stays far under 60 questions an hour.
-fresh
-newest_run completed '"success"'
+watching
 for (( minute = 0; minute < 60; minute += 2 )); do
-    release_stopped_check sha-2222222
+    release_stopped_check sha-1111111
     NOW=$(( NOW + 120 ))
 done
 if [[ "$(asked)" == 12 ]]; then ok "12 questions in an hour of two-minute runs"; else fail "questions in an hour: $(asked)"; fi
+
+# Never before a new release is deployed: both calls stand in a branch that ends the run, before the first line about a new one.
+# shellcheck disable=SC2016 # matched as written
+if [[ "$(grep -c 'release_stopped_check "$tag" || true' "$HERE/../pull-staging.sh")" == 2 \
+    && "$(grep -A1 'release_stopped_check "$tag" || true' "$HERE/../pull-staging.sh" | grep -c '^    exit 0$')" == 2 ]]; then
+    ok "GitHub is asked only in a run that has nothing new to deploy"
+else
+    fail "GitHub is asked only in a run that has nothing new to deploy"
+fi
 
 # 13. The script calls each alert where it should, and never lets one stop it.
 script="$HERE/../pull-staging.sh"

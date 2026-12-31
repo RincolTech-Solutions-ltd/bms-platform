@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for the step "Wait for the signatures" of the "Point staging" job in .github/workflows/deploy.yml (issue #1822, ADR-206
-# decision 6): a registry that is late is asked again inside the step's 25 minutes; a refused sign-in and a wrong signature stop
-# it at once. The step's own text is copied out of the workflow and run as GitHub runs it (bash -e) with a fake docker, cosign and
+# decision 6): a registry that is late is asked again inside the step's 25 minutes, a signature is waited for as long, and only a
+# refused sign-in, or an answer to the digest read that nobody foresaw, stops it at once. The step's own text is copied out of the workflow and run as GitHub runs it (bash -e) with a fake docker, cosign and
 # main-keys.sh. `sleep` only moves the clock on, so 25 minutes pass in a moment. No network, no Docker, no real key.
 # Run: bash deploy/tests/staging-pointer-test.sh
 set -uo pipefail
@@ -121,11 +121,11 @@ if [[ "$code" == 1 && "$(tries api)" == 1 ]] && says '^::error::could not read t
     ok "any other answer fails at once"
 else fail "any other answer fails at once (exit $code)"; fi
 
-# 6. Signatures by keys nobody trusts: at once, and nothing is written for that image.
+# 6. Signatures by keys nobody trusts: waited on, since a trusted one may follow, then refused by name. Nothing is written for it.
 fresh; for key in cosign.pub backup.pub; do echo "9999 12 $WRONG" > "$RUN/state/cosign-$key"; done; step
-if [[ "$code" == 1 && "$waited" == 0 && -z "$(digests)" ]] && says '^::error::api@sha256:a+ is signed, but by no trusted key'; then
-    ok "wrong signature fails at once"
-else fail "wrong signature fails at once (exit $code, $waited s)"; fi
+if [[ "$code" == 1 && "$waited" -ge 1500 && "$waited" -lt 1530 && -z "$(digests)" ]] && says '^::error::api@sha256:a+ is signed, but by no trusted key'; then
+    ok "wrong signature: never accepted, and named after 25 minutes"
+else fail "wrong signature (exit $code, $waited s)"; fi
 
 # 7. Signed by the backup key only: the Mac's key says "no match", which is not a wrong signature.
 fresh; echo "9999 12 $WRONG" > "$RUN/state/cosign-cosign.pub"; step
@@ -138,6 +138,20 @@ fresh; for key in cosign.pub backup.pub; do echo "2 10 $UNSIGNED" > "$RUN/state/
 if [[ "$code" == 0 && "$waited" -ge 40 ]]; then ok "not signed yet: waited for"; else fail "not signed yet: waited for (exit $code, $waited s)"; fi
 fresh; for key in cosign.pub backup.pub; do echo "1 12 no matching signatures: Get https://ghcr.io/v2/: connection reset by peer" > "$RUN/state/cosign-$key"; done; step
 if [[ "$code" == 0 && "$waited" -ge 20 ]]; then ok "a signature the network kept back: waited for"; else fail "a signature the network kept back (exit $code)"; fi
+# The three cases of the review of PR #1831, in the words of cosign v2.4.1: it exits 12 for a signature it could not read too.
+for message in "GET https://ghcr.io/v2/example/bms-platform-api/blobs/sha256:1: TOOMANYREQUESTS: retry-after: 1s, allowed: 1/second" \
+    "GET https://ghcr.io/v2/example/bms-platform-api/blobs/sha256:1: BLOB_UNKNOWN: blob unknown to registry"; do
+    fresh; for key in cosign.pub backup.pub; do echo "1 12 no matching signatures: $message" > "$RUN/state/cosign-$key"; done; step
+    if [[ "$code" == 0 && "$waited" -ge 20 && "$waited" -lt 40 ]]; then ok "waited for: $message"; else fail "waited for: $message (exit $code, $waited s)"; fi
+    fresh; for key in cosign.pub backup.pub; do echo "9999 12 no matching signatures: $message" > "$RUN/state/cosign-$key"; done; step
+    if [[ "$code" == 1 && "$waited" -ge 1500 ]] && says '^::error::api@sha256:a+ has a signature that could not be read in time' && ! says 'no trusted key'; then
+        ok "and not called a wrong key when it lasts"
+    else fail "and not called a wrong key when it lasts (exit $code, $waited s)"; fi
+done
+fresh; echo "9999 12 $WRONG" > "$RUN/state/cosign-cosign.pub"; echo "6 12 $WRONG" > "$RUN/state/cosign-backup.pub"; step
+if [[ "$code" == 0 && "$waited" -ge 120 && "$waited" -lt 140 ]] && says 'api signed: .*verified with .*backup.pub'; then
+    ok "a first signature by a key no longer trusted, the trusted one two minutes later: the release goes on"
+else fail "the trusted signature two minutes later (exit $code, $waited s)"; fi
 fresh; for key in cosign.pub backup.pub; do echo "9999 10 $UNSIGNED" > "$RUN/state/cosign-$key"; done; step
 if [[ "$code" == 1 && "$waited" -ge 1500 && "$waited" -lt 1530 ]] && says '^::error::api@sha256:a+ was not signed in time'; then
     ok "never signed: fails after 25 minutes"
@@ -154,6 +168,26 @@ mv "$WORK/bin/cosign-kept" "$WORK/bin/cosign"
 if [[ "$code" == 1 && "$waited" -ge 1500 && "$waited" -lt 1530 ]] && says 'web@sha256:b+ was not signed in time'; then
     ok "the reads and the signatures share the 25 minutes"
 else fail "the reads and the signatures share the 25 minutes (exit $code, $waited s)"; fi
+
+# 11. A cosign that hangs until it is stopped: every question is held to 60 seconds and to what is left, so the step ends well inside
+# its own limit of 27 minutes and the job's 30, and fails by itself.
+fresh
+cat > "$WORK/bin/timeout" <<'FAKE'
+#!/usr/bin/env bash
+# timeout -k 5 <seconds> <command> ...: cosign takes all of its time, the rest runs.
+[[ "$1 $2" == "-k 5" ]] || { echo "no -k 5" >&2; exit 125; }
+if [[ "$4" == cosign ]]; then echo "$3" >> "$STATE/limits"; exit 124; fi
+shift 3; exec "$@"
+FAKE
+chmod +x "$WORK/bin/timeout"; step; rm "$WORK/bin/timeout"
+if [[ "$code" == 1 && "$waited" -lt 1530 && "$(sort -n "$RUN/state/limits" | tail -n 1)" == 60 ]] \
+    && says '^::error::api@sha256:a+ has a signature that could not be read in time'; then
+    ok "a cosign that hangs is stopped after 60 seconds, and the step fails by itself"
+else fail "a cosign that hangs (exit $code, $waited s)"; fi
+if grep -A5 'name: Wait for the signatures' "$WORKFLOW" | grep -q 'timeout-minutes: 27' \
+    && awk '/^  staging-pointer:/ { p = 1 } p && /^    timeout-minutes:/ { print $2; exit }' "$WORKFLOW" | grep -qx 30; then
+    ok "the step's limit is under the job's, so a hang fails the job and does not cancel it"
+else fail "the step's limit is under the job's"; fi
 
 # 10. A refused sign-in while the signature is read.
 fresh; echo "9999 1 GET https://ghcr.io/v2/x: UNAUTHORIZED: authentication required" > "$RUN/state/cosign-cosign.pub"; step

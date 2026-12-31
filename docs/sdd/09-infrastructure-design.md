@@ -655,9 +655,10 @@ Staging runs on an ARM64 host that already exists at a Rincol home site: a Raspb
 - **Deploy.** Pull-based (chapter 10 section 10.5): `bms-pull.timer` runs `pull-staging.sh` every
   two minutes as the `bms` user (a member of the `docker` group, no password or SSH key). Before the pointer moves, the Deploy run
   waits up to 25 minutes for the three images and their signatures, and asks a late registry again (ADR-206 decision 6). The
-  host posts to the operator chat when a release fails, when it cannot deploy, and when the newest Deploy run on `main` stopped at
+  host posts to the operator chat when a release fails, when it cannot deploy, and when a Deploy run on `main` stopped at
   "Point staging", so the release never reached it (ADR-206 decision 7). For the last one it asks GitHub's public API
-  (`api.github.com`, outbound HTTPS, no token) in 3 minutes of every 10; the answer never decides what is deployed.
+  (`api.github.com`, outbound HTTPS, no token; the answer is read with `python3`) in 3 minutes of every 10, and only when it has nothing
+  new to deploy; the answer never decides what is deployed.
 - **It restarts itself when its site does not answer** (ADR-225, issue #1483). `pi-net-watchdog.service` runs on the host as root,
   outside Docker and `bms.slice`. Every 30 seconds it opens the public `/version` page; after 5 minutes without a 200 it restarts the
   host. Not in the first 10 minutes of uptime, not before an hour of uptime after its own restart, and it waits up to 15 minutes
