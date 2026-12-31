@@ -26,6 +26,7 @@ vi.mock('@tanstack/react-router', async (original) => {
 });
 const listStock = vi.fn();
 const updatePriceList = vi.fn();
+const profitBands = vi.fn();
 let serverLists: PriceList[] = [];
 vi.mock('../../../api/retail', async (original) => {
   const real = await original<typeof import('../../../api/retail')>();
@@ -37,6 +38,7 @@ vi.mock('../../../api/retail', async (original) => {
       stockedBranches: () => Promise.resolve([branch]),
       listPriceLists: () => Promise.resolve(serverLists),
       updatePriceList: (...a: unknown[]) => updatePriceList(...a),
+      profitBands: () => profitBands(),
     },
   };
 });
@@ -63,6 +65,7 @@ let phone = true;
 beforeEach(() => {
   phone = true;
   serverLists = [];
+  profitBands.mockResolvedValue({ version: 1, bands: [], sets: [] });
   vi.stubGlobal('matchMedia', (media: string) => ({ matches: phone && media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
   listStock.mockImplementation(({ level }: { level?: string }) => Promise.resolve(level ? [] : [row(cable), row(lamp)]));
 });
@@ -72,10 +75,13 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+const refresh = vi.fn();
+const refreshLists = vi.fn();
 function show(node: ReactNode, catalogue: Catalogue | null = copy(open), me: Me = seller) {
+  const offline = testOffline(me, { catalogue });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <StaffContext.Provider value={{ me, branch, chooseBranch: () => true }}><OfflineProvider value={testOffline(me, { catalogue })}>{node}</OfflineProvider></StaffContext.Provider>
+      <StaffContext.Provider value={{ me, branch, chooseBranch: () => true }}><OfflineProvider value={offline && { ...offline, refresh, refreshLists }}>{node}</OfflineProvider></StaffContext.Provider>
     </QueryClientProvider>,
   );
 }
@@ -118,6 +124,26 @@ describe('My stock', () => {
     show(<StockTable rows={[row(cable)]} showCost={false} />);
     const cell = (await screen.findByText('UGX 3,000')).closest('td');
     expect(cell?.textContent).toBe('UGX 3,000Wholesale UGX 2,500Wholesale from 100 metres: UGX 2,400One box: UGX 28,000, Wholesale UGX 24,000');
+  });
+});
+
+describe('an old copy', () => {
+  const old = { ...copy(open), readAt: Date.now() - 3_600_000 };
+
+  it('has only its lists read again when a stock page opens, never the items and customers', async () => {
+    show(<StockLines data={[row(cable)]} showCost={false} />, old);
+    await waitFor(() => expect(refreshLists).toHaveBeenCalledTimes(1));
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it('is left alone for a shop with no price lists and for whoever does not sell', async () => {
+    for (const me of [{ ...seller, module_capabilities: { retail: [] } }, { ...seller, permissions: ['retail.stock.read'] }]) {
+      show(<StockLines data={[row(cable)]} showCost={false} />, old, me);
+      await lineOf('Test cable');
+      cleanup();
+    }
+    expect(refresh).not.toHaveBeenCalled();
+    expect(refreshLists).not.toHaveBeenCalled();
   });
 });
 
@@ -164,6 +190,18 @@ describe('the switch of the owner', () => {
       expect(screen.queryByRole('switch')).toBeNull();
       cleanup();
     }
+  });
+
+  it('says that staff may go down to the minimum profit, only on a list that has its own', async () => {
+    const said = 'This list has its own minimum profit. Staff who may change a price can go below these prices, down to that minimum.';
+    serverLists = [{ ...list, name: 'Test own' }, { ...list, id: 'n', name: 'Test none' }, { ...list, id: 'z', name: 'Test zero' }];
+    profitBands.mockResolvedValue({ version: 1, bands: [{ from_cost_minor: 0, min_profit_minor: 100 }], sets: [
+      { id: 's1', name: 'A', category_ids: [], price_list_ids: ['w'], bands: [{ from_cost_minor: 0, min_profit_minor: 100 }] },
+      { id: 's2', name: 'B', category_ids: [], price_list_ids: ['z'], bands: [{ from_cost_minor: 0, min_profit_minor: 0 }] },
+    ] });
+    show(<PriceLists />, copy(), owner);
+    expect((await screen.findByText(said)).closest('[data-testid="price-list-card"]')?.textContent).toContain('Test own');
+    expect(screen.getAllByText(said)).toHaveLength(1);
   });
 
   it('is saved at once on the list with the version it was read at', async () => {

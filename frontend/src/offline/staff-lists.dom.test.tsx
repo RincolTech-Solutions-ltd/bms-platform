@@ -19,14 +19,18 @@ vi.mock('@tanstack/react-router', async (original) => {
   const useRouterState = ({ select }: { select: (state: unknown) => unknown }) => select({ location: { pathname: '/', search: {}, state: {} } });
   return { ...real, useNavigate: () => vi.fn(), useRouterState, Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
 });
-const server: { lists: () => Promise<PriceList[]>; resolve: (body: { price_list_id?: string }) => Promise<unknown> } = {
+const groups = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+const server: { lists: () => Promise<PriceList[]>; customers: () => Promise<never[]>; resolve: (body: { price_list_id?: string }) => Promise<unknown> } = {
   lists: () => Promise.resolve([]),
+  customers: () => Promise.resolve([]),
   resolve: () => Promise.resolve({ lines: [] }),
 };
 vi.mock('../api/retail', async (original) => {
   const real = await original<typeof import('../api/retail')>();
   const kept: Record<string, unknown> = {
     listPriceLists: () => server.lists(),
+    listCustomers: () => server.customers(),
+    listCustomerGroups: () => groups(),
     listProducts: () => Promise.resolve([rope]),
     resolvePrices: (body: { price_list_id?: string }) => server.resolve(body),
   };
@@ -66,6 +70,7 @@ const settle = (ms = 10) => act(async () => { await new Promise((r) => setTimeou
 beforeEach(() => {
   setAccessToken('test-access-token');
   server.lists = () => Promise.resolve([]);
+  server.customers = () => Promise.resolve([]);
   server.resolve = () => Promise.resolve({ lines: [] });
 });
 afterEach(() => {
@@ -114,6 +119,27 @@ describe('a seller online', () => {
     expect(screen.queryByText('Prices for this sale')).toBeNull();
     expect(screen.queryByText('No price lists yet.')).toBeNull();
     expect(screen.queryByText('Test refusal')).toBeNull();
+  });
+
+  it('keeps the list of the customer, closed to staff, in the choice after another was chosen, and never asks for the customer groups', async () => {
+    server.lists = () => Promise.resolve([said('w', 'Wholesale', true)]);
+    server.customers = () => Promise.resolve([{ id: 'c-1', name: 'Test Buyer 01', active: true } as never]);
+    const priced = (minor: number) => [{ product_id: 'p-1', qty: '1.000', unit_price_minor: minor, line_total_minor: minor, price_source: 'list' }];
+    server.resolve = (body) => Promise.resolve(body.price_list_id
+      ? { price_list_id: 'w', price_list: 'Wholesale', origin: 'request', lines: priced(2_500) }
+      : { price_list_id: 'b', price_list: 'Test Buyer list', origin: 'customer', lines: priced(2_000) });
+    const { newLine } = await import('../areas/staff/retail/sale-state');
+    // The list was chosen before the page opened, so no answer without it was seen here.
+    sessionStorage.setItem(`retail-draft:sale:${seller.user_id}:${branch}`, JSON.stringify({ key: 'k-1', draft: { branchId: branch, method: 'cash', newBuyerName: '', newBuyerContact: '', dueDate: '', customerId: 'c-1', priceListId: 'w', lines: [newLine(rope)] } }));
+    mount(<RecordSale />, testOffline(seller, { catalogue: copy() }));
+    const own = await screen.findByRole('radio', { name: 'Test Buyer list' });
+    expect((screen.getByRole('radio', { name: 'Retail' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('radio', { name: 'Wholesale' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByTestId('price-list-in-force').textContent).toContain('Test Buyer list is the list of this customer');
+    fireEvent.click(own);
+    await waitFor(() => expect(screen.getByTestId('line-total-0').textContent).toContain('2,000'));
+    expect(screen.getByRole('radio', { name: 'Test Buyer list' }).getAttribute('aria-checked')).toBe('true');
+    expect(groups).not.toHaveBeenCalled();
   });
 
   it('is told and given the way back when the owner closes the list during the sale', async () => {

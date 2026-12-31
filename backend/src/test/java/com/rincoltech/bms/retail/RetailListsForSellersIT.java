@@ -302,7 +302,8 @@ class RetailListsForSellersIT extends IntegrationTest {
     @Test
     void theLimitsOfTheOwnerStayAsTheyAre() {
         String discounts = SELLER + ",retail.price.override";
-        for (long low : List.of(29L, 59L)) {
+        // Below cost, below the closed list, and one less than the price in the open list.
+        for (long low : List.of(29L, 59L, 89L)) {
             ResponseEntity<JsonNode> r = sale(
                     discounts,
                     "*",
@@ -319,16 +320,54 @@ class RetailListsForSellersIT extends IntegrationTest {
                             "price_override_reason",
                             "Asked for less")));
             assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+            assertThat(r.getBody().get("code").asString()).isEqualTo("price_below_cost");
+        }
+    }
+
+    @Test
+    void aSaleMadeWithNoNetworkBelowTheOpenListIsRecordedAndMarked() {
+        for (long charged : List.of(90L, 89L)) {
+            // After the price was set: one set later does not judge it (issue #1790).
+            String at = Instant.now().toString();
+            JsonNode made = ok(sale(
+                    SELLER + ",retail.price.override",
+                    "*",
+                    open,
+                    null,
+                    "lines",
+                    List.of(Map.of(
+                            "product_id",
+                            pen,
+                            "qty",
+                            "1",
+                            "unit_price_minor",
+                            charged,
+                            "price_override_reason",
+                            "Asked for less")),
+                    "client_sale_id",
+                    UUID.randomUUID(),
+                    "occurred_at",
+                    at,
+                    "recorded_offline",
+                    true,
+                    "prices_as_of",
+                    at));
+            assertThat(charged(made)).isEqualTo(charged);
+            List<String> kinds = new ArrayList<>();
+            made.get("device")
+                    .get("clashes")
+                    .forEach(c -> kinds.add(c.get("kind").asString()));
+            assertThat(kinds).isEqualTo(charged == 90 ? List.of() : List.of("below_cost"));
         }
     }
 
     @Test
     void aSellerOfOneShopSellsFromItThereOnly() {
         assertThat(charged(ok(sale(SELLER, hq.toString(), open, null)))).isEqualTo(90);
-        ResponseEntity<JsonNode> elsewhere = sale(SELLER, UUID.randomUUID().toString(), open, null);
-        assertThat(elsewhere.getStatusCode().is4xxClientError())
-                .as("%s", elsewhere.getBody())
-                .isTrue();
+        // The same sale by someone who sells only at the other shop of this business.
+        ResponseEntity<JsonNode> elsewhere = sale(SELLER, t.secondBranch().toString(), open, null);
+        assertThat(elsewhere.getStatusCode()).as("%s", elsewhere.getBody()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(elsewhere.getBody().get("code").asString()).isEqualTo("unknown_branch");
     }
 
     @Test

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import type { Product, RetailApi } from '../../../api/retail';
 import { createMockRetail, mockMe } from '../../../api/retail-mock';
+import { watchPageWork } from '../../../app/page-work';
 import { router as appRouter } from '../../../app/router';
 import { OfflineProvider, type Offline } from '../../../offline/offline-context';
 import { StaffContext } from '../context';
@@ -19,6 +20,7 @@ vi.setConfig({ testTimeout: 30000 });
 let shop: RetailApi;
 let bulb: Product;
 let client: QueryClient;
+let router: ReturnType<typeof createRouter>;
 vi.mock('../../../api/retail', async (original) => ({
   ...(await original<typeof import('../../../api/retail')>()),
   retail: new Proxy({}, { get: (_, name: keyof RetailApi) => (...a: never[]) => (shop[name] as (...x: never[]) => unknown)(...a) }),
@@ -39,7 +41,7 @@ const without = (gone: string): Me => only(...(owner.permissions ?? []).filter((
 
 function show(node: ReactNode, me: Me = owner, offline: Offline | null = null) {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail/stock'] }) });
+  router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail/stock'] }) });
   render(
     <RouterContextProvider router={router}>
       <QueryClientProvider client={client}>
@@ -106,17 +108,34 @@ describe('the wholesale prices on the page of an item', () => {
     expect((await shop.getProduct(bulb.id ?? '')).sell_minor).toBe(bulb.sell_minor);
   });
 
-  it('has the switch that opens the list to everyone who sells, saved at once and apart from the form (issue #1808)', async () => {
+  it('says who can use the list, with no switch, and the way to Price lists asks before it drops what was typed (issue #1808)', async () => {
     const id = await priced(4_400);
-    await shop.updatePriceList(id, (await shop.listPriceLists())[0]?.version ?? 1, { staff_may_use: false });
+    const stop = watchPageWork();
+    const at = () => router.history.location.pathname;
     const s = await open();
     await openRow(s);
-    const box_ = await s.findByRole('switch', { name: /^Everyone who sells can use these prices/ }) as HTMLInputElement;
-    expect(box_.checked).toBe(false);
-    fireEvent.click(box_);
-    await waitFor(async () => expect((await shop.listPriceLists())[0]?.staff_may_use).toBe(true));
-    await waitFor(() => expect((s.getByRole('switch') as HTMLInputElement).checked).toBe(true));
-    expect(box(s).value).toBe('4,400');
+    expect((await s.findByTestId(/-wholesale-staff$/)).textContent).toContain('Everyone who sells can use Wholesale prices.');
+    expect(s.queryByRole('switch')).toBeNull();
+    type(box(s), '4300');
+    fireEvent.click(s.getByRole('link', { name: 'Change in Price lists' }));
+    expect(s.getByText('What you typed here is not saved yet. If you leave, it is lost.')).toBeTruthy();
+    expect(at()).toBe('/staff/retail/stock');
+    fireEvent.click(s.getByRole('button', { name: 'Stay here' }));
+    expect(s.queryByText(/^What you typed here/)).toBeNull();
+    expect(box(s).value).toBe('4300');
+    fireEvent.click(s.getByRole('link', { name: 'Change in Price lists' }));
+    fireEvent.click(s.getByRole('link', { name: 'Leave without saving' }));
+    await waitFor(() => expect(at()).toBe('/staff/retail/price-lists'));
+    stop();
+    cleanup();
+
+    await shop.updatePriceList(id, (await shop.listPriceLists())[0]?.version ?? 1, { staff_may_use: false });
+    const again = await open();
+    await openRow(again);
+    expect((await again.findByTestId(/-wholesale-staff$/)).textContent).toContain('Only administrators can use Wholesale prices.');
+    // Nothing is typed, so nothing is asked.
+    fireEvent.click(again.getByRole('link', { name: 'Change in Price lists' }));
+    await waitFor(() => expect(at()).toBe('/staff/retail/price-lists'));
   });
 
   it('a new selling price sends no wholesale price, and the one there stays', async () => {

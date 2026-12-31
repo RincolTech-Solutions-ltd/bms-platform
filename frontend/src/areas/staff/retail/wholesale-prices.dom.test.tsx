@@ -190,6 +190,23 @@ describe('Quick add', () => {
   });
 });
 
+describe('who can use the list (issue #1808)', () => {
+  it('is said on Quick add, and nowhere on Buy stock', async () => {
+    await shop.openWholesaleList();
+    open(<QuickAddForm />);
+    await openRow();
+    expect((await screen.findByTestId('qa-wholesale-staff')).textContent).toContain('Everyone who sells can use Wholesale prices.');
+    expect(screen.queryByRole('switch')).toBeNull();
+    cleanup();
+    open(<RestockPage />);
+    await pickItem(bulb.description ?? '');
+    await openRow();
+    await waitFor(() => expect(screen.getByLabelText(/^Wholesale price for one/)).toBeTruthy());
+    expect(screen.queryByText(/can use Wholesale prices/)).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+});
+
 describe('a price typed for a list that is not there any more', () => {
   it('waits on Quick add until the person says where it goes', async () => {
     const l = await shop.openWholesaleList();

@@ -171,6 +171,33 @@ describe('a wholesale price saved online', () => {
     expect(result.current?.catalogue?.priceLists).toEqual([]);
   });
 
+  it('has the lists read again on their own, not twice in a row, and brings the switch of a list the save has just made (issue #1808)', async () => {
+    const store = memoryStore();
+    const products = vi.fn(async () => ({ items: [rope], serverTime: new Date().toUTCString() }));
+    let made = false;
+    const priceLists = vi.fn(async () => ({ lists: made ? [{ ...wholesale(900)[0]!, staff: true as const }] : [], off: false }));
+    let clock = Date.now();
+    const services = {
+      store, connectivity: testConnectivity(true), host: 'test.example', now: () => new Date(clock),
+      source: { products, customers: async () => [], priceLists }, reportWaiting: async () => {},
+      engineDeps: (s: typeof store, scope: string) => ({ store: s, scope, send: async () => ({ status: 503, body: {} }), refreshSession: async () => false, report: async (i: { id: string }) => ({ id: i.id, client_sale_id: i.id, status: 'open' as const }), decisions: async () => [], now: () => Date.now(), later: () => () => {} }),
+    };
+    const make = () => services as never;
+    const { result } = renderHook(() => useOfflineSupport(me, true, make, new QueryClient()));
+    await waitFor(() => expect(result.current?.catalogue?.priceLists).toEqual([]));
+    await settle();
+    const [items, before] = [products.mock.calls.length, priceLists.mock.calls.length];
+    await act(async () => { await result.current?.refreshLists?.(); });
+    expect(priceLists).toHaveBeenCalledTimes(before);
+    clock += 3 * 60_000;
+    await act(async () => { await result.current?.refreshLists?.(); await result.current?.refreshLists?.(); });
+    expect(priceLists).toHaveBeenCalledTimes(before + 1);
+    made = true;
+    act(() => saved(900));
+    await waitFor(() => expect(result.current?.catalogue?.priceLists?.[0]).toMatchObject({ id: 'w', staff: true }));
+    expect(products).toHaveBeenCalledTimes(items);
+  });
+
   it('is still there after a start on a weak line that reads the items and not the lists', async () => {
     const store = memoryStore();
     const services = {
