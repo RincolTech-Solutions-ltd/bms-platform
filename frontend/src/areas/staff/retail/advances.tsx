@@ -147,12 +147,13 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       () => retail.createAdvance(body, key),
     ),
     onError: (error) => {
-      if (!(error instanceof NotSaved)) return;
+      if (!(error instanceof NotSaved) || entries.replaced()) return;
       // Issue #1737: the advance put back by Fix is on the phone, so it has its place; what is typed now is one more, under an id of its own.
       fixed(error.earlier.id);
       putBack((d) => ({ ...d, clientRef: undefined }));
     },
     onSuccess: (saved) => {
+      if (entries.replaced()) return void queryClient.invalidateQueries({ queryKey: ['retail'] });
       fixed(key);
       if (isKept(saved)) {
         discard();
@@ -263,6 +264,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       );
     },
     onSuccess: (saved) => {
+      if (entries.replaced()) return void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (isKept(saved)) {
         discard();
         return;
@@ -683,7 +685,7 @@ export const Route = createLazyRoute(ADVANCES)({ component: AdvancesScreen });
 /** New advance (issue #1142): the form alone, then the done screen with Done, back to the list, and Record another advance. */
 export function AddAdvanceScreen() {
   const { branchId, branchName } = useSingleBranch();
-  const [saved, setSaved] = useSavedFor<Advance>(branchId);
+  const [saved, setSaved] = useSavedFor<Advance>(branchId, 'advance');
   const [round, setRound] = useState(0);
   const leave = useLeave(ADVANCES);
   return (
@@ -706,7 +708,7 @@ export const AddRoute = createLazyRoute(ADD_ADVANCE)({ component: AddAdvanceScre
 /** Repay an advance (issue #1142): `?advance=<id>` starts on that advance (Repay on its page); then the done screen. */
 export function RepayAdvanceScreen() {
   const { branchId, branchName } = useSingleBranch();
-  const [saved, setSaved] = useSavedFor<{ repayment: Repayment; advance: Advance }>(branchId);
+  const [saved, setSaved] = useSavedFor<{ repayment: Repayment; advance: Advance }>(branchId, 'repayment');
   const [round, setRound] = useState(0);
   const leave = useLeave(ADVANCES);
   const { search } = useAddress();

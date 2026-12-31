@@ -118,6 +118,20 @@ button[aria-disabled='true'],
   font-size: var(--text-sm);
 }
 
+/* What can be done with an entry on the phone (issue #1815): a word as short as Fix would else make a small circle. */
+.entry-actions > .btn-sm {
+  min-width: 72px;
+}
+
+/* While it is being changed it has three, which stay on one line on a phone 360 wide. */
+.entry-actions-three {
+  gap: var(--tap-gap);
+}
+
+.entry-actions-three > .btn-sm {
+  padding-inline: 10px;
+}
+
 .btn-block {
   display: flex;
   width: 100%;

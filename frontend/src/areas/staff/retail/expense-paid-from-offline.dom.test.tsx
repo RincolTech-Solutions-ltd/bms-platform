@@ -15,7 +15,7 @@ const createExpense = vi.fn();
 
 vi.mock('../../../offline/keep-entry', async (original) => {
   const real = await original<typeof import('../../../offline/keep-entry')>();
-  return { ...real, useEntrySave: () => ({ offlineMode: true, save: (...a: unknown[]) => save(...a), kept: null, another: () => undefined }) };
+  return { ...real, useEntrySave: () => ({ offlineMode: true, save: (...a: unknown[]) => save(...a), kept: null, another: () => undefined, replaced: () => false }) };
 });
 vi.mock('../../../api/retail', async (original) => {
   const real = await original<typeof import('../../../api/retail')>();

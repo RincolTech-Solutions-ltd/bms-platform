@@ -7,7 +7,7 @@ import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanst
 import type { Me } from '../../../api/client';
 import { router as appRouter } from '../../../app/router';
 import { ALL_BRANCHES } from '../../../auth/branch';
-import { MenuShop, switchedTo, useBranchSwitch } from '../branch-picker';
+import { MenuShop, branchHeld, switchedTo, useBranchHold, useBranchSwitch } from '../branch-picker';
 import { TOAST_MS, type ToastTone, useToast } from './toast';
 
 // Issue #680: every staff page names the shop it works in, and one tap there switches shop. Since issue #1505 a laptop says it once, at
@@ -121,4 +121,26 @@ describe('the toast on a change of shop (issue #680)', () => {
     expect(switchedTo(me, ALL_BRANCHES)).toBe('You now see all shops.');
     expect(switchedTo(me, 'b-two')).toBe('You are now in Test Shop Two (SHOP2).');
   });
+});
+
+it('a switch says whether the shop is in use now, so a page that needs it does not go on without it (issue #1815)', () => {
+  let ask: (selection: string) => boolean = () => true;
+  let holds = true;
+  const Page = () => { ask = useBranchSwitch(me, 'b-one', () => !holds).choose; return null; };
+  render(<Page />);
+  expect(ask('b-two')).toBe(false);
+  expect(ask('b-one')).toBe(true);
+  holds = false;
+  act(() => expect(ask('b-two')).toBe(true));
+});
+
+it('whether a screen holds the shop can be asked without switching it (issue #1815)', () => {
+  const Sell = ({ held }: { held: boolean }) => { useBranchHold(() => held); return null; };
+  const view = render(<Sell held />);
+  expect(branchHeld()).toBe(true);
+  view.rerender(<Sell held={false} />);
+  expect(branchHeld()).toBe(false);
+  view.rerender(<Sell held />);
+  view.unmount();
+  expect(branchHeld()).toBe(false);
 });

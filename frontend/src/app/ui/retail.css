@@ -1014,6 +1014,12 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   margin-top: var(--space-3);
 }
 
+/* Under Saved on this phone, Fix and Discard stand as far above the main button as the button under it stands below (issue #1815): the gap of the
+   stack and the margin of that button, less the margin of the main one. */
+.kept-next {
+  margin-top: calc(var(--space-4) + var(--space-3) - var(--space-2));
+}
+
 /* The phone layout (#825): a line holding a button right under the main action stands clear of it. */
 @media (max-width: 719px) {
   .rt-primary + p:has(> :is(button, .btn)) {

@@ -8,7 +8,7 @@ import { parseMinor } from '../../../components/money';
 import { useStaff } from '../context';
 import { keepSent, keyIsRecorded, sentAs } from '../../../api/sent-keys';
 import { ClearForm, SaveButton, SentEarlier, dayNote } from './clear-form';
-import { usePersistedDraft } from './idempotency';
+import { usePersistedDraft, useWhenRestored } from './idempotency';
 import { lineTotalMinor, milliOf, parseQty, qtyString, showDate, showQty } from './maths';
 import { chosenUnitHint, listIsStale, redraftOf } from './restock-correct-state';
 import { Gate, Money, Note, Problem, ProductPicker, money, useProfitAccess, buttonAmount } from './ui';
@@ -439,6 +439,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       return isKept(saved) ? saved : { saved, context: { supplierName, before } };
     },
     onSuccess: (result) => {
+      const replaced = entries.replaced();
       setReceipt(null);
       setTried(false);
       setLeftLines(new Set());
@@ -453,13 +454,13 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         // As an expense says it (ADR-124): no photo is kept on the phone, so it is added from the record.
         setPhotoLeft(receipt !== null);
         if (receipt) sayDone(RECEIPT_KEPT);
-        discard();
+        if (!replaced) discard();
         return;
       }
       const { saved, context } = result;
-      finish();
+      if (!replaced) finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      onSaved?.(saved, context);
+      if (!replaced) onSaved?.(saved, context);
     },
     onError: (e) => { if (replaces && listIsStale(e)) void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
   });
@@ -970,6 +971,8 @@ export function Again({ purchaseId, onSaved, edit = false, onEdited }: {
 export function RestockPage() {
   const [done, setDone] = useState<{ purchase: Purchase; context: RestockContext } | null>(null);
   useFromTheTop(done);
+  // Also the drafts of Buy again and of a correction, each under a name of its own.
+  useWhenRestored((name) => /^restock(-again|-edit)?:/.test(name), () => setDone(null));
   const [round, setRound] = useState(0);
   const { again, edit } = useRouterState({ select: (state) => state.location.search }) as { again?: string; edit?: string };
   const navigate = useNavigateHere();

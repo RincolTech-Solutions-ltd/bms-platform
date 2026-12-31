@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { withoutOwn } from '../../../offline/being-changed';
+import { newDayWords, useChanging, withoutOwn } from '../../../offline/being-changed';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { useRef, useState } from 'react';
 import { RETAIL_CURRENCY, RetailError, isWaiting, retail, type Sale } from '../../../api/retail';
@@ -7,11 +7,11 @@ import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useWhileHere } from '../../../app/ui/still-here';
 import { useStaff } from '../context';
-import { draftInProgress, draftKey, usePersistedDraft, withChoices } from './idempotency';
+import { draftInProgress, draftKey, usePersistedDraft, useWhenRestored, wasRestored, withChoices } from './idempotency';
 import { MaybeSaved, SaveButton, SentEarlier, type EntryOf } from './clear-form';
 import { keptOnSale } from './kept-payments';
 import { PaymentFields } from './payment-fields';
-import { CREDIT_WRITE_OFF, SALE_VOID, holdsAt } from './permissions';
+import { BACKDATE, CREDIT_WRITE_OFF, SALE_VOID, holdsAt } from './permissions';
 import {
   IMPORTED_FULL, IMPORTED_SHORT, MIN_REASON, BLANK_PAY, buildPayRequest, fullPay, importedAndOwing, keyReused, owedMinor, payFailureWords, payFormOf, payProblem,
   saleMovedOn, settledDate, takesPayment, voidBlocked, deleteReasonOf, type PayDraft, type PayForm,
@@ -105,6 +105,8 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
   const form = payFormOf(draft, sale, today);
   // Issue #1055 (ADR-152): offline, or when the network drops, the payment is kept on the phone and keeps the day it was taken.
   const entries = useEntrySave();
+  const changing = useChanging(key);
+  const newDay = newDayWords(changing, todayOnly, today, holdsAt(me, BACKDATE, changing?.branchId));
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   useKeptShown(entries.kept !== null, onKept);
@@ -128,18 +130,19 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
       );
     },
     onSuccess: (result) => {
-      discard();
+      const replaced = entries.replaced();
+      if (!replaced) discard();
       if (isKept(result)) return;
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onPaid?.(result.sale_balance_minor);
-      whileHere(onDone);
+      if (!replaced) whileHere(onDone);
     },
     onError: (error) => {
       const settled = mayForget(error, key);
       if (settled) setDraft((d) => ({ ...d, tried: undefined }));
       // It may be recorded: the sale is read again, so what it says it owes is what the server holds.
       if (!settled || saleMovedOn(error) || keyReused(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      if (keyReused(error)) discard();
+      if (keyReused(error) && !entries.replaced()) discard();
     },
     onSettled: () => { sending.current = false; },
     meta: {
@@ -156,7 +159,7 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
   const thisEntry = { save: send, formKey: key, onClear: () => { discard(); send.reset(); }, children: 'This is a new payment' };
   return (
     <>
-    <SentEarlier {...thisEntry} />
+    <SentEarlier {...thisEntry} changeNote={newDay} />
     {entries.offlineMode && <OfflineFormNote what="payment" />}
     {!send.isPending && !settled && <MaybeSaved sentKey={key} error={send.error} onClear={thisEntry.onClear}>{thisEntry.children}</MaybeSaved>}
     <PayFormView
@@ -192,11 +195,14 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
  */
 export function PaySaleAction({ sale: loaded, compact = false, read }: { sale: Sale; compact?: boolean; /** The read the sale came in: a kept payment sent since comes off it until it is read again. */ read: Read }) {
   const { me } = useStaff();
-  const [mode, setMode] = useState<'part' | 'full' | null>(null);
+  const [part, whole] = [payDraftOf(me.user_id, loaded.id, 'part'), payDraftOf(me.user_id, loaded.id, 'full')];
+  // Fix of a payment of this sale opens the form it was typed in, whether this page was open already or opens for it.
+  const [mode, setMode] = useState<'part' | 'full' | null>(() => (wasRestored(whole) ? 'full' : wasRestored(part) ? 'part' : null));
+  useWhenRestored((name) => name === part || name === whole, (name) => setMode(name === whole ? 'full' : 'part'));
   // Payments of this sale kept on the phone and not sent yet (issue #1055, review of #1057) come off what it still owes here,
   // so a second payment kept offline is never more than the balance and refused once sent.
   // One that is put right in this form does not come off what it pays (issue #1741).
-  const outbox = withoutOwn(useOutbox(), ...['part', 'full'].map((way) => draftKey(payDraftOf(me.user_id, loaded.id, way as 'part' | 'full'))));
+  const outbox = withoutOwn(useOutbox(), draftKey(part), draftKey(whole));
   const kept = keptOnSale(keptEntries(outbox), loaded.id);
   const off = keptOnSale(notInRead(outbox, read), loaded.id);
   const sale = off > 0 ? { ...loaded, balance_minor: Math.max(0, (loaded.balance_minor ?? 0) - off) } : loaded;

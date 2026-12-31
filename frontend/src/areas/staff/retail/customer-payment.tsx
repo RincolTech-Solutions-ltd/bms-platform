@@ -16,7 +16,7 @@ import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { SkeletonList } from '../../../components/states';
-import { withoutOwn } from '../../../offline/being-changed';
+import { newDayWords, useChanging, withoutOwn } from '../../../offline/being-changed';
 import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
@@ -35,11 +35,11 @@ import { useLeave, useLeftBox } from './cash-ui';
 import { bothForms } from '../../../app/ui/save-press';
 import { daysTo, dueWords } from './credit-buyers-state';
 import { MaybeSaved, SaveButton, SentEarlier, type EntryOf } from './clear-form';
-import { draftInProgress, draftKey, usePersistedDraft, withChoices } from './idempotency';
+import { draftInProgress, draftKey, usePersistedDraft, useWhenRestored, withChoices } from './idempotency';
 import { keptForCustomer, keptOnSale, lessKept } from './kept-payments';
 import { showDate } from './maths';
 import { PaymentFields } from './payment-fields';
-import { ALL_SELLERS, SALE_CREATE, branchesWhere, canOpenAccount, canTakePayments, holds, holdsAt, reachesAt, sellingBranches } from './permissions';
+import { ALL_SELLERS, BACKDATE, SALE_CREATE, branchesWhere, canOpenAccount, canTakePayments, holds, holdsAt, reachesAt, sellingBranches } from './permissions';
 import { PayPanel, payDraftOf } from './sale-actions';
 import { keyReused, payFailureWords, takesPayment } from './sale-actions-state';
 import { SaleRow } from './sale-row';
@@ -195,8 +195,11 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   useKeptShown(entries.kept !== null, onKept);
   const outbox = withoutOwn(useOutbox(), key);
   const mine = lessKept(open.filter((s) => reachesAt(me, SALE_CREATE, s.branch_id)), notInRead(outbox, read), customerId);
+  const changing = useChanging(key);
+  const newDay = newDayWords(changing, splitCountsWhenPaid(form, mine), today, holdsAt(me, BACKDATE, changing?.branchId));
   const [otherwise, setOtherwise] = useState<readonly AccountAllocation[] | null>(null);
   useFromTheTop(otherwise ?? entries.kept);
+  useWhenRestored(draftOf, () => setOtherwise(null));
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   // Which sales the page said it pays, as it was pressed: the page may read them again before the answer comes.
@@ -217,9 +220,11 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
     },
     onSuccess: (r, taken) => {
       const moved = !isKept(r) && !taken.manual && sharedOtherwise(shown.current, r.allocations);
-      discard();
+      const replaced = entries.replaced();
+      if (!replaced) discard();
       if (isKept(r)) return;
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      if (replaced) return;
       if (moved) setOtherwise(r.allocations ?? []);
       else onDone();
     },
@@ -228,7 +233,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
       if (settled) setDraft((d) => ({ ...d, tried: undefined }));
       // It may be recorded: the sales are read again, so what they say is owed is what the server holds.
       if (!settled || paymentMovedOn(error) || keyReused(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      if (keyReused(error)) discard();
+      if (keyReused(error) && !entries.replaced()) discard();
     },
     onSettled: () => { sending.current = false; },
     meta: {
@@ -243,7 +248,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   const thisEntry = { save: pay, formKey: key, onClear: () => { discard(); pay.reset(); }, children: 'This is a new payment' };
   return (
     <>
-      <SentEarlier {...thisEntry} />
+      <SentEarlier {...thisEntry} changeNote={newDay} />
       {entries.offlineMode && <OfflineFormNote what="payment" />}
       {!pay.isPending && (draft.tried !== undefined || !mayForget(pay.error, key)) && (
         <MaybeSaved sentKey={key} error={pay.error} onClear={thisEntry.onClear}>{thisEntry.children}</MaybeSaved>

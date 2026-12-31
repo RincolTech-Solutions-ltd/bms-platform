@@ -4,7 +4,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { retail, type Product, type Usage, type UsageRequest } from '../../../api/retail';
 import { useStaff } from '../context';
 import { ClearForm, SaveButton, SentEarlier } from './clear-form';
-import { usePersistedDraft } from './idempotency';
+import { usePersistedDraft, useWhenRestored } from './idempotency';
 import { parseQty, qtyString } from './maths';
 import { BranchRequired, Gate, Problem, ProductPicker, useIsPhone, useStockingBranch } from './ui';
 import { UNITS, canUse, capabilityOn, needsOf } from './permissions';
@@ -149,17 +149,18 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
       );
     },
     onSuccess: (u) => {
+      const replaced = entries.replaced();
       setReceipt(null);
       if (!isKept(u)) sendReceiptPhotoAfter('usage', u.id, receipt, sayPhoto);
       if (isKept(u)) {
         setPhotoLeft(receipt !== null);
         if (receipt) sayPhoto(RECEIPT_KEPT);
-        discard();
+        if (!replaced) discard();
         return;
       }
-      finish();
+      if (!replaced) finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      onSaved?.(u);
+      if (!replaced) onSaved?.(u);
     },
     meta: { success: (u: Usage) => (u?.kind === 'damaged' ? 'Damage recorded, stock reduced' : 'Usage recorded, stock reduced'), what: kind === 'damaged' ? 'The damaged stock' : 'The stock used', key },
   });
@@ -223,6 +224,7 @@ export function UsagePage() {
   const { branchId } = useStockingBranch();
   const [done, setDone] = useState<Usage | null>(null);
   useFromTheTop(done);
+  useWhenRestored((name) => name.startsWith('usage:'), () => setDone(null));
   const [round, setRound] = useState(0);
   // Issue #1407: on a phone the first box comes first, and the way to the past ones stands after the form.
   const phone = useIsPhone();

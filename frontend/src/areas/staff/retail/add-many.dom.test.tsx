@@ -8,8 +8,10 @@ import { RetailError } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { SENT_EARLIER, SENT_EARLIER_WORDS } from '../../../api/sent-keys';
 import { router as appRouter } from '../../../app/router';
+import { tabWork } from '../../../app/tab-work';
 import type { OutboxItem } from '../../../offline/outbox';
 import { StaffContext } from '../context';
+import { saveDraft, sayRestored } from './idempotency';
 
 // Add many items on Import items (issue #870): a pasted list fills the rows for checking; Save the list runs the import's check
 // on the good rows and then one apply of the rows it passed, under the list's one key, with how many there are now at the
@@ -254,6 +256,30 @@ describe('Add many items', () => {
     await waitFor(() => expect(applies()).toHaveLength(2));
     expect(applies()[1]).toEqual(applies()[0]);
     expect((await screen.findByTestId('am-result')).textContent).toBe('1 item added.');
+  });
+
+  it.each(['added', 'refused'])('a list that Fix puts here before the answer stays when the one that was sent is %s', async (how) => {
+    let end: () => void = () => undefined;
+    importProducts.mockImplementation((csv: string, dry: boolean) => dry ? Promise.resolve(answer(csv, dry)) : new Promise((resolve, reject) => {
+      end = () => (how === 'added' ? resolve(answer(csv, dry)) : reject(new RetailError('Nothing was added.', 409, 'import_conflict')));
+    }));
+    open();
+    type('am-name-1', 'Test Kettle');
+    type('am-qty-1', '1');
+    type('am-cost-1', '100');
+    type('am-sell-1', '45000');
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(applies()).toHaveLength(1));
+    const name = Object.keys(sessionStorage).find((k) => /^retail-draft:.*(many|items|list)/.test(k))!.slice('retail-draft:'.length);
+    act(() => {
+      saveDraft(tabWork, name, { key: 'k-fixed', draft: { rows: [{ key: 1, name: 'Test Lamp', categoryId: 'c1', categoryChosen: true, unitId: 'u1', qty: '2', cost: '50', sell: '90' }], where: branch, pending: null } });
+      sayRestored(name);
+    });
+    await act(async () => { end(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(input('am-name-1').value).toBe('Test Lamp');
+    expect(JSON.parse(sessionStorage.getItem(`retail-draft:${name}`) ?? '{}')).toMatchObject({ key: 'k-fixed', draft: { rows: [{ name: 'Test Lamp' }] } });
+    expect(screen.queryByTestId('am-result')).toBeNull();
+    expect(screen.queryByText('Nothing was added.') !== null).toBe(how === 'refused');
   });
 
   it('too old to be sent again (issue #1734) it keeps its key, so the list never goes under another by itself', async () => {

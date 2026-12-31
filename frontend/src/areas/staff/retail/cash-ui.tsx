@@ -11,7 +11,7 @@ import { DateField as DayField } from '../../../app/ui/DateField';
 import { useSavePress } from '../../../app/ui/save-press';
 import { showDate } from './maths';
 import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, recordsWord, rowsIn, savedFor, voidLandsOn, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
-import { newIdempotencyKey } from './idempotency';
+import { newIdempotencyKey, useWhenRestored } from './idempotency';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { ListChain, ListGroupBy, useListView, type ListExport, type RowFigures, type TreeKind } from './list-chain';
 import { CASH_NAMES, CASH_ORDER, CASH_PLURALS, cashLevelsFor, listUser, pathOf, readChainOf, selectIn, withoutShop, type CashLevel, type CashList, type ListSelection, type OpenGroups } from './list-chain-state';
@@ -250,10 +250,12 @@ export function VoidRow({ label, value, ...props }: Omit<Parameters<typeof VoidA
 
 /**
  * The panel a screen shows after a save, kept with the shop it was saved for: when the selected shop changes the
- * panel is gone, so the person never sees the last shop's figures under another shop's name.
+ * panel is gone, so the person never sees the last shop's figures under another shop's name. It is gone too when Fix puts a draft back for the form
+ * (`form`: how the names of its drafts begin), which is what the person asked for.
  */
-export function useSavedFor<T>(branchId: string | null): [T | null, (value: T | null) => void] {
+export function useSavedFor<T>(branchId: string | null, form: string): [T | null, (value: T | null) => void] {
   const [state, setState] = useState<{ branchId: string | null; value: T } | null>(null);
+  useWhenRestored((name) => name.startsWith(`${form}:`), () => setState(null));
   useFromTheTop(state);
   return [savedFor(state, branchId), (value) => setState(value === null ? null : { branchId, value })];
 }
