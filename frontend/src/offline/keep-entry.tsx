@@ -39,8 +39,8 @@ export class NotSaved extends Error {
   /** `again`: what was typed has a new key, so the next save records it. */
   constructor(readonly earlier: OutboxItem, again = true) {
     const amount = earlier.totalMinor > 0 ? `, ${money(earlier.totalMinor)}` : '';
-    const what = `${earlier.entry?.words ?? 'a sale'}${amount}`;
-    const why = earlier.state === 'discarded' ? `A manager discarded what this form saved before: ${what}.` : `This form already saved another entry on this phone: ${what}.`;
+    const first = `${earlier.entry?.words ?? 'a sale'}${amount}`;
+    const why = earlier.state === 'discarded' ? `A manager discarded what this form saved before: ${first}.` : `This form already saved another entry on this phone: ${first}.`;
     super(`Not saved. ${why} Check it first. ${again ? 'If this is one more, save it again.' : 'To enter one more, clear this form first.'}`);
   }
 }

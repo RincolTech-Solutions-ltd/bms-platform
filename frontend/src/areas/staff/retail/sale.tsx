@@ -1205,7 +1205,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           )}
         </div>
       )}
-      {keep.error && <p role="alert" className="alert alert-danger">{keep.error.message.startsWith('Not saved') ? '' : 'This phone could not keep the sale: '}{keep.error.message}</p>}
+      {keep.error && <p role="alert" className="alert alert-danger"><Amounts>{`${keep.error.message.startsWith('Not saved') ? '' : 'This phone could not keep the sale: '}${keep.error.message}`}</Amounts></p>}
       {/* The total is on the button of the bar; it is said here as it changes, and shown while the bar gives way to a question. */}
       <p className={confirmBelowFloor ? 'rt-total' : 'visually-hidden'} aria-live="polite" data-testid="sale-total">
         {unpriced ? (resolution.isFetching || checking ? 'Checking the prices' : 'The total is not known yet') : <><span>Total</span> <Amounts>{money(total)}</Amounts></>}

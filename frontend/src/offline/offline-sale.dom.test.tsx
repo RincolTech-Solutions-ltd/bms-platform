@@ -842,6 +842,8 @@ describe('Record a sale offline', () => {
       return store;
     }
     const kept = async (store: ReturnType<typeof memoryStore>) => (await store.outbox(scopeOf('test.example', seller.user_id ?? ''))).map((i) => [i.id === key, i.totalMinor]);
+    /** The alert that says exactly this: an amount in it is a piece of its own. */
+    const alertSays = (words: string) => waitFor(() => expect(screen.getAllByRole('alert').map((el) => el.textContent)).toContain(words));
     const NOT_SAVED = 'Not saved. This form already saved another entry on this phone: a sale, UGX 5,000. Check it first. If this is one more, save it again.';
 
     it('unchanged, with no internet: it is one sale', async () => {
@@ -871,7 +873,7 @@ describe('Record a sale offline', () => {
 
     it('and a manager discarded: it says so, and the next tap saves this one under a new key', async () => {
       const store = await secondTab(false, '1', { state: 'discarded', discardedAt: Date.now() });
-      expect(await screen.findByText('Not saved. A manager discarded what this form saved before: a sale, UGX 5,000. Check it first. If this is one more, save it again.')).toBeTruthy();
+      await alertSays('Not saved. A manager discarded what this form saved before: a sale, UGX 5,000. Check it first. If this is one more, save it again.');
       expect(screen.queryByText('Sale saved on this phone')).toBeNull();
       const save = await screen.findByRole('button', { name: /^Save on this phone/ });
       await waitFor(() => expect(ready(save)).toBe(true));
@@ -907,7 +909,7 @@ describe('Record a sale offline', () => {
 
     it('changed here, with no internet: it says that this one is not saved, and saves it as one more at the next tap', async () => {
       const store = await secondTab(false, '3');
-      expect(await screen.findByText(NOT_SAVED)).toBeTruthy();
+      await alertSays(NOT_SAVED);
       expect(screen.queryByText('Sale saved on this phone')).toBeNull();
       expect(await kept(store)).toEqual([[true, 5000]]);
       const save = await screen.findByRole('button', { name: /^Save on this phone/ });
@@ -920,7 +922,7 @@ describe('Record a sale offline', () => {
     it('changed here, with the internet: nothing goes under the key, and the next tap sends it as one more', async () => {
       createSale.mockResolvedValue({ id: 'sale-2', sale_no: 'RS00000044', total_minor: 15000, lines: [] });
       const store = await secondTab(true, '3');
-      expect(await screen.findByText(NOT_SAVED)).toBeTruthy();
+      await alertSays(NOT_SAVED);
       expect(createSale).not.toHaveBeenCalled();
       const save = await screen.findByRole('button', { name: /^Record sale/ });
       await waitFor(() => expect(ready(save)).toBe(true));
