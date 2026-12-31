@@ -90,8 +90,7 @@ class ListsThatCountTest {
         BigDecimal qty = new BigDecimal(List.of("1", "7", "30").get(r.nextInt(3)));
         UUID unit = List.of(PIECE, ROLL, BOX).get(r.nextInt(3));
         PackUnit pack = unit.equals(PIECE) ? null : new PackUnit(unit, "Test pack", size(unit), true, "both", null);
-        return new Sold(
-                new UUID(3, 0), PIECE, pack, qty, pack == null ? qty : qty.multiply(pack.factor()), 9_000);
+        return new Sold(new UUID(3, 0), PIECE, pack, qty, pack == null ? qty : qty.multiply(pack.factor()), 9_000);
     }
 
     @Test
