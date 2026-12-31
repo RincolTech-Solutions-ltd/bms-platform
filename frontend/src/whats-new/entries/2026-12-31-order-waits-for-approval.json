@@ -1,0 +1,7 @@
+{
+  "text": "A purchase order that needs a second person now says waits for approval to everyone.",
+  "to": "/staff/retail/purchase-orders",
+  "module": "retail",
+  "capability": "purchasing",
+  "needs": ["retail.purchase.create"]
+}

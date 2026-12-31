@@ -416,6 +416,14 @@ export function createPurchasingMock(env: PurchasingEnv): PurchasingMock {
     return made;
   };
 
+  /** A change or a cancel ends the request that waits (issue #1811). */
+  const noLongerWaits = (o: PurchaseOrder) => {
+    delete o.pending_approval_id;
+    delete o.may_approve;
+    delete o.may_withdraw;
+    delete o.approver_available;
+  };
+
   return {
     purchasingSettings: () => gate(() => ({ ...settings })),
     changePurchasingSettings: (version, body) =>
@@ -434,6 +442,7 @@ export function createPurchasingMock(env: PurchasingEnv): PurchasingMock {
         stale(o, version);
         if (o.status !== 'draft') env.refuse(409, 'order_not_draft', 'Only a draft can be changed.');
         const lines = orderLines(body, o.lines);
+        noLongerWaits(o);
         Object.assign(o, { supplier_id: body.supplier_id, supplier_name: supplierName(body.supplier_id), expected_on: body.expected_on, note: body.note, lines, line_count: lines.length, total_minor: lines.reduce((sum, l) => sum + (l.line_total_minor ?? 0), 0), version: (o.version ?? 1) + 1 });
         return o;
       }),
@@ -442,7 +451,11 @@ export function createPurchasingMock(env: PurchasingEnv): PurchasingMock {
         env.once(`po-send|${key}`, { id }, () => {
           const o = orderOf(id);
           if (o.status !== 'draft') env.refuse(409, 'order_not_draft', 'This order has been sent already.');
-          if ((o.total_minor ?? 0) >= MOCK_ORDER_APPROVAL_MINOR) return { executed: false, approval_id: env.nextId('approval') };
+          if (o.pending_approval_id) env.refuse(409, 'order_waits_for_approval', 'This order already waits for approval, so it was not sent again.');
+          if ((o.total_minor ?? 0) >= MOCK_ORDER_APPROVAL_MINOR) {
+            Object.assign(o, { pending_approval_id: env.nextId('approval'), may_approve: false, may_withdraw: true, approver_available: true });
+            return { executed: false, approval_id: o.pending_approval_id };
+          }
           Object.assign(o, { status: 'sent', sent_at: new Date().toISOString(), sent_by: 'mock-user', version: (o.version ?? 1) + 1 });
           return { executed: true, order: o };
         }),
@@ -453,6 +466,7 @@ export function createPurchasingMock(env: PurchasingEnv): PurchasingMock {
           const o = orderOf(id);
           const why = reasonOf(reason);
           if (o.status === 'received' || o.status === 'cancelled') env.refuse(409, 'order_closed', 'This order is closed.');
+          noLongerWaits(o);
           Object.assign(o, { status: 'cancelled', cancel_reason: why, cancelled_at: new Date().toISOString(), cancelled_by: 'mock-user', version: (o.version ?? 1) + 1 });
           return o;
         }),

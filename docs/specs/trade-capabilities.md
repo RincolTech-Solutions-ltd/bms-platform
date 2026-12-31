@@ -507,7 +507,10 @@ documents slice is on main). The choices the design left open:
    guard trigger), and receipts only move it between `sent`, `partly_received` and `received`. At or above the tenant's
    `approval_thresholds_minor.retail_purchase_order` the send is a maker-checker action (ADR-015): the maker holds
    `retail.purchase.create`, the checker holds the new `retail.purchase.approve` (administrators, a person other than the
-   maker), and a request goes stale when the draft is edited meanwhile. With no threshold set there is no checker: the default
+   maker), and a request goes stale when the draft is edited meanwhile: at once, by the edit itself (issue #1811), as it does when the
+   order is cancelled, so the draft can be sent again without waiting for a checker. While a request waits the order says so to
+   everybody who may read it (`pending_approval_id`), and whether the reader may decide it is worked out by the approvals module, never
+   guessed by the page; the approval reads the order's version with the order locked, so a change being saved at that moment is found and never sent; a second send is refused in plain words (409 `order_waits_for_approval`). With no threshold set there is no checker: the default
    is open, as for customer returns, and the purchasing settings screen says so. The checker is none of the people who made the order: the author (`created_by`), the last
    editor (`updated_by`, recorded on every draft edit and fixed once sent) and the sender; the approvals module excludes the
    sender and the action's `conflictedDeciders` the other two, so whoever wrote a draft cannot approve it after a colleague
