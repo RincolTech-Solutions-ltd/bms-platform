@@ -12,6 +12,13 @@ import { StaffContext } from '../context';
 import { stepBack } from '../../../app/back';
 import { DEFAULT_CHAIN, chainUser, readChain, writeChain, type ChainLevel } from './sales-chain-state';
 
+// A fixed day: on 1 January "this year" is one day long and yesterday is shown with its year, so the words and rows here change.
+const FIXED = vi.hoisted(() => {
+  const now = new Date('2026-12-23T09:00:00Z');
+  vi.useFakeTimers({ toFake: ['Date'], now });
+  return now;
+});
+
 // The sales lists, one level at a time (issue #1019, on top of the chain of issue #341): the default order opens shop,
 // year, month, salesperson, day, category and item, each level asked with what was opened above it, only that one level
 // on screen (an All row first, then the groups), the path shown as a breadcrumb with a back arrow, and the place kept
@@ -654,7 +661,7 @@ describe('the default chain, one level at a time', () => {
       const nav = within(await trail());
       expect(nav.getByText('Monday 19 October 2026')).toBeTruthy();
     } finally {
-      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ['Date'], now: FIXED });
     }
   });
 
@@ -674,7 +681,7 @@ describe('the default chain, one level at a time', () => {
       expect(screen.queryByRole('button', { name: 'Today' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Yesterday' })).toBeNull();
     } finally {
-      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ['Date'], now: FIXED });
     }
   });
 
