@@ -20,6 +20,8 @@ once a day takes the place of the small card and its 30 days of silence. The car
 Amended for issue #1779 (Dec 2026): decision 12a. The switch and the card are one path, and neither says that turning on failed before the
 server's own list has been read.
 
+Amended for issue #1782 (Dec 2026): decision 12b. Off, and Remove on this device, hold after a lost answer and after the app is opened again.
+
 ## Context
 
 The staff app is a PWA (ADR-009) with a service worker, but it was not installable in any way a person would recognise: the manifest
@@ -98,7 +100,7 @@ protocol), who may be pushed to and how a device belongs to a person, which even
    endpoint is the device, so it is unique within the tenant: when a second person turns notifications on from a device the first
    person used, the row moves to them, and the first person stops hearing. A person keeps at most ten devices, the least recently
    used going first. Sign-out removes this device's row on the server (the browser keeps its subscription), and the staff area
-   registers the device again, quietly, under whoever is signed in next, but only if that browser already holds a subscription and permission (so a shared device is registered for the next person only after someone on it turned notifications on; a person who never did is never registered without their own tap); turning the switch off removes both.
+   registers the device again, quietly, under whoever is signed in next, but only if that browser already holds a subscription and permission (so a shared device is registered for the next person only after someone on it turned notifications on; a person who never did is never registered without their own tap); turning the switch off removes both, and so does Remove on this device (decision 12b).
 6. **Routes are the caller's own.** `GET /notifications/push/config`, `GET` and `POST /notifications/push/subscriptions`,
    `POST /notifications/push/subscriptions/unsubscribe`, `DELETE /notifications/push/subscriptions/{device_id}`: all
    `authenticated` for a staff principal with no permission, because the user is the principal and never a parameter. The API
@@ -152,6 +154,32 @@ protocol), who may be pushed to and how a device belongs to a person, which even
       and sign-out keep their 2 seconds for the worker, and a sign-out in the middle stops the tries, so the next person never gets the device.
     - A failure says what is so, one thing to do, and offers Try again in the same place. What the browser console gets is a code of the
       step and the kind of error (`no_answer:TypeError`), never an address, a key or an error's own text.
+    - The list as it was before a failed tap is kept for five minutes, for Try again. After that a device in the list may be another one
+      of the same person, turned on since (issue #1782).
+
+    **12b. Off holds (issue #1782).** Turning off told the server first and the browser after it. When the server's answers were lost the
+    browser kept its subscription, the page said "not off yet", and the next open registered the device again. Remove deleted the server's row
+    only, with the same end.
+    - The tap first writes a note on the device (`localStorage` `bms.push.off`), then the browser drops its subscription, then the server is
+      told, three tries of 8 seconds. Without a subscription nothing can arrive here, so it is off then, whether the server answered or not.
+      It is a failure only when the browser kept the subscription and the server still lists the device or cannot be asked;
+      a browser with no worker to ask counts as one that kept it.
+    - While the note is there the quiet registering registers nothing: it ends what was left (the browser, the server) and removes the
+      note. The note holds the address that the server still has to forget. The browser has dropped that address, so it is dead, and it never
+      leaves the device but to our server. Turning on removes the note. A device turned off stays off for the next person on it, as before.
+    - Remove on this device is the same as the switch off. Which one this is, is the kept id; where none is kept the device is registered
+      once more, which answers with it, and with no answer or a refusal nothing is removed and the page says so. A removal is sent again after a lost
+      answer, and "no such device" is then what was asked for.
+    - Remove of **another** device deletes its row only. That device registers itself again when its owner opens BMS on it, signed in:
+      from here it looks like a device after a sign-out. Sign out everywhere ends the
+      sessions and deletes no row, so alone it does not stop the notifications of a lost phone. The way is Sign out everywhere, sign in
+      again, then Remove the lost phone, which can then not register again; both help articles say so. The server's part is issue #1792.
+    - Where the quiet registering got no answer or was refused, and no id is kept, the switch does not say Off, which could be false: it asks once more,
+      then says that it could not check, with Try again and Turn off on this device there. The second is the way out where the server goes on
+      refusing this browser: it always works, and after it other devices can be removed from here again.
+    - After a change of the server's key the quiet registering gives the browser 30 seconds to subscribe again, not 2. The 2 seconds for the
+      worker stay.
+    - The code of a failed turning off or removal keeps its cause (`off:no_answer:TypeError`, `remove:refused:internal_error`).
 13. **Tours.** The Notifications and app page has a page tour (the install control, the switch, the device list), and the welcome tours
     of administrators, sellers and other staff have one step pointing at the Notifications tab.
 

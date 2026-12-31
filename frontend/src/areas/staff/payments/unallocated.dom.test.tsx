@@ -114,12 +114,12 @@ describe('asking', () => {
     shell(CASHIER);
     fireEvent.click(await screen.findByRole('button', { name: 'Put on a loan or account' }));
     const ask = screen.getByRole('button', { name: 'Ask for approval' }) as HTMLButtonElement;
-    expect(ask.disabled).toBe(true);
+    expect(ask.getAttribute('data-not-ready')).toBe('true');
     fireEvent.change(screen.getByLabelText('Loan or savings account identifier'), { target: { value: 'not an id' } });
     expect(screen.getByText(/Paste the loan or account identifier/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Loan or savings account identifier'), { target: { value: LOAN } });
     fireEvent.change(screen.getByLabelText('Why'), { target: { value: 'Paid by the borrower\'s sister' } });
-    expect(ask.disabled).toBe(false);
+    expect(ask.getAttribute('data-not-ready')).toBeNull();
     fireEvent.click(ask);
     fireEvent.click(ask);
     await waitFor(() => expect(api.allocate).toHaveBeenCalledTimes(1));
@@ -149,6 +149,6 @@ describe('asking', () => {
     fireEvent.change(screen.getByLabelText('Why'), { target: { value: 'Paid by a relative' } });
     fireEvent.click(screen.getByRole('button', { name: 'Ask for approval' }));
     expect(await screen.findByText('That loan cannot take a payment now.')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Ask for approval' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Ask for approval' }).getAttribute('data-not-ready')).toBeNull();
   });
 });

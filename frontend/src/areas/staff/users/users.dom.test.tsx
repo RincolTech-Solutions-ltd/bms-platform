@@ -150,6 +150,20 @@ describe('the invite form', () => {
     expect(api.invite).not.toHaveBeenCalled();
   });
 
+  // Issue #1783: half a number is not a wrong number yet.
+  it('says a phone number is wrong once the box is left, not while it is typed', async () => {
+    shell(<InviteScreen />);
+    await rolesReady();
+    const phone = screen.getByLabelText('Phone number');
+    act(() => phone.focus());
+    for (const value of ['07', '0712']) fireEvent.input(phone, { target: { value } });
+    expect(screen.queryByText(/Use a Uganda mobile number/)).toBeNull();
+    expect(phone.getAttribute('aria-invalid')).toBe('false');
+    act(() => phone.blur());
+    expect(screen.getByText(/Use a Uganda mobile number/)).toBeTruthy();
+    expect(phone.getAttribute('aria-invalid')).toBe('true');
+  });
+
   it('shows the plain-language description of the chosen role and asks for a branch unless it is the administrator', async () => {
     shell(<InviteScreen />);
     await fillInvite();

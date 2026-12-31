@@ -147,13 +147,14 @@
   /* A long value (what the loan is for) wraps at its spaces; it never squeezes its label to a letter a line (walkthrough slice 3,
      #1197). Money is never broken inside a figure. */
   grid-template-columns: minmax(min-content, 1fr) minmax(0, max-content);
+  align-items: baseline;
   gap: var(--space-2) var(--space-3);
   margin: var(--space-3) 0 0;
 }
 
+/* A label is of its amount's size and on its baseline (issue #1778). */
 .ln-facts dt {
   color: var(--color-text-muted);
-  font-size: var(--text-sm);
 }
 
 .ln-facts dd {
@@ -493,7 +494,7 @@
    shows several cards); the chosen card has a 2px ring all round (the focus colour), never a stripe on one edge. */
 .lp-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
   gap: var(--space-4);
   margin-bottom: var(--space-6);
 }
@@ -516,8 +517,20 @@
   font-size: var(--text-lg);
 }
 
+/* Export stands beside the heading, never on a row of its own under the switch (issue #1778). */
+.lp-made-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tap-gap);
+}
+
+.lp-made-head > h2 {
+  margin: 0;
+}
+
 .lp-made > .segmented {
-  margin-bottom: var(--space-4);
+  margin-block: var(--space-3) var(--space-4);
 }
 
 .lp-best {
@@ -790,16 +803,6 @@
 .ll-nav {
   margin-top: var(--space-5);
   padding-bottom: calc(var(--tap) + var(--space-6));
-}
-
-/* How my lending is doing (issue #1418): a level just opened starts under the bar that stays at the top. */
-.lp-made {
-  scroll-margin-top: calc(var(--under-the-bars, 56px) + var(--space-2));
-  /* The trail that appears over the chart must not push the page on: the browser would hide this part's heading to hold the rest still. */
-  overflow-anchor: none;
-}
-.lp-made-tall {
-  min-height: 100vh;
 }
 
 /* The one save bar inside a lending form on a phone (issue #1407): the form ends at the bar, with no room kept under it. */

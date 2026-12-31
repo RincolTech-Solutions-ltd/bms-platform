@@ -73,6 +73,7 @@ import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, ReceiptPhotoChoice, receiptRowValue, s
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { Reach } from '../../../offline/not-the-internet';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Record a sale (FR-RET-04, FR-RET-05). One idempotency key per draft, kept with the draft in this
 // tab until the sale is saved or the draft is cleared: a double tap, a retry after a lost answer or a
@@ -210,7 +211,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   onStarted?: () => void;
   onSaved?: (sale: Sale, received?: number) => void;
   /** ADR-067: the sale was kept on this phone to send later. */
-  /** The sale is kept on the phone; `photoLeft` when a photo had been chosen for it, which stayed behind (issue #1739). */
+  /** The sale is kept on the phone; `note`: what stayed behind, its photo (issue #1739) or a changed buyer (issue #1793). */
   onQueued?: (item: OutboxItem, note: string | null) => void;
   /** Told while the form shows only what became of an earlier sale, so the page hides what does nothing then. */
   onFirst?: (shown: boolean) => void;
@@ -1402,6 +1403,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
   const waiting = online && drawnAt !== branchId && capabilityOn(me, 'retail', BRANCH_ROLES) && (me.permissions ?? []).includes('retail.stock.read') && roles === undefined;
   const [sale, setSale] = useState<Sale | null>(null);
   const [queued, setQueued] = useState<{ item: OutboxItem; note: string | null } | null>(null);
+  useFromTheTop(sale ?? queued);
   const [received, setReceived] = useState<number>();
   const [round, setRound] = useState(0);
   // Sell here without it: the item named in the address is forgotten.

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { RouterProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { RouterProvider, createBrowserHistory, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { createRoot } from 'react-dom/client';
 import { retail } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
@@ -17,13 +17,17 @@ try {
 } catch {
   // Private windows may refuse storage; the prompt would show once, not fail the page.
 }
-const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/more'] }) });
-(window as unknown as { appRouter: typeof router }).appRouter = router;
+// ?history=browser stands on the browser's own address, as the app does: a view kept there (a drill, Gross or Net) is a step the router hears.
+const browser = new URLSearchParams(window.location.search).get('history') === 'browser';
+if (browser) window.history.replaceState(null, '', '/staff/more');
+const router = createRouter({ routeTree: appRouter.routeTree, history: browser ? createBrowserHistory() : createMemoryHistory({ initialEntries: ['/staff/more'] }) });
+const queries = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+Object.assign(window, { appRouter: router, shopApi: retail, queries });
 /** Makes the shop's customer owe for one sale, and gives the address where a payment is taken from them (issue #1510). */
 (window as unknown as { payPage: () => Promise<string> }).payPage = async () => `/staff/retail/credit-sales/pay/${await owingCustomer(retail, mockMe('admin').branches?.[0]?.id ?? '')}`;
 
 createRoot(document.getElementById('root') as HTMLElement).render(
-  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })}>
+  <QueryClientProvider client={queries}>
     <RouterProvider router={router} />
   </QueryClientProvider>,
 );

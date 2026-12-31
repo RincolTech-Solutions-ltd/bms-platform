@@ -24,6 +24,7 @@ import { Card, RowList } from '../../../app/ui/ListRow';
 import { PageDays } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useWhileHere } from '../../../app/ui/still-here';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Pieces shared by the cash book screens (ADR-022): a date field that cannot be in the future, the
 // date window of a list or report, the success message, the Void action and the records grouped by
@@ -253,6 +254,7 @@ export function VoidRow({ label, value, ...props }: Omit<Parameters<typeof VoidA
  */
 export function useSavedFor<T>(branchId: string | null): [T | null, (value: T | null) => void] {
   const [state, setState] = useState<{ branchId: string | null; value: T } | null>(null);
+  useFromTheTop(state);
   return [savedFor(state, branchId), (value) => setState(value === null ? null : { branchId, value })];
 }
 

@@ -67,7 +67,12 @@ back to what opened it.
     first missing field. The kit's `Field` does all of this, and the lending forms (`form-fields.tsx`) follow it.
     Typing again in a field already flagged never swaps its words on each key: the line keeps what was wrong at the last
     leave or send, goes as soon as the value is right, and a value that goes wrong again while being typed is said at the
-    next leave or send (issue #1153: Name your shop, Amount received). An error that is not a `Field` follows the same rule:
+    next leave or send (issue #1153: Name your shop, Amount received). An error that is not a `Field` follows the same rule
+    through `useLateWords` (`app/ui/late-words.ts`, issue #1783): its words wait only while the person is typing in the very box they are
+    about, and are said when the box is left, on Enter, or on a press of a button. Everything else is said at once: a scan, plus and minus, a
+    change made elsewhere, another box's problem. Words said before go as soon as they are not what is wrong any more. The red edge
+    (`aria-invalid`) comes with the words; `data-needed` is on the wrong box from the start, so the first press of Save goes to it. The send
+    button is `notReady`, never `disabled`: Enter does nothing at all in a form whose button is off.
     Buy stock's "Enter a quantity for at least one branch." shows once a line typed in is left or Save is pressed, never the
     moment the line is added nor for a line only passed by, so Add an item under it never moves (issue #1203). A press of
     Save still leads to the line in the same click: its first quantity box is `data-needed` while the line is held, and
@@ -147,7 +152,8 @@ back to what opened it.
 15. Toasts are dark and neutral, at the bottom (at the top instead while the bottom place would cover the field being typed
     in, such as the quantity box an "Added ..., type how many" toast asks for, and the top would not, issue #1203), with an icon, for 4 seconds (8 with an Undo; the owner's ask in issue #824), with at most one action.
     Beside a message of more than 20 letters the words keep at least 176 px; where the button does not fit beside that, it stands on a line of its own under them,
-    at the end, and its own words never wrap (issue #1695). An error is never
+    at the end, and its own words never wrap (issue #1695). A long message wraps inside the screen's margins and never runs past its edges, nor past `--page-line` on a laptop:
+    a rule for the width of a page's text must leave `.toast` out (issue #1783, `layout/phone-faults.layout.test.ts`). An error is never
     a blocking dialog. Sign-in and the invitation page say an error in an error toast as well as in their error line (issue
     #122); the line stays on the page and is the one read out, so that toast is silent and carries no button. The toast shows
     only while the line does, so the next attempt and the step after it never keep an old error, and a second failure
@@ -679,7 +685,9 @@ back to what opened it.
     and amount pairs, `Figures` (`app/ui/Figures.tsx`): label left and amount right, or `columns` with each label above its amount;
     never a sentence in a narrow column. A label with its "?" stands at the left and its amount at the right, on one line and one baseline, and
     every row of such a list is as tall as the 48px of the "?", with one or without (issue #1776, `app/ui/amounts.css`,
-    `layout/figure-rows.layout.test.ts`); the amount goes under its label only where the two do not fit. A main figure with a "?" puts both
+    `layout/figure-rows.layout.test.ts`); the amount goes under its label only where the two do not fit. In a `ListRow` too the amount goes under the words where they do not
+    fit beside each other, never over them, and the arrow keeps its place at the right in the middle of the row (issue #1778). The values
+    beside a chart come from `axisOf` (`insights/charts.tsx`), so no two are written in one place. A main figure with a "?" puts both
     its label and what it covers beside it (`.key-figure-head`). A big figure stands in a box that is its container and
     takes its size from it (`cqi`), so ten digits and a minus fit with text 1.3 times larger, and never below the text beside it. Figures
     in cards beside each other keep their size and follow the person's text size: a card whose figure does not fit takes the row. `components/amounts-guard.test.ts` reads the
@@ -800,6 +808,10 @@ back to what opened it.
     A laptop has **one shop picker**, at the top of the side menu, and **one help button**, at the top right; a phone has the shop in its bar
     and the help in its account menu. A page brings neither. The menu always lights one row, on a detail page too (`page-home.ts`): a page
     whose address does not say which page it belongs to is listed there. `page-frame-guard.test.ts` and `shop-here-layout.dom.test.tsx` hold it.
+    A page stands where the person expects it (issue #1783, `app/ui/kept-place.ts`). A part that changes in the address, such as Made so far by
+    year and month, stays in sight: `usePartInPlace` and the class `kept-part`; a switch of the same figures (Gross or Net) moves nothing, and
+    Back stands where the person left. What takes the place of a form once it is saved is read from its top, the title clear of the bar:
+    `useFromTheTop(what was saved)`. `layout/phone-faults.layout.test.ts` holds both.
 
 ## Lists of money (issue #1509)
 
@@ -888,4 +900,5 @@ back to what opened it.
 
 76. A request that is safe to repeat and got no answer is not a failure yet: send it again, then ask the server what it holds, and only then say
     that it did not work. The words say what is so ("Notifications are not on yet."), then one thing to do, each one short sentence, with Try
-    again in the same place and never only a pointer to another page. A wait that can be long has an end, and says how long it can take.
+    again in the same place and never only a pointer to another page. It holds for turning off and removing too, and what a person turned off is
+    never turned on again by the app itself (issue #1782). A wait that can be long has an end, and says how long it can take.

@@ -243,7 +243,7 @@ export function EvaluationPage() {
       {/* Where money is leaking (#1152, ADR-195), in the caller's own profit scope. */}
       <LeakageCard />
       {!(summary.data && branches.length === 0) && (
-        <ProfitDrill shop={drillShop} shopName={drillShop ? nameOf(drillShop) : together} basis={basis} onBasis={setBasis} />
+        <ProfitDrill at={shop} shop={drillShop} shopName={drillShop ? nameOf(drillShop) : together} basis={basis} onBasis={setBasis} />
       )}
       {/* Drawn while the cards load too, so the page tour finds Rows to show; left out only when there is nothing to open. */}
       {!(summary.data && branches.length === 0) && (
