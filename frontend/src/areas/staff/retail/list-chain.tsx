@@ -1,6 +1,5 @@
-import { overlayOpen } from '../../../app/back';
 import { hashKey, onlineManager, useInfiniteQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ListRow } from '../../../app/ui/ListRow';
 import { Segmented } from '../../../app/ui/Segmented';
 import { ReportTool, showRange } from '../../../app/ui/PeriodPicker';
@@ -79,8 +78,8 @@ export function useListView<L extends string>(
     shutAll: () => drill.go(() => new Map()),
     /** Cuts the open path back above `key` in place: a choice the list no longer has (useMissingChoice). */
     trim: (key: string) => drill.swap((o) => shutGroup(o, key)),
-    /** Shuts `key` because the days chosen have none of it: the next Back is one level up (issue #1814). */
-    leave: (key: string) => drill.leave((o) => shutGroup(o, key)),
+    /** Keeps the address and Back to what the days chosen leave open (issues #1814, #1816). */
+    within: drill.within,
   };
 }
 export type ListViewState<L extends string> = ReturnType<typeof useListView<L>>;
@@ -318,17 +317,11 @@ export function ListChain<L extends string, G extends TreeGroup>({ range, rootLa
   const outside = outsideDays(given.view.open, { from: range.from, to: range.to });
   const view = outside === undefined ? given.view : { ...given.view, open: shutGroup(given.view.open, outside) };
   const shared = { ...given, view };
-  const leave = useRef(given.view.leave);
-  leave.current = given.view.leave;
-  useEffect(() => {
-    if (outside === undefined) return;
-    const close = () => {
-      if (!overlayOpen()) leave.current(outside);
-    };
-    close();
-    window.addEventListener('popstate', close);
-    return () => window.removeEventListener('popstate', close);
-  }, [outside]);
+  const { within } = given.view;
+  useEffect(() => within((open) => {
+    const at = outsideDays(open, { from: range.from, to: range.to });
+    return at === undefined ? open : shutGroup(open, at);
+  }), [within, range.from, range.to]);
   const [here, setHere] = useState<{ level?: L; sel: ListSelection }>({ level: chain[0], sel: range });
   // Review of #1162: a path that does not follow the levels drawn now, in their order (Back onto a step written under an older
   // Group by order: the year first, the supplier now), opens nowhere; it is cut back to the top in place, so the screen never

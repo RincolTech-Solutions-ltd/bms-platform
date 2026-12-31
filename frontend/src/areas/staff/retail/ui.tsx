@@ -1,13 +1,14 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { PlacedTitle, ReportToolsPlace } from '../../../app/ui/PeriodPicker';
 import { Link, useRouter } from '@tanstack/react-router';
-import { useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { TOAST_MS, useToast as useToastOf } from './toast';
 import { Highlight } from '../../../app/ui/SearchBox';
 import { ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { CountInput, countChangeHandler, countDigits, groupDigitRuns, groupedCount, nextCaretKept } from '../../../app/ui/MoneyInput';
-import { repeatable, type Me } from '../../../api/client';
+import { SIGN_IN_READ, repeatable, type Me } from '../../../api/client';
+import { onSignInPause, signInPause } from '../../../auth/session';
 import { RETAIL_CURRENCY, RetailError, retail, type BranchRole, type Product } from '../../../api/retail';
 import { ALL_BRANCHES, branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
@@ -146,8 +147,12 @@ export function changeFailureText(error: unknown, queryClient?: QueryClient): st
 }
 
 export function Problem({ error }: { error: unknown }) {
+  // While the notice above the page says the sign-in could not be checked, the page does not say it again (issue #1816).
+  const noticeSaysIt = useSyncExternalStore(onSignInPause, signInPause, signInPause) !== null;
   if (!error) return null;
-  return <p role="alert" className="alert alert-danger">{errorWords(error)}</p>;
+  const words = errorWords(error);
+  if (noticeSaysIt && words === SIGN_IN_READ) return null;
+  return <p role="alert" className="alert alert-danger">{words}</p>;
 }
 
 /**

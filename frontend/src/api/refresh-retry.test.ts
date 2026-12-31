@@ -59,7 +59,7 @@ import { getAccessToken, setAccessToken } from '../auth/session';
 // The tokens are shaped like real ones (header.claims.signature), so the person they are for can be read: test-person-a
 // in both, with an expired and a fresh one. A token this page cannot read never counts as the same person (review of #1349).
 import { branches } from './branches';
-import { APP_UPDATING_CHECK, api, droppedConnection, updatingRetry } from './client';
+import { APP_UPDATING_CHECK, APP_UPDATING_MAYBE_SAVED, api, droppedConnection, updatingRetry } from './client';
 import { sendFeedback } from './feedback';
 import { RetailError, retail } from './retail';
 
@@ -346,6 +346,18 @@ describe('a server that refuses the tokens it gives out (issue #1539)', () => {
     expect(failure.status).toBe(401);
     expect(failure.message).toMatch(/^Your sign-in could not be checked\. You are still signed in and nothing you saved is lost\./);
     expect(failure.message).toContain('not sent');
+  });
+
+  it('a save with a key that a gateway may have let through, refused after that, says it may have been saved (issue #1816)', async () => {
+    updatingRetry.delayMs = 0;
+    // 1: refused (401). 2: sent again with the new token, and a gateway answers. 3: sent again after that, and refused.
+    server.answer = () => {
+      server.valid = 'none';
+      return new Response('<html>Bad gateway</html>', { status: 502, headers: { 'content-type': 'text/html' } });
+    };
+    const failure = await retail.createPurchase(purchase, 'test-key-1816-b').catch((e: Error) => e) as RetailError;
+    expect(server.writes).toHaveLength(3);
+    expect(failure.message).toBe(APP_UPDATING_MAYBE_SAVED);
   });
 
   it('a list refused says in plain words that the sign-in could not be checked, before the wait and during it (issue #1816)', async () => {

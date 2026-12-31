@@ -84,7 +84,7 @@ export function SalesItems({ filter, from, to, picked, view, shops, onShop, swit
     );
   }
 
-  const split = !wait && !chosen && soldAs.length > 0 && <SoldAsCard groups={soldAs} view={view} onPick={onSoldAs} />;
+  const split = !wait && !chosen && soldAs.length > 0 && <SoldAsCard groups={soldAs} total={count} view={view} onPick={onSoldAs} />;
   const facts = ((!phone && split) || shops.length > 1) && (
     <>
       {!phone && split}

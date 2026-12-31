@@ -3241,6 +3241,8 @@ ADR-242, FR-RET-149.
   A row opens All items narrowed to what was sold that way (`by=items&sold=`), one step, so Back returns; the line "All > Wholesale" takes the filter off, and the big
   amount says "Wholesale, sold this week".
 - **Sales analysis** has a part "Sold as" right under the totals, each row opening in place to its items, at most as many as Rows to show.
+- **Both kinds in one sale** (issue #1821): only where the numbers of sales of the rows come to more than the total, one muted line under the rows, on all three
+  pages: "A sale with both kinds counts in both rows."
 - **The small word.** A sale with goods sold at a list says its name in the muted line, "Wholesale", or "part Wholesale" when other goods in it went at the
   shop's own price. Retail is never marked. The lines of an opened sale say "Price list Wholesale" as before.
 - **Evening report.** "Wholesale sales" is a row under the total, and one line in the message; the picture and the PDF are as they were.

@@ -477,3 +477,14 @@ answer after a renewal is lost, nothing is counted and nothing waits; each try t
 
 **Consequences.** The phone recovers by itself within a minute of the server being right again. Until then each open tab renews once a
 minute. **Tests.** `refresh-retry.test.ts`, `post-file.test.ts`, and `route.dom.test.tsx` of the staff area and of the platform console.
+
+### Added on 2027-01-01 (issue #1816), after the live check
+
+1. A request sent again with the token just given out and refused once more says the same from the first time, not only once renewing waits: a
+   save, an upload and feedback say that the sign-in could not be checked and that it was not sent, and a list that it could not be shown. The
+   status stays 401, which the outbox reads as not taken in (code `sign_in_unchecked`). A save that a gateway may have let through on the way
+   still says that it may have been saved.
+2. While the notice above the page says it, the page under it does not say it again. Any other fault is still said where it is.
+3. Once the server takes the sign-in, whatever had failed to load is read again by itself (`app/sign-in-back.ts`). What loaded well is left alone.
+
+**Tests.** The files above and `sign-in-back.dom.test.tsx`.

@@ -36,6 +36,7 @@ price inside a wholesale sale, and a customer's sale can hold both. Counting who
 ## Consequences
 
 - One sale can count in both rows, so the numbers of sales under the rows can add up to more than the sales of the page. The amounts and the profit never do.
+  Where it shows, one line under the rows says so (issue #1821).
 - The AI brief's figure for sales at a list now counts a line whose price was changed by hand as well, by the same rule.
 - A list that is deleted is not possible while a sale line names it, so a row always has a name.
 - An older phone app ignores the new fields; this app with an older server shows no split.

@@ -163,7 +163,7 @@ export function SalesDays({ from, to, picked, day, onDay, method, onMethod, shop
     );
   }
 
-  const split = !wait && soldAs.length > 0 && <SoldAsCard groups={soldAs} view={view} onPick={onSoldAs} />;
+  const split = !wait && soldAs.length > 0 && <SoldAsCard groups={soldAs} total={count} view={view} onPick={onSoldAs} />;
   const facts = !wait && ways.length > 0 && (
     <>
       {!phone && split}
