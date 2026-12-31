@@ -9,8 +9,9 @@
 -- does not read the column, the triggers fill it for its writes too, and a list with a set of 0 is held to its prices by it as well.
 --
 -- Locks: ADD COLUMN takes ACCESS EXCLUSIVE on retail_price_lists, and each trigger SHARE ROW EXCLUSIVE on its table, until the commit.
--- The backfill touches one row for each list that was given. With lock_timeout the migration fails and is retried, rather than
--- every sale queueing behind it.
+-- The backfill touches one row for each list that was given. With lock_timeout the migration fails rather than every
+-- sale queueing behind it. Nothing is left behind then, but the server does not try again by itself: deploy/pull-staging.sh passes over a
+-- failed tag until state/last_failed_tag is removed or a newer build comes.
 
 SET LOCAL lock_timeout = '5s';
 

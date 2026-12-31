@@ -1,5 +1,5 @@
 {
-  "text": "Staff keep to a price list's prices also when its minimum profit is set to 0.",
+  "text": "A price list with a minimum profit of 0 now holds staff, also on a sale without a list.",
   "to": "/staff/retail/settings",
   "module": "retail",
   "capability": "price_lists",

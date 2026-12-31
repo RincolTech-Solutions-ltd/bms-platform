@@ -277,7 +277,7 @@ attached to the list, about twelve phone screens away, and then anyone who may c
   list off.
 - **Which lists count off the list:** those switched on, with no set of their own. A list with a set is judged by that set, so its prices say
   nothing about the least. A list given to a customer or to a group holds a price for them, and a special price must not
-  lower the limit for everybody: it counts only for an item that no list for more people prices (issue #1789, below). Then it does count, since a walk-in should not be sold below the
+  lower the limit for everybody: it counts only for an item that no list of an earlier step prices (issue #1789, below). Then it does count, since a walk-in should not be sold below the
   best price a chosen buyer gets, and since many shops keep their one wholesale list on a group. The list named Wholesale is for everybody
   whoever else has it, so giving it to one customer does not switch the limit off.
 - **An edit of a sale:** a line left as it was is not judged, so how a sale was paid can always be put right. A line whose quantity changed is
@@ -325,25 +325,28 @@ of a list price with a thin profit.
 **What #1789 settled (31 Dec 2026, migration V207).** Each is the default an owner would expect, with nothing to switch:
 
 - **A set of 0 on a price list is no set.** Before this amendment it was the way to sell from a list at a small profit. The buying price is the floor either way, so
-  the only difference was that staff could go below the price the owner typed. Now they cannot. One amount above 0 in the set, and the set decides. On a category a set of 0 stays
+  the only difference was that staff could go below the price the owner typed. Now they cannot. Like any list without a set, it also counts for sales without a list: where it is the cheapest of its step, its
+  price is the limit there, which can be lower than before. One amount above 0 in the set, and the set decides. On a category a set of 0 stays
   what it is: it takes the category out of the general bands. An owner who does want staff to bargain from such a list down to the buying price gives them
   `retail.price.edit`, or puts a set of 1 on it.
-- **The limit off a list goes by the lists made for the most people** that price the item: those for everybody, else those of a group that is on, else the special
-  ones. A list for everybody is one never given to anybody, or the one named Wholesale. So a main list under another name that a group buys at goes before a
-  special list of one customer. Two lists of two groups still count alike, and the lower price is the limit.
+- **The limit off a list goes by four steps**, and of the lists that price the item only those of the first step found count: 0, never given to anybody, or named
+  Wholesale; 1, given before, and no customer and no group that is on has it now; 2, of a group that is on; 3, of a customer. So a main list under another name that a
+  group buys at goes before a special list of one customer. Among lists of one step the lower price is the limit, also with two lists of two groups. The steps never give a lower limit than before:
+  the lists nobody has went first then too, and steps 0 and 1 only split them, as steps 2 and 3 split the others.
 - **A special list stays special.** The server remembers that a list was given (`retail_price_lists.given_at`), so switching a group off or moving the last customer
-  off its list does not make a special price the limit for everybody. V207 marks the lists given before from the audit log. A list for everybody that one customer once had
-  is then special too: its price stops counting off the list where a list that was never given prices the item, and staff choose it on the sale as before.
+  off its list does not make a special price the limit for everybody where a list that was never given prices the item. V207 marks the lists given before from the audit log. A main list that one customer once had
+  is in step 1 too: it stops counting off the list only where a list that was never given prices the item, and staff choose it on the sale as before.
   A mark "for everybody" on the list was the other way, and is one more setting to know about.
 - **An earlier `sale_date` is no way to an older price.** A new sale dated before today is held, for whoever may not set prices, to the limits of that day and of today.
   Asking for `retail.entry.backdate` was the other way, but a sale has never asked for it (ADR-120 decision 7), and who may date a sale is another question than what it may cost. No screen
   sends such a date. A correction keeps the day and the prices of its sale; a sale made with no network keeps its own rule.
 - **The buying price can still be felt out**, and this is accepted. A price that is refused at the buying price and taken one shilling above it says what it is, on the
-  live check and on the sale itself, as it did before there were lists. Hiding it would mean refusing good sales or not saying why. The check stays limited to 180 a minute for each
-  person. Every answer keeps the figure for whoever may see it.
+  live check and on the sale itself, as it did before there were lists. Hiding it would mean refusing good sales or not saying why. The limit on the number of checks keeps the server quick and is no protection: halving finds a price in
+  some 20 tries. Every answer keeps the figure for whoever may see it.
 - **An app older than the server** says "The selling price is too low." of a rule it does not know, and nothing about the buying price.
 
-**Watch for:** yes or no while typing tells a patient seller where the limit is, also of a list they may not open; the rate limit only slows that. A new caller that judges a sale price asks `SalesPricing.hold`, not the floor alone, or staff can go below the list. V205 replaces
+**Watch for:** yes or no while typing tells a seller in a few tries where the limit is, also of a list they may not open; the rate limit does not stop that. Where money is leaking does not know the moment of a late sale (FR-RET-153), so it can count one
+that has no mark. A new caller that judges a sale price asks `SalesPricing.hold`, not the floor alone, or staff can go below the list. V205 replaces
 two functions, adds one empty column and moves no data; during a release swap the server of before reads the new floor, so for those minutes anyone who may type a price
 can go down to the cost on such a list. Going back to the release before does the same until the two functions of V200 are put back. A list that is
 switched off before a sale made offline arrives no longer prices it, so that sale is judged by the retail bands.

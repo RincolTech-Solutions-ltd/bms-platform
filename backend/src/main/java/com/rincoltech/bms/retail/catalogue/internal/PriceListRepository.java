@@ -192,7 +192,7 @@ class PriceListRepository {
 
     /**
      * As {@link com.rincoltech.bms.retail.catalogue.RetailPricing#limitingPrices}, or for the one list {@code only} as its
-     * {@code pricesIn}; {@code everybodys} is for everybody whoever has it, and any other list given once stays special (V207). A
+     * {@code pricesIn}; {@code everybodys} is for everybody whoever has it, and any other list given once stays behind those never given (V207). A
      * price changed or taken off within its day ends the day before (V199), at {@code decided_at}: of those that ended so after
      * {@code at}, the first to end is the one that stood at that moment, before the price of the day itself. A price set after {@code at} is
      * left out: it was set at {@code created_at}, when it reached the server, or before that by the time of the phone it was kept
@@ -203,8 +203,9 @@ class PriceListRepository {
         return jdbc.sql("""
                         SELECT DISTINCT ON (l.id, i.unit_id, i.min_qty) l.id,
                                CASE WHEN lower(l.name) = lower(:everybodys) OR l.given_at IS NULL THEN 0
-                                    WHEN EXISTS (SELECT 1 FROM retail_customer_groups g WHERE g.price_list_id = l.id AND g.active) THEN 1
-                                    ELSE 2 END AS whose,
+                                    WHEN EXISTS (SELECT 1 FROM retail_customer_groups g WHERE g.price_list_id = l.id AND g.active) THEN 2
+                                    WHEN EXISTS (SELECT 1 FROM retail_customers c WHERE c.price_list_id = l.id) THEN 3
+                                    ELSE 1 END AS whose,
                                i.unit_id, u.factor, u.active IS FALSE AS off, i.min_qty, i.price_minor
                           FROM retail_price_list_items i
                           JOIN retail_price_lists l ON l.id = i.price_list_id AND l.active

@@ -93,13 +93,15 @@ public interface RetailPricing {
 
     /** A list for everybody: never given to a customer or a group, or named Wholesale. */
     int FOR_EVERYBODY = 0;
+    /** A list somebody had: no customer and no group that is on has it now. */
+    int NOBODYS_NOW = 1;
     /** The list of a customer group that is on. */
-    int FOR_A_GROUP = 1;
-    /** A special list: given to a customer, or to a group that is off by now, or to either of them before. */
-    int SPECIAL = 2;
+    int FOR_A_GROUP = 2;
+    /** The list of one customer or more, and of no group that is on. */
+    int FOR_A_CUSTOMER = 3;
 
     /**
-     * {@code whose}: for whom the owner made the list (issue #1789), the smallest number for the most people.
+     * {@code whose}: who has the list (issue #1789), one of the four steps above; of the lists that price an item the lowest step counts.
      * {@code size}: how many pieces the unit holds, null for the piece. {@code off}: a pack that is switched off, whose price
      * still limits the piece when the list has no other (issue #1790).
      */

@@ -464,8 +464,8 @@ class SalesPricing {
 
     /**
      * The prices of the item in each list that limits what staff may type off a list. A special price must not lower the limit
-     * for everybody, so of the lists that price the item only those made for the most people count: the ones for everybody, else
-     * those of a group, else those of a customer (issues #1787, #1789).
+     * for everybody, so of the lists that price the item only those of the first step count: never given or named Wholesale, else
+     * given before and nobody's now, else of a group, else of a customer (issues #1787, #1789).
      * The price of a pack that is switched off counts only when those lists have no other for the item (issue #1790).
      */
     private Map<UUID, List<LimitingPrice>> counting(Sold sold, LocalDate on, Instant at) {
