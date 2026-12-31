@@ -287,6 +287,12 @@ class RetailListPriceFloorIT extends IntegrationTest {
 
     UUID buyer(String name, String field, UUID value) {
         UUID id = RetailTestSupport.id(api.post("/customers", Map.of("name", name), ADMIN));
+        pricing(id, Map.of(field, value));
+        return id;
+    }
+
+    /** The group and the own list of a customer, replaced. */
+    void pricing(UUID id, Map<String, Object> to) {
         String version = null;
         for (JsonNode c : api.get("/customers", ADMIN).getBody().get("items")) {
             if (c.get("id").asString().equals(id.toString())) {
@@ -296,11 +302,10 @@ class RetailListPriceFloorIT extends IntegrationTest {
         ok(api.call(
                 HttpMethod.PUT,
                 "/customers/" + id + "/pricing",
-                Map.of(field, value),
+                to,
                 OWNER,
                 "*",
                 Map.of("If-Match", String.valueOf(version))));
-        return id;
     }
 
     // ---- the rule --------------------------------------------------------------------------
@@ -372,6 +377,30 @@ class RetailListPriceFloorIT extends IntegrationTest {
         // Taken off the list again, the price in it counts.
         bands(500L);
         refused(sell(item, 6_999L, STAFF));
+    }
+
+    /** Before a list held its prices by itself, a set of 0 was the way to sell from it at a small profit (issue #1789). */
+    @Test
+    void aSetWithNoMinimumProfitLeavesTheListToItsOwnPrices() {
+        bands(500L, set("Test Zero", 0, List.of(), List.of(wholesale)));
+        UUID item = item("ZERO-SET", 5_000, 9_000);
+        price(item, 7_000);
+        assertThat(refused(sell(item, 6_999L, STAFF))).contains("UGX 7,000, the price in Test Wholesale");
+        assertThat(lowest(item, piece, "1", "list_price", STAFF)).isEqualTo(7_000);
+        assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(7_000);
+        created(sell(item, 5_000L, OWNER));
+        assertThat(typed(wholesale, item, 5_000).get("ok").asBoolean()).isTrue();
+        assertThat(typed(wholesale, item, 4_999).get("rule").asString()).isEqualTo("at_cost");
+        // One amount above 0 is a minimum profit of its own: the set decides, for every cost.
+        Map<String, Object> some = new LinkedHashMap<>(set("Test Zero", 0, List.of(), List.of(wholesale)));
+        some.put(
+                "bands",
+                List.of(
+                        Map.of("from_cost_minor", 0, "min_profit_minor", 0),
+                        Map.of("from_cost_minor", 50_000, "min_profit_minor", 100)));
+        bands(500L, some);
+        created(sell(item, 5_000L, STAFF));
+        refused(sell(item, 4_999L, STAFF));
     }
 
     /** The decision of 12 Dec 2026 on #1067: an item the list has no price for is sold at its own, by the retail rule. */
@@ -746,6 +775,67 @@ class RetailListPriceFloorIT extends IntegrationTest {
         assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(7_000);
     }
 
+    UUID group(String name, UUID list) {
+        return RetailTestSupport.id(api.post("/customer-groups", Map.of("name", name, "price_list_id", list), OWNER));
+    }
+
+    /** The list a whole group buys at goes before the one of a single customer (issue #1789). */
+    @Test
+    void theListOfAGroupGoesBeforeTheOneOfACustomer() {
+        UUID main = list("Test Main");
+        UUID special = list("Test One Buyer");
+        group("Test Shops", main);
+        buyer("Test Buyer 01", "price_list_id", special);
+        UUID item = item("TIERS", 5_000, 9_000);
+        price(main, item, piece, "0", 7_000);
+        price(special, item, piece, "0", 5_500);
+        assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(7_000);
+        // An item only the customer's list prices is held to that one still.
+        UUID only = item("TIERS-ONLY", 5_000, 9_000);
+        price(special, only, piece, "0", 5_500);
+        assertThat(lowest(null, null, only, piece, "1", "owner_price", STAFF)).isEqualTo(5_500);
+    }
+
+    @Test
+    void aSpecialListStaysSpecialWhenItsGroupIsSwitchedOff() {
+        UUID special = list("Test Some Buyers");
+        UUID group = group("Test Group", special);
+        UUID item = item("GROUP-OFF", 5_000, 9_000);
+        price(item, 7_000);
+        price(special, item, piece, "0", 5_500);
+        ok(api.call(
+                HttpMethod.PUT,
+                "/customer-groups/" + group,
+                Map.of("name", "Test Group", "price_list_id", special, "active", false),
+                OWNER,
+                "*",
+                Map.of("If-Match", "1")));
+        assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(7_000);
+    }
+
+    @Test
+    void aSpecialListStaysSpecialWhenItsLastCustomerIsMovedOff() {
+        UUID special = list("Test One Buyer");
+        UUID buyer = buyer("Test Buyer 01", "price_list_id", special);
+        UUID item = item("MOVED-OFF", 5_000, 9_000);
+        price(item, 7_000);
+        price(special, item, piece, "0", 5_500);
+        pricing(buyer, Map.of());
+        assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(7_000);
+        // The same for a group whose list is taken off.
+        UUID some = list("Test Some Buyers");
+        UUID group = group("Test Group", some);
+        price(some, item, piece, "0", 6_000);
+        ok(api.call(
+                HttpMethod.PUT,
+                "/customer-groups/" + group,
+                Map.of("name", "Test Group", "active", true),
+                OWNER,
+                "*",
+                Map.of("If-Match", "1")));
+        assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(7_000);
+    }
+
     void switchOff(UUID list) {
         String path = "/price-lists/" + list;
         ok(api.call(
@@ -819,6 +909,44 @@ class RetailListPriceFloorIT extends IntegrationTest {
             assertThat(then.get("ok").asBoolean()).isFalse();
             assertThat(then.get("lowest_price_minor").asLong()).isEqualTo(7_000);
         }
+    }
+
+    /** Whoever may not set prices cannot date a sale before a rise to sell at the lower price of then (issue #1789). */
+    @Test
+    void anEarlierDateIsNoWayToAnOlderPrice() {
+        LocalDate today = LocalDate.now(BusinessClock.DEFAULT_ZONE);
+        UUID item = item("BACKDATED", 5_000, 9_000);
+        ended(item, 6_000, today);
+        price(item, 7_000);
+        for (UUID list : new UUID[] {wholesale, null}) {
+            for (Long minor : new Long[] {6_000L, 6_999L}) {
+                assertThat(refused(dated(item, list, minor, today.minusDays(1), STAFF)))
+                        .contains("UGX 7,000");
+            }
+            created(dated(item, list, 7_000L, today.minusDays(1), STAFF));
+            created(dated(item, list, 6_000L, today.minusDays(1), OWNER));
+        }
+        // The price of the list itself on that day, with none typed.
+        refused(dated(item, wholesale, null, today.minusDays(1), STAFF));
+        // Correcting a sale of that day goes by its own prices, in the form and at the save.
+        JsonNode old = created(dated(item, wholesale, null, today.minusDays(1), OWNER));
+        created(edit(old, Map.of("qty", "3", "unit_price_minor", 6_100), null, EDITOR));
+        refused(edit(
+                created(dated(item, wholesale, null, today.minusDays(1), OWNER)),
+                Map.of("unit_price_minor", 5_999),
+                null,
+                EDITOR));
+        // One item with the same price on both days sells on either.
+        UUID same = item("BACKDATED-SAME", 5_000, 9_000);
+        ended(same, 6_000, today);
+        price(same, 6_000);
+        created(dated(same, wholesale, null, today.minusDays(1), STAFF));
+    }
+
+    ResponseEntity<JsonNode> dated(UUID product, UUID list, Long minor, LocalDate day, String perms) {
+        Map<String, Object> sale = cash(list, null, line(product, piece, "1", minor));
+        sale.put("sale_date", day.toString());
+        return post("/sales", sale, perms);
     }
 
     @Test
@@ -995,30 +1123,32 @@ class RetailListPriceFloorIT extends IntegrationTest {
 
     /** The live check of Edit this sale for line 1 of the sale at another quantity. */
     boolean keptOk(JsonNode sale, UUID unit, String qty, long minor, String perms) {
+        return keptSaid(sale, unit, qty, minor, perms).get("ok").asBoolean();
+    }
+
+    JsonNode keptSaid(JsonNode sale, UUID unit, String qty, long minor, String perms) {
         return ok(api.post(
-                        "/sales/price-floor-check",
-                        body(
-                                "branch_id",
-                                t.headOffice(),
-                                "product_id",
-                                sale.get("lines").get(0).get("product_id").asString(),
-                                "unit_id",
-                                unit,
-                                "qty",
-                                qty,
-                                "price_minor",
-                                minor,
-                                "price_list_id",
-                                sale.path("price_list_id").asString(null),
-                                "kept_price",
-                                true,
-                                "sale_id",
-                                sale.get("id").asString(),
-                                "line_no",
-                                1),
-                        perms))
-                .get("ok")
-                .asBoolean();
+                "/sales/price-floor-check",
+                body(
+                        "branch_id",
+                        t.headOffice(),
+                        "product_id",
+                        sale.get("lines").get(0).get("product_id").asString(),
+                        "unit_id",
+                        unit,
+                        "qty",
+                        qty,
+                        "price_minor",
+                        minor,
+                        "price_list_id",
+                        sale.path("price_list_id").asString(null),
+                        "kept_price",
+                        true,
+                        "sale_id",
+                        sale.get("id").asString(),
+                        "line_no",
+                        1),
+                perms));
     }
 
     @Test
@@ -1099,6 +1229,39 @@ class RetailListPriceFloorIT extends IntegrationTest {
         created(edit(sale, Map.of("qty", "4"), null, EDITOR));
         assertThat(keptOk(low, null, "4", 3_200, EDITOR)).isFalse();
         refused(edit(low, Map.of("qty", "4"), null, EDITOR));
+    }
+
+    /** Bands whose minimum profit falls as the buying price rises: the lower buying price asks for the higher price (issue #1804). */
+    @Test
+    void aKeptPriceIsEnoughWhenEitherBuyingPriceAllowsIt() {
+        Map<String, Object> falling = new LinkedHashMap<>(set("Test Cables", 0, List.of(category), List.of()));
+        falling.put(
+                "bands",
+                List.of(
+                        Map.of("from_cost_minor", 0, "min_profit_minor", 3_000),
+                        Map.of("from_cost_minor", 4_000, "min_profit_minor", 100)));
+        bands(500L, falling);
+        UUID fell = item("KEPT-EITHER", 5_000, 9_000);
+        JsonNode sale = created(walkIn(fell, piece, "3", 5_200L, STAFF));
+        JsonNode low = created(walkIn(fell, piece, "3", 5_050L, BELOW_COST));
+        // The average is 3,000 now, which asks for 6,000; the one of the sale asks for 5,100.
+        bought(fell, "4994", 999);
+        refused(walkIn(fell, piece, "3", 5_200L, STAFF));
+        assertThat(keptOk(sale, null, "4", 5_200, EDITOR)).isTrue();
+        created(edit(sale, Map.of("qty", "4"), null, EDITOR));
+        // Refused by both, it names the lower of the two.
+        String owner = OWNER + ",retail.sale.void";
+        assertThat(keptSaid(low, null, "4", 5_050, owner)
+                        .get("lowest_price_minor")
+                        .asLong())
+                .isEqualTo(5_100);
+        assertThat(refused(edit(low, Map.of("qty", "4"), null, owner))).contains("UGX 5,100");
+        // The other way: sold at a low buying price, and today's asks for less.
+        UUID rose = item("KEPT-EITHER-UP", 3_000, 9_000);
+        JsonNode cheap = created(walkIn(rose, piece, "3", 5_500L, BELOW_COST));
+        bought(rose, "4997", 7_000);
+        assertThat(keptOk(cheap, null, "4", 5_500, EDITOR)).isTrue();
+        created(edit(cheap, Map.of("qty", "4"), null, EDITOR));
     }
 
     /** The buying price is saved for a piece, and a correction sells the package at the size it has now. */
@@ -1189,6 +1352,23 @@ class RetailListPriceFloorIT extends IntegrationTest {
             assertThat(tooLow(late(list, both, piece, "3", 7_100, sold))).isEmpty();
             assertThat(tooLow(late(list, both, piece, "3", 6_900, sold))).hasSize(1);
         }
+    }
+
+    /** The list had no price for the item when it was sold, so its set did not count for it yet (issue #1804). */
+    @Test
+    void aFirstPriceInAListWithItsOwnSetDoesNotMarkALateSale() {
+        bands(
+                500L,
+                set("Test Cables", 300, List.of(category), List.of()),
+                set("Test Set", 1_000, List.of(), List.of(wholesale)));
+        UUID item = item("LATE-OWN-SET", 5_000, 9_000);
+        Instant sold = Instant.now();
+        price(item, 7_000);
+        Instant after = Instant.now();
+        assertThat(tooLow(late(wholesale, item, piece, 5_500, sold))).isEmpty();
+        assertThat(tooLow(late(wholesale, item, piece, 5_200, sold))).hasSize(1);
+        assertThat(tooLow(late(wholesale, item, piece, 5_500, after))).hasSize(1);
+        assertThat(tooLow(late(wholesale, item, piece, 6_000, after))).isEmpty();
     }
 
     @Test

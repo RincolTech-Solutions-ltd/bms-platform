@@ -249,6 +249,14 @@ describe('the wholesale prices on the page of an item', () => {
     expect(await again.findByText(`Too low to sell at: the lowest price allowed is UGX ${((bulb.cost_minor ?? 0) + 100).toLocaleString('en-US')}.`)).toBeTruthy();
   });
 
+  it('says it too of a list whose set asks for no profit at all (issue #1789)', async () => {
+    const id = await priced(4_400);
+    await shop.changeProfitBands((await shop.profitBands()).version ?? 1, { bands: [], sets: [{ name: 'Test set', bands: [{ from_cost_minor: 0, min_profit_minor: 0 }], category_ids: [], price_list_ids: [id] }] });
+    const s = await open();
+    await openRow(s);
+    expect(await s.findByText('Staff cannot sell below these prices.')).toBeTruthy();
+  });
+
   it('speaks of the lowest price of all lists when several are on (issue #1787)', async () => {
     await priced(4_400);
     await shop.createPriceList({ name: 'Hotels' });

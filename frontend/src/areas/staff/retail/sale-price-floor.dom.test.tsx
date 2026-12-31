@@ -161,6 +161,19 @@ describe('a line priced from a price list with no set of its own (issue #1787)',
     expect(floorWords({ rule: 'owner_price' })).toBe('The selling price is below the lowest price the owner allows.');
   });
 
+  it('says only that the price is too low for a rule this version does not know (issue #1789)', async () => {
+    const later = 'a_rule_of_a_later_version' as 'above_cost';
+    expect(floorWords({ rule: later })).toBe('The selling price is too low.');
+    expect(floorWords({ rule: later, lowest_price_minor: 3500 })).toBe('The selling price is too low. The lowest price allowed is UGX 3,500.');
+    vi.spyOn(retail, 'checkPriceFloor').mockResolvedValue({ ok: false, rule: later });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useFloorChecks(BRANCH, [floorCheckLine('p1', undefined, '1', 100)], true), { wrapper });
+    await waitFor(() => expect(result.current.ok).toEqual([false]), { timeout: 2000 });
+    expect(result.current.words).toEqual(['The selling price is too low.']);
+    expect(result.current.confirm).toBe('Sell at this price anyway');
+  });
+
   it('is held to the buying price for whoever may go below the list, in those words', () => {
     expect(floorWords({ rule: 'at_cost', lowest_price_minor: 3500 })).toBe('The selling price is too low. The lowest price allowed is UGX 3,500.');
     expect(floorWords({ rule: 'at_cost' })).toBe('The selling price is below the buying price.');
