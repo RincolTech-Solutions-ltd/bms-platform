@@ -17,6 +17,9 @@ export interface SetDraft {
   priceListIds: string[];
 }
 
+/** Whether a set asks for a profit at any buying price. One of 0 alone leaves a price list to its own prices, as the server has it (issue #1789). */
+export const asksProfit = (set: Pick<ProfitBandSet, 'bands'>): boolean => !set.bands?.length || set.bands.some((b) => b.min_profit_minor > 0);
+
 /** The name the screen gives the general bands; no set may take it (the server refuses it too). */
 export const GENERAL = 'General';
 

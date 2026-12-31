@@ -2,6 +2,7 @@ import type {
   Customer, CustomerGroup, PriceFloorCheckResult, PriceList, PriceListItem, ProfitBand, ProfitBandSet, ProfitBands, PriceResolution, ResolvedLine, RetailApi, WholesalePrice, WholesaleSaved,
 } from './retail';
 import { filterItems } from '../app/ui/itemFilter';
+import { asksProfit } from '../areas/staff/retail/profit-bands-state';
 import { baseQtyMilli, packPriceFromPiece, packPriceMinor } from '../areas/staff/retail/units-state';
 
 // Fabricated price lists, items and customer groups for VITE_RETAIL_MOCK and for tests (ADR-033, issue #195): the
@@ -68,7 +69,7 @@ export function createPricingMock(env: PricingEnv): PricingMock {
   let bands: ProfitBand[] = [];
   let bandSets: ProfitBandSet[] = [];
   let bandsVersion = 1;
-  const ownSet = (priceListId: string | undefined) => bandSets.find((s) => priceListId !== undefined && s.price_list_ids?.includes(priceListId));
+  const ownSet = (priceListId: string | undefined) => bandSets.find((s) => priceListId !== undefined && s.price_list_ids?.includes(priceListId) && asksProfit(s));
   /**
    * Issue #1064: the bands a line uses, as bms_retail_profit_band_set_in resolves them: the item's category's set, else the general
    * bands. A price list uses its own set, and one without is held to the cost (issue #1787).

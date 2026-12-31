@@ -77,7 +77,7 @@ const milli = (text: string): bigint | null => {
  * edit never changes it). null for a line that is not yet a valid number, so it is not asked. Issue #1787: null too for a line left as
  * it was, which the server keeps as agreed, so how a sale was paid can be put right whatever its prices; and for the item's own
  * price at another quantity, which the server keeps as well. Any other price at another quantity is asked as a kept one, with the sale and
- * the line, so the server judges it by the lower of the buying price saved there and today's (issue #1790).
+ * the line, so the server takes it when the buying price saved there or today's allows it (issues #1790, #1804).
  */
 export function floorCheckLines(form: Pick<EditForm, 'lines'>, sale: Pick<Sale, 'id' | 'lines' | 'customer_id' | 'sale_date'>): (FloorCheckLine | null)[] {
   const start = blankEdit({ ...sale, payment_method: undefined });

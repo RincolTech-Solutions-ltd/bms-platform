@@ -18,6 +18,7 @@ import { PRICE_EDIT, holds } from './permissions';
 import { newerWords } from '../../../offline/entries';
 import { PRICE_FLOOR_DELAY_MS } from './price-floor-state';
 import { priceFlag } from './price-list-state';
+import { asksProfit } from './profit-bands-state';
 import { ScreenLink } from './screen-link';
 import { StaffSwitchHere } from './staff-switch';
 import { Note, money } from './ui';
@@ -65,7 +66,7 @@ export function useWholesale(chosen: string | undefined, items: readonly Pick<Pr
   const list = state.kind === 'one' ? state.list : undefined;
   const bands = useQuery({ queryKey: ['retail', 'profit-bands'], queryFn: () => retail.profitBands(), enabled: on && !offlineMode && holds(me, PRICE_EDIT), retry: false });
   // Said only when it is known: a list that is still to be made has no set, and one with a set is judged by that set.
-  const leastForStaff = state.kind === 'new' || Boolean(list?.made) || (list !== undefined && bands.data !== undefined && !bands.data.sets?.some((s) => s.price_list_ids?.includes(list.id)));
+  const leastForStaff = state.kind === 'new' || Boolean(list?.made) || (list !== undefined && bands.data !== undefined && !bands.data.sets?.some((s) => s.price_list_ids?.includes(list.id) && asksProfit(s)));
   const added = new Set(outbox.map(newItemRef).filter((r): r is string => r !== undefined));
   const asked = useQueries({
     queries: items.map((p) => ({
