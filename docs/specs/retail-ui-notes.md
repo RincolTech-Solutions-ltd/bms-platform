@@ -2051,9 +2051,14 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   another shop in use it changes to the shop of the entry, and the message says which shop you are in now.
   When it cannot, no form opens and the entry says why (issue #1815): "This entry is of Test Shop A, and the shop cannot be switched now: a count on
   your sale is not saved. Connect to the internet, save the count in Sell or press Not now, then tap Fix again.", or "You no longer have Test Shop A,
-  so this entry cannot be changed here. Ask the owner to give you that shop again."
+  so this entry cannot be changed here. Ask the owner to give you that shop again." The owner reads "Test Shop A is not one of your shops now, so this
+  entry cannot be changed here. If it was closed, reopen it in Branches, then tap Fix again." When no form opens, the shop in use stays as it was.
+  **When the page of the form is open already**, the form takes the place of what stood there: the line that the last one is saved, Saved on this
+  phone, or the two buttons of a sale. Count stock and the price of an item open again with what the entry holds.
 - **What a change cannot keep is said first** (issue #1815). A payment of an earlier day on a sale counted when the buyer pays: "The money was taken on
-  30 Dec. If you save the change, the payment is dated today. To keep the first day, tap Send as it was.", in the note at the top. Savings left to the
+  30 Dec. If you save the change, the payment is dated today. To keep the first day, tap Send as it was.", in the note at the top. Someone who may not
+  enter earlier days reads after it "It must be sent today: tomorrow that day is too far back.", and for a day further back, in the place of both, "Send
+  as it was would be refused, because that day cannot be kept." Savings left to the
   suggestion, under the amount: "The suggestion was UGX 400 when you first saved this. It is UGX 900 now, and that is saved if you leave the amount blank."
 - **After Discard** the panel says "Discarded. It is not sent."; "This was discarded already" is for an entry that another tab or an earlier visit
   discarded. Fix and Discard stand as far above Done as Record another stands below it, and Fix is at least 72px wide.

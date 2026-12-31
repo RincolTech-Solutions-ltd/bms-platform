@@ -43,7 +43,7 @@ import { KeptOnPhone, isKept, refusedForCertain, useEntrySave } from '../../../o
 import { keptWords, type Kept } from '../../../offline/entries';
 import { lastOnline } from '../../../offline/connectivity';
 import { newItemsOf } from '../../../offline/catalogue';
-import { draftKey, forgetDraft, newIdempotencyKey, restoredDraft } from './idempotency';
+import { draftKey, forgetDraft, newIdempotencyKey, restoredDraft, useWhenRestored } from './idempotency';
 import { Reach } from '../../../offline/not-the-internet';
 
 // Stock-take (FR-RET-08): count the products of a branch, review the variance the server works
@@ -1117,7 +1117,11 @@ export function StocktakePage() {
   // The item and where it came from belong to the branch the count first opened at: Count another branch starts a plain count.
   const [opened, setOpened] = useState<string | null>(branchId);
   if (opened === null && branchId !== null) setOpened(branchId);
-  const fresh = branchId !== null && branchId === (opened ?? branchId);
+  // Fix put a count back (issue #1815): the sheet takes one in only as it opens, so it opens again, also when the page was open already. The counts typed
+  // here are on the phone as they are typed and come back with it, and what the address asked for was for the first sheet.
+  const [round, setRound] = useState(0);
+  useWhenRestored(COUNT_FIX_DRAFT, () => setRound((n) => n + 1));
+  const fresh = round === 0 && branchId !== null && branchId === (opened ?? branchId);
   return (
     <Gate screen="stocktake" title={WORDS.countStock}>
       {!online && <p role="status" className="alert alert-warning" data-testid="count-offline-before"><Reach>{COUNT_OFFLINE_BEFORE}</Reach></p>}
@@ -1126,7 +1130,7 @@ export function StocktakePage() {
       ) : (
         <>
           {/* Keyed by branch, so a branch switch starts afresh from that branch's own saved count (review of #681). */}
-          <CountSheet key={branchId} branchId={branchId} item={fresh && typeof item === 'string' ? item : undefined} from={fresh && typeof from === 'string' ? from : undefined}
+          <CountSheet key={`${branchId}-${round}`} branchId={branchId} item={fresh && typeof item === 'string' ? item : undefined} from={fresh && typeof from === 'string' ? from : undefined}
             reopen={fresh && typeof finish === 'string' ? finish : undefined} />
         </>
       )}

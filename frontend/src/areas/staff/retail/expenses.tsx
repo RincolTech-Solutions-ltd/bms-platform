@@ -27,7 +27,7 @@ import {
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
-import { newIdempotencyKey, usePersistedDraft } from './idempotency';
+import { newIdempotencyKey, usePersistedDraft, useWhenRestored } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
 import { AddButton, ScreenLink } from './screen-link';
@@ -493,10 +493,11 @@ export function EditFromAddress({ id, day, branch, onDone }: { id: string; day?:
 /** A new expense: the form, then the done screen (or the line that it waits for an administrator). */
 function NewExpense() {
   const { branchId, branchName } = useSingleBranch();
-  const [saved, setSaved] = useSavedFor<Expense>(branchId);
+  const [saved, setSaved] = useSavedFor<Expense>(branchId, 'expense');
   const [round, setRound] = useState(0);
   const [waiting, setWaiting] = useState<number | null>(null);
   const { show, toast } = useToast();
+  useWhenRestored((name) => name.startsWith('expense:'), () => setWaiting(null));
   const leave = useLeave('/staff/retail/expenses');
   return (
     <div data-tour="expense-form">

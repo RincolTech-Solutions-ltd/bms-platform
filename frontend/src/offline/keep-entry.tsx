@@ -10,7 +10,7 @@ import { Reach, useCutOffWords, useSentWhenWords } from './not-the-internet';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
 import { DiscardedHere, WentMeanwhile } from './store';
 import { waitsOn, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
-import { newIdempotencyKey, spendKey } from '../areas/staff/retail/idempotency';
+import { newIdempotencyKey, spendKey, useWhenRestored } from '../areas/staff/retail/idempotency';
 import { useOptionalStaff } from '../areas/staff/context';
 import { Amounts } from '../components/Amounts';
 
@@ -184,6 +184,8 @@ export function useEntrySave(): EntrySave {
   const online = useOnline();
   const branchName = useBranchName();
   const [kept, setKept] = useState<OutboxItem | null>(null);
+  // Fix of an entry of this form from the list, this one or another: the panel would cover the form that has it now.
+  useWhenRestored(kept?.entry?.fix?.draftName, () => setKept(null));
   const save = useCallback(
     async <T,>(spec: Omit<EntrySpec, 'branchName'>, send: () => Promise<T>): Promise<T | Kept> => {
       // When the save began: an entry kept on the phone is dated by it, even one whose online answer was lost (#839 review).

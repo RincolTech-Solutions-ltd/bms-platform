@@ -194,13 +194,13 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
   };
   /**
    * The form of one shop has its draft under that shop: with another one in use it would open empty, and the entry could be typed a second time (review of
-   * #1806). So its shop is in use before anything else is done; when it cannot be, the entry says why and stays as it is (issue #1815).
+   * #1806). So it is asked before anything else whether its shop can be in use; when not, the entry says why and stays as it is (issue #1815). The shop is
+   * switched only as the form opens, so a Fix that opens none leaves the person where they are.
    */
-  const inItsShop = (draftName: string): boolean => {
-    setShopNot(null);
-    const ofShop = item.entry?.kind === 'stocktake' || draftName.split(':').includes(item.branchId);
-    if (!ofShop || !staff || staff.branch === item.branchId) return true;
-    const why = !(staff.me.branches ?? []).some((b) => b.id === item.branchId) ? 'gone' : staff.chooseBranch?.(item.branchId) === false ? 'held' : null;
+  const ofShop = item.entry?.kind === 'stocktake' || fix?.draftName.split(':').includes(item.branchId) === true;
+  const elsewhere = ofShop && staff !== null && staff.branch !== item.branchId;
+  const mayOpen = (): boolean => {
+    const why = !elsewhere ? null : !(staff.me.branches ?? []).some((b) => b.id === item.branchId) ? 'gone' : staff.branchHeld?.() ? 'held' : null;
     setShopNot(why);
     return why === null;
   };
@@ -208,19 +208,21 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
     if (fixHere) return setFixing(true);
     if (!fix || busy.current) return;
     const open = () => {
+      // Held since it was asked: the form has the change, and Fix opens it once the shop can be switched.
+      if (elsewhere && staff.chooseBranch?.(item.branchId) === false) return setShopNot('held');
       onFixed?.();
       sayRestored(fix.draftName);
       const target = fixTarget(fix);
       void router?.navigate({ to: target.to, ...(target.search ? { search: target.search } : {}) });
     };
     // Its form in this tab has the change already, with what was typed since.
-    if (formHas(item)) return inItsShop(fix.draftName) ? open() : undefined;
+    if (formHas(item)) return mayOpen() ? open() : undefined;
     // The form already holds other work (review of #839): nothing is written over it and the entry stays here.
     if (draftInProgress(fix.draftName)) {
       setFormInUse(true);
       return;
     }
-    if (!inItsShop(fix.draftName)) return;
+    if (!mayOpen()) return;
     // A refused count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
     // A new advance gets a temporary id of its own: the first one is saved under the old one, which the server makes once.
     const draft = reused && item.entry?.kind === 'advance' ? { ...(fix.draft as object), clientRef: undefined } : fixDraftOf(item);
@@ -275,7 +277,13 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       {stalePrice && !maybeRecorded && !online && <p className="muted" data-testid="stale-price-online"><Reach>Fix it when the phone is back online: the price is then read again.</Reach></p>}
       {formInUse && <p role="alert">That form has other work in it. Save or clear it first, then tap {reused ? 'This is a new entry' : 'Fix'} again.</p>}
       {notChanged && <p role="alert">{NOT_CHANGED_WORDS}</p>}
-      {shopNot === 'gone' && <p role="alert">You no longer have {item.branchName}, so this entry cannot be changed here. Ask the owner to give you that shop again.</p>}
+      {shopNot === 'gone' && (
+        <p role="alert">
+          {staff?.me.is_owner === true
+            ? `${item.branchName} is not one of your shops now, so this entry cannot be changed here. If it was closed, reopen it in Branches, then tap ${reused ? 'This is a new entry' : 'Fix'} again.`
+            : `You no longer have ${item.branchName}, so this entry cannot be changed here. Ask the owner to give you that shop again.`}
+        </p>
+      )}
       {shopNot === 'held' && <p role="alert"><Reach>{`This entry is of ${item.branchName}, and the shop cannot be switched now: a count on your sale is not saved. Connect to the internet, save the count in Sell or press Not now, then tap ${reused ? 'This is a new entry' : 'Fix'} again.`}</Reach></p>}
       {askingNew ? (
         <div role="alert" className="alert alert-warning" data-testid="confirm-new">

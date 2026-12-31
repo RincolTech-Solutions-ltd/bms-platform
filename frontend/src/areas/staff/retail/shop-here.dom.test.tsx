@@ -7,7 +7,7 @@ import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanst
 import type { Me } from '../../../api/client';
 import { router as appRouter } from '../../../app/router';
 import { ALL_BRANCHES } from '../../../auth/branch';
-import { MenuShop, switchedTo, useBranchSwitch } from '../branch-picker';
+import { MenuShop, branchHeld, switchedTo, useBranchHold, useBranchSwitch } from '../branch-picker';
 import { TOAST_MS, type ToastTone, useToast } from './toast';
 
 // Issue #680: every staff page names the shop it works in, and one tap there switches shop. Since issue #1505 a laptop says it once, at
@@ -132,4 +132,15 @@ it('a switch says whether the shop is in use now, so a page that needs it does n
   expect(ask('b-one')).toBe(true);
   holds = false;
   act(() => expect(ask('b-two')).toBe(true));
+});
+
+it('whether a screen holds the shop can be asked without switching it (issue #1815)', () => {
+  const Sell = ({ held }: { held: boolean }) => { useBranchHold(() => held); return null; };
+  const view = render(<Sell held />);
+  expect(branchHeld()).toBe(true);
+  view.rerender(<Sell held={false} />);
+  expect(branchHeld()).toBe(false);
+  view.rerender(<Sell held />);
+  view.unmount();
+  expect(branchHeld()).toBe(false);
 });

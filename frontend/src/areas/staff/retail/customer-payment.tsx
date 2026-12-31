@@ -35,11 +35,11 @@ import { useLeave, useLeftBox } from './cash-ui';
 import { bothForms } from '../../../app/ui/save-press';
 import { daysTo, dueWords } from './credit-buyers-state';
 import { MaybeSaved, SaveButton, SentEarlier, type EntryOf } from './clear-form';
-import { draftInProgress, draftKey, usePersistedDraft, withChoices } from './idempotency';
+import { draftInProgress, draftKey, usePersistedDraft, useWhenRestored, withChoices } from './idempotency';
 import { keptForCustomer, keptOnSale, lessKept } from './kept-payments';
 import { showDate } from './maths';
 import { PaymentFields } from './payment-fields';
-import { ALL_SELLERS, SALE_CREATE, branchesWhere, canOpenAccount, canTakePayments, holds, holdsAt, reachesAt, sellingBranches } from './permissions';
+import { ALL_SELLERS, BACKDATE, SALE_CREATE, branchesWhere, canOpenAccount, canTakePayments, holds, holdsAt, reachesAt, sellingBranches } from './permissions';
 import { PayPanel, payDraftOf } from './sale-actions';
 import { keyReused, payFailureWords, takesPayment } from './sale-actions-state';
 import { SaleRow } from './sale-row';
@@ -195,9 +195,11 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   useKeptShown(entries.kept !== null, onKept);
   const outbox = withoutOwn(useOutbox(), key);
   const mine = lessKept(open.filter((s) => reachesAt(me, SALE_CREATE, s.branch_id)), notInRead(outbox, read), customerId);
-  const newDay = newDayWords(useChanging(key), splitCountsWhenPaid(form, mine), today);
+  const changing = useChanging(key);
+  const newDay = newDayWords(changing, splitCountsWhenPaid(form, mine), today, holdsAt(me, BACKDATE, changing?.branchId));
   const [otherwise, setOtherwise] = useState<readonly AccountAllocation[] | null>(null);
   useFromTheTop(otherwise ?? entries.kept);
+  useWhenRestored(draftOf, () => setOtherwise(null));
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   // Which sales the page said it pays, as it was pressed: the page may read them again before the answer comes.

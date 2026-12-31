@@ -86,9 +86,33 @@ export function draftKey(name: string, store: DraftStore | null = tabStore()): s
   return saved.draft === null ? null : saved.key;
 }
 
+let lastRestored: string | null = null;
+/** Fix put this draft back last, and it is still there: for a page that opens for it and does not show its form at once. */
+export const wasRestored = (name: string): boolean => lastRestored === name && draftInProgress(name);
+
 /** The second half: a form under `name` that is open reads it. */
 export function sayRestored(name: string): void {
+  lastRestored = name;
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DRAFT_RESTORED, { detail: name }));
+}
+
+/**
+ * Fix put the draft of a form back while the page of that form is open: `then` takes away what stands in the place of the form (the last one is saved, or
+ * waits on the phone), or opens the form, which reads the draft as it opens. `mine`: the name of the draft, or a test of it for a page of many records.
+ */
+export function useWhenRestored(mine: string | undefined | ((name: string) => boolean), then: (name: string) => void): void {
+  const latest = useRef({ mine, then });
+  latest.current = { mine, then };
+  useEffect(() => {
+    const hear = (e: Event) => {
+      const name = (e as CustomEvent<string>).detail;
+      const { mine: which, then: act } = latest.current;
+      // The same event says that a form is emptied (Send as it was): then there is no draft.
+      if ((typeof which === 'function' ? which(name) : which === name) && draftInProgress(name)) act(name);
+    };
+    window.addEventListener(DRAFT_RESTORED, hear);
+    return () => window.removeEventListener(DRAFT_RESTORED, hear);
+  }, []);
 }
 
 /** The form that has each key, so the parts it draws with its key find what went from it earlier. */

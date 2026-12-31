@@ -28,7 +28,7 @@ import { CategoryPicker } from './category-picker';
 import { existsText, type ExistingItem } from './catalogue-names';
 import { SENT_EARLIER, sentTooLongAgo } from '../../../api/sent-keys';
 import { MaybeSaved, SaveButton, SentEarlier } from './clear-form';
-import { newIdempotencyKey, usePersistedDraft } from './idempotency';
+import { newIdempotencyKey, usePersistedDraft, useWhenRestored } from './idempotency';
 import { branchesWhere, holdsAt } from './permissions';
 import { ADD_NEEDS_COST, HAD_BEFORE, NO_COUNT_HERE, NO_PLACE, PAID_WITH, notSureLine, pieceUnit, readLastGroup, writeLastGroup, type PaidWith } from './quick-add';
 import { parseCount } from './maths';
@@ -127,6 +127,8 @@ function AddManyFields() {
   const [showErrors, setShowErrors] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [keptItem, setKeptItem] = useState<OutboxItem | null>(null);
+  // Fix of a list from the sheet: what was said of the last one is not of the rows that are in the form now.
+  useWhenRestored(draftName, () => { setResult(null); setKeptItem(null); });
   const [notSure, setNotSure] = useState(false);
   const [refusal, setRefusal] = useState<unknown>(null);
   const [checking, setChecking] = useState(false);

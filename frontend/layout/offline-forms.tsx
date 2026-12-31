@@ -22,13 +22,20 @@ import { layoutRouter } from './router';
 // an administrator, `?mode=offline` with the phone offline (the offline note, then Saved on this phone; with `&done` as on its own page, which has Done), `?mode=online` with the
 // real API client posting to /api (the test answers it through a throttled network), and `?mode=sheet` with the sync sheet
 // holding a refused expense and one waiting; with `&changing` two more wait
-// behind them, and the first of those that wait is being changed; with `&elsewhere` another shop is in use, and Sell holds it.
-// `?mode=payment` and `?mode=savings`: the form of an entry of yesterday, or of another suggestion, that is being changed (issue #1815). The lists are in the query cache. Every name and amount is invented.
+// behind them, and the first of those that wait is being changed; with `&elsewhere` another shop is in use, and Sell holds it; with `&gone`
+// too the shop of the entries is not one of this owner's any more.
+// `?mode=payment` and `?mode=savings`: the form of an entry of yesterday, or of another suggestion, that is being changed (issue #1815). With `&staff` the person
+// may not enter earlier days, and with `&old` the payment is of three days ago. The lists are in the query cache. Every name and amount is invented.
 
 const params = new URLSearchParams(window.location.search);
 const mode = params.get('mode') ?? 'offline';
-const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
-const branch = me.branches?.[0]?.id ?? '';
+const all = mockMe('admin');
+const me = {
+  ...all, tours: { 'tours-off': { status: 'dismissed', version: 1 } },
+  ...(params.has('gone') ? { is_owner: true, branches: all.branches?.slice(1) } : {}),
+  ...(params.has('staff') ? { permissions: all.permissions?.filter((p) => p !== 'retail.entry.backdate') } : {}),
+} as unknown as Me;
+const branch = all.branches?.[0]?.id ?? '';
 const categories: ExpenseCategory[] = [
   { id: 'c1', name: 'Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Fuel', requires_explanation: false, active: true, version: 1 }] },
 ];
@@ -69,10 +76,11 @@ if (mode === 'sheet' && offline) {
   });
 }
 
-const yesterday = daysBefore(businessToday(), 1);
-const sale = { id: 'sale-1', sale_no: 'T-1', branch_id: branch, sale_date: yesterday, status: 'completed', payment_method: 'credit', total_minor: 90000, balance_minor: 90000, paid_minor: 0, counted_when_paid: true, lines: [] } as unknown as Sale;
+const daysAgo = params.has('old') ? 3 : 1;
+const takenOn = daysBefore(businessToday(), daysAgo);
+const sale = { id: 'sale-1', sale_no: 'T-1', branch_id: branch, sale_date: takenOn, status: 'completed', payment_method: 'credit', total_minor: 90000, balance_minor: 90000, paid_minor: 0, counted_when_paid: true, lines: [] } as unknown as Sale;
 const changed = mode === 'payment'
-  ? { kind: 'sale-payment' as const, path: '/api/v1/retail/sales/sale-1/payments', name: payDraftOf(me.user_id, 'sale-1', 'part'), body: { amount_minor: 30000, method: 'cash', paid_on: yesterday }, amountMinor: 30000, draft: { amount: '30000', method: 'cash', paidOn: yesterday } }
+  ? { kind: 'sale-payment' as const, path: '/api/v1/retail/sales/sale-1/payments', name: payDraftOf(me.user_id, 'sale-1', 'part'), body: { amount_minor: 30000, method: 'cash', paid_on: takenOn }, amountMinor: 30000, draft: { amount: '30000', method: 'cash', paidOn: takenOn } }
   : mode === 'savings'
     ? { kind: 'savings' as const, name: `savings:${me.user_id ?? ''}:${branch}`, body: { branch_id: branch, suggestion_token: 't-1' }, draft: { date: businessToday(), amount: '', reason: '', other: '', suggested: 4000 } }
     : null;
@@ -81,7 +89,7 @@ if (changed && offline) {
   client.setQueryData(['retail', 'savings-suggestion', branch, businessToday()], { branch_id: branch, business_date: businessToday(), suggestion_token: 't-2', suggested_minor: 9000, available_minor: 40000, daily_profit_minor: 45000, day_expenses_minor: 5000, total_sold_minor: 120000, may_change_amount: true });
   sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key: 'form-1', draft }));
   sessionStorage.setItem(`retail-draft-busy:${name}`, '1');
-  const entry = offlineEntry({ ...rest, key: 'k-1', scope: offline.scope, branchId: branch, branchName: 'Test Shop A', now: new Date(), fix: { to: '/staff/retail/expenses', draftName: name, draft } });
+  const entry = offlineEntry({ ...rest, key: 'k-1', scope: offline.scope, branchId: branch, branchName: 'Test Shop A', now: new Date(Date.now() - (mode === 'payment' ? daysAgo * 86_400_000 : 0)), fix: { to: '/staff/retail/expenses', draftName: name, draft } });
   void offline.store.putItem({ ...entry, fixing: ['form-1'] }).then(() => offline.engine.load());
 }
 
@@ -97,7 +105,7 @@ function Page() {
 createRoot(document.getElementById('root') as HTMLElement).render(
   <RouterContextProvider router={layoutRouter('/staff/retail/expenses')}>
     <QueryClientProvider client={client}>
-      <StaffContext.Provider value={{ me, branch: params.has('elsewhere') ? me.branches?.[1]?.id ?? '' : branch, chooseBranch: () => false }}>
+      <StaffContext.Provider value={{ me, branch: params.has('elsewhere') ? all.branches?.[1]?.id ?? '' : branch, chooseBranch: () => false, branchHeld: () => true }}>
         <OfflineProvider value={offline}>
           <Page />
         </OfflineProvider>

@@ -4,7 +4,7 @@ import { useRef, useState, type KeyboardEvent } from 'react';
 import { retail, type Product, type Usage, type UsageRequest } from '../../../api/retail';
 import { useStaff } from '../context';
 import { ClearForm, SaveButton, SentEarlier } from './clear-form';
-import { usePersistedDraft } from './idempotency';
+import { usePersistedDraft, useWhenRestored } from './idempotency';
 import { parseQty, qtyString } from './maths';
 import { BranchRequired, Gate, Problem, ProductPicker, useIsPhone, useStockingBranch } from './ui';
 import { UNITS, canUse, capabilityOn, needsOf } from './permissions';
@@ -223,6 +223,7 @@ export function UsagePage() {
   const { branchId } = useStockingBranch();
   const [done, setDone] = useState<Usage | null>(null);
   useFromTheTop(done);
+  useWhenRestored((name) => name.startsWith('usage:'), () => setDone(null));
   const [round, setRound] = useState(0);
   // Issue #1407: on a phone the first box comes first, and the way to the past ones stands after the form.
   const phone = useIsPhone();

@@ -317,7 +317,7 @@ export const Route = createLazyRoute('/staff/retail/banking')({ component: Banki
 /** Add banking (issue #1142, ADR-169): the form alone, then the done screen with Record another deposit and Done. */
 export function AddBankingScreen() {
   const { branchId, branchName } = useSingleBranch();
-  const [saved, setSaved] = useSavedFor<Banking>(branchId);
+  const [saved, setSaved] = useSavedFor<Banking>(branchId, 'banking');
   const [round, setRound] = useState(0);
   const leave = useLeave('/staff/retail/banking');
   const asked = new URLSearchParams(globalThis.location?.search ?? '').get('earlier') ?? '';

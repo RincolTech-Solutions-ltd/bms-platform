@@ -566,7 +566,7 @@ describe('what a form says of the first entry', () => {
   const DATED_TODAY = 'If you save the change, the payment is dated today.';
   const KEEPS = `${DATED_TODAY} To keep the first day, tap Send as it was.`;
   const ONLY_TODAY = `${KEEPS} It must be sent today: tomorrow that day is too far back.`;
-  const TOO_OLD = `${DATED_TODAY} Send as it was would be refused: that day is too far back.`;
+  const TOO_OLD = `${DATED_TODAY} Send as it was would be refused, because that day cannot be kept.`;
   const noBackdate = { ...me, permissions: (me.permissions ?? []).filter((p) => p !== 'retail.entry.backdate') } as Me;
   const payment = FORMS.find((f) => f.form === 'a payment of a sale')!;
   const onAccount = FORMS.find((f) => f.form === 'a payment on account')!;

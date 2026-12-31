@@ -1,6 +1,6 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { draftKey, forgetDraft, sayRestored } from '../areas/staff/retail/idempotency';
-import { showDayMonth } from '../api/business-day';
+import { businessToday, daysBefore, showDayMonth } from '../api/business-day';
 import { whatItIs } from '../areas/staff/retail/entry-nouns';
 import { Amounts } from '../components/Amounts';
 import { formDay } from './entries';
@@ -50,12 +50,17 @@ export const LEAVE_IT = 'Send as it was';
 
 /**
  * For a payment that waits on the phone and is being changed (issue #1815): saved again it is dated today when `todayOnly`, and not the day the money was
- * taken. Sent as it was it keeps that day (ADR-152 decision 2). Undefined when the day stays.
+ * taken. Sent as it was, the server keeps that day when the entry was made on it and it is one day back, or older for someone who may enter earlier days
+ * (`mayBackdate`; ADR-152 decision 2), and refuses it otherwise. Undefined when the day stays.
  */
-export function newDayWords(changing: OutboxItem | undefined, todayOnly: boolean, today: string): string | undefined {
+export function newDayWords(changing: OutboxItem | undefined, todayOnly: boolean, today: string, mayBackdate: boolean): string | undefined {
   const first = changing?.entry?.body.paid_on;
   if (!todayOnly || typeof first !== 'string' || first === today) return undefined;
-  return `The money was taken on ${showDayMonth(first)}. If you save the change, the payment is dated today. To keep the first day, tap ${LEAVE_IT}.`;
+  const madeThen = businessToday(new Date(changing?.occurredAt ?? '')) === first;
+  const stays = madeThen && (mayBackdate || first === daysBefore(today, 1));
+  return `The money was taken on ${showDayMonth(first)}. If you save the change, the payment is dated today. ${
+    !stays ? `${LEAVE_IT} would be refused, because that day cannot be kept.`
+      : `To keep the first day, tap ${LEAVE_IT}.${mayBackdate ? '' : ' It must be sent today: tomorrow that day is too far back.'}`}`;
 }
 
 /** At the top of a form that changes a waiting entry: which one, that it waits for Save, and the way to leave it. `onLeft`: for a form that keeps no draft; `note`: what else the change does. */

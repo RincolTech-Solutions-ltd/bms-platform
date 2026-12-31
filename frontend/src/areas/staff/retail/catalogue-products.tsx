@@ -20,7 +20,7 @@ import { formatMinor, parseMinor } from '../../../components/money';
 import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
 import { useOptionalStaff, useStaff } from '../context';
 import { tabWork } from '../../../app/tab-work';
-import { draftInProgress, loadDraft, newIdempotencyKey } from './idempotency';
+import { draftInProgress, loadDraft, newIdempotencyKey, useWhenRestored } from './idempotency';
 import { ChangeItem } from './change-item';
 import { ExistsPanel, SimilarPanel, existingOf, type ExistingItem } from './catalogue-names';
 import { NameHintsPanel, useNameHints } from './name-hints';
@@ -689,10 +689,18 @@ interface PriceFormProps { product: Product; onSaved: (text: string) => void; on
 
 /** Change an item's prices, over the item as it was when the form opened (issue #1436). */
 export function PriceForm(props: PriceFormProps) {
-  const edit = useEditForm<Product>(props.product);
   const staff = useOptionalStaff();
+  const name = priceFixName(staff?.me.user_id ?? '', props.product.id ?? '');
+  // It reads what Fix put back only as it opens, so it opens again when it was open already.
+  const [round, setRound] = useState(0);
+  useWhenRestored(name, () => setRound((n) => n + 1));
+  return <PriceFormOf key={round} {...props} fixName={name} />;
+}
+
+function PriceFormOf({ fixName, ...props }: PriceFormProps & { fixName: string }) {
+  const edit = useEditForm<Product>(props.product);
   // Kept here, so that the form is still the one that Fix opened when it starts again over a newer price.
-  const [fixed] = useState(() => takeFixedPrice(priceFixName(staff?.me.user_id ?? '', props.product.id ?? '')));
+  const [fixed] = useState(() => takeFixedPrice(fixName));
   return <PriceFields key={edit.round} {...props} product={edit.from ?? props.product} edit={edit} typed={edit.round === 0 ? fixed?.draft : undefined} fixKey={fixed?.key} />;
 }
 

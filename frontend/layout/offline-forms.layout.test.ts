@@ -148,6 +148,18 @@ describe('an entry that is being changed (review of #1806)', () => {
     await fitsWide(list, 'This entry is of Test Shop A, and the shop cannot be switched now');
     await shot(list, `other-shop-${width}-${theme}`);
     await list.close();
+    const gone = await at(width, theme, 'sheet&elsewhere&gone', (p) => p.getByTestId('sync-dot'));
+    await gone.getByTestId('sync-dot').click();
+    await gone.getByRole('listitem').filter({ hasText: 'Cleaning, Soap' }).getByRole('button', { name: 'Fix', exact: true }).click();
+    await fitsWide(gone, 'Test Shop A is not one of your shops now');
+    await shot(gone, `gone-owner-${width}-${theme}`);
+    await gone.close();
+    for (const [name, query, words] of [['one-day', 'payment&staff', 'It must be sent today'], ['too-old', 'payment&staff&old', 'Send as it was would be refused']] as const) {
+      const late = await at(width, theme, query, (p) => p.getByTestId('being-changed'));
+      await fitsWide(late, words);
+      await shot(late, `${name}-${width}-${theme}`);
+      await late.close();
+    }
     const payment = await at(width, theme, 'payment', (p) => p.getByTestId('being-changed'));
     await fitsWide(payment, 'If you save the change, the payment is dated today.');
     await shot(payment, `new-day-${width}-${theme}`);

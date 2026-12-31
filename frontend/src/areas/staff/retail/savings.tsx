@@ -429,7 +429,7 @@ export const Route = createLazyRoute('/staff/retail/savings')({ component: Savin
 export function AddSavingsScreen() {
   const { me } = useStaff();
   const { branchId, branchName } = useSingleBranch();
-  const [saved, setSaved] = useSavedFor<Savings>(branchId);
+  const [saved, setSaved] = useSavedFor<Savings>(branchId, 'savings');
   const salesStaff = savesAsSalesStaff(me);
   const [round, setRound] = useState(0);
   const leave = useLeave('/staff/retail/savings');

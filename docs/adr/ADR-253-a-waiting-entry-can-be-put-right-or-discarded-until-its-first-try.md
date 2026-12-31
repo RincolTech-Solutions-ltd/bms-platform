@@ -57,12 +57,17 @@ knows: whether anything ever left it. Three things make that hard to say:
    day, and a delivery stays before the sale of its goods. Its own day asks for no reason. Only another day chosen in the form gives it a new time. A stock count has the time of its own review, as always.
 12. **Fix loses no choice.** What the form gets is what the entry holds: the money and how it was paid, the shop, the day, the supplier or the customer, also where the form had filled it in by itself, such as the
    cash to bank or the shop in use. Add many items is given only the rows that are in the entry. A list kept by an older version does not say how it was paid, so that is read from the entry: with no `paid_from` it is
-   stock the shop had, never a purchase. When another shop is in use, Fix goes to the shop of the entry first, before anything is marked or written (see 13). Stock used keeps the place where it was recorded. Savings are the exception: an amount left to the suggestion is the
-   suggestion of the moment of saving, because the server takes no older one. When it is another one by then, the form says both beside the amount, and the first can be typed. A payment on a sale that is counted when the buyer pays is the other: saved
-   again on a later day it is dated that day (ADR-043). The note at the top says so before it is saved, and Send as it was keeps the day the money was taken (ADR-152 decision 2).
+   stock the shop had, never a purchase. When another shop is in use, Fix goes to the shop of the entry (see 13). Stock used keeps the place where it was recorded. Savings are the exception: an amount left to the suggestion is the
+   suggestion of the moment of saving, because the server takes no older one. When it is another one by then, the form says both beside the amount, and someone who may change the amount can type the first one. A payment on a sale that is counted when the buyer pays is the other: saved
+   again on a later day it is dated that day (ADR-043). The note at the top says so before it is saved, and what Send as it was does: the server keeps the day the
+   money was taken when that is one day back, so only if it is sent today, or older for someone who may enter earlier days (ADR-152 decision 2). For anyone else an older day is refused, and the note says that too.
 13. **Fix never opens the form of another shop (issue #1815).** The form of one shop has its draft under that shop, so with another one in use it would open empty, and the entry could be typed a second time.
    When Sell holds a count that is not saved, the shop cannot be switched; when the person no longer has the shop, it is not theirs to switch to. In both cases no form opens, the entry stays as it is, not
-   marked, and says why and what to do. `chooseBranch` answers false when the shop is not in use after it.
+   marked, and says why and what to do. The owner is not told to ask the owner: a shop that is not theirs
+   any more was closed, so they are told to reopen it. It is asked first whether the shop can be switched (`branchHeld`), and it is switched only as the form opens: a Fix that opens no form, because the entry was on its
+   way already or the phone has no room, leaves the person in the shop where they were. `chooseBranch` answers false when the shop is not in use after it.
+   **The page of the form may be open already.** A form that is on the screen reads the draft when it is told of it (`sayRestored`). What reads it only as it opens (Count stock, the price of an item) is opened
+   again, and what stands in the place of a form (the last one is saved, or waits on this phone, or the two buttons of a sale) makes way for it (`useWhenRestored`).
 14. **To the one who just discarded it, "Discarded. It is not sent." (issue #1815)** "This was discarded already" is for an entry that another tab or an earlier visit discarded.
 
 ## Consequences

@@ -13,6 +13,7 @@ import { AddAdvanceScreen, RepayAdvanceScreen } from '../areas/staff/retail/adva
 import { AddBankingScreen } from '../areas/staff/retail/banking';
 import { PriceForm, priceFixName } from '../areas/staff/retail/catalogue-products';
 import { COUNT_FIX_DRAFT } from '../areas/staff/retail/count-save-state';
+import { CustomerPaymentScreen } from '../areas/staff/retail/customer-payment';
 import { RecordExpenseScreen } from '../areas/staff/retail/expenses';
 import { RestockPage } from '../areas/staff/retail/restock';
 import { PaySaleAction, payDraftOf } from '../areas/staff/retail/sale-actions';
@@ -53,6 +54,8 @@ beforeEach(() => {
     listSuppliers: async () => [{ id: 's1', name: 'Test Supplier 01', active: true }],
     listAdvances: async () => [{ id: 'a1', advance_no: 'A-1', party_name: 'Test Owner 01', balance_minor: 900, principal_minor: 900 }],
     getProduct: async () => product,
+    // The counted item is on the sheet of the shop, or the sheet leaves it out once it is read.
+    listStock: async () => [{ product_id: 'p1', code: 'P1', description: 'Test item', unit: 'pc', qty: '9.000' }],
   });
 });
 afterEach(cleanup);
@@ -199,15 +202,43 @@ describe('Fix while the page of the form is open and something else stands in th
     expect(page().queryByTestId('kept-on-phone')).toBeNull();
   });
 
-  it('a payment of a sale: its page shows only the two buttons', async () => {
+  it.each(['part', 'full'] as const)('a payment of a sale (%s): its page shows only the two buttons, or opens after Fix', async (way) => {
     const phone = phoneOf();
-    const pay = { kind: 'sale-payment' as const, name: payDraftOf(uid, 'sale-1', 'part'), draft: { amount: '300', method: 'cash', paidOn: today }, to: '/staff/retail/sales/sale-1' };
+    const pay = { kind: 'sale-payment' as const, name: payDraftOf(uid, 'sale-1', way), draft: { amount: way === 'part' ? '300' : '900', method: 'cash', paidOn: today }, to: '/staff/retail/sales/sale-1' };
     await anotherOf(phone, pay);
-    open(phone, <PaySaleAction sale={sale} read={{ dataUpdatedAt: Date.now() } as never} />);
+    const salePage = <PaySaleAction sale={sale} read={{ dataUpdatedAt: Date.now() } as never} />;
+    open(phone, salePage);
     expect(page().getByRole('button', { name: 'Record payment' })).toBeTruthy();
     await fixOf('k-wait');
     expect(await page().findByTestId('being-changed')).toBeTruthy();
-    expect((page().getByLabelText(/^Amount/) as HTMLInputElement).value.replace(/\D/g, '')).toBe('300');
+    expect(page().getByRole('form', { name: way === 'part' ? 'Record a payment' : 'Mark as paid' })).toBeTruthy();
+    // The same when the page is opened by Fix.
+    cleanup();
+    open(phone, salePage);
+    expect(await page().findByTestId('being-changed')).toBeTruthy();
+    // And from Saved on this phone, which stands there while the sale still owes something.
+    if (way === 'full') return;
+    await submit(/^Save payment/);
+    await act(async () => void fireEvent.click(within(await page().findByTestId('kept-on-phone')).getByRole('button', { name: 'Fix' })));
+    expect(await page().findByTestId('being-changed')).toBeTruthy();
+  });
+
+  it('a payment on account: the page still says which sales the last one paid', async () => {
+    const phone = phoneOf(true);
+    const owes = (id: string, days: number) => ({ sale_id: id, sale_no: id, branch_id: branch, sale_date: daysBefore(today, days), total_minor: 500, balance_minor: 500 });
+    Object.assign(retail, {
+      customerBalance: async () => ({ customer_id: 'c1', currency: 'UGX', balance_minor: 1000, open_sales: [owes('T-1', 2), owes('T-2', 1)] }),
+      customerAccount: async () => ({ customer_id: 'c1', name: 'Test Buyer 01', currency: 'UGX', balance_minor: 1000, version: 1, covers: { every: true, count: 2, of: 2 } }),
+      payOnAccount: async () => ({ id: 'x1', amount_minor: 300, allocations: [{ sale_id: 'T-2', sale_no: 'T-2', branch_id: branch, amount_minor: 300 }] }),
+    });
+    const pay = { kind: 'account-payment' as const, name: `account-payment:${uid}:c1`, draft: { amount: '300', method: 'cash', manual: false, rows: [], branchId: branch, paidOn: today }, to: '/staff/retail/credit-sales/pay/c1' };
+    typed(pay.name, pay.draft);
+    open(phone, <CustomerPaymentScreen customerId="c1" />);
+    await submit(/^Save payment/);
+    await page().findByTestId('paid-otherwise');
+    await anotherOf(phone, pay);
+    await fixOf('k-wait');
+    expect(await page().findByTestId('being-changed')).toBeTruthy();
   });
 
   it('a price change: the form of that item is open', async () => {

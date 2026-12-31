@@ -8,7 +8,7 @@ import { parseMinor } from '../../../components/money';
 import { useStaff } from '../context';
 import { keepSent, keyIsRecorded, sentAs } from '../../../api/sent-keys';
 import { ClearForm, SaveButton, SentEarlier, dayNote } from './clear-form';
-import { usePersistedDraft } from './idempotency';
+import { usePersistedDraft, useWhenRestored } from './idempotency';
 import { lineTotalMinor, milliOf, parseQty, qtyString, showDate, showQty } from './maths';
 import { chosenUnitHint, listIsStale, redraftOf } from './restock-correct-state';
 import { Gate, Money, Note, Problem, ProductPicker, money, useProfitAccess, buttonAmount } from './ui';
@@ -970,6 +970,8 @@ export function Again({ purchaseId, onSaved, edit = false, onEdited }: {
 export function RestockPage() {
   const [done, setDone] = useState<{ purchase: Purchase; context: RestockContext } | null>(null);
   useFromTheTop(done);
+  // Also the drafts of Buy again and of a correction, each under a name of its own.
+  useWhenRestored((name) => /^restock(-again|-edit)?:/.test(name), () => setDone(null));
   const [round, setRound] = useState(0);
   const { again, edit } = useRouterState({ select: (state) => state.location.search }) as { again?: string; edit?: string };
   const navigate = useNavigateHere();
