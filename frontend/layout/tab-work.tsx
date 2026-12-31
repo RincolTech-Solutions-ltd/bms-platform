@@ -43,7 +43,7 @@ const tab = {
 const store = indexedDbStore();
 const outbox = {
   refused: (id: string) => store.putItem({ id, scope: 'here|a', state: 'failed', entry: { kind: 'expense' } } as unknown as OutboxItem),
-  waiting: (id: string) => store.addItem({ id, scope: 'here|a', state: 'queued', attempts: 0, entry: { kind: 'expense' } } as unknown as OutboxItem).then(() => true, () => false),
+  waiting: (id: string) => store.addItem({ id, scope: 'here|a', state: 'queued', attempts: 0, entry: { kind: 'expense', path: '/api/v1/retail/expenses', body: {} } } as unknown as OutboxItem).then(() => true, () => false),
   /** What the engine does first with an entry it is about to send. */
   claim: async (id: string) => (await store.changeItem('here|a', id, (i) => (i.state === 'queued' ? { ...i, state: 'sending' } : undefined)))?.state,
   settle: async (id: string, at?: number) => (await store.settle('here|a', id, { how: 'fixed', at }))?.id,
