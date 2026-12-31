@@ -17,7 +17,8 @@ import { useCatalogue, useKeptRecords, useOffline, useOnline, useOutbox } from '
 import { listPrice, listRefOf, listsToOffer, realListId, resolvedHere } from '../../../offline/price-lists';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keptWords } from '../../../offline/entries';
-import { mayForget, useRecordAdd, useKeptShown } from '../../../offline/keep-entry';
+import { keyMayBeRecorded } from '../../../api/sent-keys';
+import { NotSaved, mayForget, saleOnPhone, useRecordAdd, useKeptShown } from '../../../offline/keep-entry';
 import { OfflineNote, OfflineProductPicker, ProvisionalReceipt } from '../../../offline/offline-sale';
 import { newItemRef, type OutboxItem } from '../../../offline/outbox';
 import { SaleFirst, useHeldInOutbox, useSentEarlier } from './clear-form';
@@ -383,6 +384,8 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const [receipt, setReceipt] = useState<File | null>(null);
   const [photoRefused, setPhotoRefused] = useState(false);
   const sayPhoto = useSayDone();
+  /** Another tab saved another sale under this key, and nothing of this one went: it goes on under a new one (issue #1793). */
+  const notSent = (e: unknown) => e instanceof NotSaved && !keyMayBeRecorded(e.earlier.id);
   const save = useMutation({
     meta: { success: (r: { sale: Sale } | { kept: OutboxItem }) => (r && 'kept' in r ? 'Sale saved on this phone' : r?.sale?.total_minor !== undefined ? `Sale of ${money(r.sale.total_minor)} saved` : 'Sale saved'), what: () => `The sale of ${money(draftTotal(shown.lines))}`, key },
     mutationFn: async ({ body, at, pricesAt }: { body: SaleRequest; at: string; pricesAt?: string }): Promise<{ sale: Sale } | { kept: OutboxItem }> => {
@@ -394,6 +397,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       // alone, the dot does not count it, and a phone that dies during the wait sends it on its next start. A phone that
       // cannot write it now still sends it online.
       const held = await offline.engine.hold(item, SALE_ANSWER_MS).catch(() => false);
+      if (!held) saleOnPhone(offline.engine.snapshot().items, item);
       const answered = () => (held ? offline.engine.formAnswered(item.id).catch(() => undefined) : Promise.resolve());
       try {
         const sale = await answerWithin(retail.createSale(body, key), SALE_ANSWER_MS);
@@ -423,7 +427,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     },
     onError: (e) => {
       // A clear answer means the sale was not recorded, so the form opens again.
-      if (e instanceof RetailError) setDraft((d) => ({ ...d, sent: undefined }));
+      if (e instanceof RetailError || notSent(e)) setDraft((d) => ({ ...d, sent: undefined }));
     },
     onSuccess: (done) => {
       setReceipt(null);
@@ -861,8 +865,10 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         location: where.now().location,
         now: new Date(),
       });
-      await offline.engine.queue(item);
-      return item;
+      return (await offline.engine.queue(item)) ? item : saleOnPhone(offline.engine.snapshot().items, item);
+    },
+    onError: (e) => {
+      if (notSent(e)) setDraft((d) => ({ ...d, sent: undefined }));
     },
     onSuccess: (item) => {
       finish();
@@ -1196,7 +1202,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           )}
         </div>
       )}
-      {keep.error && <p role="alert" className="alert alert-danger">This phone could not keep the sale: {keep.error.message}</p>}
+      {keep.error && <p role="alert" className="alert alert-danger">{keep.error instanceof NotSaved ? '' : 'This phone could not keep the sale: '}{keep.error.message}</p>}
       {/* The total is on the button of the bar; it is said here as it changes, and shown while the bar gives way to a question. */}
       <p className={confirmBelowFloor ? 'rt-total' : 'visually-hidden'} aria-live="polite" data-testid="sale-total">
         {unpriced ? (resolution.isFetching || checking ? 'Checking the prices' : 'The total is not known yet') : <><span>Total</span> <Amounts>{money(total)}</Amounts></>}

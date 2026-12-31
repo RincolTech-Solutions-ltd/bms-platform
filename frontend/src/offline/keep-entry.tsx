@@ -38,7 +38,7 @@ export interface EntrySave {
 export class NotSaved extends Error {
   constructor(readonly earlier: OutboxItem) {
     const amount = earlier.totalMinor > 0 ? `, ${money(earlier.totalMinor)}` : '';
-    super(`Not saved. This form already saved another entry on this phone: ${earlier.entry?.words ?? 'an entry'}${amount}. Check it first. If this is one more, save it again.`);
+    super(`Not saved. This form already saved another entry on this phone: ${earlier.entry?.words ?? 'a sale'}${amount}. Check it first. If this is one more, save it again.`);
   }
 }
 
@@ -90,6 +90,20 @@ function sameEntry(a: OutboxItem, b: OutboxItem): boolean {
   const same = (field: string) => field === 'offline' || field === 'location' || (day && DAY_FIELDS.includes(field)) || JSON.stringify(mine[field]) === JSON.stringify(theirs[field])
     || (DATE_FIELDS.includes(field) && (mine[field] === undefined || theirs[field] === undefined));
   return a.entry?.path === b.entry?.path && Object.keys({ ...mine, ...theirs }).every(same);
+}
+
+/** What a sale is, as the server tells one from another (ADR-067 decision 5): never when it was sent, or a name for the receipt. */
+const saleOf = ({ branchId, method, request, lines }: OutboxItem) => JSON.stringify([branchId, method, request?.customer_id ?? null, request?.lines.map((l) => l.product_id), lines]);
+
+/**
+ * The sale that is on the phone under the id of `item`, once the outbox did not add it because one is there: another tab saved it (issue #1793). When
+ * that is another sale, this one is said not to be saved and goes on under a new key, but not one that was sent and may be recorded.
+ */
+export function saleOnPhone(items: readonly OutboxItem[], item: OutboxItem): OutboxItem {
+  const found = items.find((i) => i.id === item.id);
+  if (!found || saleOf(found) === saleOf(item)) return found ?? item;
+  if (!keyMayBeRecorded(item.id)) spendKey(item.id);
+  throw new NotSaved(found);
 }
 
 export function useEntrySave(): EntrySave {
@@ -162,6 +176,8 @@ export function useEntrySave(): EntrySave {
       // Issue #844: the entry is on the phone before its request goes, in flight from this form, so a phone that dies during
       // the wait still has it and sends it on its next start. A phone that cannot write it now still sends it online.
       const held = await offline.engine.hold(item, ENTRY_ANSWER_MS).catch(() => false);
+      // Another tab put another entry there under this key since this one last read the outbox (issue #1793): nothing goes.
+      if (!held) earlier();
       try {
         // A save never waits longer than ENTRY_ANSWER_MS (the 8 seconds a sale waits, issue #812): with no answer by then the
         // entry is left on the phone under the same key, with when it was made, and the late answer and the outbox's send are
