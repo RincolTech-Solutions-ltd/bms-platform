@@ -40,6 +40,7 @@ import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { Gate, Problem, buttonAmount, money, useIsPhone, useProfitAccess, useStockingBranch } from './ui';
 import { Amounts } from '../../../components/Amounts';
 import { Reach } from '../../../offline/not-the-internet';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Quick add (issue #632): a shop owner needed nine steps on four screens to add one item and its stock. One form and one tap. Since
 // issue #1161 (ADR-174, the owner's layout of 16 Dec 2026), top to bottom: the name, the Category (General unless chosen, issue #1153, ADR-181), the unit (Piece), the
@@ -267,6 +268,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
   const [kept, setKept] = useState<string | null>(null);
   // Issue #1055: the Quick add kept on the phone, shown in the form's place until Add another.
   const [keptOnPhone, setKeptOnPhone] = useState<OutboxItem | null>(null);
+  useFromTheTop(done ?? keptOnPhone);
   const [keptNote, setKeptNote] = useState<string | null>(null);
   // The piece unit is chosen once the units are read, unless the person has chosen another.
   useEffect(() => {

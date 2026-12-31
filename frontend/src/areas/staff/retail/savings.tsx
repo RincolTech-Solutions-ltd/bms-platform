@@ -30,6 +30,7 @@ import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { Amounts } from '../../../components/Amounts';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Daily savings (FR-RET-18 to FR-RET-20): per shop per day. The server suggests half the day's profit; a
 // caller without retail.profit.read never sees the profit, the suggestion or any amount, and sends none:
@@ -93,6 +94,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   // offline too they are for the day chosen in the date box, with that day's figures and token as kept on the phone, and the
   // chosen day travels with them.
   const entries = useEntrySave();
+  useFromTheTop(entries.kept);
   const day = entry.day;
   const suggestionKey = ['retail', 'savings-suggestion', branchId, day, ...(salesStaff ? [SALES_STAFF_KEY] : [])];
   const suggestion = useQuery({ queryKey: suggestionKey, queryFn: () => retail.savingsSuggestion({ branchId, date: day, salesStaff }) });

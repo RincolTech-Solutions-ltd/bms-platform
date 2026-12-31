@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { createLazyRoute, useRouter } from '@tanstack/react-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createLazyRoute } from '@tanstack/react-router';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   lendingPerformance,
   performanceKeys,
@@ -12,7 +12,9 @@ import { PageTitle } from '../../../app/ui/PageFrame';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { ListRow, RowList } from '../../../app/ui/ListRow';
+import { ReportToolsPlace, ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { Segmented } from '../../../app/ui/Segmented';
+import { usePartInPlace } from '../../../app/ui/kept-place';
 import { HELP_TIPS, type HelpTipKey } from '../../../app/help-tips';
 import { SkeletonList } from '../../../components/states';
 import { ReadWaiting } from '../../../offline/saved-report';
@@ -271,18 +273,8 @@ function MadeSoFar({ focus }: { focus: string | null }) {
   const drill = useDrillOpen(() => new Map(), (open) => pathParts(open) !== undefined);
   useUnderTheBars();
   const section = useRef<HTMLElement>(null);
-  // Each level is a step of the address, and the router takes the page to its top on every step (issue #1418). What was opened is
-  // here, so this part's own top comes back into view as the step is drawn, before the person sees it move. On Back the browser
-  // then puts the page where the person tapped, as on every screen.
-  const router = useRouter({ warn: false });
-  const seen = useRef(drill.open);
-  const place = useRef(drill.open);
-  place.current = drill.open;
-  useEffect(() => router?.subscribe('onRendered', () => {
-    if (seen.current === place.current) return;
-    seen.current = place.current;
-    section.current?.scrollIntoView?.({ block: 'start' });
-  }), [router]);
+  // Each level is a step of the address (issue #1418): what was opened is here, so this part's own top comes into view.
+  usePartInPlace(section, [...drill.open.keys()].at(-1) ?? '');
   const path = pathParts(drill.open) ?? [];
   const depth = path.length;
   const here = path.at(-1);
@@ -310,12 +302,17 @@ function MadeSoFar({ focus }: { focus: string | null }) {
   return (
     // While a period is open or its figures are on their way this part is at least as tall as the screen: a page too short to scroll left
     // the cards over it (review of #1745), and the height stays when the answer comes, so nothing moves under the finger.
-    <section ref={section} className={`lp-made${here || periods.isLoading || statement.isLoading ? ' lp-made-tall' : ''}`} aria-labelledby="lp-made-title" data-tour="lending-perf-drill">
-      <h2 id="lp-made-title">Made so far</h2>
-      <Covers of={s?.covers} days={shown} />
-      <Segmented label="Show income" options={BASES} value={basis} onChange={setBasis} tour="lending-perf-basis" />
-      {/* Issue #1317 (ADR-196): the loan book, the level and days on screen, and their statement. */}
-      <ExportButton exportKey="lending.export.performance" what="how your lending is doing" params={{ level, branch_id: branchIds, from: range?.from, to: range?.to, basis }} />
+    <section ref={section} className={`lp-made kept-part${here || periods.isLoading || statement.isLoading ? ' kept-part-tall' : ''}`} aria-labelledby="lp-made-title" data-tour="lending-perf-drill">
+      <ReportToolsPlace>
+        <div className="lp-made-head">
+          <h2 id="lp-made-title">Made so far</h2>
+          <ReportToolsSlot />
+        </div>
+        <Covers of={s?.covers} days={shown} />
+        <Segmented label="Show income" options={BASES} value={basis} onChange={setBasis} tour="lending-perf-basis" />
+        {/* Issue #1317 (ADR-196): the loan book, the level and days on screen, and their statement. */}
+        <ExportButton exportKey="lending.export.performance" what="how your lending is doing" params={{ level, branch_id: branchIds, from: range?.from, to: range?.to, basis }} />
+      </ReportToolsPlace>
       <DrillTrail
         crumbs={crumbs}
         onRoot={() => drill.go(() => new Map())}

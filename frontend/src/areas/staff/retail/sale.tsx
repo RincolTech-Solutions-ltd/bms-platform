@@ -72,6 +72,7 @@ import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, ReceiptPhotoChoice, receiptRowValue, s
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { Reach } from '../../../offline/not-the-internet';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Record a sale (FR-RET-04, FR-RET-05). One idempotency key per draft, kept with the draft in this
 // tab until the sale is saved or the draft is cleared: a double tap, a retry after a lost answer or a
@@ -1393,6 +1394,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
   const waiting = online && drawnAt !== branchId && capabilityOn(me, 'retail', BRANCH_ROLES) && (me.permissions ?? []).includes('retail.stock.read') && roles === undefined;
   const [sale, setSale] = useState<Sale | null>(null);
   const [queued, setQueued] = useState<{ item: OutboxItem; photoLeft: boolean } | null>(null);
+  useFromTheTop(sale ?? queued);
   const [received, setReceived] = useState<number>();
   const [round, setRound] = useState(0);
   // Sell here without it: the item named in the address is forgotten.

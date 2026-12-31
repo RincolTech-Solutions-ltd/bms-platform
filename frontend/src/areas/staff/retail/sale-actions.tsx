@@ -24,6 +24,7 @@ import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 
 // Two actions on a sale, for a shop owner (issues #326 and #327): take a payment on a credit sale, from the credit sales list and from
 // the sale itself, and void a sale from the sale itself. The API checks every rule again under the sale's lock; the screens only save a
@@ -51,6 +52,8 @@ export function PayFormView({ sale, today, form, full, bar = false, busy, error,
   const id = `pay-${sale.id ?? ''}`;
   const shown = settledDate(full ? fullPay(form, sale) : form, todayOnly === true, today);
   const problem = payProblem(shown, sale, today);
+  const typed = useTypedBox();
+  const said = useLateWords(typed, problem, /-amount$/);
   const save = full ? 'Mark as paid' : 'Save payment';
   const cancel = <button type="button" /* busy-exempt: cancel waits for the payment */ className="btn-ghost" disabled={busy} onClick={onCancel}>Cancel</button>;
   const send = (
@@ -63,6 +66,7 @@ export function PayFormView({ sale, today, form, full, bar = false, busy, error,
     <form
       className="stack"
       aria-label={full ? 'Mark as paid' : 'Record a payment'}
+      {...typed.on}
       onSubmit={(e) => {
         e.preventDefault();
         if (problem === null && !busy) onSubmit();
@@ -70,7 +74,7 @@ export function PayFormView({ sale, today, form, full, bar = false, busy, error,
     >
       <p className="hint">Still owes <Amounts>{money(owedMinor(sale))}</Amounts>.</p>
       <PaymentFields id={id} value={shown} today={today} from={sale.sale_date} todayOnly={todayOnly} fixedAmount={full} noteId="pay-today-only" onChange={(change) => onChange({ ...form, ...change })} />
-      {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
+      {said && <p role="alert" className="rt-flag"><Amounts>{said}</Amounts></p>}
       <Problem error={error} />
       {bar ? <ActionBar>{cancel}{main}</ActionBar> : <p className="cluster">{main}{cancel}</p>}
     </form>

@@ -31,8 +31,20 @@ export function useSavePress(pressed?: () => void) {
     leave: (words: () => void) => { if (pressing.current) waiting.current.push(words); else words(); },
     form: {
       onPointerDownCapture: (e: { target: EventTarget }) => { const save = onSave(e); pressing.current = save !== null; waiting.current = []; if (save) watch(save); },
+      // A key ends a press that never did (let go outside the window).
+      onKeyDownCapture: say,
       onSubmitCapture: press,
       onClickCapture: (e: { target: EventTarget }) => { if (onSave(e)) press(); },
     },
   };
 }
+
+type SaveForm = ReturnType<typeof useSavePress>['form'];
+
+/** For a form with two of these: spread one after the other, the second would replace the first. Here both hear every event. */
+export const bothForms = (one: SaveForm, two: SaveForm): SaveForm => ({
+  onPointerDownCapture: (e) => { one.onPointerDownCapture(e); two.onPointerDownCapture(e); },
+  onKeyDownCapture: () => { one.onKeyDownCapture(); two.onKeyDownCapture(); },
+  onSubmitCapture: () => { one.onSubmitCapture(); two.onSubmitCapture(); },
+  onClickCapture: (e) => { one.onClickCapture(e); two.onClickCapture(e); },
+});

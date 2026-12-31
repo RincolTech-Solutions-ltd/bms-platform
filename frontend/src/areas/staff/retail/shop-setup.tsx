@@ -18,6 +18,7 @@ import { useSetupHelper } from '../setup-helper/setup-helper';
 import { Gate, Problem } from './ui';
 import { useSayDone } from './toast';
 import { Reach } from '../../../offline/not-the-internet';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Set up your shop (issue #625, docs/specs/units-packs-and-costing.md section 9 step 5): a new shop owner should not build
 // categories and units one by one. The owner says what kind of shop it is; the app lists that kind's categories, units and
@@ -65,6 +66,7 @@ export function ShopSetupPage() {
   const [edits, setEdits] = useState<Record<string, PackEdit>>({});
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<SetupResult | null>(null);
+  useFromTheTop(result !== null && !result.error);
   // A size's problem shows once its field is left, or Add these takes the person to it (docs/ui-rules.md rule 10).
   const [left, setLeft] = useState<Set<string>>(new Set());
   const categories = useQuery({ queryKey: ['retail', 'catalogue', 'categories'], queryFn: () => retail.listCategories() });

@@ -33,6 +33,7 @@ import { entryWarnings } from './entry-checks-state';
 import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { SuccessScreen } from '../../../app/ui/SuccessScreen';
 import { HelpTip } from '../../../app/ui/HelpTip';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 import { UnfinishedCounts, savingCount, unfinishedKey } from './unfinished-counts';
 import { NextSteps, mayCountAt } from './next-steps';
 import { branchLabel } from '../../../auth/branch';
@@ -298,6 +299,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     return { ...read, data: [...read.data, ...rows] };
   }, [read, keptNew]);
   const entries = useEntrySave();
+  useFromTheTop(entries.kept ? 'kept' : draft?.status ?? '');
   const offline = useOffline();
   const reviewedAt = useRef<{ occurred_at: string; online_as_of?: string } | null>(null);
   // Review of #1059, round 5: the lines Fix carried over keep the times of the count they were first counted in, until they

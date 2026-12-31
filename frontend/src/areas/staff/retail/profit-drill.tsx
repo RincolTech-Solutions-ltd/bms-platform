@@ -1,15 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
-import { useId, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { retailAnalytics, type ProfitDrill as Drill, type ProfitFigures, type ProfitGroup } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { HELP_TIPS, type HelpTipKey } from '../../../app/help-tips';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { Segmented } from '../../../app/ui/Segmented';
+import { usePartInPlace } from '../../../app/ui/kept-place';
 import { DrillTrail, useDrillOpen, type DrillOpen } from './drill-ui';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { showPercent } from './maths';
 import { RangeChart } from './range-ui';
+import { useUnderTheBars } from './under-the-bars';
 import { stepWords } from './range-state';
 import { periodTitle } from './sales-grouped-state';
 import { Empty } from './analytics-ui';
@@ -182,11 +184,15 @@ export function Meanings() {
 
 /**
  * The drill itself (issue #1255). `shop` is one shop's id, or undefined for every shop the person may see together; `shopName`
- * says which in the heading. `basis` and `onBasis` are the Gross | Net switch, kept in the address by the page.
+ * says which in the heading; `at` is the shop in the address, there from the first render, before the shops are read. `basis` and `onBasis` are the Gross | Net switch, kept in the address by the page.
  */
-export function ProfitDrill({ shop, shopName, basis, onBasis }: { shop?: string; shopName: string; basis: Basis; onBasis: (b: Basis) => void }) {
+export function ProfitDrill({ at = '', shop, shopName, basis, onBasis }: { at?: string; shop?: string; shopName: string; basis: Basis; onBasis: (b: Basis) => void }) {
   const headingId = useId();
   const drill = useDrillOpen(() => new Map(), fitsDrill);
+  // Every level, the shop and Gross | Net are in the address: what was opened comes into view, and Gross | Net moves nothing (issue #1783).
+  const part = useRef<HTMLElement>(null);
+  useUnderTheBars();
+  usePartInPlace(part, `${at}${[...drill.open.keys()].at(-1) ?? ''}`, basis);
   const place = placeOf(drill.open);
   const path = steps(drill.open) ?? [];
   const title = path.length === 0 ? 'Every year' : periodWords(path.at(-1)?.level ?? 'year', path.at(-1)?.value ?? '');
@@ -208,7 +214,7 @@ export function ProfitDrill({ shop, shopName, basis, onBasis }: { shop?: string;
   const crumbs = [...drill.open.entries()].map(([key, label]) => ({ key, label }));
   const words = bestAndWorst(rows);
   return (
-    <section className="an-section pd" aria-labelledby={headingId} data-tour="evaluation-drill" id="profit-drill">
+    <section ref={part} className={`an-section pd kept-part${report.isLoading ? ' kept-part-tall' : ''}`} aria-labelledby={headingId} data-tour="evaluation-drill" id="profit-drill">
       <h2 id={headingId}>Made so far, {shopName}</h2>
       <div className="pd-controls">
         <Segmented label="Profit to show" options={BASES} value={basis} onChange={onBasis} tour="evaluation-basis" />

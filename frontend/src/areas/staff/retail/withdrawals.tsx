@@ -21,6 +21,7 @@ import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { Amounts } from '../../../components/Amounts';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Cash withdrawn from the bank into a shop's till (FR-RET-25). A withdrawal above the bank balance on
 // record is saved and comes back with a warning, never a refusal.
@@ -40,6 +41,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
   // Issue #812: offline, or when the network drops, the withdrawal is kept on the phone.
   const entries = useEntrySave();
+  useFromTheTop(entries.kept);
   const built = { branch_id: branchId, ...dateFields(entry), amount_minor: minor ?? 0, ...(draft.purpose.trim() ? { purpose: draft.purpose.trim() } : {}) };
   // Sent again while it may be recorded, it goes as it first went: after midnight the day would be in it too (issue #1576).
   const again = sentAs<typeof built>(key, draft);

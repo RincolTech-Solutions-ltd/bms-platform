@@ -44,6 +44,7 @@ import type { Kept } from '../../../offline/entries';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, RECEIPT_LATER_NOTE, ReceiptPhoto, ReceiptPhotoChoice, bounded, withPhotoNote } from './receipt-photo';
 import { Amounts } from '../../../components/Amounts';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Company expenses (FR-RET-24): shop, date, category, then an item of that category, an optional
 // beneficiary, the amount, and an explanation when the item needs one. An optional receipt photo (issue #819, ADR-124) is
@@ -78,6 +79,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   const itemChoices = useMemo(() => items.map((i) => ({ id: i.id ?? '', name: i.name ?? '' })), [items]);
   // Issue #812: offline, or when the network drops, a new expense is kept on the phone; an edit stays online only.
   const entries = useEntrySave();
+  useFromTheTop(entries.kept);
   // ADR-137: anyone may enter today or one of the last 7 days; the owner any earlier day with a reason. Issue #1041: offline
   // too, the date box shows and the day chosen travels with the entry kept on the phone; today is the phone's day.
   const entry = useEntryDate(branchId, draft.date, draft.dateReason, true);

@@ -21,6 +21,7 @@ import { ReasonField, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords, Answers } from '../../../app/ui/ActionBar';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 
 // Edit this sale (issue #1010, ADR-044, the sale's counterpart of Edit on a delivery): fix a wrong price or quantity on the same date,
 // without deleting the sale first. Underneath, the server voids the sale and records the corrected one in one call, with the same date,
@@ -69,12 +70,17 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
   const was = sale.total_minor ?? 0;
   const difference = total === null ? null : total - was;
   const id = `edit-${sale.id ?? ''}`;
+  const typed = useTypedBox();
+  // What the words are about: the prices the live check answers for, a line that cannot be read, or the reason.
+  const about = floorProblem !== null ? /-price-/ : total === null ? /-(qty|price)-/ : /-reason$/;
+  const said = useLateWords(typed, problem, about);
   const [confirmBelowFloor, setConfirmBelowFloor] = useState(false);
   useEffect(() => setConfirmBelowFloor(false), [JSON.stringify(floorOk)]);
   return (
     <form
       className="stack"
       aria-label="Edit this sale"
+      {...typed.on}
       onSubmit={(e) => {
         e.preventDefault();
         if (problem !== null || busy) return;
@@ -113,7 +119,7 @@ export function EditSaleFormView({ sale, form, today, busy, error, floorOk, floo
           ? 'Fill in every quantity and price to see the new total.'
           : `Total was ${money(was)}, will be ${money(total)}${difference === 0 ? '' : ` (${difference! > 0 ? 'up' : 'down'} ${money(Math.abs(difference!))})`}. Dated ${showDate(sale.sale_date)}; the money is recorded today, ${showDate(today)}, in today's takings and deleted sales; that day's totals stay as they were.`}</Amounts>
       </p>
-      {problem && <p role="alert" className="rt-flag">{problem}</p>}
+      {said && <p role="alert" className="rt-flag">{said}</p>}
       <Problem error={error} />
       {confirmBelowFloor ? (
         <div role="alert" className="alert alert-warning" data-testid="edit-confirm-below-floor">

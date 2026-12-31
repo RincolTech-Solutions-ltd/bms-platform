@@ -121,7 +121,7 @@ describe('the new landed cost page', () => {
     // A total that is not the sum of the charges stops the review, and says so.
     type('Invoice total, as printed', '9000');
     expect(screen.getByTestId('landed-total-mismatch')).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Review' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Review' }).getAttribute('data-not-ready')).toBe('true');
     type('Invoice total, as printed', '10000');
     fireEvent.click(await screen.findByRole('button', { name: `Add ${receipt.receipt_no}` }, wait));
     const line = (await screen.findByLabelText(/Share over LED bulb 9W screw/, undefined, wait)) as HTMLInputElement;
@@ -161,7 +161,7 @@ describe('the new landed cost page', () => {
     type('Due on', '2030-01-01');
     type(/Share of LED bulb 9W screw/, '4000');
     expect(screen.getByTestId('landed-shares-left').textContent).toMatch(/UGX 6,000 of the total is not given to a line yet/);
-    expect((screen.getByRole('button', { name: 'Review' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Review' }).getAttribute('data-not-ready')).toBe('true');
     type(/Share of LED bulb 9W screw/, '10000');
     expect(screen.getByTestId('landed-shares-left').textContent).toMatch(/add up to the total/);
     expect(ready((screen.getByRole('button', { name: 'Review' }) as HTMLButtonElement))).toBe(true);
