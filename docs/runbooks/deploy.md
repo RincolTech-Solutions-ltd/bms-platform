@@ -6,7 +6,7 @@
 
 | Target | How |
 |---|---|
-| Staging | Merge a pull request to `main`. `deploy.yml` builds `sha-<7>` on the deploy runner (docs/runbooks/deploy-runner.md), the signer on the maintainer's Mac signs the three digests (docs/runbooks/deploy-signer.md), and only then `staging-pointer` moves the pointer; the staging host's timer notices within two minutes and deploys it (pull model, ADR-018, ADR-040). Release tags are not deployable through the runner group yet (it admits only `refs/heads/main`; ADR-040). The Mac must be on: if the signatures do not appear within 20 minutes the pointer job fails and staging stays on the last release. |
+| Staging | Merge a pull request to `main`. `deploy.yml` builds `sha-<7>` on the deploy runner (docs/runbooks/deploy-runner.md), the signer on the maintainer's Mac signs the three digests (docs/runbooks/deploy-signer.md), and only then `staging-pointer` moves the pointer; the staging host's timer notices within two minutes and deploys it (pull model, ADR-018, ADR-040). Release tags are not deployable through the runner group yet (it admits only `refs/heads/main`; ADR-040). The Mac must be on: if the images and their signatures do not appear within 25 minutes the pointer job fails and staging stays on the last release. |
 | Production | On a commit already green on staging: `git tag vX.Y.Z <commit>` then `git push origin vX.Y.Z`. Approve the `production` deployment in the Actions run when asked. |
 
 A merge to `main` deploys to staging within two minutes with no further step, and staging is the shop's live system for
@@ -85,6 +85,28 @@ To find the cause, read the journal and `state/history.log` (above). `deploy.sh 
 error in the journal (`docker compose --project-name bms logs migrate` on the host) is usually the case below.
 Fix it, then `rm /opt/bms/state/last_failed_tag` to retry the same release, or merge a fix (a new tag is
 tried at once).
+
+### The registry is late, or "Point staging" fails (issue #1822)
+
+After a build the job "Point staging at sha-<7>" reads the digest of each image and waits for its signature, 25 minutes for everything
+together. A registry that does not hold an image yet, or does not answer, is asked again every 20 seconds. While that goes on, the log of
+the step "Wait for the signatures" says `try <n>: no digest for <image> yet: <the registry's words>`. **Do nothing: it goes on by itself.**
+
+When the job does fail, staging keeps the release it has. The operator chat gets `[BMS staging] PROBLEM deploy: sha-<7> did not reach
+staging (its Deploy run stopped at 'Point staging')` with a link to the run, about ten minutes after the run ended at the latest; then
+STILL FAILING every 6 hours, and RESOLVED when a later run gets through. The error in the job says what to do:
+
+| The error | What it means | What to do |
+|---|---|---|
+| `the registry did not give the digest of <image> in time` | The registry was late or down for the whole 25 minutes | Look at githubstatus.com, then re-run the failed job: `gh run rerun <run id> --failed`. Nothing is built again. If it says "not found" again, re-run the whole run, which builds and pushes the images again |
+| `the registry refused the sign-in` | The job's own token was not taken | Re-run the failed job once. If it is refused again, check that the repository still has write access to the three packages |
+| `was not signed in time` | No signer signed the image | `deploy-signer.md`, "When the pointer job times out" |
+| `is signed, but by no trusted key` | A signature is there, by a key that is not on main | Do not work around it: find out who signed it. After a change of keys, `deploy-signer.md`, "Rotate the key" |
+| `could not read the digest of <image>` | An answer the step does not know | Read it. If it is a passing fault, re-run the failed job |
+
+The staging host sends the message: it asks GitHub's public API how the newest Deploy run on `main` ended. `cannot read the newest Deploy
+run from GitHub` in its journal means that it got no answer it could use, so nothing is announced until it does; that is a fault only when
+the line keeps coming. `state/run_alert` holds the release that stopped, in the form of `state/deploy_alert` above.
 
 ### The migrate step fails with "An I/O error occurred while sending to the backend"
 

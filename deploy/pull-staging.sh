@@ -41,7 +41,8 @@
 # BMS_DEPLOY_LOCK_ALERT_MINUTES (30), a hung deploy (issue #1336); it is a block like the others, so the message comes
 # after that plus the block grace: 40 minutes with the defaults (issue #1344). A message Telegram did not take is tried on the next
 # run; with no Telegram settings one log line per problem. The state files are written only when they change. The alerts
-# never change what this script does.
+# never change what this script does. A release that never reaches this host, because the Deploy run stopped at its "Point staging"
+# job, is announced the same way (state/run_alert, issue #1822): see release_stopped_check.
 set -euo pipefail
 exec < /dev/null
 
@@ -185,6 +186,54 @@ deploy_blocked() {
 # The run got past the named causes.
 deploy_unblocked() {
     alert_resolved state/block_alert "staging can deploy again (%SUBJECT% since %SINCE%)" "$@"
+}
+
+# Issue #1822: a Deploy run that stops at its "Point staging" job (the registry was late, nobody signed) leaves the pointer
+# where it was, so this host sees nothing new and nobody was told. The runner holds no Telegram secret and must not get one
+# (ADR-040), so this host asks GitHub's public API, with no token, how the newest Deploy run of main ended:
+#   * stopped at that job: PROBLEM once, STILL FAILING every six hours, as for a failed release;
+#   * passed, or the pointer names its commit: RESOLVED;
+#   * still running, or stopped at another job: nothing changes.
+# Asked in 3 minutes of every 10, at most about 24 calls an hour of the 60 GitHub allows an address without a token. An answer
+# that cannot be read is one log line. The answer only ever decides whether a message is sent, never what is deployed.
+RUNS_API="https://api.github.com/repos/rincoltech-solutions-ltd/bms-platform/actions"
+github_get() {
+    curl --silent --show-error --fail --location --max-time 15 --header "Accept: application/vnd.github+json" "$1"
+}
+release_stopped_check() {
+    local pointer_tag="$1" answer status conclusion id sha stopped tag known="" stays
+    (( $(now) / 60 % 10 < 3 )) || return 0
+    if ! answer="$(github_get "${RUNS_API}/workflows/deploy.yml/runs?branch=main&per_page=1" \
+        | python3 -c 'import json, sys
+run = json.load(sys.stdin)["workflow_runs"][0]
+print(run["status"], run["conclusion"] or "none", run["id"], run["head_sha"])' 2> /dev/null)" \
+        || [[ ! "$answer" =~ ^[a-z_]+\ [a-z_]+\ [0-9]+\ [0-9a-f]{40}$ ]]; then
+        log "cannot read the newest Deploy run from GitHub; a release that stopped before the pointer moved is not announced"
+        return 0
+    fi
+    read -r status conclusion id sha <<< "$answer"
+    [[ "$status" == completed ]] || return 0
+    tag="sha-${sha:0:7}"
+    if [[ "$conclusion" == success || "$tag" == "$pointer_tag" ]]; then
+        alert_resolved state/run_alert "the ${POINTER} pointer moves again (%SUBJECT% stopped from %SINCE%)"
+        return 0
+    fi
+    [[ "$conclusion" == failure || "$conclusion" == timed_out ]] || return 0
+    if [[ -f state/run_alert ]]; then read -r known _ < state/run_alert || true; fi
+    if [[ "$known" != "$tag" ]]; then
+        if ! stopped="$(github_get "${RUNS_API}/runs/${id}/jobs?per_page=100" \
+            | python3 -c 'import json, sys
+jobs = json.load(sys.stdin)["jobs"]
+print("yes" if any(j["name"].startswith("Point staging at ") and j["conclusion"] in ("failure", "timed_out") for j in jobs) else "no")' 2> /dev/null)"; then
+            log "cannot read the jobs of Deploy run ${id} from GitHub; trying again later"
+            return 0
+        fi
+        [[ "$stopped" == yes ]] || return 0
+    fi
+    stays="staging stays on ${current:-the release it has}. Re-run the failed job: https://github.com/rincoltech-solutions-ltd/bms-platform/actions/runs/${id}. Recovery: docs/runbooks/deploy.md, 'The registry is late'."
+    alert_problem state/run_alert "$tag" 0 \
+        "PROBLEM deploy: ${tag} did not reach staging (its Deploy run stopped at 'Point staging'); ${stays}" \
+        "STILL FAILING deploy: ${tag} has not reached staging since %SINCE% (its Deploy run stopped at 'Point staging'); ${stays}"
 }
 
 # Issue #1336: a run that hangs while it holds pull.lock (a deploy.sh stuck on a health check, a hung docker command) stops
@@ -335,6 +384,10 @@ if [[ ! "$revision" =~ ^[0-9a-f]{40}$ || "$tag" != "sha-${revision:0:7}" ]]; the
     exit 1
 fi
 deploy_unblocked pull labels || true
+# Only for the real pointer: a host that follows another tag (BMS_POINTER_TAG) has no Deploy run to ask about.
+if [[ "$POINTER" == staging && "$POINTER_PREFIX" == "$RELEASE_PREFIX" ]]; then
+    release_stopped_check "$tag" || true
+fi
 
 if [[ "$tag" == "$current" ]]; then
     # A RESOLVED that Telegram did not take on the good run is tried again here.

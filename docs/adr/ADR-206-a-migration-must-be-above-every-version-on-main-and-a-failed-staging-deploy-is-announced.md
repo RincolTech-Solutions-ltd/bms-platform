@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-12-21, issue #1334). Builds on ADR-006 (migrations run as bms_owner before the switch), ADR-018 (the staging
+Accepted (2026-12-21, issue #1334; amended 2027-01-01, issue #1822, see the end). Builds on ADR-006 (migrations run as bms_owner before the switch), ADR-018 (the staging
 puller) and the V99 placeholder guard (`.github/scripts/placeholder_migration_guard.py`).
 
 ## Context
@@ -73,3 +73,39 @@ next free number, or one can sit while others merge), and a failed deploy was si
 - Watch: staging's `.env` must hold the Telegram settings, or the puller only logs. bms-monitor.timer is still not installed
   on staging (a separate gap). A `Migration-Repair` line is for a repair the servers get by hand too; without that, the
   servers refuse the release just the same.
+
+## Amendment 2027-01-01: a late registry is asked again, and a release that stops before the pointer is announced (issue #1822)
+
+**Context.** On 31 Dec 2026 the job "Point staging" read the digest of the web image once, a few minutes after a good push. The
+registry answered "not found", and the release ended there. The same job passed when it was run again. Nobody was told: the alerts
+of decision 3 come from the staging host, and the host only sees a release once the pointer names it.
+
+**Decision.**
+
+6. **The digest reads share the step's 25 minutes with the signatures.** The step "Wait for the signatures" asks for the digest of
+   the api, web and proxy images again every 20 seconds while the answer is a missing manifest or a network fault (a read
+   that hangs is cut off after 60 seconds). No check is weaker: the pointer still moves only to the exact digests that a trusted
+   key verified. What waiting cannot cure fails at the first answer, with the reason in the error:
+   - the registry refuses the sign-in, for a digest or for a signature;
+   - the image is signed, but by no key we trust (cosign ends with 12 for every key). Until now this waited the whole 25
+     minutes. An image with no signature yet is still waited for, and so is a signature the network kept back;
+   - any other answer nobody foresaw.
+7. **A release that stops at "Point staging" is announced by the staging host**, with the same messages and rhythm as a failed
+   release (`release_stopped_check` in `pull-staging.sh`, state in `state/run_alert`): PROBLEM once with a link to the run, STILL
+   FAILING every six hours, RESOLVED when a later run gets through. The host asks GitHub's public API, without a token, how the newest
+   Deploy run of main ended. The answer only decides whether a message is sent, never what is deployed.
+
+**Not chosen.** A message sent by the workflow: the Telegram token would have to become a secret of a runner that must hold none
+(ADR-040). A marker tag in the registry: the job could write it with the permission it has, but not while the registry is the fault.
+
+**Consequences.**
+
+- **Better:** a registry that is late by minutes no longer costs a release, and one that stops here is known within about ten minutes
+  of the end of its run.
+- **Worse:** an image that never arrives now fails after 25 minutes, not at once. The host depends on one more address, api.github.com;
+  when it does not answer there is a log line and no message.
+- **Watch for:** the API answers without a token only while the repository is public. If it becomes private these announcements stop,
+  and the journal says "cannot read the newest Deploy run". Only the job "Point staging" is covered: a run that fails earlier (a
+  refused migration, a build) is still seen only on the Actions page. The host finds the job by the start of its name, "Point staging at", so
+  rename both together. The announcement starts with the first release that deploys after this change, because the host's own copy
+  of the script is replaced only then.

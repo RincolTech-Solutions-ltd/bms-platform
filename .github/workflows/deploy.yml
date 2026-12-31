@@ -324,18 +324,59 @@ jobs:
           done
           [ -n "$keys" ] || { echo "::error::no public key on main; nothing can be verified"; exit 1; }
           echo "trusted keys (main):$keys"
-          deadline=$((SECONDS + 1500))   # one shared 25 minute budget for all three images
+          # Issue #1822, ADR-206 decision 6: what is worth another try. `refused` is a sign-in the registry did not take; `late` is a
+          # manifest it does not hold yet, or a network fault. deploy/tests/staging-pointer-test.sh runs this step with fakes.
+          refused() { printf '%s' "$1" | grep -qiE 'unauthorized|forbidden|denied|authentication required|insufficient_scope'; }
+          late() {
+            printf '%s' "$1" | grep -qiE 'not found|manifest[ _]unknown|no such manifest|no such host|timeout|timed out|deadline exceeded|connection (reset|refused)|broken pipe|unreachable|unexpected eof|: eof|temporary failure|server misbehaving|too many requests|internal server error|bad gateway|service unavailable'
+          }
+          short() { printf '%s' "$1" | tr '\n' ' ' | cut -c1-300; }
+          deadline=$((SECONDS + 1500))   # one shared 25 minute budget for all three images: the digest reads and the signatures
           for image in api web proxy; do
             ref="${IMAGE_PREFIX}-${image}:${SHA_TAG}"
-            digest="$(docker buildx imagetools inspect "$ref" --format '{{ .Manifest.Digest }}')"
+            tries=0
+            while :; do
+              tries=$((tries + 1))
+              status=0
+              digest="$(timeout 60 docker buildx imagetools inspect "$ref" --format '{{ .Manifest.Digest }}' 2> inspect-error.txt)" || status=$?
+              [ "$status" != 0 ] || break
+              err="$(cat inspect-error.txt)"
+              [ "$status" != 124 ] || err="timed out after 60 seconds. $err"
+              if refused "$err"; then
+                echo "::error::the registry refused the sign-in while reading ${ref}: $(short "$err")"
+                exit 1
+              elif ! late "$err"; then
+                echo "::error::could not read the digest of ${ref}: $(short "$err")"
+                exit 1
+              elif [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::the registry did not give the digest of ${ref} in time (${tries} tries; last answer: $(short "$err")). Staging stays on the release it has; re-run this job (docs/runbooks/deploy.md, 'The registry is late')"
+                exit 1
+              fi
+              echo "try ${tries}: no digest for ${ref} yet: $(short "$err")"
+              sleep 20
+            done
             printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$' || { echo "::error::no digest for $ref"; exit 1; }
             ok=""
             while [ -z "$ok" ] && [ "$SECONDS" -lt "$deadline" ]; do
               errs=""
+              pending=""
               for pub in $keys; do
-                if err="$(cosign verify --key "$pub" --insecure-ignore-tlog=true "${IMAGE_PREFIX}-${image}@${digest}" 2>&1 > /dev/null)"; then ok="$pub"; break; fi
+                status=0
+                err="$(cosign verify --key "$pub" --insecure-ignore-tlog=true "${IMAGE_PREFIX}-${image}@${digest}" 2>&1 > /dev/null)" || status=$?
+                if [ "$status" = 0 ]; then ok="$pub"; break; fi
                 errs="${errs} [${pub}: $(printf '%s' "$err" | tail -1 | cut -c1-120)]"
+                if refused "$err"; then
+                  echo "::error::the registry refused the sign-in while reading the signature of ${image}@${digest}: $(short "$err")"
+                  exit 1
+                fi
+                # cosign v2.4.1 exits 12 only when the image has signatures and none is by this key; a signature it could not
+                # fetch ends the same way with a network message, and an unsigned image exits 10. Those two are waited for.
+                if [ "$status" != 12 ] || late "$err"; then pending=yes; fi
               done
+              if [ -z "$ok" ] && [ -z "$pending" ]; then
+                echo "::error::${image}@${digest} is signed, but by no trusted key (last cosign message per key:${errs}); staging would refuse it (docs/runbooks/deploy-signer.md)"
+                exit 1
+              fi
               [ -n "$ok" ] || sleep 20
             done
             if [ -z "$ok" ]; then

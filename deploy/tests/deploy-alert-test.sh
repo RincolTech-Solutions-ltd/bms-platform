@@ -29,11 +29,13 @@ sed -n \
     -e '/^deploy_alert_resolved() {/,/^}/p' \
     -e '/^deploy_blocked() {/,/^}/p' \
     -e '/^deploy_unblocked() {/,/^}/p' \
+    -e '/^RUNS_API=/p' \
+    -e '/^release_stopped_check() {/,/^}/p' \
     "$HERE/../pull-staging.sh" > "$WORK/functions.sh"
 # shellcheck source=/dev/null
 . "$WORK/functions.sh"
 for f in env_value telegram_configured alert_problem alert_resolved deploy_alert_failed deploy_alert_resolved deploy_blocked \
-    deploy_unblocked write_state lock_held; do
+    deploy_unblocked write_state lock_held release_stopped_check; do
     declare -F "$f" > /dev/null || { echo "FAIL could not copy $f out of pull-staging.sh"; exit 1; }
 done
 
@@ -248,6 +250,86 @@ fi
 deploy_unblocked lock
 if [[ "$(sent)" == 2 && ! -e state/block_alert ]]; then ok "RESOLVED once the lock is taken again"; else fail "RESOLVED once the lock is taken again"; fi
 
+# 16. Issue #1822: a Deploy run that stopped at "Point staging" is announced like a failed release. GitHub's answers are files.
+SHA_A=2222222000000000000000000000000000000000
+# shellcheck disable=SC2034 # read by the copied function
+POINTER=staging
+github_get() {
+    printf '%s\n' "$1" >> "$ROOT/asked"
+    case "$1" in
+        */workflows/deploy.yml/runs\?branch=main\&per_page=1) cat "$ROOT/run.json" ;;
+        */runs/77/jobs\?per_page=100) cat "$ROOT/jobs.json" ;;
+        *) return 22 ;;
+    esac
+}
+newest_run() { printf '{"total_count": 9, "workflow_runs": [{"id": 77, "status": "%s", "conclusion": %s, "head_sha": "%s"}]}' "$1" "$2" "${3:-$SHA_A}" > "$ROOT/run.json"; }
+stopped_at() { printf '{"jobs": [{"name": "Resolve tags", "conclusion": "success"}, {"name": "%s", "conclusion": "failure"}]}' "$1" > "$ROOT/jobs.json"; }
+asked() { wc -l 2> /dev/null < "$ROOT/asked" | tr -d ' '; }
+
+fresh
+newest_run completed '"failure"'; stopped_at "Point staging at sha-2222222"
+release_stopped_check sha-1111111
+NOW=$(( NOW + 600 ))
+release_stopped_check sha-1111111
+if [[ "$(sent)" == 1 && "$(asked)" == 3 ]] \
+    && grep -q '^\[BMS staging\] PROBLEM deploy: sha-2222222 did not reach staging .*staging stays on sha-1111111\. .*actions/runs/77\..*The registry is late' "$SENT"; then
+    ok "a run that stopped at Point staging sends one PROBLEM, and its jobs are read once"
+else
+    fail "a run that stopped at Point staging sends one PROBLEM: $(cat "$SENT") ($(asked) questions)"
+fi
+NOW=$(( NOW + 6 * 3600 ))
+release_stopped_check sha-1111111
+if [[ "$(sent)" == 2 ]] && tail -n 1 "$SENT" | grep -q 'STILL FAILING deploy: sha-2222222 has not reached staging since 2027-01-15T08:00:00Z'; then
+    ok "and STILL FAILING after six hours"
+else
+    fail "and STILL FAILING after six hours: $(cat "$SENT")"
+fi
+newest_run in_progress null
+release_stopped_check sha-1111111
+if [[ "$(sent)" == 2 && -e state/run_alert ]]; then ok "a run in progress changes nothing"; else fail "a run in progress changes nothing"; fi
+newest_run completed '"success"'
+release_stopped_check sha-2222222
+release_stopped_check sha-2222222
+if [[ "$(sent)" == 3 && ! -e state/run_alert ]] && tail -n 1 "$SENT" | grep -q 'RESOLVED deploy: the staging pointer moves again (sha-2222222 stopped from 2027-01-15T08:00:00Z)'; then
+    ok "RESOLVED once when a run gets through"
+else
+    fail "RESOLVED once when a run gets through: $(cat "$SENT")"
+fi
+
+fresh
+newest_run completed '"failure"'; stopped_at "Build and push web"
+release_stopped_check sha-1111111
+newest_run completed '"cancelled"'; stopped_at "Point staging at sha-2222222"
+release_stopped_check sha-1111111
+if [[ "$(sent)" == 0 && ! -e state/run_alert ]]; then ok "a run that failed at another job, or was cancelled, is not this problem"; else fail "a run that failed at another job: $(cat "$SENT")"; fi
+newest_run completed '"failure"'
+release_stopped_check sha-2222222
+if [[ "$(sent)" == 0 ]]; then ok "a release the pointer already names did reach staging"; else fail "a release the pointer already names: $(cat "$SENT")"; fi
+
+# An answer that is no use: a log line, no message, no error that could stop a deploy.
+fresh
+# shellcheck disable=SC2016 # a made-up answer that must never be run
+for answer in '' 'not json' '{"workflow_runs": []}' '{"message": "API rate limit exceeded"}' '{"workflow_runs": [{"id": 77, "status": "completed", "conclusion": "failure", "head_sha": "$(touch x)"}]}'; do
+    printf '%s' "$answer" > "$ROOT/run.json"
+    release_stopped_check sha-1111111 || fail "an unreadable answer returned non-zero"
+done
+newest_run completed '"failure"'; printf 'not json' > "$ROOT/jobs.json"
+release_stopped_check sha-1111111 || fail "an unreadable list of jobs returned non-zero"
+if [[ "$(sent)" == 0 && ! -e state/run_alert && "$(logged 'cannot read the newest Deploy run')" == 5 && "$(logged 'cannot read the jobs')" == 1 ]]; then
+    ok "an answer that cannot be read is logged and never announced"
+else
+    fail "an answer that cannot be read: $(cat "$LOG" "$SENT")"
+fi
+
+# GitHub is asked in 3 minutes of every 10, so a run every two minutes stays far under 60 questions an hour.
+fresh
+newest_run completed '"success"'
+for (( minute = 0; minute < 60; minute += 2 )); do
+    release_stopped_check sha-2222222
+    NOW=$(( NOW + 120 ))
+done
+if [[ "$(asked)" == 12 ]]; then ok "12 questions in an hour of two-minute runs"; else fail "questions in an hour: $(asked)"; fi
+
 # 13. The script calls each alert where it should, and never lets one stop it.
 script="$HERE/../pull-staging.sh"
 # shellcheck disable=SC2016 # the calls are matched as written, not expanded
@@ -257,6 +339,7 @@ for call in 'deploy_alert_resolved "$tag" || true' \
     'deploy_alert_failed "$tag" "deploy.sh exit ${status}; see state/history.log" || true' \
     'deploy_blocked pull ' 'deploy_blocked labels ' 'deploy_blocked cosign-key ' 'deploy_blocked images ' \
     'deploy_unblocked pull labels || true' 'deploy_unblocked cosign-key images || true' \
+    'release_stopped_check "$tag" || true' \
     'lock_held state/pull.lock || true' 'deploy_unblocked lock || true' 'exec 8>> state/pull.lock'; do
     if grep -qF -- "$call" "$script"; then ok "pull-staging.sh runs: $call"; else fail "pull-staging.sh runs: $call"; fi
 done
