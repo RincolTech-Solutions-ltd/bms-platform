@@ -1,0 +1,221 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState, type ReactElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Me } from '../api/client';
+import { businessToday, daysBefore, retail, type Product, type Sale } from '../api/retail';
+import { createMockRetail, mockMe } from '../api/retail-mock';
+import { router as appRouter } from '../app/router';
+import { StaffContext } from '../areas/staff/context';
+import { AddAdvanceScreen, RepayAdvanceScreen } from '../areas/staff/retail/advances';
+import { AddBankingScreen } from '../areas/staff/retail/banking';
+import { PriceForm, priceFixName } from '../areas/staff/retail/catalogue-products';
+import { COUNT_FIX_DRAFT } from '../areas/staff/retail/count-save-state';
+import { RecordExpenseScreen } from '../areas/staff/retail/expenses';
+import { RestockPage } from '../areas/staff/retail/restock';
+import { PaySaleAction, payDraftOf } from '../areas/staff/retail/sale-actions';
+import { AddSavingsScreen } from '../areas/staff/retail/savings';
+import { StocktakePage } from '../areas/staff/retail/stocktake';
+import { MoveStock } from '../areas/staff/retail/transfer';
+import { UsagePage } from '../areas/staff/retail/usage';
+import { AddWithdrawalScreen } from '../areas/staff/retail/withdrawals';
+import { rememberOnline } from './connectivity';
+import { offlineEntry, type EntrySpec } from './entries';
+import { EntryState } from './entry-state';
+import { OfflineProvider, useOutbox } from './offline-context';
+import { testOffline } from './test-kit';
+
+// Review of #1818 (issue #1815): Fix is tapped in the list behind the dot while the page of the form is already open, so its draft is written after the
+// page was drawn. Every person, shop, name and figure is invented.
+
+vi.setConfig({ testTimeout: 20000 });
+
+const me = { ...mockMe('admin'), module_capabilities: { retail: ['customer_accounts'] } } as Me;
+const [branch = '', other = ''] = (me.branches ?? []).map((b) => b.id ?? '');
+const uid = me.user_id ?? '';
+const today = businessToday();
+const product = { id: 'p1', code: 'P1', description: 'Test item', unit: 'pc', qty: '9.000', price_minor: 100, sell_minor: 100, cost_minor: 60, version: 3 } as unknown as Product;
+const sale = { id: 'sale-1', sale_no: 'T-1', branch_id: branch, sale_date: daysBefore(today, 1), status: 'completed', payment_method: 'credit', total_minor: 900, sale_balance_minor: 900, balance_minor: 900, paid_minor: 0, lines: [] } as unknown as Sale;
+const online = vi.fn(async () => ({ id: 'x1' }));
+
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) { this.open = true; };
+  sessionStorage.clear();
+  localStorage.clear();
+  online.mockClear();
+  rememberOnline(new Date(Date.now() - 3_600_000).toUTCString());
+  Object.assign(retail, createMockRetail(), {
+    createExpense: online, createWithdrawal: online, createBanking: online, createAdvance: online, createTransfer: online, createPurchase: online, createStocktake: online, createUsage: online,
+    createRepayment: online, createSavings: online, paySale: online, editPrices: online,
+    bankingExpected: async () => ({ business_date: today, cash_expected_minor: 400, banked_so_far_minor: 0 }), cashDaily: async () => ({ items: [] }), listOpenStocktakes: async () => [],
+    listSuppliers: async () => [{ id: 's1', name: 'Test Supplier 01', active: true }],
+    listAdvances: async () => [{ id: 'a1', advance_no: 'A-1', party_name: 'Test Owner 01', balance_minor: 900, principal_minor: 900 }],
+    getProduct: async () => product,
+  });
+});
+afterEach(cleanup);
+
+function phoneOf(isOnline = false) {
+  const phone = testOffline(me, { online: isOnline });
+  if (!phone) throw new Error('they work offline');
+  // Nothing goes before a test says so.
+  vi.spyOn(phone.engine, 'sync').mockResolvedValue(undefined as never);
+  return Object.assign(phone, { items: () => phone.engine.snapshot().items });
+}
+type Phone = ReturnType<typeof phoneOf>;
+
+const Waiting = () => <div>{useOutbox().items.map((i) => <div key={i.id} data-testid={`row-${i.id}`}><EntryState item={i} /></div>)}</div>;
+/** The page with the list beside it, and a shop in use that Fix can switch, as in the staff layout. */
+function Shell({ page, at, chosen }: { page: ReactElement; at: string; chosen: (id: string) => void }) {
+  const [inUse, setInUse] = useState(at);
+  return (
+    <StaffContext.Provider value={{ me, branch: inUse, chooseBranch: (id) => { chosen(id); setInUse(id); return true; } }}>
+      <Waiting />
+      <div data-testid="page">{page}</div>
+    </StaffContext.Provider>
+  );
+}
+function open(phone: Phone, page: ReactElement, at = branch) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(['retail', 'expense-categories', true], [{ id: 'c1', name: 'Test Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Test Fuel', requires_explanation: false, active: true, version: 1 }] }]);
+  client.setQueryData(['retail', 'cash-parties'], [{ id: 'o1', name: 'Test Owner 01', kind: 'owner', active: true }, { id: 'o2', name: 'Test Owner 02', kind: 'owner', active: true }]);
+  client.setQueryData(['retail', 'advances', 'open'], [{ id: 'a1', advance_no: 'A-1', party_name: 'Test Owner 01', balance_minor: 900, principal_minor: 900 }]);
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail/stock'] }) });
+  const chosen = vi.fn();
+  render(
+    <RouterContextProvider router={router}><QueryClientProvider client={client}><OfflineProvider value={phone}><Shell page={page} at={at} chosen={chosen} /></OfflineProvider></QueryClientProvider></RouterContextProvider>,
+  );
+  return chosen;
+}
+const page = () => within(screen.getByTestId('page'));
+const fixOf = (id: string) => act(async () => void fireEvent.click(within(screen.getByTestId(`row-${id}`)).getByRole('button', { name: 'Fix' })));
+const typed = (name: string, draft: object, key = 'k-typed') => {
+  sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key, draft }));
+  sessionStorage.setItem(`retail-draft-busy:${name}`, '1');
+};
+const submit = async (name: RegExp) => {
+  const button = await waitFor(() => {
+    const found = page().getAllByRole('button', { name }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement;
+    expect(found.disabled || found.getAttribute('aria-disabled') === 'true' || found.hasAttribute('data-not-ready')).toBe(false);
+    return found;
+  });
+  await act(async () => void fireEvent.click(button));
+};
+
+/** A count of `at` that waits on the phone, or that the server refused. */
+async function countOn(phone: Phone, at: string, refused = false) {
+  const entry = offlineEntry({
+    kind: 'stocktake', key: 'k-count', scope: phone.scope, branchId: at, branchName: 'Test Shop', now: new Date(), body: { branch_id: at, commit: true, acknowledged: [], lines: [{ product_id: 'p1', counted_qty: '8.000' }] },
+    fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: { branchId: at, counts: { p1: '8' }, packCounts: {}, listed: ['p1'], done: ['p1'] } },
+  });
+  await phone.store.putItem(refused ? { ...entry, state: 'failed', attempts: 1, error: { code: 'validation_failed', message: 'Test refusal.' } } : entry);
+  await act(() => phone.engine.load());
+}
+const counted = () => page().findByRole('button', { name: /\(1 counted\)/ });
+
+describe('Fix of a stock count while Count stock is already open', () => {
+  it.each([['another shop', other, false], ['another shop', other, true], ['the same shop', branch, false], ['the same shop', branch, true]])('of %s (%s, refused: %s) opens the sheet with what was counted', async (_, at, refused) => {
+    const phone = phoneOf();
+    await countOn(phone, at, refused);
+    const chosen = open(phone, <StocktakePage />);
+    await page().findByRole('button', { name: /\(0 counted\)/ });
+    await fixOf('k-count');
+    expect(await counted()).toBeTruthy();
+    expect(chosen.mock.calls).toEqual(at === branch ? [] : [[at]]);
+    if (refused) expect(phone.items()).toEqual([]);
+    else expect(page().getByTestId('being-changed')).toBeTruthy();
+    // Taken in by the sheet, so nothing waits for the next one that opens.
+    expect(sessionStorage.getItem(`retail-draft:${COUNT_FIX_DRAFT}`)).toBeNull();
+  });
+
+  it('from Saved on this phone, right after it was saved, and again from the list', async () => {
+    const phone = phoneOf();
+    await countOn(phone, branch);
+    open(phone, <StocktakePage />);
+    await page().findByRole('button', { name: /\(0 counted\)/ });
+    await fixOf('k-count');
+    await counted();
+    const save = async () => {
+      await act(async () => void fireEvent.click(page().getByRole('button', { name: /Review the count/ })));
+      await screen.findByTestId('count-phone-review');
+      await act(async () => void fireEvent.click(page().getByRole('button', { name: 'Save the count' })));
+      return screen.findByTestId('kept-on-phone');
+    };
+    const panel = await save();
+    await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: 'Fix' })));
+    expect(await counted()).toBeTruthy();
+    expect(page().getByTestId('being-changed')).toBeTruthy();
+    await save();
+    await fixOf(phone.items()[0]!.id);
+    expect(await counted()).toBeTruthy();
+    expect(screen.queryByTestId('kept-on-phone')).toBeNull();
+    expect(phone.items()).toHaveLength(1);
+  });
+});
+
+const line = { product, qty: '2' };
+interface Form { form: string; kind: EntrySpec['kind']; name: string; draft: object; to: string; page: () => ReactElement; button: RegExp }
+const FORMS: Form[] = [
+  { form: 'an expense', kind: 'expense', name: `expense:${uid}:${branch}`, draft: { date: today, categoryId: 'c1', itemId: 'i1', partyId: 'o1', amount: '400', explanation: 'Test why' }, to: '/staff/retail/expenses/new', page: () => <RecordExpenseScreen />, button: /^Save expense/ },
+  { form: 'a banking', kind: 'banking', name: `banking:${uid}:${branch}`, draft: { date: today, amount: '350', reference: 'Test ref' }, to: '/staff/retail/banking/new', page: () => <AddBankingScreen />, button: /^Save banking/ },
+  { form: 'a withdrawal', kind: 'withdrawal', name: `withdrawal:${uid}:${branch}`, draft: { date: today, amount: '400', purpose: 'Test change' }, to: '/staff/retail/withdrawals/new', page: () => <AddWithdrawalScreen />, button: /^Save withdrawal/ },
+  { form: 'a savings record', kind: 'savings', name: `savings:${uid}:${branch}`, draft: { date: today, amount: '', reason: '', other: '' }, to: '/staff/retail/savings/new', page: () => <AddSavingsScreen />, button: /^Save savings/ },
+  { form: 'an advance', kind: 'advance', name: `advance:${uid}:${branch}`, draft: { date: today, partyId: 'o1', takenById: 'o2', principal: '400', purpose: 'Test trip' }, to: '/staff/retail/advances/new', page: () => <AddAdvanceScreen />, button: /^Save advance/ },
+  { form: 'a repayment', kind: 'repayment', name: `repayment:${uid}:${branch}`, draft: { date: today, advanceId: 'a1', method: 'mobile_money', amount: '300' }, to: '/staff/retail/advances/repay', page: () => <RepayAdvanceScreen />, button: /^Save repayment/ },
+  { form: 'a delivery', kind: 'purchase', name: `restock:${uid}`, draft: { supplierId: 's1', purchasedOn: today, method: 'credit', lines: [{ product, cost: '70', sell: '150', qtyByBranch: { [branch]: '5', [other]: '3' } }] }, to: '/staff/retail/restock', page: () => <RestockPage />, button: /^Save the purchase/ },
+  { form: 'a stock move', kind: 'transfer', name: `transfer:${uid}:${branch}`, draft: { toBranchId: other, transferDate: today, note: 'Test note', lines: [line] }, to: '/staff/retail/transfer', page: () => <MoveStock />, button: /^(Move|Send|Save)/ },
+  { form: 'damaged stock', kind: 'usage', name: `usage:${uid}:${branch}`, draft: { kind: 'damaged', reason: 'Test broken', lines: [line] }, to: '/staff/retail/usage', page: () => <UsagePage />, button: /^Record damage/ },
+];
+/** Another entry of the same form, waiting on the phone. */
+async function anotherOf(phone: Phone, { kind, name, draft, to }: Pick<Form, 'kind' | 'name' | 'draft' | 'to'>) {
+  await phone.store.putItem(offlineEntry({ kind, key: 'k-wait', scope: phone.scope, branchId: branch, branchName: 'Test Shop A', body: { branch_id: branch }, now: new Date(), fix: { to, draftName: name, draft } }));
+  await act(() => phone.engine.load());
+}
+
+describe('Fix while the page of the form is open and something else stands in the place of the form', () => {
+  it.each(FORMS)('$form: the page still says that the last one is saved', async (f) => {
+    const phone = phoneOf(true);
+    typed(f.name, f.draft);
+    open(phone, f.page());
+    await submit(f.button);
+    await waitFor(() => expect(page().queryAllByRole('button', { name: f.button }).filter((b) => b.getAttribute('type') === 'submit')).toEqual([]));
+    expect(online).toHaveBeenCalledTimes(1);
+    await anotherOf(phone, f);
+    await fixOf('k-wait');
+    expect(await page().findByTestId('being-changed')).toBeTruthy();
+  });
+
+  it.each(FORMS.flatMap((f) => [{ ...f, which: 'another one' }, { ...f, which: 'that same one' }]))('$form: one was just saved on this phone, and $which is fixed from the list', async ({ which, ...f }) => {
+    const phone = phoneOf();
+    typed(f.name, f.draft);
+    open(phone, f.page());
+    await submit(f.button);
+    await page().findByTestId('kept-on-phone');
+    if (which === 'another one') await anotherOf(phone, f);
+    await fixOf(which === 'another one' ? 'k-wait' : 'k-typed');
+    expect(await page().findByTestId('being-changed')).toBeTruthy();
+    expect(page().queryByTestId('kept-on-phone')).toBeNull();
+  });
+
+  it('a payment of a sale: its page shows only the two buttons', async () => {
+    const phone = phoneOf();
+    const pay = { kind: 'sale-payment' as const, name: payDraftOf(uid, 'sale-1', 'part'), draft: { amount: '300', method: 'cash', paidOn: today }, to: '/staff/retail/sales/sale-1' };
+    await anotherOf(phone, pay);
+    open(phone, <PaySaleAction sale={sale} read={{ dataUpdatedAt: Date.now() } as never} />);
+    expect(page().getByRole('button', { name: 'Record payment' })).toBeTruthy();
+    await fixOf('k-wait');
+    expect(await page().findByTestId('being-changed')).toBeTruthy();
+    expect((page().getByLabelText(/^Amount/) as HTMLInputElement).value.replace(/\D/g, '')).toBe('300');
+  });
+
+  it('a price change: the form of that item is open', async () => {
+    const phone = phoneOf();
+    await anotherOf(phone, { kind: 'price', name: priceFixName(uid, 'p1'), draft: { sell: '120', reason: 'Test reason' }, to: '/staff/retail/catalogue/products' });
+    open(phone, <PriceForm product={product} onSaved={() => undefined} onCancel={() => undefined} />);
+    await fixOf('k-wait');
+    expect(await page().findByTestId('being-changed')).toBeTruthy();
+    expect((document.getElementById('price-sell') as HTMLInputElement).value.replace(/\D/g, '')).toBe('120');
+  });
+});

@@ -90,14 +90,14 @@ function phoneOf(options: Parameters<typeof testOffline>[1] = {}) {
 }
 type Phone = ReturnType<typeof phoneOf>;
 const Waiting = () => <div data-testid="rows">{useOutbox().items.map((i) => <EntryState key={i.id} item={i} />)}</div>;
-function show(phone: Phone, node: ReactElement, at = branch, chooseBranch: (id: string) => boolean | void = () => undefined, who = me) {
+function show(phone: Phone, node: ReactElement, at = branch, chooseBranch: (id: string) => boolean | void = () => undefined, who = me, branchHeld: () => boolean = () => false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(['retail', 'expense-categories', true], [{ id: 'c1', name: 'Test Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Test Fuel', requires_explanation: false, active: true, version: 1 }] }]);
   client.setQueryData(['retail', 'cash-parties'], [{ id: 'o1', name: 'Test Owner 01', kind: 'owner', active: true }, { id: 'o2', name: 'Test Owner 02', kind: 'owner', active: true }]);
   client.setQueryData(['retail', 'stock', branch, '', false], [{ product_id: 'p1', code: 'TST-1', description: 'Test Soap', unit: 'pc', qty: '10' }]);
   client.setQueryData(['retail', 'advances', 'open'], [{ id: 'a1', advance_no: 'A-1', party_name: 'Test Owner 01', balance_minor: 900, principal_minor: 900 }]);
   return render(
-    <QueryClientProvider client={client}><StaffContext.Provider value={{ me: who, branch: at, chooseBranch }}><OfflineProvider value={phone}>{node}</OfflineProvider></StaffContext.Provider></QueryClientProvider>,
+    <QueryClientProvider client={client}><StaffContext.Provider value={{ me: who, branch: at, chooseBranch, branchHeld }}><OfflineProvider value={phone}>{node}</OfflineProvider></StaffContext.Provider></QueryClientProvider>,
   );
 }
 const typed = (name: string, draft: object, key = 'k-1') => {
@@ -184,42 +184,88 @@ describe('Fix keeps every choice of the entry: saved again as it is, the server 
   });
 
   /** An expense of the first shop, kept with no internet; the other shop is in use after it. */
-  async function ofAnotherShop(phone: Phone, chooseBranch: (id: string) => boolean | void, who = me) {
+  async function ofAnotherShop(phone: Phone, chooseBranch: (id: string) => boolean | void, who = me, branchHeld?: () => boolean) {
     const [expense] = FORMS;
     typed(expense!.name, expense!.draft);
     const { unmount } = show(phone, expense!.node());
     await submit(expense!.button);
     await screen.findByTestId('kept-on-phone');
     unmount();
-    return show(phone, <Waiting />, other, chooseBranch, who);
+    return show(phone, <Waiting />, other, chooseBranch, who, branchHeld);
   }
   const draftThere = () => sessionStorage.getItem(`retail-draft:${FORMS[0]!.name}`) ?? '';
 
   it('says so when Sell cannot leave its shop, and changes nothing until it can', async () => {
     const phone = phoneOf();
     let held = true;
-    const choose = vi.fn(() => !held);
-    await ofAnotherShop(phone, choose);
+    const choose = vi.fn(() => true);
+    await ofAnotherShop(phone, choose, me, () => held);
     await fix();
     expect(rows().getByRole('alert').textContent).toBe(`This entry is of ${phone.items()[0]!.branchName}, and the shop cannot be switched now: a count on your sale is not saved. Connect to the internet, save the count in Sell or press Not now, then tap Fix again.`);
     expect(phone.items()[0]?.fixing).toBeUndefined();
     expect(draftThere()).not.toContain('Test why');
     expect(rows().getByText('Waiting to be sent')).toBeTruthy();
+    expect(choose).not.toHaveBeenCalled();
     held = false;
     await fix();
     expect(rows().queryByRole('alert')).toBeNull();
+    expect(choose.mock.calls).toEqual([[branch]]);
     expect(phone.items()[0]?.fixing).toHaveLength(1);
     expect(draftThere()).toContain('Test why');
     // Opened again while it is being changed, it asks for its shop again.
     held = true;
     await fix();
     expect(rows().getByRole('alert').textContent).toContain('the shop cannot be switched now');
+    expect(choose).toHaveBeenCalledTimes(1);
   });
 
-  it.each(['waiting', 'refused'])('says so when the person no longer has the shop, and a %s entry stays as it is', async (state) => {
+  it('a count begun in Sell in the same moment: the entry is marked, says why no form opens, and opens on the next Fix', async () => {
+    const phone = phoneOf();
+    let answers = false;
+    await ofAnotherShop(phone, () => answers);
+    await fix();
+    expect(rows().getByRole('alert').textContent).toContain('the shop cannot be switched now');
+    expect(phone.items()[0]?.fixing).toHaveLength(1);
+    answers = true;
+    await fix();
+    expect(rows().queryByRole('alert')).toBeNull();
+    expect(draftThere()).toContain('Test why');
+  });
+
+  /** No room for the draft of the form; the rest of the phone works. */
+  const noRoom = () => {
+    const put = Storage.prototype.setItem;
+    return vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function setItem(this: Storage, k: string, v: string) {
+      if (k.startsWith('retail-draft')) throw new Error('full');
+      put.call(this, k, v);
+    });
+  };
+  it.each(['on its way already', 'refused, and put right in another tab', 'waiting, with no room on the phone', 'refused, with no room on the phone'])('leaves the shop in use as it is when no form opens: %s', async (why) => {
+    const phone = phoneOf();
+    const choose = vi.fn(() => true);
+    await ofAnotherShop(phone, choose);
+    const [first] = phone.items();
+    if (why.startsWith('refused')) {
+      await phone.store.putItem({ ...first!, state: 'failed', attempts: 1, error: { code: 'validation_failed', message: 'Test refusal.' } });
+      await act(() => phone.engine.load());
+    }
+    if (why.startsWith('on its way')) await phone.store.putItem({ ...first!, state: 'sending' });
+    if (why.endsWith('another tab')) {
+      const tabB = phoneOf({ store: phone.store });
+      await tabB.engine.load();
+      await tabB.engine.takeBack(first!.id, 'fixed');
+    }
+    const full = why.endsWith('no room on the phone') ? noRoom() : null;
+    await fix();
+    full?.mockRestore();
+    expect(choose).not.toHaveBeenCalled();
+    expect(draftThere()).not.toContain('Test why');
+  });
+
+  it.each([['waiting', false], ['refused', false], ['waiting', true], ['refused', true]])('says so when the person no longer has the shop, and a %s entry stays as it is (the owner: %s)', async (state, owner) => {
     const phone = phoneOf();
     const choose = vi.fn();
-    const without = { ...me, all_branches: false, branches: (me.branches ?? []).filter((b) => b.id !== branch) } as Me;
+    const without = { ...me, is_owner: owner, all_branches: false, branches: (me.branches ?? []).filter((b) => b.id !== branch) } as Me;
     await ofAnotherShop(phone, choose, without);
     if (state === 'refused') {
       await phone.store.putItem({ ...phone.items()[0]!, state: 'failed', attempts: 1, error: { code: 'forbidden', message: 'Test refusal.' } });
@@ -227,7 +273,9 @@ describe('Fix keeps every choice of the entry: saved again as it is, the server 
     }
     const [before] = phone.items();
     await fix();
-    expect(rows().getByRole('alert').textContent).toBe(`You no longer have ${before!.branchName}, so this entry cannot be changed here. Ask the owner to give you that shop again.`);
+    expect(rows().getByRole('alert').textContent).toBe(owner
+      ? `${before!.branchName} is not one of your shops now, so this entry cannot be changed here. If it was closed, reopen it in Branches, then tap Fix again.`
+      : `You no longer have ${before!.branchName}, so this entry cannot be changed here. Ask the owner to give you that shop again.`);
     expect(phone.items()).toEqual([before]);
     expect(draftThere()).not.toContain('Test why');
     expect(choose).not.toHaveBeenCalled();
@@ -515,28 +563,34 @@ it('a stock count opened with Fix and saved unchanged is the same count', async 
 });
 
 describe('what a form says of the first entry', () => {
-  const NEW_DAY = 'If you save the change, the payment is dated today. To keep the first day, tap Send as it was.';
-  const shortDay = showDayMonth(yesterday);
+  const DATED_TODAY = 'If you save the change, the payment is dated today.';
+  const KEEPS = `${DATED_TODAY} To keep the first day, tap Send as it was.`;
+  const ONLY_TODAY = `${KEEPS} It must be sent today: tomorrow that day is too far back.`;
+  const TOO_OLD = `${DATED_TODAY} Send as it was would be refused: that day is too far back.`;
+  const noBackdate = { ...me, permissions: (me.permissions ?? []).filter((p) => p !== 'retail.entry.backdate') } as Me;
   const payment = FORMS.find((f) => f.form === 'a payment of a sale')!;
   const onAccount = FORMS.find((f) => f.form === 'a payment on account')!;
 
-  /** A payment taken yesterday, kept with yesterday's day. */
-  async function takenYesterday(phone: Phone, form: Form) {
-    typed(form.name, form.draft);
+  /** A payment taken `days` ago, and kept on the phone that day. */
+  async function takenBefore(phone: Phone, form: Form, days = 1) {
+    typed(form.name, { ...form.draft, paidOn: daysBefore(today, days) });
     const { unmount } = show(phone, form.node());
     await submit(form.button);
     await screen.findByTestId('kept-on-phone');
-    expect(phone.items()[0]?.entry?.body.paid_on).toBe(yesterday);
+    const [item] = phone.items();
+    expect(item?.entry?.body.paid_on).toBe(daysBefore(today, days));
     unmount();
+    await phone.store.putItem({ ...item!, occurredAt: new Date(Date.parse(item!.occurredAt) - days * 86_400_000).toISOString() });
+    await act(() => phone.engine.load());
   }
 
   it.each([true, false])('a payment of a sale counted when the buyer pays (%s) says that it gets the new day', async (counted) => {
     const phone = phoneOf();
-    await takenYesterday(phone, payment);
+    await takenBefore(phone, payment);
     show(phone, <><Waiting /><PayPanel sale={{ ...sale, counted_when_paid: counted } as Sale} full={false} onDone={() => undefined} /></>);
     await fix();
     const note = await screen.findByTestId('being-changed');
-    expect(note.textContent?.includes(`The money was taken on ${shortDay}. ${NEW_DAY}`)).toBe(counted);
+    expect(note.textContent?.includes(`The money was taken on ${showDayMonth(yesterday)}. ${KEEPS}`)).toBe(counted);
     await submit(payment.button);
     await screen.findByTestId('kept-on-phone');
     expect(phone.items()[0]?.entry?.body.paid_on).toBe(counted ? today : yesterday);
@@ -544,12 +598,37 @@ describe('what a form says of the first entry', () => {
 
   it('so does a payment on account that pays such a sale', async () => {
     const phone = phoneOf();
-    await takenYesterday(phone, onAccount);
+    await takenBefore(phone, onAccount);
     countedWhenPaid = true;
     show(phone, <><Waiting />{onAccount.node()}</>);
     await fix();
     const note = await screen.findByTestId('being-changed');
-    await waitFor(() => expect(note.textContent).toContain(`The money was taken on ${shortDay}. ${NEW_DAY}`));
+    await waitFor(() => expect(note.textContent).toContain(`The money was taken on ${showDayMonth(yesterday)}. ${KEEPS}`));
+  });
+
+  // The server keeps the day of a payment sent later only one day back, or for someone who may enter earlier days (ADR-152 decision 2).
+  it.each([
+    ['a payment of a sale', 1, 'may enter earlier days', me, KEEPS],
+    ['a payment of a sale', 3, 'may enter earlier days', me, KEEPS],
+    ['a payment of a sale', 1, 'may not', noBackdate, ONLY_TODAY],
+    ['a payment of a sale', 3, 'may not', noBackdate, TOO_OLD],
+    ['a payment on account', 3, 'may enter earlier days', me, KEEPS],
+    ['a payment on account', 1, 'may not', noBackdate, ONLY_TODAY],
+    ['a payment on account', 3, 'may not', noBackdate, TOO_OLD],
+  ])('%s of %i days ago, for someone who %s, says what Send as it was does', async (which, days, _, who, words) => {
+    const phone = phoneOf();
+    const old = { ...sale, sale_date: daysBefore(today, 5) } as Sale;
+    const openSales = retail.customerBalance;
+    Object.assign(retail, { customerBalance: async (id: string) => { const b = await openSales(id); return { ...b, open_sales: (b.open_sales ?? []).map((s) => ({ ...s, sale_date: old.sale_date })) }; } });
+    const ofSale = which === 'a payment of a sale';
+    const form = ofSale ? { ...payment, node: () => <PayPanel sale={old} full={false} onDone={() => undefined} /> } : onAccount;
+    await takenBefore(phone, form, days);
+    countedWhenPaid = true;
+    show(phone, <><Waiting />{ofSale ? <PayPanel sale={{ ...old, counted_when_paid: true } as Sale} full={false} onDone={() => undefined} /> : form.node()}</>, branch, undefined, who);
+    await fix();
+    const note = await screen.findByTestId('being-changed');
+    const said = `The money was taken on ${showDayMonth(daysBefore(today, days))}. ${words}`;
+    await waitFor(() => expect([...note.querySelectorAll('p')].map((p) => p.textContent)).toContain(said));
   });
 
   const suggest = (minor: number) => Object.assign(retail, { savingsSuggestion: async () => ({ ...(await createMockRetail().savingsSuggestion({ branchId: branch, date: today })), existing_id: undefined, may_change_amount: true, suggested_minor: minor, available_minor: 2000, daily_profit_minor: 2000 }) });
