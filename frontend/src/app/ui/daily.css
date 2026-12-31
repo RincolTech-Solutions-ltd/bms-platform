@@ -117,6 +117,17 @@
   background: transparent;
 }
 
+/* Who may use the list of the wholesale prices, the way to Price lists, and the question before it (issue #1808). */
+.list-standing {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.list-standing > * {
+  margin: 0;
+}
+
 .fold-row-body > :last-child {
   margin-bottom: 0;
 }

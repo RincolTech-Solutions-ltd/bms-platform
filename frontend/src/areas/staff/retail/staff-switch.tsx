@@ -43,7 +43,7 @@ export function StaffStanding({ id, list }: { id: string; list: PriceList }) {
   if (list.staff_may_use === undefined) return null;
   const to = '/staff/retail/price-lists';
   return (
-    <div className="stack" data-testid={`${id}-staff`}>
+    <div className="list-standing" data-testid={`${id}-staff`}>
       <p className="hint">{staffStanding(list)}</p>
       <ScreenLink screen="priceLists" to={to} onClick={(e) => { if (pageHasWork()) { e.preventDefault(); setAsking(true); } }}>Change in Price lists</ScreenLink>
       {asking && (
