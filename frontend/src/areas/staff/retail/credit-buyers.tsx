@@ -76,9 +76,9 @@ function OneBuyer({ buyer, covers, branchId, own, onOpen, branchOf }: { buyer: C
       <RecordPaymentLink customerId={buyer.customer_id} name={buyer.name} owed={(buyer.owed_minor ?? 0) - fee} payable={!whole || items.some((s) => canPay(me, s))} main />
       <ContactLinks contact={buyer.contact} name={buyer.name} />
       {missing ? <NothingSaved /> : error && !query.data ? (
-        <><Problem error={error} /><button type="button" onClick={() => void query.refetch()}>Try again</button></>
+        <Problem error={error} retry={() => void query.refetch()} />
       ) : isFetchNextPageError ? (
-        <><Problem error={query.error} /><button type="button" onClick={() => void fetchNextPage()}>Try again</button></>
+        <Problem error={query.error} retry={() => void fetchNextPage()} />
       ) : !query.data || query.isPlaceholderData || hasNextPage ? <p className="loading">Loading</p> : (
         <Card title="Sales still owing">
           <RowList label="Sales still owing">
@@ -139,7 +139,7 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline, enabled)) waiting = <NothingSaved />;
   else if (!answer) {
     const error = shownError(query);
-    waiting = error ? <><Problem error={error} /><button type="button" onClick={() => void query.refetch()}>Try again</button></> : <p className="loading">Loading</p>;
+    waiting = error ? <Problem error={error} retry={() => void query.refetch()} /> : <p className="loading">Loading</p>;
   }
   if (waiting) return <>{searchBox}{waiting}</>;
   if (who) {

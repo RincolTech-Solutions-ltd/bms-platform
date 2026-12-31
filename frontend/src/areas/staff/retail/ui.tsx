@@ -1,13 +1,15 @@
-import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { QueryClientContext, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { PlacedTitle, ReportToolsPlace } from '../../../app/ui/PeriodPicker';
 import { Link, useRouter } from '@tanstack/react-router';
-import { useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { TOAST_MS, useToast as useToastOf } from './toast';
 import { Highlight } from '../../../app/ui/SearchBox';
 import { ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { CountInput, countChangeHandler, countDigits, groupDigitRuns, groupedCount, nextCaretKept } from '../../../app/ui/MoneyInput';
-import { repeatable, type Me } from '../../../api/client';
+import { SIGN_IN_READ, repeatable, type Me } from '../../../api/client';
+import { onSignInPause, signInPause } from '../../../auth/session';
+import { readsItselfAgain } from '../../../app/sign-in-back';
 import { RETAIL_CURRENCY, RetailError, retail, type BranchRole, type Product } from '../../../api/retail';
 import { ALL_BRANCHES, branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
@@ -145,9 +147,21 @@ export function changeFailureText(error: unknown, queryClient?: QueryClient): st
   return errorWords(error);
 }
 
-export function Problem({ error }: { error: unknown }) {
+/** What went wrong, and `retry` as its Try again under it, so neither is ever there without the other. */
+export function Problem({ error, retry }: { error: unknown; retry?: () => void }) {
+  // While the notice above the page says the sign-in could not be checked, with a Try again of its own, a list that is read again by itself
+  // says nothing (issue #1816). Anything else that failed keeps its words and its button.
+  const noticeUp = useSyncExternalStore(onSignInPause, signInPause, signInPause) !== null;
+  const reads = useContext(QueryClientContext)?.getQueryCache();
   if (!error) return null;
-  return <p role="alert" className="alert alert-danger">{errorWords(error)}</p>;
+  const words = errorWords(error);
+  if (noticeUp && words === SIGN_IN_READ && reads?.getAll().some((q) => q.state.error === error && readsItselfAgain(q))) return null;
+  return (
+    <>
+      <p role="alert" className="alert alert-danger">{words}</p>
+      {retry && <button type="button" onClick={retry}>Try again</button>}
+    </>
+  );
 }
 
 /**

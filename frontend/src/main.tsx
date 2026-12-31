@@ -16,6 +16,7 @@ import { keepEveningLink } from './auth/evening-link';
 import { onPersonLeft, refreshing } from './auth/session';
 import { figuresOf, followItemFigures } from './offline/item-figures';
 import { liftCover } from './app/update-cover';
+import { readAgainOnceSignedIn } from './app/sign-in-back';
 import { onceStyled } from './app/once-styled';
 import './app/theme.css';
 import './app/ui/index.css';
@@ -44,6 +45,9 @@ onPersonLeft(() => {
 
 // The items a save changed show their new figures at once, on every list (issue #1603, ADR-240).
 followItemFigures(queryClient);
+
+// What failed while the sign-in could not be checked is read again once it is good (issue #1816).
+readAgainOnceSignedIn(queryClient);
 
 // A new worker that has taken over replaces the old app at a safe moment, never by an immediate reload (#576, ADR-088): the
 // plugin's own answer to a new worker is location.reload(), which could land in the middle of a sale.

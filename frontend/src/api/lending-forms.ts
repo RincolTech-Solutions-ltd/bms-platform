@@ -1,4 +1,4 @@
-import { notRenewedWords, problemOf, whileSending } from './client';
+import { SIGN_IN_NOT_SENT, notRenewedWords, problemOf, whileSending } from './client';
 import { LendingError, lendingMessage } from './lending';
 import type { RetailProblem } from './retail-errors';
 import { getAccessToken, refreshSession, tenantHeaders } from '../auth/session';
@@ -214,8 +214,11 @@ export function postFile<T>(
   return whileSending(async () => {
     let r = await once();
     if (r.status === 401) {
-      if (await refreshSession()) r = await once();
-      else {
+      if (await refreshSession()) {
+        r = await once();
+        // Refused with the token just given out: nothing was saved, and it says nothing of the session (issue #1816).
+        if (r.status === 401) throw new FormError(SIGN_IN_NOT_SENT, r.status, undefined);
+      } else {
         const words = notRenewedWords(NOT_REACHED);
         // Still the 401: the server refused it before it did anything, so nothing was saved.
         if (words) throw new FormError(words, r.status, undefined);

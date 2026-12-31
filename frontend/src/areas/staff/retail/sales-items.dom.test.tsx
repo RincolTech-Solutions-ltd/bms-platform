@@ -259,6 +259,20 @@ describe('All items on All sales (issue #1616)', () => {
       expect(asked('item').at(-1)?.soldAs).toBeUndefined();
     });
 
+    it.each(['items', 'days'])('says that a sale with both kinds counts in both rows, only where the numbers come to more than the total (issue #1821), by %s', async (by) => {
+      const both = 'A sale with both kinds counts in both rows.';
+      withLists();
+      window.history.replaceState(null, '', `/?by=${by}`);
+      show();
+      await screen.findByRole('list', { name: 'Sold as' });
+      expect(screen.getByText(both)).toBeTruthy();
+      cleanup();
+      withLists([{ ...split[0]!, sales_count: 5 }, split[1]!]);
+      show();
+      await screen.findByRole('list', { name: 'Sold as' });
+      expect(screen.queryByText(both)).toBeNull();
+    });
+
     it('opens from day by day on the day that was open, and Group by shows every item again', async () => {
       withLists();
       window.history.replaceState(null, '', `/?day=${daysBefore(today, 1)}`);
