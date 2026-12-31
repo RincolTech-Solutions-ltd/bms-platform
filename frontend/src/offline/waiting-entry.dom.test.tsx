@@ -80,7 +80,10 @@ it('a wrong amount is put right in the form at once, and only the right one is s
   await tap('Fix');
   // The form stands where Saved on this phone stood, with what was typed.
   await waitFor(() => expect(screen.queryByTestId('kept-on-phone')).toBeNull());
-  expect(ids()).toEqual([]);
+  // It stays on the phone while the form holds the change, and does not go.
+  expect(ids()).toEqual(['k-first']);
+  await act(async () => offline.engine.syncNow());
+  expect(send).not.toHaveBeenCalled();
   const amount = screen.getByLabelText(/^Amount/) as HTMLInputElement;
   expect(amount.value.replace(/\D/g, '')).toBe('20000');
   fireEvent.change(amount, { target: { value: '2000' } });
@@ -158,7 +161,8 @@ it('sent by another tab just before Discard: it stays recorded, and the list say
   await tap('Discard');
   expect(send).toHaveBeenCalledTimes(1);
   expect(await screen.findByText(LATE_WORDS)).toBeTruthy();
-  expect(within(screen.getByRole('list', { name: 'Sent in the last day' })).getByText('Sent. It is recorded.')).toBeTruthy();
+  // It stays where it stood while the list is open.
+  expect(within(screen.getByRole('list', { name: 'Waiting to sync' })).getByText('Sent. It is recorded.')).toBeTruthy();
 });
 
 it('a new item that a waiting sale uses: its name is put right here, and it cannot be discarded', async () => {
