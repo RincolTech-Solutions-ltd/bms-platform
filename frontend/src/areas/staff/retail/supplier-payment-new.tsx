@@ -25,6 +25,7 @@ import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useNavigateHere } from '../../../app/ui/still-here';
 import { NO_BOX, useLateWords, useTypedBox } from '../../../app/ui/late-words';
+import { bothForms } from '../../../app/ui/save-press';
 
 // The supplier payment form (ADR-033, issue #198; no capability needed since issue #557): choose the supplier and the branch that
 // pays, how it is paid, the amount and the day it was paid (today or before; it pays only what was owed on that day). By default the payment clears the oldest first (an invoice or a credit restock, by its due date). Choosing
@@ -93,7 +94,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
     </>
   );
   return (
-    <form className="stack form-flow" {...typed.on} {...leftBox.form} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="payment-form">
+    <form className="stack form-flow" {...typed.on} {...bothForms(typed.on, leftBox.form)} onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="payment-form">
       <FieldsNeededNote />
       <div className="stack" data-tour="payment-supplier">
         <SupplierField id="pay-supplier" required value={form.supplierId} suppliers={suppliers} disabled={busy === true} onChange={(supplierId) => onChange({ ...form, supplierId, amounts: {} })} />

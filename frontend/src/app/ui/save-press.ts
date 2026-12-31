@@ -38,3 +38,13 @@ export function useSavePress(pressed?: () => void) {
     },
   };
 }
+
+type SaveForm = ReturnType<typeof useSavePress>['form'];
+
+/** For a form with two of these: spread one after the other, the second would replace the first. Here both hear every event. */
+export const bothForms = (one: SaveForm, two: SaveForm): SaveForm => ({
+  onPointerDownCapture: (e) => { one.onPointerDownCapture(e); two.onPointerDownCapture(e); },
+  onKeyDownCapture: () => { one.onKeyDownCapture(); two.onKeyDownCapture(); },
+  onSubmitCapture: () => { one.onSubmitCapture(); two.onSubmitCapture(); },
+  onClickCapture: (e) => { one.onClickCapture(e); two.onClickCapture(e); },
+});

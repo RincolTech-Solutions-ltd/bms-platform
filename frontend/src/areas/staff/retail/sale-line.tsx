@@ -132,7 +132,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
         </div>
       )}
       <div className="line-figures">
-        <Stepper plain id={`qty-${i}`} label={`Quantity (${unitWords(unit)})`} name={line.product.description} value={line.qty} onChange={onQty} min={1} inputMode="decimal" invalid={check !== null || (wrong !== null && !aboutPrice(wrong))} needed={noQty || (hint !== null && !aboutPrice(hint))} />
+        <Stepper plain id={`qty-${i}`} label={`Quantity (${unitWords(unit)})`} name={line.product.description} value={line.qty} onChange={onQty} min={1} inputMode="decimal" invalid={(check !== null && noQty) || (wrong !== null && !aboutPrice(wrong))} needed={noQty || (hint !== null && !aboutPrice(hint))} />
         {unpriced ? <span data-testid={`line-total-${i}`}>Priced from the customer's list when saved</span> : (
           <button type="button" className="line-price" aria-expanded={open} aria-controls={`price-more-${i}`} data-tour={price ? 'sale-price-source' : undefined} onClick={() => setChosen(!open)}>
             <span className="line-amount" data-testid={`line-total-${i}`}>

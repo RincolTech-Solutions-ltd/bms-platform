@@ -121,17 +121,36 @@ describe('the first press of Save', () => {
     pressSave(qty, save(/Save supplier invoice/));
   });
 
+  function Pay({ start }: { start: Partial<PaymentForm> }) {
+    const [form, setForm] = useState<PaymentForm>({ ...blankPayment('s1', 'b1'), ...start });
+    return <PaymentFormView form={form} suppliers={[]} branches={[{ id: 'b1', name: 'Test Branch A', code: 'BR1' }]} items={[{ kind: 'bill', id: 'x1', number: 'SB-0001', open_minor: 4000, due_date: '2026-10-01', days_past_due: 0 }]} owed={4000} onChange={setForm} onSubmit={() => undefined} />;
+  }
+
   it('goes to the wrong amount of a supplier payment', () => {
-    function Pay() {
-      const [form, setForm] = useState<PaymentForm>({ ...blankPayment('s1', 'b1'), amount: '5000', allocation: 'manual' });
-      return <PaymentFormView form={form} suppliers={[]} branches={[{ id: 'b1', name: 'Test Branch A', code: 'BR1' }]} items={[{ kind: 'bill', id: 'x1', number: 'SB-0001', open_minor: 4000, due_date: '2026-10-01', days_past_due: 0 }]} owed={4000} onChange={setForm} onSubmit={() => undefined} />;
-    }
-    render(<Pay />);
+    render(<Pay start={{ amount: '5000', allocation: 'manual' }} />);
     const amount = document.querySelector('[id^="amt-"]') as HTMLInputElement;
     typing(amount, '4', '45', '4500');
     expect(screen.queryByText(/is owed on this one/)).toBeNull();
     pressSave(amount, save(/Save payment/));
     expect(screen.getByText(/is owed on this one/)).toBeTruthy();
+  });
+
+  // The payment form listens twice: for the box typed in, and for the amount being left. Each must hear the press.
+  it.each([
+    ['what is not given out', { amount: '5000', allocation: 'manual' } as const, '[id^="amt-"]', '3000', /is not given/],
+    ['more than is owed', { allocation: 'oldest_first' } as const, '#pay-amount', '4500', /owed/],
+  ])('of a supplier payment says %s with the click, not under the finger', (_, start, at, value, words) => {
+    render(<Pay start={start} />);
+    typing(document.querySelector(at) as HTMLInputElement, value);
+    const amount = document.querySelector('#pay-amount') as HTMLInputElement;
+    const button = save(/Save payment/);
+    fireEvent.pointerDown(button);
+    act(() => button.focus());
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(amount.getAttribute('aria-invalid')).toBe('false');
+    fireEvent.click(button);
+    expect(screen.getByRole('alert').textContent).toMatch(words);
+    expect(amount.getAttribute('aria-invalid')).toBe(String(at === '#pay-amount'));
   });
 });
 

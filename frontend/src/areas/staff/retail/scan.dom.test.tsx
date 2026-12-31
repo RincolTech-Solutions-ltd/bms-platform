@@ -160,6 +160,24 @@ describe('the first press of Save goes to the wrong box (issue #1783)', () => {
     expect(document.activeElement).toBe(box);
     await waitFor(() => expect(box.getAttribute('aria-invalid')).toBe('true'));
   });
+
+  it('of a sale with the price wiped: to the price, and the right quantity is not called wrong', async () => {
+    await retail.addBarcode(LAMP, { code: EAN });
+    screenOf(<SaleForm branchId={BRANCH} />);
+    scan(EAN);
+    await waitFor(() => expect(document.querySelector('#price-0')).toBeTruthy());
+    const price = document.querySelector('#price-0') as HTMLInputElement;
+    typeIn(price, '');
+    await waitFor(() => expect(price.value).toBe(''));
+    const button = screen.getByRole('button', { name: /^Record sale/ });
+    fireEvent.pointerDown(button);
+    button.focus();
+    // The line says it as its box is left, before the click.
+    await waitFor(() => expect(price.getAttribute('aria-invalid')).toBe('true'));
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(price);
+    expect(document.querySelector('#qty-0')?.getAttribute('aria-invalid')).toBe('false');
+  });
 });
 
 describe('FR-RET-68 scanning on the sale form', () => {
