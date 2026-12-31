@@ -12,7 +12,7 @@ import { exponentOf, formatMinor, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
 import type { SettledHow } from './store';
 import { BEING_CHANGED_WORDS, LEAVE_IT, emptyForm, formHas, leaveAsItWas } from './being-changed';
-import { draftInProgress, forgetDraft, keepForFix, newIdempotencyKey, sayRestored } from '../areas/staff/retail/idempotency';
+import { beingSaved, draftInProgress, dropHeldDraft, holdDraft, keepForFix, newIdempotencyKey, savesEnded, sayRestored } from '../areas/staff/retail/idempotency';
 import { DAY_FIELDS, fixDraftOf } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
 import { beingChanged, KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, neverSent, newItemRef, recordNoun, sinceWords, usedBy, waitsOnWords, type OutboxItem } from './outbox';
@@ -55,6 +55,8 @@ export const SETTLED_WORDS: Record<SettledHow, string> = {
   left: 'The entry was left as it was, so this change is not saved. Look at it in the list before you enter it again.',
   went: LATE_WORDS,
 };
+/** To the person who discarded it on this page just now (issue #1815): nothing happened "already". */
+export const DISCARDED_WORDS = 'Discarded. It is not sent.';
 /** Under an entry that waits but may have reached the server, or is on its way now: why there is no Fix and no Discard. */
 export const MAY_HAVE_GONE_WORDS = 'It may already be recorded, so it cannot be changed here. Once it is sent, you can change it in its list.';
 export const GOING_WORDS = 'It cannot be changed while it is being sent.';
@@ -133,7 +135,9 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
   const [asking, setAsking] = useState(false);
   const [askingNew, setAskingNew] = useState(false);
   const [formInUse, setFormInUse] = useState(false);
+  const [stillSaving, setStillSaving] = useState(false);
   const [notChanged, setNotChanged] = useState(false);
+  const [shopNot, setShopNot] = useState<'held' | 'gone' | null>(null);
   const [fixing, setFixing] = useState(false);
   const online = useOnline();
   const busy = useRef(false);
@@ -189,25 +193,49 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       return undefined;
     }
   };
+  /**
+   * The form of one shop has its draft under that shop: with another one in use it would open empty, and the entry could be typed a second time (review of
+   * #1806). So it is asked before anything else whether its shop can be in use; when not, the entry says why and stays as it is (issue #1815). The shop is
+   * switched only as the form opens, so a Fix that opens none leaves the person where they are.
+   */
+  const ofShop = item.entry?.kind === 'stocktake' || fix?.draftName.split(':').includes(item.branchId) === true;
+  const elsewhere = ofShop && staff !== null && staff.branch !== item.branchId;
+  const mayOpen = (): boolean => {
+    const why = !elsewhere ? null : !(staff.me.branches ?? []).some((b) => b.id === item.branchId) ? 'gone' : staff.branchHeld?.() ? 'held' : null;
+    setShopNot(why);
+    return why === null;
+  };
   const fixIt = async () => {
     if (fixHere) return setFixing(true);
     if (!fix || busy.current) return;
-    const open = () => {
+    // What the last tap said is not about this one.
+    setFormInUse(false);
+    setNotChanged(false);
+    setShopNot(null);
+    // Another entry of that form is on its way (fifth review of #1818): nothing is marked, switched or taken off until it has its answer.
+    setStillSaving(beingSaved(fix.draftName));
+    if (beingSaved(fix.draftName)) return;
+    /** False when a screen holds the shop since it was asked: said here, and Fix opens the form once the shop can be switched. */
+    const inItsShop = (): boolean => {
+      const held = elsewhere && staff.chooseBranch?.(item.branchId) === false;
+      if (held) setShopNot('held');
+      return !held;
+    };
+    const open = (there = inItsShop()) => {
+      if (!there) return;
       onFixed?.();
       sayRestored(fix.draftName);
       const target = fixTarget(fix);
-      // The form of one shop has its draft under that shop: with another one in use it would open empty (review of #1806).
-      const ofShop = item.entry?.kind === 'stocktake' || fix.draftName.split(':').includes(item.branchId);
-      if (ofShop && staff && staff.branch !== item.branchId && (staff.me.branches ?? []).some((b) => b.id === item.branchId)) staff.chooseBranch?.(item.branchId);
       void router?.navigate({ to: target.to, ...(target.search ? { search: target.search } : {}) });
     };
     // Its form in this tab has the change already, with what was typed since.
-    if (formHas(item)) return open();
+    if (formHas(item)) return mayOpen() ? open() : undefined;
     // The form already holds other work (review of #839): nothing is written over it and the entry stays here.
     if (draftInProgress(fix.draftName)) {
       setFormInUse(true);
       return;
     }
+    if (!mayOpen()) return;
     // A refused count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
     // A new advance gets a temporary id of its own: the first one is saved under the old one, which the server makes once.
     const draft = reused && item.entry?.kind === 'advance' ? { ...(fix.draft as object), clientRef: undefined } : fixDraftOf(item);
@@ -218,6 +246,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       setNotChanged(false);
       const form = newIdempotencyKey();
       const begun = await offline?.engine.change(item.id, form).catch(() => undefined);
+      if (begun) await savesEnded(fix.draftName);
       const kept = begun ? keepForFix(fix.draftName, draft, undefined, form) : null;
       // No room for the draft: the entry waits as it did.
       if (begun && kept === null) await offline?.engine.leaveAsItWas(item.id).catch(() => undefined);
@@ -226,17 +255,24 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       if (begun !== false) setNotChanged(true);
       return;
     }
-    // Its form has it before it leaves the phone, so an app that dies in between, or a phone with no room, never loses it.
+    // The tab has it before it leaves the phone, so an app that dies in between, or a phone with no room, never loses it. No form reads it before `open`.
     const key = keepForFix(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft);
     if (key === null) return setNotChanged(true);
+    holdDraft(fix.draftName);
     // A refused advance stays in the outbox while it is fixed (ADR-154), so a repayment kept after it keeps waiting; its form
     // saves the fixed one under the same temporary id and takes this one off then.
-    if (item.entry?.kind !== 'advance' || reused) {
-      busy.current = true;
-      const back = await takeOff('fixed').finally(() => (busy.current = false));
-      if (!back) return forgetDraft(fix.draftName);
-    }
-    open();
+    if (item.entry?.kind === 'advance' && !reused) return inItsShop() ? open(true) : dropHeldDraft(fix.draftName);
+    busy.current = true;
+    // One put right or discarded in another tab opens no form, so the shop stays. The others leave the phone only once their shop is in use: after it there
+    // is no row left to say why no form opened.
+    const settled = elsewhere ? await offline?.engine.settledAs(item.id).catch(() => undefined) : undefined;
+    const there = settled !== undefined || inItsShop();
+    const back = there ? await takeOff('fixed') : undefined;
+    // A save that began in the form meanwhile ends there first; the draft is in the tab, held.
+    if (back) await savesEnded(fix.draftName);
+    busy.current = false;
+    if (back) return open(true);
+    dropHeldDraft(fix.draftName);
   };
   const leave = async () => {
     if (!offline || busy.current) return;
@@ -261,7 +297,16 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       {noCostAccess && !maybeRecorded && <p className="muted" data-testid="needs-cost-discard">Ask the owner to add this item, then Discard it here.</p>}
       {stalePrice && !maybeRecorded && !online && <p className="muted" data-testid="stale-price-online"><Reach>Fix it when the phone is back online: the price is then read again.</Reach></p>}
       {formInUse && <p role="alert">That form has other work in it. Save or clear it first, then tap {reused ? 'This is a new entry' : 'Fix'} again.</p>}
+      {stillSaving && <p role="alert">{`${item.entry?.kind === 'stocktake' ? 'Your count' : 'The last entry from that form'} is still being saved. Wait a moment, then tap ${reused ? 'This is a new entry' : 'Fix'} again.`}</p>}
       {notChanged && <p role="alert">{NOT_CHANGED_WORDS}</p>}
+      {shopNot === 'gone' && (
+        <p role="alert">
+          {staff?.me.is_owner === true
+            ? `${item.branchName} is not one of your shops now, so this entry cannot be changed here. If it was closed, reopen it in Branches, then tap ${reused ? 'This is a new entry' : 'Fix'} again.`
+            : `You no longer have ${item.branchName}, so this entry cannot be changed here. Ask the owner to give you that shop again.`}
+        </p>
+      )}
+      {shopNot === 'held' && <p role="alert"><Reach>{`This entry is of ${item.branchName}, and the shop cannot be switched now: a count on your sale is not saved. Connect to the internet, save the count in Sell or press Not now, then tap ${reused ? 'This is a new entry' : 'Fix'} again.`}</Reach></p>}
       {askingNew ? (
         <div role="alert" className="alert alert-warning" data-testid="confirm-new">
           <p>The first one is saved. If this is the same one, it is recorded twice. Open it as a new entry?</p>
@@ -284,7 +329,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
           </div>
         </div>
       ) : (
-        <div className="cluster">
+        <div className={`cluster entry-actions${beingChanged(item) ? ' entry-actions-three' : ''}`}>
           {(fix || fixHere) && !noCostAccess && (
             <button type="button" className="btn-sm" onClick={() => (reused ? setAskingNew(true) : void fixIt())}>
               {reused ? 'This is a new entry' : 'Fix'}

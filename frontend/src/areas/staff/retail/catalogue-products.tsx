@@ -20,7 +20,7 @@ import { formatMinor, parseMinor } from '../../../components/money';
 import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
 import { useOptionalStaff, useStaff } from '../context';
 import { tabWork } from '../../../app/tab-work';
-import { draftInProgress, loadDraft, newIdempotencyKey } from './idempotency';
+import { draftInProgress, loadDraft, newIdempotencyKey, useWhenRestored } from './idempotency';
 import { ChangeItem } from './change-item';
 import { ExistsPanel, SimilarPanel, existingOf, type ExistingItem } from './catalogue-names';
 import { NameHintsPanel, useNameHints } from './name-hints';
@@ -647,9 +647,11 @@ function takeFixedPrice(name: string): { key: string; draft: PriceDraft } | null
     const store = typeof sessionStorage === 'undefined' ? null : tabWork;
     if (!store || !draftInProgress(name, store)) return null;
     const saved = loadDraft<PriceDraft | null>(store, name, null);
+    // Still held while its entry leaves the phone: the form is told once it can be read.
+    if (saved.draft === null) return null;
     store.removeItem(`retail-draft:${name}`);
     store.removeItem(`retail-draft-busy:${name}`);
-    return saved.draft && { key: saved.key, draft: saved.draft };
+    return { key: saved.key, draft: saved.draft };
   } catch {
     return null;
   }
@@ -689,14 +691,31 @@ interface PriceFormProps { product: Product; onSaved: (text: string) => void; on
 
 /** Change an item's prices, over the item as it was when the form opened (issue #1436). */
 export function PriceForm(props: PriceFormProps) {
-  const edit = useEditForm<Product>(props.product);
   const staff = useOptionalStaff();
+  const name = priceFixName(staff?.me.user_id ?? '', props.product.id ?? '');
+  // It reads what Fix put back only as it opens, so it opens again when it was open already.
+  const [round, setRound] = useState(0);
+  // What was typed in it goes then. It could not be saved while the other change was on the phone, but it is said.
+  const typed = useRef(false);
+  const [replaced, setReplaced] = useState(false);
+  useWhenRestored(name, () => {
+    setReplaced(typed.current);
+    typed.current = false;
+    setRound((n) => n + 1);
+  });
+  return <PriceFormOf key={round} {...props} fixName={name} replaced={replaced} onTyped={() => { typed.current = true; }} />;
+}
+
+interface OverTyped { /** Fix put its change in the place of what was typed here. */ replaced: boolean; onTyped: () => void }
+
+function PriceFormOf({ fixName, ...props }: PriceFormProps & OverTyped & { fixName: string }) {
+  const edit = useEditForm<Product>(props.product);
   // Kept here, so that the form is still the one that Fix opened when it starts again over a newer price.
-  const [fixed] = useState(() => takeFixedPrice(priceFixName(staff?.me.user_id ?? '', props.product.id ?? '')));
+  const [fixed] = useState(() => takeFixedPrice(fixName));
   return <PriceFields key={edit.round} {...props} product={edit.from ?? props.product} edit={edit} typed={edit.round === 0 ? fixed?.draft : undefined} fixKey={fixed?.key} />;
 }
 
-function PriceFields({ product, edit, onSaved, onCancel, typed, fixKey }: PriceFormProps & { edit: EditForm<Product>; typed?: PriceDraft; fixKey?: string }) {
+function PriceFields({ product, edit, onSaved, onCancel, typed, fixKey, replaced, onTyped }: PriceFormProps & OverTyped & { edit: EditForm<Product>; typed?: PriceDraft; fixKey?: string }) {
   const profit = useProfitAccess();
   const queryClient = useQueryClient();
   const staff = useOptionalStaff();
@@ -745,8 +764,9 @@ function PriceFields({ product, edit, onSaved, onCancel, typed, fixKey }: PriceF
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={onCancel} newLabel="Back to the items" />;
   return (
     <>
-      <form onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
+      <form onChange={onTyped} onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
         <BeingChanged formKey={key} onLeft={onCancel} />
+        {replaced && <p role="status" className="hint">You now see the price change that you are fixing, in place of what you had typed.</p>}
         {entries.offlineMode && <OfflineFormNote what="price change" />}
         {ahead && <p role="status" className="alert alert-warning" data-testid="price-waits">{PRICE_WAITS}</p>}
         <ChangedMeanwhile name={product.description ?? 'the item'} refused={edit.refused} />

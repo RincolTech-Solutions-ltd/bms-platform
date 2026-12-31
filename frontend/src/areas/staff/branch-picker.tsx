@@ -45,6 +45,9 @@ const branchHolds = new Set<() => boolean>();
 // only lift on a render: one lifted by a ref change alone is not seen until the screen next renders.
 const holdLifts = new Set<() => void>();
 
+/** Whether a screen holds the branch now. */
+export const branchHeld = (): boolean => [...branchHolds].some((holds) => holds());
+
 /** While the calling screen is open, `holds` is asked before every change of branch: true keeps the branch, and the screen says why. */
 export function useBranchHold(holds: () => boolean): void {
   const latest = useRef(holds);
@@ -68,11 +71,14 @@ export function switchedTo(me: Me, selection: string): string {
   return `You are now in ${branchLabel((me.branches ?? []).find((b) => b.id === selection)) || 'that branch'}.`;
 }
 
-/** Issue #680: every change of branch, from the bar, the menu or a page, says where the person now is in the house toast. */
-export function useBranchSwitch(me: Me | undefined, branch: string | null, choose: (selection: string) => boolean): { choose: (selection: string) => void; toast: ReactNode } {
+/** Issue #680: every change of branch, from the bar, the menu or a page, says where the person now is in the house toast. `choose` answers whether that branch is in use now. */
+export function useBranchSwitch(me: Me | undefined, branch: string | null, choose: (selection: string) => boolean): { choose: (selection: string) => boolean; toast: ReactNode } {
   const { show, toast } = useToast();
   const switchTo = (selection: string) => {
-    if (me && selection !== branch && choose(selection)) show(switchedTo(me, selection), 'info');
+    if (selection === branch) return true;
+    if (!me || !choose(selection)) return false;
+    show(switchedTo(me, selection), 'info');
+    return true;
   };
   return { choose: switchTo, toast };
 }
@@ -99,7 +105,7 @@ export function useActiveBranch(me: Me | undefined, skipStockRead = false): { br
   const held = useRef(false);
   useEffect(() => {
     const lift = () => {
-      if (!held.current || [...branchHolds].some((holds) => holds())) return;
+      if (!held.current || branchHeld()) return;
       held.current = false;
       setRetry((n) => n + 1);
     };
@@ -114,14 +120,14 @@ export function useActiveBranch(me: Me | undefined, skipStockRead = false): { br
     const current = shown.current;
     if (current === null || !valid(current)) {
       const next = initialBranch(me, loadBranch(me.user_id ?? ''), stocked.data ? new Set(stocked.data) : null);
-      if (current === null || next === current || ![...branchHolds].some((holds) => holds())) setBranch(next);
+      if (current === null || next === current || !branchHeld()) setBranch(next);
       else held.current = true;
     } else held.current = false;
     setReady(true);
   }, [me, waiting, stocked.data, retry]);
 
   const choose = (selection: string) => {
-    if ([...branchHolds].some((holds) => holds())) return false;
+    if (branchHeld()) return false;
     setBranch(selection);
     if (me) saveBranch(me.user_id ?? '', selection);
     return true;

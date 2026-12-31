@@ -6,7 +6,7 @@ import { branchLabel } from '../../../auth/branch';
 import { useStaff } from '../context';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { ClearForm, SaveButton, SentEarlier, dayNote } from './clear-form';
-import { usePersistedDraft } from './idempotency';
+import { usePersistedDraft, useWhenRestored } from './idempotency';
 import { ToStock } from './analytics-ui';
 import { parseQty, showQty } from './maths';
 import { buildTransfer, lineMilli, linePack, transferLineHint, transferProblem, withPacks, type TransferDraft } from './transfer-state';
@@ -107,6 +107,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
     meta: { success: (t: Transfer) => (t?.status === 'in_transit' ? `Stock sent to ${label(t.to_branch_id)}` : `Stock moved to ${label(t?.to_branch_id)}`), what: `The move of stock to ${label(draft.toBranchId)}`, key },
     onSuccess: (t) => {
       entry.saved();
+      if (entries.replaced()) return void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (isKept(t)) {
         discard();
         return;
@@ -321,6 +322,7 @@ export function MoveStock() {
   const branchId = linked ? prefill.from : session.branchId;
   const [done, setDone] = useState<Transfer | null>(null);
   useFromTheTop(done);
+  useWhenRestored((name) => name.startsWith('transfer:'), () => setDone(null));
   const [round, setRound] = useState(0);
   return (
     <Gate screen="transfer" title="Move stock">

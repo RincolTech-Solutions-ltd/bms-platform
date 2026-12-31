@@ -5,8 +5,10 @@ import type { Me } from '../../api/client';
 export interface StaffContextValue {
   me: Me;
   branch: string | null;
-  /** Switches the active branch, as the picker in the staff bar does (#103). */
-  chooseBranch?: (selection: string) => void;
+  /** Switches the active branch, as the picker in the staff bar does (#103). False when a screen holds the branch, so it is not the one in use (issue #1815). */
+  chooseBranch?: (selection: string) => boolean | void;
+  /** True while a screen holds the branch, so `chooseBranch` would answer false now; asked before anything is changed for a switch. */
+  branchHeld?: () => boolean;
   /** Signs out, asking first while sales wait on this phone; More offers it on a phone (issue #539). */
   signOut?: () => void;
   /** True while signing out runs. */
