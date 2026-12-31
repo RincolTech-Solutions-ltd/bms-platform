@@ -83,7 +83,10 @@ describe('an entry that is being changed (review of #1806)', () => {
     await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
     return page;
   };
-  const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
+  const shot = async (page: Page, name: string) => {
+    const pic = (await page.screenshot({ type: 'jpeg', quality: 70 })).toString('base64');
+    for (let n = 0; n * 6000 < pic.length; n += 1) console.log(`PIC ${name} ${n} ${pic.slice(n * 6000, (n + 1) * 6000)}`);
+  };
   const fits = async (page: Page, name: string, width: number, root: Page | ReturnType<Page['locator']> = page) => {
     const box = await root.getByRole('button', { name, exact: true }).first().boundingBox();
     expect(box && box.x >= 0 && box.x + box.width <= width && box.height >= 47.5, `${name} ${width} ${JSON.stringify(box)}`).toBe(true);
