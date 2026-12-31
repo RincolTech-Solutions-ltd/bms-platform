@@ -466,20 +466,37 @@ class SalesPricing {
      * The prices of the item in each list that limits what staff may type off a list. A special price must not lower the limit
      * for everybody, so of the lists that price the item only those of the first step count: never given or named Wholesale, else
      * given before and nobody's now, else of a group, else of a customer (issues #1787, #1789).
-     * The price of a pack that is switched off counts only when those lists have no other for the item (issue #1790).
+     * The price of a pack that is switched off counts only when neither the first two steps, nor without them the last two, have
+     * another for the item (issue #1790).
      */
     private Map<UUID, List<LimitingPrice>> counting(Sold sold, LocalDate on, Instant at) {
         return counting(pricing.limitingPrices(sold.productId(), on, at), sold);
     }
 
+    /**
+     * The lists nobody has when there is one, else the others; without the packs switched off unless those have nothing else; and
+     * of what is left the lists of the first step that come to a price for this line. In this order what counts is always a part of what
+     * the first two alone would count, so the steps never give a lower limit than they do.
+     */
     static Map<UUID, List<LimitingPrice>> counting(List<LimitingPrice> all, Sold sold) {
-        int widest = all.stream().mapToInt(LimitingPrice::whose).min().orElse(RetailPricing.FOR_EVERYBODY);
-        List<LimitingPrice> theirs =
-                all.stream().filter(p -> p.whose() == widest).toList();
-        boolean inUse = theirs.stream().anyMatch(p -> !p.off());
-        return theirs.stream()
+        boolean nobodys = all.stream().anyMatch(SalesPricing::nobodys);
+        List<LimitingPrice> half =
+                all.stream().filter(p -> !nobodys || nobodys(p)).toList();
+        boolean inUse = half.stream().anyMatch(p -> !p.off());
+        Map<UUID, List<LimitingPrice>> lists = half.stream()
                 .filter(p -> !inUse || !p.off() || p.unitId().equals(sold.unitId()))
                 .collect(Collectors.groupingBy(LimitingPrice::listId, LinkedHashMap::new, Collectors.toList()));
+        lists.values().removeIf(prices -> comesTo(prices, sold) == null);
+        int first = lists.values().stream()
+                .mapToInt(prices -> prices.getFirst().whose())
+                .min()
+                .orElse(RetailPricing.FOR_EVERYBODY);
+        lists.values().removeIf(prices -> prices.getFirst().whose() != first);
+        return lists;
+    }
+
+    private static boolean nobodys(LimitingPrice p) {
+        return p.whose() <= RetailPricing.NOBODYS_NOW;
     }
 
     /**

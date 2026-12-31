@@ -331,8 +331,9 @@ of a list price with a thin profit.
   `retail.price.edit`, or puts a set of 1 on it.
 - **The limit off a list goes by four steps**, and of the lists that price the item only those of the first step found count: 0, never given to anybody, or named
   Wholesale; 1, given before, and no customer and no group that is on has it now; 2, of a group that is on; 3, of a customer. So a main list under another name that a
-  group buys at goes before a special list of one customer. Among lists of one step the lower price is the limit, also with two lists of two groups. The steps never give a lower limit than before:
-  the lists nobody has went first then too, and steps 0 and 1 only split them, as steps 2 and 3 split the others.
+  group buys at goes before a special list of one customer. Among lists of one step the lower price is the limit, also with two lists of two groups. The steps never give a lower limit than before, because
+  they come last: first the lists nobody has (steps 0 and 1), or without any the others (2 and 3), as before; then a price for a switched-off package is left out where those have
+  a price in use, as before; and only then the first step that is left with a price for the line. `ListsThatCountTest` holds this against the old rule over many made-up lists.
 - **A special list stays special.** The server remembers that a list was given (`retail_price_lists.given_at`), so switching a group off or moving the last customer
   off its list does not make a special price the limit for everybody where a list that was never given prices the item. V207 marks the lists given before from the audit log. A main list that one customer once had
   is in step 1 too: it stops counting off the list only where a list that was never given prices the item, and staff choose it on the sale as before.

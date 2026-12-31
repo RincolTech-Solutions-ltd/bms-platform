@@ -16,7 +16,6 @@ import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -96,7 +95,6 @@ class ListsThatCountTest {
     }
 
     @Test
-    @Disabled("Seen red on 7c95dda4; off for one commit so that the integration tests run on the same code")
     void theStepsNeverGiveALowerLimitThanTheRuleBefore() {
         Random r = new Random(1789);
         int higher = 0;
