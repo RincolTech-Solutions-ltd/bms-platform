@@ -11,12 +11,12 @@ import { Amounts } from '../components/Amounts';
 import { exponentOf, formatMinor, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
 import type { SettledHow } from './store';
-import { BEING_CHANGED_WORDS, LEAVE_IT, emptyForm, formHas, leaveAsItWas } from './being-changed';
-import { askForForm, beingSaved, draftInProgress, dropHeldDraft, holdDraft, keepForFix, newIdempotencyKey, savesEnded, sayRestored } from '../areas/staff/retail/idempotency';
+import { BEING_CHANGED_WORDS, emptyForm, formHas, leaveAsItWas, leaveWords } from './being-changed';
+import { beingSaved, draftInProgress, dropHeldDraft, holdDraft, keepForFix, newIdempotencyKey, savesEnded, sayRestored } from '../areas/staff/retail/idempotency';
 import { useSayDone } from '../areas/staff/retail/toast';
 import { DAY_FIELDS, fixDraftOf } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
-import { type EntryKind, beingChanged, KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, neverSent, newItemRef, recordNoun, sinceWords, usedBy, waitsOnWords, type OutboxItem } from './outbox';
+import { beingChanged, KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, neverSent, newItemRef, refusedPayment, recordNoun, sinceWords, usedBy, waitsOnWords, type OutboxItem } from './outbox';
 import { Reach } from './not-the-internet';
 
 // The state of an entry kept on the phone that is not a sale (issue #812, ADR-067 decision 13), as the sync sheet and the
@@ -80,7 +80,7 @@ export function entryStateWords(item: OutboxItem, name?: string): string {
   if (item.state === 'sent') return item.recorded?.waiting ? 'Sent. It waits for an administrator to approve it.' : 'Sent. It is recorded.';
   if (item.state === 'failed' && item.error?.code === KEY_REUSED_CODE) return retailMessage({ code: KEY_REUSED_CODE }, 422);
   if (mayBeRecorded(item)) return SEND_AGAIN_WORDS;
-  if (item.state === 'failed') return `Not recorded: ${item.error?.message ?? ''}`;
+  if (item.state === 'failed') return `Not recorded: ${item.error?.message ?? ''}${beingChanged(item) ? ` ${BEING_CHANGED_WORDS}` : ''}`;
   if (item.state === 'sending') return 'Sending';
   if (beingChanged(item)) return BEING_CHANGED_WORDS;
   if (neverSent(item)) return 'Waiting to be sent';
@@ -121,9 +121,6 @@ function usedWords(item: OutboxItem, users: number, here: boolean): string {
   const what = item.entry?.kind === 'purchase' ? 'delivery' : recordNoun(item);
   return `${users === 1 ? '1 sale or entry on this phone uses' : `${users} sales and entries on this phone use`} this ${what}, so it cannot be ${here ? 'discarded' : 'changed'} before it is sent.`;
 }
-
-/** The payments whose form is there only while something is owed (issue #1829). */
-const FORM_MAY_CLOSE: readonly EntryKind[] = ['sale-payment', 'account-payment', 'repayment'];
 
 /**
  * The state, and what its maker can do. A refused entry: Fix (its form opens on it, with a new key), Send again, or Discard (asked first). One that was
@@ -235,15 +232,12 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       if (held) setShopNot('held');
       return !held;
     };
-    const goThere = () => {
-      const target = fixTarget(fix);
-      void router?.navigate({ to: target.to, ...(target.search ? { search: target.search } : {}) });
-    };
     const open = (there = inItsShop()) => {
       if (!there) return;
       onFixed?.();
       sayRestored(fix.draftName);
-      goThere();
+      const target = fixTarget(fix);
+      void router?.navigate({ to: target.to, ...(target.search ? { search: target.search } : {}) });
     };
     // Its form in this tab has the change already, with what was typed since.
     if (formHas(item)) return mayOpen() ? open() : undefined;
@@ -258,7 +252,8 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
     const draft = reused && item.entry?.kind === 'advance' ? { ...(fix.draft as object), clientRef: undefined } : fixDraftOf(item);
     // One that was never sent stays here, not sent, until its form saves the changed one: nothing of it is lost by a sign-out or a closed app. It is marked
     // before its form has the draft, so an app that dies in between leaves no filled form beside an entry that still goes (issue #1741).
-    if (waiting) {
+    // A refused payment stays in the same way (issue #1829): nothing may be owed any more, and then its form does not open.
+    if (waiting || refusedPayment(item)) {
       busy.current = true;
       setNotChanged(false);
       const form = newIdempotencyKey();
@@ -271,27 +266,6 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       if (kept !== null) return open();
       if (begun !== false) setNotChanged(true);
       return;
-    }
-    // Its form may be closed for good, so the entry leaves the list only when the page says that the form can stand (issue #1829).
-    if (item.entry && FORM_MAY_CLOSE.includes(item.entry.kind)) {
-      if (!inItsShop()) return;
-      const begin = async () => {
-        if (busy.current) return;
-        busy.current = true;
-        const back = keepForFix(fix.draftName, draft) === null ? null : (holdDraft(fix.draftName), await takeOff('fixed'));
-        if (back) await otherSaves();
-        busy.current = false;
-        if (back) {
-          onFixed?.();
-          sayRestored(fix.draftName);
-          return;
-        }
-        if (back === undefined) dropHeldDraft(fix.draftName);
-        // The list may be shut by now, so the app says it. One that another tab put right is said there.
-        if (back === null || offline?.engine.snapshot().items.some((i) => i.id === item.id)) say(NOT_CHANGED_WORDS, undefined, 'info');
-      };
-      askForForm({ name: fix.draftName, itemId: item.id, begin: () => void begin() });
-      return goThere();
     }
     // The tab has it before it leaves the phone, so an app that dies in between, or a phone with no room, never loses it. No form reads it before `open`.
     const key = keepForFix(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft);
@@ -369,13 +343,13 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       ) : (
         <div className={`cluster entry-actions${beingChanged(item) ? ' entry-actions-three' : ''}`}>
           {(fix || fixHere) && !noCostAccess && (
-            <button type="button" className="btn-sm" onClick={() => (reused ? setAskingNew(true) : void fixIt())}>
+            <button type="button" className="btn-sm" onClick={() => (reused && !beingChanged(item) ? setAskingNew(true) : void fixIt())}>
               {reused ? 'This is a new entry' : 'Fix'}
             </button>
           )}
-          {beingChanged(item) && <button type="button" className="btn-sm" onClick={() => void leave()}>{LEAVE_IT}</button>}
+          {beingChanged(item) && <button type="button" className="btn-sm" onClick={() => void leave()}>{leaveWords(item)}</button>}
           {/* While it may be recorded this is the only button there is, so no refusal takes it away: the next answer brings the others back. */}
-          {!waiting && (maybeRecorded || (!stalePrice && !noCostAccess && !reused)) && (
+          {!waiting && !beingChanged(item) && (maybeRecorded || (!stalePrice && !noCostAccess && !reused)) && (
             <button type="button" className="btn-sm" onClick={() => void offline?.engine.sendAgain(item.id)}>
               Send again
             </button>

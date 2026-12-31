@@ -41,12 +41,14 @@ export async function leaveAsItWas(offline: Offline, item: OutboxItem, online: b
   const left = await offline.engine.leaveAsItWas(item.id);
   if (!left) return false;
   emptyForm(item);
-  if (online) void offline.engine.sync();
+  if (online && item.state !== 'failed') void offline.engine.sync();
   return true;
 }
 
 export const BEING_CHANGED_WORDS = 'You are changing this entry. It is not sent until you save the change.';
 export const LEAVE_IT = 'Send as it was';
+/** A refused payment stays refused (issue #1829): it is sent again only by Send again. */
+export const leaveWords = (item: OutboxItem): string => (item.state === 'failed' ? 'Leave it as it was' : LEAVE_IT);
 
 /**
  * For a payment that waits on the phone and is being changed (issue #1815): saved again it is dated today when `todayOnly`, and not the day the money was
@@ -56,6 +58,7 @@ export const LEAVE_IT = 'Send as it was';
 export function newDayWords(changing: OutboxItem | undefined, todayOnly: boolean, today: string, mayBackdate: boolean): string | undefined {
   const first = changing?.entry?.body.paid_on;
   if (!todayOnly || typeof first !== 'string' || first === today) return undefined;
+  if (changing?.state === 'failed') return `The money was taken on ${showDayMonth(first)}. If you save the change, the payment is dated today.`;
   const madeThen = businessToday(new Date(changing?.occurredAt ?? '')) === first;
   const stays = madeThen && (mayBackdate || first === daysBefore(today, 1));
   return `The money was taken on ${showDayMonth(first)}. If you save the change, the payment is dated today. ${
@@ -78,10 +81,10 @@ export function BeingChanged({ formKey, onLeft, note }: { formKey: string; onLef
   if (!item) return null;
   return (
     <div className="alert alert-info stack entry-note" data-testid="being-changed">
-      <p role="status">You are changing <Amounts>{whatItIs(item).replace(/^An? /, (a) => a.toLowerCase())}</Amounts> that waits on this phone. It is not sent until you save the change.</p>
+      <p role="status">You are changing <Amounts>{whatItIs(item).replace(/^An? /, (a) => a.toLowerCase())}</Amounts> that {item.state === 'failed' ? 'was not recorded' : 'waits on this phone'}. It is not sent until you save the change.</p>
       {note && <p>{note}</p>}
       {failed && <p role="alert">This could not be done. Try again.</p>}
-      <button type="button" onClick={() => void leave()}>{LEAVE_IT}</button>
+      <button type="button" onClick={() => void leave()}>{leaveWords(item)}</button>
     </div>
   );
 }

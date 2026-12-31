@@ -10,7 +10,7 @@ import { formatMinor, parseMinor } from '../components/money';
 import { emptyForm } from './being-changed';
 import { NOT_CHANGED_WORDS } from './entry-state';
 import { useOffline, useOutbox } from './offline-context';
-import { beingChanged, mayBeRecorded, type OutboxItem } from './outbox';
+import { beingChanged, refusedPayment, type OutboxItem } from './outbox';
 import type { SyncSnapshot } from './sync-engine';
 
 // Issue #1829: the form of a payment closes by itself when what it pays owes nothing more. A payment that was refused, that waits and is being changed, or that
@@ -27,23 +27,27 @@ const wayOf = (method: unknown): string => {
 
 /** The refused payments of these forms, and those being changed. One that may be recorded is not here: it can only be sent again, from the list. */
 export function useNotSaved(isOurs: (draftName: string, item: OutboxItem) => boolean): OutboxItem[] {
-  return useOutbox().items.filter((i) => i.entry?.fix !== undefined && ((i.state === 'failed' && !mayBeRecorded(i)) || beingChanged(i)) && isOurs(i.entry.fix.draftName, i));
+  return useOutbox().items.filter((i) => i.entry?.fix !== undefined && (refusedPayment(i) || beingChanged(i)) && isOurs(i.entry.fix.draftName, i));
 }
 
+/** For one that is being changed while its form could stand: the form is closed here, or in another tab. */
+export const FORM_NOT_HERE = 'It is being changed, and its form is not open here. Tap Fix in the list of what waits to go on.';
+
 /** `because`: why there is no form, a sentence. `typedIn`: the names of the forms that are gone, whose typed work is only in this tab. */
-export function PaymentNotSaved({ items, typedIn = [], because }: { items: readonly OutboxItem[]; typedIn?: readonly string[]; because: string }) {
+export function PaymentNotSaved({ items, typedIn = [], because }: { items: readonly OutboxItem[]; typedIn?: readonly string[]; because: string | ((item?: OutboxItem) => string) }) {
   const [, again] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
     window.addEventListener(DRAFT_GONE, again);
     return () => window.removeEventListener(DRAFT_GONE, again);
   }, []);
+  const why = (item?: OutboxItem) => (typeof because === 'function' ? because(item) : because);
   const ofItems = items.map((i) => i.entry?.fix?.draftName);
   return (
     <>
-      {items.map((i) => <NotSavedItem key={i.id} item={i} because={because} />)}
+      {items.map((i) => <NotSavedItem key={i.id} item={i} because={why(i)} />)}
       {/* The form of an entry that is being changed holds that entry, which is said already. */}
       {typedIn.filter((name) => draftInProgress(name) && !(ofItems.includes(name) && items.some((i) => beingChanged(i) && i.entry?.fix?.draftName === name)))
-        .map((name) => <TypedOnly key={name} name={name} because={because} />)}
+        .map((name) => <TypedOnly key={name} name={name} because={why()} />)}
     </>
   );
 }
@@ -86,10 +90,13 @@ function Gone({ words, because, failed = false, onDiscard }: { words: string; be
       <p role="status"><Amounts>{words}</Amounts> {because}</p>
       {failed && <p role="alert">{NOT_CHANGED_WORDS}</p>}
       {asking ? (
-        <div className="cluster">
-          <button type="button" className="btn-danger btn-sm" onClick={onDiscard}>Discard it</button>
-          <button type="button" className="btn-ghost btn-sm" onClick={() => setAsking(false)}>Keep it</button>
-        </div>
+        <>
+          <p>Discard this payment?</p>
+          <div className="cluster">
+            <button type="button" className="btn-danger btn-sm" onClick={onDiscard}>Discard it</button>
+            <button type="button" className="btn-ghost btn-sm" onClick={() => setAsking(false)}>Keep it</button>
+          </div>
+        </>
       ) : <p className="cluster"><button type="button" className="btn-sm" onClick={() => setAsking(true)}>Discard</button></p>}
     </div>
   );

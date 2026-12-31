@@ -748,15 +748,15 @@ describe('sent again (issue #1734)', () => {
 
     it('taken off in the very moment that this tab sends it again: it does not go, and leaves the phone', async () => {
       const { engine, two, sent, store } = await twoTabs(refusedEntry);
-      const put = store.putItem;
+      const change = store.changeItem;
       // The other tab is between this one's reading and its writing back.
-      store.putItem = async (i) => {
-        store.putItem = put;
+      store.changeItem = async (...step) => {
+        store.changeItem = change;
         await two.takeBack('a', 'fixed');
-        await put(i);
+        return change(...step);
       };
       await engine.sendAgain('a');
-      expect(sent).toEqual([]);
+      expect([sent, engine.snapshot().notSent]).toEqual([[], 'fixed']);
       await engine.load();
       expect(engine.snapshot().items).toEqual([]);
       expect(await store.outbox(SCOPE)).toEqual([]);

@@ -318,6 +318,7 @@ export function OpenSale({ id, onClose, page = false, titled = page, leave }: {
       ) : (
         !noCopy && <Problem error={shownError(sale)} />
       )}
+      {!sale.data && (noCopy || !sale.isPending) && <PaymentsNotSaved saleId={id} />}
       {sale.data && (
         <SaleDetail sale={sale.data} today={today} branchName={nameOf(sale.data.branch_id)} titled={titled}>
           {live ? <PaySaleAction sale={sale.data} read={sale} /> : <PaymentsNotSaved saleId={sale.data.id} />}

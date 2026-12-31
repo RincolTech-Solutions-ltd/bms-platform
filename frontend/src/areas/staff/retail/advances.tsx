@@ -23,7 +23,7 @@ import { DrillTrail, useMissingChoice } from './drill-ui';
 import { dayName } from './sales-days-state';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { ClearForm, SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
-import { useFormAsked, usePersistedDraft } from './idempotency';
+import { usePersistedDraft } from './idempotency';
 import { useRecordAddress } from './record-address';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, canUse, holds } from './permissions';
@@ -36,13 +36,13 @@ import { showDate } from './transfers';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
-import { useOwnDay, withoutOwn } from '../../../offline/being-changed';
+import { useOwnDay } from '../../../offline/being-changed';
 import { KeptOnPhone, NotSaved, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave } from '../../../offline/keep-entry';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { keptWords, type Kept } from '../../../offline/entries';
 import { keptEntries, notInRead, sumOf } from '../../../offline/kept-money';
-import { PaymentNotSaved, useNotSaved, withoutChanged } from '../../../offline/not-saved';
-import type { OutboxItem } from '../../../offline/outbox';
+import { FORM_NOT_HERE, PaymentNotSaved, useNotSaved, withoutChanged } from '../../../offline/not-saved';
+import { beingChanged, type OutboxItem } from '../../../offline/outbox';
 import { DRILL_PARAM, useAddressRecord, useAddressText, writeParams } from '../../../app/back';
 import { Amounts } from '../../../components/Amounts';
 import { useFromTheTop } from '../../../app/ui/kept-place';
@@ -223,7 +223,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const open = useQuery({ queryKey: ['retail', 'advances', 'open'], queryFn: () => retail.listAdvances({ openOnly: true }), enabled: canList });
   // Repayments kept on the phone and not sent yet come off what each advance still owes here (fourth review of #1057), as on a
   // sale, so a second repayment kept offline is never more than the balance; so do those sent since the list was read.
-  const outbox = withoutOwn(useOutbox(), key);
+  const outbox = withoutChanged(useOutbox());
   // Review of #1059: an advance kept on the phone and since recorded is also named by its temporary id in the repayments
   // kept before it arrived, so those count against the advance it became too.
   const refsOf = (id: string | undefined) => [id ?? '', ...outbox.items.filter((i) => i.entry?.kind === 'advance' && i.recorded?.id !== undefined && i.recorded.id === id).map((i) => String(i.entry?.body.client_ref ?? ''))];
@@ -240,12 +240,11 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const owes = (id: string | undefined) => {
     const now = outbox.items.find((i) => i.entry?.kind === 'advance' && i.recorded?.id !== undefined && i.entry.body.client_ref === id)?.recorded?.id ?? id;
     const left = [...(open.data ?? []), ...kept].find((a) => a.id === now);
-    return !open.data || (left !== undefined && (left.balance_minor ?? 0) > keptOn(left.id, notInRead(withoutChanged(outbox), open)));
+    return !open.data || (left !== undefined && (left.balance_minor ?? 0) > keptOn(left.id));
   };
   const isFor = (item: OutboxItem | undefined) => (item?.entry?.fix?.draft as Partial<RepaymentDraft> | undefined)?.advanceId;
   const reading = open.isFetching;
-  useFormAsked((ask) => (ask.name !== name ? null : reading ? null : owes(isFor(outbox.items.find((i) => i.id === ask.itemId)))));
-  const notSaved = useNotSaved((of, item) => of === name && !item.fixing?.includes(key) && !owes(isFor(item)));
+  const notSaved = useNotSaved((of, item) => of === name && !item.fixing?.includes(key) && (beingChanged(item) || !owes(isFor(item))));
   // Sent again to check (issue #1576): the balance may already be less by this very repayment, and an advance repaid in full is no longer in
   // the list, so neither stops the same repayment from going again under its key.
   const checking = draft.advanceId !== '' && !mayForget(null, key);
@@ -301,7 +300,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="repayment" />}
       {entries.offlineMode && <p className="hint" data-testid="repay-offline-list">Offline you repay an advance this phone last loaded, or one saved on this phone: that repayment is sent after the advance.</p>}
-      <PaymentNotSaved items={notSaved} because={REPAID} />
+      <PaymentNotSaved items={notSaved} because={(i) => (owes(isFor(i)) ? FORM_NOT_HERE : REPAID)} />
       {draft.advanceId !== '' && !checking && !reading && !owes(draft.advanceId) && (
         <div className="alert alert-info stack entry-note" data-testid="advance-repaid">
           <p role="status">{REPAID}{draft.amount.trim() !== '' && ' What you typed is not saved. Choose another advance, or clear this form.'}</p>

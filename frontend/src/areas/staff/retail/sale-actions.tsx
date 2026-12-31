@@ -1,13 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { newDayWords, useChanging, withoutOwn } from '../../../offline/being-changed';
+import { formHas, newDayWords, useChanging } from '../../../offline/being-changed';
 import { OnlineOnly } from '../../../offline/keep-entry';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RETAIL_CURRENCY, RetailError, isWaiting, retail, type Sale } from '../../../api/retail';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useWhileHere } from '../../../app/ui/still-here';
 import { useStaff } from '../context';
-import { draftInProgress, draftKey, useFormAsked, usePersistedDraft, useWhenRestored, wasRestored, withChoices } from './idempotency';
+import { draftInProgress, usePersistedDraft, useWhenRestored, wasRestored, withChoices } from './idempotency';
 import { MaybeSaved, SaveButton, SentEarlier, type EntryOf } from './clear-form';
 import { keptOnSale } from './kept-payments';
 import { PaymentFields } from './payment-fields';
@@ -21,7 +21,8 @@ import { useChangeReasons } from './change-reasons';
 import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
-import { PaymentNotSaved, useNotSaved, withoutChanged } from '../../../offline/not-saved';
+import { FORM_NOT_HERE, PaymentNotSaved, useNotSaved, withoutChanged } from '../../../offline/not-saved';
+import { beingChanged, type OutboxItem } from '../../../offline/outbox';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
@@ -196,7 +197,6 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
 export function PaymentsNotSaved({ saleId }: { saleId: string | undefined }) {
   const { me } = useStaff();
   const names = [payDraftOf(me.user_id, saleId, 'part'), payDraftOf(me.user_id, saleId, 'full')];
-  useFormAsked((ask) => (names.includes(ask.name) ? false : null));
   return <PaymentNotSaved items={useNotSaved((name) => names.includes(name))} because="It can be put right here once the phone is online and the sale is read again." />;
 }
 
@@ -205,31 +205,35 @@ export function PaymentsNotSaved({ saleId }: { saleId: string | undefined }) {
  * "Mark as paid" shortcut (the old app's words, issue #830: the whole balance, today, in cash unless another way is picked). An imported sale shows a note instead (one short line when `compact`, as in a list row). Nothing shows for
  * anyone else. Only this screen keeps imported sales from being paid; the API does not check it yet.
  */
-export function PaySaleAction({ sale: loaded, compact = false, read }: { sale: Sale; compact?: boolean; /** The read the sale came in: a kept payment sent since comes off it until it is read again. */ read: Read & { isFetching?: boolean } }) {
+export function PaySaleAction({ sale: loaded, compact = false, read }: { sale: Sale; compact?: boolean; /** The read the sale came in: a kept payment sent since comes off it until it is read again. */ read: Read }) {
   const { me } = useStaff();
   const [part, whole] = [payDraftOf(me.user_id, loaded.id, 'part'), payDraftOf(me.user_id, loaded.id, 'full')];
   // Fix of a payment of this sale opens the form it was typed in, whether this page was open already or opens for it.
-  const [mode, setMode] = useState<'part' | 'full' | null>(() => (wasRestored(whole) ? 'full' : wasRestored(part) ? 'part' : null));
+  const [chosen, setMode] = useState<'part' | 'full' | null | undefined>(() => (wasRestored(whole) ? 'full' : wasRestored(part) ? 'part' : undefined));
   useWhenRestored((name) => name === part || name === whole, (name) => setMode(name === whole ? 'full' : 'part'));
   // Payments of this sale kept on the phone and not sent yet (issue #1055, review of #1057) come off what it still owes here,
   // so a second payment kept offline is never more than the balance and refused once sent.
-  // One that is put right in this form does not come off what it pays (issue #1741).
-  const outbox = withoutOwn(useOutbox(), draftKey(part), draftKey(whole));
+  // One that is being changed, here or in another tab, does not: it is not sent, and the page names it (issues #1741, #1829).
+  const outbox = withoutChanged(useOutbox());
   const kept = keptOnSale(keptEntries(outbox), loaded.id);
   const off = keptOnSale(notInRead(outbox, read), loaded.id);
   const sale = off > 0 ? { ...loaded, balance_minor: Math.max(0, (loaded.balance_minor ?? 0) - off) } : loaded;
-  // What it owes when nothing that is being changed is sent, so the answer is the same in every tab (issue #1829).
-  const leftAfter = { ...loaded, balance_minor: Math.max(0, (loaded.balance_minor ?? 0) - keptOnSale(notInRead(withoutChanged(outbox), read), loaded.id)) };
   const may = holdsAt(me, SALE_CREATE, sale.branch_id);
-  const formStands = may && takesPayment(leftAfter);
-  // A read that began when the page opened may say that it owes less, so a refused payment leaves the list only after it.
-  const reading = read.isFetching === true;
-  useFormAsked((ask) => (ask.name !== part && ask.name !== whole ? null : reading ? null : formStands));
-  const notSaved = useNotSaved((name) => name === part || name === whole);
-  const closed = formStands ? null : (
+  // Worked out each time from what is on the phone and what is owed now, never kept from the tap on Fix (issue #1829).
+  const formStands = may && takesPayment(sale);
+  const ours = useNotSaved((name) => name === part || name === whole);
+  const inTab = (way: 'part' | 'full') => { const name = way === 'full' ? whole : part; return ours.some((i) => i.entry?.fix?.draftName === name && formHas(i)); };
+  // Undefined until a form was opened or closed here: then the one that holds a change in this tab.
+  const held = inTab('full') ? 'full' : inTab('part') ? 'part' : null;
+  const mode = !formStands ? null : chosen === undefined ? held : chosen;
+  // It stays once open, so "Saved on this phone" takes its place after Save.
+  useEffect(() => { if (chosen === undefined && mode !== null) setMode(mode); }, [chosen, mode]);
+  const inForm = (i: OutboxItem) => mode !== null && formHas(i) && i.entry?.fix?.draftName === (mode === 'full' ? whole : part);
+  const why = !may ? 'You cannot take payments on this sale.' : importedAndOwing(sale) ? 'This sale takes no payment here.'
+    : owedMinor(loaded) === 0 ? 'This sale owes nothing more.' : owedMinor(sale) === 0 ? 'Another payment that waits on this phone covers what this sale owes.' : 'This sale takes no payment now.';
+  const closed = (
     <PaymentNotSaved
-      items={notSaved} typedIn={[part, whole]}
-      because={!may ? 'You cannot take payments on this sale.' : importedAndOwing(leftAfter) ? 'This sale takes no payment here.' : owedMinor(leftAfter) === 0 ? 'This sale owes nothing more.' : 'This sale takes no payment now.'}
+      items={formStands ? ours.filter((i) => beingChanged(i) && !inForm(i)) : ours} typedIn={formStands ? [] : [part, whole]} because={formStands ? FORM_NOT_HERE : why}
     />
   );
   if (!may) return closed;

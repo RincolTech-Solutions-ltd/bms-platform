@@ -290,7 +290,15 @@ export const neverSent = (item: OutboxItem): boolean =>
  * Its maker is changing it, so it is not sent (issue #1741). One that a tab with an older version sent all the same, which knows no mark, is an entry on its
  * way like any other, though the mark is still on it.
  */
-export const beingChanged = (item: OutboxItem): boolean => item.fixing !== undefined && neverSent(item);
+export const beingChanged = (item: OutboxItem): boolean => item.fixing !== undefined && mayChange(item);
+
+/** The payments that are paid on something that owes: its form may be gone by the time one is put right. */
+const PAYMENT_KINDS: readonly EntryKind[] = ['sale-payment', 'account-payment', 'repayment'];
+/** A payment that the server refused for certain. Fix leaves it where it is, marked, as one that waits (issue #1829); it goes only as its change is saved or it is discarded. */
+export const refusedPayment = (item: OutboxItem): boolean =>
+  item.state === 'failed' && item.entry !== undefined && PAYMENT_KINDS.includes(item.entry.kind) && !mayBeRecorded(item);
+/** Its maker may change it where it stands: the server has not got it, for certain. */
+export const mayChange = (item: OutboxItem): boolean => neverSent(item) || refusedPayment(item);
 
 /** The entry makes the wholesale list with the temporary id `list` (issue #1613). */
 const makesList = (item: OutboxItem, list: string | null | undefined): boolean => !!list && item.entry?.body?.wholesale_list_ref === list;
@@ -576,7 +584,7 @@ export function applyOutcome(item: OutboxItem, outcome: SendOutcome, now: number
 
 /** A failed item sent again (by its seller, or because a manager asked): queued now, with the same client sale id and key. */
 export function requeue(item: OutboxItem, now: number): OutboxItem {
-  return { ...item, state: 'queued', attempts: 0, stayed: 0, wasSent: true, serverTries: 0, firstServerTryAt: undefined, nextAttemptAt: now };
+  return { ...item, fixing: undefined, state: 'queued', attempts: 0, stayed: 0, wasSent: true, serverTries: 0, firstServerTryAt: undefined, nextAttemptAt: now };
 }
 
 /** An item a manager discarded: kept to show for a day, never sent again. */
