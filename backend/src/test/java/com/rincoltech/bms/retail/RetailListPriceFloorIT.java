@@ -836,6 +836,53 @@ class RetailListPriceFloorIT extends IntegrationTest {
         assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(7_000);
     }
 
+    /** An item that no list for everybody prices: a main list at 7,000 and a special one at 5,500. */
+    UUID mainAndSpecial(UUID main, UUID special) {
+        UUID item = item("STEPS", 5_000, 9_000);
+        price(main, item, piece, "0", 7_000);
+        price(special, item, piece, "0", 5_500);
+        return item;
+    }
+
+    /** A list that nobody has any more goes before one that somebody has, whoever that is (review of #1805). */
+    @Test
+    void aMainListACustomerOnceHadGoesBeforeTheOneOfAGroup() {
+        UUID main = list("Test Main");
+        pricing(buyer("Test Buyer 01", "price_list_id", main), Map.of());
+        UUID special = list("Test Some Buyers");
+        group("Test Group", special);
+        assertThat(lowest(null, null, mainAndSpecial(main, special), piece, "1", "owner_price", STAFF))
+                .isEqualTo(7_000);
+    }
+
+    @Test
+    void aMainListOfAGroupThatIsSwitchedOffGoesBeforeTheOneOfACustomer() {
+        UUID main = list("Test Main");
+        UUID group = group("Test Shops", main);
+        ok(api.call(
+                HttpMethod.PUT,
+                "/customer-groups/" + group,
+                Map.of("name", "Test Shops", "price_list_id", main, "active", false),
+                OWNER,
+                "*",
+                Map.of("If-Match", "1")));
+        UUID special = list("Test One Buyer");
+        buyer("Test Buyer 01", "price_list_id", special);
+        assertThat(lowest(null, null, mainAndSpecial(main, special), piece, "1", "owner_price", STAFF))
+                .isEqualTo(7_000);
+    }
+
+    @Test
+    void aMainListWhoseLastCustomerWasMovedOffGoesBeforeTheOneOfACustomer() {
+        UUID main = list("Test Main");
+        UUID special = list("Test One Buyer");
+        UUID first = buyer("Test Buyer 01", "price_list_id", main);
+        buyer("Test Buyer 02", "price_list_id", special);
+        pricing(first, Map.of());
+        assertThat(lowest(null, null, mainAndSpecial(main, special), piece, "1", "owner_price", STAFF))
+                .isEqualTo(7_000);
+    }
+
     void switchOff(UUID list) {
         String path = "/price-lists/" + list;
         ok(api.call(
