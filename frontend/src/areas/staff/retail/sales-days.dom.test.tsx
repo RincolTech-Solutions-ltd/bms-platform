@@ -389,6 +389,13 @@ describe('the words of a day and of the total', () => {
     expect(dayName('2026-12-22', '2026-12-24')).toBe('Tuesday 22 Dec');
   });
 
+  // Issue #1832: with its year and the whole weekday a day of last year broke over two lines on a phone.
+  it('says the year of a day of another one, with the short weekday, and none for yesterday', () => {
+    expect(dayName('2026-12-30', '2027-01-02')).toBe('Wed 30 Dec 2026');
+    expect(dayName('2026-12-31', '2027-01-01')).toBe('Yesterday, 31 Dec');
+    expect(dayName('2027-01-01', '2027-01-03')).toBe('Friday 1 Jan');
+  });
+
   it('says what the amount is, and of how many sales', () => {
     const week = { from: usualDays(today).from, to: today };
     expect(figureLabel({ ...week, day: '', method: 'mobile_money', profit: false })).toBe('Sold this week by mobile money');

@@ -1,6 +1,7 @@
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
 import type { Me } from '../src/api/client';
+import { businessToday } from '../src/api/business-day';
 import { mockMe } from '../src/api/retail-mock';
 import { openLayout } from './open';
 
@@ -29,7 +30,7 @@ const branch = me.default_branch_id ?? '';
 // What the real All sales screen draws first: each year's total and count from the sales summary, read once online and
 // kept on the device (ADR-116); the count is the mark the saved read is what shows.
 const SAVED_SALES = '1032 sales';
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = businessToday();
 const BUDGET_MS = 10_000;
 /** All sales opens from what is saved, with the app already there: its own limit from the tap, never what Sell left over (issue #1587). */
 const NEXT_SCREEN_MS = 3_000;

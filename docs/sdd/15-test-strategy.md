@@ -22,9 +22,19 @@ ADR-010 (section 15.3.1).
 - **Tests that count days** (issue #1627). A test whose expected value is a number of days
   ("5 days overdue") or a day ("sold today") passes at any hour:
   1. It pins the clock. Backend: `@Import(MovableClockConfig.class)` with its resource lock,
-     and "today" is a constant of the test. Frontend: `vi.useFakeTimers({ toFake: ['Date'],
-     now: ... })` at the top of the file, at midday in Kampala and in the middle of a week and a
-     month (on a Monday This week and Today are the same day).
+     and "today" is a constant of the test. Frontend: nothing to do. Every unit test and every
+     layout test, with the pages it opens, runs on **Wednesday 16 December 2026, from noon in
+     Kampala** (`src/test-utils/fixed-day.ts`, `layout/fixed-day.ts`, issue #1832): the middle of
+     a week, a month and a day. Before that, tests that had passed for weeks failed on 1 January,
+     when the newest month has one day and yesterday carries its year. The clock goes on from
+     there, so a test may still measure a time.
+     A test about another day says which: `vi.useFakeTimers({ toFake: ['Date'], now: ... })` or
+     `vi.setSystemTime(...)`, and in the layout suite `onDay(page, '2027-01-01')` before the page is
+     opened. `compact-header.layout.test.ts` keeps the 1st of a month and of a year,
+     `cash-lists.layout.test.ts` rows with days of last year.
+     `TEST_DAY=2027-01-31 npx vitest run` runs a whole suite on another day, to look for a test
+     that holds only in the middle of a month. The service worker suite (`*.sw.test.ts`) keeps the
+     real clock, for a worker cannot be given another one.
   2. Where midnight matters it moves the pinned clock over it in the test
      (`RetailCreditControlIT`, `count-save.dom.test.tsx`), never by waiting for the night. To put
      midnight inside one request, `MovableClock.turnAfter(n, then)` turns the clock after n
@@ -33,9 +43,7 @@ ADR-010 (section 15.3.1).
      was sent, not from a second `now()` minus the same hours, which may be a day on.
   4. As a net for those, no test on the wall clock has midnight in Kampala (21:00 UTC) in its
      middle: `AwayFromMidnight` on `IntegrationTest` holds a test that would start in the last
-     two minutes of the day, and `src/test-utils/away-from-midnight.ts` a frontend test file
-     in the last 90 seconds, until the new day has begun. A file of the layout suite takes
-     minutes, so there every test waits (`layout/away-from-midnight.ts`, issue #1638).
+     two minutes of the day until the new day has begun.
      `RetailImportPropertiesIT` is the exception on the backend: jqwik runs it, not Jupiter, so it
      calls the wait itself before each property. The net does not help a test that takes
      "ten minutes ago" for today: that one is wrong for ten minutes after midnight and needs

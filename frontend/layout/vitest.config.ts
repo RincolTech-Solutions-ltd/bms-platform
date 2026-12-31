@@ -10,8 +10,8 @@ export default defineConfig({
     exclude: process.env.LAYOUT_WEBKIT === '1' ? configDefaults.exclude : [...configDefaults.exclude, 'layout/**/*.webkit.layout.test.ts'],
     // One Vite server for the whole suite, its dependencies optimized once before any page opens (issue #717).
     globalSetup: ['layout/global-setup.ts'],
-    // No test has midnight in Kampala in its middle: the page and the check would name two days (issues #1627, #1638).
-    setupFiles: ['layout/away-from-midnight.ts'],
+    // The tests and the pages run on one day, noon on 16 December 2026 in Kampala, whatever day it is (issue #1832).
+    setupFiles: ['layout/fixed-day.ts'],
     testTimeout: 60000,
     hookTimeout: 60000,
   },

@@ -2312,7 +2312,8 @@ These are not style preferences. A pull request that breaks one is not merged.
 6. **Module boundaries** (ADR-002): core never depends on a vertical; modules use each
    other only through public interfaces; no cycles. The boundary test enforces it.
 7. **One clock.** No module reads the system clock directly; use the kernel clock so tests
-   can fix the business date.
+   can fix the business date. Every frontend unit and layout test runs on 16 December 2026, noon in Kampala
+   (`frontend/src/test-utils/fixed-day.ts`, issue #1832); one about another day names it (`docs/sdd/15-test-strategy.md`).
 8. **Every route declares a permission** from the chapter 8 matrix, or is explicitly
    public.
 9. **No personal data in logs.** NIN, phone numbers, tokens, passwords, PINs and member

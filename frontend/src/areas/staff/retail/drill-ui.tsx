@@ -156,10 +156,15 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
   useEffect(() => {
     // Seeded once (StrictMode runs this twice; the second finds the path already in the address): the step under it is the
     // top, then one pushed step per level, as if each had been tapped in turn.
+    // Issue #1832: every write is heard by `read` below, which then showed the level above the last one, so a list whose rows came
+    // while a sheet was open stood one level above its address. The list already shows the whole path: nothing is read meanwhile.
+    let seeding = false;
     const seed = () => {
+      const path = [...latest.current];
+      seeding = true;
       writeDrill(new Map(), false);
-      const keys = [...latest.current.keys()];
-      for (let i = 1; i <= keys.length; i++) writeDrill(new Map([...latest.current].slice(0, i)), true);
+      for (let i = 1; i <= path.length; i++) writeDrill(new Map(path.slice(0, i)), true);
+      seeding = false;
     };
     const already = hasDrillParam() && sameDrill(currentDrill(), first.open);
     // Issue #1166: a list whose rows arrive while a sheet is open (Custom tapped on Cash summary before its days had loaded)
@@ -172,6 +177,7 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
       seed();
     }
     const read = () => {
+      if (seeding) return;
       if (pendingSeed.current) {
         if (overlayOpen()) return;
         pendingSeed.current = false;

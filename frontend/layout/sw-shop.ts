@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { expect } from 'vitest';
 import type { Me } from '../src/api/client';
+import { businessToday } from '../src/api/business-day';
 import { mockMe } from '../src/api/retail-mock';
 
 // The shop the service worker tests open (issues #1053 and #1425): the production build served as frontend/Caddyfile serves it, a fake
@@ -18,7 +19,7 @@ export const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
 export const DIST_NEXT = fileURLToPath(new URL('../dist-next/', import.meta.url));
 export const OPEN_MS = 15_000;
 export const SAVED_SALES = '1053 sales';
-const TODAY = new Date().toISOString().slice(0, 10);
+const TODAY = businessToday();
 
 export const me = { ...mockMe('sales'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 export const branch = me.default_branch_id ?? '';
