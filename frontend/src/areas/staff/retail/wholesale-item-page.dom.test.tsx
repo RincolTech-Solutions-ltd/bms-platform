@@ -106,6 +106,19 @@ describe('the wholesale prices on the page of an item', () => {
     expect((await shop.getProduct(bulb.id ?? '')).sell_minor).toBe(bulb.sell_minor);
   });
 
+  it('has the switch that opens the list to everyone who sells, saved at once and apart from the form (issue #1808)', async () => {
+    const id = await priced(4_400);
+    await shop.updatePriceList(id, (await shop.listPriceLists())[0]?.version ?? 1, { staff_may_use: false });
+    const s = await open();
+    await openRow(s);
+    const box_ = await s.findByRole('switch', { name: /^Everyone who sells can use these prices/ }) as HTMLInputElement;
+    expect(box_.checked).toBe(false);
+    fireEvent.click(box_);
+    await waitFor(async () => expect((await shop.listPriceLists())[0]?.staff_may_use).toBe(true));
+    await waitFor(() => expect((s.getByRole('switch') as HTMLInputElement).checked).toBe(true));
+    expect(box(s).value).toBe('4,400');
+  });
+
   it('a new selling price sends no wholesale price, and the one there stays', async () => {
     await priced(4_400);
     const send = vi.spyOn(shop, 'setWholesalePrices');
