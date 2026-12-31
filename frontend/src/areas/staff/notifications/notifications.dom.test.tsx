@@ -115,7 +115,7 @@ describe('a device that was removed or signed out everywhere (issue #1792)', () 
   it('says that notifications are off here, why, and that a tap on the switch turns them on', async () => {
     const push = fakePush('stopped');
     await show(push);
-    expect(await screen.findByText('Off. Notifications stopped here when this device was removed or signed out everywhere. To get them here again, tap the switch.')).toBeTruthy();
+    expect(await screen.findByText('Off. Notifications stopped here when this device was removed, signed out everywhere, or your password was changed. To get them here again, tap the switch.')).toBeTruthy();
     expect(await screen.findByText('No device yet: turn on Notifications on this device above to add this one.')).toBeTruthy();
     expect(ready(toggle())).toBe(true);
     expect(toggle().checked).toBe(false);

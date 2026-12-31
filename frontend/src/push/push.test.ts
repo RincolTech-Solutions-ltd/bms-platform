@@ -739,7 +739,10 @@ describe('off and removed hold (issue #1782)', () => {
     await push.sync();
     expect(await push.state()).toBe('stopped');
     expect(rows.size).toBe(0);
+    // Said Not now to the card before: that ends too, so it is told at once when they stop again.
+    localStorage.setItem('bms.push.ask', JSON.stringify({ notNow: 1, at: 5, done: true, stoppedAt: 7 }));
     expect(await ended(push.enable())).toEqual({ value: 'on' });
+    expect(JSON.parse(localStorage.getItem('bms.push.ask') ?? '')).toEqual({ notNow: 1, at: 5, done: true, stoppedAt: 0 });
     expect(await push.state()).toBe('on');
     expect(await (await open()).state()).toBe('on');
   });

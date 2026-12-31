@@ -33,7 +33,7 @@ export function stateWords(state: PushState | undefined, ios: boolean): string {
     case 'off':
       return 'Off. Turn it on to hear when something needs you.';
     case 'stopped':
-      return 'Off. Notifications stopped here when this device was removed or signed out everywhere. To get them here again, tap the switch.';
+      return 'Off. Notifications stopped here when this device was removed, signed out everywhere, or your password was changed. To get them here again, tap the switch.';
     case 'blocked':
       return `Blocked. ${blockedHelp(ios)}`;
     case 'not_offered':

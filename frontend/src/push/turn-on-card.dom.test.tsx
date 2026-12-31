@@ -35,6 +35,7 @@ function fakePush(state: PushState, after: PushState = 'on') {
   return {
     state: vi.fn(() => Promise.resolve(state)),
     enable: vi.fn(() => Promise.resolve(after)),
+    allowed: vi.fn(() => state === 'on' || state === 'stopped'),
   };
 }
 
@@ -59,12 +60,6 @@ describe('the turn-on card', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
     await screen.findByText(/Notifications are on/);
     expect(push.enable).toHaveBeenCalledTimes(1);
-  });
-
-  it('shows also on a device that was signed out everywhere, where only a tap turns notifications on (issue #1792)', async () => {
-    const { card } = await load();
-    render(<card.TurnOnCard push={fakePush('stopped')} />);
-    expect(await screen.findByRole('heading', { name: 'Get told when something needs you?' })).toBeTruthy();
   });
 
   it('does not show in a browser tab until the install is accepted, then shows', async () => {
@@ -193,6 +188,97 @@ describe('the turn-on card', () => {
     expect(requestPermission).toHaveBeenCalledTimes(1);
     await screen.findByText(/Notifications are on/);
     expect(api.subscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a device where notifications were stopped (issue #1792)', () => {
+  const told = () => screen.queryByRole('heading', { name: 'Notifications stopped on this device' });
+  const quiet = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+
+  it('says so after the card had turned notifications on there, or was refused three times, and one tap turns them on', async () => {
+    for (const answered of [{ notNow: 0, at: 0, done: true }, { notNow: 3, at: Date.now(), done: false }]) {
+      localStorage.setItem('bms.push.ask', JSON.stringify(answered));
+      const { card } = await load();
+      const push = fakePush('stopped');
+      render(<card.TurnOnCard push={push} pathname="/staff" />);
+      await waitFor(() => expect(told()).toBeTruthy());
+      expect(screen.getByText(/signed out everywhere, or your password was changed/)).toBeTruthy();
+      expect(title()).toBeNull();
+      expect(push.enable).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+      expect(await screen.findByText('Notifications are on.')).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it('says so in a browser tab too, and a tab that never allowed notifications asks the server nothing', async () => {
+    const { card } = await load({ standalone: false });
+    render(<card.TurnOnCard push={fakePush('stopped')} pathname="/staff" />);
+    await waitFor(() => expect(told()).toBeTruthy());
+    cleanup();
+    const never = fakePush('off');
+    render(<card.TurnOnCard push={never} pathname="/staff" />);
+    await quiet();
+    expect(never.state).not.toHaveBeenCalled();
+  });
+
+  it('comes back three days after every Not now, for as long as they are stopped, and never uses up the offer', async () => {
+    const { card } = await load();
+    let clock = Date.UTC(2026, 11, 31, 9);
+    const show = async (state: PushState = 'stopped') => {
+      cleanup();
+      render(<card.TurnOnCard push={fakePush(state)} now={() => clock} pathname="/staff" />);
+      await quiet();
+    };
+    for (let time = 1; time <= 5; time++) {
+      await show();
+      expect(told()).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+      expect(told()).toBeNull();
+      clock += 2 * DAY;
+      await show();
+      expect(told()).toBeNull();
+      clock += DAY;
+    }
+    await show('off');
+    expect(title()).toBeTruthy();
+  });
+
+  it('is told at once when they stop again after they were turned on', async () => {
+    localStorage.setItem('bms.push.ask', JSON.stringify({ notNow: 0, at: 0, done: true, stoppedAt: Date.now() }));
+    const { card } = await load();
+    const { forgetStoppedNotNow } = await import('./turn-on');
+    render(<card.TurnOnCard push={fakePush('stopped')} pathname="/staff" />);
+    await quiet();
+    expect(told()).toBeNull();
+    cleanup();
+    forgetStoppedNotNow();
+    render(<card.TurnOnCard push={fakePush('stopped')} pathname="/staff" />);
+    await waitFor(() => expect(told()).toBeTruthy());
+  });
+
+  it('keeps away from a sale and from the Notifications page, and is gone after the switch there turned them on', async () => {
+    const { card } = await load();
+    const push = fakePush('stopped');
+    const at = async (pathname: string) => {
+      view.rerender(<card.TurnOnCard push={push} pathname={pathname} />);
+      await quiet();
+    };
+    const view = render(<card.TurnOnCard push={push} pathname="/staff/retail/sale" />);
+    await quiet();
+    expect(told()).toBeNull();
+    await at('/staff');
+    expect(told()).toBeTruthy();
+    await at('/staff/notifications');
+    expect(told()).toBeNull();
+    push.state.mockResolvedValue('on');
+    await at('/staff');
+    expect(told()).toBeNull();
+    // Known to be on now: walking on asks nothing more.
+    const asked = push.state.mock.calls.length;
+    await at('/staff/retail/sale');
+    await at('/staff');
+    expect(push.state).toHaveBeenCalledTimes(asked);
   });
 });
 

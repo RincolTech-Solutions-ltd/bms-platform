@@ -193,7 +193,12 @@ protocol), who may be pushed to and how a device belongs to a person, which even
       device that stays off is refused with 409 `push_device_off`, for whoever is signed in there, since it is about the device. A tap
       ends that. It is in the query because a server of the release before refuses a field it does not know.
     - **An ordinary sign-out is as decision 5 says**: `stays_off` is false, and the next sign-in there turns notifications on again.
-    - The Notifications page then says that they stopped here, why, and that a tap on the switch turns them on. The turn-on card may ask there too.
+    - The Notifications page then says that they stopped here, why, and that a tap on the switch turns them on.
+    - **The turn-on card says it too, right after the next sign-in**, since after a new password or five wrong codes the person did nothing that
+      they know stops notifications, and would miss the safeguard notices without knowing. In the state `stopped` it is a message and not
+      ADR-057's offer: it shows also where the card had turned notifications on before or was refused three times, and in a browser tab.
+      Not now hides it for 3 days, each time again, until notifications are on. It keeps away from the Sell screen and from the Notifications
+      page, whose switch says the same.
     - A request that was on its way takes the person's row, as everything that ends their sessions does, and then finds its session ended.
       A message for several devices asks about each one again just before it is sent there.
     - What the push service had accepted before the tap cannot be called back: a phone that was off can still show it when it comes on, for up to
@@ -203,8 +208,11 @@ protocol), who may be pushed to and how a device belongs to a person, which even
     - **An app of the release before** says nothing of a tap, so its tap on such a device is refused too: never on by mistake. The app updates itself
       as it opens (ADR-088), and turning off and on again there gives the device a new address. A server of the release before may still add
       a row for such a device while both run; the sender and the list leave it out.
+    - Rows are not cleaned up: one short row for each device. Those with `stays_off` must stay for as long as the browser there may hold its
+      subscription. An old row without it does nothing any more but let the device be stopped later with its person, so one that is some years
+      old, or of a person switched off long ago, may go if the table ever needs it.
     - The address is known to the device's own browser only, so turning off by the address ends the row also when it is still the person's
-      who used the device before.
+      who used the device before. It takes that person's row before the device, in the order in which Sign out everywhere takes them.
     - Sign-outs and turnings off are counted in the device's storage (`bms.push.endings`), so a window that is still subscribing hears an
       off that was tapped in another one.
 13. **Tours.** The Notifications and app page has a page tour (the install control, the switch, the device list), and the welcome tours

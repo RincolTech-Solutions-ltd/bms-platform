@@ -30,6 +30,7 @@ sales has no pace at all; and neither rule alone catches both.
    so never when they are on, blocked, impossible on this browser or not offered by the server. Turn on is the tap the browser
    requires: `push.enable()` (the switch's own, one path since issue #1779) asks for permission before awaiting anything (Safari drops a request made after a network wait),
    then subscribes as the switch does. Not now asks again after 3 days, at most 3 times; turning on or a refusal ends the asking.
+   Where notifications were stopped, the card is a message with its own words and rule (issue #1792, ADR-050 decision 12c).
    What was answered is kept in `localStorage` on this device (`bms.push.ask`), as the install offer is, because the question is
    about the device. Once allowed, the existing quiet `sync` re-registers the device on every visit. The Notifications and app
    page is unchanged.

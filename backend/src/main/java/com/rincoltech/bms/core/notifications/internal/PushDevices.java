@@ -85,11 +85,7 @@ class PushDevices implements NotificationDevices {
         UUID id = UUID.randomUUID();
         String ua = userAgent == null ? null : cut(userAgent, 300);
         String hash = hash(request.endpoint());
-        UUID before = jdbc.sql("SELECT user_id FROM push_subscriptions WHERE endpoint_hash = ?")
-                .param(hash)
-                .query(UUID.class)
-                .optional()
-                .orElse(null);
+        UUID before = ownerOf(hash);
         Device device = jdbc.sql("""
                         INSERT INTO push_subscriptions (id, tenant_id, user_id, endpoint, endpoint_hash, p256dh, auth,
                                                         user_agent, created_at)
@@ -164,9 +160,19 @@ class PushDevices implements NotificationDevices {
     @Transactional
     void unsubscribe(String endpoint) {
         lockCaller();
-        end("endpoint_hash = ?", List.of(hash(endpoint)), false)
-                .ifPresent(owner -> audit.record(AuditLog.Entry.created(
-                        "core.push.unsubscribed", "core.push_subscription", owner, null, Map.of("devices", 1))));
+        String hash = hash(endpoint);
+        // The person before the device, as everything that ends their sessions does, or the two could wait for each
+        // other. Read again
+        // when the device was not theirs any more once their row was free.
+        for (UUID owner = ownerOf(hash); owner != null; owner = ownerOf(hash)) {
+            lock(owner);
+            if (end("endpoint_hash = ? AND user_id = ?", List.of(hash, owner), false)
+                    .isPresent()) {
+                audit.record(AuditLog.Entry.created(
+                        "core.push.unsubscribed", "core.push_subscription", owner, null, Map.of("devices", 1)));
+                return;
+            }
+        }
     }
 
     /** Removes one of the caller's devices, perhaps from another one: it stays off until a person turns it on there. */
@@ -204,10 +210,7 @@ class PushDevices implements NotificationDevices {
      */
     private UUID lockCaller() {
         Principal caller = CurrentPrincipal.require();
-        jdbc.sql("SELECT id FROM users WHERE id = ? FOR KEY SHARE")
-                .param(caller.userId())
-                .query(UUID.class)
-                .optional();
+        lock(caller.userId());
         boolean ended = caller.sessionId() != null
                 && jdbc.sql("SELECT count(*) FROM auth_sessions WHERE id = ? AND revoked_at IS NOT NULL")
                                 .param(caller.sessionId())
@@ -222,6 +225,22 @@ class PushDevices implements NotificationDevices {
                     "The session has ended; sign in again.");
         }
         return caller.userId();
+    }
+
+    private void lock(UUID person) {
+        jdbc.sql("SELECT id FROM users WHERE id = ? FOR KEY SHARE")
+                .param(person)
+                .query(UUID.class)
+                .optional();
+    }
+
+    /** Whose device this is now, or null when it is nobody's. */
+    private UUID ownerOf(String hash) {
+        return jdbc.sql("SELECT user_id FROM push_subscriptions WHERE endpoint_hash = ?")
+                .param(hash)
+                .query(UUID.class)
+                .optional()
+                .orElse(null);
     }
 
     private boolean staysOff(String hash) {

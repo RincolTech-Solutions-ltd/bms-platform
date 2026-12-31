@@ -1,4 +1,5 @@
 import { type PushApi, PushError, pushApi } from '../api/push';
+import { forgetStoppedNotNow } from './turn-on';
 
 // Notifications on this device (ADR-050). The page asks for permission only when a person taps the switch, never on page load: a
 // permission prompt nobody asked for is refused by habit, and on a phone a refusal is hard to undo. Everything that touches the
@@ -448,6 +449,9 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
   }
 
   const push = {
+    /** Whether this browser allowed notifications. Asks nobody anything. */
+    allowed: (): boolean => env.supported() && env.permission() === 'granted',
+
     /** What the switch shows now. Never asks for anything. Throws PushFailed when this device could not be checked. */
     async state(): Promise<PushState> {
       try {
@@ -469,7 +473,9 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
         const permission = env.permission() === 'default' ? await question(env) : env.permission();
         if (permission === 'denied') return 'blocked';
         if (permission !== 'granted') return 'off';
-        return await register(() => endings().count === from);
+        const next = await register(() => endings().count === from);
+        if (next === 'on') forgetStoppedNotNow();
+        return next;
       } catch (e) {
         if (env.permission() === 'denied') return 'blocked';
         throw report(e, 'on', 'Notifications not turned on');

@@ -20,12 +20,13 @@ import { layoutRouter } from './router';
 
 const query = new URLSearchParams(window.location.search);
 const end = query.get('end') ?? 'on';
-try { localStorage.clear(); localStorage.setItem('bms.theme', query.get('theme') ?? 'light'); } catch { /* a blocked storage draws the light theme */ }
+try { localStorage.clear(); if (end === 'stopped') localStorage.setItem('bms.push.ask', JSON.stringify({ notNow: 0, at: 0, done: true })); localStorage.setItem('bms.theme', query.get('theme') ?? 'light'); } catch { /* a blocked storage draws the light theme */ }
 
 let state: PushState = end === 'stopped' ? 'stopped' : 'off';
 let unsure = end === 'unsure';
 const push = {
   state: () => (unsure ? Promise.reject(new PushFailed('refused')) : Promise.resolve(state)),
+  allowed: () => state === 'stopped' || state === 'on',
   disable: () => {
     unsure = false;
     return Promise.resolve((state = 'off'));
@@ -55,7 +56,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
           <div className="app-shell"><div className="app-content"><div className="nav-layout">
             <div className="nav-layout-main">
               <StaffBar me={me} branch={branch} onBranch={ignore} onSignOut={ignore} onSignOutEverywhere={ignore} onMyDetails={ignore} />
-              {!page && <TurnOnCard push={push} />}
+              {!page && <TurnOnCard push={push} pathname="/staff" />}
               {page ? (
                 <main className="rt ln settings-page">
                   <PageTitle title="Notifications" />

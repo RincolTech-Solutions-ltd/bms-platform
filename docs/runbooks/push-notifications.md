@@ -66,4 +66,5 @@ stay and work again when keys are set (with the old pair; a new pair needs the r
   told once per item, branch and day (the outbox key carries the day). Nobody hears it unless they hold `retail.stock.read` at that
   branch or are an administrator, and have a device.
 - The turn-on card asks on a device at most three times; what was answered is in that browser's `localStorage` (`bms.push.ask`).
-  Clearing the site's data shows the card again.
+  Clearing the site's data shows the card again. On a device where notifications were stopped it says so instead, after every 3 days
+  of Not now, also in a browser tab (ADR-050 decision 12c).

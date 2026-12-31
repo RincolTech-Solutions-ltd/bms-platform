@@ -901,4 +901,4 @@ back to what opened it.
 76. A request that is safe to repeat and got no answer is not a failure yet: send it again, then ask the server what it holds, and only then say
     that it did not work. The words say what is so ("Notifications are not on yet."), then one thing to do, each one short sentence, with Try
     again in the same place and never only a pointer to another page. It holds for turning off and removing too, and what a person turned off is
-    never turned on again by the app itself (issue #1782), nor is a device that was removed or signed out everywhere (issue #1792). A wait that can be long has an end, and says how long it can take.
+    never turned on again by the app itself (issue #1782), nor is a device that was removed or signed out everywhere (issue #1792), and what the server turned off is told on the next screen after signing in, not only on a settings page. A wait that can be long has an end, and says how long it can take.

@@ -27,6 +27,7 @@ const shot = async (page: Awaited<ReturnType<typeof open>>, name: string) => {
 
 const ENDS = [
   ['asking', null],
+  ['stopped', 'Notifications are on.'],
   ['busy', 'This can take up to a minute.'],
   ['on', 'Notifications are on.'],
   ['failed', 'Check your internet, then try again.'],
@@ -37,7 +38,11 @@ describe.each(['light', 'dark'])('turning notifications on at 390px, %s (#1779)'
   it.each(ENDS)('the card: %s', async (end, words) => {
     const page = await open(`layout/turn-on-card.html?theme=${theme}&end=${end}`);
     const card = page.locator('.notify-card');
-    if (words) {
+    if (end === 'stopped') {
+      await page.getByRole('heading', { name: 'Notifications stopped on this device' }).waitFor();
+      await settle(card);
+      await shot(page, `card-${end}-${theme}`);
+    } else if (words) {
       await page.getByRole('button', { name: 'Turn on' }).click();
       await page.getByText(words).waitFor();
     }
@@ -59,7 +64,7 @@ describe.each(['light', 'dark'])('turning notifications on at 390px, %s (#1779)'
     await page.close();
   });
 
-  it.each(ENDS)('the switch: %s', async (end, words) => {
+  it.each(ENDS.filter(([end]) => end !== 'stopped'))('the switch: %s', async (end, words) => {
     const page = await open(`layout/turn-on-card.html?page=1&theme=${theme}&end=${end}`);
     const toggle = page.getByRole('switch');
     await page.getByText('Off. Turn it on').waitFor();

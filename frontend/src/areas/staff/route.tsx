@@ -458,7 +458,7 @@ function StaffLayout() {
               <InstallPrompt />
               <OthersWaitingNote />
               {!mock && <NewLogoCard />}
-              {!mock && <TurnOnCard push={push} />}
+              {!mock && <TurnOnCard push={push} pathname={pathname} />}
               {profile.mfa_enabled && recoveryCodesLeft <= 2 && (
                 <p role="status" className="alert alert-warning">
                   You have {recoveryCodesLeft} recovery codes left. Ask an admin to reset your MFA if you run out.
