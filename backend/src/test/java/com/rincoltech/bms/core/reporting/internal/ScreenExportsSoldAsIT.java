@@ -119,6 +119,11 @@ class ScreenExportsSoldAsIT extends ScreenExportsItSupport {
         assertThat(rows(sales).stream().map(r -> r.get(col)).filter(v -> v != null && !v.equals("Sold as")))
                 .containsExactlyInAnyOrder("Retail", "Wholesale, Retail", "Wholesale");
         assertThat(figure(sales, "Total of completed sales", "Amount (UGX)")).isEqualByComparingTo("460");
+        // Last, so the columns of before stay where an owner's own formulas look for them.
+        assertThat(ScreenExportsSlice2IT.headings(sales, "Sold as").keySet().stream()
+                        .max(java.util.Comparator.comparingInt(String::length)
+                                .thenComparing(java.util.Comparator.naturalOrder())))
+                .contains(col);
 
         // Opened on the list: its items, and the sales that hold them.
         XlsxReader one = file(b, FULL, SALES, "level", "item", "sold_as", list.toString());
@@ -128,6 +133,33 @@ class ScreenExportsSoldAsIT extends ScreenExportsItSupport {
         String on = columnOf(held, "Sold as");
         assertThat(rows(held).stream().map(r -> r.get(on)).filter(v -> v != null && !v.equals("Sold as")))
                 .containsExactlyInAnyOrder("Wholesale, Retail", "Wholesale");
+    }
+
+    /**
+     * With an item chosen, Sales by day is of the whole sales that hold it, which the item's own lines do not add up to: no
+     * table of the ways then. By item both are over its lines, and the table is there (review of #1819).
+     */
+    @Test
+    void theTableOfTheWaysIsLeftOutWhereAnItemIsChosenAndWholeSalesAreCounted() throws Exception {
+        Biz b = biz();
+        wholesale(b);
+        for (UUID item : List.of(b.pen(), b.book())) {
+            XlsxReader days = file(b, FULL, SALES, "level", "day", "product_id", item.toString());
+            assertThat(text(days, false)).doesNotContain("Retail and price lists");
+            // Each sale still says how it was sold, the item the list has no price for included.
+            XlsxReader.Sheet sales = sheetNamed(days, "Sales");
+            String col = columnOf(sales, "Sold as");
+            assertThat(rows(sales).stream().map(r -> r.get(col))).contains("Wholesale, Retail");
+        }
+        assertThat(text(file(b, FULL, SALES, "product_id", b.pen().toString()), false))
+                .doesNotContain("Retail and price lists");
+
+        XlsxReader items =
+                file(b, FULL, SALES, "level", "item", "product_id", b.pen().toString());
+        assertThat(figure(ScreenExportsSlice2IT.sheet(items, "Retail and price lists"), "Total", "Amount sold (UGX)"))
+                .isEqualByComparingTo(
+                        figure(ScreenExportsSlice2IT.sheet(items, "Sales by item"), "Total", "Amount sold (UGX)"))
+                .isEqualByComparingTo("260");
     }
 
     @Test

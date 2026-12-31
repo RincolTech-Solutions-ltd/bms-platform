@@ -279,6 +279,50 @@ class RetailSoldAsIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
+    /** The rows and the big amount (the level Paid by) take the same filters and keep one sum (review of #1819). */
+    @Test
+    void theRowsAddUpToTheTotalUnderEveryOtherFilter() {
+        everyKind();
+        ok(api.postKeyed(
+                "/sales",
+                Map.of(
+                        "branch_id",
+                        t.headOffice(),
+                        "payment_method",
+                        "mobile_money",
+                        "buyer_name",
+                        "Test Buyer",
+                        "price_list_id",
+                        wholesale,
+                        "lines",
+                        List.of(line(pen, "1"), line(book, "1"))),
+                OWNER,
+                "*",
+                UUID.randomUUID().toString()));
+        RetailTestSupport seller = new RetailTestSupport(http, t);
+        sell(seller, SALES, t.headOffice(), wholesale, List.of(line(pen, "2"), line(book, "1")));
+
+        String category =
+                ok(api.get("/products/" + pen, ADMIN)).get("category_id").asString();
+        List<String> filters = new java.util.ArrayList<>(List.of(
+                "payment_method=mobile_money",
+                "payment_method=cash",
+                "buyer=Test%20Buyer",
+                "branch_id=" + t.headOffice(),
+                "category_id=" + category,
+                "item_id=" + pen,
+                "category_id=" + category + "&product_id=" + pen));
+        for (JsonNode who : summary("group_by=seller", OWNER).get("items")) {
+            filters.add("seller_id=" + who.get("key").asString());
+        }
+        for (String filter : filters) {
+            JsonNode ways = summary("group_by=sold_as&" + filter, OWNER).get("items");
+            JsonNode paid = summary("group_by=method&" + filter, OWNER).get("items");
+            assertThat(sum(ways, "total_minor")).as(filter).isPositive().isEqualTo(sum(paid, "total_minor"));
+            assertThat(sum(ways, "profit_minor")).as(filter).isEqualTo(sum(paid, "profit_minor"));
+        }
+    }
+
     @Test
     void aPackAtItsOwnPriceIsRetail() {
         makeWholesale();

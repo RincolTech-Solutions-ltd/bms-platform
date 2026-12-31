@@ -278,6 +278,26 @@ describe('All items on All sales (issue #1616)', () => {
       expect(asked('item').at(-1)).toMatchObject({ from: day, to: day });
     });
 
+    it('has no split on the days of one item: they count whole sales, its lines do not add up to them (review of #1819)', async () => {
+      withLists();
+      window.history.replaceState(null, '', '/?item=Test&product=p1');
+      show();
+      await figure();
+      await waitFor(() => expect(asked('method').at(-1)).toMatchObject({ productId: 'p1' }));
+      await screen.findByRole('list', { name: 'How it was paid' });
+      expect(screen.queryByText('Sold as')).toBeNull();
+      expect(asked('sold_as')).toEqual([]);
+    });
+
+    it('keeps the split under the way of paying and the salesperson, asked with the filters of the big amount', async () => {
+      withLists();
+      window.history.replaceState(null, '', '/?paid=cash&seller=u2');
+      show();
+      await screen.findByRole('list', { name: 'Sold as' });
+      expect(asked('sold_as').at(-1)).toMatchObject({ paymentMethod: 'cash', sellerId: 'u2' });
+      expect(asked('method').at(-1)).toMatchObject({ sellerId: 'u2' });
+    });
+
     it('leads with the profit of each in the Profit view, and shows none that the server did not send', async () => {
       withLists();
       window.history.replaceState(null, '', '/?by=items&view=profit');
