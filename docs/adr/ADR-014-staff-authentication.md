@@ -452,3 +452,23 @@ WhatsApp was opened, not that the message was sent. An administrator who writes 
 administrator is a separate decision (its cost, and a one-time link leaving by a channel).
 
 **Tests.** `users.dom.test.tsx`, `Sheet.dom.test.tsx`, `layout/invite-link-box.layout.test.ts`.
+
+## Amendment of 2026-12-31 (issue #1539): a server that refuses the tokens it gives out is not asked without end
+
+**Context.** Each 401 renews the sign-in (issue #1347) and each new token reads the profile again (issue #1537). With a server that
+refuses the tokens it has just given out (clocks far apart, a wrong key after a release), the two went round without a pause or an end.
+
+**Decision.**
+
+1. The app counts the renewals since the server last took a token. A request sent again after a renewal and answered, or the profile
+   answered, sets the count back to none. No other read does: a server that refuses the profile alone would otherwise never be stopped.
+2. After three such renewals in a row the next one waits a minute (`RENEWALS_UNPROVEN_MOST`, `SIGN_IN_PAUSE_MS` in
+   `auth/session.ts`). After that one renewal is let through each minute, or at once when the person presses Try again.
+3. While it waits a renewal reads as "no answer", never as a refusal (ADR-222): nobody is signed out, and a sale stays on the phone. Only our
+   API's own refusal of the refresh cookie ends a session, as before.
+4. The staff area says "Your sign-in could not be checked", that the person is still signed in, and offers Try again. The open page stays.
+
+A slow or missing network never counts: only an answered renewal does.
+
+**Consequences.** The phone recovers by itself within a minute of the server being right again. Until then each open tab renews once a
+minute. The platform console has the same stop, without the notice. **Tests.** `refresh-retry.test.ts`, `route.dom.test.tsx`.
