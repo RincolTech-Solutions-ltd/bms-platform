@@ -141,7 +141,7 @@ export function Row({ item, id }: { item: Approval; id: string }) {
           {item.action_type === 'retail_purchase_order' && item.subject_id && me && canUse(me, 'purchaseOrders') && (
             <>
               {' '}
-              <Link to="/staff/retail/purchase-orders/$orderId" params={{ orderId: item.subject_id }}>Open the order</Link>
+              <Link className="nowrap" to="/staff/retail/purchase-orders/$orderId" params={{ orderId: item.subject_id }}>Open the order</Link>
             </>
           )}
           {item.action_type === 'collateral_release' && item.subject_id && (!me || showCollateral(me)) && (
