@@ -49,6 +49,8 @@ const BY_CODE: Record<string, string> = {
   above_requested_term: 'You cannot approve a longer time than was asked for.',
   below_product_minimum: 'This is below what the product allows.',
   above_product_maximum: 'This is above what the product allows.',
+  loan_request_answered: 'Someone has already answered this loan request. Open the request to see what was done.',
+  unknown_loan_request: 'This loan request is no longer here. Start the application from the member instead.',
 };
 
 const FIELD_BY_CODE: Record<string, string> = {

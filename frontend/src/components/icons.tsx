@@ -630,6 +630,13 @@ export const icons = {
       <path d="M4 5h16v11H9l-5 4z" />
     </Svg>
   ),
+  // A tray that something came into: Loan requests, what customers sent from the lender's link (issue #1823).
+  inbox: (
+    <Svg>
+      <path d="M12 3v8M8.5 7.5 12 11l3.5-3.5" />
+      <path d="M3.5 13.5h4.6l1.4 2.5h5l1.4-2.5h4.6V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19Z" />
+    </Svg>
+  ),
   phone: (
     <Svg>
       <rect x="7" y="2.5" width="10" height="19" rx="2" />

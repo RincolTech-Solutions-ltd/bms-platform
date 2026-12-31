@@ -41,3 +41,11 @@
 .wrap-anywhere {
   overflow-wrap: anywhere;
 }
+
+/* The public page that asks for a loan (issue #1823): the number and its unit on one row. */
+.ask-time {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}

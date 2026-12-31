@@ -6,6 +6,7 @@ import type { Tour, TourStep } from './model';
 // fails if an anchor is missing.
 
 const MEMBERS_READ = 'lending.members.read';
+const LOANS_READ = 'lending.loans.read';
 const LOANS_CREATE = 'lending.loans.create';
 const LOANS_APPRAISE = 'lending.loans.appraise';
 const LOANS_APPROVE = 'lending.loans.approve';
@@ -52,6 +53,62 @@ export const newApplicationPage: Tour = {
   autoStart: false,
   page: '/staff/lending/applications/new',
   steps: applicationSteps('Find the member, choose the product, and type how much and for how long. The product\'s limits show under it.'),
+};
+
+export const loanRequestsPage: Tour = {
+  id: 'page-loan-requests',
+  version: 1,
+  audience: (me) => lendingTenant(me) && held(me, LOANS_READ) && held(me, LOANS_CREATE) && held(me, MEMBERS_READ),
+  autoStart: false,
+  page: '/staff/lending/requests',
+  steps: [
+    {
+      id: 'link',
+      target: 'loan-request-link',
+      module: 'lending',
+      title: 'Your link for customers',
+      body: 'The owner switches the link on here, then copies it or shares it on WhatsApp. Customers open it and ask for a loan. They do not sign in.',
+    },
+    {
+      id: 'list',
+      target: 'loan-request-list',
+      module: 'lending',
+      optional: true,
+      title: 'What they asked for',
+      body: 'Each row is one customer. Tap it to call them, start the application or refuse. A request is not a loan until you do that.',
+    },
+  ],
+};
+
+export const loanRequestPage: Tour = {
+  id: 'page-loan-request',
+  version: 1,
+  audience: (me) => lendingTenant(me) && held(me, LOANS_READ) && held(me, LOANS_CREATE) && held(me, MEMBERS_READ),
+  autoStart: false,
+  page: '/staff/lending/requests/$requestId',
+  steps: [
+    {
+      id: 'asked',
+      target: 'loan-request-asked',
+      module: 'lending',
+      title: 'Call them first',
+      body: 'This is what the customer typed. Anyone can type a name and a number, so call and check before you go on.',
+    },
+    {
+      id: 'member',
+      target: 'loan-request-member',
+      module: 'lending',
+      title: 'Is it a member?',
+      body: 'The app looks for a member with this number.',
+    },
+    {
+      id: 'answer',
+      target: 'loan-request-answer',
+      module: 'lending',
+      title: 'Take it or refuse it',
+      body: 'The main button opens the usual form with the details filled in. Refuse closes the request, and can block the number.',
+    },
+  ],
 };
 
 export const editApplicationPage: Tour = {
@@ -126,4 +183,4 @@ export const decidePage: Tour = {
   ],
 };
 
-export const APPLICATION_TOURS: readonly Tour[] = [newApplicationPage, editApplicationPage, appraisePage, decidePage];
+export const APPLICATION_TOURS: readonly Tour[] = [newApplicationPage, loanRequestsPage, loanRequestPage, editApplicationPage, appraisePage, decidePage];

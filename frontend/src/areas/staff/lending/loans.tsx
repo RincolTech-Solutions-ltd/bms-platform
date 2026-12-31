@@ -13,6 +13,7 @@ import { Covers } from '../covers';
 import { asOf, type FiguresCover } from '../covers-words';
 import { Problem } from '../retail/ui';
 import { loanStatusWords, money, words } from './loan-state';
+import { useRequestSummary } from './loan-request-link';
 import { canBringIn } from './existing-loans-state';
 import { mayApply, showLending } from './permissions';
 import { ExportButton } from '../../../app/ui/ExportButton';
@@ -128,6 +129,7 @@ export function Loans() {
   // The total waits for the answer of the filter chosen (issue #1731): the last one's is another sum of money.
   const totals = pages.isPlaceholderData ? [] : (first?.totals ?? []);
   const fetching = pages.isPlaceholderData || (pages.isFetching && !pages.isFetchingNextPage);
+  const waiting = useRequestSummary(mayApply(me)).data?.waiting ?? 0;
   if (!showLending(me)) return <LendingGate title="Loans">{null}</LendingGate>;
 
   const chip = (value: string, label: string): ListChip => ({ key: value, label, on: show === value, onTap: () => setShow(show === value ? null : value) });
@@ -149,7 +151,12 @@ export function Loans() {
           </select>
         </>
       )}
-      nav={canBringIn(me) ? <p><Link to="/staff/lending/existing-loans">Bring in existing loans from a paper register</Link></p> : undefined}
+      nav={(mayApply(me) || canBringIn(me)) ? (
+        <>
+          {mayApply(me) && <p><Link to="/staff/lending/requests">Loan requests from customers{waiting > 0 ? ` (${waiting} new)` : ''}</Link></p>}
+          {canBringIn(me) && <p><Link to="/staff/lending/existing-loans">Bring in existing loans from a paper register</Link></p>}
+        </>
+      ) : undefined}
       add={mayApply(me) ? { to: '/staff/lending/applications/new', label: 'New loan application', tour: 'loan-apply' } : undefined}
       exporter={<ExportButton exportKey="lending.export.loans" what="the loans of this filter, every one, not only the ones loaded" params={{ branch_id: branchFilter(branch), ...exportOf(asked.value), q: search.term }} />}
       summary={search.term === '' && totals.length > 0 && <StillToCollect totals={totals} covers={first?.covers} day={first?.as_of} />}

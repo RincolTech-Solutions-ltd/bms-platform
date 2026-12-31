@@ -90,7 +90,9 @@ const PICTURES_PENDING = ['take-goods-back', 'change-quantity-name-or-price', 's
   // Turning notifications on or off (issue #1782) ships as text first.
   'turn-notifications-off',
   // Minimum profit (issue #1787) ships as text first.
-  'set-a-minimum-profit'];
+  'set-a-minimum-profit',
+  // Loan requests from customers (issue #1823) ships as text first.
+  'let-customers-ask-for-a-loan-online'];
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.

@@ -1,0 +1,6 @@
+{
+  "text": "Customers can ask you for a loan from a link that you share.",
+  "to": "/staff/lending/requests",
+  "module": "lending",
+  "needs": ["lending.loans.create", "lending.loans.read", "lending.members.read"]
+}

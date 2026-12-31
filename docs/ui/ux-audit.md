@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 170 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 172 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -12,7 +12,7 @@ platform console, member area and style routes are not staff screens). A new scr
   a date range or a top count, and a record keeps its long sections closed. A one record page or a short form meets it.
 - **Rule 2** meets when each sale number, item name, branch name, buyer name and total the screen shows opens its record
   for a person who may open it (`retail/screen-link.tsx`, `retail/analytics-ui.tsx`). Breadcrumbs are structural: every
-  route declares a `crumb` and a test fails without one, so all 155 have them and the column does not repeat it.
+  route declares a `crumb` and a test fails without one, so all 157 have them and the column does not repeat it.
 - **Rule 3** meets when the words are plain (a word a shop owner would not use has a help tip), each view has one brand
   filled primary action, and an empty list says what to do next.
 - **Tour** is the page tour of ADR-049 (`frontend/src/tour/`), with its version.
@@ -20,13 +20,13 @@ platform console, member area and style routes are not staff screens). A new scr
 
 ## Result
 
-Counted over the 154 work routes (the component kit is a review page, outside the rules):
+Counted over the 156 work routes (the component kit is a review page, outside the rules):
 
 | Rule | Meets | Gap |
 |---|---|---|
-| 1 Progressive disclosure | 154 of 154 | None since #941 |
-| 2 Cross links | 153 of 154 | 1: the buyer name on Documents, since the documents list does not carry the buyer's record (#936). Every other sale number, item name, branch name and buyer name opens its record |
-| 3 No training needed | 154 of 154 | None since #941 |
+| 1 Progressive disclosure | 156 of 156 | None since #941 |
+| 2 Cross links | 155 of 156 | 1: the buyer name on Documents, since the documents list does not carry the buyer's record (#936). Every other sale number, item name, branch name and buyer name opens its record |
+| 3 No training needed | 156 of 156 | None since #941 |
 
 **Closed by #941 (tickets 2 and 3, rules 1 and 3).** Frontend only, no endpoint and no migration:
 
@@ -169,6 +169,8 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff/lending/collateral/$collateralId` | Item | `page-collateral-item` v1 | meets: one record | meets | meets |
 | `/staff/lending/collateral/$collateralId/edit` | Change collateral | `page-collateral-edit` v1 | meets: one form | meets: Cancel returns to the item | meets |
 | `/staff/lending/collateral/new` | Register collateral | `page-collateral-new` v1 | meets: one form | meets | meets |
+| `/staff/lending/requests` | Loan requests | `page-loan-requests` v1 | meets: New, Taken and Refused, paged with Load more; the link in one row once it is on (#1823) | meets: each row opens its request | meets: one main button, Switch on or Copy; an empty list says to share the link |
+| `/staff/lending/requests/$requestId` | Loan request | `page-loan-request` v1 | meets: one record page (#1823) | meets: the member and the loan open their records | meets: one main button that fits the number, and Refuse |
 | `/staff/lending/existing-loans` | Existing loans | `page-existing-loans` v1 | meets | meets | meets: Check is plain once there is something to record (#798) |
 | `/staff/lending/existing-loans/import` | Import existing loans | `page-existing-loans-import` v2 | meets | meets | meets (#798) |
 | `/staff/lending/investments` | Investments | `page-investments` v1 | meets: paged | meets: each investment opens | meets (#798) |

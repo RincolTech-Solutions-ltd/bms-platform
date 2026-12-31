@@ -79,7 +79,7 @@ const AREA_LABELS = [
   'Sell', 'Orders', 'Approvals',
   'My stock', 'Prices and stock', 'Buy stock', 'Count stock', 'Quick add', 'Move stock', 'Items and categories',
   'Cash book', 'Expenses', 'Customers who owe', 'Credit sales', 'What I owe suppliers', 'Shop savings', 'Advances',
-  'Loans', 'Members', 'Savings', 'Investments', 'Check mobile money', 'Insights', 'Reports',
+  'Loans', 'Loan requests', 'Members', 'Savings', 'Investments', 'Check mobile money', 'Insights', 'Reports',
   'Retail', 'Controls', 'Staff', 'Receive payments', 'Unallocated payments', 'Payment reconciliation', 'Text messages', 'AI assistant', 'Business set-up',
   'Download all my data',
   'Notifications', 'Feedback', 'What is new',
@@ -89,9 +89,9 @@ describe('menu icons (issue #483)', () => {
   it('gives every item of the staff side menu its own icon', () => {
     expect(staffAreas(everything(), { sells: true }).map((l) => l.label)).toEqual(AREA_LABELS);
     expect(clashes(sideMenu(everything()))).toEqual([]);
-    // Collateral takes the place of Members for a session that may not read members.
+    // Collateral takes the place of Members for a session that may not read members, and who cannot find a member takes no loan requests.
     const collateral = everything(['lending.members.read']);
-    expect(staffAreas(collateral, { sells: true }).map((l) => l.label)).toEqual(AREA_LABELS.map((l) => (l === 'Members' ? 'Collateral' : l)));
+    expect(staffAreas(collateral, { sells: true }).map((l) => l.label)).toEqual(AREA_LABELS.filter((l) => l !== 'Loan requests').map((l) => (l === 'Members' ? 'Collateral' : l)));
     expect(clashes(sideMenu(collateral))).toEqual([]);
   });
 

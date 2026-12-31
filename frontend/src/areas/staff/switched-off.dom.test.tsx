@@ -238,7 +238,7 @@ describe('a step of an application', () => {
 // The next page of a feature gets the same words: only a true question of rights says NoAccess by itself.
 describe('the pages of the shop and of lending', () => {
   it('leave NoAccess to switched-off.tsx, but for these', () => {
-    const allowed = ['lending/application-form.tsx', 'lending/member-form.tsx', 'lending/collateral-form.tsx', 'lending/step-refused.tsx'];
+    const allowed = ['lending/application-form.tsx', 'lending/member-form.tsx', 'lending/collateral-form.tsx', 'lending/step-refused.tsx', 'lending/loan-requests.tsx', 'lending/loan-request.tsx'];
     const found = ['retail', 'lending'].flatMap((dir) =>
       readdirSync(join(process.cwd(), 'src/areas/staff', dir))
         .filter((f) => f.endsWith('.tsx') && !f.includes('.test.'))

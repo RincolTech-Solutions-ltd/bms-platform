@@ -34,6 +34,7 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/approvals': ['approve', 'approval', 'inbox', 'pending', 'second person'],
   '/staff/setup/approvals': ['approval rules', 'approval limit', 'second person', 'maker checker', 'threshold'],
   '/staff/lending': ['loan', 'borrow', 'borrower', 'application', 'repayment', 'disburse'],
+  '/staff/lending/requests': ['loan request', 'online', 'link', 'apply online', 'ask for a loan', 'website'],
   '/staff/lending/members': ['member', 'client', 'borrower', 'register'],
   '/staff/lending/collateral': ['collateral', 'security', 'pledge'],
   '/staff/lending/savings': ['save', 'savings', 'deposit', 'tereka', 'okutereka'],

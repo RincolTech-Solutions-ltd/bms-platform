@@ -835,3 +835,10 @@
 .page-work > .ln-call {
   margin-bottom: var(--space-4);
 }
+
+/* Two buttons that share a row (issue #1823). */
+.ln-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--tap-gap);
+}

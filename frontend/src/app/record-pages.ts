@@ -5,8 +5,9 @@
 
 /** The pages whose form is about a record named in the query, and the names that say which. Each is read by the route's validateSearch. */
 export const RECORD_IN_QUERY: Record<string, readonly string[]> = {
-  '/staff/lending/applications/new': ['memberId'],
+  '/staff/lending/applications/new': ['memberId', 'requestId'],
   '/staff/lending/collateral/new': ['memberId'],
+  '/staff/lending/members/new': ['requestId'],
   '/staff/retail/advances/repay': ['advance'],
   '/staff/retail/expenses/new': ['edit'],
   '/staff/retail/restock': ['again', 'edit'],
