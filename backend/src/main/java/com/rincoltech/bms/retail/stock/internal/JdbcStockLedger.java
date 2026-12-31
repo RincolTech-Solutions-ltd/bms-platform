@@ -295,36 +295,50 @@ class JdbcStockLedger implements StockLedger {
                         """).params(branchId, productId).query(Long.class).single();
     }
 
-    /** The kinds that leave at the average: goods sent back to a supplier leave at what they were received at. */
-    private static final Set<String> AT_AVERAGE = Set.of("sale", "usage", "damage", "transfer_out");
+    /** A movement that left at the average, which it carries. */
+    private record LastOut(Timestamp at, UUID id, long costMinor) {}
 
     /** One movement and what the branch held before it. */
-    private record Past(String kind, BigDecimal qty, long costMinor, boolean historical, BigDecimal before) {}
+    private record Past(BigDecimal qty, long costMinor, boolean historical, BigDecimal before) {}
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public OptionalLong averageCostAt(UUID branchId, UUID productId, Instant at) {
-        List<Past> past = jdbc.sql("""
-                        SELECT kind, qty, unit_cost_minor, historical,
-                               sum(qty) OVER (ORDER BY occurred_at, id) - qty AS before
-                          FROM retail_stock_movements
-                         WHERE branch_id = ? AND product_id = ? AND occurred_at <= ?
-                         ORDER BY occurred_at, id
+        // Goods sent back to a supplier leave at what they were received at, so they do not say the average.
+        LastOut last = jdbc.sql("""
+                        SELECT occurred_at, id, unit_cost_minor FROM retail_stock_movements
+                         WHERE branch_id = ? AND product_id = ? AND occurred_at <= ? AND qty < 0 AND NOT historical
+                           AND kind IN ('sale', 'usage', 'damage', 'transfer_out')
+                         ORDER BY occurred_at DESC, id DESC LIMIT 1
                         """)
                 .params(branchId, productId, Timestamp.from(at))
-                .query((rs, n) -> new Past(
-                        rs.getString("kind"),
+                .query((rs, n) -> new LastOut(
+                        rs.getTimestamp("occurred_at"), rs.getObject("id", UUID.class), rs.getLong("unit_cost_minor")))
+                .optional()
+                .orElse(null);
+        // What the branch held before each movement is counted back from what it holds now, so nothing older is read.
+        String since = last == null ? "" : " AND (m.occurred_at, m.id) > (:since, :id)";
+        var read = jdbc.sql("SELECT * FROM (SELECT m.occurred_at, m.id, m.qty, m.unit_cost_minor, m.historical,"
+                        + " b.qty - sum(m.qty) OVER (ORDER BY m.occurred_at DESC, m.id DESC) AS before"
+                        + " FROM retail_stock_movements m JOIN retail_stock_balances b"
+                        + " ON b.tenant_id = m.tenant_id AND b.branch_id = m.branch_id AND b.product_id = m.product_id"
+                        + " WHERE m.branch_id = :branch AND m.product_id = :product" + since
+                        + ") x WHERE occurred_at <= :at ORDER BY occurred_at, id")
+                .param("branch", branchId)
+                .param("product", productId)
+                .param("at", Timestamp.from(at));
+        if (last != null) {
+            read = read.param("since", last.at()).param("id", last.id());
+        }
+        Long average = last == null ? null : last.costMinor();
+        for (Past m : read.query((rs, n) -> new Past(
                         rs.getBigDecimal("qty"),
                         rs.getLong("unit_cost_minor"),
                         rs.getBoolean("historical"),
                         rs.getBigDecimal("before")))
-                .list();
-        Long average = null;
-        for (Past m : past) {
+                .list()) {
             if (m.historical()) {
                 average = null;
-            } else if (AT_AVERAGE.contains(m.kind()) && m.qty().signum() < 0) {
-                average = m.costMinor();
             } else if (average != null || m.before().signum() <= 0 && m.qty().signum() > 0) {
                 average = Quantities.average(
                                 m.before(),

@@ -2426,7 +2426,7 @@ and delete it later: a commit is permanent.
   14, FR-RET-153):** migration `V205` (`bms_retail_profit_band_set_in` and `bms_retail_profit_floor_in` replaced: a list with no band set of its own answers the
   cost, never the category's set or the general bands). `SalesPricing.hold` is the one rule of the sale, the live check, an offline sale, a quotation and an
   order; `mayGoBelowListPrice` (`retail.price.edit`) is the one place that says who may go below the list. Off the list a price staff type is held to the lowest one the lists have (`ownersLowest`, rule `owner_price`; a list given to a
-  customer or group counts only when no other prices the item). An edit judges only lines that changed (`Agreement.qtyChanged`, `stoodThen`), a kept price by the buying price saved on the line (`SalesRepository.soldLines`, #1790). A new caller asks `hold`, not the floor alone.
+  customer or group counts only when no other prices the item). An edit judges only lines that changed (`Agreement.qtyChanged`, `stoodThen`), a kept price by the lower of the buying price saved on the line and today's (`SalesService.keptCost`, #1790). A new caller asks `hold`, not the floor alone.
   Tests: `RetailListPriceFloorIT`, `RetailProfitBandSetsIT`, `sale-price-floor.dom.test.tsx`, `wholesale-item-page.dom.test.tsx`, `profit-bands.dom.test.tsx`.
 - **Built (a package with no price of its own in a list follows the single unit, issue #1621, ADR-246):** no migration. `SalesPricing.decide` takes what a line is
   sold in (`Sold`) and is the one place on the server that prices it; `resolvedHere` in `offline/price-lists.ts` does the same on the phone, both by the cases of

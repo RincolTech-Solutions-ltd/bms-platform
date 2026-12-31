@@ -18,7 +18,7 @@ What about wholesale? A price you set in Wholesale, or in another price list, is
 
 > Do you want a minimum profit on a price list too? Add a set and choose the list under **Price lists that use** it. Then the set decides how low a sale from that list can go, for staff too.
 
-> Do you correct only the quantity of a sale? Its price is checked by the buying price of when it was sold, also when you pay more for the item now. A price you type anew is checked by today's.
+> Do you correct only the quantity of a sale? The price you keep is checked by the buying price of when it was sold or by today's, whichever is lower. So it is not refused because you pay more now. The minimum profit you have set today counts, also for an old sale. A new price is checked by today's buying price.
 
 > An item with no price in the list is sold at its own selling price, and the minimum profit counts for it.
 

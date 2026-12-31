@@ -83,7 +83,8 @@ public interface RetailPricing {
     /**
      * The prices of the product, valid on the day, in the lists that limit what staff may type (issue #1787): those switched on
      * and with no minimum profit bands of their own. One read for all lists, units and breaks. With {@code at} not null, a
-     * moment of that day, a price changed or taken off later that day counts as it was at that moment (issue #1790).
+     * moment of that day, a price changed or taken off later that day counts as it was at that moment, and one first set after it does not count
+     * (issue #1790).
      */
     List<LimitingPrice> limitingPrices(UUID productId, LocalDate on, Instant at);
 

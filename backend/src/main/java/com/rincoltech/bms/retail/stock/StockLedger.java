@@ -121,7 +121,7 @@ public interface StockLedger {
      * The {@link #averageCost} of the product at the branch as it was at {@code at} (issue #1790), for a sale that reaches the
      * server after a delivery changed it: the cost carried by the last movement that left at the average before that moment, with
      * the movements between the two averaged in again. A landed cost or a price credit between the two is not a movement and is
-     * not in it. Empty when the movements do not say.
+     * not in it. Empty when the movements do not say. Reads the movements from that last one on, not the whole history.
      */
     OptionalLong averageCostAt(UUID branchId, UUID productId, Instant at);
 

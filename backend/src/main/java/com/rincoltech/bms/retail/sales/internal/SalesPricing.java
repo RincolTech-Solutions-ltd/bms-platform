@@ -281,7 +281,11 @@ class SalesPricing {
         if (piece.isEmpty()) {
             return retail(sold, list.strict());
         }
-        long each = piece.get().priceMinor();
+        return followed(list, piece.get().priceMinor(), sold);
+    }
+
+    /** The price of a pack that follows the piece's {@code each} in the list, held at the pack's own retail price. */
+    private static Decision followed(Chosen list, long each, Sold sold) {
         long workedOut = Quantities.packPrice(each, sold.pack().factor());
         return sold.retailMinor() > 0 && workedOut > sold.retailMinor()
                 ? new Decision("retail", null, null, sold.retailMinor(), false, each)
@@ -344,8 +348,8 @@ class SalesPricing {
      * and as long as that price is itself not below the cost; otherwise to the cost. A pack that follows a piece priced at the
      * cost can round to less than the cost of its pieces; the owner's price stands then.
      * {@code asSaved}: a phone with no network charged a price it had saved, so it is held to the cost only.
-     * {@code on} is the day the line is priced at, and {@code at}, when not null, the moment of a sale made with no network: a
-     * price of the owner's that was raised later that day counts as it was then (issue #1790).
+     * {@code on} is the day the line is priced at, and {@code at}, when not null, the moment of a sale made with no network: the
+     * owner's prices count as they were then (issue #1790), and {@code d} is that of {@link #decideAt}.
      * {@code costMinor} is the buying price the price is judged by: today's for a price typed anew, the one saved on the line for
      * a price that is kept when a sale is corrected (issue #1790).
      */
@@ -377,8 +381,7 @@ class SalesPricing {
         boolean stands =
                 clears(sold, d.priceMinor(), costMinor, floor) || d.pieceMinor() != null && d.pieceMinor() >= floor;
         if (stands && !asSaved && !mayGoBelowListPrice(branch)) {
-            boolean enough = priceMinor >= d.priceMinor() || at != null && stoodAt(listId, sold, priceMinor, on, at);
-            return new Held(enough, LIST_PRICE, d.priceMinor(), true);
+            return new Held(priceMinor >= d.priceMinor(), LIST_PRICE, d.priceMinor(), true);
         }
         long lowest = lowest(sold, floor);
         return stands
@@ -386,14 +389,35 @@ class SalesPricing {
                 : new Held(ok, AT_COST, lowest);
     }
 
-    /** Whether the price is no less than what this list had for the line at that moment of the day. */
-    private boolean stoodAt(UUID listId, Sold sold, long priceMinor, LocalDate on, Instant at) {
-        Long then = comesTo(
-                pricing.limitingPrices(sold.productId(), on, at).stream()
-                        .filter(p -> p.listId().equals(listId))
-                        .toList(),
-                sold);
-        return then != null && priceMinor >= then;
+    /**
+     * As {@link #decide}, by the prices of the list as they were at a moment of the day (issue #1790). For a list with a minimum
+     * profit of its own that is {@code now}: such a line is held to that set and not to the price in the list.
+     */
+    Decision decideAt(Chosen list, Decision now, Sold sold, LocalDate on, Instant at) {
+        if (list == null || pricing.hasOwnMinimum(list.id())) {
+            return now;
+        }
+        List<LimitingPrice> then = pricing.limitingPrices(sold.productId(), on, at).stream()
+                .filter(p -> p.listId().equals(list.id()))
+                .toList();
+        LimitingPrice own = at(of(then, sold.unitId()), sold.qty());
+        if (own != null) {
+            return new Decision("list", list.id(), own.minQty(), own.priceMinor(), false, null);
+        }
+        LimitingPrice piece = sold.pack() == null ? null : at(of(then, sold.pieceUnitId()), sold.baseQty());
+        return piece == null ? retail(sold, false) : followed(list, piece.priceMinor(), sold);
+    }
+
+    /**
+     * Of two refusals of one price, by the rules and buying price of now and of the moment of the sale, the one with the lower
+     * limit (issue #1790): what the seller fell short of at least.
+     */
+    static Held lower(Sold sold, Held now, long costNow, Held then, long costThen) {
+        return limit(sold, then, costThen) < limit(sold, now, costNow) ? then : now;
+    }
+
+    private static long limit(Sold sold, Held held, long cost) {
+        return held.lowestMinor() == null ? lowest(sold, cost) : held.lowestMinor();
     }
 
     /**

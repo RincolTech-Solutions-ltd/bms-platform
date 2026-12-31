@@ -281,12 +281,13 @@ attached to the list, about twelve phone screens away, and then anyone who may c
   whoever else has it, so giving it to one customer does not switch the limit off.
 - **An edit of a sale:** a line left as it was is not judged, so how a sale was paid can always be put right. A line whose quantity changed is
   judged as a new one, but a price the owner had for the new quantity on the day of the sale stands: in the list (off a list, in any that
-  counts), or the item's own. Any other price is held to the rules of a new one, but by the buying price saved on the line (issue #1790, below).
-- **A price that is kept is judged by the buying price it was given at; a price typed anew by today's** (issue #1790). A cost that rose since the sale says
-  nothing about a price that was enough on its day, so putting the quantity right is not refused for it; a cost that fell does not make a price enough
-  either. The limit of the owner's lists stays. Each correction saves the average of its own day, so on a sale that was corrected before, the
+  counts), or the item's own. Any other price is held to the rules of a new one, but by the lower of the buying price saved on the line and today's (issue #1790, below).
+- **A price that is kept is judged by the lower of the buying price it was given at and today's; a price typed anew by today's** (issue #1790). A cost that
+  rose since the sale says nothing about a price that was enough on its day, and a price that would pass if typed today does no harm when it is kept, so
+  putting the quantity right is refused for neither. The minimum profit is the one set today, whatever it was at the sale. The limit of the owner's lists stays. Each correction saves the average of its own day, so on a sale that was corrected before, the
   buying price is that of the first sale from which the line has kept its price (`SalesRepository.soldLines`). A line saved with a buying price of 0
-  had none and is judged by today's. The live check gets the sale and the line, and reads the buying price itself.
+  had none and is judged by today's. The quantity of a kept price has no upper limit: one piece sold long ago can be corrected to many at that price,
+  which needs `retail.sale.void` and is in the audit log. The live check gets the sale and the line, and reads the buying price itself.
 - **A list with its own set works as before**, for staff and owner alike.
 - **One rule, every caller.** `SalesPricing.hold` judges the sale, the live check, a sale made with no network, a quotation, an order and an edit. The
   check of a price while it is typed, the mark in the list and Where money is leaking read the same floor function with the list. Prices to
@@ -303,8 +304,10 @@ before. A package worked out from a single price at the cost can round to a litt
 no network** at a price the phone had saved is held to the cost only, since the owner may have raised the price meanwhile; one typed below the
 list's price is marked for the owner. What it would have come to at the owner's price is kept with the mark (`least_total_minor`, never a figure of the
 cost), and Where money is leaking counts the difference by itself, not made good by other sales of the item. Such a sale is marked only when its price was too
-low at its own moment as well (issue #1790): by the owner's prices before a change of that same day, the item's own price then, and the branch's average buying
-price then, which is worked out from the stock movements up to that moment (a landed cost or a price credit since the last movement out is not in it).
+low at its own moment as well (issue #1790): by the owner's prices as they were then (one changed later that day as before the change, one first set later not at all), the item's own price then, and the branch's average buying
+price then, which is worked out from the stock movements up to that moment (a landed cost or a price credit since the last movement out is not in it). It is marked by the lower of the limits of then and now, and that is the figure kept
+with the mark. A price set on a phone with no network counts from the time on that phone; once it has ended, only from when it reached the server, since its
+row no longer says more, so such a sale can go without a mark but never gets a wrong one.
 **A list whose only prices are for packages that are switched off** still limits the piece by their share, since the owner's price is still in the list; any
 price in use, in any list that counts, goes before it.
 

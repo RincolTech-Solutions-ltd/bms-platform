@@ -2531,7 +2531,7 @@ profit ("This is below the buying price, UGX 700."), then "Too low to sell at: t
 words under the price are "The selling price is too low. The lowest price in this price list is UGX 7,000." for staff, and name the buying price only to
 whoever may see it; the confirm for `retail.price.below_cost` then reads "Sell below the price in the list anyway". On a line
 not priced from a list they are "The selling price is too low. The lowest price allowed is UGX 7,000.", or "The selling price is below the lowest price the
-owner allows." for someone who may not see the lists. Edit this sale asks only about lines that changed; for a changed quantity at the same price it sends the sale and the line, so the answer goes by the buying price saved there (issue #1790). A refused save shows the server's own words.
+owner allows." for someone who may not see the lists. Edit this sale asks only about lines that changed; for a changed quantity at the same price it sends the sale and the line, so the answer goes by the lower of the buying price saved there and today's (issue #1790). A refused save shows the server's own words.
 In Retail settings General and each set are `FoldedRow`s that say what is set and whom it is for; a row with an
 error stays open, and Undo beside Save takes typed changes back. One line there says "These do not apply to wholesale and other price lists without a set of their own." Rules touched: 17 (plain words), 25, 30, rows and not cards. Tests: `wholesale-item-page.dom.test.tsx`,
 `wholesale-prices.dom.test.tsx`, `sale-price-floor.dom.test.tsx`, `profit-bands.dom.test.tsx`, `profit-bands-state.test.ts`, `layout/profit-bands.layout.test.ts`.

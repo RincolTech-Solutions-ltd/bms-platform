@@ -1063,8 +1063,7 @@ class SalesService {
                             && !"retail".equals(agreement.source())
                             && !pricing.stoodThen(
                                     list, decided, sold, price, saleDate, ownPriceOn(p, pack, saleDate))) {
-                // Issue #1790: a price that is kept was given at the buying price saved then, not at today's.
-                long heldTo = agreed && agreement.savedCostMinor() != null ? agreement.savedCostMinor() : cost;
+                long heldTo = agreed ? keptCost(agreement.savedCostMinor(), cost) : cost;
                 toHold.add(new ToHold(i + 1, p, sold, price, heldTo, decided, offlinePrice == OfflinePrice.PHONE));
             }
             if (pack != null) {
@@ -1125,10 +1124,16 @@ class SalesService {
             for (ToHold l : toHold) {
                 Held held = pricing.hold(
                         branch, l.sold(), l.priceMinor(), l.costMinor(), l.decided(), l.asSaved(), saleDate, null);
-                if (held.ok() || offline && stoodWhenSold(branch, l, saleDate, occurredAt)) {
+                if (held.ok()) {
                     continue;
                 }
                 if (offline) {
+                    // Issue #1790: marked only when too low at the moment of the sale as well, and by the lower limit.
+                    HeldThen then = heldWhenSold(branch, list, l, saleDate, occurredAt);
+                    if (then.held().ok()) {
+                        continue;
+                    }
+                    held = SalesPricing.lower(l.sold(), held, l.costMinor(), then.held(), then.costMinor());
                     clashes.add(new PendingClash(
                             l.lineNo(),
                             l.sold().productId(),
@@ -1163,17 +1168,20 @@ class SalesService {
         return new Priced(list, lines);
     }
 
+    /** What a price was held to at the moment of its sale, and the buying price of then. */
+    private record HeldThen(Held held, long costMinor) {}
+
     /**
-     * Whether the price of a sale made with no network was enough at the moment of that sale (issue #1790): by the buying price
-     * of the branch, the owner's lists and the item's own price as they were then. The sale can arrive after all three rose.
+     * What the price of a sale made with no network was held to at the moment of that sale (issue #1790): the buying price of
+     * the branch, the owner's lists and the item's own price as they were then. The sale can arrive after all three rose.
      */
-    private boolean stoodWhenSold(UUID branch, ToHold l, LocalDate day, Instant at) {
+    private HeldThen heldWhenSold(UUID branch, Chosen list, ToHold l, LocalDate day, Instant at) {
         Sold s = l.sold();
         Sold then = new Sold(
                 s.productId(), s.pieceUnitId(), s.pack(), s.qty(), s.baseQty(), ownPriceAt(l.product(), s.pack(), at));
         long cost = stock.averageCostAt(branch, s.productId(), at).orElse(l.costMinor());
-        return pricing.hold(branch, then, l.priceMinor(), cost, l.decided(), l.asSaved(), day, at)
-                .ok();
+        Decision decided = pricing.decideAt(list, l.decided(), then, day, at);
+        return new HeldThen(pricing.hold(branch, then, l.priceMinor(), cost, decided, l.asSaved(), day, at), cost);
     }
 
     /** The item's own selling price of this unit at the end of a day, for a line sold on it. */
@@ -1527,8 +1535,7 @@ class SalesService {
         if (!problems.isEmpty()) {
             throw ApiException.validation(problems);
         }
-        Long saved = savedCost(r, branch);
-        long cost = saved == null ? stock.averageCost(branch, p.id()) : saved;
+        long cost = keptCost(savedCost(r, branch), stock.averageCost(branch, p.id()));
         // Issue #1064: the line is judged as the sale itself judges it. A list is passed over, as the sale
         // passes it over, while price lists are off or the list is switched off or unknown, and when the list has no
         // price for this item in this unit, its own or one that follows the piece (issue #1621), at this quantity on
@@ -1562,8 +1569,15 @@ class SalesService {
     }
 
     /**
-     * Issue #1790: the buying price that the line being corrected is judged by, as {@link #editNow} judges it, or null for
-     * today's: also when the caller may not correct that sale, or the line is another item, unit or price than the one asked.
+     * Issue #1790: the buying price that a price kept in a correction is judged by, on the server and in the live check: the
+     * lower of the one saved on the line and today's, so that nothing is refused because it rose or because it fell.
+     */
+    private static long keptCost(Long saved, long today) {
+        return saved == null ? today : Math.min(saved, today);
+    }
+
+    /**
+     * Issue #1790: the buying price saved on the line being corrected, as {@link #editNow} finds it, or null for none: also when the caller may not correct that sale, or the line is another item, unit or price than the one asked.
      */
     private Long savedCost(PriceFloorCheckRequest r, UUID branch) {
         if (!Boolean.TRUE.equals(r.keptPrice())

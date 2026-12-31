@@ -21490,7 +21490,7 @@ export interface components {
             sale_date?: string;
             /**
              * Format: uuid
-             * @description Issue #1790: with kept_price, the sale being corrected; the price is then judged by the buying price saved on the line. Passed over, so that today's buying price counts, unless the caller may correct that sale and the line has this product, unit and price
+             * @description Issue #1790: with kept_price, the sale being corrected; the price is then judged by the lower of the buying price saved on the line and today's. Passed over, so that today's counts, unless the caller may correct that sale and the line has this product, unit and price
              */
             sale_id?: string;
             /**
