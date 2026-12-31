@@ -830,6 +830,13 @@ class OutboxTemplates {
                             "A loan was not updated overnight",
                             "Loan {loan_no} failed the nightly arrears run two nights in a row. Its arrears may be out of"
                                     + " date: tell support.")),
+            // Issue #1823, ADR-256: from the public link. Who asked and for how much is on the page, not on the lock
+            // screen.
+            Map.entry(
+                    "lending.loan_request_received",
+                    new Template(
+                            "Someone asked for a loan",
+                            "A new loan request came in from your link. Open it to see the details and call them.")),
             Map.entry(
                     "retail.low_stock",
                     new Template("Stock is running low", "{item_name} at {branch_name} is {reason}. Buy more soon.")),

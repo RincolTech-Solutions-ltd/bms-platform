@@ -39,7 +39,12 @@ final class LoanApi {
 
             @NotNull @Pattern(regexp = PURPOSES) String purposeCategory,
             @Size(max = 300) String purposeText,
-            LocalDate proposedDisbursementDate) {}
+            LocalDate proposedDisbursementDate,
+
+            @Schema(
+                    description =
+                            "The request from the public link this application answers; it is marked taken (ADR-256)")
+            UUID loanRequestId) {}
 
     @Schema(name = "UpdateLoanRequest", description = "Draft only; omitted fields are unchanged")
     record UpdateLoanRequest(

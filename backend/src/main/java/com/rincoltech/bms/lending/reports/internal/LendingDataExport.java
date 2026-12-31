@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 /**
  * The lending sheets of "Download my data" (issue #334 step 1, ADR-074): Members, Loans with what each still owes,
  * Repayments (with recoveries and the reversals of either) in date order, and Arrears, the loans past due as the nightly
- * arrears run left them. Every branch and every officer: the file is the business's own copy, read by an administrator.
+ * arrears run left them, then the requests from the public link and the numbers blocked there (ADR-256). Every branch and every officer: the file is the business's own copy, read by an administrator.
  */
 @Component
 class LendingDataExport implements DataExportSection {
@@ -68,6 +68,8 @@ class LendingDataExport implements DataExportSection {
         sheets.checkpoint();
         repayments(sheets);
         arrears(sheets);
+        sheets.checkpoint();
+        requests(sheets);
     }
 
     private interface Row {
@@ -312,5 +314,56 @@ class LendingDataExport implements DataExportSection {
                         money(rs, "principal_outstanding_minor"),
                         day(rs, "next_due_date"),
                         day(rs, "last_repayment_on")));
+    }
+
+    /** What customers sent from the public link (ADR-256): people who may not be members, so their numbers are personal. */
+    private void requests(DataExportSheets sheets) {
+        DatedRows rows = sheets.register(
+                "loan_requests",
+                "Loan requests",
+                List.of(
+                        new Column("sent_on", "Sent on", Kind.DATE),
+                        new Column("name", "Name", Kind.TEXT),
+                        new Column("phone", "Phone", Kind.TEXT),
+                        new Column("amount", "Amount asked for", Kind.MONEY),
+                        new Column("purpose", "Purpose", Kind.TEXT),
+                        new Column("purpose_text", "In their words", Kind.TEXT),
+                        new Column("term", "Term", Kind.COUNT),
+                        new Column("term_unit", "Term in", Kind.TEXT),
+                        new Column("status", "Status", Kind.TEXT),
+                        new Column("answered_on", "Answered on", Kind.DATE),
+                        LOAN_NO),
+                count("SELECT count(*) FROM lending_loan_requests"),
+                PERSONAL);
+        each("""
+                SELECT r.first_sent_at, r.full_name, r.phone_e164, r.amount_minor, r.purpose_category, r.purpose_text,
+                       r.term_count, r.term_unit, r.status, r.decided_at, l.loan_no
+                  FROM lending_loan_requests r
+                  LEFT JOIN lending_loans l ON l.tenant_id = r.tenant_id AND l.id = r.loan_id
+                 ORDER BY r.first_sent_at, r.id
+                """, rs -> {
+            LocalDate sent = sheets.date(rs.getTimestamp("first_sent_at"));
+            rows.row(
+                    sent,
+                    sent,
+                    rs.getString("full_name"),
+                    rs.getString("phone_e164"),
+                    money(rs, "amount_minor"),
+                    rs.getString("purpose_category"),
+                    rs.getString("purpose_text"),
+                    rs.getObject("term_count", Integer.class),
+                    rs.getString("term_unit"),
+                    rs.getString("status"),
+                    sheets.date(rs.getTimestamp("decided_at")),
+                    rs.getString("loan_no"));
+        });
+        Rows blocked = sheets.table(
+                "blocked_numbers",
+                "Blocked numbers",
+                List.of(new Column("blocked_on", "Blocked on", Kind.DATE), new Column("phone", "Phone", Kind.TEXT)),
+                PERSONAL);
+        each(
+                "SELECT blocked_at, phone_e164 FROM lending_loan_request_blocks ORDER BY blocked_at, id",
+                rs -> blocked.row(sheets.date(rs.getTimestamp("blocked_at")), rs.getString("phone_e164")));
     }
 }

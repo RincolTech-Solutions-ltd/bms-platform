@@ -383,6 +383,47 @@ class PushPublishersIT extends IntegrationTest {
                 .doesNotContain("user:" + oneOnly);
     }
 
+    /** Issue #1823: a request from the public link belongs to no branch, so whoever may take applications hears of it, once. */
+    @Test
+    void aLoanRequestFromTheLinkTellsWhoeverMayTakeApplications() {
+        t = TestDatabase.tenant("pushreq", true);
+        UUID owner = Api.staff(t, Api.email("req-owner"), new Role("tenant_admin", null));
+        UUID loans = Api.staff(t, Api.email("req-officer"), new Role("loan_officer", t.secondBranch()));
+        UUID teller = Api.staff(t, Api.email("req-teller"), new Role("cashier", t.headOffice()));
+        device(owner);
+        device(loans);
+        device(teller);
+        TestDatabase.owner()
+                .sql("INSERT INTO lending_loan_request_settings (tenant_id, is_open, changed_by, changed_at)"
+                        + " VALUES (?, true, ?, now())")
+                .params(t.tenantId(), owner)
+                .update();
+        for (int amount : new int[] {100_000, 200_000}) {
+            ResponseEntity<JsonNode> sent = Api.tenant(http, t.slug())
+                    .call(
+                            HttpMethod.POST,
+                            "/api/v1/lending/public/loan-requests",
+                            Map.of(
+                                    "request_key", UUID.randomUUID(),
+                                    "full_name", "Test Borrower 01",
+                                    "phone", "0700000001",
+                                    "amount_minor", amount,
+                                    "purpose_category", "business",
+                                    "term_count", 3,
+                                    "term_unit", "month"),
+                            null);
+            assertThat(sent.getStatusCode()).as("%s", sent.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        }
+        assertThat(told("lending.loan_request_received")).containsExactlyInAnyOrder("user:" + owner, "user:" + loans);
+        assertThat(TestDatabase.owner()
+                        .sql(
+                                "SELECT string_agg(params::text, ' ') FROM notification_outbox WHERE tenant_id = ? AND channel = 'push'")
+                        .param(t.tenantId())
+                        .query(String.class)
+                        .single())
+                .doesNotContain("Test Borrower", "700000001", "100000");
+    }
+
     // ---- Deactivation ------------------------------------------------------------------------------
 
     @Test
