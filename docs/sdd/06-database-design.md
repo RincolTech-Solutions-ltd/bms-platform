@@ -3264,6 +3264,10 @@ Issue #1787 (migration `V205`): `bms_retail_profit_band_set_in` and `bms_retail_
 list given, only that list's own set is looked for; a list without one answers the cost itself, so a price equal to it is enough. With no list the
 category's set, else the general bands, as before. Who may sell below the price in the list is judged in Java (`SalesPricing.hold`), not in SQL.
 
+Issue #1789 (migration `V207`): `retail_price_lists` gets `given_at timestamptz` (nullable: when the list was first given to a customer or a group; never emptied; null for a list
+that never was). Triggers on `retail_customers` and `retail_customer_groups` fill it, without a new `version` of the list. The migration marks the lists given now and those the audit log names
+as given before. `bms_retail_profit_band_set_in` answers null for a price list whose set asks for a minimum profit of 0 at every buying price; for a category such a set stays.
+
 ### 6.11.3f New items added on a phone offline (issue #1055, ADR-151, V160)
 
 Built: migration `V160`. One table, forced row-level security with the standard policy, append only.

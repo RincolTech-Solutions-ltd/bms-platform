@@ -25,6 +25,9 @@ export const PRICE_FLOOR_BAND_CONFIRM = 'Sell below the minimum profit anyway';
 export const PRICE_FLOOR_LIST_CONFIRM = 'Sell below the price in the list anyway';
 export const PRICE_FLOOR_OWNER_MESSAGE = 'The selling price is below the lowest price the owner allows.';
 export const PRICE_FLOOR_OWNER_CONFIRM = 'Sell below the lowest price anyway';
+/** Issue #1789: a rule of a later server that this version of the app does not know, so it says no more than is true. */
+export const PRICE_FLOOR_OTHER_MESSAGE = 'The selling price is too low.';
+export const PRICE_FLOOR_OTHER_CONFIRM = 'Sell at this price anyway';
 
 /** The words under a refused price, by the rule the server applied (issue #1064). */
 export function floorWords(result: Pick<PriceFloorCheckResult, 'rule' | 'lowest_price_minor'> | null | undefined): string {
@@ -32,13 +35,24 @@ export function floorWords(result: Pick<PriceFloorCheckResult, 'rule' | 'lowest_
   if (!result || rule === undefined || rule === 'above_cost') return PRICE_FLOOR_MESSAGE;
   const lowest = result.lowest_price_minor;
   if (lowest !== undefined) return `The selling price is too low. The lowest price ${rule === 'list_price' ? 'in this price list' : 'allowed'} is ${money(lowest)}.`;
-  if (rule === 'owner_price') return PRICE_FLOOR_OWNER_MESSAGE;
-  return rule === 'minimum_profit' ? PRICE_FLOOR_BAND_MESSAGE : rule === 'at_cost' ? 'The selling price is below the buying price.' : 'The selling price is below the price in the list.';
+  switch (rule) {
+    case 'owner_price': return PRICE_FLOOR_OWNER_MESSAGE;
+    case 'minimum_profit': return PRICE_FLOOR_BAND_MESSAGE;
+    case 'at_cost': return 'The selling price is below the buying price.';
+    case 'list_price': return 'The selling price is below the price in the list.';
+    default: return PRICE_FLOOR_OTHER_MESSAGE;
+  }
 }
 
 /** What a holder of retail.price.below_cost confirms, by the first rule that refused a line. */
 function confirmWords(rule: PriceFloorCheckResult['rule']): string {
-  return rule === 'minimum_profit' ? PRICE_FLOOR_BAND_CONFIRM : rule === 'list_price' ? PRICE_FLOOR_LIST_CONFIRM : rule === 'owner_price' ? PRICE_FLOOR_OWNER_CONFIRM : PRICE_FLOOR_CONFIRM;
+  switch (rule) {
+    case 'minimum_profit': return PRICE_FLOOR_BAND_CONFIRM;
+    case 'list_price': return PRICE_FLOOR_LIST_CONFIRM;
+    case 'owner_price': return PRICE_FLOOR_OWNER_CONFIRM;
+    case 'above_cost': case 'at_cost': case undefined: return PRICE_FLOOR_CONFIRM;
+    default: return PRICE_FLOOR_OTHER_CONFIRM;
+  }
 }
 
 export type FloorCheckLine = Omit<PriceFloorCheckRequest, 'branch_id'>;
