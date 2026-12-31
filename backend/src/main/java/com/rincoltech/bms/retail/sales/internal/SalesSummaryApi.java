@@ -28,12 +28,12 @@ final class SalesSummaryApi {
             @Schema(
                     description =
                             "What the group is: a branch id, a user id, a category id, a product id, a payment"
-                                    + " method (cash, mobile_money, bank, credit), or the period (2026, 2026-10 or 2026-10-19); pass it back as the matching filter of the next level")
+                                    + " method (cash, mobile_money, bank, credit), retail or a price list's id (sold_as), or the period (2026, 2026-10 or 2026-10-19); pass it back as the matching filter of the next level")
             String key,
 
             @Schema(
                     description =
-                            "What to show: the branch, person, category or item name, the payment method in words, or the period key")
+                            "What to show: the branch, person, category or item name, the payment method in words, Retail or the price list's name, or the period key")
             String label,
 
             @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -53,11 +53,14 @@ final class SalesSummaryApi {
             LocalDate to,
 
             @Schema(
-                    description = "Completed sales; voided sales are not counted. Under a category or an item: the"
-                            + " completed sales that have a line in it")
+                    description =
+                            "Completed sales; voided sales are not counted. Under a category, an item or what it was sold as: the"
+                                    + " completed sales that have a line in it")
             long salesCount,
 
-            @Schema(description = "Total of the completed sales. Under a category or an item: the total of its lines")
+            @Schema(
+                    description =
+                            "Total of the completed sales. Under a category, an item or what it was sold as: the total of its lines")
             long totalMinor,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = PROFIT_ONLY)

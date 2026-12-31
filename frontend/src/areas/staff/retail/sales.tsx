@@ -11,6 +11,7 @@ import { EmptyState } from '../../../app/ui/EmptyState';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Hint } from '../../../app/ui/Hint';
 import { receiptNote } from './price-state';
+import { soldAsWord } from './sale-row';
 import { enteredPriceMinor, enteredQty } from './units-state';
 import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
 import { StaffContext, useStaff } from '../context';
@@ -130,6 +131,7 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
               </p>
             )}
             {!credit && !isCredit && <p className="hint">{methodLabel(s.payment_method)}</p>}
+            {soldAsWord(s) && <p className="hint">{soldAsWord(s)}</p>}
             {branchOf && <p className="hint">{branchOf(s.branch_id)}</p>}
             <button type="button" className="btn-sm" aria-label={`Open the sale of ${showDate(s.sale_date)}${s.buyer_name ? ` to ${s.buyer_name}` : ''}`} onClick={() => onOpen(s.id ?? '')}>
               Open
@@ -685,7 +687,7 @@ export function AllSales() {
   const [opened, setOpened] = useAddressText('day', kept?.opened ?? '', isDay, true, stale, '');
   // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
   useEffect(() => {
-    if (stale) writeParams({ by: opening.by === 'levels' ? 'levels' : null, day: null, days: null, paid: null, seller: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null, sort: null }, false);
+    if (stale) writeParams({ by: opening.by === 'levels' ? 'levels' : null, day: null, days: null, paid: null, seller: null, sold: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null, sort: null }, false);
   }, [stale, opening]);
   const from = days.from;
   const to = days.to || today;
@@ -749,12 +751,15 @@ export function AllSales() {
   const chain = effectiveChain(shown, !all || shop !== null);
   // Issue #1616: who sold, for a person who may see colleagues' figures; the levels and both views read it. Anyone else ignores a
   // `seller` in the address (a link from someone who may), so their reads, words and Filter are as if it were not there.
+  // Issue #1817: All items narrowed to what was sold at retail or at one price list, reached from the Sold as rows, one step for the tap.
+  const [chosenSoldAs, setSoldAs] = useAddressText<string>('sold', '', (raw) => /^(retail|[0-9a-f-]{36})$/.test(raw), true, stale, '');
+  const soldAs = allItems ? chosenSoldAs : '';
   const [chosenSeller, setSellerId] = useAddressText<string>('seller', '', undefined, true, stale, '');
   const sellerId = canRankSellers(me, scope) ? chosenSeller : '';
   // Issue #1616 (review): All items lists every item, so it takes no item filter. Over lines the server keeps only the chosen item's
   // lines while the total counts the whole sales that hold it; with the filter left out, the rows and the total stay one sum.
   const itemFilter = allItems ? '' : productId;
-  const filter = { branchId: all ? (shop ?? undefined) : (branchId ?? undefined), buyer: search.term, paymentMethod: method || undefined, productId: itemFilter, sellerId: sellerId || undefined };
+  const filter = { branchId: all ? (shop ?? undefined) : (branchId ?? undefined), buyer: search.term, paymentMethod: method || undefined, productId: itemFilter, sellerId: sellerId || undefined, soldAs: soldAs || undefined };
   const { nothing, ...figures } = useRootFigures(filter, daily && opened ? { from: opened, to: opened } : { from, to }, (all || branchId !== null) && from <= to);
   // Each shop's total under the same filters, from the summary's own shop level (issue #975): only with All branches at the top.
   const { shops, profitSent, state: shopsState } = useShopFigures({ ...filter, branchId: undefined }, { from, to }, all && from <= to);
@@ -814,6 +819,18 @@ export function AllSales() {
   const showItems = () => {
     setBy('items');
     setOpened('', { push: false });
+    setSoldAs('', { push: false });
+  };
+  // The same days as the row that was tapped: a day opened alone becomes the days on screen, and the step is one.
+  const showSoldAs = (key: string) => {
+    // The step first: what follows changes the new step, so Back finds the day view as it was.
+    setSoldAs(key);
+    if (!daily) return;
+    setBy('items', { push: false });
+    if (!opened) return;
+    setPicked(undefined);
+    setDays({ from: opened, to: opened }, { push: false });
+    setOpened('', { push: false });
   };
   // The days are in their own button, and in the day view the way of paying is a chip, so the words name only the other filters.
   const shopName = shop && (daily || allItems) ? (shops.find((s) => s.id === shop)?.name ?? 'One shop') : '';
@@ -867,7 +884,7 @@ export function AllSales() {
       {byAmount && !allItems && <Hint>The sales {daily ? 'of a day' : 'under each group'} are grouped by {view === 'profit' ? 'their profit' : 'their sale amount'}, smallest first.</Hint>}
     </>
   );
-  const clear = () => { search.clear(); itemBox.clear(); setMethod(''); setProductId(''); setByAmount(false); setSellerId(''); if (daily || allItems) setShopPick({ key, id: null }); };
+  const clear = () => { search.clear(); itemBox.clear(); setMethod(''); setProductId(''); setByAmount(false); setSellerId(''); setSoldAs(''); if (daily || allItems) setShopPick({ key, id: null }); };
   const on = Number(search.term !== '') + Number(method !== '' && !daily) + Number(itemSearch !== '' && !allItems) + Number(byAmount && !allItems) + Number(shopName !== '') + Number(sellerId !== '');
   const head = !(open && !router) && (
     <>
@@ -895,7 +912,7 @@ export function AllSales() {
                 filter={{ branchId: filter.branchId, buyer: filter.buyer, productId: filter.productId, sellerId: filter.sellerId }} from={from} to={to} picked={picked} day={opened} onDay={setOpened} method={method} onMethod={setMethod}
                 view={view} byAmount={byAmount} sellers={canRankSellers(me, scope)} branchOf={all && shop === null ? nameOf : undefined} onOpen={openSale}
                 shops={all && shop === null && !opened && !method && shopsState === 'ready' ? shops : []} onShop={(id) => setShopPick({ key, id })}
-                switches={switches} empty={none} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
+                switches={switches} empty={none} onSoldAs={showSoldAs} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
                 exporting={<ExportButton exportKey="retail.export.sales" what="the sales on screen" params={{
                   level: opened ? undefined : 'day', branch_id: filter.branchId ? [filter.branchId] : undefined, from: opened || from || undefined, to: opened || to,
                   buyer: filter.buyer || undefined, payment_method: filter.paymentMethod, product_id: filter.productId || undefined, seller_id: filter.sellerId,
@@ -905,10 +922,10 @@ export function AllSales() {
           ) : allItems ? (
             (all || branchId !== null) && (
               <SalesItems
-                filter={filter} from={from} to={to} picked={picked} view={view} switches={switches} empty={none} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
+                filter={filter} from={from} to={to} picked={picked} view={view} switches={switches} empty={none} onSoldAs={showSoldAs} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
                 shops={all && shop === null && shopsState === 'ready' ? shops : []} onShop={(id) => setShopPick({ key, id })}
                 exporting={<ExportButton exportKey="retail.export.sales" what="the items on screen" params={{
-                  level: 'item', branch_id: filter.branchId ? [filter.branchId] : undefined, from: from || undefined, to,
+                  level: 'item', sold_as: filter.soldAs, branch_id: filter.branchId ? [filter.branchId] : undefined, from: from || undefined, to,
                   buyer: filter.buyer || undefined, payment_method: filter.paymentMethod, product_id: filter.productId || undefined, seller_id: filter.sellerId,
                 }} />}
               />

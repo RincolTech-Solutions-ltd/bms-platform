@@ -9,6 +9,7 @@ import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /**
  * The words and number forms of the evening report (issue #1144, ADR-170), one place for the picture, the AI figures and the
@@ -20,6 +21,9 @@ final class EveningText {
 
     private static final DateTimeFormatter LONG = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter SHORT = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH);
+
+    /** The most price lists the message names; a business has one, Wholesale, as a rule. */
+    static final int LISTS = 3;
 
     private EveningText() {}
 
@@ -105,6 +109,14 @@ final class EveningText {
         lines.add(r.businessName() + ": evening report for " + longDate(r.businessDate()));
         lines.add("Sales " + money(r.currency(), r.total().salesMinor()) + ", profit "
                 + money(r.currency(), r.total().profitMinor()) + ".");
+        if (!r.soldAtLists().isEmpty()) {
+            // Issue #1817: one short line, only on a day with sales at a price list.
+            lines.add(r.soldAtLists().stream()
+                            .limit(LISTS)
+                            .map(l -> l.name() + " sales " + money(r.currency(), l.salesMinor()))
+                            .collect(Collectors.joining(", "))
+                    + ".");
+        }
         if (!r.aiLines().isEmpty()) {
             lines.add("");
             lines.add("What to look at:");

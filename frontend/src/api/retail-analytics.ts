@@ -9,6 +9,8 @@ type S = components['schemas'];
 
 export type SalesAnalysis = S['RetailSalesAnalysis'];
 export type AnalysisRow = S['RetailSalesAnalysisRow'];
+/** Retail or one price list, with the items sold that way (issue #1817). */
+export type SoldAs = S['RetailSalesAnalysisSoldAs'];
 export type StockedItem = S['RetailStockedItem'];
 export type StockHealth = S['RetailStockHealth'];
 export type CoverRow = S['RetailCoverRow'];

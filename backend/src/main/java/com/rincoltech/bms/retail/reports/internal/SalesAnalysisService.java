@@ -13,6 +13,7 @@ import com.rincoltech.bms.retail.reports.internal.AnalyticsSupport.Window;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisApi.Analysis;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisApi.Period;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisApi.Row;
+import com.rincoltech.bms.retail.reports.internal.SalesAnalysisApi.SoldAs;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisApi.StockedItem;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisApi.Totals;
 import com.rincoltech.bms.retail.reports.internal.SalesAnalysisRepository.Agg;
@@ -122,6 +123,11 @@ class SalesAnalysisService {
         List<Row> topByQuantity = rows(Dimension.ITEM, filter, w, Order.QTY, top, profit);
         List<Row> bySeller = rows(Dimension.SELLER, filter, w, Order.SALES, top, profit);
 
+        // Issue #1817: absent when nothing was sold at a price list, so the page of a business with none is as it was.
+        List<SoldAs> soldAs = repo.soldAs(filter, w.from(), w.to()).stream()
+                .map(a -> soldAs(a, filter, w, top, profit))
+                .toList();
+
         // The two stocked lists show quantities and their value at price, so they need retail.stock.read
         // in the branches too; the branches both permissions cover. Without any, the lists are left out.
         List<UUID> stockFilter = bothScopes(filter, principal.branchFilter(STOCK_READ, branchIds));
@@ -146,6 +152,7 @@ class SalesAnalysisService {
                 byProduct,
                 topByQuantity,
                 bySeller,
+                soldAs.isEmpty() ? null : soldAs,
                 slowDays,
                 stocked ? slow.stream().map(s -> item(s, profit)).toList() : null,
                 stocked ? (slow.isEmpty() ? 0 : slow.getFirst().total()) : null,
@@ -169,6 +176,19 @@ class SalesAnalysisService {
         return repo.grouped(dimension, filter, w.from(), w.to(), order, null, top).stream()
                 .map(a -> row(a, profit))
                 .toList();
+    }
+
+    private SoldAs soldAs(Agg a, List<UUID> filter, Window w, int top, boolean profit) {
+        List<Agg> items = repo.itemsSoldAs(new SalesAnalysisRepository.SoldAs(a.id()), filter, w.from(), w.to(), top);
+        return new SoldAs(
+                a.id(),
+                a.label(),
+                a.sales(),
+                a.saleCount(),
+                profit ? a.sales() - a.cost() : null,
+                profit ? AnalyticsSupport.marginBp(a.sales() - a.cost(), a.sales()) : null,
+                items.stream().map(i -> row(i, profit)).toList(),
+                items.isEmpty() ? 0 : items.getFirst().total());
     }
 
     private static Row row(Agg a, boolean profit) {

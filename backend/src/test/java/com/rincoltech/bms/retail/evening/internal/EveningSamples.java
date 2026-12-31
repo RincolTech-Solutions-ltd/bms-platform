@@ -97,7 +97,8 @@ final class EveningSamples {
                         "UGX 250,000 of the UGX 600,000 Test Buyer 01 owes is past due."),
                 null,
                 null,
-                null);
+                null,
+                List.of());
     }
 
     /** {@code base} with other shops, the total worked out again and every list kept. */
@@ -117,7 +118,8 @@ final class EveningSamples {
                 shops.isEmpty() ? List.of() : base.aiLines(),
                 null,
                 null,
-                null);
+                null,
+                List.of());
     }
 
     /** {@code n} invented shops, Shop 01 to Shop n. */

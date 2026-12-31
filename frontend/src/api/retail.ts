@@ -372,7 +372,7 @@ export interface CreditBuyersQuery {
 }
 
 /** The levels a sales summary can group by (issue #341). */
-export type SummaryLevel = 'branch' | 'year' | 'month' | 'seller' | 'day' | 'method' | 'category' | 'item' | 'variant';
+export type SummaryLevel = 'branch' | 'year' | 'month' | 'seller' | 'day' | 'method' | 'sold_as' | 'category' | 'item' | 'variant';
 
 export interface SalesSummaryQuery extends Omit<SalesQuery, 'cursor' | 'status'> {
   /** The level whose groups are asked for. */
@@ -381,17 +381,19 @@ export interface SalesSummaryQuery extends Omit<SalesQuery, 'cursor' | 'status'>
   chain?: SummaryLevel[];
   /** Item chosen above (the item's own lines, not every sale holding it). */
   itemId?: string;
+  /** Only the lines sold this way (issue #1817): `retail`, or a price list's id. */
+  soldAs?: string;
   /** The rest of a level that was cut off at its bound (every level but year, month and day). */
   offset?: number;
 }
 
 /** The query string of a sales summary: the list's filters (no status, no paging), the chain and the level. */
-export function salesSummaryParams({ level, chain, branchId, from, to, buyer, paymentMethod, productId, sellerId, categoryId, itemId, offset, owing }: SalesSummaryQuery) {
+export function salesSummaryParams({ level, chain, branchId, from, to, buyer, paymentMethod, productId, sellerId, categoryId, itemId, soldAs, offset, owing }: SalesSummaryQuery) {
   return {
     group_by: (chain ?? [level]).join(','), level: chain ? level : undefined,
     branch_id: branchId ? [branchId] : undefined, from: from || undefined, to: to || undefined, buyer: buyer || undefined,
     payment_method: paymentMethod, product_id: productId || undefined, owing,
-    seller_id: sellerId || undefined, category_id: categoryId || undefined, item_id: itemId || undefined, offset: offset || undefined,
+    seller_id: sellerId || undefined, category_id: categoryId || undefined, item_id: itemId || undefined, sold_as: soldAs || undefined, offset: offset || undefined,
   };
 }
 

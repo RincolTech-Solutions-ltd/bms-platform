@@ -17890,6 +17890,13 @@
             },
             "type" : "array"
           },
+          "sold_at_lists" : {
+            "description" : "What was sold at each price list, net of goods taken back, the most first; absent when nothing was, and on a copy sent before issue #1817",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailEveningSoldAtList"
+            },
+            "type" : "array"
+          },
           "timezone" : {
             "description" : "The business's time zone, for the times of the day",
             "example" : "Africa/Kampala",
@@ -18106,6 +18113,18 @@
           },
           "yesterday" : {
             "$ref" : "#/components/schemas/RetailEveningCompare"
+          }
+        }
+      },
+      "RetailEveningSoldAtList" : {
+        "description" : "What was sold at each price list, net of goods taken back, the most first; absent when nothing was, and on a copy sent before issue #1817",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "sales_minor" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         }
       },
@@ -26187,6 +26206,13 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "sold_as" : {
+            "description" : "Retail first, then each price list used, adding up to the totals; present only when something was sold at a price list in the range (issue #1817)",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailSalesAnalysisSoldAs"
+            },
+            "type" : "array"
+          },
           "to" : {
             "format" : "date",
             "type" : "string"
@@ -26270,6 +26296,51 @@
           },
           "unit" : {
             "type" : "string"
+          }
+        }
+      },
+      "RetailSalesAnalysisSoldAs" : {
+        "description" : "What was sold at the shop's own price (Retail, no price_list_id) or at one price list, net of returns as the totals are (issue #1817)",
+        "properties" : {
+          "gross_profit_minor" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "items" : {
+            "description" : "The top items sold this way, by sales",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailSalesAnalysisRow"
+            },
+            "type" : "array"
+          },
+          "items_total" : {
+            "description" : "How many items were sold this way in all",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "label" : {
+            "description" : "Retail, or the price list's name as it is now",
+            "type" : "string"
+          },
+          "margin_bp" : {
+            "description" : "Present only with retail.profit.read in every branch the report covers",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "price_list_id" : {
+            "description" : "Absent on Retail",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "sale_count" : {
+            "description" : "Sales with a line sold this way; a sale of both kinds counts in each",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "sales_minor" : {
+            "format" : "int64",
+            "type" : "integer"
           }
         }
       },
@@ -26368,11 +26439,11 @@
             "type" : "string"
           },
           "key" : {
-            "description" : "What the group is: a branch id, a user id, a category id, a product id, a payment method (cash, mobile_money, bank, credit), or the period (2026, 2026-10 or 2026-10-19); pass it back as the matching filter of the next level",
+            "description" : "What the group is: a branch id, a user id, a category id, a product id, a payment method (cash, mobile_money, bank, credit), retail or a price list's id (sold_as), or the period (2026, 2026-10 or 2026-10-19); pass it back as the matching filter of the next level",
             "type" : "string"
           },
           "label" : {
-            "description" : "What to show: the branch, person, category or item name, the payment method in words, or the period key",
+            "description" : "What to show: the branch, person, category or item name, the payment method in words, Retail or the price list's name, or the period key",
             "type" : "string"
           },
           "period" : {
@@ -26389,7 +26460,7 @@
             "type" : "string"
           },
           "sales_count" : {
-            "description" : "Completed sales; voided sales are not counted. Under a category or an item: the completed sales that have a line in it",
+            "description" : "Completed sales; voided sales are not counted. Under a category, an item or what it was sold as: the completed sales that have a line in it",
             "format" : "int64",
             "type" : "integer"
           },
@@ -26399,7 +26470,7 @@
             "type" : "string"
           },
           "total_minor" : {
-            "description" : "Total of the completed sales. Under a category or an item: the total of its lines",
+            "description" : "Total of the completed sales. Under a category, an item or what it was sold as: the total of its lines",
             "format" : "int64",
             "type" : "integer"
           },
@@ -56853,6 +56924,14 @@
           "required" : false,
           "schema" : {
             "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "description" : "Only the lines sold this way (issue #1817): retail, or a price list's id",
+          "in" : "query",
+          "name" : "sold_as",
+          "required" : false,
+          "schema" : {
             "type" : "string"
           }
         }, {

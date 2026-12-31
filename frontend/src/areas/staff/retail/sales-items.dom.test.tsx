@@ -228,6 +228,107 @@ describe('All items on All sales (issue #1616)', () => {
     expect(await figureAmount()).toBe(100_000);
   });
 
+  // Issue #1817: two of the seven sales had something at the price list; the lines make the same 100,000 and 10,000.
+  describe('sold at retail and at a price list (issue #1817)', () => {
+    const LIST = '00000000-0000-4000-8000-0000000000aa';
+    const split = [group('retail', 6, 65_000, 8_000, { label: 'Retail' }), group(LIST, 2, 35_000, 2_000, { label: 'Wholesale' })];
+    const withLists = (soldAs = split) => summary.mockImplementation(async (q) => ({
+      ...(await answer(q)), available_levels: ['branch', 'day', 'method', 'sold_as', 'item'],
+      items: q.level === 'sold_as' ? soldAs : q.soldAs === LIST ? (LEVELS[q.level] ?? []).slice(0, 1) : (LEVELS[q.level] ?? []),
+    }));
+
+    it('shows a row for each that add up to the big amount, and a tap leaves the items sold that way', async () => {
+      withLists();
+      window.history.replaceState(null, '', '/?by=items');
+      show();
+      const list = await screen.findByRole('list', { name: 'Sold as' });
+      const both = within(list).getAllByRole('button');
+      expect(both.map((b) => b.textContent)).toEqual([expect.stringMatching(/Retail.*6 sales, profit UGX 8,000.*UGX 65,000/), expect.stringMatching(/Wholesale.*2 sales, profit UGX 2,000.*UGX 35,000/)]);
+      expect(65_000 + 35_000).toBe(await figureAmount());
+      fireEvent.click(both[1] as HTMLElement);
+      await waitFor(() => expect(asked('item').at(-1)).toMatchObject({ soldAs: LIST }));
+      await waitFor(() => expect(asked('method').at(-1)).toMatchObject({ soldAs: LIST }));
+      expect(new URLSearchParams(window.location.search).get('sold')).toBe(LIST);
+      await waitFor(async () => expect((await figure()).textContent).toContain('Wholesale, sold this week'));
+      expect(within(screen.getByRole('navigation', { name: 'Where you are' })).getByText('Wholesale')).toBeTruthy();
+      await waitFor(async () => expect((await rows()).length).toBe(1));
+      expect(screen.queryByRole('list', { name: 'Sold as' })).toBeNull();
+      // The way back to every item.
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Where you are' })).getByRole('button', { name: 'All' }));
+      await screen.findByRole('list', { name: 'Sold as' });
+      expect(asked('item').at(-1)?.soldAs).toBeUndefined();
+    });
+
+    it('opens from day by day on the day that was open, and Group by shows every item again', async () => {
+      withLists();
+      window.history.replaceState(null, '', `/?day=${daysBefore(today, 1)}`);
+      show();
+      const list = await screen.findByRole('list', { name: 'Sold as' });
+      fireEvent.click(within(list).getByRole('button', { name: /^Wholesale/ }));
+      const day = daysBefore(today, 1);
+      await waitFor(() => expect(asked('item').at(-1)).toMatchObject({ soldAs: LIST, from: day, to: day }));
+      expect(new URLSearchParams(window.location.search).get('day')).toBeFalsy();
+      await pickAllItems();
+      // Every item again, and it stays so once the menu has taken its own step off.
+      await screen.findByRole('list', { name: 'Sold as' });
+      await new Promise((done) => setTimeout(done, 100));
+      expect(new URLSearchParams(window.location.search).get('sold')).toBeFalsy();
+      expect(new URLSearchParams(window.location.search).get('by')).toBe('items');
+      expect(asked('item').at(-1)?.soldAs).toBeUndefined();
+      expect(asked('item').at(-1)).toMatchObject({ from: day, to: day });
+    });
+
+    it('has no split on the days of one item: they count whole sales, its lines do not add up to them (review of #1819)', async () => {
+      withLists();
+      window.history.replaceState(null, '', '/?item=Test&product=p1');
+      show();
+      await figure();
+      await waitFor(() => expect(asked('method').at(-1)).toMatchObject({ productId: 'p1' }));
+      await screen.findByRole('list', { name: 'How it was paid' });
+      expect(screen.queryByText('Sold as')).toBeNull();
+      expect(asked('sold_as')).toEqual([]);
+    });
+
+    it('keeps the split under the way of paying and the salesperson, asked with the filters of the big amount', async () => {
+      withLists();
+      window.history.replaceState(null, '', '/?paid=cash&seller=u2');
+      show();
+      await screen.findByRole('list', { name: 'Sold as' });
+      expect(asked('sold_as').at(-1)).toMatchObject({ paymentMethod: 'cash', sellerId: 'u2' });
+      expect(asked('method').at(-1)).toMatchObject({ sellerId: 'u2' });
+    });
+
+    it('leads with the profit of each in the Profit view, and shows none that the server did not send', async () => {
+      withLists();
+      window.history.replaceState(null, '', '/?by=items&view=profit');
+      show();
+      await waitFor(() => expect(screen.getByRole('list', { name: 'Sold as' }).textContent).toMatch(/Wholesale.*2 sales for UGX 35,000.*UGX 2,000/));
+      cleanup();
+      withLists(split.map(({ profit_minor: _, ...g }) => g));
+      window.history.replaceState(null, '', '/?by=items');
+      show(shopA, mockMe('sales'));
+      expect((await screen.findByRole('list', { name: 'Sold as' })).textContent).not.toMatch(/profit/i);
+    });
+
+    it('leaves the page as it was where nothing was sold at a price list', async () => {
+      // The business has lists, and the one sale at a list in these days was deleted.
+      withLists([group('retail', 7, 100_000, 10_000, { label: 'Retail' }), group(LIST, 0, 0, 0, { label: 'Wholesale', voided_count: 1 })]);
+      window.history.replaceState(null, '', '/?by=items');
+      show();
+      await rows();
+      await waitFor(() => expect(asked('sold_as').length).toBeGreaterThan(0));
+      expect(screen.queryByText('Sold as')).toBeNull();
+      cleanup();
+      // A business that never made a list is not even asked for the split.
+      summary.mockReset();
+      summary.mockImplementation(answer);
+      show();
+      await rows();
+      expect(asked('sold_as')).toEqual([]);
+      expect(screen.queryByText('Sold as')).toBeNull();
+    });
+  });
+
   it('says so when nothing was sold, with a way to every day', async () => {
     summary.mockImplementation(async (q) => ({ ...(await answer(q)), items: q.level === 'item' ? [] : (LEVELS[q.level] ?? []) }));
     window.history.replaceState(null, '', '/?by=items');

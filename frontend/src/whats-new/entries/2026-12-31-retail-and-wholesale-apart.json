@@ -1,0 +1,7 @@
+{
+  "text": "See on All sales what wholesale and retail each bring in, sales and profit.",
+  "to": "/staff/retail/sales",
+  "module": "retail",
+  "capability": "price_lists",
+  "needs": ["retail.sale.read", "retail.profit.read"]
+}
