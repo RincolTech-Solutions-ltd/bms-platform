@@ -2043,7 +2043,9 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
 - **While it is changed** the entry stays in the list, without the red of a refused one, with "You are changing this entry. It is not sent until you
   save the change." and **Fix** (back to the form), **Send as it was** and **Discard**. The form says the same at its top, with **Send as it was**. The
   dot counts it as needing attention. A sign-out adds "An expense of UGX 20,000 from 3 Nov is still being changed. It is not sent until you finish the
-  change: open the list of what waits, then tap Fix." The changed entry keeps the first one's day and time, and its own day asks for no reason.
+  change: open the list of what waits, then tap Fix." and does not say of it that it is sent at the next sign-in The changed entry keeps the first one's day and time, and its own day asks for no reason.
+  When the entry went meanwhile, Save says "It was already on its way, so it was not changed. When it is recorded, you can change it in its list."
+  and keeps what was typed.
 - **The rows of the open list stay where they are** while entries go: a row keeps its height when its buttons go, and a sent one reads "Sent. It is
   recorded." in its place until the list is opened again. What is said of one entry stands under that entry.
 - **Online**, a save with no answer within the 8 seconds a sale waits, or lost on the network, is kept on the phone the same

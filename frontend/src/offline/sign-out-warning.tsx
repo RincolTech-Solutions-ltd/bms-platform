@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBackCloses } from '../app/back';
-import { waiting } from './outbox';
+import { beingChanged, waiting } from './outbox';
 import { Amounts } from '../components/Amounts';
 import { whatItIs } from '../areas/staff/retail/entry-nouns';
 import { useOffline, useOnline, useOutbox } from './offline-context';
@@ -33,8 +33,10 @@ export function SignOutWarning({ ask, noAnswer = false, onSignOut }: { ask: numb
   const waits = waiting(outbox.items);
   const count = waits.length;
   // One that is being changed (issue #1741) does not go by itself.
-  const changing = waits.filter((i) => i.fixing);
+  const changing = waits.filter(beingChanged);
   const one = count === 1;
+  // What is being changed is not sent at the next sign-in either.
+  const later = changing.length === count ? '' : changing.length > 0 ? ' What is not being changed is sent when you sign in here again.' : one ? ' It is sent when you sign in here again.' : ' They are sent when you sign in here again.';
 
   // Open or not, for the phone's Back (issue #1075): the question closes first and the person stays signed in.
   const [shown, setShown] = useState(false);
@@ -83,7 +85,7 @@ export function SignOutWarning({ ask, noAnswer = false, onSignOut }: { ask: numb
       <div className="stack">
         <h2 id="sign-out-title">{one ? 'A sale is still on this phone' : 'Sales are still on this phone'}</h2>
         <p>{waitingSentence(count)} {one ? 'It has' : 'They have'} not reached the server yet.</p>
-        <p className="muted">{one ? 'If you sign out, it stays on this phone. It is sent when you sign in here again.' : 'If you sign out, they stay on this phone. They are sent when you sign in here again.'}</p>
+        <p className="muted">{one ? 'If you sign out, it stays on this phone.' : 'If you sign out, they stay on this phone.'}{later}</p>
         {changing.length > 0 && <p data-testid="sign-out-changing"><Amounts>{unfinishedWords(changing.length === 1 ? whatItIs(changing[0]!) : undefined, changing.length)}</Amounts></p>}
         {noAnswer && (
           <p>

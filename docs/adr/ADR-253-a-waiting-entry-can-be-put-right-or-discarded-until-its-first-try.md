@@ -32,11 +32,11 @@ knows: whether anything ever left it. Three things make that hard to say:
    change of a new record are each one such step too, and judge again inside it. So of two tabs, or of a tap and a send at the same moment, one wins. When the send wins the person
    reads "It was already on its way, so it was not changed. When it is recorded, you can change it in its list." What was taken off leaves its sign (ADR-251 decision 6), and
    nothing is kept on the phone again under its old id.
-5. **An entry that is being changed stays on the phone, and is not sent.** Fix writes the draft in the form, reads it back, and marks the entry with the key of that form (`fixing`). It stays in the
+5. **An entry that is being changed stays on the phone, and is not sent.** Fix marks the entry with the key of a form (`fixing`), and then writes the draft in that form under this key. An app that dies in between leaves a marked entry, which Fix opens again, and never a filled form beside an entry that still goes. It stays in the
    list as it was: "You are changing this entry. It is not sent until you save the change." So it is as safe as while it waited: it is there after a sign-out, a day later, on a closed app, and for
    its maker alone, while the draft in the form is not. The list and the dot count it as one that needs attention, and a sign-out says which entry is not finished. **Send as it was** leaves
    the change. Saving the form writes the changed entry and takes the first one away in one step of the phone's store, so there are never two and never none, also
-   when it was opened in two tabs. With no room on the phone, or with other work in that form, nothing changes and the entry says so.
+   when it was opened in two tabs. With no room on the phone the mark is taken off again; with other work in that form nothing is marked; and the entry says so.
 6. **What others on the phone use stays.** A new item that a waiting sale sells cannot be discarded: the server would refuse the sale, whose money was taken. Its name and price can be put
    right. An advance with a kept repayment, or a delivery with wholesale prices that wait for it, cannot be changed at all before it is sent. The other way round, nothing is
    saved on the phone, and nothing goes from a form, that names a record that was discarded, in this tab or another. The store looks for the sign in the step that adds the entry (`addItem`), not in what the tab
@@ -62,12 +62,15 @@ knows: whether anything ever left it. Three things make that hard to say:
 - A phone that shows a connection but has no internet behind it uses up the first try, and the entry can then no longer be changed on the phone. This is the price of
   never recording twice.
 - An entry that nobody finishes stays on the phone, unsent, until its maker saves, leaves or discards it. That is why the dot shows it as needing attention.
-- While a delivery is being changed, a sale of its goods does not wait for it: the money was taken, and the server records the sale with the stock it knows. A count being changed holds nothing back either.
+- While a delivery is being changed, a sale of its goods, or at the wholesale list that it makes, does not wait for it: the money was taken, and the server records the sale with the stock it knows. A count being changed holds nothing back either.
 - The rows of the open list stay in their places while entries go, and one that was sent stays there until the list is opened again, so no button moves under a finger.
 - Whoever discards an expense that was never sent leaves no trace on the server, as with a refused entry until now. The server never knew of either.
 
 ## To watch
 
-- A tab with an older version does not mark an entry in one step and does not look for the sign, nor for the mark of one that is being changed. Beside such a tab an entry that was put right in the new one could still go as it was,
-  if it had been read just before. It ends with the update of that tab.
+- A tab with an older version knows no mark. It sends the copy it holds in memory, writes that copy back without the mark, or sends an entry although the mark is on it. So the step that marks an
+  entry also writes a sign `changing` under the key of the form (`settled:<scope>`), which the older version leaves alone. A save under a key with that sign, for which no unsent entry carries the mark any more, is
+  refused by `addItem`, with and without internet: "It was already on its way, so it was not changed. When it is recorded, you can change it in its list." What was typed stays in the form, and a new entry is a
+  choice of its own. So the entry is recorded once, as it was. What is left is one moment: the older tab has just read an entry from the phone to send it, and in the milliseconds before it writes it back
+  the change is saved. Then both are recorded. It ends with the update of that tab.
 - An app that closes in the middle of a send leaves the entry as on its way. The next start sends it again under its key, and it can no longer be changed.

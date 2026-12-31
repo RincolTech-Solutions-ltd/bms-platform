@@ -4,27 +4,27 @@ import { whatItIs } from '../areas/staff/retail/entry-nouns';
 import { Amounts } from '../components/Amounts';
 import { formDay } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
-import { changedBy, type OutboxItem } from './outbox';
+import { beingChanged, changedBy, type OutboxItem } from './outbox';
 import type { SyncSnapshot } from './sync-engine';
 
 // Issue #1741: an entry that waits on the phone and is being changed in its form. It stays in the outbox as it was, so it is as safe as while it waited,
 // and is not sent until the form is saved. The form knows it by its own Idempotency-Key.
 
 /** The entry that the form with `key` is changing; undefined for a form that makes a new one. */
-export const useChanging = (key: string): OutboxItem | undefined => changedBy(useOutbox().items, key);
+export const useChanging = (key: string): OutboxItem | undefined => ((i) => (i && beingChanged(i) ? i : undefined))(changedBy(useOutbox().items, key));
 
 /** The day of that entry, which its form keeps without asking why; undefined for a new entry. */
 export const useOwnDay = (key: string): string | undefined => formDay(useChanging(key)?.entry?.fix?.draft);
 
 /** The outbox without what the forms with `keys` are changing: an amount being put right does not count against itself. */
 export const withoutOwn = (outbox: SyncSnapshot, ...keys: (string | null | undefined)[]): SyncSnapshot =>
-  outbox.items.some((i) => i.fixing) ? { ...outbox, items: outbox.items.filter((i) => !keys.some((k) => k && i.fixing?.includes(k))) } : outbox;
+  outbox.items.some(beingChanged) ? { ...outbox, items: outbox.items.filter((i) => !(beingChanged(i) && keys.some((k) => k && i.fixing?.includes(k)))) } : outbox;
 
 /** The form of `item` in this tab holds the change of it. */
 export const formHas = (item: OutboxItem): boolean => {
   const name = item.entry?.fix?.draftName;
   const key = name === undefined ? null : draftKey(name);
-  return key !== null && item.fixing?.includes(key) === true;
+  return key !== null && beingChanged(item) && item.fixing?.includes(key) === true;
 };
 
 /** Empties the form of `item` in this tab when it holds the change of it, also while it is open: that change is not saved any more. */

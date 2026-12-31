@@ -26,14 +26,16 @@ export interface Catalogue {
 
 /**
  * What became of an entry that its maker took off the phone (issue #1734): Fix put another in its place, or it was discarded. `left`, under the key of a
- * form that was changing one: it was left as it was, so nothing goes under that key (issue #1741).
+ * form that was changing one: it was left as it was, so nothing goes under that key (issue #1741). `went`, under such a key: the entry went as it was, so
+ * the change of it came too late.
  */
-export type SettledHow = 'fixed' | 'discarded' | 'left';
+export type SettledHow = 'fixed' | 'discarded' | 'left' | 'went';
 /**
  * The sign it leaves under its old id, so no other tab, and none after a restart, sends it again under the old key. Nothing of the entry is in it.
- * `at`: when, by the server's clock; put in later when that was not known.
+ * `at`: when, by the server's clock; put in later when that was not known. `changing`, under the key of a form that changes a waiting entry: a tab with an
+ * older version writes the entry back without its mark, and this is what tells the change of it from a new entry then (review of #1806).
  */
-export interface Settled { how: SettledHow; at?: number }
+export interface Settled { how: SettledHow | 'changing'; at?: number }
 
 export interface OfflineStore {
   outbox(scope: string): Promise<OutboxItem[]>;
@@ -106,19 +108,24 @@ const signed = (signs: Signs | undefined, item: OutboxItem, sign: Settled, all: 
 };
 /** What adding `item` comes to, by what is on the phone in that same step: the entry whose place it takes, and the signs then; or the error it stops with. */
 function added(item: OutboxItem, all: OutboxItem[], signs: Signs = {}): { old?: OutboxItem; signs?: Signs; error?: Error } {
-  if (signs[item.id]) return { error: takenBefore() };
+  const own = signs[item.id];
+  if (own && own.how !== 'changing') return { error: takenBefore() };
   const ref = discardedIn(item, signs);
   if (ref) return { error: new DiscardedHere(ref) };
   const old = changedBy(all, item.id);
-  if (old && !neverSent(old)) return { error: new WentMeanwhile('The entry was sent as it was.') };
+  if (old ? !neverSent(old) : own) return { error: new WentMeanwhile('The entry was sent as it was.') };
   // It makes the list after all.
   const { [listOf(item) ?? '']: _made, ...rest } = signs;
   const { [item.id]: _own, ...others } = old ? signed(rest, old, { how: 'fixed' }, all) : rest;
   return { old, ...(old || _made ? { signs: others } : {}) };
 }
-/** An entry that is no longer being changed: the keys of the forms that were changing it are used up. */
-const letGo = (signs: Signs | undefined, before: OutboxItem | undefined, after: OutboxItem | undefined): Signs | undefined =>
-  before?.fixing && after && !after.fixing ? { ...signs, ...under(before.fixing, { how: 'left' }) } : undefined;
+/** The signs after a change of an entry: under the key of a form that begins to change it, and, once it is no longer being changed, under all of them. */
+function marked(signs: Signs | undefined, before: OutboxItem | undefined, after: OutboxItem | undefined): Signs | undefined {
+  if (!after) return undefined;
+  if (before?.fixing && !after.fixing) return { ...signs, ...under(before.fixing, { how: 'left' }) };
+  const begun = after.fixing?.filter((key) => !before?.fixing?.includes(key)) ?? [];
+  return begun.length > 0 ? { ...signs, ...under(begun, { how: 'changing' }) } : undefined;
+}
 const takenBefore = () => new DOMException('An item with this id was taken off the phone.', 'ConstraintError');
 /** What is left of `signs` at `now`. */
 const swept = (signs: Record<string, Settled>, now: number, keepMs: number): Record<string, Settled> =>
@@ -145,7 +152,7 @@ export function memoryStore(): OfflineStore {
     changeItem: async (scope, id, to) => {
       const now = items.get(id);
       const next = now?.scope === scope && !(kv.get(SIGNS + scope) as Record<string, Settled> | undefined)?.[id] ? to(copy(now)) : undefined;
-      const signs = letGo(kv.get(SIGNS + scope) as Signs | undefined, now, next);
+      const signs = marked(kv.get(SIGNS + scope) as Signs | undefined, now, next);
       if (next) items.set(id, copy(next));
       if (signs) kv.set(SIGNS + scope, copy(signs));
       return copy(next);
@@ -266,7 +273,7 @@ export function indexedDbStore(factory: IDBFactory = indexedDB): OfflineStore {
         read.onsuccess = () => {
           next = read.result?.scope === scope ? to(read.result) : undefined;
           if (next) outbox.put(next);
-          const free = letGo(signs.result, read.result, next);
+          const free = marked(signs.result, read.result, next);
           if (free) kv.put(free, SIGNS + scope);
         };
       };

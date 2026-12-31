@@ -238,7 +238,7 @@ describe('while it is being changed', () => {
     expect((await phone.store.outbox(phone.scope)).map((i) => i.id)).toEqual(['k-1']);
     expect((screen.getByLabelText(/^Amount/) as HTMLInputElement).value.replace(/\D/g, '')).toBe('40');
     // The way on: a new entry, asked first.
-    await tap('Start again');
+    await tap('This is a new expense');
     await tap('Clear it');
     expect((screen.getByLabelText(/^Amount/) as HTMLInputElement).value).toBe('');
   });

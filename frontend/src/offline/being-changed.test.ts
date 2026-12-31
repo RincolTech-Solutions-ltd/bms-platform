@@ -161,7 +161,7 @@ describe('an entry that is being changed', () => {
 /** A tab with the version before this one: it read the outbox, and later writes back the copy it holds in memory, as its engine does, which knows no mark. */
 async function olderTab(store: OfflineStore) {
   const copies = await store.outbox(SCOPE);
-  return async (id: string, state: OutboxItem['state']) => store.putItem({ ...copies.find((i) => i.id === id)!, state });
+  return async (id: string, state: OutboxItem['state']) => store.putItem({ ...copies.find((i) => i.id === id)!, state, ...(state === 'sent' ? { sentAt: START } : {}) });
 }
 
 describe('beside a tab with an older version, which sends its own copy and so wipes the mark', () => {
@@ -179,6 +179,20 @@ describe('beside a tab with an older version, which sends its own copy and so wi
     expect(await left(store)).toEqual(['a']);
     await engine.syncNow();
     expect(sent.map((s) => s.id)).not.toContain('form-1');
+  });
+
+  it('one that it sent with the mark still on it, and with no answer, goes on under its own key, and the change is refused', async () => {
+    const store = memoryStore();
+    const { engine, sent } = tab(store);
+    await engine.queue(entry('a', 1));
+    await engine.change('a', 'form-1');
+    const writes = await olderTab(store);
+    await writes('a', 'sending');
+    await engine.load();
+    expect(await engine.settledAs('form-1')).toBe('went');
+    await expect(engine.queue(entry('form-1', 1, { body: { amount_minor: 50 } }))).rejects.toThrow();
+    await engine.syncNow();
+    expect(sent).toEqual([{ id: 'a', body: { amount_minor: 500 } }]);
   });
 
   it('it is refused in a tab that starts later too, while a change whose mark is there is saved', async () => {

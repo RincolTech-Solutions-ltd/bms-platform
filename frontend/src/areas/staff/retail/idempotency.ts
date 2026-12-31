@@ -71,10 +71,9 @@ export function restoreDraft<T>(name: string, draft: T, store: DraftStore | null
 }
 
 /** The first half of {@link restoreDraft}: the new key, once the draft can be read back under it (issue #1741); null when it cannot. */
-export function keepForFix<T>(name: string, draft: T, store: DraftStore | null = tabStore()): string | null {
+export function keepForFix<T>(name: string, draft: T, store: DraftStore | null = tabStore(), key = newIdempotencyKey()): string | null {
   // A form with work in it is never written over (review of #839): the person finishes or clears it first.
   if (draftInProgress(name, store)) return null;
-  const key = newIdempotencyKey();
   saveDraft(store, name, { key, draft });
   if (loadDraft<T | null>(store, name, null).key !== key) return null;
   markInProgress(store, name, true);

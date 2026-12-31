@@ -1,6 +1,6 @@
-import { FORM_SLACK_MS, applyOutcome, formMayHold, classify, classifyEntry, dueAt, expired, inOrder, markDiscarded, mayLeave, changedBy, neverSent, newItemRef, nextToSend, requeue, sendable, usedBy, type OutboxEntry, type OutboxItem, type SendOutcome } from './outbox';
+import { FORM_SLACK_MS, applyOutcome, beingChanged, formMayHold, classify, classifyEntry, dueAt, expired, inOrder, markDiscarded, mayLeave, changedBy, neverSent, newItemRef, nextToSend, requeue, sendable, usedBy, type OutboxEntry, type OutboxItem, type SendOutcome } from './outbox';
 import { SENT_FOR_MS } from '../app/tab-work';
-import { DiscardedHere, WentMeanwhile, type OfflineStore, type SettledHow } from './store';
+import { DiscardedHere, WentMeanwhile, type OfflineStore, type Settled, type SettledHow } from './store';
 import { ITEMS_SKIPPED_CODE, itemsSkipped } from './entries';
 import { nextStep } from './read-order';
 
@@ -214,7 +214,9 @@ export class SyncEngine {
       await this.deps.store.sweepSettled(now, SENT_FOR_MS).catch(() => undefined);
     }
     const signs = await this.deps.store.settled(this.deps.scope);
-    this.settledIds = Object.fromEntries(Object.entries(signs).map(([id, s]) => [id, s.how]));
+    // A form that is changing an entry which is no longer marked, or no longer waits: it went as it was, from a tab with an older version (issue #1741).
+    const how = (key: string, s: Settled) => (s.how !== 'changing' ? s.how : ((entry) => (entry && beingChanged(entry) ? undefined : 'went'))(changedBy(this.items, key)));
+    this.settledIds = Object.fromEntries(Object.entries(signs).flatMap(([id, s]) => { const now = how(id, s); return now ? [[id, now]] : []; }));
     // One that a tab wrote back in the very moment it was taken off.
     for (const { id } of this.items.filter((i) => this.settledIds[i.id])) await this.deps.store.deleteItem(id);
     this.items = this.items.filter((i) => !this.settledIds[i.id]);
@@ -280,7 +282,7 @@ export class SyncEngine {
     this.notSent = undefined;
     // Another tab may have made a sale of it.
     await this.load();
-    const free = this.items.some((i) => i.id === id && i.entry && (i.fixing !== undefined || usedBy(i, this.items).length === 0));
+    const free = this.items.some((i) => i.id === id && i.entry && (beingChanged(i) || usedBy(i, this.items).length === 0));
     const item = free ? await this.deps.store.changeItem(this.deps.scope, id, (now) => (neverSent(now) ? { ...now, fixing: [...(now.fixing ?? []), key] } : undefined)) : undefined;
     return this.changed(id, item);
   }
@@ -288,7 +290,7 @@ export class SyncEngine {
   /** It is left as it was, and goes at the next run, as its turn comes. */
   async leaveAsItWas(id: string): Promise<boolean> {
     this.notSent = undefined;
-    const item = await this.deps.store.changeItem(this.deps.scope, id, (now) => (now.fixing ? { ...now, fixing: undefined } : undefined));
+    const item = await this.deps.store.changeItem(this.deps.scope, id, (now) => (beingChanged(now) ? { ...now, fixing: undefined } : undefined));
     const left = await this.changed(id, item);
     if (left) await this.load().catch(() => undefined);
     return left;
@@ -572,7 +574,7 @@ export class SyncEngine {
    */
   private claim(id: string): Promise<OutboxItem | undefined> {
     return this.deps.store.changeItem(this.deps.scope, id, (now) => {
-      if (now.fixing || this.formHeld.has(id) || formMayHold(now, this.deps.now()) || (now.state !== 'queued' && now.state !== 'sending')) return undefined;
+      if (beingChanged(now) || this.formHeld.has(id) || formMayHold(now, this.deps.now()) || (now.state !== 'queued' && now.state !== 'sending')) return undefined;
       return now.state === 'sending' ? { ...now, lost: true, refusals: 0 } : { ...now, state: 'sending' };
     });
   }

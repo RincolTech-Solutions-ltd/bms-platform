@@ -217,10 +217,11 @@ export function waitsOn(item: OutboxItem, items: OutboxItem[]): OutboxItem[] {
   // The route too (ADR-154): a repayment names the advance it repays in its path, as `/advances/<id>/repayments`.
   const text = JSON.stringify([item.request ?? item.entry?.body ?? {}, ...(item.entry?.path.split(/[/?]/) ?? [])]);
   const named = parents.filter((p) => text.includes(`"${newItemRef(p) ?? ''}"`));
-  // Issue #1613 (ADR-243): a sale at the list Wholesale made on this phone goes after the entry that makes it. A refused one made nothing,
+  // Issue #1613 (ADR-243): a sale at the list Wholesale made on this phone goes after the entry that makes it. A refused one made nothing, one that is being
+  // changed may take long (issue #1741),
   // and the server records such a sale as a clash, so it never holds a sale back.
   const list = item.request?.price_list_id;
-  const makes = list ? items.filter((i) => i.entry?.body.wholesale_list_ref === list && i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed') : [];
+  const makes = list ? items.filter((i) => makesList(i, list) && !beingChanged(i) && i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed') : [];
   return inOrder([...new Set([...named, ...makes, ...countsBefore(item, items, text)])]);
 }
 
@@ -240,7 +241,7 @@ function countsBefore(item: OutboxItem, items: OutboxItem[], text: string): Outb
   // on the phone): a count fixed is made later, and one sent again as it was meets the sale as the counter's own later sale,
   // a clash the server refuses. Other stock entries, which the server cannot tell apart so, stay behind it until it is fixed.
   // One that is being changed (issue #1741) is counted again at its own time, so nothing waits for the person to finish it.
-  const held = (c: OutboxItem) => c.state !== 'sent' && c.state !== 'discarded' && !c.fixing && !(c.state === 'failed' && !item.entry);
+  const held = (c: OutboxItem) => c.state !== 'sent' && c.state !== 'discarded' && !beingChanged(c) && !(c.state === 'failed' && !item.entry);
   return order.filter((c, n) => n < at && c.entry?.kind === 'stocktake' && held(c)
     && ((c.entry.body.lines ?? []) as { product_id?: string }[]).some((l) => typeof l.product_id === 'string' && text.includes(`"${l.product_id}"`)));
 }
@@ -264,7 +265,7 @@ export function waitsOnWords(item: OutboxItem, items: OutboxItem[]): string {
  */
 export function sendable(items: OutboxItem[], held: readonly string[] = []): OutboxItem[] {
   // Judged against every item, held ones too: a new item a form is still sending is still waited for.
-  return inOrder(items).filter((i) => (i.state === 'queued' || i.state === 'sending') && !i.fixing && !held.includes(i.id) && waitsOn(i, items).length === 0);
+  return inOrder(items).filter((i) => (i.state === 'queued' || i.state === 'sending') && !beingChanged(i) && !held.includes(i.id) && waitsOn(i, items).length === 0);
 }
 
 /**
@@ -285,10 +286,20 @@ export const neverSent = (item: OutboxItem): boolean =>
   item.state === 'queued' && !item.wasSent && !item.lost && !item.entry?.lost && item.formUntil === undefined
   && item.attempts === (item.stayed ?? 0) && !item.refusals && item.serverTries === undefined;
 
+/**
+ * Its maker is changing it, so it is not sent (issue #1741). One that a tab with an older version sent all the same, which knows no mark, is an entry on its
+ * way like any other, though the mark is still on it.
+ */
+export const beingChanged = (item: OutboxItem): boolean => item.fixing !== undefined && neverSent(item);
+
+/** The entry makes the wholesale list with the temporary id `list` (issue #1613). */
+const makesList = (item: OutboxItem, list: string | null | undefined): boolean => !!list && item.entry?.body?.wholesale_list_ref === list;
+
 /** What waits on the phone and names `item`: a sale of a new item, a repayment of an advance. Not what only goes after it, as a sale after a count. */
 export function usedBy(item: OutboxItem, items: OutboxItem[]): OutboxItem[] {
   if (item.entry?.kind === 'stocktake' || (!newItemRef(item) && !item.entry?.body.wholesale_list_ref)) return [];
-  return items.filter((i) => i.state !== 'sent' && i.state !== 'discarded' && waitsOn(i, items).some((p) => p.id === item.id));
+  // A sale at the list of a delivery that is being changed does not wait for it, and uses it all the same.
+  return items.filter((i) => i.state !== 'sent' && i.state !== 'discarded' && (waitsOn(i, items).some((p) => p.id === item.id) || (beingChanged(item) && makesList(item, i.request?.price_list_id))));
 }
 
 /**
@@ -344,7 +355,7 @@ export function failedCount(items: OutboxItem[]): number {
 }
 
 /** It does not go by itself: it was refused, or its maker is changing it (issue #1741). */
-export const needsSomebody = (item: OutboxItem): boolean => item.state === 'failed' || item.fixing !== undefined;
+export const needsSomebody = (item: OutboxItem): boolean => item.state === 'failed' || beingChanged(item);
 
 /** The entry that the form with `key` is changing (issue #1741); undefined for a form that makes a new one. */
 export const changedBy = (items: readonly OutboxItem[], key: string): OutboxItem | undefined => items.find((i) => i.fixing?.includes(key));

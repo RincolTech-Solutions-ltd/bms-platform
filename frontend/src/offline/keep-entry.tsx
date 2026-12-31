@@ -140,7 +140,7 @@ function inWords(e: unknown, item: OutboxItem): unknown {
 /** Keeps `item` for its form's own request (`SyncEngine.hold`). False when the phone could not write it: the request still goes, as it always did. */
 export async function heldFor(engine: Offline['engine'], item: OutboxItem, waitMs: number): Promise<boolean> {
   return engine.hold(item, waitMs).catch((e: unknown) => {
-    if (e instanceof DiscardedHere) throw inWords(e, item);
+    if (e instanceof DiscardedHere || e instanceof WentMeanwhile) throw inWords(e, item);
     return false;
   });
 }
