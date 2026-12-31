@@ -10,6 +10,7 @@ A lost or stolen phone that was signed in to BMS can be signed out at once, from
 2. Tap your menu at the top right, then **Sign out everywhere**.
 3. Tap **Sign out everywhere** again to say yes. Every phone and computer you were signed in on is signed out, this one too. The lost phone is refused the next time it opens BMS.
 4. Sign in again here with your password.
+5. Open **Notifications** in the menu. If the lost phone is under **Your devices**, tap **Remove** beside it. Signing out alone does not stop its notifications.
 
 > No other phone or computer at hand? Ask the owner or an administrator. On the Staff page they tap **Sign out their devices** on your card, then **Yes, sign them out**. You stay on your business's staff and sign in again with your password.
 

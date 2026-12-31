@@ -215,6 +215,7 @@ These jobs are the same in every kind of business. The retail seeds are used for
 | Send feedback or ask the BMS team a question | Everyone | P3 | missing | missing | demo-shop | 4 |
 | Turn on my own two-step sign-in | Everyone | P3 | missing | missing | demo-shop | 4 |
 | Choose which actions need approval | Owner | P4 | choose-what-needs-approval | missing | demo-shop | 4 |
+| Turn notifications on or off on a device | Everyone | P4 | turn-notifications-off | missing | demo-shop | 4 |
 | Sign out a lost phone | Everyone | P4 | lost-phone | missing | demo-shop | 4 |
 | Get a new invitation link when the old one was used or replaced | New staff member | P4 | invitation-link-used-or-replaced | missing | none (signed out) | 4 |
 | Fill an empty list before choosing from it | Everyone | P4 | empty-list | missing | new-shop | 4 |
