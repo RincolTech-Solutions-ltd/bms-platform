@@ -52,6 +52,9 @@ const outbox = {
   newItem: (id: string) => add({ id, entry: { kind: 'item', path: '/api/v1/retail/products', body: { client_ref: `ref-${id}` } } }),
   saleOf: (id: string) => add({ id: `sale-${id}`, request: { payment_method: 'cash', lines: [{ product_id: `ref-${id}`, qty: '1' }] } }),
   discard: async (id: string) => (await store.settle('here|a', id, { how: 'discarded', at: 500 }))?.id,
+  /** An older tab writes back the copy that it read before, which has no mark. */
+  olderWrite: (copy: OutboxItem) => store.putItem({ ...copy, state: 'sending' }),
+  read: async (id: string) => (await store.outbox('here|a')).find((i) => i.id === id)!,
   /** Its maker changes it in the form with `key`, and saves it there. */
   change: async (id: string, key: string) => (await store.changeItem('here|a', id, (i) => ({ ...i, fixing: [...(i.fixing ?? []), key] })))?.id,
   sweep: (now: number) => store.sweepSettled(now, 1000),

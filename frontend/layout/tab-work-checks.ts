@@ -225,3 +225,19 @@ export async function checkChangedOnce(browser: Browser, options: BrowserContext
   for (const id of ids) expect(signs[id]?.how).toBe('fixed');
   await close();
 }
+
+/** A tab on the older version writes back its own copy of an entry that another tab is changing, and with it the mark goes: the change is not kept beside it. */
+export async function checkOlderTabWipesTheMark(browser: Browser, options: BrowserContextOptions) {
+  const { open, close } = await phone(browser, options);
+  const [older, one] = [await open(), await open()];
+  await one.evaluate(() => window.outbox.waiting('o1'));
+  const copy = await older.evaluate(() => window.outbox.read('o1'));
+  await one.evaluate(() => window.outbox.change('o1', 'form-1'));
+  await older.evaluate((c) => window.outbox.olderWrite(c), copy);
+  expect(await one.evaluate(() => window.outbox.waiting('form-1'))).toBe(false);
+  await one.close();
+  const next = await open();
+  expect(await next.evaluate(() => window.outbox.waiting('form-1'))).toBe(false);
+  expect((await next.evaluate(() => window.outbox.left())).items).toEqual(['o1']);
+  await close();
+}

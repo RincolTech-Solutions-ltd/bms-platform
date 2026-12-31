@@ -158,6 +158,60 @@ describe('an entry that is being changed', () => {
   });
 });
 
+/** A tab with the version before this one: it read the outbox, and later writes back the copy it holds in memory, as its engine does, which knows no mark. */
+async function olderTab(store: OfflineStore) {
+  const copies = await store.outbox(SCOPE);
+  return async (id: string, state: OutboxItem['state']) => store.putItem({ ...copies.find((i) => i.id === id)!, state });
+}
+
+describe('beside a tab with an older version, which sends its own copy and so wipes the mark', () => {
+  it.each(['sending', 'sent'] as const)('the change is not kept as a new entry, and does not go from its form: the first one is %s', async (state) => {
+    const store = memoryStore();
+    const { engine, sent } = tab(store);
+    await engine.queue(entry('a', 1));
+    const writes = await olderTab(store);
+    await engine.change('a', 'form-1');
+    await writes('a', state);
+    const changed = entry('form-1', 1, { body: { amount_minor: 50 } });
+    await expect(engine.queue(changed)).rejects.toThrow();
+    await expect(engine.hold(changed, 8_000)).rejects.toThrow();
+    expect(await engine.settledAs('form-1')).toBe('went');
+    expect(await left(store)).toEqual(['a']);
+    await engine.syncNow();
+    expect(sent.map((s) => s.id)).not.toContain('form-1');
+  });
+
+  it('it is refused in a tab that starts later too, while a change whose mark is there is saved', async () => {
+    const store = memoryStore();
+    const { engine } = tab(store);
+    await engine.queue(entry('a', 1));
+    await engine.queue(entry('b', 2));
+    const writes = await olderTab(store);
+    await engine.change('a', 'form-1');
+    await engine.change('b', 'form-2');
+    await writes('a', 'sending');
+    const next = tab(store);
+    await next.engine.load();
+    expect(await next.engine.settledAs('form-1')).toBe('went');
+    expect(await next.engine.settledAs('form-2')).toBeUndefined();
+    await expect(next.engine.queue(entry('form-1', 1))).rejects.toThrow();
+    expect(await next.engine.queue(entry('form-2', 2))).toBe(true);
+    expect(await left(store)).toEqual(['a', 'form-2']);
+  });
+});
+
+it('a sale at a wholesale list goes although the delivery that makes the list is being changed, and that delivery is not discarded', async () => {
+  const store = memoryStore();
+  const { engine, sent } = tab(store);
+  await engine.queue(entry('d', 1, { kind: 'purchase', path: '/api/v1/retail/purchases', body: { wholesale_list_ref: 'list-1' } }));
+  await engine.change('d', 'form-1');
+  // Its form had the price before.
+  await engine.queue(saleBody('s', { price_list_id: 'list-1' }));
+  expect(await engine.takeBack('d', 'discarded')).toBeUndefined();
+  await engine.syncNow();
+  expect(sent.map((s) => s.id)).toEqual(['s']);
+});
+
 const record = (kind: EntryKind, path: string, body: Record<string, unknown> = {}) => entry(`e-${kind}`, 1, { kind, path, body: { client_ref: 'ref-1', ...body } });
 const names = (kind: EntryKind, path: string, body: Record<string, unknown>) => entry('later', 2, { kind, path, body });
 /** Every kind of record that is made on the phone, and something that names it. */

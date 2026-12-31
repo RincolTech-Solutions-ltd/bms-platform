@@ -49,6 +49,7 @@ const line = { product: { id: 'p1', code: 'P1', description: 'Test item', unit: 
 const online = vi.fn(async () => ({ id: 'x1' }));
 
 beforeEach(() => {
+  HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) { this.open = true; };
   sessionStorage.clear();
   localStorage.clear();
   online.mockClear();
@@ -164,6 +165,7 @@ it('a delivery put right after its goods were sold goes before the sale, with th
 });
 
 describe('while it is being changed', () => {
+  const LATE = 'It was already on its way, so it was not changed. When it is recorded, you can change it in its list.';
   const SAYS = 'You are changing this entry. It is not sent until you save the change.';
 
   it('it stands in the list as unfinished, also when the draft is gone, and only for its maker', async () => {
@@ -217,11 +219,71 @@ describe('while it is being changed', () => {
     expect(phone.sent.map((i) => [i.id, i.entry?.body.amount_minor])).toEqual([['k-1', 400]]);
   });
 
+  it.each(['offline', 'online'])('%s, when an older tab sent it as it was meanwhile: nothing more goes, the form says so and keeps what was typed', async (net) => {
+    const phone = phoneOf();
+    await phone.engine.queue(expense(phone));
+    vi.spyOn(phone.engine, 'sync').mockResolvedValue(undefined as never);
+    if (net === 'online') phone.connectivity.set(true);
+    const [copy] = await phone.store.outbox(phone.scope);
+    show(phone, <><Waiting /><ExpenseForm branchId={branch} /></>);
+    await tap('Fix');
+    typeAmount(/^Amount/, '40');
+    // The older engine writes the copy that it read before, and with it the mark is gone.
+    await phone.store.putItem({ ...copy!, state: 'sending' });
+    for (let tries = 0; tries < 2; tries += 1) {
+      await save(/^Save expense/);
+      expect(await screen.findByText(LATE)).toBeTruthy();
+    }
+    expect(online).not.toHaveBeenCalled();
+    expect((await phone.store.outbox(phone.scope)).map((i) => i.id)).toEqual(['k-1']);
+    expect((screen.getByLabelText(/^Amount/) as HTMLInputElement).value.replace(/\D/g, '')).toBe('40');
+    // The way on: a new entry, asked first.
+    await tap('Start again');
+    await tap('Clear it');
+    expect((screen.getByLabelText(/^Amount/) as HTMLInputElement).value).toBe('');
+  });
+
+  it('it is marked before its form has the draft, so an app that dies in between leaves no filled form beside an entry that goes', async () => {
+    const phone = phoneOf();
+    await phone.engine.queue(expense(phone));
+    show(phone, <Waiting />);
+    vi.spyOn(phone.engine, 'change').mockReturnValue(new Promise(() => undefined));
+    await tap('Fix');
+    expect(phone.engine.change).toHaveBeenCalled();
+    expect(Object.keys(sessionStorage).filter((k) => k.startsWith('retail-draft:'))).toEqual([]);
+  });
+
+  it('with no room for the draft it is not left marked, and goes as it was', async () => {
+    const phone = phoneOf();
+    await phone.engine.queue(expense(phone));
+    show(phone, <Waiting />);
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('Full', 'QuotaExceededError'); });
+    try {
+      await tap('Fix');
+    } finally {
+      full.mockRestore();
+    }
+    expect(screen.getByRole('alert').textContent).toBe('This could not be changed. Try again.');
+    await act(() => phone.engine.syncNow());
+    expect(phone.sent.map((i) => i.id)).toEqual(['k-1']);
+  });
+
+  it.each([
+    ['all that waits', 1, 'If you sign out, it stays on this phone.'],
+    ['one of two', 2, 'If you sign out, they stay on this phone. What is not being changed is sent when you sign in here again.'],
+  ])('a sign-out does not say that it is sent at the next sign-in: %s', async (_, count, words) => {
+    const phone = phoneOf(admin, { online: true });
+    await phone.engine.queue(expense(phone));
+    if (count > 1) await phone.engine.queue(expense(phone, 'k-2', new Date(MADE.getTime() + 60_000)));
+    await phone.engine.change('k-1', 'form-1');
+    show(phone, <SignOutWarning ask={1} onSignOut={() => undefined} />);
+    expect(screen.getByText(/^If you sign out/).textContent).toBe(words);
+  });
+
   it('a sign-out says which entry is not finished', async () => {
     const phone = phoneOf(admin, { online: true });
     await phone.engine.queue(expense(phone));
     await phone.engine.change('k-1', 'form-1');
-    HTMLDialogElement.prototype.showModal ??= function showModal(this: HTMLDialogElement) { this.open = true; };
     show(phone, <SignOutWarning ask={1} onSignOut={() => undefined} />);
     expect(screen.getByTestId('sign-out-changing').textContent).toMatch(/^An expense of UGX 400 from .* is still being changed\. It is not sent until you finish the change: open the list of what waits, then tap Fix\.$/);
     expect(screen.getByRole('button', { name: /Sync now/, hidden: true })).toHaveProperty('disabled', true);
