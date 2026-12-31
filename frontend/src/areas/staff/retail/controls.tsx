@@ -185,12 +185,7 @@ function LevelList({ index, sel, parent, root, ...shared }: Shared & { index: nu
   });
   if (query.isPending) return <ReadWaiting read={query} what="list" />;
   if (query.error) {
-    return (
-      <>
-        <Problem error={query.error} />
-        <button type="button" onClick={() => void query.refetch()}>Try again</button>
-      </>
-    );
+    return <Problem error={query.error} retry={() => void query.refetch()} />;
   }
   const items = (query.data?.pages ?? []).flatMap((p) => p.items ?? []);
   if (items.length === 0) return <Empty>{root ? `No ${words.title.toLowerCase()} in these days.` : 'Nothing here.'}</Empty>;
@@ -272,8 +267,7 @@ function Patterns({ base }: { base: Base }) {
     <Section title="Repeat patterns" hint={`Someone whose sales, or an item, come up more than 2 times as often as in their own shop. A person is whose sales they were, not who cancelled them. Only from ${query.data?.min_events ?? 3} cases over at least ${query.data?.min_out_of ?? 10} sales, so a small number never shouts. A pattern is a reason to look, not a finding. The list is by shop and name, not a ranking.`}>
       <div data-tour="controls-patterns">
         {query.isPending && <p className="loading">Loading</p>}
-        <Problem error={query.error} />
-        {query.error && <button type="button" onClick={() => void query.refetch()}>Try again</button>}
+        <Problem error={query.error} retry={() => void query.refetch()} />
         {items.length > 0 && (
           <ul className="ctl-patterns">
             {items.map((p) => <li key={`${p.subject}-${p.key}-${p.branch_id}-${p.metric}`}>{patternSentence(p, p.branch_name ?? 'the shop')}</li>)}
@@ -358,8 +352,7 @@ export function ControlsPage() {
 
           <section aria-label="Figures" data-tour="controls-cards">
             {summary.isPending && ready && (summary.fetchStatus === 'paused' ? <ReadWaiting read={summary} /> : <SkeletonList label="Loading the figures" />)}
-            <Problem error={summary.error} />
-            {summary.error && <button type="button" onClick={() => void summary.refetch()}>Try again</button>}
+            <Problem error={summary.error} retry={() => void summary.refetch()} />
             {summary.data && <ControlsCards data={summary.data} metric={chosen} onPick={(m) => { setTapped({ metric: m, of }); drill.reset(); }} within={within} />}
           </section>
 

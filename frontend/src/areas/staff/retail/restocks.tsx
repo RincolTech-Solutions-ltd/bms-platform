@@ -241,6 +241,7 @@ export function RestocksPage() {
     getNextPageParam: (last) => last.next_cursor || undefined,
     enabled: !grouped,
   });
+  const readAgain = () => { void page.refetch(); void figures.years.refetch(); };
   const names = new Map((suppliers.data ?? []).map((s) => [s.id, s.name]));
   const items = (page.data?.pages ?? []).flatMap((p) => p.items ?? []);
   // Review of #1162: which purchases are shown stays in sight, so a list of voided purchases only is never read as purchases gone missing.
@@ -287,7 +288,7 @@ export function RestocksPage() {
         />
       )}
       {!figures.whole && figures.years.isPending && <p className="loading">Loading</p>}
-      <Problem error={figures.years.error} />
+      <Problem error={figures.years.error} retry={page.error ? readAgain : undefined} />
       {showing && <p className="hint">Only: {showing}</p>}
       <PageColumns label="These purchases in short" facts={facts || <></>}>
         <div data-tour="restocks-list" className="sales-list">
@@ -299,8 +300,7 @@ export function RestocksPage() {
           ) : grouped ? <GroupedRestocks view={chained} range={range} status={status} render={row} /> : (
             <>
               {page.isPending && !figures.years.isPending && <p className="loading">Loading</p>}
-              {!figures.years.error && <Problem error={page.error} />}
-              {page.error && <button type="button" onClick={() => { void page.refetch(); void figures.years.refetch(); }}>Try again</button>}
+              {!figures.years.error && <Problem error={page.error} retry={readAgain} />}
               {page.data && items.length === 0 && <EmptyState text="No purchases in these days." />}
               {items.length > 0 && <Card><RowList label={WORDS.pastPurchases}>{items.map(row)}</RowList></Card>}
               {page.hasNextPage && <button type="button" onClick={() => void page.fetchNextPage()} disabled={page.isFetchingNextPage}>{page.isFetchingNextPage ? 'Loading' : 'Show older purchases'}</button>}

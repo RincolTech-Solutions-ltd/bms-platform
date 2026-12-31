@@ -415,7 +415,7 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
       <PageTitle title="Record payment" />
       {!ready ? (
         reads.some((r) => nothingSaved(r, offline)) ? <NothingSaved />
-          : failed ? <><Problem error={failed} /><button type="button" onClick={() => reads.forEach((r) => void r.refetch())}>Try again</button></>
+          : failed ? <Problem error={failed} retry={() => reads.forEach((r) => void r.refetch())} />
             : <SkeletonList label="Loading what they owe" />
       ) : (
         <>

@@ -83,7 +83,10 @@ const auth: Middleware = {
     const renewed = current !== null && current !== sent ? true : await refreshSession();
     // The refresh got no real answer (ADR-222): whether the session lives is not known, and the 401 proves nothing was saved, so this
     // reads as not reached, never as "Your session has ended".
-    if (!renewed) return refreshFailedOffline() ? updating(503, wordsFor(request)) : response;
+    if (!renewed) {
+      if (!refreshFailedOffline()) return response;
+      return updating(503, signInPause() !== null && !isWrite(request) ? SIGN_IN_READ : wordsFor(request));
+    }
     // A write goes again only under the same person's sign-in (issue #852): a refresh in this browser may bring another
     // person's session, and a write that went out with no token, or one this page cannot read, is left to its own screen or
     // the outbox to send.
@@ -99,16 +102,35 @@ const auth: Middleware = {
       answer = await options.fetch(retry);
     } catch (error) {
       const handled = await gapFailure(retry, error, options.fetch);
-      if (handled instanceof Response) return handled;
+      if (handled instanceof Response) return uncheckedIfRefused(request, retry, handled);
       throw handled ?? error;
     }
     // The renewed token was refused, or taken. Only this and the profile say it was taken (issue #1539): a server that refuses the
     // profile alone would otherwise be asked without end, each other read counting as proof. A lost answer or a 5xx says neither.
     if (answer.status === 401) signInRefused(token);
     else if (answer.status < 500 && !notOurServer(answer)) signInTaken();
-    return gapAnswer(retry, answer, options.fetch);
+    return uncheckedIfRefused(request, retry, await gapAnswer(retry, answer, options.fetch));
   },
 };
+
+/** What a list or a figure says when the sign-in could not be checked. Problem leaves it out while the notice above the page says it. */
+export const SIGN_IN_READ = 'Your sign-in could not be checked, so this could not be shown.';
+/** The same for something sent, which was refused before it did anything. */
+export const SIGN_IN_NOT_SENT = `${SIGN_IN_UNCHECKED} This was not sent. Try again in a minute.`;
+
+/**
+ * A request refused once more with the token just given out (issue #1816): the server gives tokens and does not take them, which says
+ * nothing of the session, so never "Your session has ended". The status stays 401, which the outbox reads as not taken in.
+ */
+function uncheckedIfRefused(request: Request, retry: Request, answer: Response): Response {
+  if (answer.status !== 401) return answer;
+  const unsure = [request, retry].find((r) => maybeSaved.has(r));
+  const detail = !isWrite(request) ? SIGN_IN_READ : unsure ? wordsFor(unsure) : SIGN_IN_NOT_SENT;
+  const headers = new Headers(answer.headers);
+  headers.delete('content-length');
+  headers.set('content-type', 'application/problem+json');
+  return new Response(JSON.stringify({ code: 'sign_in_unchecked', detail }), { status: 401, headers });
+}
 
 /** How long a request with an Idempotency-Key waits before its one retry; tests shorten it. */
 export const updatingRetry = { delayMs: 4000 };
@@ -358,7 +380,7 @@ for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
  * nobody knows that it ended, and `notReached` or the words of the wait are said, never "Your session has ended".
  */
 export function notRenewedWords(notReached: string): string | undefined {
-  if (signInPause() !== null) return `${SIGN_IN_UNCHECKED} This was not sent. Try again in a minute.`;
+  if (signInPause() !== null) return SIGN_IN_NOT_SENT;
   return refreshFailedOffline() ? notReached : undefined;
 }
 

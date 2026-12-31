@@ -133,6 +133,31 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
     expect(document.body.textContent).toContain('Test item 05');
   });
 
+  // Issue #1816: the same records stay in hand, the days chosen leave out the opened month.
+  it('closes an opened month the days chosen leave out, and Back is a level up', async () => {
+    window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/expenses');
+    const page = (range: { from: string; to: string }) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <StaffContext.Provider value={{ me: admin, branch: ALL_BRANCHES }}>
+          <RecordsByShop list="expenses" levels={CASH_ORDER} figures={FIGURES} totalWord="Spent" rows={rows} range={range} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
+        </StaffContext.Provider>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page({ from: '2026-09-01', to: '2026-10-31' }));
+    // It opens on the newest month; the person goes back one level and opens the older one.
+    expect(trailNames()).toContain('October 2026');
+    act(() => window.history.back());
+    await waitFor(() => expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026']));
+    fireEvent.click(head(/^September 2026/));
+    expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026', 'September 2026']);
+    rerender(page({ from: '2026-10-01', to: '2026-10-31' }));
+    expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026']);
+    expect(head(/^October 2026/)).toBeTruthy();
+    await waitFor(() => expect((JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]') as unknown[]).length).toBe(2));
+    act(() => window.history.back());
+    await waitFor(() => expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)']));
+  });
+
   it('shows the newest group open on arrival as the breadcrumb, not a long page of every shop, year and month', () => {
     show();
     // The point of issue #1019: a fresh visit never shows more than one level at a time, even on arrival; the cash

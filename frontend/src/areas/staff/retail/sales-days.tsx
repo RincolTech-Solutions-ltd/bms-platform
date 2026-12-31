@@ -40,12 +40,7 @@ export function waiting({ query }: Level, offline: boolean, from: string | undef
   if (query.data && !query.isPlaceholderData) return null;
   const error = shownError({ data: undefined, error: query.error });
   if (!error) return <p className="loading">Loading</p>;
-  return (
-    <>
-      <Problem error={error} />
-      <button type="button" onClick={() => void query.refetch()}>Try again</button>
-    </>
-  );
+  return <Problem error={error} retry={() => void query.refetch()} />;
 }
 
 interface Rows {
@@ -75,7 +70,7 @@ function DayOfSales({ day, group, whole, opened, onDay, filter, view, byAmount, 
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) body = <NothingSaved from={day} />;
   else if (!query.data || query.isPlaceholderData) {
     const error = shownError({ data: undefined, error: query.error });
-    body = error ? <div><Problem error={error} /><button type="button" onClick={() => void query.refetch()}>Try again</button></div> : <p className="loading">Loading</p>;
+    body = error ? <div><Problem error={error} retry={() => void query.refetch()} /></div> : <p className="loading">Loading</p>;
   } else if (items.length === 0) body = <p>No sales on this day.</p>;
   else if (byAmount) body = <div><AmountGroups key={view} items={items} view={view} more={query.hasNextPage} renderSales={rows} /></div>;
   else body = rows(cut ? items.slice(0, FIRST_SALES) : items, cut);
@@ -163,7 +158,7 @@ export function SalesDays({ from, to, picked, day, onDay, method, onMethod, shop
     );
   }
 
-  const split = !wait && soldAs.length > 0 && <SoldAsCard groups={soldAs} view={view} onPick={onSoldAs} />;
+  const split = !wait && soldAs.length > 0 && <SoldAsCard groups={soldAs} total={count} view={view} onPick={onSoldAs} />;
   const facts = !wait && ways.length > 0 && (
     <>
       {!phone && split}
