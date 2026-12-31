@@ -118,7 +118,8 @@ export function SalesDays({ from, to, picked, day, onDay, method, onMethod, shop
   const methods = useGroupLevel('method', filter, range, enabled);
   const days = useGroupLevel('day', paid, range, enabled);
   const people = useGroupLevel('seller', paid, range, enabled && sellers);
-  const soldAs = useSoldAs(paid, range, enabled && (methods.query.data?.pages[0]?.available_levels ?? []).includes('sold_as'));
+  // Not with an item chosen: the big amount is then of the whole sales that hold it, which its own lines do not add up to (review of #1819).
+  const soldAs = useSoldAs(paid, range, enabled && !filter.productId && (methods.query.data?.pages[0]?.available_levels ?? []).includes('sold_as'));
   const phone = useIsPhone();
   const wait = waiting(methods, offline, range.from);
   const ways = wait ? [] : methods.items.filter(sold);

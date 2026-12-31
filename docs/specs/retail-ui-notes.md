@@ -3244,6 +3244,7 @@ ADR-242, FR-RET-149.
 - **The small word.** A sale with goods sold at a list says its name in the muted line, "Wholesale", or "part Wholesale" when other goods in it went at the
   shop's own price. Retail is never marked. The lines of an opened sale say "Price list Wholesale" as before.
 - **Evening report.** "Wholesale sales" is a row under the total, and one line in the message; the picture and the PDF are as they were.
-- Nothing of it is drawn when nothing was sold at a list, and Group by does not offer it.
+- Nothing of it is drawn when nothing was sold at a list, and Group by does not offer it. With an item chosen in Filters there is no "Sold as" card on the days, and no table of
+  it in the file: the total is of whole sales there. In the All sales file "Sold as" is the last column.
 - Code: `sold-as.tsx`, `soldAsWord` in `sale-row.tsx`, `SoldAsRows` in `sales-analysis.tsx`. Tests: `sold-as.test.ts`, `sales-items.dom.test.tsx`, `analytics.test.tsx`,
   `evening-report.dom.test.tsx`, `layout/sold-as.layout.test.ts`; the sums in `RetailSoldAsIT`.

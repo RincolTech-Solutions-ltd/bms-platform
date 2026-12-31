@@ -317,10 +317,16 @@ class SalesExport implements ScreenExport {
 
         // Issue #1817: Retail and each price list used; nothing in the file speaks of it when no list was.
         List<Group> ways = whole(summaries.groups(spec(run, SOLD_AS, branches, profit)));
-        boolean lists = ways.stream().anyMatch(g -> !SalesSummaryRepository.RETAIL.equals(g.key()));
-        if (lists && !SOLD_AS.equals(level)) {
+        boolean lists = usesAList(ways);
+        // With an item filtered on, a level of whole sales counts all of each sale that holds it, and the ways only the
+        // item's own lines: they would not add up to it, so there is no table of them (review of #1819).
+        boolean addsUp = p.get("product_id") == null
+                || spec(run, level == null ? "method" : level, branches, profit).overLines();
+        if (lists && addsUp && !SOLD_AS.equals(level)) {
             writeSoldAs(out, ways, profit);
         }
+        // The list of sales is of whole sales, so another item of one can be what was sold at a list.
+        lists = lists || (!addsUp && usesAList(summaries.groups(ofEveryItem(run, branches))));
 
         if (level != null) {
             String word = ScreenExports.levelWord(level);
@@ -403,6 +409,17 @@ class SalesExport implements ScreenExport {
         writeSales(run, out, branches, profit, shopNames, lists);
     }
 
+    private static boolean usesAList(List<Group> ways) {
+        return ways.stream().anyMatch(g -> !SalesSummaryRepository.RETAIL.equals(g.key()));
+    }
+
+    /** What was sold as, under the file's filters but for the item. */
+    private Spec ofEveryItem(Prepared run, List<UUID> branches) {
+        Map<String, Object> p = new LinkedHashMap<>(run.params());
+        p.remove("product_id");
+        return spec(new Prepared(p, run.scope(), run.asOf()), SOLD_AS, branches, false);
+    }
+
     /** The amount sold and the profit of Retail and of each price list, over the lines, adding up to the sales. */
     private static void writeSoldAs(ReportOutput out, List<Group> ways, boolean profit) {
         List<Column> columns = new ArrayList<>(List.of(
@@ -469,9 +486,6 @@ class SalesExport implements ScreenExport {
                 new Column("total_minor", "Amount", Kind.MONEY),
                 new Column("paid_minor", "Paid", Kind.MONEY),
                 new Column("balance_minor", "Still owed", Kind.MONEY)));
-        if (lists) {
-            columns.add(5, new Column("sold_as", "Sold as", Kind.TEXT));
-        }
         if (credit()) {
             columns.add(new Column("due_date", "Due", Kind.DATE));
         }
@@ -483,6 +497,10 @@ class SalesExport implements ScreenExport {
         }
         if (profit) {
             columns.add(new Column("profit_minor", "Profit", Kind.MONEY));
+        }
+        // Last, so the columns an owner's own formulas read stay where they were.
+        if (lists) {
+            columns.add(new Column("sold_as", "Sold as", Kind.TEXT));
         }
         ReportOutput.Table table = out.table("sales", credit() ? "Credit sales" : "Sales", columns);
         UUID item = uuidOf(p.get("item_id"));
@@ -529,9 +547,6 @@ class SalesExport implements ScreenExport {
                         s.totalMinor(),
                         s.paidMinor(),
                         s.balanceMinor()));
-                if (lists) {
-                    cells.add(5, soldAs(s));
-                }
                 if (credit()) {
                     cells.add(s.dueDate());
                 }
@@ -540,6 +555,9 @@ class SalesExport implements ScreenExport {
                 }
                 if (profit) {
                     cells.add(s.profitMinor());
+                }
+                if (lists) {
+                    cells.add(soldAs(s));
                 }
                 table.row(cells.toArray());
                 if (done) {
@@ -558,9 +576,6 @@ class SalesExport implements ScreenExport {
         }
         List<Object> totals = new ArrayList<>(java.util.Arrays.asList(
                 (Object) null, "Total of completed sales", null, null, null, null, total, paid, owed));
-        if (lists) {
-            totals.add(5, null);
-        }
         if (credit()) {
             totals.add(null);
         }
@@ -569,6 +584,9 @@ class SalesExport implements ScreenExport {
         }
         if (profit) {
             totals.add(profitSum);
+        }
+        if (lists) {
+            totals.add(null);
         }
         table.total(totals.toArray());
         if (soldAs != null) {
