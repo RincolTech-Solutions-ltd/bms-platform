@@ -80,7 +80,7 @@ export const requestAnchor = (approvalId: string): string => `approval-${approva
  * A neutral note, not a success: the action has not happened. On a record everybody opens (a purchase order, issue #1811) `title`
  * says that it waits, `who` who may approve it, and `see` is the request to open: false for somebody who may not see it.
  */
-export function WaitingForApproval({ what, title = 'Sent for approval.', who = 'Nothing changes until an administrator approves it.', see = true }: { what: string; title?: string; who?: string; see?: boolean | string }) {
+export function WaitingForApproval({ what, title = 'Sent for approval.', who = 'Nothing changes until an administrator approves it.', see = true }: { what: string; title?: string; who?: ReactNode; see?: boolean | string }) {
   return (
     <div role="status" className="alert alert-info stack" data-testid="approval-waiting">
       <p>

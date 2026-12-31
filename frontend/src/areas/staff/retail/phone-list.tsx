@@ -106,6 +106,8 @@ export interface RecordLine {
   note: string;
   /** What else tells it apart (a reference, the shop): cut where the line has no room, since the record's page has it. */
   more?: string;
+  /** The same in pieces, each of them whole or left out, where a cut one would say nothing ("2 it..."): the most telling first. */
+  parts?: string[];
   first: ReactNode;
   /** An amount in the first column in place of `first`, never cut; its heading says UGX. */
   firstMinor?: number;
@@ -149,6 +151,7 @@ export function RecordLines({ label, heads, lines, to, onOpen }: {
                   <span className="record-name">{l.name} </span>
                   <span className="ps-note record-note">
                     {l.more && <span className="record-more">{l.more} </span>}
+                    {l.parts && <span className="record-parts">{l.parts.map((p, i) => <span key={p}>{i > 0 && ', '}{p}</span>)}</span>}
                     <span>{l.note} </span>
                     {l.warning && <span className="record-flag">{l.warning} </span>}
                   </span>

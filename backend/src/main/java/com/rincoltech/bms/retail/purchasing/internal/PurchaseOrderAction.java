@@ -78,9 +78,14 @@ class PurchaseOrderAction implements ApprovalAction {
         return capabilities.enabled(RetailCapabilities.PURCHASING);
     }
 
+    /**
+     * Read with the order locked (issue #1811): the version compared is then the one that is sent. An edit or a cancel that is
+     * being saved is waited for and found, and one that starts later finds the order sent. They hold the order and skip a
+     * locked request, so the two never wait for each other.
+     */
     @Override
     public Optional<Integer> subjectVersion(UUID subjectId) {
-        return repo.find(subjectId, false).map(OrdersRepository.OrderRow::version);
+        return repo.find(subjectId, true).map(OrdersRepository.OrderRow::version);
     }
 
     /**

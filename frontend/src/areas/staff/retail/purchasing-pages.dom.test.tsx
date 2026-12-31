@@ -211,6 +211,19 @@ describe('the purchase order pages', () => {
     expect(screen.queryByRole('link', { name: 'Change this order' })).toBeNull();
   });
 
+  it('promises no approval where nobody else can give it, and says what can be done (issue #1811)', async () => {
+    const boss = { ...ADMIN, permissions: [...(ADMIN.permissions ?? []), 'core.settings.manage'] };
+    await waitingOrder('k-alone', { approver_available: false }, boss);
+    expect(note().textContent).toContain('Nobody else can approve it now. Add a second administrator. Or switch this approval off in Approval rules, cancel this request and send the order again.');
+    expect(note().textContent).not.toContain('Nothing changes until');
+    expect(screen.getByRole('link', { name: 'Approval rules' }).getAttribute('href')).toBe('/staff/setup/approvals');
+    cleanup();
+    const clerk = { ...ADMIN, permissions: (ADMIN.permissions ?? []).filter((x) => x !== 'core.settings.manage') };
+    await waitingOrder('k-alone-clerk', { approver_available: false }, clerk);
+    expect(note().textContent).toContain('Ask an administrator to add a second one, or to switch this approval off in Approval rules.');
+    expect(screen.queryByRole('link', { name: 'Approval rules' })).toBeNull();
+  });
+
   it('drops the note and gives Send back when the request is refused while the page is open (issue #1811)', async () => {
     const { id, client } = await waitingOrder('k-refused');
     refused(id);

@@ -87,6 +87,25 @@ export async function waitingOrder(page: Page, base: string, theme: string): Pro
   await page.locator('[data-tour=purchase-orders-list]').getByText('Waits for approval').waitFor();
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (wide > 0) wrong.push(`the list is ${wide}px too wide`);
+  // A long name gives way to the number, which it never touches.
+  wrong.push(...await page.evaluate(() => {
+    const line = document.querySelector('.record-title') as Element;
+    const [name, number] = [line.querySelector('.record-name') as Element, line.querySelector('.record-note > span:last-child') as Element];
+    const was = name.textContent;
+    name.textContent = 'Test Supplier of Cables and Lights and Pipes 02';
+    const [a, b] = [name.getBoundingClientRect(), number.getBoundingClientRect()];
+    name.textContent = was;
+    return a.right > b.left && a.bottom > b.top + 1 ? [`a long name runs ${Math.round(a.right - b.left)}px into the number`] : [];
+  }));
+  // The count of items is whole or not there: never "2 it...", and never a part of a line under it.
+  wrong.push(...await page.evaluate(() => [...document.querySelectorAll('.record-parts')].flatMap((box) => {
+    const room = box.getBoundingClientRect();
+    return [...box.children].flatMap((piece) => {
+      const at = piece.getBoundingClientRect();
+      const out = at.top >= room.bottom - 1 || at.bottom <= room.top + 1;
+      return out || (at.left >= room.left - 1 && at.right <= room.right + 1 && at.top >= room.top - 1 && at.bottom <= room.bottom + 1) ? [] : [`"${piece.textContent}" is cut`];
+    });
+  })));
   await page.evaluate((to) => (window as unknown as Shop).appRouter.navigate({ to }), order);
   await stays.waitFor();
   if (await send.count() > 0) wrong.push('Send is back though it still waits');

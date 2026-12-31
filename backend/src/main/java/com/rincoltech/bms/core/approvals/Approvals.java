@@ -30,6 +30,12 @@ public interface Approvals {
     boolean markStale(String actionType, java.util.UUID subjectId, String note);
 
     /**
+     * Issue #1811: as {@link #markStale}, for a subject the caller changed or cancelled themselves: the audit entry names the
+     * caller, not the maker as the system.
+     */
+    boolean endAsChanged(String actionType, java.util.UUID subjectId, String note);
+
+    /**
      * Issue #918: ends the request of this action still pending on this subject whose expiry has passed as {@code expired}
      * now, as the nightly run would (FR-APR-07), so a module that allows one request per subject can take a new one before
      * that run. Returns whether one was ended.
@@ -52,11 +58,13 @@ public interface Approvals {
 
     /**
      * Issue #1811: what the caller may do with a request that waits: exactly the {@code can_decide} and {@code can_cancel} of the
-     * approvals queue, so a page never offers an approval the queue would refuse. Both false for a request that no longer waits.
+     * approvals queue, so a page never offers an approval the queue would refuse. {@code approverAvailable} says whether anybody
+     * active in the business may decide it now, so a page promises no approval that nobody can give. All false for a request that
+     * no longer waits.
      */
     Reader reader(UUID approvalId);
 
-    record Reader(boolean canDecide, boolean canCancel) {}
+    record Reader(boolean canDecide, boolean canCancel, boolean approverAvailable) {}
 
     /**
      * Issue #1740 (ADR-249): a request a module made earlier, found by its id: what it is about, and the body its maker is

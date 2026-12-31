@@ -180,7 +180,7 @@ class OrdersService {
         }
         // Issue #1811: what was asked is no longer what the order says, so the request ends now and the draft can be
         // sent again, instead of waiting for a checker who could only find it changed (FR-APR-08).
-        approvals.markStale(PurchaseOrderAction.TYPE, id, "The order was changed after it was sent for approval.");
+        approvals.endAsChanged(PurchaseOrderAction.TYPE, id, "The order was changed after it was sent for approval.");
         audit.record(new AuditLog.Entry(
                 "retail.purchase_order.updated",
                 ORDER,
@@ -265,7 +265,7 @@ class OrdersService {
         if (repo.markCancelled(id, CurrentPrincipal.require().userId(), reason) == 0) {
             throw new ApiException(HttpStatus.CONFLICT, "order_closed", "Order closed", "This order is closed.");
         }
-        approvals.markStale(PurchaseOrderAction.TYPE, id, "The order was cancelled.");
+        approvals.endAsChanged(PurchaseOrderAction.TYPE, id, "The order was cancelled.");
         audit.record(new AuditLog.Entry(
                 "retail.purchase_order.cancelled",
                 ORDER,
@@ -470,6 +470,7 @@ class OrdersService {
                 waiting,
                 reader == null ? null : reader.canDecide(),
                 reader == null ? null : reader.canCancel(),
+                reader == null ? null : reader.approverAvailable(),
                 o.version());
     }
 

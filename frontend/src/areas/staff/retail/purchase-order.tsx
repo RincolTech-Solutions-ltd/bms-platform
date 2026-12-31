@@ -135,6 +135,12 @@ export function PurchaseOrderPage() {
   const opensApprovals = (me.permissions ?? []).includes('core.approvals.read');
   const approves = request !== undefined && o?.may_approve === true && opensApprovals;
   // "It waits already" is true until the request is answered: once the order was read again and waits no longer, those words go.
+  // Everybody who could approve it wrote, changed or sent it (the only administrator, most often), so no approval is promised.
+  const nobody = o?.approver_available === false && !approves;
+  const after = o?.may_withdraw === true ? ', cancel this request and send the order again' : '; whoever sent the order then cancels the request and sends it again';
+  const howOn = (me.permissions ?? []).includes('core.settings.manage')
+    ? <>Nobody else can approve it now. Add a second administrator. Or switch this approval off in <Link to="/staff/setup/approvals">Approval rules</Link>{after}.</>
+    : 'Nobody else can approve it now. Ask an administrator to add a second one, or to switch this approval off in Approval rules.';
   const decide = request && <ActionBar><Link className="btn rt-primary" to="/staff/approvals" hash={requestAnchor(request)}>Approve or reject</Link></ActionBar>;
   const refusal = send.error instanceof RetailError && send.error.code === 'order_waits_for_approval' && !request && order.dataUpdatedAt > send.submittedAt ? null : send.error;
   return (
@@ -146,7 +152,7 @@ export function PurchaseOrderPage() {
         <WaitingForApproval
           title="Waits for approval."
           what="The order is not sent yet."
-          who={approves ? 'You can approve it.' : `Nothing changes until ${holdsAt(me, PURCHASE_APPROVE, o?.branch_id) ? 'another' : 'an'} administrator approves it.`}
+          who={approves ? 'You can approve it.' : nobody ? howOn : `Nothing changes until ${holdsAt(me, PURCHASE_APPROVE, o?.branch_id) ? 'another' : 'an'} administrator approves it.`}
           see={o?.may_withdraw === true && opensApprovals && request}
         />
       )}

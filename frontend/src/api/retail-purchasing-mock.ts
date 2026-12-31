@@ -421,6 +421,7 @@ export function createPurchasingMock(env: PurchasingEnv): PurchasingMock {
     delete o.pending_approval_id;
     delete o.may_approve;
     delete o.may_withdraw;
+    delete o.approver_available;
   };
 
   return {
@@ -452,7 +453,7 @@ export function createPurchasingMock(env: PurchasingEnv): PurchasingMock {
           if (o.status !== 'draft') env.refuse(409, 'order_not_draft', 'This order has been sent already.');
           if (o.pending_approval_id) env.refuse(409, 'order_waits_for_approval', 'This order already waits for approval, so it was not sent again.');
           if ((o.total_minor ?? 0) >= MOCK_ORDER_APPROVAL_MINOR) {
-            Object.assign(o, { pending_approval_id: env.nextId('approval'), may_approve: false, may_withdraw: true });
+            Object.assign(o, { pending_approval_id: env.nextId('approval'), may_approve: false, may_withdraw: true, approver_available: true });
             return { executed: false, approval_id: o.pending_approval_id };
           }
           Object.assign(o, { status: 'sent', sent_at: new Date().toISOString(), sent_by: 'mock-user', version: (o.version ?? 1) + 1 });

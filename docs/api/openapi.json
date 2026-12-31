@@ -23465,6 +23465,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "approver_available" : {
+            "description" : "Whether anybody active in the business may decide that request now: false when everybody who holds retail.purchase.approve there wrote, last changed or sent the order. Only on one order while a request waits",
+            "type" : "boolean"
+          },
           "branch_id" : {
             "format" : "uuid",
             "type" : "string"

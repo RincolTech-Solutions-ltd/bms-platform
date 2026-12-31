@@ -23,6 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -209,8 +210,39 @@ class ApprovalService implements Approvals {
     public Reader reader(UUID approvalId) {
         Principal principal = CurrentPrincipal.require();
         return find(approvalId)
-                .map(r -> new Reader(canDecide(principal, r), canCancel(principal, r)))
-                .orElse(new Reader(false, false));
+                .map(r -> {
+                    boolean mine = canDecide(principal, r);
+                    return new Reader(mine, canCancel(principal, r), mine || waits(r) && somebodyMayDecide(r));
+                })
+                .orElse(new Reader(false, false, false));
+    }
+
+    /** Whether an active member of staff, neither the maker nor in conflict, holds what a checker needs in the request's branch. */
+    private boolean somebodyMayDecide(Row r) {
+        ApprovalAction action = actions.get(r.actionType());
+        if (action == null) {
+            return false;
+        }
+        Set<String> needed = new HashSet<>(action.extraCheckerPermissions(r.payload()));
+        needed.add(action.checkerPermission());
+        Set<UUID> excluded = new HashSet<>(action.conflictedDeciders(r.subjectId(), r.payload()));
+        excluded.add(r.requestedBy());
+        return jdbc.sql("""
+                        SELECT EXISTS (
+                          SELECT 1 FROM users u
+                           WHERE u.kind = 'staff' AND u.status = 'active' AND u.id NOT IN (:excluded)
+                             AND (SELECT count(DISTINCT rp.permission_key)
+                                    FROM user_role_assignments a
+                                    JOIN role_permissions rp ON rp.role_key = a.role_key AND rp.permission_key IN (:needed)
+                                   WHERE a.tenant_id = u.tenant_id AND a.user_id = u.id AND a.revoked_at IS NULL
+                                     AND (a.branch_id IS NULL OR a.branch_id = CAST(:branch AS uuid))) = :count)
+                        """)
+                .param("excluded", excluded)
+                .param("needed", needed)
+                .param("branch", r.branchId())
+                .param("count", needed.size())
+                .query(Boolean.class)
+                .single();
     }
 
     @Override
@@ -235,6 +267,16 @@ class ApprovalService implements Approvals {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean markStale(String actionType, UUID subjectId, String note) {
+        return endStale(actionType, subjectId, note, false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean endAsChanged(String actionType, UUID subjectId, String note) {
+        return endStale(actionType, subjectId, note, true);
+    }
+
+    private boolean endStale(String actionType, UUID subjectId, String note, boolean byCaller) {
         List<Row> pending = jdbc.sql(
                         "SELECT " + COLUMNS
                                 + " FROM approval_requests r LEFT JOIN users u ON u.id = r.requested_by"
@@ -249,16 +291,18 @@ class ApprovalService implements Approvals {
             after.put("action_type", row.actionType());
             after.put("subject_id", row.subjectId());
             after.put("note", note);
-            audit.record(
-                    new AuditLog.Entry(
-                            "core.approval.stale",
-                            "core.approval_request",
-                            row.id(),
-                            row.branchId(),
-                            Map.of("status", row.status()),
-                            after),
-                    row.requestedBy(),
-                    "system");
+            AuditLog.Entry entry = new AuditLog.Entry(
+                    "core.approval.stale",
+                    "core.approval_request",
+                    row.id(),
+                    row.branchId(),
+                    Map.of("status", row.status()),
+                    after);
+            if (byCaller) {
+                audit.record(entry);
+            } else {
+                audit.record(entry, row.requestedBy(), "system");
+            }
         }
         return !pending.isEmpty();
     }
@@ -440,6 +484,14 @@ class ApprovalService implements Approvals {
                 after));
     }
 
+    private static ApiException tryAgain() {
+        return new ApiException(
+                HttpStatus.CONFLICT,
+                "try_again",
+                "Try again",
+                "Another change to the same record was in progress. Nothing was changed; try again.");
+    }
+
     private Decided decide(Principal checker, UUID approvalId, String note) {
         Row row = lockVisible(checker, approvalId);
         ApprovalAction action = action(row.actionType());
@@ -456,7 +508,13 @@ class ApprovalService implements Approvals {
             return Decided.EXPIRED;
         }
         refuseMakerAndConflicts(checker, row, action);
-        Optional<Integer> current = action.subjectVersion(row.subjectId());
+        Optional<Integer> current;
+        try {
+            // An action may lock its subject here, so what is compared is what is executed (issue #1811).
+            current = action.subjectVersion(row.subjectId());
+        } catch (org.springframework.dao.PessimisticLockingFailureException e) {
+            throw tryAgain();
+        }
         if (current.isEmpty() || (row.subjectVersion() != null && !current.get().equals(row.subjectVersion()))) {
             setStatus(row, "stale", null, null, now);
             audit.record(transition(row, "core.approval.stale", "stale"));
@@ -481,11 +539,7 @@ class ApprovalService implements Approvals {
             // Another transaction held what this one needed (a status check of the same payment): nothing was changed
             // and
             // nothing is recorded against the request; the checker simply tries again.
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "try_again",
-                    "Try again",
-                    "Another change to the same record was in progress. Nothing was changed; try again.");
+            throw tryAgain();
         } catch (RuntimeException e) {
             log.error("approval {} execution failed", approvalId, e);
             throw new ExecutionFailed("internal_error", e);

@@ -177,6 +177,13 @@ final class OrdersApi {
                             "Whether the caller asked for that approval, so may cancel the request. Only on one order while a request waits")
             Boolean mayWithdraw,
 
+            @Schema(
+                    description =
+                            "Whether anybody active in the business may decide that request now: false when everybody who holds"
+                                    + " retail.purchase.approve there wrote, last changed or sent the order. Only on one order while a"
+                                    + " request waits")
+            Boolean approverAvailable,
+
             @Schema(description = "Send as If-Match when editing")
             int version) {}
 

@@ -526,9 +526,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   a press anywhere on the page. Rules 10, 15, 53, 58, 64 and 67 of `docs/ui-rules.md`. Tests: `LineTable.dom.test.tsx`, `SettingRow.dom.test.tsx`,
   `phone-leftovers.dom.test.tsx`, `layout/phone-faults.layout.test.ts`.
 - **Built (an order that waits for approval says so, issue #1811, FR-RET-157):** no migration, no permission. `Approvals.waiting` (the requests that
-  wait now, by subject) and `Approvals.reader` (`can_decide` and `can_cancel` as the queue has them) are for any module whose record should say that
-  it waits; the purchase order answers `pending_approval_id`, `may_approve` and `may_withdraw`, 409 `order_waits_for_approval` for a second send, and a
-  change or a cancel ends the request. `/staff/approvals#approval-<id>` stands on that request, of any branch (`requestAnchor`, `retail/ui.tsx`).
+  wait now, by subject) and `Approvals.reader` (`can_decide` and `can_cancel` as the queue has them, and whether anybody may decide it) are for any module whose record should say that
+  it waits; the purchase order answers `pending_approval_id`, `may_approve`, `may_withdraw` and `approver_available`, 409 `order_waits_for_approval` for a second send, and a
+  change or a cancel ends the request (`Approvals.endAsChanged`, audited as whoever did it). The version an approval compares is read with the order
+  locked, so a change being saved is never sent on the old approval. `/staff/approvals#approval-<id>` stands on that request, of any branch (`requestAnchor`, `retail/ui.tsx`).
   With very large text a `LineTable` keeps the price under its quantity. Tests: `RetailTradePurchasingIT`, `purchasing-pages.dom.test.tsx`,
   `approvals.dom.test.tsx`, `layout/phone-faults.layout.test.ts`.
 - **Built (slow movers on Stock health, issue #414, FR-RET-64):** reports only, no migration, no permission: `slow_movers` in

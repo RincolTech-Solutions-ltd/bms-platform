@@ -22237,6 +22237,8 @@ export interface components {
             approval_id?: string;
             /** Format: uuid */
             approved_by?: string;
+            /** @description Whether anybody active in the business may decide that request now: false when everybody who holds retail.purchase.approve there wrote, last changed or sent the order. Only on one order while a request waits */
+            approver_available?: boolean;
             /** Format: uuid */
             branch_id?: string;
             cancel_reason?: string;

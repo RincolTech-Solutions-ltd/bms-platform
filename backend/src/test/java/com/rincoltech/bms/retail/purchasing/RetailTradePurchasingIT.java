@@ -8,7 +8,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import com.rincoltech.bms.testsupport.HeldLocks;
 import java.math.BigDecimal;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -19,6 +22,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -783,9 +787,10 @@ class RetailTradePurchasingIT extends IntegrationTest {
     @Test
     void changingOrCancellingAWaitingOrderEndsItsRequest() {
         threshold(1_000);
+        RetailTestSupport editor = new RetailTestSupport(http, t);
         UUID id = uuid(draft(hq, orderLine(product, "10", 100)), "id");
         String first = asked(id);
-        ResponseEntity<JsonNode> changed = api.call(
+        ResponseEntity<JsonNode> changed = editor.call(
                 HttpMethod.PUT,
                 "/purchase-orders/" + id,
                 orderBody(supplier, hq, orderLine(product, "11", 100)),
@@ -797,16 +802,201 @@ class RetailTradePurchasingIT extends IntegrationTest {
         assertThat(changed.getStatusCode()).as("%s", changed.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(changed.getBody().has("pending_approval_id")).isFalse();
         String second = asked(id);
-        ResponseEntity<JsonNode> cancelled =
-                keyed("/purchase-orders/" + id + "/cancel", Map.of("reason", "Ordered twice"), BUYER, "*");
+        ResponseEntity<JsonNode> cancelled = editor.postKeyed(
+                "/purchase-orders/" + id + "/cancel", Map.of("reason", "Ordered twice"), BUYER, "*", key());
         assertThat(cancelled.getStatusCode()).as("%s", cancelled.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(cancelled.getBody().has("pending_approval_id")).isFalse();
         for (String ended : List.of(first, second)) {
+            // The history of the request names who changed or cancelled the order, not whoever asked.
+            assertThat(scalar(
+                            "SELECT count(*) FROM audit_log WHERE entity_id = ?::uuid AND action = 'core.approval.stale'"
+                                    + " AND actor_user_id = ? AND actor_kind = 'staff'",
+                            ended,
+                            editor.userId()))
+                    .isEqualTo(1);
             assertThat(scalar(
                             "SELECT count(*) FROM approval_requests WHERE id = ?::uuid AND status = 'stale' AND decision_note IS NOT NULL",
                             ended))
                     .isEqualTo(1);
         }
+    }
+
+    /** The order changed to eleven of the item, by a colleague who read it as it was. */
+    ResponseEntity<JsonNode> change(RetailTestSupport who, UUID id, String etag) {
+        return who.call(
+                HttpMethod.PUT,
+                "/purchase-orders/" + id,
+                orderBody(supplier, hq, orderLine(product, "11", 100)),
+                BUYER,
+                "*",
+                Map.of("If-Match", etag));
+    }
+
+    String status(String approval) {
+        return TestDatabase.owner()
+                .sql("SELECT status FROM approval_requests WHERE id = ?::uuid")
+                .param(approval)
+                .query(String.class)
+                .single();
+    }
+
+    /** A change that is being saved while the approval arrives: the changed order is never sent on the approval of the old one. */
+    @Test
+    void anApprovalWaitsForAChangeBeingSavedAndFindsTheOrderChanged() throws Exception {
+        threshold(1_000);
+        RetailTestSupport checker = new RetailTestSupport(http, t);
+        UUID id = uuid(draft(hq, orderLine(product, "10", 100)), "id");
+        String approval = asked(id);
+        String etag = api.get("/purchase-orders/" + id, BUYER).getHeaders().getETag();
+        try (Connection holder = TestDatabase.ownerDataSource().getConnection()) {
+            holder.setAutoCommit(false);
+            // The change has locked the order and stands still at its lines.
+            HeldLocks.run(holder, "SELECT 1 FROM retail_purchase_order_lines WHERE order_id = ? FOR UPDATE", id);
+            CompletableFuture<ResponseEntity<JsonNode>> changing =
+                    HeldLocks.sentAndWaitingFor(holder, () -> change(api, id, etag));
+            CompletableFuture<ResponseEntity<JsonNode>> approving = HeldLocks.sentAndWaitingBehind(
+                    holder, () -> decide(approval, checker, BUYER + ",core.approvals.read"));
+            holder.rollback();
+            ResponseEntity<JsonNode> changed = changing.get(20, TimeUnit.SECONDS);
+            assertThat(changed.getStatusCode()).as("%s", changed.getBody()).isEqualTo(HttpStatus.OK);
+            ResponseEntity<JsonNode> decided = approving.get(20, TimeUnit.SECONDS);
+            assertThat(decided.getStatusCode()).as("%s", decided.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+            assertThat(code(decided)).isEqualTo("subject_changed");
+        }
+        JsonNode now = order(id);
+        assertThat(now.get("status").asString()).isEqualTo("draft");
+        assertThat(now.get("total_minor").asLong()).isEqualTo(1_100);
+        assertThat(now.has("pending_approval_id")).isFalse();
+        assertThat(status(approval)).isEqualTo("stale");
+    }
+
+    /** The other way round: the approval is first, so the order goes as it was approved and the change is refused. */
+    @Test
+    void aChangeThatArrivesDuringTheApprovalIsRefusedAndTheOrderGoesAsApproved() throws Exception {
+        threshold(1_000);
+        RetailTestSupport checker = new RetailTestSupport(http, t);
+        UUID id = uuid(draft(hq, orderLine(product, "10", 100)), "id");
+        String approval = asked(id);
+        String etag = api.get("/purchase-orders/" + id, BUYER).getHeaders().getETag();
+        try (Connection holder = TestDatabase.ownerDataSource().getConnection()) {
+            holder.setAutoCommit(false);
+            HeldLocks.run(holder, "SELECT 1 FROM retail_purchase_orders WHERE id = ? FOR UPDATE", id);
+            CompletableFuture<ResponseEntity<JsonNode>> approving = HeldLocks.sentAndWaitingFor(
+                    holder, () -> decide(approval, checker, BUYER + ",core.approvals.read"));
+            CompletableFuture<ResponseEntity<JsonNode>> changing =
+                    HeldLocks.sentAndWaitingBehind(holder, () -> change(api, id, etag));
+            holder.rollback();
+            ResponseEntity<JsonNode> decided = approving.get(20, TimeUnit.SECONDS);
+            assertThat(decided.getStatusCode()).as("%s", decided.getBody()).isEqualTo(HttpStatus.OK);
+            assertThat(changing.get(20, TimeUnit.SECONDS).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        }
+        JsonNode now = order(id);
+        assertThat(now.get("status").asString()).isEqualTo("sent");
+        assertThat(now.get("total_minor").asLong()).isEqualTo(1_000);
+        assertThat(status(approval)).isEqualTo("approved");
+    }
+
+    /**
+     * A lock the approval cannot get is "try again", and nothing is decided. The deadlock is made here: PostgreSQL ends the one
+     * that waited first, unless this machine took a second to close the circle, so a new order is tried then.
+     */
+    @Test
+    void anApprovalThatCannotLockTheOrderIsTriedAgainAndDecidesNothing() throws Exception {
+        threshold(1_000);
+        RetailTestSupport checker = new RetailTestSupport(http, t);
+        for (int attempt = 0; attempt < 5; attempt++) {
+            UUID id = uuid(draft(hq, orderLine(product, "10", 100)), "id");
+            String approval = asked(id);
+            try (Connection holder = TestDatabase.ownerDataSource().getConnection()) {
+                holder.setAutoCommit(false);
+                HeldLocks.run(holder, "SELECT 1 FROM retail_purchase_orders WHERE id = ? FOR UPDATE", id);
+                CompletableFuture<ResponseEntity<JsonNode>> approving = HeldLocks.sentAndWaitingFor(
+                        holder, () -> decide(approval, checker, BUYER + ",core.approvals.read"));
+                try {
+                    HeldLocks.run(
+                            holder,
+                            "SELECT 1 FROM approval_requests WHERE id = ? FOR UPDATE",
+                            UUID.fromString(approval));
+                } catch (SQLException thisOneEnded) {
+                    holder.rollback();
+                    approving.get(20, TimeUnit.SECONDS);
+                    continue;
+                }
+                holder.rollback();
+                ResponseEntity<JsonNode> decided = approving.get(20, TimeUnit.SECONDS);
+                assertThat(decided.getStatusCode()).as("%s", decided.getBody()).isEqualTo(HttpStatus.CONFLICT);
+                assertThat(code(decided)).isEqualTo("try_again");
+            }
+            assertThat(order(id).get("status").asString()).isEqualTo("draft");
+            assertThat(status(approval)).isEqualTo("pending");
+            assertThat(decide(approval, checker, BUYER + ",core.approvals.read").getStatusCode())
+                    .isEqualTo(HttpStatus.OK);
+            return;
+        }
+        throw new AssertionError("the approval never was the one that ended");
+    }
+
+    /** An administrator of the business, as the approvals count them. */
+    void administrator(UUID user) {
+        TestDatabase.owner()
+                .sql(
+                        "INSERT INTO users (id, tenant_id, kind, full_name, email, status) VALUES (?, ?, 'staff', 'Test Admin 01', ?, 'active')")
+                .params(user, t.tenantId(), "test.admin." + user + "@example.invalid")
+                .update();
+        TestDatabase.owner()
+                .sql("INSERT INTO user_role_assignments (id, tenant_id, user_id, role_key, granted_by)"
+                        + " VALUES (?, ?, ?, 'tenant_admin', ?)")
+                .params(UUID.randomUUID(), t.tenantId(), user, user)
+                .update();
+    }
+
+    @Test
+    void aWaitingOrderSaysWhetherAnybodyMayApproveIt() {
+        threshold(1_000);
+        administrator(api.userId());
+        UUID id = uuid(draft(hq, orderLine(product, "10", 100)), "id");
+        assertThat(order(id).has("approver_available")).isFalse();
+        asked(id);
+        // The only administrator sent it: nobody can approve it.
+        assertThat(orderAs(api, id, BUYER).get("approver_available").asBoolean())
+                .isFalse();
+        // The administrator of another business does not count.
+        TestDatabase.Fixture other = TestDatabase.tenant("retail-trade-approver-other", false, true);
+        UUID theirs = UUID.randomUUID();
+        TestDatabase.Fixture ours = t;
+        t = other;
+        administrator(theirs);
+        t = ours;
+        assertThat(orderAs(api, id, BUYER).get("approver_available").asBoolean())
+                .isFalse();
+        // A second administrator may; one whose account is closed may not.
+        RetailTestSupport second = new RetailTestSupport(http, t);
+        administrator(second.userId());
+        assertThat(orderAs(api, id, BUYER).get("approver_available").asBoolean())
+                .isTrue();
+        assertThat(rowAs(api, id, BUYER).has("approver_available")).isFalse();
+        TestDatabase.owner()
+                .sql("UPDATE users SET status = 'deactivated' WHERE id = ?")
+                .param(second.userId())
+                .update();
+        assertThat(orderAs(api, id, BUYER).get("approver_available").asBoolean())
+                .isFalse();
+        TestDatabase.owner()
+                .sql("UPDATE users SET status = 'active' WHERE id = ?")
+                .param(second.userId())
+                .update();
+        // The second one changed the order and the first sent it again: again nobody.
+        assertThat(change(
+                                second,
+                                id,
+                                api.get("/purchase-orders/" + id, BUYER)
+                                        .getHeaders()
+                                        .getETag())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        asked(id);
+        assertThat(orderAs(api, id, BUYER).get("approver_available").asBoolean())
+                .isFalse();
     }
 
     @Test

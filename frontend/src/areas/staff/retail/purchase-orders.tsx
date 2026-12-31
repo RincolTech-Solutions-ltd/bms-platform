@@ -82,7 +82,7 @@ export function PurchaseOrdersPage() {
             <RecordLines
               label="Purchase orders" heads={heads} to={(id) => ({ to: '/staff/retail/purchase-orders/$orderId', params: { orderId: id } })}
               lines={list.rows.map((o) => ({
-                id: o.id ?? '', name: o.supplier_name, note: o.order_no ?? '', more: [`${o.line_count ?? 0} ${o.line_count === 1 ? 'item' : 'items'}`, o.expected_on && `expected ${showDate(o.expected_on)}`].filter(Boolean).join(', '),
+                id: o.id ?? '', name: o.supplier_name, note: o.order_no ?? '', parts: [`${o.line_count ?? 0} ${o.line_count === 1 ? 'item' : 'items'}`, ...(o.expected_on ? [`expected ${showDate(o.expected_on)}`] : [])],
                 first: orderWaits(o) ? <span className="record-state">{orderStateWords(o)}</span> : orderStateWords(o), second: showDate(o.ordered_on), amount: o.total_minor ?? 0,
               }))}
             />
