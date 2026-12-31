@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider } from '@tanstack/react-router';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Me } from '../src/api/client';
 import { mockMe } from '../src/api/retail-mock';
@@ -16,16 +17,17 @@ import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
 // The page turn-on-card.layout.test.ts lays out in a real browser (issue #1779): the card above Home, or with ?page=1 the switch of the
-// Notifications page. A tap ends as ?end= says: on, blocked, failed, refused (then the device cannot be checked) or busy; end=unsure cannot be checked from the start. ?theme=dark draws the dark theme. The device is a fake.
+// Notifications page. A tap ends as ?end= says: on, blocked, failed, refused (then the device cannot be checked) or busy; end=unsure cannot be checked from the start, and end=stopped was signed out everywhere. ?theme=dark draws the dark theme. The device is a fake.
 
 const query = new URLSearchParams(window.location.search);
 const end = query.get('end') ?? 'on';
-try { localStorage.clear(); localStorage.setItem('bms.theme', query.get('theme') ?? 'light'); } catch { /* a blocked storage draws the light theme */ }
+try { localStorage.clear(); if (end === 'stopped') localStorage.setItem('bms.push.ask', JSON.stringify({ notNow: 0, at: 0, done: true })); localStorage.setItem('bms.theme', query.get('theme') ?? 'light'); } catch { /* a blocked storage draws the light theme */ }
 
-let state: PushState = 'off';
+let state: PushState = end === 'stopped' ? 'stopped' : 'off';
 let unsure = end === 'unsure';
 const push = {
-  state: () => (unsure ? Promise.reject(new PushFailed('refused')) : Promise.resolve(state)),
+  state: () => late ? new Promise<PushState>((done) => { (window as unknown as { answer: () => void }).answer = () => done(state); }) : (unsure ? Promise.reject(new PushFailed('refused')) : Promise.resolve(state)),
+  allowed: () => state === 'stopped' || state === 'on',
   disable: () => {
     unsure = false;
     return Promise.resolve((state = 'off'));
@@ -37,7 +39,7 @@ const push = {
       unsure = true;
       return Promise.reject(new PushFailed('refused'));
     }
-    state = end as PushState;
+    state = end === 'stopped' ? 'on' : (end as PushState);
     return Promise.resolve(state);
   },
 } as unknown as ReturnType<typeof createPush>;
@@ -46,6 +48,18 @@ const me = { ...mockMe('admin'), modules: ['retail'], tours: { 'tours-off': { st
 const branch = me.branches?.[0]?.id ?? '';
 const ignore = () => undefined;
 const page = query.has('page');
+const late = query.has('late');
+
+/** ?late=1 is a work page, open before the device's answer (window.answer) comes; Next page opens another one. */
+function Walk() {
+  const [at, setAt] = useState(late ? '/staff/approvals' : '/staff');
+  return (
+    <>
+      <TurnOnCard push={push} page={at} />
+      {late && <main><Card title="Test request"><button type="button" className="btn-primary">Approve</button> <button type="button" onClick={() => setAt('/staff/money')}>Next page</button></Card></main>}
+    </>
+  );
+}
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <RouterContextProvider router={layoutRouter(page ? '/staff/notifications' : '/staff')}>
@@ -55,8 +69,8 @@ createRoot(document.getElementById('root') as HTMLElement).render(
           <div className="app-shell"><div className="app-content"><div className="nav-layout">
             <div className="nav-layout-main">
               <StaffBar me={me} branch={branch} onBranch={ignore} onSignOut={ignore} onSignOutEverywhere={ignore} onMyDetails={ignore} />
-              {!page && <TurnOnCard push={push} />}
-              {page ? (
+              {!page && <Walk />}
+              {late ? null : page ? (
                 <main className="rt ln settings-page">
                   <PageTitle title="Notifications" />
                   <section className="rt-card stack"><PushToggle push={push} /></section>

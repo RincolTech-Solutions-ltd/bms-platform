@@ -16,6 +16,7 @@ import { SignOutWarning } from '../../offline/sign-out-warning';
 import { OthersWaitingNote, SyncStatus } from '../../offline/sync-status';
 import { InstallPrompt } from '../../install/InstallPrompt';
 import { NewLogoCard } from '../../install/NewIcon';
+import { useDrawnPage } from '../../app/drawn-page';
 import { createPush } from '../../push/push';
 import { TurnOnCard } from '../../push/TurnOnCard';
 import { TourProvider } from '../../tour/host';
@@ -315,6 +316,7 @@ function StaffLayout() {
     if (signedIn && !mock) void push.sync();
   }, [signedIn, mock]);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const drawnPage = useDrawnPage();
   // Feedback sends the page the person came from (issue #447).
   useEffect(() => rememberPage(pathname), [pathname]);
   // Issue #1348: off the screen a sign-in brought the person back to, a kept add sheet no longer opens again.
@@ -458,7 +460,7 @@ function StaffLayout() {
               <InstallPrompt />
               <OthersWaitingNote />
               {!mock && <NewLogoCard />}
-              {!mock && <TurnOnCard push={push} />}
+              {!mock && <TurnOnCard push={push} page={drawnPage} />}
               {profile.mfa_enabled && recoveryCodesLeft <= 2 && (
                 <p role="status" className="alert alert-warning">
                   You have {recoveryCodesLeft} recovery codes left. Ask an admin to reset your MFA if you run out.

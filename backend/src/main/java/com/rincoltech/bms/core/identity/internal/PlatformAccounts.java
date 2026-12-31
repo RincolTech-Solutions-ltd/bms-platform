@@ -218,6 +218,11 @@ class PlatformAccounts implements Accounts {
         return sessions;
     }
 
+    @Override
+    public int endEverywhere(UUID userId, String reason, Instant at) {
+        return sessions.revokeAllOf(userId, reason, at);
+    }
+
     private static Account map(ResultSet rs, int n) throws SQLException {
         return new Account(
                 rs.getObject("id", UUID.class),

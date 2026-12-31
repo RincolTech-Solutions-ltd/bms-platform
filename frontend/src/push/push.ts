@@ -1,11 +1,15 @@
 import { type PushApi, PushError, pushApi } from '../api/push';
+import { forgetStoppedNotNow } from './turn-on';
 
 // Notifications on this device (ADR-050). The page asks for permission only when a person taps the switch, never on page load: a
 // permission prompt nobody asked for is refused by habit, and on a phone a refusal is hard to undo. Everything that touches the
 // browser goes through a small environment object, so the rules here are tested without a browser.
 
-/** What the switch shows. `unsupported`: this browser cannot (an iPhone before the app is on its home screen). */
-export type PushState = 'unsupported' | 'not_offered' | 'blocked' | 'off' | 'on';
+/**
+ * What the switch shows. `unsupported`: this browser cannot (an iPhone before the app is on its home screen). `stopped`: off, because the
+ * device was removed or its person signed out everywhere, and it stays so until a tap here (issue #1792).
+ */
+export type PushState = 'unsupported' | 'not_offered' | 'blocked' | 'off' | 'stopped' | 'on';
 
 export interface PushSubscriptionLike {
   endpoint: string;
@@ -112,10 +116,36 @@ let deviceId: string | null = null;
 let listedBefore: { ids: Set<string>; until: number } | null = null;
 /** After this a device in the list may be another one of the same person, turned on since. */
 export const LISTED_MS = 5 * 60_000;
-/** Counts sign-outs and turnings off, so nothing that is still trying registers the device after one. */
-let endings = 0;
-/** The last tap here was off: a subscription that a slow browser still makes after it is not to be registered at the next open. */
-let turnedOff = false;
+// Counts sign-outs and turnings off, so nothing that is still trying registers the device after one, and says whether the last tap here
+// was off: a subscription that a slow browser still makes after it is not to be registered at the next open. `7:off` in the storage, so a
+// window hears the off that was tapped in another (issue #1792).
+const ENDINGS_KEY = 'bms.push.endings';
+/** The same, only while the storage cannot keep it. */
+let endingsHere: string | null = null;
+
+function endings(): { count: number; off: boolean } {
+  let text = endingsHere;
+  try {
+    text ??= localStorage.getItem(ENDINGS_KEY);
+  } catch {
+    // Private mode: nothing was kept.
+  }
+  const [count, last] = (text ?? '').split(':');
+  return { count: Number(count) || 0, off: last === 'off' };
+}
+
+function keepEndings(count: number, off: boolean): void {
+  const text = `${count}:${off ? 'off' : 'on'}`;
+  endingsHere = null;
+  try {
+    localStorage.setItem(ENDINGS_KEY, text);
+  } catch {
+    endingsHere = text;
+  }
+}
+
+/** The server said that this device stays off until a tap (issue #1792). It says so again each time the app opens. */
+let stopped = false;
 /** The quiet registering that runs as the staff area opens: what is shown waits for it. */
 let syncing: Promise<void> | null = null;
 /** Why that registering did not go through: this device may then be on although its id is not known here. */
@@ -169,6 +199,9 @@ function keepId(id: string | null): void {
 
 /** The error of a request that got no answer of our server, so whether it was done is not known. */
 const unanswered = (e: unknown) => !(e instanceof PushError) || e.code === 'app_updating';
+
+/** A failure to look or to register quietly, with the step that says what to do about it. */
+const asFailed = (e: unknown) => (e instanceof PushFailed ? e : new PushFailed(unanswered(e) ? 'no_answer' : 'refused', e));
 
 /** Sends what is safe to repeat until it is answered, TRIES times. A late answer to an earlier try counts too. */
 async function answerTo<T>(send: () => Promise<T>, goOn: () => boolean = () => true): Promise<T> {
@@ -302,8 +335,8 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
    * a failure only when the browser kept the subscription and the server still has the device, or cannot be asked.
    */
   async function turnOff(id: string | null): Promise<PushState> {
-    endings++;
-    turnedOff = true;
+    keepEndings(endings().count + 1, true);
+    stopped = false;
     noteOff(offNote() ?? '');
     const registration = await env.registration(READY_MS);
     const subscription = registration ? await within(registration.pushManager.getSubscription(), LOOK_MS) : null;
@@ -363,17 +396,18 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
     const kept = listedBefore && Date.now() < listedBefore.until ? listedBefore : null;
     const before = kept?.ids ?? (await within(listed, TRY_MS).catch(() => null));
     if (!stillHere()) {
-      if (turnedOff) noteOff(offNote() ?? '');
+      if (endings().off) noteOff(offNote() ?? '');
       return 'off';
     }
     const old = offNote();
-    turnedOff = false;
+    keepEndings(endings().count, false);
     noteOff(null);
     // The address an earlier turning off left with the server is not this one any more.
     if (old && old !== subscription.endpoint) void api.unsubscribe(old).catch(() => undefined);
     try {
-      const device = await answerTo(() => api.subscribe(body(subscription)), stillHere);
+      const device = await answerTo(() => api.subscribe(body(subscription), true), stillHere);
       if (!stillHere()) return 'off';
+      stopped = false;
       keepId(device.id ?? null);
       return 'on';
     } catch (e) {
@@ -383,6 +417,7 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
       const id = knownId();
       const mine = now && (id && now.has(id) ? id : before && [...now].find((one) => !before.has(one)));
       if (mine) {
+        stopped = false;
         keepId(mine);
         return 'on';
       }
@@ -391,26 +426,39 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
     }
   }
 
+  async function look(): Promise<PushState> {
+    if (!env.supported()) return 'unsupported';
+    const config = await api.config();
+    if (!config.enabled) return 'not_offered';
+    if (env.permission() === 'denied') return 'blocked';
+    if (env.permission() !== 'granted') return 'off';
+    // First what runs as the app opens: it may be ending a turning off, and a tap in the middle of that would be undone.
+    await syncing;
+    const subscription = await (await env.registration())?.pushManager.getSubscription();
+    if (!subscription) return 'off';
+    // The browser's own word is not enough: on is when the server has this device for the person signed in (issue #1779).
+    // No id is kept here, so the quiet registering did not go through: asked once more, since Off could be false (issue #1782).
+    const doubt = () => !stopped && !knownId() && (unsure !== null || offNote() === null);
+    if (doubt()) await push.sync();
+    const id = knownId();
+    // An id kept since then: turned on in another window.
+    if (stopped && !id) return 'stopped';
+    const devices = await api.list();
+    if (doubt() && devices.length > 0) throw unsure ?? new PushFailed('no_answer');
+    return id && devices.some((device) => device.id === id) ? 'on' : 'off';
+  }
+
   const push = {
-    /** What the switch shows now. Never asks for anything. */
+    /** Whether this browser allowed notifications. Asks nobody anything. */
+    allowed: (): boolean => env.supported() && env.permission() === 'granted',
+
+    /** What the switch shows now. Never asks for anything. Throws PushFailed when this device could not be checked. */
     async state(): Promise<PushState> {
-      if (!env.supported()) return 'unsupported';
-      const config = await api.config();
-      if (!config.enabled) return 'not_offered';
-      if (env.permission() === 'denied') return 'blocked';
-      if (env.permission() !== 'granted') return 'off';
-      // First what runs as the app opens: it may be ending a turning off, and a tap in the middle of that would be undone.
-      await syncing;
-      const subscription = await (await env.registration())?.pushManager.getSubscription();
-      if (!subscription) return 'off';
-      // The browser's own word is not enough: on is when the server has this device for the person signed in (issue #1779).
-      // No id is kept here, so the quiet registering did not go through: asked once more, since Off could be false (issue #1782).
-      const doubt = () => !knownId() && (unsure !== null || offNote() === null);
-      if (doubt()) await push.sync();
-      const id = knownId();
-      const devices = await api.list();
-      if (doubt() && devices.length > 0) throw unsure ?? new PushFailed('no_answer');
-      return id && devices.some((device) => device.id === id) ? 'on' : 'off';
+      try {
+        return await look();
+      } catch (e) {
+        throw asFailed(e);
+      }
     },
 
     /**
@@ -420,12 +468,14 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
      */
     async enable(): Promise<PushState> {
       if (!env.supported()) return 'unsupported';
-      const from = endings;
+      const from = endings().count;
       try {
         const permission = env.permission() === 'default' ? await question(env) : env.permission();
         if (permission === 'denied') return 'blocked';
         if (permission !== 'granted') return 'off';
-        return await register(() => endings === from);
+        const next = await register(() => endings().count === from);
+        if (next === 'on') forgetStoppedNotNow();
+        return next;
       } catch (e) {
         if (env.permission() === 'denied') return 'blocked';
         throw report(e, 'on', 'Notifications not turned on');
@@ -445,16 +495,16 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
     /**
      * Remove, under Your devices. For this device it is the same as the switch off, or the next open would register it again (issue
      * #1782). Which one this is must be known first, so where it is not the device is registered once more, which answers with its id;
-     * without that answer nothing is removed.
+     * without that answer nothing is removed. A device the server keeps off is not in the list, so it is another one then.
      */
     async remove(id: string): Promise<void> {
       try {
         await syncing;
-        if (env.supported() && !knownId() && offNote() === null && env.permission() === 'granted') {
+        if (env.supported() && !stopped && !knownId() && offNote() === null && env.permission() === 'granted') {
           const registration = await env.registration(READY_MS);
           const held = async () => (await registration?.pushManager.getSubscription()) ?? null;
           if (await held()) await push.sync();
-          if (!knownId() && (await held())) throw unsure ?? new PushFailed('refused');
+          if (!stopped && !knownId() && (await held())) throw unsure ?? new PushFailed('refused');
         }
         if (env.supported() && id === knownId()) await turnOff(id);
         else
@@ -470,12 +520,14 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
      * Run each time the staff area opens: a device that already has permission and a subscription is registered again under the
      * person now signed in (this is what moves a shared device to the next person, and what restores it after a sign-out). Quiet:
      * it never asks for permission and never shows an error. A device turned off here is not registered: what is left of that is done.
+     * It never says that it was tapped, so the server refuses a device that must stay off until a tap (issue #1792).
      */
     async sync(): Promise<void> {
-      const from = endings;
-      const stillHere = () => endings === from;
+      const from = endings().count;
+      const stillHere = () => endings().count === from;
       const run = (async () => {
         unsure = null;
+        stopped = false;
         try {
           if (!env.supported()) return;
           if (offNote() !== null) return await finishOff();
@@ -483,13 +535,21 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
           const config = await api.config();
           if (!config.enabled || !config.publicKey) return;
           const registration = await env.registration();
-          if (!registration || !(await registration.pushManager.getSubscription())) return;
+          const held = await registration?.pushManager.getSubscription();
+          if (!held) return;
+          if (!sameKey(held.options?.applicationServerKey, keyBytes(config.publicKey))) {
+            // The server knows a device that must stay off by its address, which is about to change: asked while it is still this one.
+            await within(api.subscribe(body(held)), TRY_MS);
+            if (!stillHere()) return;
+          }
           // After a change of the server's key the browser subscribes again, which a slow push service makes long (issue #1782).
           const until = Date.now() + READY_MS;
           const subscription = await currentSubscription(env, config.publicKey, () => Math.max(1_000, until - Date.now()));
+          // Nothing can be sent to the address of before.
+          if (subscription.endpoint !== held.endpoint) void api.unsubscribe(held.endpoint).catch(() => undefined);
           if (!stillHere()) {
             // Turned off meanwhile: a subscription made since then goes at the next open. After a sign-out the browser keeps it.
-            if (turnedOff) noteOff(offNote() ?? '');
+            if (endings().off) noteOff(offNote() ?? '');
             return;
           }
           // A late answer still gives the id.
@@ -497,8 +557,13 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
             if (stillHere()) keepId(device.id ?? null);
           }), TRY_MS);
         } catch (e) {
+          if (e instanceof PushError && e.code === 'push_device_off') {
+            stopped = stillHere();
+            if (stopped) keepId(null);
+            return;
+          }
           // Notifications are a convenience: a failure here is not worth the person's attention.
-          unsure = e instanceof PushFailed ? e : new PushFailed(unanswered(e) ? 'no_answer' : 'refused', e);
+          unsure = asFailed(e);
         }
       })();
       syncing = run;
@@ -508,7 +573,9 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
 
     /** On sign-out: this device stops receiving this person's notifications. The browser keeps its subscription. */
     async forget(): Promise<void> {
-      endings++;
+      const last = endings();
+      keepEndings(last.count + 1, last.off);
+      stopped = false;
       try {
         if (!env.supported()) return;
         const subscription = await (await env.registration())?.pushManager.getSubscription();

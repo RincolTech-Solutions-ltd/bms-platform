@@ -22,6 +22,9 @@ server's own list has been read.
 
 Amended for issue #1782 (Dec 2026): decision 12b. Off, and Remove on this device, hold after a lost answer and after the app is opened again.
 
+Amended for issue #1792 (Dec 2026): decision 12c. The server remembers a device that was removed, or whose person was signed out everywhere, and
+only a tap there turns it on again. Decision 5 stands for an ordinary sign-out.
+
 ## Context
 
 The staff app is a PWA (ADR-009) with a service worker, but it was not installable in any way a person would recognise: the manifest
@@ -100,7 +103,7 @@ protocol), who may be pushed to and how a device belongs to a person, which even
    endpoint is the device, so it is unique within the tenant: when a second person turns notifications on from a device the first
    person used, the row moves to them, and the first person stops hearing. A person keeps at most ten devices, the least recently
    used going first. Sign-out removes this device's row on the server (the browser keeps its subscription), and the staff area
-   registers the device again, quietly, under whoever is signed in next, but only if that browser already holds a subscription and permission (so a shared device is registered for the next person only after someone on it turned notifications on; a person who never did is never registered without their own tap); turning the switch off removes both, and so does Remove on this device (decision 12b).
+   registers the device again, quietly, under whoever is signed in next, but only if that browser already holds a subscription and permission (so a shared device is registered for the next person only after someone on it turned notifications on; a person who never did is never registered without their own tap); turning the switch off removes both, and so does Remove on this device (decision 12b). A device that was removed, or signed out everywhere, is not registered this way (decision 12c).
 6. **Routes are the caller's own.** `GET /notifications/push/config`, `GET` and `POST /notifications/push/subscriptions`,
    `POST /notifications/push/subscriptions/unsubscribe`, `DELETE /notifications/push/subscriptions/{device_id}`: all
    `authenticated` for a staff principal with no permission, because the user is the principal and never a parameter. The API
@@ -170,16 +173,53 @@ protocol), who may be pushed to and how a device belongs to a person, which even
     - Remove on this device is the same as the switch off. Which one this is, is the kept id; where none is kept the device is registered
       once more, which answers with it, and with no answer or a refusal nothing is removed and the page says so. A removal is sent again after a lost
       answer, and "no such device" is then what was asked for.
-    - Remove of **another** device deletes its row only. That device registers itself again when its owner opens BMS on it, signed in:
-      from here it looks like a device after a sign-out. Sign out everywhere ends the
-      sessions and deletes no row, so alone it does not stop the notifications of a lost phone. The way is Sign out everywhere, sign in
-      again, then Remove the lost phone, which can then not register again; both help articles say so. The server's part is issue #1792.
+    - Remove of **another** device, and Sign out everywhere, are decision 12c.
     - Where the quiet registering got no answer or was refused, and no id is kept, the switch does not say Off, which could be false: it asks once more,
       then says that it could not check, with Try again and Turn off on this device there. The second is the way out where the server goes on
-      refusing this browser: it always works, and after it other devices can be removed from here again.
+      refusing this browser: it does not need the server, and after it other devices can be removed from here again.
     - After a change of the server's key the quiet registering gives the browser 30 seconds to subscribe again, not 2. The 2 seconds for the
       worker stay.
     - The code of a failed turning off or removal keeps its cause (`off:no_answer:TypeError`, `remove:refused:internal_error`).
+
+    **12c. A lost phone is one tap, and the server decides (issue #1792).** A device removed from a laptop registered itself again when BMS was
+    opened on it, and Sign out everywhere ended the sessions only, so a lost phone went on showing notifications.
+    - Table `push_device_endings` (migration V206) holds one row for each device where notifications ended: the hash of its address, whose it was, and
+      `stays_off`. It holds no address and no key, so nothing can be sent from it. The row goes when the device is registered again.
+    - `stays_off` is set by Remove of a device and by **whatever ends every session of a person** (ADR-014): Sign out everywhere, an
+      administrator who signs their devices out, a new password by a reset, a reset of the second factor, the lock after five wrong
+      codes, and switching the person off. One method does both (`Accounts.endEverywhere`), so a new way to end every session cannot forget
+      the devices. It covers the devices the person had signed out of before, also the one in hand, which the app signs out just before.
+    - The app says `?tapped=true` when a person turned notifications on there just now, and nothing when it registers quietly as it opens. Quiet, a
+      device that stays off is refused with 409 `push_device_off`, for whoever is signed in there, since it is about the device. A tap
+      ends that. It is in the query because a server of the release before refuses a field it does not know.
+    - **An ordinary sign-out is as decision 5 says**: `stays_off` is false, and the next sign-in there turns notifications on again.
+    - The Notifications page then says that they stopped here, why, and that a tap on the switch turns them on.
+    - **The turn-on card says it too, after the next sign-in**: on Home at once, elsewhere with the next page, since after a new password or five wrong codes the person did nothing that
+      they know stops notifications, and would miss the safeguard notices without knowing. In the state `stopped` it is a message and not
+      ADR-057's offer: it shows also where the card had turned notifications on before or was refused three times, and in a browser tab.
+      Not now hides it for 3 days, each time again, until notifications are on. It keeps away from the Sell screen and from the Notifications
+      page, whose switch says the same.
+    - **The card never moves a page that is already drawn**, neither as this message nor as the offer. It stands above the page and its
+      answer takes seconds, so it could push another request's Approve under the finger. The answer is kept, and the card is drawn together
+      with the next page. Home holds links only, so there it comes at once. A page gone back to is as it was left. "Drawn" is the page on the screen
+      (`useDrawnPage`), not the address, which changes while the page before can still be tapped. What could not be read, with no internet, is asked
+      again when the connection is back and as the next page opens.
+    - A request that was on its way takes the person's row, as everything that ends their sessions does, and then finds its session ended.
+      A message for several devices asks about each one again just before it is sent there.
+    - What the push service had accepted before the tap cannot be called back: a phone that was off can still show it when it comes on, for up to
+      the 12 hours the message lives. It holds no name and no amount (decision 11). The help article says so.
+    - After a change of the server's key the device gets a new address. The app registers the old one quietly first, and changes it only when the
+      server took it, so a device that stays off cannot come back under a new address.
+    - **An app of the release before** says nothing of a tap, so its tap on such a device is refused too: never on by mistake. The app updates itself
+      as it opens (ADR-088), and turning off and on again there gives the device a new address. A server of the release before may still add
+      a row for such a device while both run; the sender and the list leave it out.
+    - Rows are not cleaned up: one short row for each device. Those with `stays_off` must stay for as long as the browser there may hold its
+      subscription. An old row without it does nothing any more but let the device be stopped later with its person, so one that is some years
+      old, or of a person switched off long ago, may go if the table ever needs it.
+    - The address is known to the device's own browser only, so turning off by the address ends the row also when it is still the person's
+      who used the device before. It takes that person's row before the device, in the order in which Sign out everywhere takes them.
+    - Sign-outs and turnings off are counted in the device's storage (`bms.push.endings`), so a window that is still subscribing hears an
+      off that was tapped in another one.
 13. **Tours.** The Notifications and app page has a page tour (the install control, the switch, the device list), and the welcome tours
     of administrators, sellers and other staff have one step pointing at the Notifications tab.
 
@@ -216,6 +256,8 @@ protocol), who may be pushed to and how a device belongs to a person, which even
   fails otherwise.
 - Who is notified is read from roles at publish time. A person who holds the permission through a role with no branch holds it
   everywhere; a branch-scoped holder is matched by the event's branch.
+- `push_device_endings` is not cleaned up: a browser may hold its subscription for years. It is one short row for a device, and goes with the
+  business.
 - Deactivating a user deletes their devices in the same transaction, and a deactivated user is never selected as a recipient.
   The one notice that reaches a closed branch is `retail.transfer_dispatched`, because a closed branch still receives what is on
   its way; every other branch-scoped notice needs an active branch.

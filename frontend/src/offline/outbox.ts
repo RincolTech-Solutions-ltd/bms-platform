@@ -530,7 +530,7 @@ export function sentEntries(items: OutboxItem[]): OutboxItem[] {
   return inOrder(items).filter((i) => i.entry && i.state === 'sent').reverse();
 }
 
-/** Sent and discarded items past {@link KEEP_SENT_MS} are dropped. */
+/** Sent and discarded items past {@link KEEP_SENT_MS} are shown no more. */
 export function expired(item: OutboxItem, now: number): boolean {
   if (item.state === 'sent') return (item.sentAt ?? 0) + KEEP_SENT_MS < now;
   if (item.state === 'discarded') return (item.discardedAt ?? 0) + KEEP_SENT_MS < now;

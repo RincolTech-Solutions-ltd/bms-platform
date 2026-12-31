@@ -271,7 +271,7 @@ describe('the sync engine', () => {
     expect(engine.snapshot().items.find((i) => i.id === 'a')?.state).toBe('sent');
   });
 
-  it('marks a sale discarded once a manager discarded it, never sends it again, and drops it after a day', async () => {
+  it('marks a sale discarded once a manager discarded it, never sends it again, and shows it for a day', async () => {
     const decided: Decision[] = [];
     const { engine, store, sent, tick } = setup(async () => ({ status: 422, body: { detail: 'Refused.' } }), { decisions: async () => decided });
     await engine.queue(item('a', 1));
@@ -283,6 +283,14 @@ describe('the sync engine', () => {
     await engine.syncNow();
     expect(sent).toEqual(['a:key-a']);
     tick(KEEP_SENT_MS + 1);
+    await engine.load();
+    expect(engine.snapshot().items).toEqual([]);
+    // Its id is known for 30 days, with nothing of what was sold (issue #1798).
+    expect(await store.outbox(SCOPE)).toMatchObject([{ id: 'a', state: 'discarded', lines: [] }]);
+    expect((await store.outbox(SCOPE))[0]).not.toHaveProperty('request');
+    await engine.syncNow();
+    expect(sent).toEqual(['a:key-a']);
+    tick(29 * KEEP_SENT_MS + 1);
     await engine.load();
     expect(await store.outbox(SCOPE)).toEqual([]);
   });

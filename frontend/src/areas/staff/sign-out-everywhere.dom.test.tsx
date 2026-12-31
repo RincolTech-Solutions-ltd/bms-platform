@@ -62,6 +62,8 @@ describe('sign out everywhere', () => {
     const { router, sent } = start(() => Promise.resolve({ response: new Response(null, { status: 204 }) }));
     const question = await openTheQuestion();
     expect(within(question).getByText(/every phone and computer, this one too/)).toBeTruthy();
+    // Said before the tap, since signing in again does not turn them on (issue #1792).
+    expect(within(question).getByText(/Notifications stop on all of them/)).toBeTruthy();
     expect(sent).not.toHaveBeenCalledWith('/api/v1/auth/logout-everywhere');
 
     fireEvent.click(within(question).getByRole('button', { name: 'Sign out everywhere' }));

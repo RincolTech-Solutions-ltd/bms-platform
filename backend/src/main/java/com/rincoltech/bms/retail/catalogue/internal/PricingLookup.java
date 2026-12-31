@@ -4,6 +4,7 @@ import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import com.rincoltech.bms.retail.catalogue.RetailPricing;
 import com.rincoltech.bms.retail.catalogue.WholesalePrices;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -92,7 +93,7 @@ class PricingLookup implements RetailPricing {
 
     @Override
     @Transactional(readOnly = true)
-    public List<LimitingPrice> limitingPrices(UUID productId, LocalDate on) {
-        return repo.limitingPrices(productId, on, WholesalePrices.LIST_NAME);
+    public List<LimitingPrice> limitingPrices(UUID productId, LocalDate on, Instant at) {
+        return repo.limitingPrices(productId, on, at, WholesalePrices.LIST_NAME);
     }
 }

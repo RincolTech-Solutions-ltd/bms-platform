@@ -1,0 +1,6 @@
+{
+  "text": "Correct the quantity of a sale at its old price, also when the buying price has gone up.",
+  "to": "/staff/retail/sales",
+  "module": "retail",
+  "needs": ["retail.sale.void"]
+}

@@ -407,6 +407,11 @@ class BusinessClosureIT extends IntegrationTest {
         Business other = business();
         personalData(b);
         personalData(other);
+        TestDatabase.owner()
+                .sql("INSERT INTO push_device_endings (tenant_id, endpoint_hash, user_id, stays_off, ended_at)"
+                        + " VALUES (?, repeat('e', 64), ?, true, now())")
+                .params(b.t().tenantId(), b.owner())
+                .update();
         assertThat(write(b).getStatusCode()).isEqualTo(HttpStatus.OK);
         // D46: the clock is the business's own financial year; only the Owner sets where it ends.
         assertRefused(yearEnd(b, b.adminSession(), 12), HttpStatus.FORBIDDEN, "owner_only");
@@ -481,6 +486,8 @@ class BusinessClosureIT extends IntegrationTest {
         assertThat(count("SELECT count(*) FROM user_credentials WHERE tenant_id = ?", id))
                 .isZero();
         assertThat(count("SELECT count(*) FROM auth_sessions WHERE tenant_id = ?", id))
+                .isZero();
+        assertThat(count("SELECT count(*) FROM push_device_endings WHERE tenant_id = ?", id))
                 .isZero();
         // Members, customers, buyers: anonymised; the money record keeps its amounts.
         assertThat(count(

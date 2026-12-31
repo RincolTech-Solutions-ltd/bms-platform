@@ -55,6 +55,12 @@ const { DoneToast } = await import('../areas/staff/retail/toast');
 const { OfflineProvider, othersOnPhone, waitingNow } = await import('./offline-context');
 const { SyncStatus } = await import('./sync-status');
 const { testOffline } = await import('./test-kit');
+const { memoryStore, scopeOf } = await import('./store');
+const { offlineSale } = await import('./catalogue');
+const { saleOnPhone } = await import('./keep-entry');
+const { SyncEngine } = await import('./sync-engine');
+const { forgetKey, keyIsRecorded } = await import('../api/sent-keys');
+const keepMark = (key: string, sent: boolean) => (sent ? keyIsRecorded(key) : forgetKey(key));
 const { getAccessToken, refreshSession, setAccessToken } = await import('../auth/session');
 const { RetailError } = await import('../api/retail');
 
@@ -815,6 +821,206 @@ describe('Record a sale offline', () => {
     expect(item?.request).toMatchObject({ ...body, recorded_offline: true, occurred_at: '2026-10-22T09:30:00.000Z' });
     expect(item?.key).not.toBe(key);
   });
+  // Issue #1793: one sale in two tabs under one key. The other tab saved it on the phone after this one read the outbox.
+  describe('that another tab saved already', () => {
+    const key = 'c0ffee00-0000-4000-8000-000000001793';
+    const many = { ...bulb, qty: '9.000' } as Product;
+    const sentFromOutbox: OutboxItem[] = [];
+    const stores: ReturnType<typeof memoryStore>[] = [];
+    const name = `retail-draft:sale:${seller.user_id ?? ''}:${branch}`;
+    /** `there`: how the other tab's sale stands by now. `typed`: what was changed here. */
+    async function secondTab(online: boolean, qty: string, there: Partial<OutboxItem> = {}, typed: object = {}, item: Product = many, meanwhile?: (store: ReturnType<typeof memoryStore>) => Promise<void>) {
+      listProducts.mockResolvedValue([many]);
+      const store = memoryStore();
+      stores.push(store);
+      sentFromOutbox.length = 0;
+      const send = async (i: OutboxItem) => {
+        sentFromOutbox.push(i);
+        return { status: 201, body: { id: 'sale-3', sale_no: 'RS00000045' } };
+      };
+      const here = testOffline(seller, { online, catalogue, store, deps: online ? { send } : {} })!;
+      await here.engine.load();
+      const draft = { branchId: branch, method: 'cash' as const, customerId: '', newBuyerName: '', newBuyerContact: '', dueDate: '', lines: [{ product: many, qty: '1', price: '5000' }] };
+      await store.putItem({ ...offlineSale({ draft: draft as never, clientSaleId: key, key, scope: here.scope, branchName: 'Test Branch A', buyerName: 'Test Buyer 21', now: new Date() }), ...there });
+      await meanwhile?.(store);
+      sessionStorage.setItem(name, JSON.stringify({ key, draft: { ...draft, newBuyerName: 'Test Buyer 21', ...typed, lines: [{ product: item, qty, price: '5000' }] } }));
+      screenWith(here);
+      const save = await screen.findByRole('button', { name: online ? /^Record sale/ : /^Save on this phone/ });
+      await waitFor(() => expect(ready(save)).toBe(true));
+      fireEvent.click(save);
+      return store;
+    }
+    const kept = async (store: ReturnType<typeof memoryStore>) => (await store.outbox(scopeOf('test.example', seller.user_id ?? ''))).map((i) => [i.id === key, i.totalMinor]);
+    /** The alert that says exactly this: an amount in it is a piece of its own. */
+    const alertSays = (words: string) => waitFor(() => expect(screen.getAllByRole('alert').map((el) => el.textContent)).toContain(words));
+    const NOT_SAVED = 'Not saved. This form already saved another entry on this phone: a sale, UGX 5,000. Check it first. If this is one more, save it again.';
+
+    it('unchanged, with no internet: it is one sale', async () => {
+      const store = await secondTab(false, '1');
+      expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
+      expect(await kept(store)).toEqual([[true, 5000]]);
+      expect(screen.queryByTestId('kept-photo-note')).toBeNull();
+    });
+
+    it('with the item renamed between the two: it is one sale', async () => {
+      const store = await secondTab(false, '1', {}, {}, { ...many, description: 'Test Bulb 9W, renamed' });
+      expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
+      expect(await kept(store)).toEqual([[true, 5000]]);
+    });
+
+    it('with only the name of the buyer changed: it is one sale, and the receipt says that the first name stays', async () => {
+      const store = await secondTab(false, '1', {}, { newBuyerName: 'Test Buyer 22' });
+      expect((await screen.findByTestId('kept-photo-note')).textContent).toBe('This sale was already saved on this phone. The customer, name and phone saved with it first stay as they were.');
+      expect(await kept(store)).toEqual([[true, 5000]]);
+    });
+
+    const LONG_AGO = Date.now() - 25 * 3_600_000;
+    const tapAgain = async () => {
+      const save = await screen.findByRole('button', { name: /^Save on this phone/ });
+      await waitFor(() => expect(ready(save)).toBe(true));
+      fireEvent.click(save);
+      expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
+    };
+    // Issue #1798: under the old id the server answers with the discard of the first one, or refuses it.
+    it.each([
+      ['sent', { state: 'sent', sentAt: LONG_AGO }, NOT_SAVED],
+      ['discarded by a manager', { state: 'discarded', discardedAt: LONG_AGO }, 'Not saved. A manager discarded what this form saved before: a sale, UGX 5,000. Check it first. If this is one more, save it again.'],
+    ] as const)('and %s 25 hours ago, changed here: it never goes under the old id', async (_, there, words) => {
+      const store = await secondTab(false, '3', there);
+      await alertSays(words);
+      expect(screen.queryByText('Sale saved on this phone')).toBeNull();
+      await tapAgain();
+      expect((await kept(store)).filter(([, total]) => total === 15000)).toEqual([[false, 15000]]);
+    });
+
+    it('and discarded 25 hours ago, and yet another tab read the outbox since: the changed one does not go under the old id either', async () => {
+      const store = await secondTab(false, '3', { state: 'discarded', discardedAt: LONG_AGO }, {}, many, async (s) => testOffline(seller, { store: s })!.engine.load());
+      await alertSays('Not saved. A manager discarded what this form saved before: a sale, UGX 5,000. Check it first. If this is one more, save it again.');
+      await tapAgain();
+      expect((await kept(store)).filter(([, total]) => total === 15000)).toEqual([[false, 15000]]);
+    });
+
+    it('and sent 25 hours ago, unchanged: it goes again under its id, by which the server knows it', async () => {
+      const store = await secondTab(false, '1', { state: 'sent', sentAt: LONG_AGO });
+      expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
+      expect(await kept(store)).toEqual([[true, 5000]]);
+    });
+
+    // Issue #1798: the copy made offline has every price and the online request only a changed one, so the server takes the second for another sale.
+    it.each(['queued', 'failed'] as const)('unchanged, with the internet, and %s: the outbox sends it, and nothing goes from the form', async (state) => {
+      createSale.mockRejectedValue(new RetailError('A different sale was already recorded with this client sale id. Start a new sale for the changes.', 422, 'client_sale_conflict'));
+      await secondTab(true, '1', { state });
+      expect(await screen.findByRole('region', { name: 'Sale receipt' })).toBeTruthy();
+      await waitFor(() => expect(screen.getByTestId('receipt-number').textContent).toContain('RS00000045'));
+      expect(createSale).not.toHaveBeenCalled();
+      expect(sentFromOutbox).toMatchObject([{ id: key, request: { lines: [{ unit_price_minor: 5000 }] } }]);
+      expect(document.body.textContent).not.toMatch(/Start a new sale/);
+      // Nobody changed the buyer (issue #1801), though the online request leaves the name out.
+      expect(screen.queryByTestId('kept-photo-note')).toBeNull();
+    });
+
+    // Issue #1801: a sale paid now, tried online, leaves its customer out.
+    const customer = (id: string) => ({ customerId: id, newBuyerName: '' });
+    const keptFor = (id: string) => ({ request: { branch_id: branch, payment_method: 'cash' as const, customer_id: id, client_sale_id: key, lines: [{ product_id: many.id!, qty: '1.000', unit_price_minor: 5000 }] } });
+    it.each([
+      ['the customer it was kept with', keptFor('c1'), customer('c1'), false],
+      ['another customer', keptFor('c1'), customer('c2'), true],
+      ['a customer where it was kept without one', {}, customer('c1'), true],
+      ['the customer taken off', keptFor('c1'), customer(''), false],
+      ['another name', {}, { newBuyerName: 'Test Buyer 22' }, true],
+    ])('unchanged but for the buyer, with the internet, and here %s: the receipt says that the first stays only when another is named', async (_, there, typed, said) => {
+      await secondTab(true, '1', there, typed);
+      expect(await screen.findByRole('region', { name: 'Sale receipt' })).toBeTruthy();
+      expect(screen.queryByTestId('kept-photo-note') !== null).toBe(said);
+      expect(createSale).not.toHaveBeenCalled();
+    });
+
+    it('and the form of the other tab takes its copy off while this one gets no answer: that copy is put back, not one of this form', async () => {
+      const request = { branch_id: branch, payment_method: 'cash' as const, customer_id: 'c1', client_sale_id: key, lines: [{ product_id: many.id!, qty: '1.000' }], occurred_at: new Date().toISOString(), recorded_offline: true };
+      createSale.mockImplementation(async () => {
+        await stores.at(-1)!.deleteItem(key);
+        throw new TypeError('Failed to fetch');
+      });
+      const store = await secondTab(true, '1', { request, formUntil: Date.now() + SALE_ANSWER_MS });
+      expect(await screen.findByRole('region', { name: 'Sale receipt' })).toBeTruthy();
+      await waitFor(() => expect(sentFromOutbox).toHaveLength(1));
+      expect(sentFromOutbox[0]).toMatchObject({ id: key, request });
+      expect(await kept(store)).toEqual([[true, 5000]]);
+    });
+
+    it('unchanged, with the internet, while the form of the other tab waits for its answer: the same request goes', async () => {
+      createSale.mockResolvedValue({ id: 'sale-2', sale_no: 'RS00000044', total_minor: 5000, lines: [] });
+      const body = { branch_id: branch, payment_method: 'cash', customer_id: 'c1', client_sale_id: key, lines: [{ product_id: many.id!, qty: '1.000' }] } as const;
+      const request = { ...body, lines: [...body.lines], occurred_at: new Date().toISOString(), recorded_offline: true, prices_as_of: catalogue.pricesAsOf };
+      await secondTab(true, '1', { request, formUntil: Date.now() + SALE_ANSWER_MS });
+      await waitFor(() => expect(createSale).toHaveBeenCalledTimes(1));
+      expect(createSale.mock.calls[0]).toEqual([body, key]);
+    });
+
+    it('and a manager discarded: it says so, and the next tap saves this one under a new key', async () => {
+      const store = await secondTab(false, '1', { state: 'discarded', discardedAt: Date.now() });
+      await alertSays('Not saved. A manager discarded what this form saved before: a sale, UGX 5,000. Check it first. If this is one more, save it again.');
+      expect(screen.queryByText('Sale saved on this phone')).toBeNull();
+      const save = await screen.findByRole('button', { name: /^Save on this phone/ });
+      await waitFor(() => expect(ready(save)).toBe(true));
+      fireEvent.click(save);
+      expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
+      expect(await kept(store)).toEqual([[true, 5000], [false, 5000]]);
+    });
+
+    it('and the phone takes nothing: it never says that it is saved', async () => {
+      const taken = vi.spyOn(SyncEngine.prototype, 'queue').mockResolvedValue(false);
+      try {
+        await secondTab(false, '3', { state: 'sent', sentAt: Date.now() - 25 * 3_600_000 });
+        expect(await screen.findByText('Not saved on this phone. Try again.')).toBeTruthy();
+        expect(taken).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText('Sale saved on this phone')).toBeNull();
+      } finally {
+        taken.mockRestore();
+      }
+    });
+
+    it('is not told to save it again where that would be refused again: one that was sent keeps its key', async () => {
+      const there = offlineSale({ draft: { branchId: branch, method: 'cash', customerId: '', newBuyerName: '', newBuyerContact: '', dueDate: '', lines: [{ product: many, qty: '1', price: '5000' }] } as never, clientSaleId: key, key, scope: 'x', branchName: 'Test Branch A', now: new Date() });
+      keepMark(key, true);
+      expect(() => saleOnPhone([there], { ...there, method: 'bank' })).toThrow('Check it first. To enter one more, clear this form first.');
+      keepMark(key, false);
+    });
+
+    it('is another one when both name a customer and not the same one', () => {
+      const of = (customerId: string) => offlineSale({ draft: { branchId: branch, method: 'cash', customerId, newBuyerName: '', newBuyerContact: '', dueDate: '', lines: [{ product: many, qty: '1', price: '5000' }] } as never, clientSaleId: key, key, scope: 'x', branchName: 'Test Branch A', now: new Date() });
+      expect(saleOnPhone([of('c1')], of(''))?.request?.customer_id).toBe('c1');
+      expect(() => saleOnPhone([of('c1')], of('c2'))).toThrow('Not saved.');
+    });
+
+    it('changed here, with no internet: it says that this one is not saved, and saves it as one more at the next tap', async () => {
+      const store = await secondTab(false, '3');
+      await alertSays(NOT_SAVED);
+      expect(screen.queryByText('Sale saved on this phone')).toBeNull();
+      expect(await kept(store)).toEqual([[true, 5000]]);
+      const save = await screen.findByRole('button', { name: /^Save on this phone/ });
+      await waitFor(() => expect(ready(save)).toBe(true));
+      fireEvent.click(save);
+      expect(await screen.findByText('Sale saved on this phone')).toBeTruthy();
+      expect(await kept(store)).toEqual([[true, 5000], [false, 15000]]);
+    });
+
+    it('changed here, with the internet: nothing goes under the key, and the next tap sends it as one more', async () => {
+      createSale.mockResolvedValue({ id: 'sale-2', sale_no: 'RS00000044', total_minor: 15000, lines: [] });
+      const store = await secondTab(true, '3');
+      await alertSays(NOT_SAVED);
+      expect(createSale).not.toHaveBeenCalled();
+      const save = await screen.findByRole('button', { name: /^Record sale/ });
+      await waitFor(() => expect(ready(save)).toBe(true));
+      fireEvent.click(save);
+      await waitFor(() => expect(createSale).toHaveBeenCalledTimes(1));
+      const [body, sentKey] = createSale.mock.calls[0] as [{ client_sale_id: string; lines: object[] }, string];
+      expect(sentKey).not.toBe(key);
+      expect(body).toMatchObject({ client_sale_id: sentKey, lines: [{ qty: '3.000' }] });
+      expect(await kept(store)).toEqual([[true, 5000]]);
+    });
+  });
+
   it('offers only Try again for a credit sale whose answer was lost, never Keep it on this phone', async () => {
     createSale.mockRejectedValue(new TypeError('Failed to fetch'));
     const key = 'c0ffee00-0000-4000-8000-000000000458';

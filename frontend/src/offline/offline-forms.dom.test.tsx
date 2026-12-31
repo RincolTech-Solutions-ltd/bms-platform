@@ -493,6 +493,54 @@ describe('a daily form with no network', () => {
     expect(screen.queryByTestId('kept-on-phone')).toBeNull();
   });
 
+  it.each(FORMS.filter((f) => ['expense', 'banking'].includes(f.kind)))('never says that the $kind is on the phone when the phone did not take it (issue #1793)', async (f) => {
+    f.seed();
+    const offline = testOffline(admin, { online: false });
+    if (!offline) throw new Error('an administrator keeps entries');
+    const taken = vi.spyOn(offline.engine, 'queue').mockResolvedValue(false);
+    mount(f.form(), offline, 'prime' in f ? f.prime : undefined);
+    fireEvent.click(screen.getAllByRole('button', { name: f.save }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
+    expect(await screen.findByText('Not saved on this phone. Try again.')).toBeTruthy();
+    expect(taken).toHaveBeenCalledTimes(2);
+    expect(screen.queryByTestId('kept-on-phone')).toBeNull();
+  });
+
+  // Issue #1793: the other tab's entry came on the phone under this key just before this one was put there, after the form had read the outbox.
+  describe.each(FORMS.filter((f) => ['expense', 'banking', 'withdrawal'].includes(f.kind)))('online, a $kind that another tab put on the phone meanwhile', (f) => {
+    async function savedElsewhere(change: object) {
+      f.seed();
+      const offline = testOffline(admin, { online: true });
+      if (!offline) throw new Error('an administrator keeps entries');
+      const add = offline.store.addItem;
+      vi.spyOn(offline.store, 'addItem').mockImplementationOnce(async (item) => {
+        await offline.store.putItem({ ...item, formUntil: undefined, entry: { ...item.entry!, body: { ...item.entry!.body, ...change } } });
+        return add(item);
+      });
+      online.mockResolvedValue({ id: 'rec-1' });
+      mount(f.form(), offline, 'prime' in f ? f.prime : undefined);
+      const save = () => fireEvent.click(screen.getAllByRole('button', { name: f.save }).find((b) => b.getAttribute('type') === 'submit') as HTMLButtonElement);
+      save();
+      return { offline, save };
+    }
+    const keySent = () => online.mock.calls.map((call) => call[call.length - 1] as string);
+
+    it('and changed: nothing goes, the form says so, and the next tap sends it under a new key', async () => {
+      const { offline, save } = await savedElsewhere({ amount_minor: 777 });
+      expect(await screen.findByText(/^Not saved\. This form already saved another entry on this phone: .* If this is one more, save it again\.$/)).toBeTruthy();
+      expect(online).not.toHaveBeenCalled();
+      save();
+      await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+      expect(keySent()[0]).not.toBe(`k-${f.kind}`);
+      expect((await offline.store.outbox(offline.scope)).map((i) => [i.key, i.entry?.body.amount_minor])).toContainEqual([`k-${f.kind}`, 777]);
+    });
+
+    it('and unchanged: it goes under its own key', async () => {
+      await savedElsewhere({});
+      await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+      expect(keySent()).toEqual([`k-${f.kind}`]);
+    });
+  });
+
   it.each(FORMS)('online, takes the $kind back off the phone when the server refuses it (issue #844)', async (f) => {
     f.seed();
     const send = vi.fn();

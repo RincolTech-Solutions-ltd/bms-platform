@@ -98,7 +98,7 @@ export function OfflineProductPicker({ branchId, onAdd, offerWhenEmpty }: { bran
 }
 
 /** The receipt of a sale saved on the phone: provisional until sent, then with the server's number. */
-export function ProvisionalReceipt({ item, onNew, note }: { item: OutboxItem; onNew: () => void; /** What did not go with the sale: its photo (issue #1739). */ note?: string | null }) {
+export function ProvisionalReceipt({ item, onNew, note }: { item: OutboxItem; onNew: () => void; /** What did not go with the sale: its photo (issue #1739), or a changed buyer (issue #1793). */ note?: string | null }) {
   const outbox = useOutbox();
   const now = outbox.items.find((i) => i.id === item.id) ?? item;
   const sent = now.state === 'sent' && now.sale;

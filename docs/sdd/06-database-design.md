@@ -749,6 +749,15 @@ the endpoint is the device, so it is one row in the tenant, and a second person 
 they are never logged or audited, and they are not copied into the outbox. The same migration widens the CHECK on `notification_outbox.channel` to
 `email`, `telegram`, `sms` and `push`.
 
+### `push_device_endings` (RLS)
+
+(ADR-050 decision 12c; migration `V206`, issue #1792) At most one row per device of a business where notifications ended. `endpoint_hash char(64)
+NOT NULL` (as in `push_subscriptions`; the address and the keys are not kept), `user_id uuid NOT NULL` (whose device it was, FK `(tenant_id,
+user_id)`), `stays_off boolean NOT NULL` (false after a sign-out on the device, and the next sign-in there registers it again; true when it was
+removed or every session of the person ended, and then only a tap there does), `ended_at timestamptz NOT NULL`. Primary key `(tenant_id,
+endpoint_hash)`. Index `(tenant_id, user_id)`. Grants `SELECT, INSERT, UPDATE, DELETE`: the row goes when the device is registered again, and with
+the business (`app_erase_core_personal_data()`).
+
 ### `feedback_items` (RLS)
 
 (std without `updated_at` and `version`; ADR-065; migration `V80`, issue #447) One row per idea, problem or question a member of staff
@@ -2410,6 +2419,7 @@ erDiagram
     BRANCHES ||--o{ USER_ROLE_ASSIGNMENTS : scopes
     USERS ||--o{ AUTH_SESSIONS : opens
     USERS ||--o{ PUSH_SUBSCRIPTIONS : "receives notifications on"
+    USERS ||--o{ PUSH_DEVICE_ENDINGS : "had notifications ended on"
     USERS ||--o{ APPROVAL_REQUESTS : "requests or decides"
     GL_ACCOUNTS ||--o{ JOURNAL_LINES : "posted to"
     JOURNAL_ENTRIES ||--|{ JOURNAL_LINES : contains
@@ -2851,7 +2861,7 @@ Credit buyers: `name varchar(200)`, `contact varchar(100)` kept as entered, `cre
 | `client_sale_id` | uuid | ADR-067, V86: the id the device made for the sale; unique per tenant (`retail_sales_client_sale_id`, partial on not null), so a send after the key expired is the same sale |
 | `occurred_at` | timestamptz | ADR-067: when the sale happened on the device, as recorded (a clock more than five minutes ahead is recorded as the server's now) |
 | `recorded_offline` | boolean | ADR-067: the sale was taken with no network; needs `client_sale_id` and `occurred_at` (CHECK) |
-| `request_hash` | char(64) | ADR-067: the SHA-256 of a canonical text of the sale (branch, payment method, `customer_id`, and per line item, pack, quantity and price; never `occurred_at`, `recorded_offline` or `prices_as_of`), only with a `client_sale_id` (CHECK); a send under the same client sale id with another request is 422 `client_sale_conflict`. The four columns never change (trigger `retail_sales_offline_guard`) |
+| `request_hash` | char(64) | ADR-067: the SHA-256 of a canonical text of the sale (branch, payment method, `customer_id`, and per line item, pack, quantity and price; never `occurred_at`, `recorded_offline` or `prices_as_of`), only with a `client_sale_id` (CHECK); a send under the same client sale id with another request is 422 `client_sale_conflict`, unless it is the recorded sale at the price that was charged (issue #1801). The four columns never change (trigger `retail_sales_offline_guard`) |
 
 Built: retail sales offline (issue #458, ADR-067, migration `V86`). Besides the four columns
 above, two tables, each with forced row-level security, composite foreign keys on the tenant and no delete grant.

@@ -12,15 +12,16 @@ import { RetailError, retail, type Customer, type Product, type Sale, type SaleP
 import { droppedConnection } from '../../../api/client';
 import { clashOf, retailMessage } from '../../../api/retail-errors';
 import { getAccessToken, refreshFailedOffline } from '../../../auth/session';
-import { mayKeepOnPhone, offlineProblem, offlineSale } from '../../../offline/catalogue';
+import { mayKeepOnPhone, offlineProblem, offlineSale, sentOnline } from '../../../offline/catalogue';
 import { NoAnswer, SALE_ANSWER_MS, answerWithin } from '../../../offline/connectivity';
 import { useCatalogue, useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { listPrice, listRefOf, listsToOffer, realListId, resolvedHere } from '../../../offline/price-lists';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keptWords } from '../../../offline/entries';
-import { mayForget, useRecordAdd, useKeptShown } from '../../../offline/keep-entry';
+import { keyMayBeRecorded } from '../../../api/sent-keys';
+import { NotSaved, buyerNote, type Buyer, keepSale, mayForget, saleKeptAs, useRecordAdd, useKeptShown } from '../../../offline/keep-entry';
 import { OfflineNote, OfflineProductPicker, ProvisionalReceipt } from '../../../offline/offline-sale';
-import { newItemRef, type OutboxItem } from '../../../offline/outbox';
+import { formMayHold, newItemRef, type OutboxItem } from '../../../offline/outbox';
 import { SaleFirst, useHeldInOutbox, useSentEarlier } from './clear-form';
 import { newIdempotencyKey } from './idempotency';
 import { useStaff } from '../context';
@@ -200,8 +201,8 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   onStarted?: () => void;
   onSaved?: (sale: Sale, received?: number) => void;
   /** ADR-067: the sale was kept on this phone to send later. */
-  /** The sale is kept on the phone; `photoLeft` when a photo had been chosen for it, which stayed behind (issue #1739). */
-  onQueued?: (item: OutboxItem, photoLeft: boolean) => void;
+  /** The sale is kept on the phone; `note`: what stayed behind, its photo (issue #1739) or a changed buyer (issue #1793). */
+  onQueued?: (item: OutboxItem, note: string | null) => void;
   /** Told while the form shows only what became of an earlier sale, so the page hides what does nothing then. */
   onFirst?: (shown: boolean) => void;
 }) {
@@ -374,9 +375,17 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const [receipt, setReceipt] = useState<File | null>(null);
   const [photoRefused, setPhotoRefused] = useState(false);
   const sayPhoto = useSayDone();
+  /** Another tab saved another sale under this key, and nothing of this one went: it goes on under a new one (issue #1793). */
+  const notSent = (e: unknown) => e instanceof NotSaved && !keyMayBeRecorded(e.earlier.id);
+  /** What the receipt of a kept sale says beside it: its photo, and the buyer. */
+  const keptNote = (buyer: string | null) => [receipt ? RECEIPT_KEPT_NOTE : null, buyer].filter(Boolean).join(' ') || null;
+  /** The name and phone typed for a sale paid now, in either field. */
+  const typedBuyer: Buyer = { buyer_name: draft.newBuyerName.trim() || (draft.cashName ?? '').trim(), buyer_contact: draft.newBuyerName.trim() ? undefined : draft.cashPhone?.trim() };
+  /** Who buys by the form: an online request may leave it out (issue #1801). */
+  const formBuyer = (): Buyer => (draft.customerId ? { customer_id: draft.customerId } : typedBuyer);
   const save = useMutation({
     meta: { success: (r: { sale: Sale } | { kept: OutboxItem }) => (r && 'kept' in r ? 'Sale saved on this phone' : r?.sale?.total_minor !== undefined ? `Sale of ${money(r.sale.total_minor)} saved` : 'Sale saved'), what: () => `The sale of ${money(draftTotal(shown.lines))}`, key },
-    mutationFn: async ({ body, at, pricesAt }: { body: SaleRequest; at: string; pricesAt?: string }): Promise<{ sale: Sale } | { kept: OutboxItem }> => {
+    mutationFn: async ({ body, at, pricesAt }: { body: SaleRequest; at: string; pricesAt?: string }): Promise<{ sale: Sale } | { kept: OutboxItem; note: string | null }> => {
       if (!offline || !mayKeepOnPhone({ body })) return { sale: await retail.createSale(body, key) };
       // Priced online from the items as they were read (`pricesAt`), never from Save's time or the copy on the phone; absent
       // when not known, and the server then holds each price to today's.
@@ -384,10 +393,19 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       // Issue #844: the sale is on the phone before its request goes, in flight from this form, so the sync engine leaves it
       // alone, the dot does not count it, and a phone that dies during the wait sends it on its next start. A phone that
       // cannot write it now still sends it online.
+      saleKeptAs(offline.engine, item);
       const held = await offline.engine.hold(item, SALE_ANSWER_MS).catch(() => false);
+      // Issue #1798: another tab has this very sale on the phone. Its request may be written otherwise (made offline it has every price), and the server
+      // would call the second one to arrive another sale. So the outbox sends it. While the form of the other tab still waits, its request goes as it went there.
+      const there = held ? undefined : saleKeptAs(offline.engine, item);
+      if (there && !formMayHold(there, Date.now())) {
+        // Waited for, so that the run asked for next does not read it as refused meanwhile. The receipt shows how it stands.
+        if (there.state === 'failed') await answerWithin(offline.engine.sendAgain(there.id), SALE_ANSWER_MS).catch(() => undefined);
+        return { kept: there, note: buyerNote(there, formBuyer()) };
+      }
       const answered = () => (held ? offline.engine.formAnswered(item.id).catch(() => undefined) : Promise.resolve());
       try {
-        const sale = await answerWithin(retail.createSale(body, key), SALE_ANSWER_MS);
+        const sale = await answerWithin(retail.createSale(there?.request ? sentOnline(there.request) : body, key), SALE_ANSWER_MS);
         await answered();
         return { sale };
       } catch (e) {
@@ -408,13 +426,17 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           await answered();
           throw new Error(`${retailMessage({ code: 'unauthenticated' }, 401)} Then tap Try again: the same sale is sent, never twice.`);
         }
-        await (held ? offline.engine.formUnanswered(item.id) : offline.engine.queue(item));
-        return { kept: item };
+        if (!held) {
+          const { kept } = await keepSale(offline.engine, there ? { ...there, formUntil: undefined } : item);
+          return { kept, note: buyerNote(kept, formBuyer()) };
+        }
+        await offline.engine.formUnanswered(item.id);
+        return { kept: item, note: null };
       }
     },
     onError: (e) => {
       // A clear answer means the sale was not recorded, so the form opens again.
-      if (e instanceof RetailError) setDraft((d) => ({ ...d, sent: undefined }));
+      if (e instanceof RetailError || notSent(e)) setDraft((d) => ({ ...d, sent: undefined }));
     },
     onSuccess: (done) => {
       setReceipt(null);
@@ -426,7 +448,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         finish();
         // The connection is weak: the check says so at once, and the outbox sends as soon as it answers.
         if (offline) void offline.connectivity.check().then((ok) => (ok ? offline.engine.sync() : undefined));
-        onQueued?.(done.kept, receipt !== null);
+        onQueued?.(done.kept, keptNote(done.note));
         return;
       }
       const { sale } = done;
@@ -846,21 +868,23 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         // A request sent online was priced from the items as read then (#769), absent when not known; offline, from the copy.
         pricesAsOf: draft.sent ? draft.sent.pricesAt : offline.catalogue?.pricesAsOf,
         // A name typed for the receipt while online goes with a sale the network then made wait (issue #760).
-        buyerName: draft.newBuyerName.trim() || (draft.cashName ?? '').trim(),
-        buyerContact: draft.newBuyerName.trim() ? undefined : draft.cashPhone,
+        buyerName: typedBuyer.buyer_name,
+        buyerContact: typedBuyer.buyer_contact,
         // ADR-122: where the phone is, kept with the sale in the outbox until it is sent.
         location: where.now().location,
         now: new Date(),
       });
-      await offline.engine.queue(item);
-      return item;
+      return keepSale(offline.engine, item);
     },
-    onSuccess: (item) => {
+    onError: (e) => {
+      if (notSent(e)) setDraft((d) => ({ ...d, sent: undefined }));
+    },
+    onSuccess: ({ kept, note }) => {
       finish();
       if (receipt) sayPhoto(RECEIPT_KEPT);
       setReceipt(null);
       if (offline?.connectivity.online()) void offline.engine.sync();
-      onQueued?.(item, receipt !== null);
+      onQueued?.(kept, keptNote(note));
     },
   });
   const inOutbox = useHeldInOutbox(key);
@@ -1187,7 +1211,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
           )}
         </div>
       )}
-      {keep.error && <p role="alert" className="alert alert-danger">This phone could not keep the sale: {keep.error.message}</p>}
+      {keep.error && <p role="alert" className="alert alert-danger"><Amounts>{`${keep.error.message.startsWith('Not saved') ? '' : 'This phone could not keep the sale: '}${keep.error.message}`}</Amounts></p>}
       {/* The total is on the button of the bar; it is said here as it changes, and shown while the bar gives way to a question. */}
       <p className={confirmBelowFloor ? 'rt-total' : 'visually-hidden'} aria-live="polite" data-testid="sale-total">
         {unpriced ? (resolution.isFetching || checking ? 'Checking the prices' : 'The total is not known yet') : <><span>Total</span> <Amounts>{money(total)}</Amounts></>}
@@ -1383,7 +1407,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
   const [drawnAt, setDrawnAt] = useState<string | null>(null);
   const waiting = online && drawnAt !== branchId && capabilityOn(me, 'retail', BRANCH_ROLES) && (me.permissions ?? []).includes('retail.stock.read') && roles === undefined;
   const [sale, setSale] = useState<Sale | null>(null);
-  const [queued, setQueued] = useState<{ item: OutboxItem; photoLeft: boolean } | null>(null);
+  const [queued, setQueued] = useState<{ item: OutboxItem; note: string | null } | null>(null);
   useFromTheTop(sale ?? queued);
   const [received, setReceived] = useState<number>();
   const [round, setRound] = useState(0);
@@ -1409,7 +1433,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
         <StoreBranch branchName={branchName} roles={roles} />
       ) : queued ? (
         <>
-          <ProvisionalReceipt item={queued.item} note={queued.photoLeft ? RECEIPT_KEPT_NOTE : null} onNew={() => { setQueued(null); setRound((n) => n + 1); }} />
+          <ProvisionalReceipt item={queued.item} note={queued.note} onNew={() => { setQueued(null); setRound((n) => n + 1); }} />
           <LocationAskAfterSale />
         </>
       ) : sale ? (
@@ -1429,7 +1453,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
           <FirstItemsCard />
           {!noItems && <NoStockHere branchId={branchId} />}
           {elsewhere && startBranch && <StartElsewhere branchId={startBranch} onDrop={() => { setDropped(true); onStarted?.(); }} />}
-          <SaleForm key={`${branchId}-${round}`} branchId={branchId} branchName={branchName} pickView={pickView} onFirst={setFirst} onSaved={(s, r) => { setSale(s); setReceived(r); }} onQueued={(item, photoLeft) => setQueued({ item, photoLeft })}
+          <SaleForm key={`${branchId}-${round}`} branchId={branchId} branchName={branchName} pickView={pickView} onFirst={setFirst} onSaved={(s, r) => { setSale(s); setReceived(r); }} onQueued={(item, note) => setQueued({ item, note })}
             // Sell it names the branch its stock was added at: the item waits until that branch is the one in use, so it is never looked
             // up (and the address cleared) at the branch the sale opened with before the switch landed.
             startItem={!dropped && round === 0 && (!startBranch || startBranch === branchId) ? startItem : undefined} onStarted={onStarted} />

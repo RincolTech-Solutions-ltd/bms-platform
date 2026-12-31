@@ -1,6 +1,7 @@
 package com.rincoltech.bms.core.identity.internal;
 
 import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.notifications.NotificationDevices;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
 import com.rincoltech.bms.core.tenancy.GoLiveDate;
 import com.rincoltech.bms.core.tenancy.TenantSettings;
@@ -39,6 +40,7 @@ class StaffAccounts implements Accounts {
     private final SessionStore sessions;
     private final BusinessClock clock;
     private final GoLiveDate goLive;
+    private final NotificationDevices devices;
 
     StaffAccounts(
             JdbcClient jdbc,
@@ -46,7 +48,9 @@ class StaffAccounts implements Accounts {
             TenantSettings settings,
             CurrentTenant tenant,
             BusinessClock clock,
-            GoLiveDate goLive) {
+            GoLiveDate goLive,
+            NotificationDevices devices) {
+        this.devices = devices;
         this.clock = clock;
         this.goLive = goLive;
         this.jdbc = jdbc;
@@ -301,6 +305,13 @@ class StaffAccounts implements Accounts {
     @Override
     public SessionStore sessions() {
         return sessions;
+    }
+
+    @Override
+    public int endEverywhere(UUID userId, String reason, Instant at) {
+        int ended = sessions.revokeAllOf(userId, reason, at);
+        devices.stopAll(userId, reason);
+        return ended;
     }
 
     /** Clears the second factor (FR-IAM-12): secret, pending secret, used step and codes. */

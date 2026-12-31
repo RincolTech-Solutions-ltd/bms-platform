@@ -590,12 +590,9 @@ class UserService implements TenantAdmins {
                         "UPDATE user_invitations SET revoked_at = ? WHERE user_id = ? AND accepted_at IS NULL AND revoked_at IS NULL")
                 .params(Timestamp.from(now), userId)
                 .update();
-        // A deactivated person's devices stop receiving notifications at once (ADR-050).
-        jdbc.sql("DELETE FROM push_subscriptions WHERE user_id = ?")
-                .param(userId)
-                .update();
         resets.revokeOpen(userId, now);
-        int revoked = accounts.sessions().revokeAllOf(userId, "user_deactivated", now);
+        // Their devices stop receiving notifications at once too (ADR-050).
+        int revoked = accounts.endEverywhere(userId, "user_deactivated", now);
         audit.record(new AuditLog.Entry(
                 "core.user.deactivated",
                 "core.user",
@@ -661,7 +658,7 @@ class UserService implements TenantAdmins {
         if (isTenantAdmin(userId)) {
             owners.requireMayChangeAdmin(admin, userId, "sign out an administrator's devices");
         }
-        int ended = accounts.sessions().revokeAllOf(userId, "admin", clock.now());
+        int ended = accounts.endEverywhere(userId, "admin", clock.now());
         audit.record(new AuditLog.Entry(
                 "core.user.signed_out_everywhere",
                 "core.user",
@@ -754,7 +751,7 @@ class UserService implements TenantAdmins {
 
     private void clearMfa(UserResponse user) {
         accounts.resetMfa(user.id());
-        accounts.sessions().revokeAllOf(user.id(), "mfa_reset", clock.now());
+        accounts.endEverywhere(user.id(), "mfa_reset", clock.now());
     }
 
     private UUID createInvitedUser(String fullName, String rawEmail, String rawPhone) {

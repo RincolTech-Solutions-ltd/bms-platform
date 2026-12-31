@@ -5,6 +5,8 @@ import { serverNow, serverTimeInDoubt } from '../api/server-time';
 // a key with no certain answer. The tab works on sessionStorage as before. Beside it one record for each tab stands in localStorage, under
 // the person it belongs to. A tab holds a browser lock as long as it lives; at the start a tab takes over what the same person's tabs left
 // that are gone, one tab at a time, so a key is never in two tabs that live. Without locks or storage it is as before: this tab only.
+// A browser shows another tab's change of localStorage late, also to a tab that got a lock after it (issue #1793). So the locks alone say who
+// has an entry, and a record only says what is in it.
 
 export const DRAFT = 'retail-draft:';
 export const BUSY = 'retail-draft-busy:';
@@ -16,6 +18,8 @@ const WORK = [DRAFT, BUSY, MARK, BODIES];
 const TAB = 'bms-tab';
 const RECORD = 'bms-tab-work:';
 const LOCK = 'bms-tab:';
+/** Held by the tab that has the entry of this key, from when it took it over. */
+const ENTRY = 'bms-tab-entry:';
 const HANDOVER = 'bms-tabs-handover';
 /** One value for each person, another after each sign-out: a tab that knows an older one still holds drafts from before it. */
 const OUT = 'bms-tab-out:';
@@ -288,6 +292,7 @@ export const tabWork = {
       sessionStorage.setItem(key, value);
     }
     mirror();
+    unclaimGone();
   },
   removeItem(key: string): void {
     if (key.startsWith(MARK)) dropMark(key);
@@ -296,13 +301,37 @@ export const tabWork = {
       sessionStorage.removeItem(key);
     }
     mirror();
+    unclaimGone();
   },
 };
+
+/** The entries this tab took, by key, each with what gives its lock back. No other tab takes one of them, whatever it still reads in a record. */
+const claims = new Map<string, () => void>();
+function unclaim(key: string): void {
+  claims.get(key)?.();
+  claims.delete(key);
+}
+/** Whether the entry of `key` is this tab's to have: false while another tab that lives has it, for `ms` at least or, without it, now. */
+async function claim(l: LockManager, key: string, ms?: number): Promise<boolean> {
+  if (claims.has(key)) return true;
+  const release = await hold(l, ENTRY + key, ms);
+  if (release) claims.set(key, release);
+  return release !== null;
+}
+/** Entries are being claimed to be taken over, before they are here. */
+let taking = false;
+/** What is not in this tab, or no longer, is free for the others. */
+function unclaimGone(): void {
+  if (taking || claims.size === 0) return;
+  const here = new Set(itemsHere().map((i) => i.key));
+  [...claims.keys()].filter((key) => !here.has(key)).forEach(unclaim);
+}
 
 function clearHere(): void {
   const store = session();
   for (const name of namesOf(store).filter((n) => WORK.some((w) => n.startsWith(w)))) drop(store, name);
   onlyHere.clear();
+  [...claims.keys()].forEach(unclaim);
 }
 /** Whether the tab has it now: with no room for the draft it is not taken over. */
 function putHere(i: Item): boolean {
@@ -323,6 +352,7 @@ function takeAway(i: Item): void {
   const store = session();
   for (const name of [DRAFT + i.name, BUSY + i.name, ...(i.sent ?? []).map((s) => BODIES + s.key)]) drop(store, name);
   for (const s of i.sent ?? []) dropMark(MARK + s.key);
+  unclaim(i.key);
 }
 
 /** A mark with no time of the server: how old it is cannot be known once its page is gone (api/sent-keys.ts). */
@@ -364,7 +394,10 @@ function stillKept(i: Item): Item | null {
   return i.at === undefined ? { ...i, at } : i;
 }
 
-/** Takes over what a tab of the same person left. Its lock and the hand-over's are held, and nothing in here waits. */
+/**
+ * Takes over what a tab of the same person left. Its lock and the hand-over's are held, and nothing in here waits. An entry this tab could not claim is
+ * another open tab's: the record is then an old one, seen late, and it is not written again for that alone.
+ */
 function takeOver(name: string): void {
   const found = readRecord(name);
   if (!found) return drop(local(), name);
@@ -372,6 +405,7 @@ function takeOver(name: string): void {
   const elsewhere = new Map(recordNames().filter((n) => n !== name).flatMap((n) => readRecord(n)?.items.map((i) => [i.key, n] as const) ?? []));
   const taken: Item[] = [];
   const stays: Item[] = [];
+  let theirs = 0;
   for (const item of found.items.flatMap((i) => stillKept(i) ?? []).sort((a, b) => Number(b.sent !== undefined) - Number(a.sent !== undefined))) {
     // A tab that died in the middle of a hand-over left it in two records: the other one counts, with the marks of both.
     const other = elsewhere.get(item.key);
@@ -380,11 +414,17 @@ function takeOver(name: string): void {
       else if (!giveMarks(other, item)) stays.push(item);
       continue;
     }
+    if (!claims.has(item.key)) {
+      theirs += 1;
+      stays.push(item);
+      continue;
+    }
     // A form of this tab has work of its own under that name, which is never written over: the other waits for a later start.
     // Nor is one taken that this tab has no room for.
     if (itemsHere().some((i) => i.name === item.name) || !putHere(item)) stays.push(item);
     else taken.push(item);
   }
+  if (theirs > 0 && theirs === found.items.length) return;
   const text = get(local(), name) ?? '';
   // Kept here first and only then taken away there, so a tab that dies in between loses nothing.
   mirror();
@@ -402,20 +442,24 @@ function takeOver(name: string): void {
   if (!writeRecord(name, { items: stays })) drop(local(), name);
 }
 
-/** The tab of `name` is open and holds an entry that this one holds too: it keeps it, with the marks of both. */
+/**
+ * The tab of `name` is open and holds an entry that this one holds too: it keeps it, with the marks of both. Never one whose lock is this tab's: the other
+ * one gives that up itself, and its record may be read late, so both could give it up (issue #1793).
+ */
 function leaveTo(name: string): void {
   const theirs = new Set(readRecord(name)?.items.map((i) => i.key));
-  itemsHere().filter((i) => theirs.has(i.key) && giveMarks(name, i)).forEach(takeAway);
+  itemsHere().filter((i) => !claims.has(i.key) && theirs.has(i.key) && giveMarks(name, i)).forEach(takeAway);
   mirror();
 }
 
-/** Holds the lock of the tab name `id` until the returned function is called or the tab ends; null when another tab has it. */
-function hold(l: LockManager, id: string, ms: number): Promise<(() => void) | null> {
+/** Holds the lock `name` until the returned function is called or the tab ends; null when another tab has it, for `ms` or, without it, now. */
+function hold(l: LockManager, name: string, ms?: number): Promise<(() => void) | null> {
   return new Promise((resolve) => {
     const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), ms);
-    l.request(LOCK + id, { signal: stop.signal }, () => {
+    const timer = ms === undefined ? undefined : setTimeout(() => stop.abort(), ms);
+    l.request(name, ms === undefined ? { ifAvailable: true } : { signal: stop.signal }, (lock) => {
       clearTimeout(timer);
+      if (lock === null) return resolve(null);
       return new Promise<void>((release) => resolve(() => release()));
     }).catch(() => {
       clearTimeout(timer);
@@ -466,7 +510,7 @@ async function settle(l: LockManager, person: string, late: () => boolean): Prom
   let id = newId();
   let release: (() => void) | null = null;
   if (before && before.person === person && before.id) {
-    release = await hold(l, before.id, OWN_LOCK_MS);
+    release = await hold(l, LOCK + before.id, OWN_LOCK_MS);
     if (release) id = before.id;
     else if (late()) return;
     // The browser copied a tab with all it held: the drafts and their keys belong to the first one.
@@ -486,7 +530,7 @@ async function settle(l: LockManager, person: string, late: () => boolean): Prom
     }
     clearHere();
   }
-  release ??= await hold(l, id, OWN_LOCK_MS);
+  release ??= await hold(l, LOCK + id, OWN_LOCK_MS);
   if (!release) return;
   kept = false;
   const out = outOf(person);
@@ -494,6 +538,11 @@ async function settle(l: LockManager, person: string, late: () => boolean): Prom
   const record = readRecord(recordKey(person, id));
   // The phone ended this tab and another took over what it left, or answered it: the copy here is no longer the entry.
   const gone = before?.kept && before.id === id && !record?.unkept ? itemsHere().filter((i) => !record?.items.some((r) => r.key === i.key)) : [];
+  // Or it took it this very moment, and the record here is still the old one: it has the entry's lock. It gets the marks. While no record says that it
+  // has the entry, it stays here too.
+  const mine = itemsHere().filter((i) => !gone.some((g) => g.key === i.key));
+  const claimed = await Promise.all(mine.map((i) => claim(l, i.key, OWN_LOCK_MS)));
+  gone.push(...mine.filter((i, n) => !claimed[n] && recordNames(person).some((r) => tabOf(r) !== id && readRecord(r)?.items.some((x) => x.key === i.key) && giveMarks(r, i))));
   // Late, the forms are open: then nothing is taken from under them. With nothing to take the tab still gets its record, so no other takes that over.
   if (late() && gone.length > 0) return release();
   gone.forEach(takeAway);
@@ -516,11 +565,21 @@ async function settle(l: LockManager, person: string, late: () => boolean): Prom
   await l
     .request(HANDOVER, { signal: stop.signal }, async () => {
       for (const name of recordNames().filter((n) => tabOf(n) !== id)) {
-        await l.request(LOCK + tabOf(name), { ifAvailable: true }, (free) => {
+        await l.request(LOCK + tabOf(name), { ifAvailable: true }, async (free) => {
           if (late() || me?.id !== id) return;
           const own = name.startsWith(`${RECORD}${person}|`);
           if (!free) return own ? leaveTo(name) : undefined;
-          if (own) return takeOver(name);
+          if (own) {
+            taking = true;
+            try {
+              for (const i of readRecord(name)?.items.flatMap((x) => stillKept(x) ?? []) ?? []) await claim(l, i.key);
+              if (!late() && me?.id === id) takeOver(name);
+            } finally {
+              taking = false;
+              unclaimGone();
+            }
+            return;
+          }
           writeRecord(name, { items: readRecord(name)?.items.flatMap((i) => stillKept(i) ?? []) ?? [] });
         });
       }

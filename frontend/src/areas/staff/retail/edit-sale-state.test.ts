@@ -188,6 +188,9 @@ describe('the live floor check of an edited sale (issue #1064)', () => {
     const more = { lines: [{ ...start.lines[0]!, qty: '2' }] };
     expect(floorCheckLines(more, sale)[0]).toMatchObject({ qty: '2', price_minor: 20000, kept_price: true });
     expect(floorCheckLines(more, { ...gg2, lines: [line('override')] })[0]).toMatchObject({ kept_price: true });
+    // Issue #1790: with the sale and the line, whose saved buying price the kept price is judged by.
+    expect(floorCheckLines(more, { ...sale, id: 's7' })[0]).toMatchObject({ kept_price: true, sale_id: 's7', line_no: start.lines[0]!.lineNo });
+    expect(floorCheckLines({ lines: [{ ...more.lines[0]!, price: '19000' }] }, { ...sale, id: 's7' })[0]).not.toHaveProperty('sale_id');
     // The item's own price stays good for any quantity.
     expect(floorCheckLines(more, { ...gg2, lines: [line('retail')] })).toEqual([null]);
     expect(floorCheckLines({ lines: [{ lineNo: 1, qty: '2', price: '19000' }] }, sale)[0]).not.toHaveProperty('kept_price');

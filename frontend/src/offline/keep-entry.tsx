@@ -7,7 +7,7 @@ import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectiv
 import { DATE_FIELDS, DAY_FIELDS, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
 import { EntryState, SETTLED_WORDS } from './entry-state';
 import { Reach, useCutOffWords, useSentWhenWords } from './not-the-internet';
-import { useOffline, useOnline, useOutbox } from './offline-context';
+import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
 import { waitsOn, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { newIdempotencyKey, spendKey } from '../areas/staff/retail/idempotency';
 import { useOptionalStaff } from '../areas/staff/context';
@@ -36,9 +36,12 @@ export interface EntrySave {
  * again while its first request was still on its way. What was typed stays, under a new key, so saving again records it.
  */
 export class NotSaved extends Error {
-  constructor(readonly earlier: OutboxItem) {
+  /** `again`: what was typed has a new key, so the next save records it. */
+  constructor(readonly earlier: OutboxItem, again = true) {
     const amount = earlier.totalMinor > 0 ? `, ${money(earlier.totalMinor)}` : '';
-    super(`Not saved. This form already saved another entry on this phone: ${earlier.entry?.words ?? 'an entry'}${amount}. Check it first. If this is one more, save it again.`);
+    const first = `${earlier.entry?.words ?? 'a sale'}${amount}`;
+    const why = earlier.state === 'discarded' ? `A manager discarded what this form saved before: ${first}.` : `This form already saved another entry on this phone: ${first}.`;
+    super(`Not saved. ${why} Check it first. ${again ? 'If this is one more, save it again.' : 'To enter one more, clear this form first.'}`);
   }
 }
 
@@ -92,6 +95,67 @@ function sameEntry(a: OutboxItem, b: OutboxItem): boolean {
   return a.entry?.path === b.entry?.path && Object.keys({ ...mine, ...theirs }).every(same);
 }
 
+/**
+ * What was sold, as the server tells one sale from another (ADR-067 decision 5): the item and the pack by their ids, never by the words shown, which
+ * change when an item is renamed.
+ */
+const soldIn = ({ branchId, method, request, lines }: OutboxItem) =>
+  JSON.stringify([branchId, method, lines.map((l, i) => [request?.lines[i]?.product_id, request?.lines[i]?.unit_id ?? null, Number(l.qty), l.unitPriceMinor])]);
+/** A sale tried online leaves out the customer of a sale paid now without price lists, so only two customers make two sales. */
+const sameSale = (a: OutboxItem, b: OutboxItem): boolean =>
+  soldIn(a) === soldIn(b) && (!a.request?.customer_id || !b.request?.customer_id || a.request.customer_id === b.request.customer_id);
+
+/** Said where only the buyer was changed, which makes no other sale: the first one is kept as it is. */
+export const FIRST_BUYER_STAYS = 'This sale was already saved on this phone. The customer, name and phone saved with it first stay as they were.';
+
+/**
+ * The sale that is on the phone under the id of `item`, put there by another tab (issue #1793); undefined for none. When that is another sale, or one a
+ * manager discarded, this one is said not to be saved. It goes on under a new key, but not one that was sent and may be recorded.
+ * `past`: those that are past their day (issue #1798). The same sale sent then is not on the phone any more, and may go again: the server knows it by its id.
+ */
+export function saleOnPhone(items: readonly OutboxItem[], item: OutboxItem, past: readonly OutboxItem[] = []): OutboxItem | undefined {
+  const here = items.find((i) => i.id === item.id);
+  const found = here ?? past.find((i) => i.id === item.id);
+  if (!found || (found.state !== 'discarded' && sameSale(found, item))) return here;
+  const again = !keyMayBeRecorded(item.id);
+  if (again) spendKey(item.id);
+  throw new NotSaved(found, again);
+}
+
+const NOT_KEPT = 'Not saved on this phone. Try again.';
+/**
+ * Puts `item` in the outbox, or gives the one that is there under its id, as `onPhone` finds it. What stood in the way may be gone once the outbox was read
+ * again (one sent over a day ago), so it is added once more. Never given back as kept when it is not there.
+ */
+async function putOnPhone(engine: Offline['engine'], item: OutboxItem, onPhone: () => OutboxItem | undefined): Promise<OutboxItem> {
+  for (let tries = 0; tries < 2; tries += 1) {
+    if (await engine.queue(item)) return item;
+    const found = onPhone();
+    if (found) return found;
+  }
+  throw new Error(NOT_KEPT);
+}
+/** {@link saleOnPhone} by what the outbox knows now. */
+export function saleKeptAs(engine: Offline['engine'], item: OutboxItem): OutboxItem | undefined {
+  const { items, past } = engine.snapshot();
+  return saleOnPhone(items, item, past);
+}
+export type Buyer = Pick<NonNullable<OutboxItem['request']>, 'customer_id' | 'buyer_name' | 'buyer_contact'>;
+/**
+ * What the receipt says when the form names a `buyer` that the sale `kept` on the phone does not have, which is the same sale. Not where the form names
+ * less: nobody may have changed that (issue #1801).
+ */
+export const buyerNote = (kept: OutboxItem, buyer: Buyer = {}): string | null =>
+  (['customer_id', 'buyer_name', 'buyer_contact'] as const).some((f) => (buyer[f] ?? '') !== '' && buyer[f] !== kept.request?.[f]) ? FIRST_BUYER_STAYS : null;
+/** Keeps a sale on the phone; `note`, when the one there has another buyer than this one. */
+export async function keepSale(engine: Offline['engine'], item: OutboxItem): Promise<{ kept: OutboxItem; note: string | null }> {
+  const onPhone = () => saleKeptAs(engine, item);
+  // Asked first too: one that is past its day may be gone from the outbox, and then nothing stands in the way of its id.
+  onPhone();
+  const kept = await putOnPhone(engine, item, onPhone);
+  return { kept, note: buyerNote(kept, item.request) };
+}
+
 export function useEntrySave(): EntrySave {
   const offline = useOffline();
   const online = useOnline();
@@ -120,11 +184,11 @@ export function useEntrySave(): EntrySave {
         return send();
       }
       // The entry already on the phone under this key, if any: the outbox adds and never writes over.
-      const earlier = () => {
+      const earlier = (again = true) => {
         const found = offline.engine.snapshot().items.find((i) => i.id === item.id);
-        if (!found || sameEntry(item, found)) return found;
-        spendKey(item.key);
-        throw new NotSaved(found);
+        if (!found || (found.state !== 'discarded' && sameEntry(item, found))) return found;
+        if (again) spendKey(item.key);
+        throw new NotSaved(found, again);
       };
       // Fixed or discarded, in any tab and at any time (issue #1734): what was fixed went under a key of its own, so nothing goes under this one any more.
       const failedBefore = offline.engine.snapshot().items.some((i) => i.id === item.id && i.state === 'failed');
@@ -133,7 +197,14 @@ export function useEntrySave(): EntrySave {
       const there = earlier();
       // Taken off by a tab with the version before the signs.
       if (failedBefore && !there) throw Object.assign(new Error(SENT_EARLIER_WORDS), { code: SENT_EARLIER });
-      const queue = async () => { if (!(await offline.engine.queue(item))) item = earlier() ?? item; };
+      // `sent`: its request went out from here and got no answer, so what was typed keeps its key.
+      const queue = async (sent = false) => {
+        item = await putOnPhone(offline.engine, item, () => {
+          const now = offline.engine.snapshot().settled?.[item.id];
+          if (now) throw Object.assign(new Error(SETTLED_WORDS[now]), { code: SENT_EARLIER });
+          return earlier(!sent);
+        });
+      };
       const kept = async (): Promise<Kept> => {
         if (offline.connectivity.online()) void offline.engine.sync();
         setKept(item);
@@ -162,6 +233,8 @@ export function useEntrySave(): EntrySave {
       // Issue #844: the entry is on the phone before its request goes, in flight from this form, so a phone that dies during
       // the wait still has it and sends it on its next start. A phone that cannot write it now still sends it online.
       const held = await offline.engine.hold(item, ENTRY_ANSWER_MS).catch(() => false);
+      // Another tab put another entry there under this key since this one last read the outbox (issue #1793): nothing goes.
+      if (!held) earlier();
       try {
         // A save never waits longer than ENTRY_ANSWER_MS (the 8 seconds a sale waits, issue #812): with no answer by then the
         // entry is left on the phone under the same key, with when it was made, and the late answer and the outbox's send are
@@ -171,7 +244,7 @@ export function useEntrySave(): EntrySave {
         return answer;
       } catch (e) {
         if (droppedConnection(e) || e instanceof NoAnswer) {
-          await (held ? offline.engine.formUnanswered(item.id) : queue());
+          await (held ? offline.engine.formUnanswered(item.id) : queue(true));
           return kept();
         }
         // A refusal the form shows as today: nothing of it stays on the phone.

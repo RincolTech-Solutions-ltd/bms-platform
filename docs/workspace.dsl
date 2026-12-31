@@ -410,7 +410,7 @@ workspace "BMS Platform" "Multi-tenant business management platform: core plus v
         bms.api.identity    -> bms.db "Reads sessions and role assignments; revocation takes effect at once; records the first request of each session"
         bms.api.identity    -> bms.api.audit "Writes sign-in, MFA, invitation, password reset and user events"
         bms.api.identity    -> bms.api.tenancy "Reads branches, settings and plan limits"
-        bms.api.identity    -> bms.api.notifications "Sends invitation links through the notification port; queues password reset links and the password changed notice in the outbox (ADR-042)"
+        bms.api.identity    -> bms.api.notifications "Sends invitation links through the notification port; queues password reset links and the password changed notice in the outbox (ADR-042); whatever ends every session of a person also stops notifications on their devices (NotificationDevices, ADR-050)"
         bms.api.approvals   -> bms.api.tenancy "Reads approval thresholds and switches; stores the approval rules a tenant admin saves, after the step-up proof (ADR-091)"
         bms.api.approvals   -> bms.db "Stores requests; checker is never maker (database CHECK)"
         bms.api.platform    -> bms.db "Creates and changes tenants, plans, prices and payments through the platform SECURITY DEFINER functions"

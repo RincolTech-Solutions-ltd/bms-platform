@@ -2,6 +2,9 @@
 // or right after they accept the install. "Not now" asks again after a few days, at most a few times; turning on, or the browser
 // saying no, ends the asking on this device. What was answered is remembered on this device only, like the install offer: the
 // question is about this device. The Notifications and app page always has the switch, whatever was answered here.
+//
+// Where notifications were stopped (state `stopped`, issue #1792) the card is a message and not an offer: it shows whatever was answered to
+// the offer, and Not now hides it for the same few days each time, never for ever, since the person may be missing notices without knowing.
 
 export const ASK_KEY = 'bms.push.ask';
 /** "Not now" is asked again after this many days. */
@@ -18,9 +21,11 @@ export interface AskRecord {
   at: number;
   /** Turned on, or blocked in the browser: never asked again on this device. */
   done: boolean;
+  /** When they last said Not now to the message that notifications stopped here (milliseconds), 0 when never. */
+  stoppedAt: number;
 }
 
-const FRESH: AskRecord = { notNow: 0, at: 0, done: false };
+const FRESH: AskRecord = { notNow: 0, at: 0, done: false, stoppedAt: 0 };
 
 export function readAsk(): AskRecord {
   try {
@@ -31,6 +36,7 @@ export function readAsk(): AskRecord {
       notNow: Number.isFinite(parsed.notNow) ? Number(parsed.notNow) : 0,
       at: Number.isFinite(parsed.at) ? Number(parsed.at) : 0,
       done: parsed.done === true,
+      stoppedAt: Number.isFinite(parsed.stoppedAt) ? Number(parsed.stoppedAt) : 0,
     };
   } catch {
     // Private mode and blocked storage throw: the card simply asks as if for the first time.
@@ -51,6 +57,21 @@ function write(record: AskRecord): AskRecord {
 export function dueToAsk(record: AskRecord, now: number): boolean {
   if (record.done || record.notNow >= MAX_ASKS) return false;
   return record.notNow === 0 || now - record.at >= REASK_DAYS * DAY_MS;
+}
+
+/** Whether the card may say now that notifications stopped here. */
+export function dueToTell(record: AskRecord, now: number): boolean {
+  return record.stoppedAt === 0 || now - record.stoppedAt >= REASK_DAYS * DAY_MS;
+}
+
+export function recordStoppedNotNow(now: number): AskRecord {
+  return write({ ...readAsk(), stoppedAt: now });
+}
+
+/** Notifications are on here: when they stop again, that is told at once. */
+export function forgetStoppedNotNow(): void {
+  const current = readAsk();
+  if (current.stoppedAt !== 0) write({ ...current, stoppedAt: 0 });
 }
 
 export function recordNotNow(now: number): AskRecord {

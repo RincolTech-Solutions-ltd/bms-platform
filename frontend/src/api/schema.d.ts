@@ -3406,7 +3406,7 @@ export interface paths {
         /** The caller's own devices that receive notifications: label, when added, when last used (ADR-050) */
         get: operations["listPushDevices"];
         put?: never;
-        /** Register this device for notifications, or refresh it: one row per endpoint, moved to the caller when another person used the device before (ADR-050) */
+        /** Register this device for notifications, or refresh it: one row per endpoint, moved to the caller when another person used the device before. A device that was removed, or signed out everywhere, is registered only when tapped (ADR-050) */
         post: operations["subscribePushDevice"];
         delete?: never;
         options?: never;
@@ -21468,6 +21468,11 @@ export interface components {
             /** @description Issue #1787: true for a line of a sale being corrected whose quantity changed and whose price stays; a price the owner had for that quantity on the sale's day is then enough */
             kept_price?: boolean;
             /**
+             * Format: int32
+             * @description Issue #1790: with sale_id, the number of the line being corrected
+             */
+            line_no?: number;
+            /**
              * Format: uuid
              * @description Issue #1064: the price list this line is priced from, whose own band set then applies, or, when it has none, the price in it (issue #1787); absent means the item's category's set, else the general bands. Passed over, as the sale passes it over, unless the caller holds retail.pricelist.use or it is the customer's own or group's list (issue #1073)
              */
@@ -21483,6 +21488,11 @@ export interface components {
              * @description Issue #1073: the day the line is priced at, as the sale is; Edit this sale sends the sale's date. Defaults to today; never in the future
              */
             sale_date?: string;
+            /**
+             * Format: uuid
+             * @description Issue #1790: with kept_price, the sale being corrected; the price is then judged by the lower of the buying price saved on the line and today's. Passed over, so that today's counts, unless the caller may correct that sale and the line has this product, unit and price
+             */
+            sale_id?: string;
             /**
              * Format: uuid
              * @description A pack of the product; absent means the base unit
@@ -33705,7 +33715,9 @@ export interface operations {
     };
     subscribePushDevice: {
         parameters: {
-            query?: never;
+            query?: {
+                tapped?: boolean;
+            };
             header?: {
                 "User-Agent"?: string;
             };

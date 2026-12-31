@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.UUID;
 
 /**
@@ -115,6 +116,14 @@ public interface StockLedger {
      * not see it change takes {@link #lock} first.
      */
     long averageCost(UUID branchId, UUID productId);
+
+    /**
+     * The {@link #averageCost} of the product at the branch as it was at {@code at} (issue #1790), for a sale that reaches the
+     * server after a delivery changed it: the cost carried by the last movement that left at the average before that moment, with
+     * the movements between the two averaged in again. A landed cost or a price credit between the two is not a movement and is
+     * not in it. Empty when the movements do not say. Reads the movements from that last one on, not the whole history.
+     */
+    OptionalLong averageCostAt(UUID branchId, UUID productId, Instant at);
 
     /**
      * ADR-079: a change of value with no quantity (a landed cost or a supplier price credit spread over the units a branch
