@@ -693,18 +693,27 @@ export function PriceForm(props: PriceFormProps) {
   const name = priceFixName(staff?.me.user_id ?? '', props.product.id ?? '');
   // It reads what Fix put back only as it opens, so it opens again when it was open already.
   const [round, setRound] = useState(0);
-  useWhenRestored(name, () => setRound((n) => n + 1));
-  return <PriceFormOf key={round} {...props} fixName={name} />;
+  // What was typed in it goes then. It could not be saved while the other change was on the phone, but it is said.
+  const typed = useRef(false);
+  const [replaced, setReplaced] = useState(false);
+  useWhenRestored(name, () => {
+    setReplaced(typed.current);
+    typed.current = false;
+    setRound((n) => n + 1);
+  });
+  return <PriceFormOf key={round} {...props} fixName={name} replaced={replaced} onTyped={() => { typed.current = true; }} />;
 }
 
-function PriceFormOf({ fixName, ...props }: PriceFormProps & { fixName: string }) {
+interface OverTyped { /** Fix put its change in the place of what was typed here. */ replaced: boolean; onTyped: () => void }
+
+function PriceFormOf({ fixName, ...props }: PriceFormProps & OverTyped & { fixName: string }) {
   const edit = useEditForm<Product>(props.product);
   // Kept here, so that the form is still the one that Fix opened when it starts again over a newer price.
   const [fixed] = useState(() => takeFixedPrice(fixName));
   return <PriceFields key={edit.round} {...props} product={edit.from ?? props.product} edit={edit} typed={edit.round === 0 ? fixed?.draft : undefined} fixKey={fixed?.key} />;
 }
 
-function PriceFields({ product, edit, onSaved, onCancel, typed, fixKey }: PriceFormProps & { edit: EditForm<Product>; typed?: PriceDraft; fixKey?: string }) {
+function PriceFields({ product, edit, onSaved, onCancel, typed, fixKey, replaced, onTyped }: PriceFormProps & OverTyped & { edit: EditForm<Product>; typed?: PriceDraft; fixKey?: string }) {
   const profit = useProfitAccess();
   const queryClient = useQueryClient();
   const staff = useOptionalStaff();
@@ -753,8 +762,9 @@ function PriceFields({ product, edit, onSaved, onCancel, typed, fixKey }: PriceF
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={onCancel} newLabel="Back to the items" />;
   return (
     <>
-      <form onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
+      <form onChange={onTyped} onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
         <BeingChanged formKey={key} onLeft={onCancel} />
+        {replaced && <p role="status" className="hint">You now see the price change that you are fixing, in place of what you had typed.</p>}
         {entries.offlineMode && <OfflineFormNote what="price change" />}
         {ahead && <p role="status" className="alert alert-warning" data-testid="price-waits">{PRICE_WAITS}</p>}
         <ChangedMeanwhile name={product.description ?? 'the item'} refused={edit.refused} />

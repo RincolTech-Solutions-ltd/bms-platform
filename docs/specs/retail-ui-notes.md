@@ -2055,6 +2055,7 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   entry cannot be changed here. If it was closed, reopen it in Branches, then tap Fix again." When no form opens, the shop in use stays as it was.
   **When the page of the form is open already**, the form takes the place of what stood there: the line that the last one is saved, Saved on this
   phone, or the two buttons of a sale. Count stock and the price of an item open again with what the entry holds.
+  When something was typed in the price form, it says "You now see the price change that you are fixing, in place of what you had typed."
 - **What a change cannot keep is said first** (issue #1815). A payment of an earlier day on a sale counted when the buyer pays: "The money was taken on
   30 Dec. If you save the change, the payment is dated today. To keep the first day, tap Send as it was.", in the note at the top. Someone who may not
   enter earlier days reads after it "It must be sent today: tomorrow that day is too far back.", and for a day further back, in the place of both, "Send

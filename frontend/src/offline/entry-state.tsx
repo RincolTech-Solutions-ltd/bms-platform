@@ -207,9 +207,14 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
   const fixIt = async () => {
     if (fixHere) return setFixing(true);
     if (!fix || busy.current) return;
-    const open = () => {
-      // Held since it was asked: the form has the change, and Fix opens it once the shop can be switched.
-      if (elsewhere && staff.chooseBranch?.(item.branchId) === false) return setShopNot('held');
+    /** False when a screen holds the shop since it was asked: said here, and Fix opens the form once the shop can be switched. */
+    const inItsShop = (): boolean => {
+      const held = elsewhere && staff.chooseBranch?.(item.branchId) === false;
+      if (held) setShopNot('held');
+      return !held;
+    };
+    const open = (there = inItsShop()) => {
+      if (!there) return;
       onFixed?.();
       sayRestored(fix.draftName);
       const target = fixTarget(fix);
@@ -248,8 +253,17 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
     // saves the fixed one under the same temporary id and takes this one off then.
     if (item.entry?.kind !== 'advance' || reused) {
       busy.current = true;
-      const back = await takeOff('fixed').finally(() => (busy.current = false));
-      if (!back) return forgetDraft(fix.draftName);
+      // One put right or discarded in another tab opens no form, so the shop stays. The others leave the phone only once their shop is in use: after it there
+      // is no row left to say why no form opened.
+      const settled = elsewhere ? await offline?.engine.settledAs(item.id).catch(() => undefined) : undefined;
+      const there = settled !== undefined || inItsShop();
+      const back = there ? await takeOff('fixed') : undefined;
+      busy.current = false;
+      if (back) return open(true);
+      // The form of that shop may have read the draft as the shop was switched.
+      forgetDraft(fix.draftName);
+      sayRestored(fix.draftName);
+      return;
     }
     open();
   };

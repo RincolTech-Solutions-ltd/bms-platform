@@ -66,6 +66,8 @@ knows: whether anything ever left it. Three things make that hard to say:
    marked, and says why and what to do. The owner is not told to ask the owner: a shop that is not theirs
    any more was closed, so they are told to reopen it. It is asked first whether the shop can be switched (`branchHeld`), and it is switched only as the form opens: a Fix that opens no form, because the entry was on its
    way already or the phone has no room, leaves the person in the shop where they were. `chooseBranch` answers false when the shop is not in use after it.
+   Sell may begin to hold the shop between the question and the switch. So a refused entry leaves the phone only after the switch: when that is refused, its draft goes and the entry stays in the list and says why. One that
+   waits is on the phone all along: it stays marked, and the next Fix opens it.
    **The page of the form may be open already.** A form that is on the screen reads the draft when it is told of it (`sayRestored`). What reads it only as it opens (Count stock, the price of an item) is opened
    again, and what stands in the place of a form (the last one is saved, or waits on this phone, or the two buttons of a sale) makes way for it (`useWhenRestored`).
 14. **To the one who just discarded it, "Discarded. It is not sent." (issue #1815)** "This was discarded already" is for an entry that another tab or an earlier visit discarded.
