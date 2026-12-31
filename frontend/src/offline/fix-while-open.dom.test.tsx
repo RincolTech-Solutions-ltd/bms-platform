@@ -12,7 +12,7 @@ import { StaffContext } from '../areas/staff/context';
 import { AddAdvanceScreen, RepayAdvanceScreen } from '../areas/staff/retail/advances';
 import { AddBankingScreen } from '../areas/staff/retail/banking';
 import { PriceForm, priceFixName } from '../areas/staff/retail/catalogue-products';
-import { COUNT_FIX_DRAFT } from '../areas/staff/retail/count-save-state';
+import { COUNT_FIX_DRAFT, countKey, writeCount } from '../areas/staff/retail/count-save-state';
 import { CustomerPaymentScreen } from '../areas/staff/retail/customer-payment';
 import { RecordExpenseScreen } from '../areas/staff/retail/expenses';
 import { RestockPage } from '../areas/staff/retail/restock';
@@ -71,22 +71,21 @@ type Phone = ReturnType<typeof phoneOf>;
 
 const Waiting = () => <div>{useOutbox().items.map((i) => <div key={i.id} data-testid={`row-${i.id}`}><EntryState item={i} /></div>)}</div>;
 /** The page with the list beside it, and a shop in use that Fix can switch, as in the staff layout. */
-function Shell({ page, at, chosen }: { page: ReactElement; at: string; chosen: (id: string) => void }) {
+function Shell({ page, at, chosen }: { page: ReactElement; at: string; chosen: (id: string) => boolean | void }) {
   const [inUse, setInUse] = useState(at);
   return (
-    <StaffContext.Provider value={{ me, branch: inUse, chooseBranch: (id) => { chosen(id); setInUse(id); return true; } }}>
+    <StaffContext.Provider value={{ me, branch: inUse, chooseBranch: (id) => { if (chosen(id) === false) return false; setInUse(id); return true; } }}>
       <Waiting />
       <div data-testid="page">{page}</div>
     </StaffContext.Provider>
   );
 }
-function open(phone: Phone, page: ReactElement, at = branch) {
+function open(phone: Phone, page: ReactElement, at = branch, chosen = vi.fn((_: string): boolean | void => undefined)) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(['retail', 'expense-categories', true], [{ id: 'c1', name: 'Test Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Test Fuel', requires_explanation: false, active: true, version: 1 }] }]);
   client.setQueryData(['retail', 'cash-parties'], [{ id: 'o1', name: 'Test Owner 01', kind: 'owner', active: true }, { id: 'o2', name: 'Test Owner 02', kind: 'owner', active: true }]);
   client.setQueryData(['retail', 'advances', 'open'], [{ id: 'a1', advance_no: 'A-1', party_name: 'Test Owner 01', balance_minor: 900, principal_minor: 900 }]);
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail/stock'] }) });
-  const chosen = vi.fn();
   render(
     <RouterContextProvider router={router}><QueryClientProvider client={client}><OfflineProvider value={phone}><Shell page={page} at={at} chosen={chosen} /></OfflineProvider></QueryClientProvider></RouterContextProvider>,
   );
@@ -109,9 +108,10 @@ const submit = async (name: RegExp) => {
 
 /** A count of `at` that waits on the phone, or that the server refused. */
 async function countOn(phone: Phone, at: string, refused = false) {
+  const now = new Date();
   const entry = offlineEntry({
-    kind: 'stocktake', key: 'k-count', scope: phone.scope, branchId: at, branchName: 'Test Shop', now: new Date(), body: { branch_id: at, commit: true, acknowledged: [], lines: [{ product_id: 'p1', counted_qty: '8.000' }] },
-    fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: { branchId: at, counts: { p1: '8' }, packCounts: {}, listed: ['p1'], done: ['p1'] } },
+    kind: 'stocktake', key: 'k-count', scope: phone.scope, branchId: at, branchName: 'Test Shop', now, body: { branch_id: at, commit: true, acknowledged: [], lines: [{ product_id: 'p1', counted_qty: '8.000' }] },
+    fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: { branchId: at, counts: { p1: '8' }, packCounts: {}, listed: ['p1'], done: ['p1'], madeAt: now.getTime() } },
   });
   await phone.store.putItem(refused ? { ...entry, state: 'failed', attempts: 1, error: { code: 'validation_failed', message: 'Test refusal.' } } : entry);
   await act(() => phone.engine.load());
@@ -282,5 +282,176 @@ describe('Fix while the page of the form is open and something else stands in th
     expect((document.getElementById('price-sell') as HTMLInputElement).value.replace(/\D/g, '')).toBe('120');
     // What was typed is gone, and that is said.
     expect(page().queryByText('You now see the price change that you are fixing, in place of what you had typed.') !== null).toBe(before);
+  });
+});
+
+// Third review of #1818: every step of Fix that can fail or be overtaken, with the page of the form open on another shop, for a count and for a money form.
+describe('each step of Fix, with the page open on another shop', () => {
+  const NOT_CHANGED = 'This could not be changed. Try again.';
+  const HELD = 'the shop cannot be switched now';
+  const expense = FORMS[0]!;
+  const amount = async () => (await page().findByLabelText(/^Amount/) as HTMLInputElement).value.replace(/\D/g, '');
+  const KINDS = [
+    { what: 'a count', id: 'k-count', name: COUNT_FIX_DRAFT, page: () => <StocktakePage />, put: (phone: Phone, refused: boolean) => countOn(phone, branch, refused), shows: async (it: boolean) => { await page().findByRole('button', { name: it ? /\(1 counted\)/ : /\(0 counted\)/ }); } },
+    {
+      what: 'an expense', id: 'k-wait', name: expense.name, page: expense.page,
+      put: async (phone: Phone, refused: boolean) => {
+        await anotherOf(phone, expense);
+        if (!refused) return;
+        await phone.store.putItem({ ...phone.items()[0]!, state: 'failed', attempts: 1, error: { code: 'validation_failed', message: 'Test refusal.' } });
+        await act(() => phone.engine.load());
+      },
+      shows: async (it: boolean) => { await waitFor(async () => expect(await amount()).toBe(it ? '400' : '')); },
+    },
+  ];
+  type Kind = (typeof KINDS)[number];
+  const both = KINDS.flatMap((k) => [{ ...k, refused: false }, { ...k, refused: true }]);
+  const inTab = (k: Kind) => sessionStorage.getItem(`retail-draft-busy:${k.name}`) === '1';
+  const alertOf = (k: Kind) => within(screen.getByTestId(`row-${k.id}`)).queryByRole('alert')?.textContent ?? '';
+  async function begin(k: Kind, refused: boolean, chosen?: Parameters<typeof open>[3]) {
+    const phone = phoneOf();
+    await k.put(phone, refused);
+    const switched = open(phone, k.page(), other, chosen);
+    await k.shows(false);
+    return { phone, switched, before: phone.items() };
+  }
+  /** `takeBack` ends only when told, so that the page is drawn before it does. */
+  function slowly(phone: Phone) {
+    const real = phone.engine.takeBack.bind(phone.engine);
+    let end: (fails: boolean) => void = () => undefined;
+    const told = new Promise<boolean>((resolve) => { end = resolve; });
+    vi.spyOn(phone.engine, 'takeBack').mockImplementationOnce(async (id, how) => {
+      if (await told) throw new Error('full');
+      return real(id, how);
+    });
+    return async (fails: boolean) => act(async () => { end(fails); await new Promise((done) => setTimeout(done, 20)); });
+  }
+
+  it.each(both)('keep: no room for the draft of $what (refused: $refused)', async ({ refused, ...k }) => {
+    const { phone, switched, before } = await begin(k, refused);
+    const put = Storage.prototype.setItem;
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function setItem(this: Storage, key: string, v: string) {
+      if (key.startsWith('retail-draft')) throw new Error('full');
+      put.call(this, key, v);
+    });
+    await fixOf(k.id);
+    full.mockRestore();
+    expect(alertOf(k)).toBe(NOT_CHANGED);
+    expect(phone.items().map((i) => [i.id, i.state, i.fixing ?? null])).toEqual(before.map((i) => [i.id, i.state, null]));
+    expect(switched).not.toHaveBeenCalled();
+    await k.shows(false);
+  });
+
+  it.each(KINDS)('mark: the phone cannot mark $what that waits, or it is on its way already', async (k) => {
+    const { phone, switched, before } = await begin(k, false);
+    vi.spyOn(phone.engine, 'change').mockRejectedValueOnce(new Error('full'));
+    await fixOf(k.id);
+    expect(alertOf(k)).toBe(NOT_CHANGED);
+    expect(phone.items()).toEqual(before);
+    await phone.store.putItem({ ...before[0]!, state: 'sending' });
+    await fixOf(k.id);
+    expect(inTab(k)).toBe(false);
+    expect(switched).not.toHaveBeenCalled();
+    await k.shows(false);
+  });
+
+  it.each(both)('switch: Sell begins to hold the shop of $what (refused: $refused)', async ({ refused, ...k }) => {
+    let holds = true;
+    const { phone, before } = await begin(k, refused, vi.fn(() => !holds));
+    await fixOf(k.id);
+    expect(alertOf(k)).toContain(HELD);
+    expect(inTab(k)).toBe(!refused);
+    if (refused) expect(phone.items()).toEqual(before);
+    else expect(phone.items()[0]?.fixing).toHaveLength(1);
+    await k.shows(false);
+    holds = false;
+    await fixOf(k.id);
+    await k.shows(true);
+    expect(phone.items()).toHaveLength(refused ? 0 : 1);
+  });
+
+  it.each(KINDS.flatMap((k) => [{ ...k, fails: true }, { ...k, fails: false }]))('take off: slowly, with the page drawn before it ends, $what (fails: $fails)', async ({ fails, ...k }) => {
+    const { phone, before } = await begin(k, true);
+    const end = slowly(phone);
+    await fixOf(k.id);
+    // The shop is switched, and its form has nothing yet; what was typed is in the tab, in case the app closes now.
+    await k.shows(false);
+    expect(phone.items()).toEqual(before);
+    expect(inTab(k)).toBe(true);
+    await end(fails);
+    await k.shows(!fails);
+    if (!fails) return expect(phone.items()).toEqual([]);
+    expect(phone.items()).toEqual(before);
+    expect(alertOf(k)).toBe(NOT_CHANGED);
+    expect(inTab(k)).toBe(false);
+    // Tried again, it opens.
+    await fixOf(k.id);
+    await k.shows(true);
+    expect(phone.items()).toEqual([]);
+  });
+
+  it.each(KINDS.flatMap((k) => [{ ...k, when: 'before the tap' }, { ...k, when: 'while it is taken off' }]))('take off: another tab put $what right $when', async ({ when, ...k }) => {
+    const { phone, switched } = await begin(k, true);
+    const tabB = testOffline(me, { online: false, store: phone.store })!;
+    await tabB.engine.load();
+    if (when === 'before the tap') await tabB.engine.takeBack(k.id, 'fixed');
+    const end = slowly(phone);
+    await fixOf(k.id);
+    if (when !== 'before the tap') await tabB.engine.takeBack(k.id, 'fixed');
+    await end(false);
+    expect(phone.items()).toEqual([]);
+    expect(inTab(k)).toBe(false);
+    await k.shows(false);
+    if (when === 'before the tap') expect(switched).not.toHaveBeenCalled();
+  });
+
+  it.each(both)('open: $what is in its form, once (refused: $refused)', async ({ refused, ...k }) => {
+    const { phone, switched } = await begin(k, refused);
+    await fixOf(k.id);
+    await k.shows(true);
+    expect(switched.mock.calls).toEqual([[branch]]);
+    expect(phone.items().filter((i) => i.fixing === undefined)).toEqual([]);
+  });
+
+  it.each([true, false])('counts typed in that shop before stay as they are (the take-off fails: %s)', async (fails) => {
+    Object.assign(retail, { listStock: async () => [{ product_id: 'p1', code: 'P1', description: 'Test item', unit: 'pc', qty: '9.000' }, { product_id: 'p2', code: 'P2', description: 'Test other', unit: 'pc', qty: '4.000' }] });
+    writeCount(countKey(window.location.host, branch, uid), { counts: { p2: '3' }, packCounts: {}, listed: ['p2'], done: ['p2'], at: { p2: Date.now() } });
+    const { phone } = await begin(KINDS[0]!, true);
+    const end = slowly(phone);
+    await fixOf('k-count');
+    await page().findByRole('button', { name: /\(1 counted\)/ });
+    await end(fails);
+    await page().findByRole('button', { name: fails ? /\(1 counted\)/ : /\(2 counted\)/ });
+    expect(page().getByLabelText(/Test other/, { selector: 'input' })).toHaveProperty('value', '3');
+  });
+
+  it('what is typed in the form while the entry is taken off stays when that fails', async () => {
+    const { phone } = await begin(KINDS[1]!, true);
+    const end = slowly(phone);
+    await fixOf('k-wait');
+    await waitFor(async () => expect(await amount()).toBe(''));
+    fireEvent.change(await page().findByLabelText(/^Amount/), { target: { value: '70' } });
+    await end(true);
+    expect(await amount()).toBe('70');
+    expect(sessionStorage.getItem(`retail-draft:${expense.name}`)).toContain('"70"');
+    // It is work of its own now, so Fix writes nothing over it.
+    await fixOf('k-wait');
+    expect(alertOf(KINDS[1]!)).toContain('That form has other work in it');
+  });
+
+  it('a refused advance, which stays on the phone while it is put right: the shop is held, then not', async () => {
+    const phone = phoneOf();
+    const f = FORMS.find((x) => x.form === 'an advance')!;
+    await anotherOf(phone, f);
+    await phone.store.putItem({ ...phone.items()[0]!, state: 'failed', attempts: 1, error: { code: 'validation_failed', message: 'Test refusal.' } });
+    await act(() => phone.engine.load());
+    let holds = true;
+    open(phone, f.page(), other, vi.fn(() => !holds));
+    await fixOf('k-wait');
+    expect(within(screen.getByTestId('row-k-wait')).getByRole('alert').textContent).toContain(HELD);
+    holds = false;
+    await fixOf('k-wait');
+    expect(await page().findByDisplayValue('400')).toBeTruthy();
+    expect(phone.items()).toHaveLength(1);
   });
 });
