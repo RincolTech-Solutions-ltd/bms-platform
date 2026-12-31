@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import tools.jackson.databind.JsonNode;
@@ -144,18 +145,55 @@ class LoanRequestIT extends LoanFixtures {
         assertThat(page().getBody().get("open").asBoolean()).isFalse();
     }
 
+    /** A stranger learns that the page is not open, and not whether the business is suspended, has ended or is closing. */
     @Test
-    void aSuspendedBusinessAndOneWithoutLendingTakeNoRequests() {
+    void aBusinessThatIsNotActiveAnswersAsOneWhoseLinkIsOff() {
+        switchLink(false);
+        String linkOff = saidWhenClosed();
+        for (String state : List.of("suspended", "ended", "closing")) {
+            t = TestDatabase.tenant("req" + state, true);
+            assertThat(switchLink(true).getStatusCode()).isEqualTo(HttpStatus.OK);
+            makeInactive(state);
+            assertThat(page().getBody().get("open").asBoolean()).as(state).isFalse();
+            assertThat(saidWhenClosed()).as(state).isEqualTo(linkOff);
+            assertThat(count("lending_loan_requests")).as(state).isZero();
+        }
+    }
+
+    String saidWhenClosed() {
+        ResponseEntity<JsonNode> r = ask(form("Test Borrower 01", "0700000001", 100_000));
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.NOT_FOUND);
+        return withoutRequestId(r);
+    }
+
+    void makeInactive(String state) {
+        if (state.equals("closing")) {
+            UUID owner = UUID.randomUUID();
+            TestDatabase.owner().sql("""
+                            INSERT INTO users (id, tenant_id, kind, full_name, email, status)
+                            VALUES (?, ?, 'staff', 'Test Owner', ?, 'active')
+                            """).params(owner, t.tenantId(), "owner-" + t.slug() + "@example.test").update();
+            TestDatabase.owner().sql("""
+                            INSERT INTO tenant_closures (id, tenant_id, requested_by, remove_after)
+                            VALUES (gen_random_uuid(), ?, ?, current_date + 30)
+                            """).params(t.tenantId(), owner).update();
+            return;
+        }
+        if (state.equals("ended")) {
+            TestDatabase.owner().sql("""
+                            INSERT INTO subscriptions (id, tenant_id, plan_id, status, ended_on)
+                            SELECT gen_random_uuid(), id, plan_id, 'cancelled', current_date - 1 FROM tenants WHERE id = ?
+                            ON CONFLICT (tenant_id) DO UPDATE SET status = EXCLUDED.status, ended_on = EXCLUDED.ended_on
+                            """).param(t.tenantId()).update();
+        }
         TestDatabase.owner()
                 .sql("UPDATE tenants SET status = 'suspended' WHERE id = ?")
                 .param(t.tenantId())
                 .update();
-        assertThat(page().getBody().get("open").asBoolean()).isFalse();
-        assertThat(ask(form("Test Borrower 01", "0700000001", 100_000))
-                        .getStatusCode()
-                        .is2xxSuccessful())
-                .isFalse();
+    }
 
+    @Test
+    void aBusinessWithoutLendingTakesNoRequests() {
         t = TestDatabase.tenant("reqshop", false, true);
         assertThat(page().getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(ask(form("Test Borrower 01", "0700000001", 100_000)).getStatusCode())
@@ -186,6 +224,13 @@ class LoanRequestIT extends LoanFixtures {
                 .query(String.class)
                 .single();
         assertThat(audit).contains("lending.loan_request.received").doesNotContain("Test Borrower 01", "700000001");
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = 'lending.loan_request.received' AND ip IS NULL")
+                        .param(t.tenantId())
+                        .query(Long.class)
+                        .single())
+                .as("the sender's internet address is not kept")
+                .isEqualTo(1);
     }
 
     @Test
@@ -217,6 +262,82 @@ class LoanRequestIT extends LoanFixtures {
         sameAnswer(stranger, ask(form("Test Borrower 02", "0700000012", 100_000)));
         assertThat(list("new").size()).as("a blocked number leaves nothing").isZero();
         assertThat(count("lending_loan_requests")).isEqualTo(2);
+    }
+
+    /**
+     * Text that PostgreSQL cannot hold used to be found out only when it was stored, which a blocked number never reaches: 202 for a blocked
+     * number and 409 for any other told a stranger who is blocked (review of #1826).
+     */
+    @Test
+    void textThatCannotBeStoredIsRefusedAlikeForABlockedAMembersAndAnUnknownNumber() {
+        member("Test Member 01", "0700000011", t.headOffice(), true);
+        ask(form("Test Borrower 02", "0700000012", 100_000));
+        refuse(only("new"), true);
+        long before = count("lending_loan_requests");
+        for (String odd : List.of("\\u0000", "\\u0001", "\\u0009", "\\n", "\\u007f", "\\u0085", "\\ud800", "\\udc00")) {
+            for (String field : List.of("full_name", "purpose_text")) {
+                List<String> answers = new ArrayList<>();
+                for (String phone : List.of("0700000012", "0700000011", "0700000013")) {
+                    ResponseEntity<JsonNode> r = askRaw(form("Test Borrower 02", phone, 100_000), field, "Test" + odd + "text");
+                    assertThat(r.getStatusCode())
+                            .as("%s in %s of %s: %s", odd, field, phone, r.getBody())
+                            .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+                    assertThat(r.getBody().get("errors").get(0).get("field").asString())
+                            .isEqualTo(field);
+                    answers.add(withoutRequestId(r));
+                }
+                assertThat(answers.stream().distinct().count()).isEqualTo(1);
+            }
+        }
+        assertThat(count("lending_loan_requests")).isEqualTo(before);
+    }
+
+    /** What the database would refuse, or count otherwise than Java does, at its limits: each is stored or refused before the number. */
+    @Test
+    void theLimitsOfTheFormAreTheLimitsOfTheTable() {
+        Map<String, Object> f = form("\uD83D\uDE00".repeat(60), "0700000001", 1_000_000_000_000_000L);
+        f.put("purpose_category", "other");
+        f.put("purpose_text", "\u00e9".repeat(200));
+        f.put("term_count", 520);
+        assertThat(ask(f).getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(detail(only("new")).get("term_count").asInt()).isEqualTo(520);
+        for (Map.Entry<String, Object> wrong : Map.<String, Object>of(
+                        "amount_minor", 1_000_000_000_000_001L,
+                        "term_count", 521,
+                        "term_unit", "day",
+                        "purpose_category", "gift",
+                        "purpose_text", "x".repeat(201),
+                        "full_name", "\u2003\u00a0")
+                .entrySet()) {
+            Map<String, Object> bad = form("Test Borrower 01", "0700000002", 1000);
+            bad.put(wrong.getKey(), wrong.getValue());
+            assertThat(ask(bad).getStatusCode()).as(wrong.getKey()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        }
+        assertThat(count("lending_loan_requests")).isEqualTo(1);
+    }
+
+    /** Sends {@code field} as this text of a JSON string, so that it can hold what a JSON writer would refuse to write. */
+    ResponseEntity<JsonNode> askRaw(Map<String, Object> form, String field, String jsonText) {
+        if (field.equals("purpose_text")) {
+            form.put("purpose_category", "other");
+        }
+        form.put(field, "HERE");
+        StringBuilder json = new StringBuilder();
+        form.forEach((k, v) -> json.append(json.isEmpty() ? "{" : ",")
+                .append('"')
+                .append(k)
+                .append("\":")
+                .append(v instanceof String ? '"' + v.toString().replace("HERE", jsonText) + '"' : v));
+        HttpHeaders h = new HttpHeaders();
+        h.add("X-Tenant", t.slug());
+        h.add("X-Forwarded-For", freshAddress());
+        h.setContentType(MediaType.APPLICATION_JSON);
+        return send(HttpMethod.POST, PUBLIC, h, json.append('}').toString());
+    }
+
+    static String withoutRequestId(ResponseEntity<JsonNode> r) {
+        return r.getStatusCode()
+                + r.getBody().toString().replaceAll("\"request_id\":\"[^\"]*\"", "\"request_id\":\"-\"");
     }
 
     @Test
@@ -256,6 +377,53 @@ class LoanRequestIT extends LoanFixtures {
         refuse(id, false);
         ask(form("Test Borrower 01", "0700000001", 50_000));
         assertThat(only("new")).as("after an answer the number may ask again").isNotEqualTo(id);
+    }
+
+    /** Whoever knows a number can change its open request, so staff see what it said before. */
+    @Test
+    void aChangedRequestKeepsWhatItSaidBefore() {
+        Map<String, Object> first = form("Test Borrower 01", "0700000001", 100_000);
+        ask(first);
+        String id = only("new");
+        assertThat(detail(id).get("earlier").size()).isZero();
+        ask(form("Test Borrower 01", "0700000001", 100_000));
+        assertThat(detail(id).get("earlier").size())
+                .as("the same details sent again are no change")
+                .isZero();
+
+        Map<String, Object> changed = form("Somebody Else", "0700000001", 900_000);
+        changed.put("purpose_category", "other");
+        changed.put("purpose_text", "Test purpose");
+        ask(changed);
+        JsonNode one = detail(id);
+        assertThat(one.get("full_name").asString()).isEqualTo("Somebody Else");
+        assertThat(one.get("times_sent").asInt()).isEqualTo(3);
+        assertThat(one.get("earlier").size()).isEqualTo(1);
+        JsonNode earlier = one.get("earlier").get(0);
+        assertThat(earlier.get("full_name").asString()).isEqualTo("Test Borrower 01");
+        assertThat(earlier.get("amount_minor").asLong()).isEqualTo(100_000);
+        assertThat(earlier.get("currency").asString()).isEqualTo("UGX");
+        assertThat(earlier.get("purpose_category").asString()).isEqualTo("business");
+        assertThat(earlier.get("term_count").asInt()).isEqualTo(3);
+        assertThat(earlier.get("term_unit").asString()).isEqualTo("month");
+        assertThat(earlier.has("sent_at")).isTrue();
+        assertThat(count("lending_loan_request_versions")).isEqualTo(1);
+
+        List<String> audit = TestDatabase.owner()
+                .sql("SELECT a::text FROM audit_log a WHERE tenant_id = ? AND action = 'lending.loan_request.changed' AND entity_id = ?")
+                .params(t.tenantId(), UUID.fromString(id))
+                .query(String.class)
+                .list();
+        assertThat(audit).hasSize(1);
+        assertThat(audit.getFirst()).doesNotContain("Test Borrower", "Somebody", "700000001", "198.18.");
+    }
+
+    @Test
+    void theListIsInTheOrderOfTheTimeItShows() {
+        ask(form("Test Borrower 01", "0700000001", 100_000));
+        ask(form("Test Borrower 02", "0700000002", 100_000));
+        ask(form("Test Borrower 01", "0700000001", 200_000));
+        assertThat(list("new").get(0).get("full_name").asString()).isEqualTo("Test Borrower 01");
     }
 
     @Test
@@ -450,7 +618,9 @@ class LoanRequestIT extends LoanFixtures {
     void oldRequestsAreDeletedAlsoForASuspendedBusiness() {
         for (int i = 1; i <= 4; i++) {
             ask(form("Test Borrower 0" + i, "070000000" + i, 100_000));
+            ask(form("Test Borrower 0" + i, "070000000" + i, 200_000));
         }
+        assertThat(count("lending_loan_request_versions")).isEqualTo(4);
         for (JsonNode item : list("new")) {
             String name = item.get("full_name").asString();
             if (name.endsWith("1") || name.endsWith("2")) {
@@ -473,6 +643,9 @@ class LoanRequestIT extends LoanFixtures {
                         .query(String.class)
                         .list())
                 .containsExactly("Test Borrower 02", "Test Borrower 04");
+        assertThat(count("lending_loan_request_versions"))
+                .as("the earlier details go with their request")
+                .isEqualTo(2);
     }
 
     void age(String name, int days) {

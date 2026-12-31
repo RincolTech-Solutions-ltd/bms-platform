@@ -398,22 +398,8 @@ class PushPublishersIT extends IntegrationTest {
                         + " VALUES (?, true, ?, now())")
                 .params(t.tenantId(), owner)
                 .update();
-        for (int amount : new int[] {100_000, 200_000}) {
-            ResponseEntity<JsonNode> sent = Api.tenant(http, t.slug())
-                    .call(
-                            HttpMethod.POST,
-                            "/api/v1/lending/public/loan-requests",
-                            Map.of(
-                                    "request_key", UUID.randomUUID(),
-                                    "full_name", "Test Borrower 01",
-                                    "phone", "0700000001",
-                                    "amount_minor", amount,
-                                    "purpose_category", "business",
-                                    "term_count", 3,
-                                    "term_unit", "month"),
-                            null);
-            assertThat(sent.getStatusCode()).as("%s", sent.getBody()).isEqualTo(HttpStatus.ACCEPTED);
-        }
+        askForALoan("0700000001", 100_000);
+        askForALoan("0700000001", 200_000);
         assertThat(told("lending.loan_request_received")).containsExactlyInAnyOrder("user:" + owner, "user:" + loans);
         assertThat(TestDatabase.owner()
                         .sql(
@@ -422,6 +408,61 @@ class PushPublishersIT extends IntegrationTest {
                         .query(String.class)
                         .single())
                 .doesNotContain("Test Borrower", "700000001", "100000");
+    }
+
+    void askForALoan(String phone, int amount) {
+        ResponseEntity<JsonNode> sent = Api.tenant(http, t.slug())
+                .call(
+                        HttpMethod.POST,
+                        "/api/v1/lending/public/loan-requests",
+                        Map.of(
+                                "request_key", UUID.randomUUID(),
+                                "full_name", "Test Borrower 01",
+                                "phone", phone,
+                                "amount_minor", amount,
+                                "purpose_category", "business",
+                                "term_count", 3,
+                                "term_unit", "month"),
+                        null);
+        assertThat(sent.getStatusCode()).as("%s", sent.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+    }
+
+    /** ADR-256: after twenty requests in a day the list still fills and the phones stay quiet until the next day. */
+    @Test
+    void theFirstTwentyLoanRequestsOfADayAreTold() {
+        t = TestDatabase.tenant("pushday", true);
+        UUID owner = Api.staff(t, Api.email("day-owner"), new Role("tenant_admin", null));
+        device(owner);
+        TestDatabase.owner()
+                .sql("INSERT INTO lending_loan_request_settings (tenant_id, is_open, changed_by, changed_at)"
+                        + " VALUES (?, true, ?, now())")
+                .params(t.tenantId(), owner)
+                .update();
+        TestDatabase.owner().sql("""
+                        INSERT INTO lending_loan_requests (id, tenant_id, full_name, phone_e164, amount_minor, currency,
+                            purpose_category, term_count, term_unit, last_key, first_sent_at, last_sent_at)
+                        SELECT gen_random_uuid(), ?, 'Test Borrower ' || n, '+2567000001' || lpad(n::text, 2, '0'), 1000, 'UGX', 'business',
+                               1, 'month', gen_random_uuid(), now(), now()
+                          FROM generate_series(1, 19) n
+                        """).param(t.tenantId()).update();
+        askForALoan("0700000001", 1_000);
+        assertThat(told("lending.loan_request_received")).as("the twentieth").hasSize(1);
+        askForALoan("0700000002", 1_000);
+        assertThat(told("lending.loan_request_received"))
+                .as("the twenty first")
+                .hasSize(1);
+
+        // The last second of yesterday where the business is.
+        TestDatabase.owner().sql("""
+                        UPDATE lending_loan_requests
+                           SET first_sent_at = date_trunc('day', now() AT TIME ZONE 'Africa/Kampala') AT TIME ZONE 'Africa/Kampala'
+                                               - interval '1 second'
+                         WHERE tenant_id = ?
+                        """).param(t.tenantId()).update();
+        askForALoan("0700000003", 1_000);
+        assertThat(told("lending.loan_request_received"))
+                .as("the first of the next day")
+                .hasSize(2);
     }
 
     // ---- Deactivation ------------------------------------------------------------------------------
