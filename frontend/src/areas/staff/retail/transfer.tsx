@@ -107,6 +107,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
     meta: { success: (t: Transfer) => (t?.status === 'in_transit' ? `Stock sent to ${label(t.to_branch_id)}` : `Stock moved to ${label(t?.to_branch_id)}`), what: `The move of stock to ${label(draft.toBranchId)}`, key },
     onSuccess: (t) => {
       entry.saved();
+      if (entries.replaced()) return void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (isKept(t)) {
         discard();
         return;

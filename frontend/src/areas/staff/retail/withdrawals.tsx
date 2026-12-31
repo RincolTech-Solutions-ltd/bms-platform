@@ -59,6 +59,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
       return amount != null ? `Withdrawal of ${money(amount)} saved` : 'Withdrawal for the day saved';
     }, what: `The withdrawal of ${minor != null ? money(minor) : 'the day'}`, key },
     onSuccess: (saved) => {
+      if (entries.replaced()) return void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (isKept(saved)) {
         discard();
         return;

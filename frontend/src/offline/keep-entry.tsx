@@ -1,7 +1,7 @@
-import { useCallback, useLayoutEffect, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { droppedConnection } from '../api/client';
 import { APP_UPDATING } from '../api/retail-errors';
-import { keyMayBeRecorded, refusedStatus, SENT_EARLIER, SENT_EARLIER_WORDS, sentTooLongAgo } from '../api/sent-keys';
+import { forgetKey, keyMayBeRecorded, refusedStatus, SENT_EARLIER, SENT_EARLIER_WORDS, sentTooLongAgo } from '../api/sent-keys';
 import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
 import { DATE_FIELDS, DAY_FIELDS, changedEntry, formDay, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
@@ -10,13 +10,16 @@ import { Reach, useCutOffWords, useSentWhenWords } from './not-the-internet';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
 import { DiscardedHere, WentMeanwhile } from './store';
 import { waitsOn, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
-import { newIdempotencyKey, spendKey, useWhenRestored } from '../areas/staff/retail/idempotency';
+import { draftKey, newIdempotencyKey, spendKey, useWhenRestored } from '../areas/staff/retail/idempotency';
 import { useOptionalStaff } from '../areas/staff/context';
 import { Amounts } from '../components/Amounts';
 
 // The daily forms with no network (issue #812, ADR-067 decision 13): a form saves through `useEntrySave`, which sends it as
 // always while online and keeps it on the phone when the phone is offline or the network drops with no answer. The form
 // then shows `KeptOnPhone` in its place: what was kept and its state, plainly, until it is sent.
+
+/** `formKey`: the key of the form's draft, for a form that sends its entry under another one. */
+type FormEntry = Omit<EntrySpec, 'branchName'> & { formKey?: string };
 
 export interface EntrySave {
   /** Offline support is mounted and the phone is offline now: a save is kept on the phone. */
@@ -26,10 +29,15 @@ export interface EntrySave {
    * server answers. Offline, or when the request got no answer at all (the network dropped), the entry stays on the phone
    * and `{ kept }` is returned. Any answer the server gave stays the form's to show.
    */
-  save<T>(spec: Omit<EntrySpec, 'branchName'>, online: () => Promise<T>): Promise<T | Kept>;
+  save<T>(spec: FormEntry, online: () => Promise<T>): Promise<T | Kept>;
   /** The entry this form last kept on the phone, shown in the form's place until `another` is pressed. */
   kept: OutboxItem | null;
   another(): void;
+  /**
+   * Fix put another entry in the form while the last `save` had no answer yet (fourth review of #1818): the draft kept under the form's name now has
+   * another key than the one that was sent. The end of that save is about what was sent alone, so the form neither drops its draft nor says that it is saved.
+   */
+  replaced(): boolean;
 }
 
 /**
@@ -186,8 +194,14 @@ export function useEntrySave(): EntrySave {
   const [kept, setKept] = useState<OutboxItem | null>(null);
   // Fix of an entry of this form from the list, this one or another: the panel would cover the form that has it now.
   useWhenRestored(kept?.entry?.fix?.draftName, () => setKept(null));
+  const last = useRef<{ name?: string; key: string } | null>(null);
+  const replaced = useCallback(() => {
+    const now = last.current?.name === undefined ? null : draftKey(last.current.name);
+    return now !== null && now !== last.current?.key;
+  }, []);
   const save = useCallback(
-    async <T,>(spec: Omit<EntrySpec, 'branchName'>, send: () => Promise<T>): Promise<T | Kept> => {
+    async <T,>({ formKey, ...spec }: FormEntry, send: () => Promise<T>): Promise<T | Kept> => {
+      last.current = { name: spec.fix?.draftName, key: formKey ?? spec.key };
       // When the save began: an entry kept on the phone is dated by it, even one whose online answer was lost (#839 review).
       const madeAt = spec.madeAt ?? new Date();
       if (!offline) return send();
@@ -215,7 +229,11 @@ export function useEntrySave(): EntrySave {
       const earlier = (again = true) => {
         const found = offline.engine.snapshot().items.find((i) => i.id === item.id);
         if (!found || (found.state !== 'discarded' && sameEntry(item, found))) return found;
-        if (again) spendKey(item.key);
+        if (again) {
+          // The form goes on with what was typed, under a new key of its own: no other entry came in.
+          last.current = null;
+          spendKey(item.key);
+        }
         throw new NotSaved(found, again);
       };
       // Fixed or discarded, in any tab and at any time (issue #1734): what was fixed went under a key of its own, so nothing goes under this one any more.
@@ -235,7 +253,9 @@ export function useEntrySave(): EntrySave {
       };
       const kept = async (): Promise<Kept> => {
         if (offline.connectivity.online()) void offline.engine.sync();
-        setKept(item);
+        // It waits in the list then, and the form asks about it no more.
+        if (replaced()) forgetKey(spec.key);
+        else setKept(item);
         return { kept: item };
       };
       // Issue #1734: one that the outbox gave up, or that is too old to be sent from here, goes from the outbox, which is its owner, under its key.
@@ -284,10 +304,10 @@ export function useEntrySave(): EntrySave {
         throw e;
       }
     },
-    [offline, branchName],
+    [offline, branchName, replaced],
   );
   const another = useCallback(() => setKept(null), []);
-  return { offlineMode: offline !== null && !online, save, kept, another };
+  return { offlineMode: offline !== null && !online, save, kept, another, replaced };
 }
 
 /** A record added in the shared add sheet: the server's answer, or the record kept on the phone under its temporary id. */

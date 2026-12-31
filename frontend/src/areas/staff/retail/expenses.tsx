@@ -133,16 +133,18 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
     },
     meta: { success: (saved: Expense) => (isWaiting(saved) ? null : withPhotoNote(`Expense${saved.amount_minor != null ? ` of ${money(saved.amount_minor)}` : ''} ${replaces ? 'updated' : 'saved'}`, photoNote.current)), what: replaces ? 'The change to the expense' : `The expense${detail ? ` for ${detail}` : ''}`, key },
     onSuccess: (saved) => {
+      const replaced = entries.replaced();
       setReceipt(null);
       sentReceipt.current = null;
       if (isKept(saved)) {
         // After the kept words of the app's toast: the photo stayed behind and is added from the record.
         if (keptPhoto.current) sayDone(RECEIPT_KEPT);
-        discard();
+        if (!replaced) discard();
         return;
       }
-      finish();
+      if (!replaced) finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      if (replaced) return;
       // ADR-091: an expense worth the business's amount waits for an administrator and is not in the cash book until then.
       if (isWaiting(saved)) onWaiting?.(saved.amount_minor ?? 0);
       else onSaved?.(saved);

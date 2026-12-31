@@ -226,7 +226,7 @@ function AddManyFields() {
       const count = plan.keys.length;
       return entries.save(
         {
-          kind: 'items', body: { csv: plan.csv, ...(plan.branchId ? { branch_id: plan.branchId } : {}), ...(plan.paidFrom ? { paid_from: plan.paidFrom } : {}), ...(plan.supplierId ? { supplier_id: plan.supplierId } : {}) }, key: plan.key, branchId: where,
+          kind: 'items', body: { csv: plan.csv, ...(plan.branchId ? { branch_id: plan.branchId } : {}), ...(plan.paidFrom ? { paid_from: plan.paidFrom } : {}), ...(plan.supplierId ? { supplier_id: plan.supplierId } : {}) }, key: plan.key, formKey: draftKey, branchId: where,
           detail: `${count} ${count === 1 ? 'item' : 'items'}`,
           // Fixed later, the list comes back without its spent key, so it is a new request.
           // It holds what the entry holds (review of #1806): its rows alone, and what the form filled in by itself: the shop, how it was paid and the categories.
@@ -240,6 +240,11 @@ function AddManyFields() {
     },
     onMutate: failureTeller,
     onSuccess: (answer, plan, tell) => {
+      if (entries.replaced()) {
+        const lost = isKept(answer) ? 0 : (answer.rows ?? []).filter((row) => row.outcome !== 'added' && row.outcome !== 'stock').length;
+        if (lost > 0) tell(`${lost} of the ${plan.keys.length} items on the list ${lost === 1 ? 'was' : 'were'} not saved. Add ${lost === 1 ? 'it' : 'them'} again.`);
+        return void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      }
       const kept = isKept(answer);
       // The Lead on the review of #871: every row of the answer maps back. A row the apply did not add stays on the screen,
       // counted under need a look; one the answer names as already held offers Add to its stock at once.
@@ -278,6 +283,12 @@ function AddManyFields() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
     onError: (error) => {
+      // The list in the form is another one now: it stays as it is, and what became of the one that was sent is said.
+      if (entries.replaced()) {
+        setNotSure(false);
+        setRefusal(error);
+        return;
+      }
       // Too old to be sent again (issue #1734), or the entry that it changes went or was settled meanwhile (issue #1741): the key stays, it is said, and
       // the way to a new list asks first.
       if ((error as { code?: string }).code === SENT_EARLIER) {

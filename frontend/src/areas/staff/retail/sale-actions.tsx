@@ -130,18 +130,19 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
       );
     },
     onSuccess: (result) => {
-      discard();
+      const replaced = entries.replaced();
+      if (!replaced) discard();
       if (isKept(result)) return;
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onPaid?.(result.sale_balance_minor);
-      whileHere(onDone);
+      if (!replaced) whileHere(onDone);
     },
     onError: (error) => {
       const settled = mayForget(error, key);
       if (settled) setDraft((d) => ({ ...d, tried: undefined }));
       // It may be recorded: the sale is read again, so what it says it owes is what the server holds.
       if (!settled || saleMovedOn(error) || keyReused(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      if (keyReused(error)) discard();
+      if (keyReused(error) && !entries.replaced()) discard();
     },
     onSettled: () => { sending.current = false; },
     meta: {

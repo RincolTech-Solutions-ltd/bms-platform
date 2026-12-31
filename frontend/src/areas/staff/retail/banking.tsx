@@ -154,7 +154,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       return { typed: draft.amount };
     },
     onError: (error, _sent, before) => {
-      if (before && mayForget(error, key)) putBack((d) => ({ ...d, amount: before.typed }));
+      if (before && !entries.replaced() && mayForget(error, key)) putBack((d) => ({ ...d, amount: before.typed }));
     },
     mutationFn: () => entries.save(
       { kind: 'banking', body, key, branchId, detail: draft.reference.trim() || undefined, amountMinor: body.amount_minor,
@@ -167,6 +167,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       return amount != null ? `Banking of ${money(amount)} saved` : 'Banking for the day saved';
     }, what: `The banking of ${minor != null ? money(minor) : 'the day'}`, key },
     onSuccess: (saved) => {
+      if (entries.replaced()) return void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (isKept(saved)) {
         discard();
         return;

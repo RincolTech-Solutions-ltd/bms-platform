@@ -220,9 +220,11 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
     },
     onSuccess: (r, taken) => {
       const moved = !isKept(r) && !taken.manual && sharedOtherwise(shown.current, r.allocations);
-      discard();
+      const replaced = entries.replaced();
+      if (!replaced) discard();
       if (isKept(r)) return;
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      if (replaced) return;
       if (moved) setOtherwise(r.allocations ?? []);
       else onDone();
     },
@@ -231,7 +233,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
       if (settled) setDraft((d) => ({ ...d, tried: undefined }));
       // It may be recorded: the sales are read again, so what they say is owed is what the server holds.
       if (!settled || paymentMovedOn(error) || keyReused(error)) void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      if (keyReused(error)) discard();
+      if (keyReused(error) && !entries.replaced()) discard();
     },
     onSettled: () => { sending.current = false; },
     meta: {

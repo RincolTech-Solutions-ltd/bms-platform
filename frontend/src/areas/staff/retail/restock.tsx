@@ -439,6 +439,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       return isKept(saved) ? saved : { saved, context: { supplierName, before } };
     },
     onSuccess: (result) => {
+      const replaced = entries.replaced();
       setReceipt(null);
       setTried(false);
       setLeftLines(new Set());
@@ -453,13 +454,13 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         // As an expense says it (ADR-124): no photo is kept on the phone, so it is added from the record.
         setPhotoLeft(receipt !== null);
         if (receipt) sayDone(RECEIPT_KEPT);
-        discard();
+        if (!replaced) discard();
         return;
       }
       const { saved, context } = result;
-      finish();
+      if (!replaced) finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      onSaved?.(saved, context);
+      if (!replaced) onSaved?.(saved, context);
     },
     onError: (e) => { if (replaces && listIsStale(e)) void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
   });

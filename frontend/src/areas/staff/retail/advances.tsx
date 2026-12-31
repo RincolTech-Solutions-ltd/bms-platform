@@ -147,12 +147,13 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       () => retail.createAdvance(body, key),
     ),
     onError: (error) => {
-      if (!(error instanceof NotSaved)) return;
+      if (!(error instanceof NotSaved) || entries.replaced()) return;
       // Issue #1737: the advance put back by Fix is on the phone, so it has its place; what is typed now is one more, under an id of its own.
       fixed(error.earlier.id);
       putBack((d) => ({ ...d, clientRef: undefined }));
     },
     onSuccess: (saved) => {
+      if (entries.replaced()) return void queryClient.invalidateQueries({ queryKey: ['retail'] });
       fixed(key);
       if (isKept(saved)) {
         discard();
@@ -263,6 +264,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       );
     },
     onSuccess: (saved) => {
+      if (entries.replaced()) return void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (isKept(saved)) {
         discard();
         return;

@@ -149,17 +149,18 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
       );
     },
     onSuccess: (u) => {
+      const replaced = entries.replaced();
       setReceipt(null);
       if (!isKept(u)) sendReceiptPhotoAfter('usage', u.id, receipt, sayPhoto);
       if (isKept(u)) {
         setPhotoLeft(receipt !== null);
         if (receipt) sayPhoto(RECEIPT_KEPT);
-        discard();
+        if (!replaced) discard();
         return;
       }
-      finish();
+      if (!replaced) finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      onSaved?.(u);
+      if (!replaced) onSaved?.(u);
     },
     meta: { success: (u: Usage) => (u?.kind === 'damaged' ? 'Damage recorded, stock reduced' : 'Usage recorded, stock reduced'), what: kind === 'damaged' ? 'The damaged stock' : 'The stock used', key },
   });

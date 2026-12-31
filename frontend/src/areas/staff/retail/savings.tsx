@@ -139,22 +139,23 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
     },
     meta: { success: (saved: Savings) => (saved?.amount_minor != null ? `Savings of ${money(saved.amount_minor)} saved` : 'Savings for the day saved'), what: 'The savings for the day', key },
     onSuccess: (saved) => {
+      const replaced = entries.replaced();
       if (isKept(saved)) {
-        discard();
+        if (!replaced) discard();
         return;
       }
-      finish();
+      if (!replaced) finish();
       showInRecords(queryClient, saved);
       // The day is saved: its suggestion goes and only the saved amount stays (issue #799), before the refetch says the same.
       queryClient.setQueryData(suggestionKey, (old: typeof s) =>
         (old ? { ...old, existing_id: saved.id, existing_amount_minor: saved.amount_minor, suggested_minor: undefined, may_change_amount: false } : old));
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      onSaved?.(saved);
+      if (!replaced) onSaved?.(saved);
     },
     onError: (error) => {
       // A 409 means nothing was written: take what the server says now (a new token, or the record that won)
       // and, when the figures changed, start a fresh key and ask the person to look again before saving.
-      if (afterSavingsConflict(queryClient, suggestionKey, error) === 'look_again') {
+      if (afterSavingsConflict(queryClient, suggestionKey, error) === 'look_again' && !entries.replaced()) {
         discard();
         setLooks((n) => n + 1);
         setDraft({ date: draft.date, dateReason: draft.dateReason, ...EMPTY });
