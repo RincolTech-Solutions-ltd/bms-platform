@@ -83,7 +83,7 @@ client.setQueryData(['retail', 'price-lists'], lists);
 const pages = {
   prices: { path: '/staff/retail/prices-and-stock', node: <PricesAndStockPage /> },
   stock: { path: '/staff/retail/stock', node: <main className="rt"><h1>My stock</h1><StockLines data={rows} showCost={role === 'admin'} /></main> },
-  sale: { path: '/staff/retail/sell', node: <main className="rt"><h1>Sell</h1><RecordSale /></main> },
+  sale: { path: '/staff/retail/sell', node: <main className="rt"><RecordSale /></main> },
   lists: { path: '/staff/retail/price-lists', node: <main className="rt"><PriceLists /></main> },
 };
 const { path, node } = pages[at as keyof typeof pages];
