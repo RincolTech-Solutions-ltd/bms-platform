@@ -761,8 +761,8 @@ describe('the lost phone article (issue #647)', () => {
     expect(searchArticles(ARTICLES, 'my phone was stolen')[0]?.id).toBe('lost-phone');
   });
 
-  it('puts in bold only the labels the person menu, the staff page and the sign-in page show', () => {
-    const code = ['../areas/staff/top-bar.tsx', '../areas/staff/users/page.tsx', '../areas/auth/sign-in.tsx'].map(read).join('\n');
+  it('puts in bold only the labels the person menu, the staff page, the Notifications page and the sign-in page show', () => {
+    const code = ['../areas/staff/top-bar.tsx', '../areas/staff/users/page.tsx', '../areas/auth/sign-in.tsx', '../areas/staff/menu.tsx', '../areas/staff/notifications/page.tsx'].map(read).join('\n');
     const labels = [...new Set([...a.intro, ...a.steps.map((s) => s.text), ...a.notes].flat().filter((r) => r.strong).map((r) => r.text))];
     expect(labels).toEqual(expect.arrayContaining(['Sign out everywhere', 'Sign out their devices', 'Yes, sign them out', 'Forgot password?']));
     for (const label of labels) expect(code, label).toContain(label);

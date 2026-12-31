@@ -117,13 +117,14 @@ let endings = 0;
 let turnedOff = false;
 /** The quiet registering that runs as the staff area opens: what is shown waits for it. */
 let syncing: Promise<void> | null = null;
-/** That registering got no answer, so this device may be on although its id is not known here. */
-let unsure = false;
+/** Why that registering did not go through: this device may then be on although its id is not known here. */
+let unsure: PushFailed | null = null;
 
 // Turned off or removed here (issue #1782): written at the tap, before anything can fail, and gone when both the browser and the server
 // have let go of the device. While it is there the staff area ends that work as it opens, and registers nothing. The value is the
 // address the server still has to forget, or empty when the browser held none; the browser has dropped that address, so it is dead.
 const OFF_KEY = 'bms.push.off';
+/** The note of a page that cannot write to the storage, and only then: another window must be able to end it. */
 let offHere: string | null = null;
 
 function offNote(): string | null {
@@ -135,11 +136,12 @@ function offNote(): string | null {
 }
 
 function noteOff(address: string | null): void {
-  offHere = address;
+  offHere = null;
   try {
     if (address === null) localStorage.removeItem(OFF_KEY);
     else localStorage.setItem(OFF_KEY, address);
   } catch {
+    offHere = address;
     // Private mode: the browser drops its subscription first, so the next open has nothing to register.
   }
 }
@@ -305,23 +307,25 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
     const subscription = registration ? await within(registration.pushManager.getSubscription(), LOOK_MS) : null;
     const address = subscription?.endpoint ?? offNote() ?? '';
     noteOff(address);
-    const dropped = !registration || !subscription || (await drop(registration, subscription));
+    // Without a worker nobody can say what the browser holds.
+    const dropped = registration !== null && (!subscription || (await drop(registration, subscription)));
     // With no address to name, the server knows this device by the id it gave.
     const row = id ?? (address ? null : knownId());
+    let told = true;
     try {
       if (row) await answerTo(() => removeRow(row));
       else if (address) await answerTo(() => api.unsubscribe(address));
     } catch (e) {
       const known = row ?? knownId();
-      if (!(known && (await gone(known)))) {
-        if (!dropped) throw e;
-        keepId(null);
-        return 'off';
-      }
+      told = known !== null && (await gone(known));
+      if (!told && !dropped) throw e;
     }
+    // Turned on again meanwhile: what is kept now is the new device's.
+    if (offNote() === null) return knownId() ? 'on' : 'off';
     keepId(null);
-    // Without a worker the browser may still hold a subscription: the note stays, and the next open sees to it.
-    if (dropped && registration) noteOff(null);
+    if (told) unsure = null;
+    // What the browser may still hold, or the server was not told, is for the next open.
+    if (dropped && told) noteOff(null);
     return 'off';
   }
 
@@ -367,7 +371,8 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
     if (old && old !== subscription.endpoint) void api.unsubscribe(old).catch(() => undefined);
     try {
       const device = await answerTo(() => api.subscribe(body(subscription)), stillHere);
-      if (stillHere()) keepId(device.id ?? null);
+      if (!stillHere()) return 'off';
+      keepId(device.id ?? null);
       return 'on';
     } catch (e) {
       if (!stillHere()) return 'off';
@@ -397,11 +402,12 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
       const subscription = await (await env.registration())?.pushManager.getSubscription();
       if (!subscription) return 'off';
       // The browser's own word is not enough: on is when the server has this device for the person signed in (issue #1779).
-      // Where the quiet registering got no answer and the id is not kept here: asked once more, since Off could be false (issue #1782).
-      if (unsure && !knownId()) await push.sync();
+      // No id is kept here, so the quiet registering did not go through: asked once more, since Off could be false (issue #1782).
+      const doubt = () => !knownId() && (unsure !== null || offNote() === null);
+      if (doubt()) await push.sync();
       const id = knownId();
       const devices = await api.list();
-      if (!id && unsure && devices.length > 0) throw new PushFailed('no_answer');
+      if (doubt() && devices.length > 0) throw unsure ?? new PushFailed('no_answer');
       return id && devices.some((device) => device.id === id) ? 'on' : 'off';
     },
 
@@ -436,15 +442,17 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
 
     /**
      * Remove, under Your devices. For this device it is the same as the switch off, or the next open would register it again (issue
-     * #1782). Which one this is must be known first, so where it is not the device is registered once more, which answers with its id.
+     * #1782). Which one this is must be known first, so where it is not the device is registered once more, which answers with its id;
+     * without that answer nothing is removed.
      */
     async remove(id: string): Promise<void> {
       try {
         await syncing;
         if (env.supported() && !knownId() && offNote() === null && env.permission() === 'granted') {
           const registration = await env.registration(READY_MS);
-          if (await registration?.pushManager.getSubscription()) await push.sync();
-          if (unsure && !knownId()) throw new PushFailed('no_answer');
+          const held = async () => (await registration?.pushManager.getSubscription()) ?? null;
+          if (await held()) await push.sync();
+          if (!knownId() && (await held())) throw unsure ?? new PushFailed('no_answer');
         }
         if (env.supported() && id === knownId()) await turnOff(id);
         else
@@ -465,7 +473,7 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
       const from = endings;
       const stillHere = () => endings === from;
       const run = (async () => {
-        unsure = false;
+        unsure = null;
         try {
           if (!env.supported()) return;
           if (offNote() !== null) return await finishOff();
@@ -488,7 +496,7 @@ export function createPush(env: PushEnv = browserEnv(), api: PushApi = pushApi) 
           }), TRY_MS);
         } catch (e) {
           // Notifications are a convenience: a failure here is not worth the person's attention.
-          unsure = !(e instanceof PushFailed) && unanswered(e);
+          unsure = e instanceof PushFailed ? e : new PushFailed(unanswered(e) ? 'no_answer' : 'refused', e);
         }
       })();
       syncing = run;

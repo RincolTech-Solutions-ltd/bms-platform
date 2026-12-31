@@ -413,6 +413,7 @@ describe('the words', () => {
 describe('off and removed hold (issue #1782)', () => {
   /** The PushError of the app that is open: each opening loads the code anew. */
   let Refusal = PushError;
+  const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
   const LOST = () => Promise.reject(new TypeError('Load failed'));
 
   /** One device on for one person: a browser and a server that both keep what they are told, so the app can be opened again. */
@@ -461,7 +462,7 @@ describe('off and removed hold (issue #1782)', () => {
       return push;
     };
     const works = { ...api, unsubscribe: api.unsubscribe.getMockImplementation()! };
-    return { rows, api, works, open, held: () => held };
+    return { rows, api, env, works, open, held: () => held };
   }
   /** Runs `work` with the clock moved on to its end. */
   async function ended<T>(work: Promise<T>): Promise<{ value?: T; error?: unknown }> {
@@ -592,7 +593,7 @@ describe('off and removed hold (issue #1782)', () => {
     expect(await (await open()).state()).toBe('on');
     kept.clear();
     api.subscribe.mockImplementation(LOST);
-    await expect((await open()).state()).rejects.toMatchObject({ code: 'no_answer' });
+    await expect((await open()).state()).rejects.toMatchObject({ code: 'no_answer:TypeError' });
     // With no device in the list there is no doubt.
     api.list.mockResolvedValue([]);
     expect(await (await open()).state()).toBe('off');
@@ -615,6 +616,60 @@ describe('off and removed hold (issue #1782)', () => {
     await push.sync();
     expect(api.subscribe).not.toHaveBeenCalled();
     expect(held).toBeNull();
+  });
+
+  it('goes by what another window did since: an old note never turns off what was turned on there', async () => {
+    const { open, api, works, held } = phone();
+    const a = await open();
+    api.unsubscribe.mockImplementation(LOST);
+    await ended(a.disable());
+    api.unsubscribe.mockImplementation(works.unsubscribe);
+    // Another window has its own memory, and the same storage.
+    const b = await open();
+    expect(await ended(b.enable())).toEqual({ value: 'on' });
+    await a.sync();
+    expect(held()).not.toBeNull();
+    expect(await b.state()).toBe('on');
+  });
+
+  it('removes nothing and never says Off while the server refuses to say which device this is', async () => {
+    const { open, api, rows } = phone();
+    api.subscribe.mockImplementation(() => Promise.reject(new Refusal('x', 'internal_error')));
+    const push = await open();
+    await expect(push.state()).rejects.toMatchObject({ code: 'refused:internal_error' });
+    expect((await ended(push.remove('mine'))).error).toMatchObject({ code: 'remove:refused:internal_error', message: 'Try again, and tell us in Send feedback if it goes on.' });
+    expect(rows.has('mine')).toBe(true);
+  });
+
+  it('is not off when no worker can say what the browser holds and the server gave no answer', async () => {
+    const { open, api, env } = phone();
+    const push = await open();
+    env.registration = () => Promise.resolve(null);
+    api.remove.mockImplementation(LOST);
+    expect((await ended(push.disable())).error).toMatchObject({ code: 'off:no_answer:TypeError' });
+  });
+
+  it('is off when it was turned off while turning on was on its way', async () => {
+    const { open, api } = phone();
+    const push = await open();
+    const does = api.subscribe.getMockImplementation()!;
+    api.subscribe.mockImplementationOnce((sent) => pause(3_000).then(() => does(sent)));
+    const on = push.enable();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await ended(push.disable())).toEqual({ value: 'off' });
+    expect(await ended(on)).toEqual({ value: 'off' });
+    expect(await push.state()).toBe('off');
+  });
+
+  it('keeps the new id when it was turned on again while turning off was on its way', async () => {
+    const { open, api, works } = phone();
+    const push = await open();
+    api.unsubscribe.mockImplementationOnce((address) => pause(3_000).then(() => works.unsubscribe(address)));
+    const off = push.disable();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await ended(push.enable())).toEqual({ value: 'on' });
+    expect(await ended(off)).toEqual({ value: 'on' });
+    expect(await push.state()).toBe('on');
   });
 
   it('gives a slow push service longer than 2 seconds when the key of the server changed', async () => {

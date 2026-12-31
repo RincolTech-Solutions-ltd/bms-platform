@@ -162,16 +162,19 @@ protocol), who may be pushed to and how a device belongs to a person, which even
     only, with the same end.
     - The tap first writes a note on the device (`localStorage` `bms.push.off`), then the browser drops its subscription, then the server is
       told, three tries of 8 seconds. Without a subscription nothing can arrive here, so it is off then, whether the server answered or not.
-      It is a failure only when the browser kept the subscription and the server still lists the device or cannot be asked.
+      It is a failure only when the browser kept the subscription and the server still lists the device or cannot be asked;
+      a browser with no worker to ask counts as one that kept it.
     - While the note is there the quiet registering registers nothing: it ends what was left (the browser, the server) and removes the
       note. The note holds the address that the server still has to forget. The browser has dropped that address, so it is dead, and it never
       leaves the device but to our server. Turning on removes the note. A device turned off stays off for the next person on it, as before.
     - Remove on this device is the same as the switch off. Which one this is, is the kept id; where none is kept the device is registered
-      once more, which answers with it, and with no answer nothing is removed and the page says so. A removal is sent again after a lost
+      once more, which answers with it, and with no answer or a refusal nothing is removed and the page says so. A removal is sent again after a lost
       answer, and "no such device" is then what was asked for.
     - Remove of **another** device deletes its row only. That device registers itself again when its owner opens BMS on it, signed in:
-      from here it looks like a device after a sign-out. For a lost phone the way is Sign out everywhere; the help article says so.
-    - Where the quiet registering got no answer and no id is kept, the switch does not say Off, which could be false: it asks once more,
+      from here it looks like a device after a sign-out. Sign out everywhere ends the
+      sessions and deletes no row, so alone it does not stop the notifications of a lost phone. The way is Sign out everywhere, sign in
+      again, then Remove the lost phone, which can then not register again; both help articles say so. The server's part is issue #1792.
+    - Where the quiet registering got no answer or was refused, and no id is kept, the switch does not say Off, which could be false: it asks once more,
       then says that it could not check, with Try again there.
     - After a change of the server's key the quiet registering gives the browser 30 seconds to subscribe again, not 2. The 2 seconds for the
       worker stay.
