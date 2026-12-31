@@ -7,14 +7,14 @@ import { SEARCH_DELAY_MS, useSettledValue } from '../../../app/ui/useLiveSearch'
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { ListRow } from '../../../app/ui/ListRow';
 import { AddItemBelow } from '../../../app/ui/ItemCombobox';
-import { RetailError, retail, type Customer, type Product, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
+import { LIST_PRICE_KEYS, RetailError, retail, type Customer, type Product, type Sale, type SalePayment, type SaleRequest } from '../../../api/retail';
 import { droppedConnection } from '../../../api/client';
 import { clashOf, retailMessage } from '../../../api/retail-errors';
 import { getAccessToken, refreshFailedOffline } from '../../../auth/session';
 import { mayKeepOnPhone, offlineProblem, offlineSale, sentOnline } from '../../../offline/catalogue';
 import { NoAnswer, SALE_ANSWER_MS, answerWithin } from '../../../offline/connectivity';
 import { useCatalogue, useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
-import { listPrice, listRefOf, listsToOffer, realListId, resolvedHere } from '../../../offline/price-lists';
+import { listPrice, listRefOf, listsToOffer, realListId, resolvedHere, takesAnyList } from '../../../offline/price-lists';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keptWords } from '../../../offline/entries';
 import { keyMayBeRecorded } from '../../../api/sent-keys';
@@ -34,7 +34,7 @@ import { EmptyState } from '../../../components/states';
 import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, money, type NotFound, useBranchRoles, useProfitAccess, useStockingBranch, buttonAmount } from './ui';
 import { branchLabel } from '../../../auth/branch';
 import type { BranchRole } from '../../../api/retail';
-import { BRANCH_ROLES, CREDIT_OVERRIDE, CUSTOMER_ACCOUNTS, PRICELIST_MANAGE, PRICELIST_USE, PRICE_BELOW_COST, PRICE_LISTS, PRICE_OVERRIDE, UNITS, branchesWhere, canUse, capabilityOn, holds, holdsAt, needsOf, sellingBranches } from './permissions';
+import { BRANCH_ROLES, CREDIT_OVERRIDE, CUSTOMER_ACCOUNTS, PRICE_BELOW_COST, PRICE_LISTS, SALE_CREATE, PRICE_OVERRIDE, UNITS, branchesWhere, canUse, capabilityOn, holdsAt, needsOf, sellingBranches } from './permissions';
 import { PRICE_FLOOR_MESSAGE, PRICE_FLOOR_UNKNOWN_MESSAGE, floorCheckLine, useFloorChecks } from './price-floor-state';
 import { exceededBy, isConfirmRefusal, isLimitRefusal, limitWords, termsWords } from './account-state';
 import { SaleDocuments } from './documents-ui';
@@ -290,13 +290,15 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const listsOn = capabilityOn(me, 'retail', PRICE_LISTS) && !offlineMode;
   const pricesOn = listsOn && !keptHere;
   const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers(), enabled: !offlineMode && (draft.method === 'credit' || listsOn) });
-  // Reading the lists needs retail.pricelist.manage too (a list is a customer's negotiated price); the checks are the server's, per branch.
-  const canChooseList = pricesOn && holdsAt(me, PRICELIST_USE, branchId) && holds(me, PRICELIST_MANAGE);
+  // Issue #1808 (ADR-254): the owner takes any list, whoever else sells here one opened to staff; the checks are the server's, per branch.
+  const anyList = takesAnyList(me, branchId);
+  const sellsHere = holdsAt(me, SALE_CREATE, branchId);
+  const canChooseList = pricesOn && (anyList || sellsHere);
   // Issue #1613 (ADR-243): kept on the phone, the sale takes the prices of the list from the copy on the phone, the one saved a moment ago
   // too. A list the phone does not hold leaves the sale at the normal prices, as before.
   const today = useBusinessToday();
   const copy = useCatalogue();
-  const listsHere = keptHere && capabilityOn(me, 'retail', PRICE_LISTS) && holdsAt(me, PRICELIST_USE, branchId) && holds(me, PRICELIST_MANAGE) ? listsToOffer(copy?.priceLists, today) : [];
+  const listsHere = keptHere && capabilityOn(me, 'retail', PRICE_LISTS) && (anyList || sellsHere) ? listsToOffer(anyList ? copy?.priceLists : copy?.priceLists?.filter((l) => l.staff), today) : [];
   // A sale already sent keeps the prices it was sent with.
   const listHere = draft.sent ? undefined : listsHere.find((l) => l.id === draft.priceListId);
   const hereOf = (l: DraftLine, unitId: string | undefined) => (listHere ? resolvedHere(listHere, l.product, chosenPack(l.product, unitId)?.unit_id, parseQty(l.qty) ?? 1000, defaultPrice(l.product, unitId), today) : undefined);
@@ -315,6 +317,13 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     retry: false,
   });
   const checking = asked !== 'null' && (settled !== asked || resolution.isFetching);
+  const refusedList = !checking && draft.priceListId !== undefined && listRefused(resolution.error);
+  const inForce = pricesOn && !checking && resolution.data?.price_list ? resolution.data : null;
+  const pricedFrom = inForce && (
+    <p className="hint" data-tour="sale-price-list" data-testid="price-list-in-force">
+      Priced from the list {inForce.price_list}{inForce.origin === 'customer_group' ? ' (the customer group)' : inForce.origin === 'customer' ? ' (the customer)' : ''}.
+    </p>
+  );
   const resolved = listHere ? draft.lines.map((l) => hereOf(l, l.unitId) ?? {}) : pricesOn && asked !== 'null' && !checking ? resolution.data?.lines : undefined;
   const pricing: Pricing | undefined = pricesOn ? { resolved, checking } : undefined;
   // A request already sent is all that can go again, so its own prices are shown, whatever is answered since.
@@ -447,6 +456,8 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     onError: (e) => {
       // A clear answer means the sale was not recorded, so the form opens again.
       if (e instanceof RetailError || notSent(e)) setDraft((d) => ({ ...d, sent: undefined }));
+      // The list was closed since the prices were read: they are asked for again, and Sell then says so with the way out (issue #1808).
+      if (draft.priceListId !== undefined && listRefused(e)) for (const key of LIST_PRICE_KEYS) void queryClient.invalidateQueries({ queryKey: [...key] });
     },
     onSuccess: (done) => {
       setReceipt(null);
@@ -999,22 +1010,18 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       )}
 
       {listsHere.length > 0 && !locked && <PriceListChoice value={draft.priceListId} onChange={(priceListId) => update({ priceListId })} customer={undefined} answer={undefined} saved={listsHere} />}
-      {canChooseList && <PriceListChoice value={draft.priceListId} onChange={(priceListId) => update({ priceListId })} customer={buyerRow} answer={checking ? undefined : resolution.data} refused={!checking && listRefused(resolution.error)} />}
+      {canChooseList && <PriceListChoice value={draft.priceListId} onChange={(priceListId) => update({ priceListId })} customer={buyerRow} answer={checking ? undefined : resolution.data} refused={refusedList} staff={!anyList} otherwise={anyList ? null : pricedFrom} />}
 
       <LinesTitle count={shown.lines.length} on="on the sale" pops={pops} />
       {draft.lines.length === 0 && <EmptyState title="No items yet.">Search or scan to add.</EmptyState>}
-      {pricesOn && !canChooseList && resolution.data?.price_list && !checking && (
-        <p className="hint" data-tour="sale-price-list" data-testid="price-list-in-force">
-          Priced from the list {resolution.data.price_list}{resolution.data.origin === 'customer_group' ? ' (the customer group)' : resolution.data.origin === 'customer' ? ' (the customer)' : ''}.
-        </p>
-      )}
+      {!canChooseList && pricedFrom}
       {listsOn && usesUnsent && (
         <p className="hint" role="status" data-testid="kept-prices">Something on this sale was added on this phone and is not sent yet. The sale is kept on this phone at the prices shown here{listHere ? '' : ', not at a price list'}.</p>
       )}
       {offlineMode && !locked && !sentLines && capabilityOn(me, 'retail', PRICE_LISTS) && !listHere && (draft.priceListId || buyerHasList) && (
         <p className="hint" role="status" data-testid="offline-normal-prices"><Reach>With no internet this sale uses the normal prices, not a price list.</Reach></p>
       )}
-      {pricesOn && !locked && !checking && !(canChooseList && listRefused(resolution.error)) && (resolution.error || unitPrices.failed) && (
+      {pricesOn && !locked && !checking && !refusedList && (resolution.error || unitPrices.failed) && (
         <PricesNotRead error={resolution.error} onAgain={() => { if (resolution.error) void resolution.refetch(); if (unitPrices.failed) unitPrices.again(); }} />
       )}
       {shown.lines.length > 0 && <div className="line-cards">

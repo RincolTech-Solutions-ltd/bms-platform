@@ -5,9 +5,11 @@ import { WORDS } from '../../../app/glossary';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { branchLabel } from '../../../auth/branch';
+import { Amounts } from '../../../components/Amounts';
 import { icons } from '../../../components/icons';
 import { milliOf, qtyString, showQty } from './maths';
 import { keptWords } from './orders-state';
+import { inList, openPriceWords, type OpenList, type StaffPrices } from './staff-prices';
 import { money } from './ui';
 import { packsAndPieces, packsAndPiecesParts, qtyWords, type PackSize } from './units-state';
 
@@ -33,6 +35,8 @@ export interface PriceLine {
   again?: boolean;
   /** What My stock says under the figures as well: where the item is when none is here, or what it is worth (issue #1395). */
   notes?: string[];
+  /** The prices of the lists opened to staff (issue #1808). */
+  open?: StaffPrices;
 }
 
 export type Read = StockRow[] | AllBranchesStock;
@@ -76,13 +80,15 @@ export function warningsOf(l: Pick<PriceLine, 'qty' | 'sell' | 'cost' | 'shops'>
   return said;
 }
 
-/** Which price columns there are: those the server sent. */
-export interface Columns { cost: boolean; sell: boolean }
+/** Which price columns there are: those the server sent, and the lists opened to staff that have a column of their own (issue #1808). */
+export interface Columns { cost: boolean; sell: boolean; lists?: readonly OpenList[] }
 
 export const columnsOf = (lines: PriceLine[] | undefined): Columns => ({
   cost: lines?.some((l) => l.cost !== undefined) ?? false,
   sell: lines?.some((l) => l.sell !== undefined) ?? false,
 });
+
+const columnCount = (c: Columns): number => 1 + Number(c.cost) + Number(c.sell) + (c.lists?.length ?? 0);
 
 const NONE: ReadonlySet<string> = new Set();
 
@@ -119,6 +125,12 @@ export function Price({ minor }: { minor: number | undefined }) {
   return <span className="num"><small>{code} </small>{amount}</span>;
 }
 
+/** The price in a list opened to staff: an item the list has no price for sells at its own, or not at all from a strict one. */
+export function ListedPrice({ line, list }: { line: PriceLine; list: OpenList }) {
+  const minor = inList(line.open, list.id);
+  return minor === undefined ? <span className="ps-word">{list.strict ? 'Not in it' : 'Same'}</span> : <Price minor={minor} />;
+}
+
 export function Warnings({ line }: { line: PriceLine }) {
   const said = warningsOf(line);
   if (said.length === 0) return null;
@@ -145,7 +157,9 @@ function LineBody({ line, columns, chevron }: { line: PriceLine; columns: Column
         <Figure name={line.shops ? IN_ALL : IN_STOCK}><Quantity line={line} /></Figure>
         {columns.cost && <Figure name={WORDS.buyingPrice}><Price minor={line.cost} /></Figure>}
         {columns.sell && <Figure name={WORDS.sellingPrice}><Price minor={line.sell} /></Figure>}
+        {columns.lists?.map((l) => <Figure key={l.id} name={l.name}><ListedPrice line={line} list={l} /></Figure>)}
       </span>
+      {line.open && openPriceWords(line.open, !columns.lists).map((said) => <span key={said} className="ps-note"><Amounts>{said}</Amounts> </span>)}
       {line.again && <span className="ps-note">{READING_AGAIN}</span>}
       {line.kept && <span className="ps-note">{line.kept}</span>}
       {line.notes?.map((note) => <span key={note} className="ps-note">{note}</span>)}
@@ -186,7 +200,7 @@ export interface LinesProps { lines: PriceLine[]; columns: Columns; open: Readon
 export const PhoneLines = memo(function PhoneLines({ lines, columns, open, onToggle }: LinesProps) {
   const base = useId();
   return (
-    <ul className="ps-list" data-columns={1 + Number(columns.cost) + Number(columns.sell)} aria-label="Items">
+    <ul className="ps-list" data-columns={columnCount(columns)} aria-label="Items">
       {lines.map((l) => {
         const opens = l.shops !== undefined;
         const id = `${base}-${l.id}`;
@@ -212,10 +226,11 @@ export const PhoneLines = memo(function PhoneLines({ lines, columns, open, onTog
 /** The headings of a phone's figures, in the sticky search bar, so they stay in view while the list scrolls. */
 export function PhoneHeadings({ columns, all }: { columns: Columns; all: boolean }) {
   return (
-    <div className="ps-headings" data-columns={1 + Number(columns.cost) + Number(columns.sell)}>
+    <div className="ps-headings" data-columns={columnCount(columns)}>
       <span aria-hidden="true">{all ? IN_ALL : IN_STOCK}</span>
       {columns.cost && <span><HelpTip tip="averageBuyingPrice" /><span aria-hidden="true">{WORDS.buyingPrice}</span></span>}
       {columns.sell && <span aria-hidden="true">{WORDS.sellingPrice}</span>}
+      {columns.lists?.map((l) => <span key={l.id} aria-hidden="true">{l.name}</span>)}
     </div>
   );
 }

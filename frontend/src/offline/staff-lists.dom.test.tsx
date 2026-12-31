@@ -27,6 +27,7 @@ vi.mock('../api/retail', async (original) => {
   const real = await original<typeof import('../api/retail')>();
   const kept: Record<string, unknown> = {
     listPriceLists: () => server.lists(),
+    listProducts: () => Promise.resolve([rope]),
     resolvePrices: (body: { price_list_id?: string }) => server.resolve(body),
   };
   return { ...real, retail: new Proxy({}, { get: (_, name: string) => kept[name] ?? (() => Promise.reject(new TypeError('Failed to fetch'))) }) };

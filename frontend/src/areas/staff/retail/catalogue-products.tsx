@@ -13,7 +13,7 @@ import { useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offli
 import { keptWords } from '../../../offline/entries';
 import { PHOTO_NOT_KEPT } from './quick-add';
 import { KeptOnPhone, NotSaved, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
-import { keepsPriceLists } from '../../../offline/price-lists';
+import { setsPriceLists } from '../../../offline/price-lists';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { formatMinor, parseMinor } from '../../../components/money';
 import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
@@ -759,7 +759,7 @@ function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { ed
         <MoneyAmountInput id="price-sell" value={sell} onChange={setSell} aria-invalid={sellMinor === null} autoComplete="off" />
         {hint && <p role="note" className="alert alert-warning"><Amounts>{hint}</Amounts></p>}
         {/* Issue #1628: this form changes what the item costs and sells for; its wholesale prices are one tap away. */}
-        {staff && keepsPriceLists(staff.me) && canUse(staff.me, 'stock') && (
+        {staff && setsPriceLists(staff.me) && canUse(staff.me, 'stock') && (
           <div data-testid="price-wholesale">
             <p className="hint">Wholesale prices stay as they are; change them on the item's own page.</p>
             <ItemPageLink productId={product.id} name={product.description} />

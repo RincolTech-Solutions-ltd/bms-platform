@@ -8,7 +8,7 @@ import { baseQtyMilli, chosenPack } from '../areas/staff/retail/units-state';
 import { defaultPrice, lineFigures, type Draft } from '../areas/staff/retail/sale-state';
 import { hasNoPrice } from '../areas/staff/retail/price-state';
 import { provisionalNumber, type OutboxItem } from './outbox';
-import { keepsPriceLists, type SavedPriceList } from './price-lists';
+import { keepsPriceLists, listsFor, type SavedPriceList } from './price-lists';
 import type { Catalogue, OfflineStore } from './store';
 
 // The catalogue copy and the offline sale (issue #458, ADR-067 decisions 2 and 3): what is fetched for the person's selling
@@ -72,10 +72,13 @@ export async function refreshCatalogue(source: CatalogueSource, me: Me, scope: s
 }
 
 /**
- * The copy without the buying prices for a person who may not see them (issue #1652, ADR-247), or `copy` itself when it holds none: a copy
- * read while they were allowed keeps nothing of it once they are not.
+ * The copy without the buying prices for a person who may not see them (issue #1652, ADR-247), and without the price lists they may not
+ * have (issue #1808), or `copy` itself when it holds none: a copy read while they were allowed keeps nothing of it once they are not.
  */
-export function withoutHiddenCosts(copy: Catalogue, me: Pick<Me, 'permissions'>): Catalogue {
+export function withoutHiddenCosts(held: Catalogue, me: Pick<Me, 'permissions' | 'module_capabilities'>): Catalogue {
+  const lists = listsFor(me, held.priceLists);
+  const { priceLists: _lists, listsOff: _off, ...rest } = held;
+  const copy: Catalogue = lists === held.priceLists ? held : { ...rest, ...(lists ? { priceLists: lists, listsOff: held.listsOff } : {}) };
   if (canSeeCost(me) || !Object.values(copy.products).some((rows) => rows.some((p) => p.cost_minor !== undefined))) return copy;
   const products = Object.fromEntries(Object.entries(copy.products).map(([branch, rows]) => [branch, rows.map(({ cost_minor: _cost, ...p }) => p)]));
   return { ...copy, products };

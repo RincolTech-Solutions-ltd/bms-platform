@@ -22193,6 +22193,10 @@
             "format" : "int32",
             "type" : "integer"
           },
+          "staff_may_use" : {
+            "description" : "Everyone who sells can use these prices (issue #1808): they read the list and may sell from it",
+            "type" : "boolean"
+          },
           "strict" : {
             "type" : "boolean"
           },
@@ -22341,6 +22345,10 @@
             "minLength" : 0,
             "type" : "string"
           },
+          "staff_may_use" : {
+            "description" : "Everyone who sells can use these prices (issue #1808); absent means yes for a list named Wholesale and no for any other",
+            "type" : "boolean"
+          },
           "strict" : {
             "description" : "Refuse a product that is not in the list instead of using the retail price",
             "type" : "boolean"
@@ -22358,6 +22366,10 @@
             "maxLength" : 100,
             "minLength" : 1,
             "type" : "string"
+          },
+          "staff_may_use" : {
+            "description" : "Everyone who sells can use these prices (issue #1808)",
+            "type" : "boolean"
           },
           "strict" : {
             "type" : "boolean"
@@ -51786,7 +51798,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "The price lists (issue #195)",
+        "summary" : "The price lists (issue #195); without retail.pricelist.manage a seller gets those opened to staff (issue #1808)",
         "tags" : [ "retail-price-lists" ]
       },
       "post" : {
@@ -51903,7 +51915,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Rename, make strict or switch a list off under If-Match; never deleted (issue #195)",
+        "summary" : "Rename, make strict, open to staff or switch a list off under If-Match; never deleted (issue #195)",
         "tags" : [ "retail-price-lists" ]
       }
     },
@@ -51968,7 +51980,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "The items of a list, by product; ended items only with include_ended (issue #195)",
+        "summary" : "The items of a list, by product; ended items only with include_ended and retail.pricelist.manage (issue #195). A seller reads a list opened to staff; any other is 404 (issue #1808)",
         "tags" : [ "retail-price-lists" ]
       },
       "post" : {

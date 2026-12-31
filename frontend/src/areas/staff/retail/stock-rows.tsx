@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
-import { memo, useEffect, useId, useMemo, useRef, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useId, useMemo, useRef, type ReactNode } from 'react';
 import { retail, type StockLevel } from '../../../api/retail';
 import { smallReadsFirst } from '../../../api/saved-items';
 import { figuresOf, useListBehind, useReadingAgain, type Scope } from '../../../offline/item-figures';
@@ -7,6 +7,7 @@ import { RowChevron } from '../../../app/ui/ListRow';
 import { icons } from '../../../components/icons';
 import { READING_AGAIN, inPacks, type PriceLine } from './item-lines';
 import { milliOf, showQty } from './maths';
+import type { StaffPrices } from './staff-prices';
 import { money } from './ui';
 import { qtyWords, unitWord } from './units-state';
 
@@ -164,13 +165,14 @@ function Bare({ minor }: { minor: number }) {
   return <span className="amount num"><span className="visually-hidden">{code} </span>{amount}</span>;
 }
 
-/** "Buy 2,000, sell 3,000 a metre": the prices the server sent, one that nobody has set said in words. */
-export function RowPrices({ cost, sell, unit }: { cost?: number; sell?: number; unit?: string }) {
+/** "Buy 2,000, sell 3,000, Wholesale 2,500 a metre": the prices the server sent, one that nobody has set said in words, and those of the lists opened to staff. */
+export function RowPrices({ cost, sell, unit, open }: { cost?: number; sell?: number; unit?: string; open?: StaffPrices }) {
   if (cost === undefined && sell === undefined) return null;
   const each = isPiece(unit) ? '' : ` ${/^[aeiou]/i.test(unitWord(unit)) ? 'an' : 'a'} ${unitWord(unit).toLowerCase()}`;
   const buy = cost === undefined ? null : cost > 0 ? <>Buy <Bare minor={cost} /></> : <>No buying price yet</>;
   const price = sell === undefined ? null : sell > 0 ? <>{buy ? 'sell' : 'Sell'} <Bare minor={sell} /></> : <>{buy ? 'no' : 'No'} selling price yet</>;
-  return <>{buy}{buy && price && ', '}{price}{(cost || sell) ? each : ''}</>;
+  const listed = sell === undefined ? [] : open?.own.listed.filter((p) => p.from === undefined) ?? [];
+  return <>{buy}{buy && price && ', '}{price}{listed.map((p) => <Fragment key={p.listId}>, {p.name} <Bare minor={p.minor} /></Fragment>)}{(cost || sell || listed.length > 0) ? each : ''}</>;
 }
 
 /** Said in words, in the colour of the text: it is not about how many there are. */
@@ -202,7 +204,7 @@ const StockItem = memo(function StockItem({ line: l, shown, words, tone, onToggl
       <button type="button" className="ps-line stock-row" aria-expanded={shown} aria-controls={shown ? id : undefined} onClick={() => onToggle(l.id)}>
         <span className="list-row-text">
           <span className="list-row-title">{l.name}</span>{' '}
-          <span className="ps-note">{priced ? <RowPrices cost={l.cost} sell={l.sell} unit={l.unit} /> : l.category}</span>{' '}
+          <span className="ps-note">{priced ? <RowPrices cost={l.cost} sell={l.sell} unit={l.unit} open={l.open} /> : l.category}</span>{' '}
           {packs && <><span className="ps-note">{packs}</span>{' '}</>}
           {l.kept && <><span className="ps-note">{l.kept}</span>{' '}</>}
           {l.notes?.map((note) => <span key={note} className="ps-note">{note} </span>)}

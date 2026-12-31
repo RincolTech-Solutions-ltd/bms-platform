@@ -14,7 +14,7 @@ import { failureTeller } from './toast';
 import { parseMinor } from '../../../components/money';
 import { EntryState } from '../../../offline/entry-state';
 import { OfflineFormNote, isKept, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
-import { keepsPriceLists } from '../../../offline/price-lists';
+import { setsPriceLists } from '../../../offline/price-lists';
 import type { OutboxItem } from '../../../offline/outbox';
 import { AddsTo } from '../branch-picker';
 import { useStaff } from '../context';
@@ -421,7 +421,7 @@ function AddManyFields() {
           ))}
         </ol>
         {/* Issue #1628: the list goes in as an import file, one selling price an item, so its wholesale prices are typed afterwards. */}
-        {keepsPriceLists(me) && <p className="hint" data-testid="am-wholesale">{WHOLESALE_LATER}</p>}
+        {setsPriceLists(me) && <p className="hint" data-testid="am-wholesale">{WHOLESALE_LATER}</p>}
         <button type="button" className="btn am-another" onClick={addRow}>Add another row</button>
       </fieldset>
       {result && <p role="status" className={`alert ${result.startsWith('0 ') ? 'alert-warning' : 'alert-success'}`} data-testid="am-result"><Reach>{result}</Reach></p>}

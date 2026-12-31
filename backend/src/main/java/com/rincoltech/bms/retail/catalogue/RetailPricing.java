@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.catalogue;
 
+import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -18,6 +19,9 @@ public interface RetailPricing {
 
     /** The key of the price-lists capability in the tenant's retail.capabilities settings group (ADR-033). */
     String PRICE_LISTS_CAPABILITY = "price_lists";
+
+    /** Who is meant by "everyone who sells" (issue #1808). */
+    String SELL = "retail.sale.create";
 
     Optional<PriceListRef> priceList(UUID priceListId);
 
@@ -102,8 +106,23 @@ public interface RetailPricing {
             BigDecimal minQty,
             long priceMinor) {}
 
-    /** A list: {@code strict} refuses a product that is not in it instead of falling back to the retail price. */
-    record PriceListRef(UUID id, String name, boolean strict, boolean active) {}
+    /**
+     * A list: {@code strict} refuses a product that is not in it instead of falling back to the retail price;
+     * {@code staffMayUse} is the owner's switch "Everyone who sells can use these prices" (issue #1808).
+     */
+    record PriceListRef(UUID id, String name, boolean strict, boolean active, boolean staffMayUse) {
+
+        /**
+         * Whether the switch gives this person the list (issue #1808, ADR-254): it is on, the list is in use, and they may
+         * sell, at the shop when one is given. Every read of a list's prices and every sale that names a list asks here;
+         * whoever may use or manage any list is let in by that permission instead, and a customer's own list by the sale.
+         */
+        public boolean openTo(Principal caller, UUID branchId) {
+            return active
+                    && staffMayUse
+                    && (branchId == null ? caller.hasPermission(SELL) : caller.may(SELL, branchId));
+        }
+    }
 
     /** A customer group and the list it prices from, if any. */
     record GroupRef(UUID id, String name, UUID priceListId, boolean active) {}

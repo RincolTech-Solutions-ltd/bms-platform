@@ -12,7 +12,7 @@ import { sayDone } from '../areas/staff/retail/toast';
 import { sentWords } from './entries';
 import { GAVE_UP_CODE, formMayHold, isMoneyOwed, mayBeRecorded, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { figuresOf } from './item-figures';
-import { keepsPriceLists, listToRead, savedPriceOf, withKeptPrices, withListChange, type SavedPriceList } from './price-lists';
+import { keepsPriceLists, listToRead, listsFor, savedPriceOf, withKeptPrices, withListChange, type SavedPriceList } from './price-lists';
 import { followReads, nextStep, readAgain } from './read-order';
 import { accessOf, followConnectivity, forgetInMemory, keepReads, keptUnderOlderForm, rereadUnderNewRights, restore, usable, type ReadKeeper } from './read-cache';
 import { deviceStore, scopeOf, type Catalogue, type OfflineStore } from './store';
@@ -249,7 +249,7 @@ export function browserServices(): OfflineServices {
             prices.push(...(page.items ?? []).map(savedPriceOf));
             cursor = page.next_cursor || undefined;
           } while (cursor);
-          lists.push({ id: l.id ?? '', name: l.name ?? '', strict: l.strict === true, prices });
+          lists.push({ id: l.id ?? '', name: l.name ?? '', strict: l.strict === true, ...(l.staff_may_use ? { staff: true as const } : {}), prices });
         }
         return { lists, off: all.length > 0 && lists.length === 0 };
       },
@@ -373,7 +373,7 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
         const read = await readPriceLists(svc.source, current);
         // Another person may have signed in meanwhile: their copy is not this one's.
         if (read && held.current && profile.current?.user_id === current.user_id) {
-          held.current = mine.since.reduce((c, change) => withListChange(c, change), { ...held.current, ...read });
+          held.current = mine.since.reduce<Catalogue>((c, change) => withListChange(c, change), { ...held.current, ...read, priceLists: listsFor(profile.current ?? current, read.priceLists) });
           setCatalogue(held.current);
           await svc.store.putCatalogue(scope, held.current);
         }

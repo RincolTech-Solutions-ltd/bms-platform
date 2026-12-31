@@ -489,6 +489,8 @@ li.item-shop {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-align: right;
 }
 

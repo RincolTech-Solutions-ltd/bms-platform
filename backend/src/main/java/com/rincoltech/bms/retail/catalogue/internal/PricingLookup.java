@@ -3,6 +3,7 @@ package com.rincoltech.bms.retail.catalogue.internal;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import com.rincoltech.bms.retail.catalogue.RetailPricing;
 import com.rincoltech.bms.retail.catalogue.WholesalePrices;
+import com.rincoltech.bms.retail.catalogue.internal.PriceListApi.PriceList;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -28,8 +29,11 @@ class PricingLookup implements RetailPricing {
     @Override
     @Transactional(readOnly = true)
     public Optional<PriceListRef> priceList(UUID priceListId) {
-        return repo.list(priceListId, LocalDate.EPOCH)
-                .map(l -> new PriceListRef(l.id(), l.name(), l.strict(), l.active()));
+        return repo.list(priceListId, LocalDate.EPOCH).map(PricingLookup::ref);
+    }
+
+    static PriceListRef ref(PriceList l) {
+        return new PriceListRef(l.id(), l.name(), l.strict(), l.active(), l.staffMayUse());
     }
 
     @Override

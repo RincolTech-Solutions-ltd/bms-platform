@@ -1,0 +1,7 @@
+{
+  "text": "Let your staff see wholesale prices and sell at them: one switch on the price list.",
+  "to": "/staff/retail/price-lists",
+  "module": "retail",
+  "capability": "price_lists",
+  "needs": ["retail.pricelist.manage"]
+}

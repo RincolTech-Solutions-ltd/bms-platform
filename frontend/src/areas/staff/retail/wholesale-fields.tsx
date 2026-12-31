@@ -1,6 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
-import { RETAIL_CURRENCY, retail, type Product, type WholesaleCheck, type WholesaleSaved } from '../../../api/retail';
+import { RETAIL_CURRENCY, retail, type PriceList, type Product, type WholesaleCheck, type WholesaleSaved } from '../../../api/retail';
 import { Field } from '../../../app/ui/Field';
 import { FoldedRow } from '../../../app/ui/FoldedRow';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
@@ -11,7 +11,7 @@ import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { useCatalogue, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { newItemRef } from '../../../offline/outbox';
-import { WHOLESALE, keepsPriceLists, refInUse } from '../../../offline/price-lists';
+import { WHOLESALE, setsPriceLists, refInUse } from '../../../offline/price-lists';
 import { useStaff } from '../context';
 import { newIdempotencyKey } from './idempotency';
 import { PRICE_EDIT, holds } from './permissions';
@@ -19,6 +19,7 @@ import { newerWords } from '../../../offline/entries';
 import { PRICE_FLOOR_DELAY_MS } from './price-floor-state';
 import { priceFlag } from './price-list-state';
 import { ScreenLink } from './screen-link';
+import { StaffSwitchHere } from './staff-switch';
 import { Note, money } from './ui';
 import { checkToAsk, emptyWords, listState, listToSend, lowWords, nothingShown, pricedFrom, pricesNow, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong, type JudgedItem, type ListName, type ListState, type PricedFrom, type PricesNow, type TypedPrices, type WholesaleHold, type WholesaleUnit } from './wholesale-state';
 
@@ -39,12 +40,14 @@ export interface Wholesale {
   fromOf: (productId: string | undefined) => PricedFrom;
   /** The prices in this list are the least staff may sell at: it is known to have no minimum profit of its own (issue #1787). */
   leastForStaff: boolean;
+  /** That list as the server has it, for the switch that opens it to staff (issue #1808); not known with no internet. */
+  onServer?: PriceList;
 }
 
 /** The list the prices of this form go in, and what `items` have in it now: from the server, or from the phone with no internet. */
 export function useWholesale(chosen: string | undefined, items: readonly Pick<Product, 'id' | 'unit_id'>[] = []): Wholesale {
   const { me } = useStaff();
-  const on = keepsPriceLists(me);
+  const on = setsPriceLists(me);
   const offlineMode = useOnline() === false && useOffline() !== null;
   const today = useBusinessToday();
   const outbox = useOutbox().items;
@@ -89,7 +92,7 @@ export function useWholesale(chosen: string | undefined, items: readonly Pick<Pr
     const held = state.kind === 'new' ? undefined : rowsOf(productId);
     return held ? pricedFrom(held.rows, held.own, today) : {};
   };
-  return { on, state, unread: offlineMode ? WHOLESALE_UNREAD : read.isError ? WHOLESALE_FAILED : 'Reading the price lists.', send: listToSend(state, refInUse(outbox) ?? own.current), nowOf, fromOf, leastForStaff };
+  return { on, state, unread: offlineMode ? WHOLESALE_UNREAD : read.isError ? WHOLESALE_FAILED : 'Reading the price lists.', send: listToSend(state, refInUse(outbox) ?? own.current), nowOf, fromOf, leastForStaff, onServer: offlineMode ? undefined : read.data?.find((l) => l.id === list?.id) };
 }
 
 export const WHOLESALE_PRICES = 'Wholesale prices';
@@ -219,6 +222,7 @@ export function WholesaleRow({ id, wholesale, item, units, typed, now, onTyped, 
         );
       })}
       {ready && wholesale.leastForStaff && <p className="hint" data-testid={`${id}-wholesale-least`}>{state.on.length > 1 ? WHOLESALE_LEAST_OF_ALL : WHOLESALE_LEAST}</p>}
+      {ready && wholesale.onServer && <StaffSwitchHere list={wholesale.onServer} />}
     </FoldedRow>
   );
 }

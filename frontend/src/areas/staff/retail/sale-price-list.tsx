@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, type ReactNode } from 'react';
 import { droppedConnection } from '../../../api/client';
 import { RetailError, retail, type Customer, type CustomerGroup, type PriceList, type PriceResolution } from '../../../api/retail';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
@@ -6,7 +7,7 @@ import { PickOne } from '../../../app/ui/PickOne';
 import { Problem } from './ui';
 
 // The prices of the sale being made (issue #1502): the item's own price or one of the shop's lists, one tap above the items, for whoever
-// may choose a list. A customer with a list of their own, or whose group has one, brings it in, and the choice shows it at once. A
+// may choose a list, and for every seller the lists the owner opened to staff (issue #1808). A customer with a list of their own, or whose group has one, brings it in, and the choice shows it at once. A
 // list the seller chose stays whatever customer is chosen after it, as the server takes it (ADR-033).
 
 /** The value of the item's own price: no list. */
@@ -26,11 +27,11 @@ export function ownListOf(customer: Customer | undefined, groups: readonly Custo
 /** What the item's own price is called beside the shop's lists: Retail, or Normal price where a list of the shop has that name. */
 export const normalName = (active: readonly PriceList[]): string => (active.some((l) => /\bretail\b/i.test(l.name ?? '')) ? 'Normal price' : 'Retail');
 
-/** True when the server refused the prices because the chosen list is not there, or is switched off. */
+/** True when the server refused the prices because the chosen list is not there, is switched off, or is closed to staff again (issue #1808). */
 export const listRefused = (error: unknown): boolean =>
-  error instanceof RetailError && Array.isArray(error.problem?.errors) && error.problem.errors.some((e: { field?: string }) => e.field === 'price_list_id');
+  error instanceof RetailError && (error.status === 403 || (Array.isArray(error.problem?.errors) && error.problem.errors.some((e: { field?: string }) => e.field === 'price_list_id')));
 
-export function PriceListChoice({ value, onChange, customer, answer, refused = false, saved }: {
+export function PriceListChoice({ value, onChange, customer, answer, refused = false, saved, staff = false, otherwise = null }: {
   /** The list the seller chose, if any. */
   value: string | undefined;
   onChange: (listId: string | undefined) => void;
@@ -41,17 +42,28 @@ export function PriceListChoice({ value, onChange, customer, answer, refused = f
   refused?: boolean;
   /** Issue #1613: the lists on the phone, for a sale kept there; the server is then not asked. */
   saved?: readonly { id: string; name: string }[];
+  /** Issue #1808: a seller, who is offered only the lists opened to staff and is told nothing when there are none. */
+  staff?: boolean;
+  /** What stands here while there is nothing to choose. */
+  otherwise?: ReactNode;
 }) {
   const lists = useQuery({ queryKey: ['retail', 'price-lists'], queryFn: () => retail.listPriceLists(), enabled: saved === undefined });
   const groups = useQuery({ queryKey: ['retail', 'customer-groups'], queryFn: () => retail.listCustomerGroups(), enabled: customer?.customer_group_id !== undefined });
-  if (lists.isError && !saved) return <EmptyChoice id="price-list" label="Prices for this sale" load={lists} text="No price lists yet." />;
-  const active: PriceList[] = saved ? saved.map((l) => ({ ...l, active: true })) : (lists.data ?? []).filter((l) => l.active && !(refused && l.id === value));
+  // Closed to staff a moment ago: the lists are read again, or the one refused would come back to the choice.
+  const { refetch } = lists;
+  useEffect(() => {
+    if (staff && refused) void refetch();
+  }, [staff, refused, refetch]);
+  // A server from before refuses a seller the lists: Sell is then as it was.
+  if (lists.isError && !saved && staff && !refused) return <>{otherwise}</>;
+  if (lists.isError && !saved && !staff) return <EmptyChoice id="price-list" label="Prices for this sale" load={lists} text="No price lists yet." />;
+  const active: PriceList[] = saved ? saved.map((l) => ({ ...l, active: true })) : (lists.data ?? []).filter((l) => l.active && (!staff || l.staff_may_use) && !(refused && l.id === value));
   // Issue #1613 (ADR-243): with no price that counts today in any list there is nothing to choose, so a retail shop sees nothing here. A
   // server from before says no figure, and the lists show as they did.
-  if (value === undefined && !saved && active.every((l) => l.prices_today === 0)) return null;
+  if (value === undefined && !saved && active.every((l) => l.prices_today === 0)) return <>{otherwise}</>;
   // A sale kept from before may hold a list switched off since: the server refuses it, so the way out is said here.
-  const off = value !== undefined && lists.data !== undefined && !saved && !active.some((l) => l.id === value);
-  if (active.length === 0 && !off) return null;
+  const off = value !== undefined && (lists.data !== undefined || refused) && !saved && !active.some((l) => l.id === value);
+  if (active.length === 0 && !off) return <>{otherwise}</>;
   const said: Own | null = customer && answer?.price_list_id && answer.origin !== 'request' ? { id: answer.price_list_id, from: answer.origin === 'customer' ? 'customer' : 'group' } : null;
   const own = ownListOf(customer, groups.data, active) ?? said;
   const now = value ?? own?.id ?? NORMAL;
@@ -60,7 +72,7 @@ export function PriceListChoice({ value, onChange, customer, answer, refused = f
     <>
       {off && (
         <div role="alert" className="alert alert-warning alert-stack" data-testid="price-list-off">
-          <p>The price list chosen for this sale is switched off, so the sale cannot be saved with it.</p>
+          <p>{staff ? 'You can no longer sell at the prices chosen for this sale. Choose others to save it.' : 'The price list chosen for this sale is switched off, so the sale cannot be saved with it.'}</p>
           <p><button type="button" onClick={() => onChange(undefined)}>Use {own ? names.get(own.id) ?? "the customer's list" : 'the normal prices'}</button></p>
         </div>
       )}

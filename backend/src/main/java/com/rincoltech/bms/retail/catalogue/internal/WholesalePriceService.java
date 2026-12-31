@@ -196,7 +196,7 @@ class WholesalePriceService implements WholesalePrices {
                     LIST_NAME,
                     tenant.profile().currency(),
                     CurrentPrincipal.require().userId())) {
-                lists.auditCreated(id, LIST_NAME, false);
+                lists.auditCreated(id, LIST_NAME, false, true);
                 return id;
             }
         }

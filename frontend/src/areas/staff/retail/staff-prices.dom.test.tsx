@@ -117,7 +117,7 @@ describe('My stock', () => {
     phone = false;
     show(<StockTable rows={[row(cable)]} showCost={false} />);
     const cell = (await screen.findByText('UGX 3,000')).closest('td');
-    expect(cell?.textContent).toBe('UGX 3,000Wholesale UGX 2,500One box: UGX 28,000, Wholesale UGX 24,000');
+    expect(cell?.textContent).toBe('UGX 3,000Wholesale UGX 2,500Wholesale from 100 metres: UGX 2,400One box: UGX 28,000, Wholesale UGX 24,000');
   });
 });
 

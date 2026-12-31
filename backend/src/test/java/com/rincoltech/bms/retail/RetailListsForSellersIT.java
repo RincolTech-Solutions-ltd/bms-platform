@@ -180,8 +180,7 @@ class RetailListsForSellersIT extends IntegrationTest {
     void aListThatWasThereBeforeStaysClosed() {
         UUID old = UUID.randomUUID();
         TestDatabase.owner()
-                .sql(
-                        "INSERT INTO retail_price_lists (id, tenant_id, name, currency) VALUES (?, ?, 'Wholesale', 'UGX')")
+                .sql("INSERT INTO retail_price_lists (id, tenant_id, name, currency) VALUES (?, ?, 'Wholesale', 'UGX')")
                 .params(old, t.tenantId())
                 .update();
         assertThat(staffMayUse(old)).isFalse();
@@ -194,8 +193,9 @@ class RetailListsForSellersIT extends IntegrationTest {
         refused(change(closed, Map.of("staff_may_use", true), SELLER));
         forStaff(closed, true);
         assertThat(TestDatabase.owner()
-                        .sql("SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = 'retail.price_list.updated'"
-                                + " AND data::text LIKE '%staff_may_use%'")
+                        .sql(
+                                "SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = 'retail.price_list.updated'"
+                                        + " AND data::text LIKE '%staff_may_use%'")
                         .param(t.tenantId())
                         .query(Long.class)
                         .single())
@@ -353,9 +353,7 @@ class RetailListsForSellersIT extends IntegrationTest {
         assertThat(charged(made)).isEqualTo(90);
         // Marked for the owner to look at, as one from a list switched off is: not as a price the seller typed.
         List<String> kinds = new ArrayList<>();
-        made.get("device")
-                .get("clashes")
-                .forEach(c -> kinds.add(c.get("kind").asString()));
+        made.get("device").get("clashes").forEach(c -> kinds.add(c.get("kind").asString()));
         assertThat(kinds).containsExactly("price_changed");
     }
 }

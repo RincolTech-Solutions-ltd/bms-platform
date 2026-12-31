@@ -11,6 +11,7 @@ import { useOptionalStaff, useStaff } from '../context';
 import { AddPanel } from './catalogue';
 import { STATUS_LABEL, afterEnding, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, endDay, fromQty, itemNamed, itemProblem, lastDayWords, mayBeOneItemsList, pricedUnit, pricesIn, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
 import { canSeeProfit } from './permissions';
+import { StaffSwitch, staffMayUseSaid } from './staff-switch';
 import { Gate, Note, ProductPicker, Problem, changeFailureText, requireVersion } from './ui';
 import { AddHere, ItemLink } from './screen-link';
 import { defaultPrice } from './sale-state';
@@ -53,7 +54,7 @@ export function ListCard({ list, selected, busy, hint, takeFocus, onFocused, onO
   takeFocus?: boolean;
   onFocused?: () => void;
   onOpen: () => void;
-  onChange: (body: { name?: string; strict?: boolean; active?: boolean }) => void;
+  onChange: (body: { name?: string; strict?: boolean; active?: boolean; staff_may_use?: boolean }) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(list.name ?? '');
@@ -77,6 +78,7 @@ export function ListCard({ list, selected, busy, hint, takeFocus, onFocused, onO
       </p>
       <p className="hint">{pricesIn(list)}. {list.strict ? 'An item missing from this list cannot be sold to its customers.' : 'An item missing from this list is sold at the retail price.'}</p>
       {hint && <Note>{hint}</Note>}
+      <StaffSwitch list={list} busy={busy} onChange={(staff_may_use) => onChange({ staff_may_use })} />
       {editing ? (
         <div className="stack">
           <label htmlFor={`list-name-${list.id}`}>Name</label>
@@ -442,7 +444,7 @@ export function PriceLists() {
   const [failure, setFailure] = useState<string | null>(null);
   const lists = useQuery({ queryKey: ['retail', 'price-lists'], queryFn: () => retail.listPriceLists() });
   const change = useMutation({
-    mutationFn: (v: { list: PriceList; body: { name?: string; strict?: boolean; active?: boolean } }) => retail.updatePriceList(v.list.id ?? '', requireVersion(v.list.version), v.body),
+    mutationFn: (v: { list: PriceList; body: { name?: string; strict?: boolean; active?: boolean; staff_may_use?: boolean } }) => retail.updatePriceList(v.list.id ?? '', requireVersion(v.list.version), v.body),
     onMutate: () => setFailure(null),
     onSuccess: (_, v) => {
       if (v.body.active !== undefined && v.list.id) setMoved({ id: v.list.id, active: v.body.active });
@@ -450,8 +452,8 @@ export function PriceLists() {
     },
     onError: (error) => setFailure(changeFailureText(error, queryClient)),
     meta: {
-      success: (_: unknown, v: { list: PriceList; body: { active?: boolean } }) =>
-        `${v.list.name ? `Price list ${v.list.name}` : 'Price list'} ${v.body.active === false ? 'switched off' : v.body.active === true ? 'switched on' : 'saved'}`,
+      success: (_: unknown, v: { list: PriceList; body: { active?: boolean; staff_may_use?: boolean } }) =>
+        v.body.staff_may_use !== undefined ? staffMayUseSaid(v.list.name, v.body.staff_may_use) : `${v.list.name ? `Price list ${v.list.name}` : 'Price list'} ${v.body.active === false ? 'switched off' : v.body.active === true ? 'switched on' : 'saved'}`,
       // A switch on or off can be taken back from the toast (#682): the same change the other way, on the version it made.
       undo: (r: PriceList, v: { body: { active?: boolean } }) =>
         v.body.active === undefined ? null : () => retail.updatePriceList(r.id ?? '', requireVersion(r.version), { active: !v.body.active }), what: (v: { list: PriceList }) => `The change to ${v.list.name ? `price list ${v.list.name}` : 'the price list'}`
