@@ -19,7 +19,7 @@ import { listPrice, listRefOf, listsToOffer, realListId, resolvedHere, takesAnyL
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keptWords } from '../../../offline/entries';
 import { keyMayBeRecorded } from '../../../api/sent-keys';
-import { NotSaved, buyerNote, type Buyer, keepSale, mayForget, saleKeptAs, useRecordAdd, useKeptShown } from '../../../offline/keep-entry';
+import { NamesDiscarded, NotSaved, buyerNote, type Buyer, heldFor, keepSale, mayForget, saleKeptAs, useRecordAdd, useKeptShown } from '../../../offline/keep-entry';
 import { OfflineNote, OfflineProductPicker, ProvisionalReceipt } from '../../../offline/offline-sale';
 import { formMayHold, newItemRef, type OutboxItem } from '../../../offline/outbox';
 import { SaleFirst, useHeldInOutbox, useSentEarlier } from './clear-form';
@@ -389,7 +389,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const [photoRefused, setPhotoRefused] = useState(false);
   const sayPhoto = useSayDone();
   /** Another tab saved another sale under this key, and nothing of this one went: it goes on under a new one (issue #1793). */
-  const notSent = (e: unknown) => e instanceof NotSaved && !keyMayBeRecorded(e.earlier.id);
+  const notSent = (e: unknown) => (e instanceof NamesDiscarded && !keyMayBeRecorded(key)) || (e instanceof NotSaved && !keyMayBeRecorded(e.earlier.id));
   /** What the receipt of a kept sale says beside it: its photo, and the buyer. */
   const keptNote = (buyer: string | null) => [receipt ? RECEIPT_KEPT_NOTE : null, buyer].filter(Boolean).join(' ') || null;
   /** The name and phone typed for a sale paid now, in either field. */
@@ -407,7 +407,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       // alone, the dot does not count it, and a phone that dies during the wait sends it on its next start. A phone that
       // cannot write it now still sends it online.
       saleKeptAs(offline.engine, item);
-      const held = await offline.engine.hold(item, SALE_ANSWER_MS).catch(() => false);
+      const held = await heldFor(offline.engine, item, SALE_ANSWER_MS);
       // Issue #1798: another tab has this very sale on the phone. Its request may be written otherwise (made offline it has every price), and the server
       // would call the second one to arrive another sale. So the outbox sends it. While the form of the other tab still waits, its request goes as it went there.
       const there = held ? undefined : saleKeptAs(offline.engine, item);

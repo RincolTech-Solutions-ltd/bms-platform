@@ -2034,6 +2034,23 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   waits for an administrator to approve it." A refused one reads "Not recorded:" and the server's words, with **Fix** (the form
   opens on it), **Send again** and **Discard** ("Discard this entry? It is not recorded and is not sent again." **Discard** or
   **Keep it**). **Record another** (**Move more stock**, **Record another delivery**) opens a fresh form.
+- **Before it is sent** (issue #1741, ADR-253): an entry that was certainly never sent has **Fix** and **Discard** beside "Waiting to be
+  sent", there and in the sheet. Fix opens the form with what was typed. Discard asks "Discard this entry? It was not sent yet, so
+  it is not recorded." **Discard** or **Keep it**. While it is sent it says "It cannot be changed while it is being sent."; after a try
+  whose answer was lost, "It may already be recorded, so it cannot be changed here. Once it is sent, you can change it in its list."; and when it went just before the
+  tap, "It was already on its way, so it was not changed. When it is recorded, you can change it in its list." One that others on the
+  phone use says "1 sale or entry on this phone uses this item, so it cannot be discarded before it is sent." A sale has neither.
+- **While it is changed** the entry stays in the list, without the red of a refused one, with "You are changing this entry. It is not sent until you
+  save the change." and **Fix** (back to the form), **Send as it was** and **Discard**. The form says the same at its top, with **Send as it was**. The
+  dot counts it as needing attention. A sign-out adds "An expense of UGX 20,000 from 3 Nov is still being changed. It is not sent until you finish the
+  change: open the list of what waits, then tap Fix." and does not say of it that it is sent at the next sign-in. The changed entry keeps the first one's day and time, and its own day asks for no reason.
+  When the entry went meanwhile, Save says "It was already on its way, so it was not changed. When it is recorded, you can change it in its list."
+  and keeps what was typed, with the button to a new entry; Add many items says it too, with **Start a new list**. A count is saved all the same, and
+  says "The first count was already sent. This is saved as a new count."
+- **Fix opens the form as the entry is**: how it was paid, the shop, the day, the supplier and the amount, also what the form had filled in. With
+  another shop in use it changes to the shop of the entry, and the message says which shop you are in now.
+- **The rows of the open list stay where they are** while entries go: a row keeps its height when its buttons go, and a sent one reads "Sent. It is
+  recorded." in its place until the list is opened again. What is said of one entry stands under that entry.
 - **Online**, a save with no answer within the 8 seconds a sale waits, or lost on the network, is kept on the phone the same
   way, under the same key. Measured on a slow phone: about 1 second on 3G, about 2.5 on Slow 3G.
 - **Refused for its time**: an entry kept for more than 7 days, sent by anyone but the owner, reads "Not recorded: This entry
@@ -2071,7 +2088,10 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   "Expense sent" (or "Expense sent. It waits for an administrator to approve it.") when it reaches the server.
 - **The sheet** lists entries beside sales, as "Expense, Transport, Fuel 3 Nov 10:12, Test Shop A, UGX 20,000", with the same
   state words and buttons, and the entries sent in the last day under **Sent in the last day**. Its words add: "So are expenses, savings, banking,
-  withdrawals, deliveries, stock moves, usage and damage. Changing a saved entry needs the internet."
+  withdrawals, deliveries, stock moves, usage and damage. An entry that was not sent yet can be fixed or discarded here. A sale cannot:
+  change it in Sales once it is sent. (a seller who may not change sales reads "A sale cannot: once it is sent, ask a manager to change it.") Changing a saved entry needs the internet." A sale that was recorded first without its customer
+  (issue #1803) says under **Sent in the last day**, and on its receipt, "It was recorded without the customer, so it is not in that
+  customer's sales."
 - **Edit** of a saved expense or delivery offline says "You are offline. Changing a saved entry needs the internet. Your change is
   not kept on this phone." and does not save.
 
@@ -2818,7 +2838,8 @@ wrapped hint keep every line the height it landed with).
   item Test Soap to be sent first."; when the item was refused, the item shows the server's words with Fix, Send again and
   Discard, and what uses it says "Waits for the new item Test Soap, which was not recorded. Fix that item first; this is sent
   after it." Fix opens Description and Selling price in place with Send it again and Cancel; the item goes again under the same
-  temporary id. Discard asks first and says "1 sale or entry uses this item: the server refuses it too." (or how many).
+  temporary id. Discard asks first and says "1 sale or entry uses this item: the server refuses it too." (or how many). Before it is sent
+  (issue #1741) Fix opens the same with **Save**, and Discard is there while nothing on the phone uses the item.
 - **Only Sell and Buy stock offer a new item** (review of #1056): their routes resolve a temporary id; Move stock, Count
   stock, orders, quotations, labels and the purchasing screens do not list one. Online, Sell and Buy stock list only a new item
   the server already has. A sale or delivery saved online that still names one not sent yet is kept on the phone and goes after

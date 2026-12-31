@@ -331,11 +331,34 @@ class RetailOfflineSalesIT extends IntegrationTest {
         copy.put("recorded_offline", true);
         copy.put("prices_as_of", at.toString());
         String key = UUID.randomUUID().toString();
+        List<ResponseEntity<JsonNode>> both = atTheSameMoment(online, copy, key);
+        assertThat(both.getFirst().getStatusCode())
+                .as("%s", both.getFirst().getBody())
+                .isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> overlap = both.getLast();
+        if (overlap.getStatusCode() == HttpStatus.CONFLICT) {
+            assertThat(overlap.getBody().get("code").asString()).isEqualTo("idempotency_in_progress");
+            overlap = send(copy, key);
+        }
+        isTheFirst(overlap, both.getFirst());
+        assertThat(sales()).isEqualTo(1);
+        assertThat(balance()).isEqualTo("4.000");
+    }
+
+    void isTheFirst(ResponseEntity<JsonNode> second, ResponseEntity<JsonNode> first) {
+        assertThat(second.getStatusCode()).as("%s", second.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(second.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
+        assertThat(second.getBody().get("id")).isEqualTo(first.getBody().get("id"));
+    }
+
+    /** The answers of {@code one}, held up while it records its sale, and of {@code two}, which comes meanwhile under its key. */
+    List<ResponseEntity<JsonNode>> atTheSameMoment(Map<String, Object> one, Map<String, Object> two, String key)
+            throws Exception {
         java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
         try (java.sql.Connection conn = TestDatabase.ownerDataSource().getConnection()) {
             conn.setAutoCommit(false);
             java.util.concurrent.Future<ResponseEntity<JsonNode>> first;
-            java.util.concurrent.Future<ResponseEntity<JsonNode>> fromOutbox;
+            java.util.concurrent.Future<ResponseEntity<JsonNode>> second;
             try (java.sql.Statement st = conn.createStatement()) {
                 // Hold the item's stock row, so the first request takes its key and then waits, still in flight.
                 st.execute("SELECT 1 FROM retail_stock_balances WHERE branch_id = '" + t.headOffice()
@@ -345,31 +368,89 @@ class RetailOfflineSalesIT extends IntegrationTest {
                     rs.next();
                     holder = rs.getString(1);
                 }
-                first = pool.submit(() -> send(online, key));
+                first = pool.submit(() -> send(one, key));
                 assertThat(waitersOn(holder))
                         .as("the first request holds its key and waits")
                         .isEqualTo(1);
-                fromOutbox = pool.submit(() -> send(copy, key));
+                second = pool.submit(() -> send(two, key));
                 assertThat(waitingOnAWaiterOf(holder))
-                        .as("the outbox's send waits on the key")
+                        .as("the second one waits on the key")
                         .isTrue();
                 conn.commit();
             }
-            ResponseEntity<JsonNode> sale = first.get(60, java.util.concurrent.TimeUnit.SECONDS);
-            assertThat(sale.getStatusCode()).as("%s", sale.getBody()).isEqualTo(HttpStatus.CREATED);
-            ResponseEntity<JsonNode> overlap = fromOutbox.get(60, java.util.concurrent.TimeUnit.SECONDS);
-            if (overlap.getStatusCode() == HttpStatus.CONFLICT) {
-                assertThat(overlap.getBody().get("code").asString()).isEqualTo("idempotency_in_progress");
-                overlap = send(copy, key);
-            }
-            assertThat(overlap.getStatusCode()).as("%s", overlap.getBody()).isEqualTo(HttpStatus.CREATED);
-            assertThat(overlap.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
-            assertThat(overlap.getBody().get("id")).isEqualTo(sale.getBody().get("id"));
+            return List.of(
+                    first.get(60, java.util.concurrent.TimeUnit.SECONDS),
+                    second.get(60, java.util.concurrent.TimeUnit.SECONDS));
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    /**
+     * Issue #1803: two copies of one sale at the same moment under one key, written otherwise: the online request leaves the
+     * price out, the copy of the phone has it. To the key they are two requests; the one that waited is given the sale.
+     */
+    @Test
+    void twoCopiesOfOneSaleAtTheSameMomentAreThatSaleWhicheverIsFirst() throws Exception {
+        api.stockUp(t.headOffice(), product, "5");
+        Map<String, Object> online = onlineLines(UUID.randomUUID(), List.of(Map.of("product_id", product, "qty", "1")));
+        Map<String, Object> copy =
+                phoneCopy(online, List.of(Map.of("product_id", product, "qty", "1", "unit_price_minor", 2_000)));
+        List<ResponseEntity<JsonNode>> onlineFirst =
+                atTheSameMoment(online, copy, UUID.randomUUID().toString());
+        assertThat(onlineFirst.getFirst().getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        isTheFirst(onlineFirst.getLast(), onlineFirst.getFirst());
+
+        UUID next = UUID.randomUUID();
+        online.put("client_sale_id", next);
+        copy.put("client_sale_id", next);
+        List<ResponseEntity<JsonNode>> copyFirst =
+                atTheSameMoment(copy, online, UUID.randomUUID().toString());
+        assertThat(copyFirst.getFirst().getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        isTheFirst(copyFirst.getLast(), copyFirst.getFirst());
+        assertThat(sales()).isEqualTo(2);
+        assertThat(balance()).isEqualTo("3.000");
+    }
+
+    /** Issue #1803: another sale under the same key and id is still refused, and nothing of it is recorded. */
+    @Test
+    void twoOtherSalesAtTheSameMomentUnderOneKeyAreNeverOne() throws Exception {
+        api.stockUp(t.headOffice(), product, "5");
+        Map<String, Object> online = onlineLines(UUID.randomUUID(), List.of(Map.of("product_id", product, "qty", "1")));
+        Map<String, Object> other =
+                phoneCopy(online, List.of(Map.of("product_id", product, "qty", "2", "unit_price_minor", 2_000)));
+        List<ResponseEntity<JsonNode>> both =
+                atTheSameMoment(online, other, UUID.randomUUID().toString());
+        assertThat(both.getFirst().getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(both.getLast().getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(both.getLast().getBody().get("code").asString()).isEqualTo("client_sale_conflict");
         assertThat(sales()).isEqualTo(1);
         assertThat(balance()).isEqualTo("4.000");
+    }
+
+    /** Issue #1803: a line that names the item's own unit is the line that names none, with a price and without. */
+    @Test
+    void aLineInTheItemsOwnUnitIsTheSameLineWithoutAUnit() {
+        api.stockUp(t.headOffice(), product, "5");
+        String own =
+                api.get("/products/" + product, ADMIN).getBody().get("unit_id").asString();
+        Map<String, Object> online = onlineLines(UUID.randomUUID(), List.of(Map.of("product_id", product, "qty", "1")));
+        UUID sale = recorded(online);
+        Map<String, Object> priced = phoneCopy(
+                online, List.of(Map.of("product_id", product, "qty", "1", "unit_id", own, "unit_price_minor", 2_000)));
+        isThatSale(priced, sale, SALES);
+        isThatSale(
+                onlineLines(
+                        (UUID) online.get("client_sale_id"),
+                        List.of(Map.of("product_id", product, "qty", "1", "unit_id", own))),
+                sale,
+                SALES);
+        isAnotherSale(
+                phoneCopy(
+                        online,
+                        List.of(Map.of("product_id", product, "qty", "1", "unit_id", own, "unit_price_minor", 1_900))),
+                SALES);
+        assertThat(sales()).isEqualTo(1);
     }
 
     /**

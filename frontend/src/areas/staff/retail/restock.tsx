@@ -40,6 +40,7 @@ import { entryWarnings, type EntryWarning } from './entry-checks-state';
 import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { AddByName } from '../../../app/ui/EmptyChoice';
 import { DataPickerWithAdd, nowOnPhone, lateWords, nowIn } from '../../../app/ui/PickerWithAdd';
+import { useOwnDay } from '../../../offline/being-changed';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave, useRecordAdd } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { asOfWords, useSavedStock, type SavedStock } from '../../../offline/saved-stock';
@@ -371,7 +372,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   useFromTheTop(entries.kept);
   const reasonsRequired = useChangeReasons();
   const today = useBusinessToday();
-  const dated = entryDate(into.every((b) => holdsAt(me, BACKDATE, b)) && holdsAt(me, BACKDATE, undefined), entries.offlineMode ? today : purchasedOn, draft.dateReason, today, false, reasonsRequired);
+  const dated = entryDate(into.every((b) => holdsAt(me, BACKDATE, b)) && holdsAt(me, BACKDATE, undefined), entries.offlineMode ? today : purchasedOn, draft.dateReason, today, false, reasonsRequired, useOwnDay(key));
   // Edit (issue #830): one call voids the old delivery and saves this one naming it, in one transaction on the server, so any refusal (its
   // stock moved, an item switched off) leaves the old delivery as it was. The draft's key covers a retry.
   // Issue #1613 (ADR-243): the wholesale prices of each item as they are now, sent with the delivery only where they were changed.

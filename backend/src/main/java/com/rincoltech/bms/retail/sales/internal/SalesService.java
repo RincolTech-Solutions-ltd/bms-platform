@@ -372,12 +372,33 @@ class SalesService {
         }
         Sale sale = repo.find(found.get().saleId(), false).orElseThrow().sale();
         String hash = found.get().requestHash();
-        if (hash != null && !hash.equals(requestHash(r)) && !SameSale.asCharged(sale, r, l -> priceNow(r, l))) {
+        if (hash != null && !hash.equals(requestHash(r)) && !asCharged(sale, r)) {
             throw ApiException.rule(
                     "client_sale_conflict",
                     "A different sale was already recorded with this client sale id. Start a new sale for the changes.");
         }
         return Optional.of(visible(sale));
+    }
+
+    private boolean asCharged(Sale sale, SaleRequest request) {
+        SaleRequest r = SameSale.inOwnUnits(request, this::ownUnit);
+        return SameSale.asCharged(sale, r, l -> priceNow(r, l));
+    }
+
+    private UUID ownUnit(UUID productId) {
+        return catalogue.find(productId).map(ProductSnapshot::unitId).orElse(null);
+    }
+
+    /**
+     * The sale of this request, recorded by another copy of it while this one waited for the key (issue #1803): two copies of
+     * one sale that are written otherwise have two hashes, so to the key they are two requests, and only the sale itself can
+     * say that they are one. Asked in a transaction of its own, after the refused one is rolled back.
+     */
+    @Transactional(readOnly = true)
+    Optional<Sale> recordedMeanwhile(SaleRequest request) {
+        return request.clientSaleId() == null
+                ? Optional.empty()
+                : recordedAs(withNewRecords(withNewItems(request), refs));
     }
 
     /**

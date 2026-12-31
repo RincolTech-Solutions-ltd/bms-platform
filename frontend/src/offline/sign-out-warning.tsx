@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useBackCloses } from '../app/back';
-import { waiting } from './outbox';
+import { beingChanged, waiting } from './outbox';
+import { Amounts } from '../components/Amounts';
+import { whatItIs } from '../areas/staff/retail/entry-nouns';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 
 // Sign-out with sales still on the phone (issue #458, ADR-067 decision 9): it asks first. Sync now sends them; Keep them (or it) and
@@ -10,6 +12,12 @@ import { useOffline, useOnline, useOutbox } from './offline-context';
 /** "1 sale is waiting to sync." or "3 sales are waiting to sync." */
 export function waitingSentence(count: number): string {
   return count === 1 ? '1 sale is waiting to sync.' : `${count} sales are waiting to sync.`;
+}
+
+/** Issue #1741: what is said of entries that are being changed: signing out keeps them, and none goes before it is finished. */
+export function unfinishedWords(one: string | undefined, count: number): string {
+  return one ? `${one} is still being changed. It is not sent until you finish the change: open the list of what waits, then tap Fix.`
+    : `${count} entries are still being changed. They are not sent until you finish the changes: open the list of what waits, then tap Fix.`;
 }
 
 export const NO_ANSWER_TITLE = 'A save has no answer yet';
@@ -22,8 +30,13 @@ export function SignOutWarning({ ask, noAnswer = false, onSignOut }: { ask: numb
   const outbox = useOutbox();
   const dialog = useRef<HTMLDialogElement>(null);
   // Every item on the phone, one a form still waits on too, as `waitingNow` counts it (issue #844).
-  const count = waiting(outbox.items).length;
+  const waits = waiting(outbox.items);
+  const count = waits.length;
+  // One that is being changed (issue #1741) does not go by itself.
+  const changing = waits.filter(beingChanged);
   const one = count === 1;
+  // What is being changed is not sent at the next sign-in either.
+  const later = changing.length === count ? '' : changing.length > 0 ? ' What is not being changed is sent when you sign in here again.' : one ? ' It is sent when you sign in here again.' : ' They are sent when you sign in here again.';
 
   // Open or not, for the phone's Back (issue #1075): the question closes first and the person stays signed in.
   const [shown, setShown] = useState(false);
@@ -72,7 +85,8 @@ export function SignOutWarning({ ask, noAnswer = false, onSignOut }: { ask: numb
       <div className="stack">
         <h2 id="sign-out-title">{one ? 'A sale is still on this phone' : 'Sales are still on this phone'}</h2>
         <p>{waitingSentence(count)} {one ? 'It has' : 'They have'} not reached the server yet.</p>
-        <p className="muted">{one ? 'If you sign out, it stays on this phone. It is sent when you sign in here again.' : 'If you sign out, they stay on this phone. They are sent when you sign in here again.'}</p>
+        <p className="muted">{one ? 'If you sign out, it stays on this phone.' : 'If you sign out, they stay on this phone.'}{later}</p>
+        {changing.length > 0 && <p data-testid="sign-out-changing"><Amounts>{unfinishedWords(changing.length === 1 ? whatItIs(changing[0]!) : undefined, changing.length)}</Amounts></p>}
         {noAnswer && (
           <p>
             {NO_ANSWER_TITLE}. {NO_ANSWER_WORDS}
@@ -82,7 +96,7 @@ export function SignOutWarning({ ask, noAnswer = false, onSignOut }: { ask: numb
           <button
             type="button"
             className="btn-primary"
-            disabled={!online || outbox.syncing}
+            disabled={!online || outbox.syncing || changing.length === count}
             onClick={() => {
               close();
               void offline.engine.syncNow();

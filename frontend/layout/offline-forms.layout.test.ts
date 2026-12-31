@@ -53,6 +53,96 @@ async function fitsAndTall(page: Page, name: string | RegExp) {
   expect(box!.height, String(name)).toBeGreaterThanOrEqual(47.5);
 }
 
+describe('a waiting entry in the sync sheet (#1741)', () => {
+  it.each([360, 390])('has its own Fix and Discard, 48px high and inside a phone %ipx wide, light and dark', async (width) => {
+    for (const theme of ['light', 'dark']) {
+      const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true });
+      await openLayout(page, 'layout/offline-forms.html?mode=sheet', page.getByTestId('sync-dot'));
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await page.getByTestId('sync-dot').click();
+      const row = page.getByRole('listitem').filter({ hasText: 'Cleaning, Soap' });
+      await row.getByText('Waiting to be sent').waitFor();
+      const inside = async (name: string) => {
+        const box = await row.getByRole('button', { name, exact: true }).boundingBox();
+        expect(box && box.x >= 0 && box.x + box.width <= width && box.height >= 47.5, `${name} ${theme} ${JSON.stringify(box)}`).toBe(true);
+      };
+      for (const name of ['Fix', 'Discard']) await inside(name);
+      await row.getByRole('button', { name: 'Discard', exact: true }).click();
+      await row.getByText('It was not sent yet, so it is not recorded.').waitFor();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/waiting-entry-${width}-${theme}.png` });
+      await page.close();
+    }
+  });
+});
+
+describe('an entry that is being changed (review of #1806)', () => {
+  const at = async (width: number, theme: string, query: string, ready: (page: Page) => ReturnType<Page['getByTestId']>) => {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true });
+    await openLayout(page, `layout/offline-forms.html?mode=${query}`, ready(page));
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+    return page;
+  };
+  const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }); };
+  const fits = async (page: Page, name: string, width: number, root: Page | ReturnType<Page['locator']> = page) => {
+    const box = await root.getByRole('button', { name, exact: true }).first().boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= width && box.height >= 47.5, `${name} ${width} ${JSON.stringify(box)}`).toBe(true);
+  };
+
+  it.each([360, 390].flatMap((w) => [[w, 'light'], [w, 'dark']] as const))('in the list and in its form at %ipx, %s', async (width, theme) => {
+    const list = await at(width, theme, 'sheet&changing', (p) => p.getByTestId('sync-dot'));
+    await list.getByTestId('sync-dot').click();
+    const row = list.getByRole('listitem').filter({ hasText: 'Cleaning, Soap' });
+    await row.getByText('You are changing this entry. It is not sent until you save the change.').waitFor();
+    for (const name of ['Fix', 'Send as it was', 'Discard']) await fits(list, name, width, row);
+    const tops = await row.getByRole('button').evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
+    expect(new Set(tops).size, 'on one line').toBe(1);
+    expect(await list.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await shot(list, `list-${width}-${theme}`);
+    await row.scrollIntoViewIfNeeded();
+    await list.getByRole('button', { name: 'Close' }).scrollIntoViewIfNeeded();
+    await shot(list, `list-end-${width}-${theme}`);
+    await list.close();
+
+    const form = await at(width, theme, 'offline', (p) => p.getByTestId('offline-form-note'));
+    await form.getByRole('button', { name: 'Save expense' }).click();
+    await form.getByTestId('kept-on-phone').waitFor();
+    for (const name of ['Fix', 'Discard', 'Record another']) await fits(form, name, width);
+    await shot(form, `kept-${width}-${theme}`);
+    await form.getByRole('button', { name: 'Fix', exact: true }).click();
+    await form.getByTestId('being-changed').waitFor();
+    await fits(form, 'Send as it was', width);
+    expect(await form.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await shot(form, `changing-${width}-${theme}`);
+    await form.close();
+  });
+
+  it('the rows of the open list stay where they are while the entries go', async () => {
+    const page = await at(390, 'light', 'sheet&changing', (p) => p.getByTestId('sync-dot'));
+    const answers: (() => void)[] = [];
+    await page.route('**/api/v1/retail/expenses', async (route) => {
+      await new Promise<void>((done) => answers.push(done));
+      await route.fulfill({ status: 201, contentType: 'application/json', body: '{"id":"e-1"}' });
+    });
+    await page.getByTestId('sync-dot').click();
+    const rows = page.getByRole('list', { name: 'Waiting to sync' }).getByRole('listitem');
+    await rows.nth(3).waitFor();
+    // From the top of the list, so its own scrolling does not count.
+    const places = () => rows.evaluateAll((all) => all.map((r) => [Math.round(r.getBoundingClientRect().top - all[0]!.getBoundingClientRect().top), Math.round(r.getBoundingClientRect().height), r.querySelector('strong')?.textContent]));
+    const before = await places();
+    await page.getByRole('button', { name: 'Sync now' }).click();
+    for (const n of [0, 1]) {
+      await expect.poll(() => answers.length).toBe(n + 1);
+      await rows.nth(n + 2).getByText('It cannot be changed while it is being sent.').waitFor();
+      expect(await places(), `while ${n} goes`).toEqual(before);
+      answers[n]!();
+    }
+    await rows.nth(3).getByText('Sent. It is recorded.').waitFor();
+    expect(await places(), 'after').toEqual(before);
+    await page.close();
+  });
+});
+
 describe('the daily forms kept on the phone at 412px (#812)', () => {
   it('fits the offline note and Saved on this phone', async () => {
     const page = await phone();

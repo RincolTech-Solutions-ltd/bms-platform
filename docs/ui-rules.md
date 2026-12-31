@@ -456,7 +456,10 @@ back to what opened it.
     the phone makes offline that later entries name (a new item) has a temporary id, shows at once in every list and picker
     the phone searches, and is never shown with a code it does not have yet ("New item" until the server answers). An entry in
     the outbox that waits for such a record says which one ("Waits for the new item Test Soap to be sent first."); a refused
-    record is fixed in place in the outbox under the same temporary id.
+    record is fixed in place in the outbox under the same temporary id. An entry that was certainly never sent has Fix and
+    Discard as a refused one has; one that may have reached the server says why it has not (issue #1741, ADR-253): `neverSent`
+    in `offline/outbox.ts` is the one place that decides. While it is changed it stays in
+    the list, unsent, and says so, and saving the form puts the changed one in its place. No row of the open list moves while entries go.
 39. A payment, a payment reversal, a price change, an advance and a repayment are kept on the phone with no network (ADR-152,
     NFR-OFF-14): the form shows its offline note at the top ("This payment is kept on this phone and sent when the phone is
     back online") and, on Save, Saved on this phone in its place with the entry's state; nothing typed is ever lost to a

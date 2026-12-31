@@ -190,7 +190,7 @@ describe('the sheet', () => {
     await withItems(offline, [item('a', 1, { attempts: 1, nextAttemptAt: Date.now() + 60_000 })]);
     show(offline);
     fireEvent.click(await screen.findByRole('button', { name: /waiting to sync/ }));
-    const why = screen.getByText(/Changing a saved entry needs the internet\./);
+    const why = screen.getByText(/An entry that was not sent yet can be fixed or discarded here\./);
     expect(screen.getByRole('list', { name: 'Waiting to sync' }).compareDocumentPosition(why) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

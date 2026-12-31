@@ -4,10 +4,11 @@ import { APP_UPDATING } from '../api/retail-errors';
 import { keyMayBeRecorded, refusedStatus, SENT_EARLIER, SENT_EARLIER_WORDS, sentTooLongAgo } from '../api/sent-keys';
 import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
-import { DATE_FIELDS, DAY_FIELDS, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
-import { EntryState, SETTLED_WORDS } from './entry-state';
+import { DATE_FIELDS, DAY_FIELDS, changedEntry, formDay, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
+import { EntryState, LATE_WORDS, SETTLED_WORDS } from './entry-state';
 import { Reach, useCutOffWords, useSentWhenWords } from './not-the-internet';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
+import { DiscardedHere, WentMeanwhile } from './store';
 import { waitsOn, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { newIdempotencyKey, spendKey } from '../areas/staff/retail/idempotency';
 import { useOptionalStaff } from '../areas/staff/context';
@@ -50,7 +51,7 @@ export class NotSaved extends Error {
  * a lost answer, a key still being worked on or a key sent with another body may hide a request that went through.
  */
 export function refusedForCertain(error: unknown): boolean {
-  if (error instanceof NotSaved) return true;
+  if (error instanceof NotSaved || error instanceof NamesDiscarded) return true;
   // Every API error of the app carries the status and the code: a loan's and a savings account's as much as a sale's.
   const { status, code } = (error ?? {}) as { status?: unknown; code?: string };
   return error instanceof Error && typeof status === 'number' && refusedStatus(status, code);
@@ -76,8 +77,7 @@ const DATED: EntryKind[] = ['expense', 'savings', 'withdrawal', 'banking', 'adva
  */
 function dayOf(item: OutboxItem): unknown {
   const body = item.entry?.body ?? {};
-  const draft = (item.entry?.fix?.draft ?? {}) as { date?: unknown; transferDate?: unknown; purchasedOn?: unknown };
-  return DAY_FIELDS.map((f) => body[f]).find((day) => day !== undefined) ?? draft.date ?? draft.transferDate ?? draft.purchasedOn;
+  return DAY_FIELDS.map((f) => body[f]).find((day) => day !== undefined) ?? formDay(item.entry?.fix?.draft);
 }
 
 /**
@@ -122,6 +122,29 @@ export function saleOnPhone(items: readonly OutboxItem[], item: OutboxItem, past
   throw new NotSaved(found, again);
 }
 
+/**
+ * It names a new item, customer or other record that was added on this phone and discarded before it was sent, in this tab or another (issue #1741). The
+ * server would refuse it, so nothing was kept and nothing went.
+ */
+export class NamesDiscarded extends Error {
+  constructor(item: OutboxItem, ref: string) {
+    const line = item.lines[item.request?.lines?.findIndex((l) => l.product_id === ref) ?? -1];
+    super(line ? `Not saved. ${line.description} was discarded on this phone. Take it off, then save again.` : 'Not saved. Something chosen here was added on this phone and then discarded. Choose another one, then save again.');
+  }
+}
+/** What the phone says when it will not take `item`, in the words of the form. */
+function inWords(e: unknown, item: OutboxItem): unknown {
+  if (e instanceof DiscardedHere) return new NamesDiscarded(item, e.ref);
+  return e instanceof WentMeanwhile ? Object.assign(new Error(LATE_WORDS), { code: SENT_EARLIER }) : e;
+}
+/** Keeps `item` for its form's own request (`SyncEngine.hold`). False when the phone could not write it: the request still goes, as it always did. */
+export async function heldFor(engine: Offline['engine'], item: OutboxItem, waitMs: number): Promise<boolean> {
+  return engine.hold(item, waitMs).catch((e: unknown) => {
+    if (e instanceof DiscardedHere || e instanceof WentMeanwhile) throw inWords(e, item);
+    return false;
+  });
+}
+
 const NOT_KEPT = 'Not saved on this phone. Try again.';
 /**
  * Puts `item` in the outbox, or gives the one that is there under its id, as `onPhone` finds it. What stood in the way may be gone once the outbox was read
@@ -129,7 +152,7 @@ const NOT_KEPT = 'Not saved on this phone. Try again.';
  */
 async function putOnPhone(engine: Offline['engine'], item: OutboxItem, onPhone: () => OutboxItem | undefined): Promise<OutboxItem> {
   for (let tries = 0; tries < 2; tries += 1) {
-    if (await engine.queue(item)) return item;
+    if (await engine.queue(item).catch((e: unknown) => { throw inWords(e, item); })) return item;
     const found = onPhone();
     if (found) return found;
   }
@@ -166,6 +189,9 @@ export function useEntrySave(): EntrySave {
       // When the save began: an entry kept on the phone is dated by it, even one whose online answer was lost (#839 review).
       const madeAt = spec.madeAt ?? new Date();
       if (!offline) return send();
+      // Issue #1741: it changes an entry that waits on the phone. That one was never sent, so it goes from the outbox now too, never from here: whatever
+      // the answer, what was typed is in the list then, and the two change places in one step.
+      const old = await offline.engine.changing(spec.key);
       // `lost`: sent online first, so the server may hold it under its key whatever comes back (decision 13(c)). Online it is
       // set at save, since the item is written before the request goes (issue #844); taken back on any answer, it only ever
       // stays on the phone as the entry whose answer was lost.
@@ -177,10 +203,10 @@ export function useEntrySave(): EntrySave {
       });
       let item: OutboxItem;
       try {
-        item = make();
+        item = old ? changedEntry(old, { ...spec, branchName: branchName(spec.branchId), scope: offline.scope }, lastOnline(offline.catalogue?.pricesAsOf)) : make();
       } catch (e) {
         // Online, an entry that cannot be made for the phone is still sent as it always was; offline there is nothing to send.
-        if (!offline.connectivity.online()) throw e;
+        if (old || !offline.connectivity.online()) throw e;
         return send();
       }
       // The entry already on the phone under this key, if any: the outbox adds and never writes over.
@@ -221,6 +247,10 @@ export function useEntrySave(): EntrySave {
       if (tooOld && !offline.connectivity.online()) throw Object.assign(new Error(SENT_EARLIER_WORDS), { code: SENT_EARLIER });
       // Issue #1055, review of #1056: an entry that names a new item added on this phone and not sent yet is never sent
       // before it, also online: it is kept on the phone, as made offline, and the outbox sends it after the item.
+      if (old) {
+        await queue();
+        return kept();
+      }
       if (offline.connectivity.online() && waitsOn(item, offline.engine.snapshot().items).length > 0) {
         item = make(tried);
         await queue();
@@ -232,7 +262,7 @@ export function useEntrySave(): EntrySave {
       }
       // Issue #844: the entry is on the phone before its request goes, in flight from this form, so a phone that dies during
       // the wait still has it and sends it on its next start. A phone that cannot write it now still sends it online.
-      const held = await offline.engine.hold(item, ENTRY_ANSWER_MS).catch(() => false);
+      const held = await heldFor(offline.engine, item, ENTRY_ANSWER_MS);
       // Another tab put another entry there under this key since this one last read the outbox (issue #1793): nothing goes.
       if (!held) earlier();
       try {
@@ -362,7 +392,8 @@ export function KeptOnPhone({ item, onNew, newLabel = 'Record another', onDone, 
         {now.entry?.words}
         <Amounts>{now.totalMinor > 0 ? `, ${money(now.totalMinor)}` : ''}</Amounts>
       </p>
-      {settled ? <p role="status">{SETTLED_WORDS[settled]}</p> : <EntryState item={now} />}
+      {settled ? <p role="status">{SETTLED_WORDS[settled]}</p> : <EntryState item={now} onFixed={onNew} />}
+      {!settled && outbox.notSent === 'late' && outbox.notSentId === item.id && <p role="status">{LATE_WORDS}</p>}
       {note && !settled && now.state !== 'discarded' && <p className="alert alert-warning" data-testid="kept-photo-note">{note}</p>}
       {/* A form on its own page (issue #1142, review of #1143): Done goes back to the list and is the main button. */}
       {onDone ? (

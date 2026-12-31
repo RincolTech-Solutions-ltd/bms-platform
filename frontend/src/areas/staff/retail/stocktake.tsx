@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { BeingChanged, useChanging } from '../../../offline/being-changed';
 import { useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { createLazyRoute, useRouter } from '@tanstack/react-router';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -37,12 +38,12 @@ import { useFromTheTop } from '../../../app/ui/kept-place';
 import { UnfinishedCounts, savingCount, unfinishedKey } from './unfinished-counts';
 import { NextSteps, mayCountAt } from './next-steps';
 import { branchLabel } from '../../../auth/branch';
-import { COUNT_FIX_DRAFT, PHONE_REVIEW, PHONE_REVIEW_WORDS, carriedWindows, changeWords, clearCount, countKey, keptCountBody, mergeCounts, recountNamed, otherTabWords, phoneReview, readCount, savedAt, saveWords, useCountSave, whenSaved, type CountFix, type CountState, type CountWindow } from './count-save-state';
+import { COUNT_FIX_DRAFT, PHONE_REVIEW, PHONE_REVIEW_WORDS, carriedWindows, changeWords, clearCount, countChanges, countKey, keptCountBody, mergeCounts, recountNamed, otherTabWords, phoneReview, readCount, savedAt, saveWords, setCountChanges, useCountSave, whenSaved, type CountFix, type CountState, type CountWindow } from './count-save-state';
 import { KeptOnPhone, isKept, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
 import { keptWords, type Kept } from '../../../offline/entries';
 import { lastOnline } from '../../../offline/connectivity';
 import { newItemsOf } from '../../../offline/catalogue';
-import { forgetDraft, newIdempotencyKey, restoredDraft } from './idempotency';
+import { draftKey, forgetDraft, newIdempotencyKey, restoredDraft } from './idempotency';
 import { Reach } from '../../../offline/not-the-internet';
 
 // Stock-take (FR-RET-08): count the products of a branch, review the variance the server works
@@ -212,16 +213,30 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   const [fixed] = useState(() => {
     const f = restoredDraft<CountFix>(COUNT_FIX_DRAFT);
     if (!f || f.branchId !== branchId) return null;
+    const own = draftKey(COUNT_FIX_DRAFT) ?? '';
     // A failed one recorded nothing, but is counted again all the same: an extra recount, never an undone sale. The server
     // judges the lines carried over from the refused count's own times too (round 5), so an own sale this phone no longer
     // holds (made online, or on another device) is a clash there.
-    const later = (offlineAtStart?.engine.snapshot().items ?? []).filter((i) => i.state !== 'discarded' && Date.parse(i.occurredAt) > (f.madeAt ?? 0));
+    const later = (offlineAtStart?.engine.snapshot().items ?? []).filter((i) => i.state !== 'discarded' && !i.fixing?.includes(own) && Date.parse(i.occurredAt) > (f.madeAt ?? 0));
     const texts = later.map((i) => JSON.stringify(i.request ?? i.entry?.body ?? {}));
     return recountNamed(f, new Set(Object.keys(f.counts).filter((id) => texts.some((t) => t.includes(`"${id}"`)))));
   });
+  // Issue #1741: a count that waited on the phone stays there, not sent, until this one is saved in its place. This device keeps which one it is.
+  const [fixKey, setFixKey] = useState(() => (fixed ? draftKey(COUNT_FIX_DRAFT) : countChanges(saveKey)));
+  const changing = useChanging(fixKey ?? '');
+  // One that the server refused is off the phone already.
+  const [refused] = useState(fixed !== null && changing === undefined);
+  const changes = (key: string | null) => { setCountChanges(saveKey, key); setFixKey(key); };
   useEffect(() => {
-    if (fixed) forgetDraft(COUNT_FIX_DRAFT);
+    if (!fixed) return;
+    setCountChanges(saveKey, fixKey);
+    forgetDraft(COUNT_FIX_DRAFT);
   }, [fixed]);
+  /** Saved online, so the one on the phone is put right and never goes. */
+  const changedOnline = () => {
+    if (changing) void offlineAtStart?.engine.takeBack(changing.id, 'fixed').catch(() => undefined);
+    changes(null);
+  };
   // Issue #681: a count in progress is kept on this device for this business, branch and person, and comes back on a reload.
   // A count already in progress on this device is kept: the counts brought back are merged in, each item's own the newer
   // (review of #1059).
@@ -479,7 +494,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       if (!st) return show(CHANGED_ELSEWHERE, 'info');
       // Review of #1071 (ADR-158): offline, a counter who may not see the app's number never sees the phone's review, which
       // shows it; the count goes straight to the owner, kept on this phone until it is back online.
-      if (st.id === PHONE_REVIEW && !commits && !seeExpected) return keep.mutate({ acknowledged: [], from: st, key: newIdempotencyKey() });
+      if (st.id === PHONE_REVIEW && !commits && !seeExpected) return keep.mutate({ acknowledged: [], from: st, key: changing && fixKey ? fixKey : newIdempotencyKey() });
       madeHere.current.add(st.id ?? '');
       setRecount([]);
       if (st.status === 'waiting') return sentToOwner(st);
@@ -504,6 +519,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
    */
   const sentToOwner = (st: Stocktake) => {
     saving.committed();
+    changedOnline();
     const sent = new Map((st.lines ?? []).map((l) => [l.product_id ?? '', milliOf(l.counted_qty ?? '0')]));
     const left = (id: string) => !keptAtApp(id) && (!sent.has(id) || parseCount(totals[id] ?? '') !== sent.get(id));
     const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => left(id)));
@@ -534,6 +550,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   /** Clears this sheet and its saved count (Start again), here and in another tab of it; stock does not change. */
   const startAgain = () => {
     clearCount(saveKey);
+    changes(null);
     apply(null);
     setConfirming(false); setAsking(false); setKeptLine(false); setClearing(false);
   };
@@ -599,6 +616,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       // A count opened with Finish it never held what is typed on this sheet, so the sheet keeps all of it (issue #730).
       if (madeHere.current.has(st.id ?? '')) {
         saving.committed();
+        changedOnline();
         const sent = new Map((st.lines ?? []).map((l) => [l.product_id ?? '', milliOf(l.counted_qty ?? '0')]));
         // A line kept at the app's number (issue #1069) is done with too: it leaves the page with the count it was part of.
         const left = (id: string) => !keptAtApp(id) && (!sent.has(id) || parseCount(totals[id] ?? '') !== sent.get(id));
@@ -642,6 +660,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     },
     onSuccess: (answer, { from }) => {
       saving.committed();
+      changes(null);
       const sent = new Set((from.lines ?? []).map((l) => l.product_id ?? ''));
       const left = (id: string) => !sent.has(id) && !keptAtApp(id);
       const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => left(id)));
@@ -701,6 +720,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
     setDraft(null);
   };
 
+  // The waiting count that this one was to change is not to be changed any more: what is saved now is a count of its own, which is right for the stock.
+  const wentAs = fixKey && !changing && valid.length > 0 ? outbox.settled?.[fixKey] : undefined;
+  const countedAnew = wentAs && <p role="status" className="alert alert-info" data-testid="count-anew">{wentAs === 'went' ? 'The first count was already sent.' : 'The first count was changed or left as it was somewhere else.'} This is saved as a new count.</p>;
   if (entries.kept) {
     return <KeptOnPhone item={entries.kept} onNew={entries.another} newLabel="Start another count" />;
   }
@@ -744,9 +766,10 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   if (draft) {
     return (
       <>
+        {countedAnew}
         {draft.id === PHONE_REVIEW && <p className="hint" data-testid="count-phone-review"><Reach>{PHONE_REVIEW_WORDS}</Reach></p>}
         <StocktakeReview key={draft.id} stocktake={draft} busy={commit.isPending || keep.isPending} onCommit={(acknowledged) => {
-          if (draft.id === PHONE_REVIEW) return keep.mutate({ acknowledged, from: draft, key: newIdempotencyKey() });
+          if (draft.id === PHONE_REVIEW) return keep.mutate({ acknowledged, from: draft, key: changing && fixKey ? fixKey : newIdempotencyKey() });
           if (!markMoved()) return commit.mutate(acknowledged);
           // Another tab committed since this review was made, and this tab has not heard yet: that commit is taken in, so the
           // sheet drops what went in, and the review ends instead.
@@ -932,9 +955,19 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   };
   // The search, the new item and the Scan box stay as they are under an item standing alone: only out of sight.
   const seen = (shown: boolean) => ({ style: { display: shown ? 'contents' : 'none' } });
+  /** What the waiting count that is being changed holds. */
+  const waited = (changing?.entry?.fix?.draft as CountFix | undefined)?.counts ?? {};
+  /** The waiting count is left as it was, so what it brought to the sheet goes. */
+  const leftAsItWas = () => {
+    const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => !(id in waited)));
+    setCounts(only(counts)); setPackCounts(only(packCounts)); setListed(listed.filter((id) => !(id in waited))); setDone(done.filter((id) => !(id in waited)));
+    changes(null);
+  };
   return (
     <>
       {!only && <>
+      {fixKey && <BeingChanged formKey={fixKey} onLeft={leftAsItWas} />}
+      {countedAnew}
       <WaitingCounts folded={phone} />
       <OwnCounts branchId={branchId} folded={phone} />
       <UnfinishedCounts branchId={branchId} onFinish={openDraft} folded={phone} />
@@ -942,7 +975,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       {/* Issue #681: the person counting always sees that their work is kept, and where. */}
       <p className="hint count-saved-all" role="status" data-testid="count-saved-all">{savedWords}</p>
       {saving.other && <p className="hint" data-testid="count-other-tab">{otherTabWords(saving.other)}</p>}
-      {fixed && (
+      {changing && fixed && Object.keys(waited).some((id) => !(id in fixed.counts)) && <p role="status" className="alert alert-warning" data-testid="count-fix-moved">What this phone sold or moved since this count is back on the list empty. Count it again, then save the count.</p>}
+      {refused && fixed && (
         <div role="status" className="alert alert-warning" data-testid="count-fix">
           <p>These are the counts that were not saved. The items named below are back on the list empty: count them again, then review the difference and save the count. A count you leave as it is is checked against what was sold or moved since it was first counted.</p>
           {fixed.why && <p>{fixed.why}</p>}

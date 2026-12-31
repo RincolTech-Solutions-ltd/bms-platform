@@ -9,6 +9,7 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { showWhen } from '../../../api/business-day';
 import { RETAIL_CURRENCY, retail, type Category, type PriceChange, type Product, type SimilarProduct } from '../../../api/retail';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
+import { BeingChanged, withoutOwn } from '../../../offline/being-changed';
 import { useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
 import { PHOTO_NOT_KEPT } from './quick-add';
@@ -640,15 +641,15 @@ export interface PriceDraft { sell?: string; cost?: string; reason: string }
 /** The draft name Fix puts a refused price change back under, for this person and item. */
 export const priceFixName = (userId: string, productId: string): string => `price-fix:${userId}:${productId}`;
 
-/** A refused price change put back by Fix (issue #1055): read once as the form opens, then cleared, or null. */
-function takeFixedPrice(name: string): PriceDraft | null {
+/** A price change put back by Fix (issue #1055), with the key that Fix gave it: read once as the form opens, then cleared, or null. */
+function takeFixedPrice(name: string): { key: string; draft: PriceDraft } | null {
   try {
     const store = typeof sessionStorage === 'undefined' ? null : tabWork;
     if (!store || !draftInProgress(name, store)) return null;
     const saved = loadDraft<PriceDraft | null>(store, name, null);
     store.removeItem(`retail-draft:${name}`);
     store.removeItem(`retail-draft-busy:${name}`);
-    return saved.draft;
+    return saved.draft && { key: saved.key, draft: saved.draft };
   } catch {
     return null;
   }
@@ -689,20 +690,21 @@ interface PriceFormProps { product: Product; onSaved: (text: string) => void; on
 /** Change an item's prices, over the item as it was when the form opened (issue #1436). */
 export function PriceForm(props: PriceFormProps) {
   const edit = useEditForm<Product>(props.product);
-  return <PriceFields key={edit.round} {...props} product={edit.from ?? props.product} edit={edit} />;
+  const staff = useOptionalStaff();
+  // Kept here, so that the form is still the one that Fix opened when it starts again over a newer price.
+  const [fixed] = useState(() => takeFixedPrice(priceFixName(staff?.me.user_id ?? '', props.product.id ?? '')));
+  return <PriceFields key={edit.round} {...props} product={edit.from ?? props.product} edit={edit} typed={edit.round === 0 ? fixed?.draft : undefined} fixKey={fixed?.key} />;
 }
 
-function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { edit: EditForm<Product> }) {
+function PriceFields({ product, edit, onSaved, onCancel, typed, fixKey }: PriceFormProps & { edit: EditForm<Product>; typed?: PriceDraft; fixKey?: string }) {
   const profit = useProfitAccess();
   const queryClient = useQueryClient();
   const staff = useOptionalStaff();
-  const fixName = priceFixName(staff?.me.user_id ?? '', product.id ?? '');
-  const [fixed] = useState(() => takeFixedPrice(fixName));
-  const [sell, setSell] = useState(fixed?.sell ?? String(product.sell_minor ?? 0));
-  const [cost, setCost] = useState(fixed?.cost ?? String(product.cost_minor ?? 0));
-  const [reason, setReason] = useState(fixed?.reason ?? '');
+  const [sell, setSell] = useState(typed?.sell ?? String(product.sell_minor ?? 0));
+  const [cost, setCost] = useState(typed?.cost ?? String(product.cost_minor ?? 0));
+  const [reason, setReason] = useState(typed?.reason ?? '');
   // Issue #1055 (ADR-152): one key per form, so a change whose answer was lost, or kept on the phone offline, is made once.
-  const [key] = useState(newIdempotencyKey);
+  const [key] = useState(() => fixKey ?? newIdempotencyKey());
   const entries = useEntrySave();
   const reasonsAsked = useChangeReasons();
   const sellMinor = parseMinor(sell, RETAIL_CURRENCY);
@@ -713,7 +715,8 @@ function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { ed
   // Fourth review of #1057: a price change or a delivery of this item still on the phone (waiting, or refused and not fixed)
   // moves the item's version when it is sent, so a change made now on the version read would be refused as stale. It is said
   // before anything is typed, and nothing is saved until that entry is sent or put right in the bar.
-  const outbox = useOutbox();
+  // The change that this form puts right (issue #1741) is not one of them.
+  const outbox = withoutOwn(useOutbox(), key);
   const ahead = priceWaits(outbox, product.id ?? '');
   const valid = !ahead && sellMinor !== null && (!profit || costMinor !== null) && reasonGiven(reasonsAsked, reason.trim() !== '') && (sellChanged || costChanged);
   const hint = belowCostHint(sellMinor, profit ? costMinor : null);
@@ -743,6 +746,7 @@ function PriceFields({ product, edit, onSaved, onCancel }: PriceFormProps & { ed
   return (
     <>
       <form onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
+        <BeingChanged formKey={key} onLeft={onCancel} />
         {entries.offlineMode && <OfflineFormNote what="price change" />}
         {ahead && <p role="status" className="alert alert-warning" data-testid="price-waits">{PRICE_WAITS}</p>}
         <ChangedMeanwhile name={product.description ?? 'the item'} refused={edit.refused} />

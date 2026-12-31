@@ -4,6 +4,7 @@ import { showDate } from '../../../app/ui/PeriodPicker';
 import { ListRow } from '../../../app/ui/ListRow';
 import { SENT_EARLIER, sentOn, sentTooLongAgo } from '../../../api/sent-keys';
 import { KEY_REUSED_CODE, SETTLED_WORDS, entryStateWords, mayBeRecorded, serverHasWords } from '../../../offline/entry-state';
+import { BeingChanged } from '../../../offline/being-changed';
 import { mayForget } from '../../../offline/keep-entry';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import type { OutboxItem } from '../../../offline/outbox';
@@ -114,7 +115,7 @@ export function MaybeSaved({ onClear, sentKey, error, row = false, reused = fals
   const check = useCheckWords(sentKey, formNameOf(sentKey));
   if (held) return null;
   const old = check.settled || sentTooLongAgo(sentKey);
-  const said = reused || (old && (error as { code?: string } | null | undefined)?.code === SENT_EARLIER);
+  const said = reused || (error as { code?: string } | null | undefined)?.code === SENT_EARLIER;
   const way = asking ? <ClearQuestion reused={reused} onYes={() => { setAsking(false); onClear(); }} onNo={() => setAsking(false)} />
     : row ? <ListRow title={children} tone="danger" chevron={false} onClick={() => setAsking(true)} />
       : <button type="button" onClick={() => setAsking(true)}>{children}</button>;
@@ -153,7 +154,7 @@ function Note({ note, onForget }: { note: Earlier; onForget: () => void }) {
 
 /**
  * At the top of every form that keeps its draft and key (issue #1734), so nobody enters again what went already: the notes of what went more than 6 days
- * ago, and, with `onClear`, how the entry of this form stands in the outbox. Send again of one that was given up: {@link SaveButton}.
+ * ago, that it changes an entry which waits on the phone (issue #1741), and, with `onClear`, how the entry of this form stands in the outbox. Send again of one that was given up: {@link SaveButton}.
  */
 export function SentEarlier({ formKey, heldKey = formKey, save, onClear, children = 'Start again' }: Partial<EntryOf> & { formKey: string }) {
   const { notes, forget } = useSentEarlier(formKey);
@@ -162,6 +163,7 @@ export function SentEarlier({ formKey, heldKey = formKey, save, onClear, childre
   return (
     <>
       {notes.map((n) => <Note key={n.key} note={n} onForget={() => forget(n)} />)}
+      {!save?.isPending && <BeingChanged formKey={heldKey} />}
       {held && onClear && !save?.isPending && (
         <NoteBox held={held}>
           <HeldWords held={held} />

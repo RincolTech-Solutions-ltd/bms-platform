@@ -39,11 +39,24 @@ const tab = {
       .filter((k) => k.startsWith('retail-draft:'))
       .map((k) => (JSON.parse(sessionStorage.getItem(k) ?? '{}') as { key: string }).key),
 };
-/** The phone's own outbox (IndexedDB), as every tab of it has it: a refused entry, taken off with its sign, and what is left. */
+/** The phone's own outbox (IndexedDB), as every tab of it has it: a refused and a waiting entry, taken off with its sign or on its way, and what is left. */
 const store = indexedDbStore();
+const add = (item: object) => store.addItem({ scope: 'here|a', state: 'queued', attempts: 0, occurredAt: '2026-12-01T08:00:00Z', lines: [], ...item } as unknown as OutboxItem).then(() => true, () => false);
 const outbox = {
   refused: (id: string) => store.putItem({ id, scope: 'here|a', state: 'failed', entry: { kind: 'expense' } } as unknown as OutboxItem),
+  waiting: (id: string) => store.addItem({ id, scope: 'here|a', state: 'queued', attempts: 0, entry: { kind: 'expense', path: '/api/v1/retail/expenses', body: {} } } as unknown as OutboxItem).then(() => true, () => false),
+  /** What the engine does first with an entry it is about to send. */
+  claim: async (id: string) => (await store.changeItem('here|a', id, (i) => (i.state === 'queued' ? { ...i, state: 'sending' } : undefined)))?.state,
   settle: async (id: string, at?: number) => (await store.settle('here|a', id, { how: 'fixed', at }))?.id,
+  /** A new item, and a sale of one: added in the store's one step, as the engine does. */
+  newItem: (id: string) => add({ id, entry: { kind: 'item', path: '/api/v1/retail/products', body: { client_ref: `ref-${id}` } } }),
+  saleOf: (id: string) => add({ id: `sale-${id}`, request: { payment_method: 'cash', lines: [{ product_id: `ref-${id}`, qty: '1' }] } }),
+  discard: async (id: string) => (await store.settle('here|a', id, { how: 'discarded', at: 500 }))?.id,
+  /** An older tab writes back the copy that it read before, which has no mark. */
+  olderWrite: (copy: OutboxItem) => store.putItem({ ...copy, state: 'sending' }),
+  read: async (id: string) => (await store.outbox('here|a')).find((i) => i.id === id)!,
+  /** Its maker changes it in the form with `key`, and saves it there. */
+  change: async (id: string, key: string) => (await store.changeItem('here|a', id, (i) => ({ ...i, fixing: [...(i.fixing ?? []), key] })))?.id,
   sweep: (now: number) => store.sweepSettled(now, 1000),
   left: async () => ({ items: (await store.outbox('here|a')).map((i) => i.id), signs: await store.settled('here|a') }),
 };

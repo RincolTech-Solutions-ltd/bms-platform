@@ -33,6 +33,8 @@ export interface EntryDate {
   reasonOptional?: boolean;
   /** The oldest day this person may choose: 7 days back for a recent day, none for the owner. */
   oldest?: string;
+  /** The day is the one that an entry changed on the phone already has (issue #1741), so nobody chose an earlier one and nothing asks why. */
+  own?: boolean;
 }
 
 /** The reason an owner's earlier day is sent with when nothing is typed and reasons are not asked for (ADR-148). */
@@ -44,19 +46,20 @@ export const RECENT_DAYS = 7;
 /**
  * `recent` (expenses and savings only, ADR-137): anyone may choose today or one of the last RECENT_DAYS days with no reason;
  * the owner (`mayChoose`) keeps ADR-120's rule, any earlier day with a reason. The server also refuses a day whose cash was
- * banked and a day before the shop's first day in the app, which only it can know.
+ * banked and a day before the shop's first day in the app, which only it can know. `ownDay`: the day of the entry that the form changes (issue #1741).
  */
-export function entryDate(mayChoose: boolean, chosen: string | undefined, reason: string | undefined, today: string, recent = false, reasonsRequired = true): EntryDate {
+export function entryDate(mayChoose: boolean, chosen: string | undefined, reason: string | undefined, today: string, recent = false, reasonsRequired = true, ownDay?: string): EntryDate {
   const oldest = recent && !mayChoose ? daysBefore(today, RECENT_DAYS) : undefined;
   const may = mayChoose || recent;
   const day = may && chosen && chosen <= today && (oldest === undefined || chosen >= oldest) ? chosen : today;
   const earlier = day < today;
   const why = (reason ?? '').trim();
-  const reasonAsked = !(recent && !mayChoose);
+  const own = earlier && day === ownDay;
+  const reasonAsked = !own && !(recent && !mayChoose);
   // ADR-148: with the Owner's require_change_reasons off the reason is a note, and nothing typed sends "Earlier date", so the
   // server keeps the same words and an entry kept offline still names the day as chosen (ADR-067 decision 13).
   const sentWhy = !reasonsRequired && reasonAsked && why === '' ? EARLIER_DATE : why;
-  return { mayChoose: may, day, earlier, reasonAsked, ...(reasonsRequired ? {} : { reasonOptional: true }), oldest, reasonMissing: earlier && reasonAsked && reasonsRequired && why.length < MIN_DATE_REASON, sent: earlier ? { date: day, reason: sentWhy } : null };
+  return { mayChoose: may, day, earlier, reasonAsked, ...(reasonsRequired ? {} : { reasonOptional: true }), ...(own ? { own } : {}), oldest, reasonMissing: earlier && reasonAsked && reasonsRequired && why.length < MIN_DATE_REASON, sent: earlier ? { date: day, reason: sentWhy } : null };
 }
 
 /** The request fields of an entry's date: the owner's earlier day under `field` with `date_reason`, else none. */

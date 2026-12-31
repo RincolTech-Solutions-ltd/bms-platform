@@ -558,7 +558,7 @@ export const retailSales: Tour = {
       module: 'retail',
       optional: true,
       title: 'Online or offline',
-      body: 'A dot shows at the top only when there is news. Grey is offline, amber is sending, a number is sales waiting, and a red warning sign means an entry needs your attention. With no network you can still save a cash, mobile money or bank sale. It stays on this phone and is sent once you are back online. Tap it to see the list.',
+      body: 'A dot shows at the top only when there is news. Grey is offline, amber is sending, a number is sales waiting, and a red warning sign means an entry needs your attention. With no network you can still save a cash, mobile money or bank sale. It stays on this phone and is sent once you are back online. Tap it to see the list. An entry that was not sent yet can be fixed or discarded there.',
     },
     {
       id: 'credit-payments',
