@@ -100,8 +100,10 @@ class PriceListService {
 
     @Transactional(readOnly = true)
     PriceListList lists() {
+        // Refused before the capability is looked at, as on every route whose permission is missing.
+        Predicate<PriceList> mayRead = mayRead();
         requireCapability();
-        return new PriceListList(repo.lists(today()).stream().filter(mayRead()).toList());
+        return new PriceListList(repo.lists(today()).stream().filter(mayRead).toList());
     }
 
     /**
@@ -203,10 +205,11 @@ class PriceListService {
 
     @Transactional(readOnly = true)
     ItemPage items(UUID listId, UUID productId, String query, Boolean includeEnded, Integer limit, String cursor) {
+        Predicate<PriceList> mayRead = mayRead();
         requireCapability();
         LocalDate today = today();
         // A list the caller may not read answers as one that is not there, so its id says nothing.
-        repo.list(listId, today).filter(mayRead()).orElseThrow(ApiException::notFound);
+        repo.list(listId, today).filter(mayRead).orElseThrow(ApiException::notFound);
         // What a price was before is the business of whoever sets it.
         boolean ended =
                 Boolean.TRUE.equals(includeEnded) && CurrentPrincipal.require().hasPermission(MANAGE);

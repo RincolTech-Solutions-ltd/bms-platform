@@ -48,6 +48,8 @@ const USES: Record<string, number> = {
   'staff/retail/shop-setup-state.ts': 2,
   'staff/retail/slow-movers.tsx': 1,
   'staff/retail/change-item.tsx': 3,
+  // One tap on the switch in view (#1808).
+  'staff/retail/staff-switch.tsx': 1,
   'staff/retail/suppliers.tsx': 1,
   'staff/retail/unit-usual-pack.tsx': 1,
   'staff/setup.tsx': 6,

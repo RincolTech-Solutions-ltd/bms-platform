@@ -63,7 +63,7 @@ export async function refreshCatalogue(source: CatalogueSource, me: Me, scope: s
   let priced: Pick<Catalogue, 'priceLists' | 'listsOff'> = {};
   if (keepsPriceLists(me)) {
     const kept = before ?? (await store.catalogue(scope).catch(() => null));
-    if (kept?.priceLists) priced = { priceLists: kept.priceLists, listsOff: kept.listsOff };
+    if (kept?.priceLists) priced = { priceLists: listsFor(me, kept.priceLists), listsOff: kept.listsOff };
   }
   const catalogue: Catalogue = { pricesAsOf: serverTime ?? now.toISOString(), readAt: now.getTime(), products, customers, ...priced };
   await store.putCatalogue(scope, catalogue);
@@ -88,7 +88,8 @@ export function withoutHiddenCosts(held: Catalogue, me: Pick<Me, 'permissions' |
 export async function readPriceLists(source: CatalogueSource, me: Me): Promise<Pick<Catalogue, 'priceLists' | 'listsOff'> | undefined> {
   if (!source.priceLists || !keepsPriceLists(me)) return undefined;
   const { lists, off } = await source.priceLists();
-  return { priceLists: lists, listsOff: off };
+  // A seller keeps only those opened to staff (issue #1808), as the server answers them.
+  return { priceLists: listsFor(me, lists), listsOff: off };
 }
 
 /**

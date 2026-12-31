@@ -112,7 +112,8 @@ describe('a seller online', () => {
     mount(<RecordSale />, testOffline(seller, { catalogue: copy() }));
     await settle(50);
     expect(screen.queryByText('Prices for this sale')).toBeNull();
-    expect(screen.queryByText(/price list/i)).toBeNull();
+    expect(screen.queryByText('No price lists yet.')).toBeNull();
+    expect(screen.queryByText('Test refusal')).toBeNull();
   });
 
   it('is told and given the way back when the owner closes the list during the sale', async () => {

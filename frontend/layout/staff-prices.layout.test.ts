@@ -22,7 +22,8 @@ afterAll(async () => {
 });
 
 async function open(width: number, params: string, ready: (page: Page) => Locator): Promise<Page> {
-  const page = await browser.newPage({ viewport: { width, height: 800 }, deviceScaleFactor: SHOTS ? 2 : 1, hasTouch: true, isMobile: true });
+  // The top bar puts the person's own theme on, which follows the phone's.
+  const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme: params.includes('theme=dark') ? 'dark' : 'light', deviceScaleFactor: SHOTS ? 2 : 1, hasTouch: true, isMobile: true });
   await openLayout(page, `layout/staff-prices.html?${params}`, ready(page));
   await settle(ready(page));
   return page;
@@ -33,6 +34,8 @@ const shot = async (page: Page, name: string, fullPage = false) => {
 };
 const fits = async (page: Page, width: number) => expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
 const tall = async (target: Locator) => expect((await target.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(47.5);
+/** The theme the page is drawn in. */
+const themeOf = (page: Page) => page.evaluate(() => document.documentElement.dataset.theme);
 /** The words and figures inside `scope` that go past the screen or are cut by their own box. */
 const cut = (page: Page, scope: string) =>
   page.evaluate((s) => [...document.querySelectorAll<HTMLElement>(`${s}, ${s} *`)]
@@ -46,6 +49,7 @@ describe.each(CASES)('at %ipx, %s', (width, theme) => {
     const page = await open(width, `page=prices&theme=${theme}`, (p) => p.locator('.ps-line'));
     await shot(page, `prices-seller-${width}-${theme}`);
     await fits(page, width);
+    if (theme === 'dark') expect(await themeOf(page)).toBe('dark');
     expect(await cut(page, '.ps-line')).toEqual([]);
     expect(await page.locator('.ps-headings').textContent()).toContain('Wholesale');
     const first = await page.locator('.ps-line').first().textContent();
@@ -84,8 +88,8 @@ describe.each(CASES)('at %ipx, %s', (width, theme) => {
 
   it('Sell with no network has the choice for a seller, which stays under the finger and changes the price', async () => {
     const page = await open(width, `page=sale&theme=${theme}`, (p) => p.getByRole('radio', { name: 'Wholesale' }));
-    const box = page.getByRole('combobox', { name: 'Find an item by name, code or category' }).first();
-    await box.fill('Test cable');
+    await page.locator('#sale-search-open').click();
+    await page.getByRole('combobox', { name: 'Find an item by name, code or category' }).fill('Test cable');
     await page.getByRole('option', { name: /^Test cable/ }).click();
     const total = page.getByTestId('line-total-0');
     await total.waitFor();
