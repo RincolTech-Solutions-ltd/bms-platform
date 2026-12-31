@@ -84,7 +84,7 @@ function LinkToShare({ link }: { link: string }) {
       <input id="ask-link" ref={field} readOnly value={link} spellCheck={false} onFocus={(e) => e.currentTarget.select()} />
       <div className="ln-two">
         <button type="button" className="btn-primary" onClick={() => void copy()}>Copy</button>
-        <a className="btn" href={shareAskLink(business, link)} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+        <a className="btn" href={shareAskLink(business, link)} target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp">WhatsApp</a>
       </div>
       {said && <p role="status">{said}</p>}
     </>

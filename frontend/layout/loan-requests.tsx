@@ -10,6 +10,7 @@ import { createMembersMock } from '../src/api/members-mock';
 import type { MemberRecord } from '../src/api/members';
 import { businessToday, daysBefore } from '../src/api/retail';
 import { AskForALoan } from '../src/areas/public/ask-for-a-loan';
+import { saveChoice } from '../src/app/theme-mode';
 import { StaffContext } from '../src/areas/staff/context';
 import { ASK_STATUS_KEY } from '../src/areas/staff/help/ask';
 import { NewApplicationBody } from '../src/areas/staff/lending/application-form';
@@ -30,7 +31,7 @@ import '../src/app/ui/index.css';
 
 const query = new URLSearchParams(window.location.search);
 const which = query.get('page') ?? 'ask';
-document.documentElement.setAttribute('data-theme', query.get('dark') === '1' ? 'dark' : 'light');
+saveChoice(query.get('dark') === '1' ? 'dark' : 'light');
 document.documentElement.style.fontSize = `${16 * Number(query.get('font') ?? '1')}px`;
 
 const today = businessToday();
@@ -96,7 +97,7 @@ const ignore = () => undefined;
 
 const [at, body] = STAFF[which] ?? ['', () => <p>No such page</p>];
 const whole = which in PUBLIC ? <div className="app-shell"><div className="app-content">{PUBLIC[which]?.()}</div></div> : (
-  <LendingApiContext.Provider value={{ members: createMembersMock([member]).api, collateral, applications, requests } as never}>
+  <LendingApiContext.Provider value={{ members: createMembersMock(which === 'member-new' ? [] : [member]).api, collateral, applications, requests } as never}>
     <StaffContext.Provider value={{ me, branch: 'b1' }}>
       <TourProvider me={me} saveProgress={false}>
         <div className="app-shell"><div className="app-content"><div className="nav-layout"><div className="nav-layout-main">

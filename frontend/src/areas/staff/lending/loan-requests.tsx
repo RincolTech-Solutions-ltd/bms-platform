@@ -5,7 +5,7 @@ import { useLoanRequestsApi } from '../../../api/lending-context';
 import type { BlockedPhone, LoanRequestListItem, LoanRequestStatus } from '../../../api/loan-requests';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { NoAccess } from '../../../app/ui/EmptyState';
-import { ListChips } from '../../../app/ui/ListHeader';
+import { Segmented } from '../../../app/ui/Segmented';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
@@ -25,7 +25,7 @@ const HEADS = ['Amount', 'How long', 'Sent'];
 
 export function RequestRows({ items, today }: { items: LoanRequestListItem[]; today: string }) {
   return (
-    <Rows heads={HEADS} label="Loan requests" headed tour="loan-request-list">
+    <div className="lr-rows"><Rows heads={HEADS} label="Loan requests" headed tour="loan-request-list">
       {items.map((r) => (
         <li key={r.id}>
           <Link className="ps-line ln-item" to="/staff/lending/requests/$requestId" params={{ requestId: r.id ?? '' }}>
@@ -37,7 +37,7 @@ export function RequestRows({ items, today }: { items: LoanRequestListItem[]; to
           </Link>
         </li>
       ))}
-    </Rows>
+    </Rows></div>
   );
 }
 
@@ -90,7 +90,7 @@ function RequestList() {
     <>
       <Problem error={summary.error} />
       {summary.data && <AskLink summary={summary.data} alone={show === 'new' && nothing} />}
-      <ListChips chips={REQUEST_LISTS.map((l) => ({ key: l.value, label: l.label, count: l.value === 'new' && summary.data?.waiting ? summary.data.waiting : undefined, on: show === l.value, onTap: () => setShow(l.value) }))} />
+      <Segmented label="Requests to show" equal options={REQUEST_LISTS.map((l) => ({ value: l.value, label: l.value === 'new' && summary.data?.waiting ? `${l.label} (${summary.data.waiting})` : l.label }))} value={show} onChange={setShow} />
       <ListLoading read={pages} what="requests" />
       <Problem error={pages.error} />
       {pages.error && <button type="button" className="btn-block" onClick={() => void pages.refetch()}>Try again</button>}

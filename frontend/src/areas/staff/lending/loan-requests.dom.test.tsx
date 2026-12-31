@@ -134,7 +134,7 @@ describe('the list of requests', () => {
     const api = requestsMock({ blocked: vi.fn(async () => [{ id: 'b1', phone: '+256700000009' }]) });
     mount(<LoanRequests />, api);
     await screen.findByText('Test Borrower 01');
-    fireEvent.click(button('Refused'));
+    fireEvent.click(screen.getByRole('radio', { name: 'Refused' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Unblock +256 700 000 009' }));
     await waitFor(() => expect(api.unblock).toHaveBeenCalledWith('b1'));
   });

@@ -50,7 +50,7 @@ const measure = (page: Page) => page.evaluate(() => {
     headings: [...main.querySelectorAll('h1')].filter(shown).length,
     mains: [...main.querySelectorAll('.btn-primary, .rt-primary')].filter(shown).length,
     small: [...main.querySelectorAll('a, button, select, input:not([type=checkbox]):not([type=radio])')].filter((e) => shown(e) && !e.closest('p') && e.getBoundingClientRect().height < 47.5).map(say),
-    out: [...main.querySelectorAll('*')].filter((e) => shown(e) && !e.closest('.lh-chip-row') && e.getBoundingClientRect().right > window.innerWidth + 1).map(say),
+    out: [...main.querySelectorAll('*')].filter((e) => shown(e) && e.getBoundingClientRect().right > window.innerWidth + 1).map(say),
     wide: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
   };
 });
@@ -93,7 +93,7 @@ describe.each([[0, 'light'], [1, 'dark']] as const)('what a press changes on a p
     await settle(list.locator('main'));
     await shot(list, `staff-link-412-${theme}`);
     expect(await measure(list)).toEqual({ headings: 1, mains: 1, small: [], out: [], wide: 0 });
-    await list.getByRole('button', { name: 'Refused' }).click();
+    await list.getByRole('radio', { name: 'Refused' }).click();
     await list.getByText('Blocked numbers').waitFor();
     await settle(list.locator('main'));
     await shot(list, `staff-refused-412-${theme}`);

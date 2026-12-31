@@ -842,3 +842,18 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--tap-gap);
 }
+
+/* The loan requests (issue #1823): the rows run from edge to edge on a phone, as under the header of the other lists. */
+.lr-rows {
+  --ps-inset: var(--space-1);
+
+  margin-top: var(--space-3);
+}
+
+@media screen and (max-width: 719px) {
+  .lr-rows {
+    --ps-inset: calc(var(--space-4) + var(--space-1));
+
+    margin-inline: calc(-1 * var(--space-4));
+  }
+}

@@ -93,7 +93,7 @@ function Waiting({ r }: { r: LoanRequest }) {
   const member = 'id' in next && <Link to="/staff/lending/members/$memberId" params={{ memberId: next.id }}>{next.name} ({next.no})</Link>;
   return (
     <>
-      <section className="stack" aria-label="Whose number it is" data-tour="loan-request-member">
+      <section className="rt-card stack" aria-label="Whose number it is" data-tour="loan-request-member">
         {next.kind === 'member' && <p>This number is of your member {member}.</p>}
         {next.kind === 'inactive' && <p>This number is of {member}, who is not an active member. Make them active first to start an application.</p>}
         {next.kind === 'elsewhere' && <p>This number is of a member at another branch. Someone from that branch has to start the application.</p>}

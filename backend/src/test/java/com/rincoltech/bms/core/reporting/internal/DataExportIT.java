@@ -746,7 +746,7 @@ class DataExportIT extends LendingBookSupport {
         assertThat(emailed.sheet("Arrears").text("A2")).isEqualTo("LN0003");
         // The requests from the public link and the blocked numbers (ADR-256): people who may not even be members.
         assertThat(header(emailed.sheet("Loan requests")))
-                .contains("Name", "Amount asked for")
+                .contains("Name", "Amount asked for (UGX)")
                 .doesNotContain("Phone");
         assertThat(header(emailed.sheet("Blocked numbers"))).doesNotContain("Phone");
         String all = emailed.parts.values().stream().map(String::new).reduce("", String::concat);
