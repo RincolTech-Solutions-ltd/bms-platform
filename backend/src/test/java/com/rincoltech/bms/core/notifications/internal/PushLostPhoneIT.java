@@ -340,4 +340,25 @@ class PushLostPhoneIT extends IntegrationTest {
         assertThat(devices(next)).hasSize(1);
         assertThat(opens(next, phone).getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
+
+    /**
+     * The next person turns off a device that is still the seller's, while the seller is being signed out everywhere: the one waits for
+     * the other. Taking the device before the seller's row, they waited for each other and PostgreSQL ended one of them.
+     */
+    @Test
+    void turningOffADeviceStillAnotherPersonsWaitsForTheirSignOutEverywhere() throws Exception {
+        Session next = person("push-next", "cashier");
+        try (Connection c = TestDatabase.ownerDataSource().getConnection()) {
+            c.setAutoCommit(false);
+            // What Sign out everywhere takes, in its order: the person, then their devices.
+            HeldLocks.run(c, "SELECT 1 FROM users WHERE id = ? FOR UPDATE", seller);
+            CompletableFuture<ResponseEntity<JsonNode>> off = HeldLocks.sentAndWaitingFor(
+                    c, () -> api.post(DEVICES + "/unsubscribe", Map.of("endpoint", phone), next.accessToken()));
+            HeldLocks.run(c, "DELETE FROM push_subscriptions WHERE user_id = ?", seller);
+            c.commit();
+            assertThat(off.get(20, TimeUnit.SECONDS).getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+        }
+        tell(seller);
+        assertThat(fake.to(phone)).isEmpty();
+    }
 }
