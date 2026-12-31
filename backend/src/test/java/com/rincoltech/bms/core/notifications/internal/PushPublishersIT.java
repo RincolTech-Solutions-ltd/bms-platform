@@ -416,13 +416,20 @@ class PushPublishersIT extends IntegrationTest {
                         HttpMethod.POST,
                         "/api/v1/lending/public/loan-requests",
                         Map.of(
-                                "request_key", UUID.randomUUID(),
-                                "full_name", "Test Borrower 01",
-                                "phone", phone,
-                                "amount_minor", amount,
-                                "purpose_category", "business",
-                                "term_count", 3,
-                                "term_unit", "month"),
+                                "request_key",
+                                UUID.randomUUID(),
+                                "full_name",
+                                "Test Borrower 01",
+                                "phone",
+                                phone,
+                                "amount_minor",
+                                amount,
+                                "purpose_category",
+                                "business",
+                                "term_count",
+                                3,
+                                "term_unit",
+                                "month"),
                         null);
         assertThat(sent.getStatusCode()).as("%s", sent.getBody()).isEqualTo(HttpStatus.ACCEPTED);
     }
@@ -448,9 +455,7 @@ class PushPublishersIT extends IntegrationTest {
         askForALoan("0700000001", 1_000);
         assertThat(told("lending.loan_request_received")).as("the twentieth").hasSize(1);
         askForALoan("0700000002", 1_000);
-        assertThat(told("lending.loan_request_received"))
-                .as("the twenty first")
-                .hasSize(1);
+        assertThat(told("lending.loan_request_received")).as("the twenty first").hasSize(1);
 
         // The last second of yesterday where the business is.
         TestDatabase.owner().sql("""

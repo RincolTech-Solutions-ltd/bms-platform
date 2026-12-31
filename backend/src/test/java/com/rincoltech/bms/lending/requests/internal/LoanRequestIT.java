@@ -169,10 +169,13 @@ class LoanRequestIT extends LoanFixtures {
     void makeInactive(String state) {
         if (state.equals("closing")) {
             UUID owner = UUID.randomUUID();
-            TestDatabase.owner().sql("""
+            TestDatabase.owner()
+                    .sql("""
                             INSERT INTO users (id, tenant_id, kind, full_name, email, status)
                             VALUES (?, ?, 'staff', 'Test Owner', ?, 'active')
-                            """).params(owner, t.tenantId(), "owner-" + t.slug() + "@example.test").update();
+                            """)
+                    .params(owner, t.tenantId(), "owner-" + t.slug() + "@example.test")
+                    .update();
             TestDatabase.owner().sql("""
                             INSERT INTO tenant_closures (id, tenant_id, requested_by, remove_after)
                             VALUES (gen_random_uuid(), ?, ?, current_date + 30)
@@ -225,7 +228,8 @@ class LoanRequestIT extends LoanFixtures {
                 .single();
         assertThat(audit).contains("lending.loan_request.received").doesNotContain("Test Borrower 01", "700000001");
         assertThat(TestDatabase.owner()
-                        .sql("SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = 'lending.loan_request.received' AND ip IS NULL")
+                        .sql(
+                                "SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = 'lending.loan_request.received' AND ip IS NULL")
                         .param(t.tenantId())
                         .query(Long.class)
                         .single())
@@ -278,7 +282,8 @@ class LoanRequestIT extends LoanFixtures {
             for (String field : List.of("full_name", "purpose_text")) {
                 List<String> answers = new ArrayList<>();
                 for (String phone : List.of("0700000012", "0700000011", "0700000013")) {
-                    ResponseEntity<JsonNode> r = askRaw(form("Test Borrower 02", phone, 100_000), field, "Test" + odd + "text");
+                    ResponseEntity<JsonNode> r =
+                            askRaw(form("Test Borrower 02", phone, 100_000), field, "Test" + odd + "text");
                     assertThat(r.getStatusCode())
                             .as("%s in %s of %s: %s", odd, field, phone, r.getBody())
                             .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
@@ -302,12 +307,18 @@ class LoanRequestIT extends LoanFixtures {
         assertThat(ask(f).getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(detail(only("new")).get("term_count").asInt()).isEqualTo(520);
         for (Map.Entry<String, Object> wrong : Map.<String, Object>of(
-                        "amount_minor", 1_000_000_000_000_001L,
-                        "term_count", 521,
-                        "term_unit", "day",
-                        "purpose_category", "gift",
-                        "purpose_text", "x".repeat(201),
-                        "full_name", "\u2003\u00a0")
+                        "amount_minor",
+                        1_000_000_000_000_001L,
+                        "term_count",
+                        521,
+                        "term_unit",
+                        "day",
+                        "purpose_category",
+                        "gift",
+                        "purpose_text",
+                        "x".repeat(201),
+                        "full_name",
+                        "\u2003\u00a0")
                 .entrySet()) {
             Map<String, Object> bad = form("Test Borrower 01", "0700000002", 1000);
             bad.put(wrong.getKey(), wrong.getValue());
@@ -410,7 +421,8 @@ class LoanRequestIT extends LoanFixtures {
         assertThat(count("lending_loan_request_versions")).isEqualTo(1);
 
         List<String> audit = TestDatabase.owner()
-                .sql("SELECT a::text FROM audit_log a WHERE tenant_id = ? AND action = 'lending.loan_request.changed' AND entity_id = ?")
+                .sql(
+                        "SELECT a::text FROM audit_log a WHERE tenant_id = ? AND action = 'lending.loan_request.changed' AND entity_id = ?")
                 .params(t.tenantId(), UUID.fromString(id))
                 .query(String.class)
                 .list();
