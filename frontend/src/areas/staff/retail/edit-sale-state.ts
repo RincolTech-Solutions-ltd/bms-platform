@@ -76,9 +76,10 @@ const milli = (text: string): bigint | null => {
  * Issue #1022: the live check's question for each line, in the unit it was sold in (a pack keeps its own unit; the
  * edit never changes it). null for a line that is not yet a valid number, so it is not asked. Issue #1787: null too for a line left as
  * it was, which the server keeps as agreed, so how a sale was paid can be put right whatever its prices; and for the item's own
- * price at another quantity, which the server keeps as well. Any other price at another quantity is asked as a kept one.
+ * price at another quantity, which the server keeps as well. Any other price at another quantity is asked as a kept one, with the sale and
+ * the line, so the server judges it by the buying price saved there (issue #1790).
  */
-export function floorCheckLines(form: Pick<EditForm, 'lines'>, sale: Pick<Sale, 'lines' | 'customer_id' | 'sale_date'>): (FloorCheckLine | null)[] {
+export function floorCheckLines(form: Pick<EditForm, 'lines'>, sale: Pick<Sale, 'id' | 'lines' | 'customer_id' | 'sale_date'>): (FloorCheckLine | null)[] {
   const start = blankEdit({ ...sale, payment_method: undefined });
   return form.lines.map((l, i) => {
     const source = sale.lines?.[i];
@@ -92,7 +93,7 @@ export function floorCheckLines(form: Pick<EditForm, 'lines'>, sale: Pick<Sale, 
     const line = floorCheckLine(source?.product_id, source?.sale_unit_id, milli(l.qty) !== null ? l.qty.trim() : null, priceMinor, source?.price?.price_list_id, {
       customer_id: sale.customer_id, sale_date: sale.sale_date,
     });
-    return line && samePrice ? { ...line, kept_price: true } : line;
+    return line && samePrice ? { ...line, kept_price: true, ...(sale.id ? { sale_id: sale.id, line_no: l.lineNo } : {}) } : line;
   });
 }
 

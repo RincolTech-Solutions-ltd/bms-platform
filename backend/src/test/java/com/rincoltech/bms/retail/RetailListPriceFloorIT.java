@@ -1181,7 +1181,9 @@ class RetailListPriceFloorIT extends IntegrationTest {
         switchOffRoll(cable);
         assertThat(lowest(null, null, cable, piece, "1", "owner_price", STAFF)).isEqualTo(6_500);
         refused(walkIn(cable, piece, "1", 6_499L, STAFF));
-        // One that is sold wins over one that is not, also when it asks more.
+        // A price in use goes before one that is not, also when it is more: in another list, and in the same one.
+        price(list("Test Other"), cable, piece, "0", 7_200);
+        assertThat(lowest(null, null, cable, piece, "1", "owner_price", STAFF)).isEqualTo(7_200);
         UUID box = api.unit("lf-box");
         created(api.post(
                 "/products/" + cable + "/units", body("unit_id", box, "factor", "10", "purpose", "both"), ADMIN));

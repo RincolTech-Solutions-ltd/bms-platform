@@ -190,31 +190,38 @@ class PriceListRepository {
                 .single();
     }
 
-    /** As {@link com.rincoltech.bms.retail.catalogue.RetailPricing#limitingPrices}; {@code everybodys} is never a given list. */
-    List<LimitingPrice> limitingPrices(UUID productId, LocalDate on, String everybodys) {
+    /**
+     * As {@link com.rincoltech.bms.retail.catalogue.RetailPricing#limitingPrices}; {@code everybodys} is never a given list. A
+     * price changed or taken off within its day ends the day before (V199), at {@code decided_at}: of those that ended so after
+     * {@code at}, the first to end is the one that stood at that moment, before the price of the day itself.
+     */
+    List<LimitingPrice> limitingPrices(UUID productId, LocalDate on, Instant at, String everybodys) {
         return jdbc.sql("""
-                        SELECT l.id,
+                        SELECT DISTINCT ON (l.id, i.unit_id, i.min_qty) l.id,
                                lower(l.name) <> lower(:everybodys)
                                  AND (EXISTS (SELECT 1 FROM retail_customers c WHERE c.price_list_id = l.id)
                                    OR EXISTS (SELECT 1 FROM retail_customer_groups g WHERE g.price_list_id = l.id AND g.active))
                                  AS given,
-                               i.unit_id, u.factor, i.min_qty, i.price_minor
+                               i.unit_id, u.factor, u.active IS FALSE AS off, i.min_qty, i.price_minor
                           FROM retail_price_list_items i
                           JOIN retail_price_lists l ON l.id = i.price_list_id AND l.active
-                          LEFT JOIN retail_product_units u ON u.product_id = i.product_id AND u.unit_id = i.unit_id AND u.active
+                          LEFT JOIN retail_product_units u ON u.product_id = i.product_id AND u.unit_id = i.unit_id
                          WHERE i.product_id = :product
-                           AND i.valid_from <= :on AND (i.valid_to IS NULL OR i.valid_to >= :on)
+                           AND i.valid_from <= :on
+                           AND (i.valid_to IS NULL OR i.valid_to >= :on OR i.valid_to = CAST(:on AS date) - 1 AND i.decided_at > :at)
                            AND bms_retail_profit_band_set_in(NULL::uuid, l.id) IS NULL
-                         ORDER BY l.id, i.unit_id, i.min_qty
+                         ORDER BY l.id, i.unit_id, i.min_qty, (i.valid_to >= :on) IS NOT FALSE, i.decided_at
                         """)
                 .param("everybodys", everybodys)
                 .param("product", productId)
-                .param("on", Date.valueOf(on))
+                .param("on", Date.valueOf(on), java.sql.Types.DATE)
+                .param("at", at == null ? null : at.atOffset(ZoneOffset.UTC), java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
                 .query((rs, n) -> new LimitingPrice(
                         rs.getObject("id", UUID.class),
                         rs.getBoolean("given"),
                         rs.getObject("unit_id", UUID.class),
                         rs.getBigDecimal("factor"),
+                        rs.getBoolean("off"),
                         rs.getBigDecimal("min_qty"),
                         rs.getLong("price_minor")))
                 .list();

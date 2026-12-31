@@ -281,7 +281,12 @@ attached to the list, about twelve phone screens away, and then anyone who may c
   whoever else has it, so giving it to one customer does not switch the limit off.
 - **An edit of a sale:** a line left as it was is not judged, so how a sale was paid can always be put right. A line whose quantity changed is
   judged as a new one, but a price the owner had for the new quantity on the day of the sale stands: in the list (off a list, in any that
-  counts), or the item's own. Any other price is refused as a new one would be, also one bargained before the cost rose.
+  counts), or the item's own. Any other price is held to the rules of a new one, but by the buying price saved on the line (issue #1790, below).
+- **A price that is kept is judged by the buying price it was given at; a price typed anew by today's** (issue #1790). A cost that rose since the sale says
+  nothing about a price that was enough on its day, so putting the quantity right is not refused for it; a cost that fell does not make a price enough
+  either. The limit of the owner's lists stays. Each correction saves the average of its own day, so on a sale that was corrected before, the
+  buying price is that of the first sale from which the line has kept its price (`SalesRepository.soldLines`). A line saved with a buying price of 0
+  had none and is judged by today's. The live check gets the sale and the line, and reads the buying price itself.
 - **A list with its own set works as before**, for staff and owner alike.
 - **One rule, every caller.** `SalesPricing.hold` judges the sale, the live check, a sale made with no network, a quotation, an order and an edit. The
   check of a price while it is typed, the mark in the list and Where money is leaking read the same floor function with the list. Prices to
@@ -297,7 +302,11 @@ attached to the list, about twelve phone screens away, and then anyone who may c
 before. A package worked out from a single price at the cost can round to a little less than the cost of its pieces; it stands. **A sale made with
 no network** at a price the phone had saved is held to the cost only, since the owner may have raised the price meanwhile; one typed below the
 list's price is marked for the owner. What it would have come to at the owner's price is kept with the mark (`least_total_minor`, never a figure of the
-cost), and Where money is leaking counts the difference by itself, not made good by other sales of the item.
+cost), and Where money is leaking counts the difference by itself, not made good by other sales of the item. Such a sale is marked only when its price was too
+low at its own moment as well (issue #1790): by the owner's prices before a change of that same day, the item's own price then, and the branch's average buying
+price then, which is worked out from the stock movements up to that moment (a landed cost or a price credit since the last movement out is not in it).
+**A list whose only prices are for packages that are switched off** still limits the piece by their share, since the owner's price is still in the list; any
+price in use, in any list that counts, goes before it.
 
 **Other ways.** *A switch on the item and in Retail settings that puts the list in a set of zero* was built first and dropped: it asks the owner to
 switch off a rule they should never meet, and leaves staff free to go down to the cost. *A flag on the price list* is a second rule beside its set.

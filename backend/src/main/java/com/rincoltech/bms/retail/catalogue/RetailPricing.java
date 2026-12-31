@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.catalogue;
 
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -81,16 +82,24 @@ public interface RetailPricing {
 
     /**
      * The prices of the product, valid on the day, in the lists that limit what staff may type (issue #1787): those switched on
-     * and with no minimum profit bands of their own. One read for all lists, units and breaks.
+     * and with no minimum profit bands of their own. One read for all lists, units and breaks. With {@code at} not null, a
+     * moment of that day, a price changed or taken off later that day counts as it was at that moment (issue #1790).
      */
-    List<LimitingPrice> limitingPrices(UUID productId, LocalDate on);
+    List<LimitingPrice> limitingPrices(UUID productId, LocalDate on, Instant at);
 
     /**
      * {@code given}: the list of a customer or of a group that is on, and not the one named Wholesale, which is for everybody.
-     * {@code size}: how many pieces the unit holds, null for the piece and for a pack that is switched off.
+     * {@code size}: how many pieces the unit holds, null for the piece. {@code off}: a pack that is switched off, whose price
+     * still limits the piece when the list has no other (issue #1790).
      */
     record LimitingPrice(
-            UUID listId, boolean given, UUID unitId, BigDecimal size, BigDecimal minQty, long priceMinor) {}
+            UUID listId,
+            boolean given,
+            UUID unitId,
+            BigDecimal size,
+            boolean off,
+            BigDecimal minQty,
+            long priceMinor) {}
 
     /** A list: {@code strict} refuses a product that is not in it instead of falling back to the retail price. */
     record PriceListRef(UUID id, String name, boolean strict, boolean active) {}

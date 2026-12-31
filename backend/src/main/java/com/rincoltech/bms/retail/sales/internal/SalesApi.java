@@ -1024,7 +1024,17 @@ final class SalesApi {
                     description =
                             "Issue #1787: true for a line of a sale being corrected whose quantity changed and whose price"
                                     + " stays; a price the owner had for that quantity on the sale's day is then enough")
-            Boolean keptPrice) {}
+            Boolean keptPrice,
+
+            @Schema(
+                    description =
+                            "Issue #1790: with kept_price, the sale being corrected; the price is then judged by the buying"
+                                    + " price saved on the line. Passed over, so that today's buying price counts, unless the"
+                                    + " caller may correct that sale and the line has this product, unit and price")
+            UUID saleId,
+
+            @Schema(description = "Issue #1790: with sale_id, the number of the line being corrected")
+            Integer lineNo) {}
 
     @Schema(
             name = "RetailPriceFloorCheckResult",

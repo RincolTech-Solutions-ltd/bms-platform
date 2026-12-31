@@ -12,6 +12,7 @@ import com.rincoltech.bms.retail.stock.RetailBooks.Posting;
 import com.rincoltech.bms.retail.stock.StockLedger;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,6 +21,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -291,6 +293,48 @@ class JdbcStockLedger implements StockLedger {
                           LEFT JOIN retail_stock_balances b ON b.product_id = p.id AND b.branch_id = ?
                          WHERE p.id = ?
                         """).params(branchId, productId).query(Long.class).single();
+    }
+
+    /** The kinds that leave at the average: goods sent back to a supplier leave at what they were received at. */
+    private static final Set<String> AT_AVERAGE = Set.of("sale", "usage", "damage", "transfer_out");
+
+    /** One movement and what the branch held before it. */
+    private record Past(String kind, BigDecimal qty, long costMinor, boolean historical, BigDecimal before) {}
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public OptionalLong averageCostAt(UUID branchId, UUID productId, Instant at) {
+        List<Past> past = jdbc.sql("""
+                        SELECT kind, qty, unit_cost_minor, historical,
+                               sum(qty) OVER (ORDER BY occurred_at, id) - qty AS before
+                          FROM retail_stock_movements
+                         WHERE branch_id = ? AND product_id = ? AND occurred_at <= ?
+                         ORDER BY occurred_at, id
+                        """)
+                .params(branchId, productId, Timestamp.from(at))
+                .query((rs, n) -> new Past(
+                        rs.getString("kind"),
+                        rs.getBigDecimal("qty"),
+                        rs.getLong("unit_cost_minor"),
+                        rs.getBoolean("historical"),
+                        rs.getBigDecimal("before")))
+                .list();
+        Long average = null;
+        for (Past m : past) {
+            if (m.historical()) {
+                average = null;
+            } else if (AT_AVERAGE.contains(m.kind()) && m.qty().signum() < 0) {
+                average = m.costMinor();
+            } else if (average != null || m.before().signum() <= 0 && m.qty().signum() > 0) {
+                average = Quantities.average(
+                                m.before(),
+                                average == null ? 0 : average,
+                                m.qty(),
+                                Quantities.value(m.qty(), m.costMinor()))
+                        .averageMinor();
+            }
+        }
+        return average == null ? OptionalLong.empty() : OptionalLong.of(average);
     }
 
     @Override
