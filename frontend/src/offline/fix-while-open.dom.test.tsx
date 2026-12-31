@@ -5,9 +5,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../api/client';
-import { businessToday, daysBefore, retail, type Product, type Sale } from '../api/retail';
+import { RetailError, businessToday, daysBefore, retail, type Product, type Sale } from '../api/retail';
 import { createMockRetail, mockMe } from '../api/retail-mock';
 import { router as appRouter } from '../app/router';
+import { tabWork } from '../app/tab-work';
 import { StaffContext } from '../areas/staff/context';
 import { AddAdvanceScreen, RepayAdvanceScreen } from '../areas/staff/retail/advances';
 import { AddBankingScreen } from '../areas/staff/retail/banking';
@@ -15,6 +16,7 @@ import { PriceForm, priceFixName } from '../areas/staff/retail/catalogue-product
 import { COUNT_FIX_DRAFT, countKey, writeCount } from '../areas/staff/retail/count-save-state';
 import { CustomerPaymentScreen } from '../areas/staff/retail/customer-payment';
 import { RecordExpenseScreen } from '../areas/staff/retail/expenses';
+import { saveDraft, sayRestored } from '../areas/staff/retail/idempotency';
 import { RestockPage } from '../areas/staff/retail/restock';
 import { PaySaleAction, payDraftOf } from '../areas/staff/retail/sale-actions';
 import { AddSavingsScreen } from '../areas/staff/retail/savings';
@@ -22,7 +24,7 @@ import { StocktakePage } from '../areas/staff/retail/stocktake';
 import { MoveStock } from '../areas/staff/retail/transfer';
 import { UsagePage } from '../areas/staff/retail/usage';
 import { AddWithdrawalScreen } from '../areas/staff/retail/withdrawals';
-import { rememberOnline } from './connectivity';
+import { NoAnswer, rememberOnline } from './connectivity';
 import { offlineEntry, type EntrySpec } from './entries';
 import { EntryState } from './entry-state';
 import { OfflineProvider, useOutbox } from './offline-context';
@@ -285,6 +287,18 @@ describe('Fix while the page of the form is open and something else stands in th
   });
 });
 
+/** `takeBack` ends only when told, so that the page is drawn before it does. */
+function slowly(phone: Phone) {
+  const real = phone.engine.takeBack.bind(phone.engine);
+  let end: (fails: boolean) => void = () => undefined;
+  const told = new Promise<boolean>((resolve) => { end = resolve; });
+  vi.spyOn(phone.engine, 'takeBack').mockImplementationOnce(async (id, how) => {
+    if (await told) throw new Error('full');
+    return real(id, how);
+  });
+  return async (fails: boolean) => act(async () => { end(fails); await new Promise((done) => setTimeout(done, 20)); });
+}
+
 // Third review of #1818: every step of Fix that can fail or be overtaken, with the page of the form open on another shop, for a count and for a money form.
 describe('each step of Fix, with the page open on another shop', () => {
   const NOT_CHANGED = 'This could not be changed. Try again.';
@@ -315,18 +329,6 @@ describe('each step of Fix, with the page open on another shop', () => {
     await k.shows(false);
     return { phone, switched, before: phone.items() };
   }
-  /** `takeBack` ends only when told, so that the page is drawn before it does. */
-  function slowly(phone: Phone) {
-    const real = phone.engine.takeBack.bind(phone.engine);
-    let end: (fails: boolean) => void = () => undefined;
-    const told = new Promise<boolean>((resolve) => { end = resolve; });
-    vi.spyOn(phone.engine, 'takeBack').mockImplementationOnce(async (id, how) => {
-      if (await told) throw new Error('full');
-      return real(id, how);
-    });
-    return async (fails: boolean) => act(async () => { end(fails); await new Promise((done) => setTimeout(done, 20)); });
-  }
-
   it.each(both)('keep: no room for the draft of $what (refused: $refused)', async ({ refused, ...k }) => {
     const { phone, switched, before } = await begin(k, refused);
     const put = Storage.prototype.setItem;
@@ -453,5 +455,116 @@ describe('each step of Fix, with the page open on another shop', () => {
     await fixOf('k-wait');
     expect(await page().findByDisplayValue('400')).toBeTruthy();
     expect(phone.items()).toHaveLength(1);
+  });
+});
+
+// Fourth review of #1818: a save of the form is still without its answer when Fix puts another entry in that form. The end of the save is about what was sent.
+describe('Fix while a save of that form has no answer yet', () => {
+  const formOf = (form: string) => FORMS.find((f) => f.form === form)!;
+  const inDraft = (f: Form) => sessionStorage.getItem(`retail-draft:${f.name}`) ?? '';
+  const sent = { savings: { ...formOf('a savings record'), fixed: { date: today, amount: '270', reason: '', other: '' } }, banking: { ...formOf('a banking'), fixed: { date: today, amount: '270', reference: 'Test two' } }, withdrawal: { ...formOf('a withdrawal'), fixed: { date: today, amount: '270', purpose: 'Test two' } } };
+  const ENDS = ['it is saved', 'no answer came, so it waits on the phone', 'it is refused'] as const;
+  const MOVED = 'the suggestion is another one now';
+  type End = (typeof ENDS)[number] | typeof MOVED;
+  /** The next request waits until the test ends it. */
+  function held() {
+    let end: (how: End) => void = () => undefined;
+    online.mockImplementationOnce(() => new Promise((resolve, reject) => {
+      end = (how) => {
+        if (how === 'it is saved') resolve({ id: 'x1', amount_minor: 100 } as never);
+        else if (how === MOVED) reject(new RetailError('Test change.', 409, 'suggestion_changed', { suggestion: { suggested_minor: 90, suggestion_token: 't2' } }));
+        else reject(how === 'it is refused' ? new RetailError('Test refusal.', 422, 'validation_failed') : new NoAnswer());
+      };
+    }));
+    return async (how: End) => act(async () => { end(how); await new Promise((done) => setTimeout(done, 30)); });
+  }
+  async function refusedOne(phone: Phone, f: Form, draft: object) {
+    await anotherOf(phone, { ...f, draft });
+    await phone.store.putItem({ ...phone.items().find((i) => i.id === 'k-wait')!, state: 'failed', attempts: 1, error: { code: 'validation_failed', message: 'Test refusal.' } });
+    await act(() => phone.engine.load());
+  }
+  async function stands(f: Form) {
+    // The entry that was fixed is only in the form now, so it is there, also after a reload, and nothing says that it is saved.
+    expect(await page().findByDisplayValue('270')).toBeTruthy();
+    expect(inDraft(f)).toContain('"270"');
+    expect(sessionStorage.getItem(`retail-draft-busy:${f.name}`)).toBe('1');
+    expect(page().queryByRole('region', { name: /recorded/i })).toBeNull();
+    expect(page().queryByTestId('kept-on-phone')).toBeNull();
+  }
+
+  it.each([...ENDS, MOVED] as End[])('savings left to the suggestion, of the same shop: the entry stays in the form when %s', async (how) => {
+    const phone = phoneOf(true);
+    const f = sent.savings;
+    await refusedOne(phone, f, f.fixed);
+    open(phone, f.page());
+    const end = held();
+    await submit(f.button);
+    await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+    await fixOf('k-wait');
+    expect(phone.items().some((i) => i.id === 'k-wait')).toBe(false);
+    await end(how);
+    await stands(f);
+    expect(phone.items()).toHaveLength(how === 'no answer came, so it waits on the phone' ? 1 : 0);
+  });
+
+  it.each([sent.savings, sent.banking, sent.withdrawal].flatMap((f) => ENDS.map((how) => ({ ...f, how }))))('$form saved while the refused one is taken off the phone: the entry stays in the form when $how', async ({ how, fixed, ...f }) => {
+    const phone = phoneOf(true);
+    await refusedOne(phone, f, fixed);
+    open(phone, f.page(), other);
+    const takeOff = slowly(phone);
+    await fixOf('k-wait');
+    if (f.kind !== 'savings') fireEvent.change(await page().findByLabelText(/^Amount/), { target: { value: '90' } });
+    const end = held();
+    await submit(f.button);
+    await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+    await takeOff(false);
+    await end(how);
+    await stands(f);
+  });
+
+  it.each([sent.savings, sent.banking, sent.withdrawal])('$form: an ordinary save still clears its own draft, and says so', async (f) => {
+    const phone = phoneOf(true);
+    typed(f.name, f.draft);
+    open(phone, f.page());
+    const end = held();
+    await submit(f.button);
+    await end('it is saved');
+    await waitFor(() => expect(page().getByRole('region', { name: /recorded/i })).toBeTruthy());
+    expect(inDraft(f)).toBe('');
+  });
+
+  const PAY: Form = { form: 'a payment of a sale', kind: 'sale-payment', name: payDraftOf(uid, 'sale-1', 'part'), draft: { amount: '300', method: 'cash', paidOn: today }, to: '/staff/retail/sales/sale-1', page: () => <PaySaleAction sale={sale} read={{ dataUpdatedAt: Date.now() } as never} />, button: /^Save payment/ };
+  it.each([...FORMS, PAY].flatMap((f) => (['it is saved', ENDS[1]] as const).map((how) => ({ ...f, how }))))('$form: the end of a save leaves a draft that came in meanwhile where it is, when $how', async ({ how, ...f }) => {
+    const phone = phoneOf(true);
+    typed(f.name, f.draft);
+    open(phone, f.page());
+    const pay = page().queryByRole('button', { name: 'Record payment' });
+    if (f.kind === 'sale-payment' && pay) await act(async () => void fireEvent.click(pay));
+    const end = held();
+    await submit(f.button);
+    await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+    act(() => {
+      saveDraft(tabWork, f.name, { key: 'k-fixed', draft: f.draft });
+      sayRestored(f.name);
+    });
+    await end(how);
+    expect(JSON.parse(inDraft(f) || '{}')).toMatchObject({ key: 'k-fixed' });
+    expect(page().queryByTestId('kept-on-phone')).toBeNull();
+    expect(page().getAllByRole('button', { name: f.button }).filter((b) => b.getAttribute('type') === 'submit')).toHaveLength(1);
+  });
+
+  it('the form was left and opened again by Fix: the late answer leaves its draft in the tab', async () => {
+    const phone = phoneOf(true);
+    const f = sent.savings;
+    await refusedOne(phone, f, f.fixed);
+    open(phone, f.page());
+    const end = held();
+    await submit(f.button);
+    await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+    cleanup();
+    open(phone, f.page());
+    await fixOf('k-wait');
+    await end('it is saved');
+    await stands(f);
   });
 });
