@@ -156,14 +156,14 @@ function Note({ note, onForget }: { note: Earlier; onForget: () => void }) {
  * At the top of every form that keeps its draft and key (issue #1734), so nobody enters again what went already: the notes of what went more than 6 days
  * ago, that it changes an entry which waits on the phone (issue #1741), and, with `onClear`, how the entry of this form stands in the outbox. Send again of one that was given up: {@link SaveButton}.
  */
-export function SentEarlier({ formKey, heldKey = formKey, save, onClear, children = 'Start again' }: Partial<EntryOf> & { formKey: string }) {
+export function SentEarlier({ formKey, heldKey = formKey, save, onClear, changeNote, children = 'Start again' }: Partial<EntryOf> & { formKey: string; /** What else a change of an entry that waits does. */ changeNote?: ReactNode }) {
   const { notes, forget } = useSentEarlier(formKey);
   const held = useHeldInOutbox(heldKey);
   const [asking, setAsking] = useState(false);
   return (
     <>
       {notes.map((n) => <Note key={n.key} note={n} onForget={() => forget(n)} />)}
-      {!save?.isPending && <BeingChanged formKey={heldKey} />}
+      {!save?.isPending && <BeingChanged formKey={heldKey} note={changeNote} />}
       {held && onClear && !save?.isPending && (
         <NoteBox held={held}>
           <HeldWords held={held} />

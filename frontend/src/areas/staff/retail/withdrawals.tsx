@@ -59,6 +59,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
       return amount != null ? `Withdrawal of ${money(amount)} saved` : 'Withdrawal for the day saved';
     }, what: `The withdrawal of ${minor != null ? money(minor) : 'the day'}`, key },
     onSuccess: (saved) => {
+      if (entries.replaced()) return void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (isKept(saved)) {
         discard();
         return;
@@ -149,7 +150,7 @@ export const Route = createLazyRoute('/staff/retail/withdrawals')({ component: W
 /** Add withdrawal (issue #1142, ADR-169): the form alone, then the done screen with Record another withdrawal and Done. */
 export function AddWithdrawalScreen() {
   const { branchId, branchName } = useSingleBranch();
-  const [saved, setSaved] = useSavedFor<Withdrawal>(branchId);
+  const [saved, setSaved] = useSavedFor<Withdrawal>(branchId, 'withdrawal');
   const [round, setRound] = useState(0);
   const leave = useLeave('/staff/retail/withdrawals');
   return (

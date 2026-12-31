@@ -1,5 +1,6 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { draftKey, forgetDraft, sayRestored } from '../areas/staff/retail/idempotency';
+import { businessToday, daysBefore, showDayMonth } from '../api/business-day';
 import { whatItIs } from '../areas/staff/retail/entry-nouns';
 import { Amounts } from '../components/Amounts';
 import { formDay } from './entries';
@@ -47,8 +48,23 @@ export async function leaveAsItWas(offline: Offline, item: OutboxItem, online: b
 export const BEING_CHANGED_WORDS = 'You are changing this entry. It is not sent until you save the change.';
 export const LEAVE_IT = 'Send as it was';
 
-/** At the top of a form that changes a waiting entry: which one, that it waits for Save, and the way to leave it. `onLeft`: for a form that keeps no draft. */
-export function BeingChanged({ formKey, onLeft }: { formKey: string; onLeft?: () => void }) {
+/**
+ * For a payment that waits on the phone and is being changed (issue #1815): saved again it is dated today when `todayOnly`, and not the day the money was
+ * taken. Sent as it was, the server keeps that day when the entry was made on it and it is one day back, or older for someone who may enter earlier days
+ * (`mayBackdate`; ADR-152 decision 2), and refuses it otherwise. Undefined when the day stays.
+ */
+export function newDayWords(changing: OutboxItem | undefined, todayOnly: boolean, today: string, mayBackdate: boolean): string | undefined {
+  const first = changing?.entry?.body.paid_on;
+  if (!todayOnly || typeof first !== 'string' || first === today) return undefined;
+  const madeThen = businessToday(new Date(changing?.occurredAt ?? '')) === first;
+  const stays = madeThen && (mayBackdate || first === daysBefore(today, 1));
+  return `The money was taken on ${showDayMonth(first)}. If you save the change, the payment is dated today. ${
+    !stays ? `${LEAVE_IT} would be refused, because that day cannot be kept.`
+      : `To keep the first day, tap ${LEAVE_IT}.${mayBackdate ? '' : ' It must be sent today: tomorrow that day is too far back.'}`}`;
+}
+
+/** At the top of a form that changes a waiting entry: which one, that it waits for Save, and the way to leave it. `onLeft`: for a form that keeps no draft; `note`: what else the change does. */
+export function BeingChanged({ formKey, onLeft, note }: { formKey: string; onLeft?: () => void; note?: ReactNode }) {
   const offline = useOffline();
   const online = useOnline();
   const item = useChanging(formKey);
@@ -63,6 +79,7 @@ export function BeingChanged({ formKey, onLeft }: { formKey: string; onLeft?: ()
   return (
     <div className="alert alert-info stack entry-note" data-testid="being-changed">
       <p role="status">You are changing <Amounts>{whatItIs(item).replace(/^An? /, (a) => a.toLowerCase())}</Amounts> that waits on this phone. It is not sent until you save the change.</p>
+      {note && <p>{note}</p>}
       {failed && <p role="alert">This could not be done. Try again.</p>}
       <button type="button" onClick={() => void leave()}>{LEAVE_IT}</button>
     </div>

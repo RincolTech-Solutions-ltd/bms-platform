@@ -154,7 +154,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       return { typed: draft.amount };
     },
     onError: (error, _sent, before) => {
-      if (before && mayForget(error, key)) putBack((d) => ({ ...d, amount: before.typed }));
+      if (before && !entries.replaced() && mayForget(error, key)) putBack((d) => ({ ...d, amount: before.typed }));
     },
     mutationFn: () => entries.save(
       { kind: 'banking', body, key, branchId, detail: draft.reference.trim() || undefined, amountMinor: body.amount_minor,
@@ -167,6 +167,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       return amount != null ? `Banking of ${money(amount)} saved` : 'Banking for the day saved';
     }, what: `The banking of ${minor != null ? money(minor) : 'the day'}`, key },
     onSuccess: (saved) => {
+      if (entries.replaced()) return void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (isKept(saved)) {
         discard();
         return;
@@ -317,7 +318,7 @@ export const Route = createLazyRoute('/staff/retail/banking')({ component: Banki
 /** Add banking (issue #1142, ADR-169): the form alone, then the done screen with Record another deposit and Done. */
 export function AddBankingScreen() {
   const { branchId, branchName } = useSingleBranch();
-  const [saved, setSaved] = useSavedFor<Banking>(branchId);
+  const [saved, setSaved] = useSavedFor<Banking>(branchId, 'banking');
   const [round, setRound] = useState(0);
   const leave = useLeave('/staff/retail/banking');
   const asked = new URLSearchParams(globalThis.location?.search ?? '').get('earlier') ?? '';

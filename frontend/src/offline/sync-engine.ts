@@ -113,6 +113,8 @@ export interface SyncSnapshot {
   sentSteps?: Record<string, number>;
   /** The entries that were fixed or discarded, by their old id (issue #1734): nothing goes under it any more. */
   settled?: Record<string, SettledHow>;
+  /** Of these, the ones discarded in this tab since it was opened (issue #1815). */
+  discardedHere?: string[];
   /** Sales that were on the phone, sent or discarded, and are past their day (issue #1798): shown nowhere, but their id is used. */
   past?: OutboxItem[];
   /** What the last Send again, Fix or Discard met, when it did nothing: the entry is settled, or it was `late`, as the entry was on its way (issue #1741). */
@@ -149,6 +151,7 @@ export class SyncEngine {
   private readonly formHeld = new Set<string>();
   private sentSteps: Record<string, number> = {};
   private settledIds: Record<string, SettledHow> = {};
+  private discardedHere: string[] = [];
   private past: OutboxItem[] = [];
   private notSent: SettledHow | 'late' | undefined;
   private notSentId: string | undefined;
@@ -173,7 +176,7 @@ export class SyncEngine {
     for (const { id, state } of this.items) {
       if (state === 'sent' && this.sentSteps[id] === undefined && !this.sentBefore?.has(id)) this.sentSteps = { ...this.sentSteps, [id]: nextStep() };
     }
-    this.snap = { items: inOrder(this.items), syncing: this.syncing, needsSignIn: this.needsSignIn, formHeld: [...this.formHeld], sentSteps: this.sentSteps, settled: this.settledIds, past: this.past, notSent: this.notSent, notSentId: this.notSent && this.notSentId };
+    this.snap = { items: inOrder(this.items), syncing: this.syncing, needsSignIn: this.needsSignIn, formHeld: [...this.formHeld], sentSteps: this.sentSteps, settled: this.settledIds, discardedHere: this.discardedHere, past: this.past, notSent: this.notSent, notSentId: this.notSent && this.notSentId };
     this.listeners.forEach((l) => l());
   }
 
@@ -475,6 +478,7 @@ export class SyncEngine {
     if (!this.items.some((i) => i.id === id && mayLeave(i, this.items))) return undefined;
     this.notSent = undefined;
     const item = await this.deps.store.settle(this.deps.scope, id, { how, at: this.deps.serverTime?.() });
+    if (item && how === 'discarded') this.discardedHere = [...this.discardedHere, id];
     try {
       await this.load();
       // Another tab was first (issue #1766): the list says what became of it, as for Send again.

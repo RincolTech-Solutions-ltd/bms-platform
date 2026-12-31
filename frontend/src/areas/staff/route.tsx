@@ -34,7 +34,7 @@ import { BackArrow } from '../../app/back';
 import { useHelpSheet } from '../../tour/host';
 import { BrandLoader } from '../../components/states';
 import { BillingBanner } from './billing/banner';
-import { MenuShop, initials, storedOrDefaultBranch, useActiveBranch, useBranchSwitch } from './branch-picker';
+import { MenuShop, branchHeld, initials, storedOrDefaultBranch, useActiveBranch, useBranchSwitch } from './branch-picker';
 import { BranchTitle, DemoBanner, OfflineBanner, SignOutEverywhere, TopMenu } from './top-bar';
 import { StaffContext, useOptionalStaff } from './context';
 import { FeatureSearch } from './feature-search';
@@ -451,7 +451,7 @@ function StaffLayout() {
   const recoveryCodesLeft = profile.unused_recovery_codes ?? 0;
 
   return (
-    <StaffContext.Provider value={{ me: profile, branch, chooseBranch: choose, signOut: () => void signOut(), signingOut }}>
+    <StaffContext.Provider value={{ me: profile, branch, chooseBranch: choose, branchHeld, signOut: () => void signOut(), signingOut }}>
       <ExportPlaces.Provider value={(params) => placesOfExport(profile, params)}>
       <OfflineProvider value={offline}>
       <TourProvider me={profile} saveProgress={!mock} hold={firstOpen}>
