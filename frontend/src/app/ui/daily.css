@@ -63,6 +63,32 @@
 
 .row-list .list-row:has(> :is(.list-row-amount, .list-row-end)) > .list-row-text {
   flex: 1 1 6.5rem;
+  /* As wide as an amount in its muted line, so the row's own amount goes under it and never over it (issue #1778). */
+  min-width: min-content;
+}
+
+.row-list .list-row:has(> :is(.list-row-amount, .list-row-end)) .list-row-meta {
+  overflow-wrap: anywhere;
+}
+
+/* A word with the amount (Loss) goes over it where the two are wider than the row, as with very large text. */
+.row-list .list-row > .list-row-amount:has(.amount) {
+  max-width: 100%;
+  white-space: normal;
+  text-align: right;
+}
+
+/* The arrow keeps its place at the right, in the middle of the row, wherever the amount stands: never alone on a line (issue #1778). */
+.row-list .list-row:has(> :is(.list-row-amount, .list-row-end)):has(> .list-row-chevron):not(:has(.rt-cash-figs)) {
+  position: relative;
+  padding-right: var(--space-7);
+
+  & > .list-row-chevron {
+    position: absolute;
+    top: 50%;
+    right: var(--space-4);
+    transform: translateY(-50%);
+  }
 }
 
 :is(.list-row, .ui-card-head) > :is(.list-row-amount, .list-row-end) {

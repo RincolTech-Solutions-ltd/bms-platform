@@ -66,8 +66,22 @@ div.iv-grid:not(.iv-grid-brief) > * {
   row-gap: 0;
 }
 
+/* With very large text an answer that is wider than the whole row breaks between its parts, never inside an amount, so the page does
+   not scroll sideways (issue #1783). */
 .key-figure-row dd {
   margin-left: auto;
+  white-space: normal;
+  text-align: right;
+}
+
+.lp-lines {
+  container-type: inline-size;
+}
+
+@container (max-width: 12rem) {
+  .lp-line .nowrap {
+    white-space: normal;
+  }
 }
 
 /* Rows of figures with a "?" after the label (issue #1776): a card's rows, the statement of How my lending is doing and the one of Profit

@@ -27,6 +27,7 @@ import { Figures } from '../../../app/ui/Figures';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 
 // One customer order (issue #385, ADR-052): what was ordered, where it stands, who did what and when, the delivery details that
 // can still change, and, once delivered, the sale it became (with its receipt, payments, returns and void like any sale). Its items
@@ -71,9 +72,11 @@ function ChangeDetails({ order }: { order: Order }) {
     meta: { success: `Changes to ${order.order_no ? `order ${order.order_no}` : 'the order'} saved`, what: `The change to ${order.order_no ? `order ${order.order_no}` : 'the order'}` },
   });
   const problem = name.trim() === '' ? 'Type the name of the customer.' : feeOf(fee) === null ? 'The delivery fee is a whole number of shillings.' : null;
+  const typed = useTypedBox();
+  const said = useLateWords(typed, problem, name.trim() === '' ? /^change-name$/ : /^change-fee$/);
   if (!open) return <button type="button" className="btn-sm" data-tour="order-change" onClick={() => setOpen(true)}>Change the delivery details</button>;
   return (
-    <fieldset data-tour="order-change">
+    <fieldset data-tour="order-change" {...typed.on}>
       <legend>Change the delivery details</legend>
       <label htmlFor="change-name">Name</label>
       <input id="change-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} />
@@ -87,7 +90,7 @@ function ChangeDetails({ order }: { order: Order }) {
       <label htmlFor="change-notes">Notes</label>
       <input id="change-notes" value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
       <p className="hint">To change the items, use Change the items.</p>
-      {problem && <p role="alert" className="rt-flag">{problem}</p>}
+      {said && <p role="alert" className="rt-flag">{said}</p>}
       <Problem error={save.error} />
       <BusyButton busy={save.isPending} type="button" disabled={problem !== null} onClick={() => save.mutate()}>Save the changes</BusyButton>
       <button type="button" onClick={() => setOpen(false)}>Close</button>

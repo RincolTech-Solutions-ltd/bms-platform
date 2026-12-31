@@ -34,6 +34,7 @@ import { useOthersWaiting, useOutbox } from '../../../offline/offline-context';
 import type { OutboxItem } from '../../../offline/outbox';
 import { openWaiting } from '../../../offline/sync-status';
 import { Amounts } from '../../../components/Amounts';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Cash banked (FR-RET-21 to FR-RET-23). The server works out what to expect: every caller sees "Cash
 // expected" (takings less what was paid out of the till). Only a caller with retail.profit.read also gets
@@ -137,6 +138,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
   const wrong = left && bad;
   // Issue #812: offline, or when the network drops, the banking is kept on the phone; the figures wait for the network.
   const entries = useEntrySave();
+  useFromTheTop(entries.kept);
   // Sent again while it may be recorded, it goes as it first went: after midnight the day would be in it too (issue #1576).
   const filled = { ...draft, amount: shown };
   const built = { branch_id: branchId, ...dateFields(entry), amount_minor: minor ?? 0, ...(draft.reference.trim() ? { reference: draft.reference.trim() } : {}) };

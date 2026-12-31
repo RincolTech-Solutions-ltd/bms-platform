@@ -152,7 +152,7 @@ describe('setting the limit and the terms', () => {
     expect((screen.getByLabelText(/Payment terms/) as HTMLInputElement).value).toBe('30');
     const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
     type(/Payment terms/, '400');
-    expect(save.disabled).toBe(true);
+    expect(save.getAttribute('data-not-ready')).toBe('true');
     type(/Payment terms/, '45');
     type(/Credit limit/, '');
     expect(ready(save)).toBe(true);

@@ -52,6 +52,7 @@ import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useNavigateHere } from '../../../app/ui/still-here';
 import { WholesaleRow, WholesaleSavedNote, useWholesale } from './wholesale-fields';
 import { forOtherList, pricesToSend, typedFor, unitsOfItem, wholesaleHold, wholesaleUnitsOf, type TypedPrices } from './wholesale-state';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Restock (FR-RET-06): lines with cost, sell price and a quantity per branch, then the supplier last (issue #1045). Saving sets
 // the product's cost and sell price in the same transaction and leaves a price history row.
@@ -367,6 +368,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   // Issue #812: offline, or when the network drops, a new delivery is kept on the phone; an edit stays online only. Offline the
   // phone dates it and no date box shows, so a draft's earlier day never holds the save (second review of #839).
   const entries = useEntrySave();
+  useFromTheTop(entries.kept);
   const reasonsRequired = useChangeReasons();
   const today = useBusinessToday();
   const dated = entryDate(into.every((b) => holdsAt(me, BACKDATE, b)) && holdsAt(me, BACKDATE, undefined), entries.offlineMode ? today : purchasedOn, draft.dateReason, today, false, reasonsRequired);
@@ -966,6 +968,7 @@ export function Again({ purchaseId, onSaved, edit = false, onEdited }: {
 
 export function RestockPage() {
   const [done, setDone] = useState<{ purchase: Purchase; context: RestockContext } | null>(null);
+  useFromTheTop(done);
   const [round, setRound] = useState(0);
   const { again, edit } = useRouterState({ select: (state) => state.location.search }) as { again?: string; edit?: string };
   const navigate = useNavigateHere();
