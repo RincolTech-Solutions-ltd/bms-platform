@@ -109,9 +109,9 @@ describe('a page under the notice that the sign-in could not be checked (issue #
     good = true;
     await act(async () => { buttons()[0]?.click(); });
     expect(await screen.findByText('The rows')).toBeTruthy();
+    act(() => signInTaken());
     good = false;
     await act(() => qc.refetchQueries());
-    act(() => signInTaken());
     await act(wait);
     good = true;
     const before = list.mock.calls.length;

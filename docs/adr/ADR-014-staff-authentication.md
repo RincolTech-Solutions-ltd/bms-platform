@@ -484,7 +484,11 @@ minute. **Tests.** `refresh-retry.test.ts`, `post-file.test.ts`, and `route.dom.
    save, an upload and feedback say that the sign-in could not be checked and that it was not sent, and a list that it could not be shown. The
    status stays 401, which the outbox reads as not taken in (code `sign_in_unchecked`). A save that a gateway may have let through on the way
    still says that it may have been saved.
-2. While the notice above the page says it, the page under it does not say it again. Any other fault is still said where it is.
-3. Once the server takes the sign-in, whatever had failed to load is read again by itself (`app/sign-in-back.ts`). What loaded well is left alone.
+2. While the notice above the page says it, with its own Try again, a list that will be read again by itself shows neither words nor a button.
+   Anything else that failed keeps both where it is.
+3. Once the wait of point 2 above is over and the server takes the sign-in, the lists and figures on the page that had failed by then are read
+   again by themselves (`app/sign-in-back.ts`), each once until it has loaded well since. So a server that takes the profile and refuses the
+   lists is not asked for all of them each minute; after that one read they wait for their own Try again. What loaded well is left alone. A
+   list refused when no wait came of it (fewer than three refused tokens in a row) keeps its words and its Try again, as any failed list does.
 
 **Tests.** The files above and `sign-in-back.dom.test.tsx`.

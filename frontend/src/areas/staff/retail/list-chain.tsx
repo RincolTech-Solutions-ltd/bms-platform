@@ -385,7 +385,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
     // only ever becomes "chosen" from a row that was already on screen, so its group is already in hand.
     if (!group && !isTime(level)) {
       // A level that failed with nothing in hand says so with Try again, never Loading for ever (review of 3b52dde).
-      if (!local && query.error) return <><Problem error={query.error} /><button type="button" onClick={() => void query.refetch()}>Try again</button></>;
+      if (!local && query.error) return <Problem error={query.error} retry={() => void query.refetch()} />;
       return !local && query.isPending && query.fetchStatus === 'paused' ? <ReadWaiting read={query} what="list" /> : <p className="loading">Loading</p>;
     }
     const here = selectIn(sel, level, group ?? periodOf(chosenKey));
@@ -395,12 +395,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
 
   if (!local && query.isPending && query.fetchStatus !== 'idle') return <ReadWaiting read={query} what="list" />;
   if (!local && query.error) {
-    return (
-      <>
-        <Problem error={query.error} />
-        <button type="button" onClick={() => void query.refetch()}>Try again</button>
-      </>
-    );
+    return <Problem error={query.error} retry={() => void query.refetch()} />;
   }
   if ((local || query.data) && items.length === 0 && kind.draw) {
     const first = query.data?.pages[0];

@@ -134,7 +134,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
     return (
       <>
         {daysButton}
-        {query.error ? <><Problem error={query.error} /><button type="button" onClick={() => void query.refetch()}>Try again</button></> : <p className="loading">Loading</p>}
+        {query.error ? <Problem error={query.error} retry={() => void query.refetch()} /> : <p className="loading">Loading</p>}
       </>
     );
   }
