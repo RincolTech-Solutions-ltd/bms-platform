@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { LineTable } from '../../../app/ui/LineTable';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -148,33 +149,19 @@ export function GoodsReceiptView({ receipt, nameOf, payable }: { receipt: GoodsR
         ]}
       />
       <div className="table-wrap" tabIndex={0} data-tour="receipt-lines">
-        <table>
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th className="num">Received</th>
-              {showBilled && <th className="num">On invoices</th>}
-              <th className="num">Cost of one</th>
-              <th className="num">Total</th>
-              {showLanded && <th className="num">Landed costs added</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => (
-              <tr key={l.id}>
-                <td><ItemLink productId={l.product_id}>{l.description}</ItemLink></td>
-                <td className="num">{qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit)}</td>
-                {showBilled && <td className="num">{qtyWords(inLineUnit(l.billed_qty, l), l.unit)}</td>}
-                <td className="num">{money(l.entered_cost_minor ?? 0)}</td>
-                <td className="num">{money(l.line_total_minor ?? 0)}</td>
-                {showLanded && <td className="num">{money(l.landed_minor ?? 0)}</td>}
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="row-total"><td colSpan={showBilled ? 4 : 3}><strong>Total received</strong></td><td className="num"><strong><Amounts>{money(receipt.total_minor ?? 0)}</Amounts></strong></td>{showLanded && <td />}</tr>
-          </tfoot>
-        </table>
+        <LineTable
+          rows={lines}
+          keyOf={(l) => l.id ?? ''}
+          foot="Total received"
+          columns={[
+            { head: 'Item', is: 'item', cell: (l) => <ItemLink productId={l.product_id}>{l.description}</ItemLink> },
+            { head: 'Received', is: 'qty', cell: (l) => qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit) },
+            showBilled && { head: 'On invoices', is: 'more', num: true, cell: (l) => qtyWords(inLineUnit(l.billed_qty, l), l.unit) },
+            { head: 'Cost of one', is: 'price', cell: (l) => money(l.entered_cost_minor ?? 0) },
+            { head: 'Total', is: 'total', cell: (l) => money(l.line_total_minor ?? 0), sum: money(receipt.total_minor ?? 0) },
+            showLanded && { head: 'Landed costs added', is: 'more', num: true, cell: (l) => money(l.landed_minor ?? 0) },
+          ]}
+        />
       </div>
     </section>
   );

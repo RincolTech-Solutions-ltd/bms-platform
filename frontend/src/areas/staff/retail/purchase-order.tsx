@@ -10,12 +10,13 @@ import { PURCHASE_CREATE, canUse, holdsAt } from './permissions';
 import { canCancelOrder, canEditOrder, canReceiveOrder, canSendOrder, canShareOrder, inLineUnit, orderStatusWords, sendOutcomeWords } from './purchasing-state';
 import { Facts, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys } from './purchasing-ui';
 import { showDate } from './transfers';
-import type { ToastTone } from './toast';
-import { Problem, Success, money, useBranchName, useToast } from './ui';
+import { useToast as useToastOf } from './toast';
+import { Problem, money, useBranchName } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Hint } from '../../../app/ui/Hint';
+import { LineTable } from '../../../app/ui/LineTable';
 import { reorder } from '../../../api/reorder';
 import { orderCaption } from './reorder-state';
 import { shareOrDownload } from './receipt-share';
@@ -45,33 +46,19 @@ export function PurchaseOrderView({ order, nameOf, payable }: { order: PurchaseO
         ]}
       />
       <div className="table-wrap" tabIndex={0} data-tour="order-lines">
-        <table>
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th className="num">Ordered</th>
-              <th className="num">Received</th>
-              {showBilled && <th className="num">Billed</th>}
-              <th className="num">Cost of one</th>
-              <th className="num">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l) => (
-              <tr key={l.id}>
-                <td><ItemLink productId={l.product_id}>{l.description}</ItemLink></td>
-                <td className="num">{qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit)}</td>
-                <td className="num">{qtyWords(inLineUnit(l.received_qty, l), l.unit)}</td>
-                {showBilled && <td className="num">{qtyWords(inLineUnit(l.billed_qty, l), l.unit)}</td>}
-                <td className="num">{money(l.unit_cost_minor ?? 0)}</td>
-                <td className="num">{money(l.line_total_minor ?? 0)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="row-total"><td colSpan={showBilled ? 5 : 4}><strong>Order total</strong></td><td className="num"><strong><Amounts>{money(order.total_minor ?? 0)}</Amounts></strong></td></tr>
-          </tfoot>
-        </table>
+        <LineTable
+          rows={lines}
+          keyOf={(l) => l.id ?? ''}
+          foot="Order total"
+          columns={[
+            { head: 'Item', is: 'item', cell: (l) => <ItemLink productId={l.product_id}>{l.description}</ItemLink> },
+            { head: 'Ordered', is: 'qty', cell: (l) => qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit) },
+            { head: 'Received', is: 'more', num: true, cell: (l) => qtyWords(inLineUnit(l.received_qty, l), l.unit) },
+            showBilled && { head: 'Billed', is: 'more', num: true, cell: (l) => qtyWords(inLineUnit(l.billed_qty, l), l.unit) },
+            { head: 'Cost of one', is: 'price', cell: (l) => money(l.unit_cost_minor ?? 0) },
+            { head: 'Total', is: 'total', cell: (l) => money(l.line_total_minor ?? 0), sum: money(order.total_minor ?? 0) },
+          ]}
+        />
       </div>
       <h3 data-tour="order-receipts">Goods received against this order</h3>
       {(order.receipts ?? []).length === 0 ? (
@@ -96,28 +83,31 @@ export function PurchaseOrderPage() {
   const { orderId } = route.useParams();
   const { me } = useStaff();
   const queryClient = useQueryClient();
-  const { show, toast } = useToast();
+  // Said once (rule 15): the message is read out too, and what it says stays on the page: the status, and Receive goods.
+  const { show, toast } = useToastOf();
   const nameOf = useBranchName();
   const keys = useActionKeys();
-  const [message, setMessage] = useState<string | null>(null);
+  const [waits, setWaits] = useState<string | null>(null);
   const allowed = canUse(me, 'purchaseOrders');
   const order = useQuery({ queryKey: ['retail', 'purchase-order', orderId], queryFn: () => retail.getPurchaseOrder(orderId), enabled: allowed });
   useCrumbLabel(order.data?.order_no);
-  const done = (text: string, tone: ToastTone = 'success') => {
-    setMessage(text);
-    show(text, tone);
+  const done = (text: string) => {
+    show(text, 'success');
     void queryClient.invalidateQueries({ queryKey: ['retail'] });
   };
-  // toast-exempt: said elsewhere: done above shows the success toast through show(text, tone), its tone 'success' unless it waits for approval
+  // toast-exempt: said elsewhere: done above shows the success toast; an order that waits for a second person says so on the page
   const send = useMutation({
     meta: { what: `The sending of ${order.data?.order_no ? `purchase order ${order.data.order_no}` : 'the purchase order'}`, key: () => keys.keyFor(orderId, 'send') },
     mutationFn: () => retail.sendPurchaseOrder(orderId, keys.keyFor(orderId, 'send')),
     onSuccess: (r) => {
       keys.done(orderId);
-      done(sendOutcomeWords(r), r.executed === false ? 'info' : 'success');
+      // Nothing on the order itself says it waits, so these words stay, and no message goes over them.
+      if (r.executed === false) setWaits(sendOutcomeWords(r));
+      else done(sendOutcomeWords(r));
+      void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
   });
-  // toast-exempt: said elsewhere: done above shows the success toast through show(text, tone), its tone 'success' by default
+  // toast-exempt: said elsewhere: done above shows the success toast
   const cancel = useMutation({
     meta: { what: `The cancelling of ${order.data?.order_no ? `purchase order ${order.data.order_no}` : 'the purchase order'}`, key: (reason: string) => keys.keyFor(orderId, reason) },
     mutationFn: (reason: string) => retail.cancelPurchaseOrder(orderId, reason, keys.keyFor(orderId, reason)),
@@ -134,7 +124,7 @@ export function PurchaseOrderPage() {
       <PageTitle title={o?.order_no ?? 'Purchase order'} />
       {order.isPending && <SkeletonList label="Loading the order" />}
       <Problem error={order.error} />
-      {message && <Success>{message}</Success>}
+      {waits && <p role="status" className="alert alert-info">{waits}</p>}
       {o && <PurchaseOrderView order={o} nameOf={nameOf} payable={canUse(me, 'supplierPayments')} />}
       {o && mayAct && (
         <div className="stack" data-tour="order-actions">

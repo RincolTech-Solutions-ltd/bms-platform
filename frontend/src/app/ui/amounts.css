@@ -18,6 +18,19 @@
   font-weight: var(--weight-semibold);
 }
 
+/* An amount of ten digits or more, in text the person made large, gives way to its row in size and not in shape, so the page never scrolls
+   sideways (issue #1795). Each of these is as wide as the room the amount has. */
+.lp-lines,
+.list-row:has(.amount-long),
+.list-row-figures,
+.line-table tr {
+  container-type: inline-size;
+}
+
+.amount-long {
+  font-size: min(1em, 9.5cqi);
+}
+
 /* The main figure gives way in size, not in shape: UGX 999,999,999 fits a phone 360 wide, and a longer one still does. */
 .key-figure {
   container-type: inline-size;
@@ -72,10 +85,6 @@ div.iv-grid:not(.iv-grid-brief) > * {
   margin-left: auto;
   white-space: normal;
   text-align: right;
-}
-
-.lp-lines {
-  container-type: inline-size;
 }
 
 @container (max-width: 12rem) {

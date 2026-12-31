@@ -30,9 +30,8 @@ export async function openShop(page: Page, base: string, path: string, theme: st
   await page.waitForFunction((to) => window.location.pathname === to.split('?')[0], path);
 }
 
-/** A purchase order sent to its supplier: the message that says so, and its place on the screen. */
-export async function sentMessage(page: Page, base: string, theme: string): Promise<string[]> {
-  await openShop(page, base, '/staff/retail/purchase-orders', theme);
+/** Makes a purchase order and opens it. */
+async function openOrder(page: Page): Promise<void> {
   const id = await page.evaluate(async (shop) => {
     const { shopApi } = window as unknown as Shop;
     await shopApi.changeCapabilities({ purchasing: true }, (await shopApi.capabilities()).version);
@@ -40,17 +39,25 @@ export async function sentMessage(page: Page, base: string, theme: string): Prom
     return (await shopApi.createPurchaseOrder({ supplier_id: supplier?.id, branch_id: shop, lines: [{ product_id: item?.id, qty: '4', cost_minor: 185_000 }] }, 'layout-order')).id ?? '';
   }, SHOP);
   await page.evaluate((to) => (window as unknown as Shop).appRouter.navigate({ to }), `/staff/retail/purchase-orders/${id}`);
+}
+
+/** A purchase order sent to its supplier: the message that says so, once, and its place on the screen. */
+export async function sentMessage(page: Page, base: string, theme: string): Promise<string[]> {
+  await openShop(page, base, '/staff/retail/purchase-orders', theme);
+  await openOrder(page);
   await page.getByRole('button', { name: 'Send to the supplier' }).click();
   const toast = page.locator('.toast').filter({ hasText: 'You can now receive goods against it.' });
   await toast.waitFor();
   await toast.evaluate((t) => Promise.all(t.getAnimations().map((a) => a.finished)));
-  return toast.evaluate((t) => {
+  const times = await page.getByText('You can now receive goods against it.').count();
+  const once = times === 1 ? [] : [`it is said ${times} times`];
+  return [...once, ...await toast.evaluate((t) => {
     const at = t.getBoundingClientRect();
     const wrong: string[] = [];
     if (at.left < 8 || at.right > window.innerWidth - 8) wrong.push(`the message runs from ${Math.round(at.left)} to ${Math.round(at.right)} on a screen ${window.innerWidth} wide`);
     if (t.scrollWidth > t.clientWidth + 1) wrong.push('its words are cut');
     return wrong;
-  });
+  })];
 }
 
 /** Puts the shop's first item on the form by its search. */
@@ -175,4 +182,93 @@ export async function keptOnShop(page: Page, base: string, theme: string): Promi
   const [after, title] = await page.evaluate(() => [Math.round(window.scrollY), document.querySelector('#profit-drill h2')?.textContent ?? ''] as const);
   const wrong = title.includes('All shops') ? ['the page is not on the one shop'] : [];
   return Math.abs(after - before) > 1 ? [...wrong, `Gross on one shop: the page moved from ${before} to ${after}`] : wrong;
+}
+
+/** In the page: what is wrong with the lines of the record on screen (issue #1795, LineTable). */
+function readLines(): string[] {
+  const wrong: string[] = [];
+  const at = (e: Element) => {
+    const words = document.createRange();
+    words.selectNodeContents(e);
+    return words.getBoundingClientRect();
+  };
+  const rows = [...document.querySelectorAll('main .line-table > tbody > tr')];
+  if (rows.length === 0) wrong.push('no lines to read');
+  for (const row of rows) {
+    const [item, qty, price, total] = ['item', 'qty', 'price', 'total'].map((is) => at(row.querySelector(`.lt-${is}`) as Element)) as [DOMRect, DOMRect, DOMRect, DOMRect];
+    const name = row.querySelector('.lt-item')?.textContent ?? '?';
+    const inside = row.getBoundingClientRect();
+    if (Math.abs(total.top - item.top) > 24) wrong.push(`${name}: the total is not on the first line`);
+    if (inside.right - total.right > 24) wrong.push(`${name}: the total is not at the right`);
+    if (qty.top < item.bottom - 1 || Math.abs(price.bottom - qty.bottom) > 1) wrong.push(`${name}: the quantity and the price are not together under the name`);
+    for (const cell of row.children) if (at(cell).right > inside.right + 0.5) wrong.push(`${name}: ${cell.textContent} runs out of its row`);
+  }
+  for (const box of document.querySelectorAll('main .table-wrap')) if (box.scrollWidth > box.clientWidth + 1) wrong.push(`a table is ${box.scrollWidth} wide in a card of ${box.clientWidth}`);
+  const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  if (wide > 0) wrong.push(`the page is ${wide}px too wide`);
+  return wrong;
+}
+
+/** The lines of a sale just saved, of the sale opened, and of a purchase order: whole, in one shape. */
+export async function wholeLines(page: Page, base: string, theme: string): Promise<string[]> {
+  const sold = await savedSale(page, base, theme);
+  const saved = await page.evaluate(readLines);
+  await openShop(page, base, '/staff/retail/purchase-orders', theme);
+  await openOrder(page);
+  await page.locator('.line-table').waitFor();
+  const ordered = await page.evaluate(readLines);
+  return [...sold, ...saved.map((w) => `Sale saved: ${w}`), ...ordered.map((w) => `Purchase order: ${w}`)];
+}
+
+/** The rows of Made so far (issue #1795): the period and its profit on the first line, then one figure on each line, its amount at the right. */
+export async function profitRows(page: Page, base: string, theme: string): Promise<string[]> {
+  await answerEvaluation(page);
+  await openShop(page, base, '/staff/retail/evaluation', theme);
+  await page.locator('#profit-drill .list-row-figures').first().waitFor();
+  return page.evaluate(() => {
+    const wrong: string[] = [];
+    for (const row of document.querySelectorAll('#profit-drill .list-row')) {
+      const box = (s: string) => (row.querySelector(s) as Element).getBoundingClientRect();
+      const name = row.querySelector('.list-row-title')?.textContent ?? '?';
+      const [title, amount] = [box('.list-row-title'), box('.list-row-amount')];
+      if (amount.top > title.bottom - 1) wrong.push(`${name}: the profit is not on the first line`);
+      const lines = [...row.querySelectorAll('.list-row-figures > span')].map((l) => l.getBoundingClientRect());
+      if (lines.length !== 4) wrong.push(`${name}: ${lines.length} figures`);
+      lines.forEach((l, i) => { if (l.top < (lines[i - 1]?.bottom ?? title.bottom) - 1) wrong.push(`${name}: figure ${i + 1} is not on a line of its own`); });
+      for (const n of row.querySelectorAll('.list-row-figures .num')) if (Math.abs(n.getBoundingClientRect().right - amount.right) > 1.5) wrong.push(`${name}: ${n.textContent} does not end under the profit`);
+    }
+    const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    return wide > 0 ? [...wrong, `the page is ${wide}px too wide`] : wrong;
+  });
+}
+
+/** Controls (issue #1795): a line tapped opens in its place, and Back leaves the page where it stands. */
+export async function keptControls(page: Page, base: string, theme: string): Promise<string[]> {
+  const period = { from: '2026-12-01', to: '2026-12-31', sales_count: 48, sales_minor: 14_400_000 };
+  await page.route('**/api/v1/retail/controls/**', (route) => {
+    const url = new URL(route.request().url());
+    const ask = (name: string) => url.searchParams.get(name) ?? '';
+    const chain = ask('group_by').split(',');
+    const answers: Record<string, object> = {
+      summary: { currency: 'UGX', period, previous: period, within_minutes: 10, cost_visible: false, cards: ['voided_sales', 'discounts'].map((metric) => ({ metric, tracked: true, count: 6, sales_affected: 6, value_minor: 1_800_000, previous_count: 2, previous_value_minor: 600_000, rate_per_100: '12.5', previous_rate_per_100: '4.0', share_of_sales_bp: 125 })) },
+      groups: { metric: ask('metric'), group_by: ask('group_by'), level: ask('level'), levels: chain, next_level: chain[chain.indexOf(ask('level')) + 1], currency: 'UGX', has_more: false, items: ['One', 'Two', 'Three', 'Four'].map((n) => ({ key: `u${n}`, label: `Test Seller ${n}`, count: 5, sales_affected: 5, value_minor: 1_500_000, sales_count: 18, rate_per_100: '27.8' })) },
+      records: { metric: ask('metric'), currency: 'UGX', has_more: false, items: [] },
+      patterns: { ...period, min_events: 3, min_out_of: 10, items: [] },
+    };
+    return route.fulfill({ json: answers[url.pathname.split('/').pop() ?? ''] ?? {} });
+  });
+  await openShop(page, base, '/staff/retail/controls', theme);
+  const line = page.locator('[data-tour=controls-tables] .rt-group-head, [data-tour=controls-tables] button').filter({ hasText: 'Test Seller Three' }).first();
+  await line.waitFor();
+  await line.evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 300));
+  const y = () => page.evaluate(() => Math.round(window.scrollY));
+  const before = await y();
+  await line.click();
+  await page.waitForFunction(() => new URLSearchParams(window.location.search).size > 0);
+  await page.waitForTimeout(400);
+  const opened = await y();
+  await page.goBack();
+  await page.waitForTimeout(400);
+  const back = await y();
+  return [...(before === 0 ? ['the page was never scrolled'] : []), ...(Math.abs(opened - before) > 1 ? [`opened: the page moved from ${before} to ${opened}`] : []), ...(Math.abs(back - opened) > 1 ? [`Back: the page stands at ${back}, it was left at ${opened}`] : [])];
 }

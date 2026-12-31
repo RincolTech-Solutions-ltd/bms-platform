@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { SettingRow } from '../../../app/ui/SettingRow';
 import { ChangedByOther, ChangedMeanwhile, useEditForm } from '../../../app/ui/edit-form';
 import { retail, type ExpenseCategory, type ExpenseItem } from '../../../api/retail';
 import { useToast } from './toast';
@@ -61,7 +62,6 @@ function RenameField<T extends { name?: string; version?: number }>({ label, rec
 }
 
 export function ItemRow({ category, item, busy, change }: { category: ExpenseCategory; item: ExpenseItem; busy: boolean; change: Change }) {
-  const id = useId();
   const version = item.version ?? 0;
   const words = (body: { name?: string; active?: boolean; requires_explanation?: boolean }) =>
     body.name !== undefined ? `Item ${item.name} renamed to ${body.name}`
@@ -78,11 +78,7 @@ export function ItemRow({ category, item, busy, change }: { category: ExpenseCat
       <RenameField label={`Rename ${item.name}`} record={item} disabled={busy}
         onSave={(name, run) => change(() => run((over) => retail.updateExpenseItem(category.id ?? '', item.id ?? '', { name }, over)), words({ name }))}
         onRead={async () => (await retail.listExpenseCategories()).flatMap((c) => c.items ?? []).find((i) => i.id === item.id)} />
-      <label htmlFor={id} style={{ fontWeight: 400 }}>
-        <input id={id} type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={item.requires_explanation === true} disabled={busy}
-          onChange={(e) => update({ requires_explanation: e.target.checked })} />
-        Needs an explanation when used
-      </label>
+      <SettingRow type="switch" title="Needs an explanation when used" checked={item.requires_explanation === true} disabled={busy} onChange={(e) => update({ requires_explanation: e.target.checked })} />
       <BusyButton busy={busy} type="button" className="btn-sm" onClick={() => update({ active: item.active === false })}>
         {item.active === false ? `Switch ${item.name} on` : `Switch ${item.name} off`}
       </BusyButton>

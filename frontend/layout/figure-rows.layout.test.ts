@@ -137,6 +137,8 @@ describe.each(['light', 'dark'])('Made so far of How my lending is doing, %s', (
     [320, ORDINARY, 1], [360, ORDINARY, 1], [390, ORDINARY, 1], [412, ORDINARY, 1],
     [320, LARGE, 1], [360, LARGE, 1], [390, LARGE, 1], [412, LARGE, 1],
     [320, ORDINARY, 1.3], [360, ORDINARY, 1.3], [412, ORDINARY, 1.3], [320, ORDINARY, 2],
+    // Twelve digits at twice the size (issue #1795): the amount gives way in size, the page never scrolls sideways.
+    [320, LARGE, 2], [360, LARGE, 2],
   ])('has nothing over anything else at %i wide, UGX %i, text %d times as large', async (width, minor, size) => {
     const page = await open('lending', width, minor, theme);
     await page.evaluate((s) => { document.documentElement.style.fontSize = `${s * 100}%`; }, size);

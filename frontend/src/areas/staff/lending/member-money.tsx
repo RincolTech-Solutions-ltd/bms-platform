@@ -4,6 +4,7 @@ import { investments, type Investment } from '../../../api/investments';
 import { lending, type Loan, type LoanListItem, type RepaymentResult } from '../../../api/lending';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { savings } from '../../../api/savings';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 import { showDate } from '../../../app/ui/DateField';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
@@ -160,13 +161,15 @@ export function ChooseLoan({ open, loans, onClose, onChoose }: { open: boolean; 
 export function TakePayment({ loan, onClose }: { loan: LoanListItem; onClose: () => void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const [receipt, setReceipt] = useState<RepaymentResult | null>(null);
+  const card = useRef<HTMLElement>(null);
+  useFromTheTop(receipt, card);
   const [round, setRound] = useState(0);
   useEffect(() => {
     heading.current?.focus();
     heading.current?.scrollIntoView?.({ block: 'nearest' });
   }, []);
   return (
-    <section className="rt-card" aria-labelledby="pay-title" data-testid="take-payment">
+    <section ref={card} className="rt-card kept-part" aria-labelledby="pay-title" data-testid="take-payment">
       <h2 id="pay-title" ref={heading} tabIndex={-1}>Payment on loan {loan.loan_no}</h2>
       {receipt
         ? <RepaymentReceipt result={receipt} currency={loan.currency} onNew={receipt.loan_status === 'active' ? () => { setReceipt(null); setRound((n) => n + 1); } : undefined} />

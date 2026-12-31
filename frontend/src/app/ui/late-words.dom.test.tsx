@@ -93,6 +93,17 @@ describe('useLateWords', () => {
     expect(said()).toBe(WORDS);
   });
 
+  it('waits for the end of a press outside the form too (issue #1795)', () => {
+    render(<><Phone /><a href="#next">Next</a></>);
+    type('071');
+    const next = screen.getByRole('link', { name: 'Next' });
+    fireEvent.pointerDown(next);
+    act(() => box().blur());
+    expect(said()).toBeNull();
+    fireEvent.click(next);
+    expect(said()).toBe(WORDS);
+  });
+
   it('is not held by a press that never ended', () => {
     render(<Phone />);
     type('071');

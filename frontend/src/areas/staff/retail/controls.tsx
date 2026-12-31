@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { retailControls, type ControlsCard, type ControlsGroup, type ControlsNarrowedRange, type ControlsRecord, type ControlsSummary, type Metric } from '../../../api/retail-controls';
 import { SkeletonList } from '../../../components/states';
 import { Covers } from '../covers';
@@ -23,6 +23,7 @@ import { ListFilter } from '../../../app/ui/ListHeader';
 import { PeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { useAddressRecord } from '../../../app/back';
+import { usePartInPlace } from '../../../app/ui/kept-place';
 import { useDrillOpen } from './drill-ui';
 import { ReadWaiting } from '../../../offline/saved-report';
 import { Amounts } from '../../../components/Amounts';
@@ -297,6 +298,9 @@ export function ControlsPage() {
   const [chain, setChainState] = useState<ControlsLevel[]>(() => readControlsChain(chainUser(me)));
   const drill = useDrillOpen(() => new Map(), () => true);
   const { open } = drill;
+  // A line opened, here or on Back, is in the address: the page stays where it was tapped (issue #1795).
+  const list = useRef<HTMLDivElement>(null);
+  usePartInPlace(list, '', [...open.keys()].join());
   const range = { from: days.from, to: days.to };
   const problem = rangeProblem(range.from, range.to);
   const base: Base = { branchId: all ? undefined : (branchId ?? undefined), from: range.from, to: range.to, withinMinutes: within };
@@ -360,7 +364,7 @@ export function ControlsPage() {
           </section>
 
           {!nothing && !(waiting && summary.fetchStatus === 'paused') && <Section title={words.title} hint={`${words.what(within)}${isLineMetric(chosen) ? '' : ' Person is whose sale it was; Approver is who cancelled it, took the goods back or wrote it off.'} Tap a line to open it.`}>
-            <div data-tour="controls-tables">
+            <div ref={list} data-tour="controls-tables">
               <GroupBy chain={chain} levels={CONTROLS_LEVELS} names={LEVEL_NAMES} tour="controls-group-by" onChange={(next) => setChain(next)} />
               {shown.length > 0 && ready && !waiting && (
                 <div className="rt-groups">

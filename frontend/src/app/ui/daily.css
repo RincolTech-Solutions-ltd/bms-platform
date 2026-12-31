@@ -71,6 +71,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A row with its figures under it: the title and the amount share the first line wherever both are whole there (issue #1795). */
+.row-list .list-row:has(> .list-row-amount):has(> .list-row-figures) > .list-row-text {
+  flex-basis: auto;
+}
+
 /* A word with the amount (Loss) goes over it where the two are wider than the row, as with very large text. */
 .row-list .list-row > .list-row-amount:has(.amount) {
   max-width: 100%;

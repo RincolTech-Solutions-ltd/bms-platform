@@ -13,6 +13,7 @@ import {
 } from './payables-state';
 import { SupplierField, useSuppliers, type SupplierOption } from './purchasing-ui';
 import { Gate, Problem, buttonAmount, money } from './ui';
+import { LineTable } from '../../../app/ui/LineTable';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { DateField } from '../../../app/ui/DateField';
@@ -41,29 +42,17 @@ export function MatchPanel({ match, checking, typed }: { match: SupplierBillMatc
     <section className="rt-card" aria-label="Check against the goods received" data-testid="bill-match" aria-busy={checking}>
       <h2>Checked against the goods received</h2>
       <div className="table-wrap" tabIndex={0}>
-        <table>
-          <thead>
-            <tr><th>Item</th><th className="num">Invoice says</th><th className="num">Received at</th><th className="num">Difference</th></tr>
-          </thead>
-          <tbody>
-            {(match.lines ?? []).map((l, i) => (
-              <tr key={l.receipt_line_id ?? i}>
-                <td>{l.description}</td>
-                <td className="num">{money(l.line_total_minor ?? 0)}</td>
-                <td className="num">{money(l.cleared_minor ?? 0)}</td>
-                <td className="num">{money(l.variance_minor ?? 0)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td><strong>Total</strong></td>
-              <td className="num"><strong><Amounts>{money(match.total_minor ?? 0)}</Amounts></strong></td>
-              <td className="num"><strong><Amounts>{money(match.cleared_minor ?? 0)}</Amounts></strong></td>
-              <td className="num"><strong><Amounts>{money(match.variance_minor ?? 0)}</Amounts></strong></td>
-            </tr>
-          </tfoot>
-        </table>
+        <LineTable
+          rows={match.lines ?? []}
+          keyOf={(l, i) => l.receipt_line_id ?? i}
+          foot="Total"
+          columns={[
+            { head: 'Item', is: 'item', cell: (l) => l.description },
+            { head: 'Invoice says', is: 'total', cell: (l) => money(l.line_total_minor ?? 0), sum: money(match.total_minor ?? 0) },
+            { head: 'Received at', is: 'more', num: true, cell: (l) => money(l.cleared_minor ?? 0), sum: money(match.cleared_minor ?? 0) },
+            { head: 'Difference', is: 'more', num: true, cell: (l) => money(l.variance_minor ?? 0), sum: money(match.variance_minor ?? 0) },
+          ]}
+        />
       </div>
       <p data-testid="bill-variance"><Amounts>{invoiceSentence(match.variance_minor)}</Amounts></p>
       <p className="hint">The business allows a difference of up to <Amounts>{money(match.tolerance_minor ?? 0)}</Amounts> without a reason.</p>

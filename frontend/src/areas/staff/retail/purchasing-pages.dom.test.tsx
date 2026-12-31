@@ -135,6 +135,11 @@ describe('the purchase order pages', () => {
     await waitFor(() => expect(screen.getAllByRole('status').some((s) => /Sent .* You can now receive goods against it/.test(s.textContent ?? ''))).toBe(true), wait);
     expect(await screen.findByRole('link', { name: 'Receive goods' }, wait)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Send to the supplier' })).toBeNull();
+    // Said once (issue #1795): the dark message alone, in a place that is read out, and the page itself says Sent.
+    const said = screen.getAllByText(/You can now receive goods against it/);
+    expect(said).toHaveLength(1);
+    expect(said[0]?.closest('.toast')).toBeTruthy();
+    expect(screen.getByText('Sent', { exact: true })).toBeTruthy();
   });
 
   it('says a large order waits for a second person, and keeps it a draft', async () => {
@@ -143,6 +148,10 @@ describe('the purchase order pages', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Send to the supplier' }, wait));
     await waitFor(() => expect(screen.getAllByRole('status').some((s) => /second person.*stays a draft/.test(s.textContent ?? ''))).toBe(true), wait);
 
+    // These words stay on the page, since nothing on the order says it waits, and no message says them again (issue #1795).
+    const waits = screen.getAllByText(/stays a draft/);
+    expect(waits).toHaveLength(1);
+    expect(waits[0]?.closest('.toast')).toBeNull();
     expect((await retail.getPurchaseOrder(draft.id ?? '')).status).toBe('draft');
     expect(screen.queryByRole('link', { name: 'Receive goods' })).toBeNull();
   });

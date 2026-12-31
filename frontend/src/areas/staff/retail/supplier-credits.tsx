@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
+import { LineTable } from '../../../app/ui/LineTable';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -102,33 +103,19 @@ export function SupplierCreditView({ credit, nameOf, payable }: { credit: Suppli
         ]}
       />
       <div className="table-wrap" tabIndex={0} data-tour="credit-detail-lines">
-        <table>
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th>Delivery</th>
-              {goods && <th className="num">Sent back</th>}
-              {goods && <th className="num">Credit for one</th>}
-              <th className="num">Credit</th>
-              {showCost && <th>What it did to the cost</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {lines.map((l, i) => (
-              <tr key={l.id ?? i}>
-                <td><ItemLink productId={l.product_id}>{l.description}</ItemLink></td>
-                <td>{l.receipt_no}</td>
-                {goods && <td className="num">{qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit)}</td>}
-                {goods && <td className="num">{money(l.unit_credit_minor ?? 0)}</td>}
-                <td className="num">{money(l.line_total_minor ?? 0)}</td>
-                {showCost && <td><Amounts>{costEffectWords(l)}</Amounts></td>}
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="row-total"><td colSpan={goods ? 4 : 2}><strong>Total</strong></td><td className="num"><strong><Amounts>{money(credit.total_minor ?? 0)}</Amounts></strong></td>{showCost && <td />}</tr>
-          </tfoot>
-        </table>
+        <LineTable
+          rows={lines}
+          keyOf={(l, i) => l.id ?? i}
+          foot="Total"
+          columns={[
+            { head: 'Item', is: 'item', cell: (l) => <ItemLink productId={l.product_id}>{l.description}</ItemLink> },
+            { head: 'Delivery', is: 'more', cell: (l) => l.receipt_no },
+            goods && { head: 'Sent back', is: 'qty', cell: (l) => qtyWords(l.unit_qty ?? l.qty ?? '0', l.unit) },
+            goods && { head: 'Credit for one', is: 'price', cell: (l) => money(l.unit_credit_minor ?? 0) },
+            { head: 'Credit', is: 'total', cell: (l) => money(l.line_total_minor ?? 0), sum: money(credit.total_minor ?? 0) },
+            showCost && { head: 'What it did to the cost', is: 'more', cell: (l) => costEffectWords(l) },
+          ]}
+        />
       </div>
     </section>
   );

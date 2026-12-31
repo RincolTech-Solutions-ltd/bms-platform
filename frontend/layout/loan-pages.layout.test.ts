@@ -110,6 +110,24 @@ describe.each([
     await p.close();
   });
 
+  it('shows the receipt of a repayment from the top of its card, clear of the bar (issue #1795)', async () => {
+    const p = await open('loan', width, height);
+    await p.route('**/api/v1/**', (route) => route.fulfill({ status: 201, json: { receipt_no: 'RC-BR1-000123', loan_status: 'active', allocation: [], balances: { total_outstanding_minor: 37_805_600 } } }));
+    await p.getByRole('button', { name: 'Record repayment' }).first().click();
+    const card = p.locator('section.kept-part');
+    await card.locator('form input').first().fill('1000000');
+    await card.locator('form').evaluate((f) => f.scrollIntoView({ block: 'end' }));
+    await card.locator('form button[type=submit]').click();
+    const confirm = p.locator('dialog[open]').getByRole('button').last();
+    if (await confirm.count()) await confirm.click();
+    await p.getByRole('heading', { name: 'Repayment recorded' }).waitFor();
+    await settle(card);
+    const [top, bar] = await p.evaluate(() => [document.querySelector('section.kept-part'), document.querySelector('.staff-bar')].map((e, i) => { const b = e?.getBoundingClientRect(); return Math.round((i === 0 ? b?.top : b?.bottom) ?? -1); }));
+    await p.close();
+    expect(top).toBeGreaterThanOrEqual(bar ?? 0);
+    expect(top).toBeLessThanOrEqual((bar ?? 0) + 40);
+  });
+
   it('opens a loan on what is still to pay, what is late and the next payment', async () => {
     const p = await open('loan', width, height);
     const box = await p.locator('.ln-still').boundingBox();

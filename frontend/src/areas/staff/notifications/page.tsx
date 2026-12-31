@@ -110,11 +110,14 @@ export function PushToggle({ push = defaultPush }: { push?: ReturnType<typeof cr
   const on = isOn(current);
   // Only a state the person can change shows an enabled switch: blocked, unsupported and not offered are explained instead.
   const usable = current === 'on' || current === 'off';
+  // Not read yet, or not read: no switch at all (issue #1795). The words under it say which.
+  const known = current !== undefined && !state.isError;
   return (
     <div className="stack">
       <SettingRow
+        type="switch"
         title="Notifications on this device"
-        role="switch"
+        unknown={!known}
         checked={on}
         disabled={!usable || change.isPending}
         onChange={(e) => start(e.target.checked)}

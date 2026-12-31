@@ -255,7 +255,7 @@ export function ProfitDrill({ at = '', shop, shopName, basis, onBasis }: { at?: 
                     <ListRow
                       key={r.start}
                       title={r.title}
-                      meta={<span className="pd-meta"><span>Sales <Amounts>{money(r.figures?.sales_minor ?? 0)}</Amounts></span> <span>Cost of goods <Amounts>{money(r.figures?.cost_minor ?? 0)}</Amounts></span> <span>Gross profit <Amounts>{profitWords(r.figures?.gross_minor ?? 0)}</Amounts></span> <span>{marginWords(r.margin)}</span></span>}
+                      figures={[['Sales', money(r.figures?.sales_minor ?? 0)], ['Cost of goods', money(r.figures?.cost_minor ?? 0)], ['Gross profit', profitWords(r.figures?.gross_minor ?? 0)], ['Profit', marginWords(r.margin)]]}
                       amount={profitWords(r.amount)}
                       onClick={() => openRow(r.start, r.title)}
                     />

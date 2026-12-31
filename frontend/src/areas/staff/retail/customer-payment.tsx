@@ -99,7 +99,9 @@ export function PaymentPanel({ form, open, branches, today, busy, error, entry, 
   const shown = settledPayment(form, open, today);
   const problem = paymentProblem(shown, open, today);
   const typed = useTypedBox();
-  const said = useLateWords(typed, form.amount.trim() === '' ? null : problem, form.branchId === '' ? NO_BOX : /^(pay-amount$|alloc-)/);
+  // The branch and the date are chosen, not typed: with a right amount typed the words would be the same (issue #1795).
+  const chosen = problem !== null && problem === paymentProblem({ ...shown, amount: '1', manual: false }, open, today);
+  const said = useLateWords(typed, form.amount.trim() === '' ? null : problem, chosen ? NO_BOX : /^(pay-amount$|alloc-)/);
   const preview = !form.manual && problem === null ? oldestFirst(open, buildPaymentRequest(shown).amount_minor, shown.paidOn).parts : [];
   const rowOf = (saleId: string): ManualRow => form.rows.find((r) => r.saleId === saleId) ?? { saleId, text: '' };
   const setRow = (saleId: string, text: string) =>

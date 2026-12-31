@@ -494,13 +494,13 @@ export function Setup() {
           <h2 id="staff-may">Your staff</h2>
           <ul className="set-list">
             <li id="reports">
-              <SettingRow title="Let staff run reports" checked={current.reports_enabled === true} disabled={busy} aria-describedby="reports-hint" onChange={(e) => setReports(e.target.checked)} />
+              <SettingRow type="switch" title="Let staff run reports" checked={current.reports_enabled === true} disabled={busy} aria-describedby="reports-hint" onChange={(e) => setReports(e.target.checked)} />
               {told('reports')}
               <div id="reports-hint"><Hint>Made in the background and kept for 30 days: {reportsWording(me.modules)}.</Hint></div>
             </li>
             {hasRetail(me.modules) && me.is_owner === true && (
               <li>
-                <SettingRow title="Salespeople can see and change the savings amount" checked={current.salespeople_see_savings_amount === true} disabled={busy}
+                <SettingRow type="switch" title="Salespeople can see and change the savings amount" checked={current.salespeople_see_savings_amount === true} disabled={busy}
                   aria-describedby="salespeople-savings-hint" onChange={(e) => setSalespeopleSavings(e.target.checked)} />
                 {told('savings')}
                 <div id="salespeople-savings-hint">
@@ -514,7 +514,7 @@ export function Setup() {
             )}
             {hasRetail(me.modules) && me.is_owner === true && (
               <li id="change-reasons">
-                <SettingRow title="Ask for a reason when something changes" checked={current.require_change_reasons === true} disabled={busy}
+                <SettingRow type="switch" title="Ask for a reason when something changes" checked={current.require_change_reasons === true} disabled={busy}
                   aria-describedby="change-reasons-hint" onChange={(e) => setChangeReasons(e.target.checked)} />
                 {told('reasons')}
                 <div id="change-reasons-hint">

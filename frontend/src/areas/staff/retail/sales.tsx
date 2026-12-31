@@ -3,6 +3,7 @@ import { isSavedCopy } from '../../../offline/read-cache';
 import { Link, createLazyRoute, useRouter } from '@tanstack/react-router';
 import { BranchLink, BuyerLink, ItemLink, useAddress, useBuyerOpens } from './screen-link';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { LineTable } from '../../../app/ui/LineTable';
 import { Highlight, NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RetailError, businessToday, retail, type Sale, type SalePayment, type SalesQuery, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
@@ -149,45 +150,38 @@ export function SaleList({ items, today, onOpen, credit, branchOf, term = '', ac
 export interface SaleLineRow { sale: Sale; line: NonNullable<Sale['lines']>[number] }
 
 /**
- * The lines of one sale, or of every sale of a day (issue #1018), as a table: shared by the opened sale and the All
+ * The lines of one sale, or of every sale of a day (issue #1018), as a LineTable: shared by the opened sale and the All
  * row's day lines, so the unit, price and phone layout of a line never drift between the two. A caller with more
  * than one sale on a row (SaleLines) adds its own columns after Total.
  */
-export function SaleLinesTable({ rows, phone, extra }: {
+export function SaleLinesTable({ rows, extra }: {
   rows: SaleLineRow[];
-  phone: boolean;
   extra?: { head: string; cell: (row: SaleLineRow) => ReactNode }[];
 }) {
   return (
-    <div className="table-wrap" tabIndex={0}><table>
-      <thead>
-        <tr>
-          <th>Item</th>
-          {!phone && <th className="num">Qty</th>}
-          {!phone && <th className="num">Selling price</th>}
-          <th className="num">Total</th>
-          {!phone && extra?.map((e) => <th key={e.head}>{e.head}</th>)}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map(({ sale, line: l }) => (
-          <tr key={`${sale.id}-${l.id ?? l.line_no}`}>
-            <td>
-              <ItemLink productId={l.product_id} branch={sale.branch_id}>{l.description}</ItemLink>
-              {phone && <><br /><span className="hint">{enteredQty(l)} at <Amounts>{money(enteredPriceMinor(l))}</Amounts></span></>}
-              {l.price && <><br /><span className="hint" data-testid="price-note"><Amounts>{receiptNote(l, money)}</Amounts></span></>}
-              {/* Issue #1277: the shop's stock of the item just after this line, sent on the read of one sale to a stock reader. */}
-              {l.left_after_qty !== undefined && <><br /><span className="hint" data-testid="left-after">Left after this sale: {showQty(l.left_after_qty)}</span></>}
-              {phone && extra?.map((e) => <span key={e.head} className="hint"><br />{e.cell({ sale, line: l })}</span>)}
-            </td>
-            {!phone && <td className="num">{enteredQty(l)}</td>}
-            {!phone && <td className="num">{money(enteredPriceMinor(l))}</td>}
-            <td className="num">{money(l.line_total_minor ?? 0)}</td>
-            {!phone && extra?.map((e) => <td key={e.head}>{e.cell({ sale, line: l })}</td>)}
-          </tr>
-        ))}
-      </tbody>
-    </table></div>
+    <div className="table-wrap" tabIndex={0}>
+      <LineTable
+        rows={rows}
+        keyOf={({ sale, line: l }) => `${sale.id}-${l.id ?? l.line_no}`}
+        columns={[
+          {
+            head: 'Item', is: 'item',
+            cell: ({ sale, line: l }) => (
+              <>
+                <ItemLink productId={l.product_id} branch={sale.branch_id}>{l.description}</ItemLink>
+                {l.price && <><br /><span className="hint" data-testid="price-note"><Amounts>{receiptNote(l, money)}</Amounts></span></>}
+                {/* Issue #1277: the shop's stock of the item just after this line, sent on the read of one sale to a stock reader. */}
+                {l.left_after_qty !== undefined && <><br /><span className="hint" data-testid="left-after">Left after this sale: {showQty(l.left_after_qty)}</span></>}
+              </>
+            ),
+          },
+          { head: 'Qty', is: 'qty', cell: ({ line }) => enteredQty(line) },
+          { head: 'Selling price', is: 'price', cell: ({ line }) => money(enteredPriceMinor(line)) },
+          { head: 'Total', is: 'total', cell: ({ line }) => money(line.line_total_minor ?? 0) },
+          ...(extra ?? []).map((e) => ({ ...e, is: 'more' as const, bare: true })),
+        ]}
+      />
+    </div>
   );
 }
 
@@ -195,7 +189,6 @@ export function SaleLinesTable({ rows, phone, extra }: {
 export function SaleDetail({ sale, today, branchName, titled = false, children }: { sale: Sale; today: string; branchName?: string; /** The page's own title is the sale's number and state (useSaleTitle). */ titled?: boolean; /** What is done with the sale most, right under its amount (issue #1509): Record payment and Share receipt. */ children?: ReactNode }) {
   const state = saleState(sale, today);
   const canProfit = useProfitAccess();
-  const phone = useIsPhone();
   // ADR-122: how far from the shop the sale was made, for the owner only; a seller never asks.
   const { me } = useStaff();
   const where = useEntryDistances('sale', [sale.id ?? ''], holdsAt(me, ENTRY_LOCATION, sale.branch_id)).get(sale.id ?? '');
@@ -227,7 +220,7 @@ export function SaleDetail({ sale, today, branchName, titled = false, children }
         note={owes ? `of ${money(sale.total_minor ?? 0)}, ${due}` : `${methodLabel(sale.payment_method)}, ${shortRange(sale.sale_date ?? '', sale.sale_date ?? '', today)}`}
       />
       {children}
-      <SaleLinesTable phone={phone} rows={(sale.lines ?? []).map((line) => ({ sale, line }))} />
+      <SaleLinesTable rows={(sale.lines ?? []).map((line) => ({ sale, line }))} />
       <div className="table-wrap facts-table"><table>
         <tbody>
           <tr><td>Total</td><td className="num">{money(sale.total_minor ?? 0)}</td></tr>
@@ -413,7 +406,6 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false }:
 }) {
   const { query, items } = useSales({ ...filter, from: sel.from, to: sel.to }, true);
   const offline = useReportOffline();
-  const phone = useIsPhone();
   // Issue #1287: a Return column only for someone who may take goods back somewhere; each cell checks the sale's own branch.
   const { me } = useStaff();
   const returnsHere = !offline && canUse(me, 'returns') && (me.branches ?? []).some((b) => holdsAt(me, SALE_RETURN, b.id));
@@ -453,7 +445,6 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false }:
           {!whole && hasNextPage && <p className="rt-group-note">The lines of the newest {salesCount(items.length)} so far. Show more for older ones.</p>}
           <SearchResults fetching={query.isPlaceholderData}>
           <SaleLinesTable
-            phone={phone}
             rows={rows}
             extra={[
               { head: 'Day', cell: ({ sale }) => `${showDate(sale.sale_date)}, ${saleTime(sale.created_at)}` },

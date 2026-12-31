@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { lending, type Loan, type LoanSchedule, type LoanScheduleRow, type LoanTransaction, type RepaymentResult } from '../../../api/lending';
 import { businessToday } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { Sheet } from '../../../app/ui/Sheet';
 import { useIsPhone } from '../../../components/side-menu';
@@ -346,6 +347,8 @@ function ServicingView({ loan, memberName, phone: number }: { loan: Loan; member
   const toForm = useCallback(() => heading.current?.focus(), []);
   const [open, setOpen] = useState<LoanAction | null>(null);
   const [receipt, setReceipt] = useState<RepaymentResult | null>(null);
+  const card = useRef<HTMLElement>(null);
+  useFromTheTop(open === 'repay' ? receipt : null, card);
   const [round, setRound] = useState(0);
   const [waiving, setWaiving] = useState<LoanScheduleRow | null>(null);
   const schedule = useQuery({ queryKey: ['lending', 'loan', loanId, 'schedule'], queryFn: () => lending.getSchedule(loanId), enabled: loan.status !== 'approved' });
@@ -362,7 +365,7 @@ function ServicingView({ loan, memberName, phone: number }: { loan: Loan; member
       <LoanHeader loan={loan} memberName={memberName} phone={number} schedule={schedule.data} />
       <LoanActions actions={actions} open={open} onChoose={choose} toForm={toForm} />
       {open && (
-        <section aria-label={ACTION_LABELS[open]} className="rt-card">
+        <section ref={card} aria-label={ACTION_LABELS[open]} className="rt-card kept-part">
           <h2 ref={heading} tabIndex={-1}>{ACTION_LABELS[open]}</h2>
           {open === 'repay' &&
             (receipt ? (
