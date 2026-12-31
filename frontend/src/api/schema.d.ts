@@ -19387,6 +19387,7 @@ export interface components {
             savings_minor?: number;
             yesterday?: components["schemas"]["RetailEveningCompare"];
         };
+        /** @description What was sold at each price list, net of goods taken back, the most first; absent when nothing was, and on a copy sent before issue #1817 */
         RetailEveningSoldAtList: {
             name?: string;
             /** Format: int64 */
