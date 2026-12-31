@@ -12,6 +12,7 @@ import com.rincoltech.bms.retail.stock.RetailBooks.Posting;
 import com.rincoltech.bms.retail.stock.StockLedger;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,6 +21,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -291,6 +293,62 @@ class JdbcStockLedger implements StockLedger {
                           LEFT JOIN retail_stock_balances b ON b.product_id = p.id AND b.branch_id = ?
                          WHERE p.id = ?
                         """).params(branchId, productId).query(Long.class).single();
+    }
+
+    /** A movement that left at the average, which it carries. */
+    private record LastOut(Timestamp at, UUID id, long costMinor) {}
+
+    /** One movement and what the branch held before it. */
+    private record Past(BigDecimal qty, long costMinor, boolean historical, BigDecimal before) {}
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public OptionalLong averageCostAt(UUID branchId, UUID productId, Instant at) {
+        // Goods sent back to a supplier leave at what they were received at, so they do not say the average.
+        LastOut last = jdbc.sql("""
+                        SELECT occurred_at, id, unit_cost_minor FROM retail_stock_movements
+                         WHERE branch_id = ? AND product_id = ? AND occurred_at <= ? AND qty < 0 AND NOT historical
+                           AND kind IN ('sale', 'usage', 'damage', 'transfer_out')
+                         ORDER BY occurred_at DESC, id DESC LIMIT 1
+                        """)
+                .params(branchId, productId, Timestamp.from(at))
+                .query((rs, n) -> new LastOut(
+                        rs.getTimestamp("occurred_at"), rs.getObject("id", UUID.class), rs.getLong("unit_cost_minor")))
+                .optional()
+                .orElse(null);
+        // What the branch held before each movement is counted back from what it holds now, so nothing older is read.
+        String since = last == null ? "" : " AND (m.occurred_at, m.id) > (:since, :id)";
+        var read = jdbc.sql("SELECT * FROM (SELECT m.occurred_at, m.id, m.qty, m.unit_cost_minor, m.historical,"
+                        + " b.qty - sum(m.qty) OVER (ORDER BY m.occurred_at DESC, m.id DESC) AS before"
+                        + " FROM retail_stock_movements m JOIN retail_stock_balances b"
+                        + " ON b.tenant_id = m.tenant_id AND b.branch_id = m.branch_id AND b.product_id = m.product_id"
+                        + " WHERE m.branch_id = :branch AND m.product_id = :product" + since
+                        + ") x WHERE occurred_at <= :at ORDER BY occurred_at, id")
+                .param("branch", branchId)
+                .param("product", productId)
+                .param("at", Timestamp.from(at));
+        if (last != null) {
+            read = read.param("since", last.at()).param("id", last.id());
+        }
+        Long average = last == null ? null : last.costMinor();
+        for (Past m : read.query((rs, n) -> new Past(
+                        rs.getBigDecimal("qty"),
+                        rs.getLong("unit_cost_minor"),
+                        rs.getBoolean("historical"),
+                        rs.getBigDecimal("before")))
+                .list()) {
+            if (m.historical()) {
+                average = null;
+            } else if (average != null || m.before().signum() <= 0 && m.qty().signum() > 0) {
+                average = Quantities.average(
+                                m.before(),
+                                average == null ? 0 : average,
+                                m.qty(),
+                                Quantities.value(m.qty(), m.costMinor()))
+                        .averageMinor();
+            }
+        }
+        return average == null ? OptionalLong.empty() : OptionalLong.of(average);
     }
 
     @Override

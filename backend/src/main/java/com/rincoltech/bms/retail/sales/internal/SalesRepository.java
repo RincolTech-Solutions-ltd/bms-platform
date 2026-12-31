@@ -881,6 +881,40 @@ class SalesRepository {
         return out;
     }
 
+    /** A line of a sale as it was sold, per unit of sale, and the buying price of one base unit it is judged by when it is corrected. */
+    record SoldLine(UUID productId, UUID unitId, long priceMinor, long costMinor) {}
+
+    /**
+     * The lines of a sale by number, each with the buying price saved when its price was given (issue #1790): on a sale that is
+     * itself a correction, that of the first sale of the chain from which the line has kept its price, since each correction
+     * saves the average of its own day. A line saved with a buying price of 0 had none, and is left out.
+     */
+    Map<Integer, SoldLine> soldLines(UUID saleId) {
+        Map<Integer, SoldLine> out = new HashMap<>();
+        jdbc.sql("""
+                        WITH RECURSIVE kept AS (
+                            SELECT s.replaces_sale_id, l.line_no, l.product_id, l.sale_unit_id,
+                                   coalesce(l.sale_unit_price_minor, l.unit_price_minor) AS price, l.unit_cost_minor, 0 AS back
+                              FROM retail_sale_lines l JOIN retail_sales s ON s.id = l.sale_id WHERE s.id = ?
+                            UNION ALL
+                            SELECT s.replaces_sale_id, l.line_no, l.product_id, l.sale_unit_id, k.price, l.unit_cost_minor, k.back + 1
+                              FROM kept k JOIN retail_sales s ON s.id = k.replaces_sale_id
+                              JOIN retail_sale_lines l ON l.sale_id = s.id AND l.line_no = k.line_no
+                             WHERE coalesce(l.sale_unit_price_minor, l.unit_price_minor) = k.price)
+                        SELECT DISTINCT ON (line_no) line_no, product_id, sale_unit_id, price, unit_cost_minor
+                          FROM kept WHERE unit_cost_minor > 0 ORDER BY line_no, back DESC
+                        """).param(saleId).query(rs -> {
+            out.put(
+                    rs.getInt("line_no"),
+                    new SoldLine(
+                            rs.getObject("product_id", UUID.class),
+                            rs.getObject("sale_unit_id", UUID.class),
+                            rs.getLong("price"),
+                            rs.getLong("unit_cost_minor")));
+        });
+        return out;
+    }
+
     Optional<OrderFee> orderFee(UUID saleId) {
         return jdbc.sql("""
                         SELECT id, order_no, fee_entry_id, delivery_fee_minor, fee_method, fee_paid_at IS NOT NULL AS paid

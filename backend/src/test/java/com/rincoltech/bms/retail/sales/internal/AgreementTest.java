@@ -44,7 +44,8 @@ class AgreementTest {
         assertThat(Agreement.ofOrder(rolls(null, 9_000, null), false).needsNoListPrice())
                 .isTrue();
         // A corrected sale is not an order.
-        assertThat(new Agreement("list", null, null, false).needsNoListPrice()).isFalse();
+        assertThat(new Agreement("list", null, null, false, null).needsNoListPrice())
+                .isFalse();
     }
 
     @Test
