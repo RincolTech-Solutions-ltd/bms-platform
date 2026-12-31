@@ -1079,7 +1079,12 @@ class RetailListPriceFloorIT extends IntegrationTest {
 
     @Test
     void aLineWithoutASavedBuyingPriceIsJudgedByTodays() {
-        UUID item = item("KEPT-NONE", 0, 9_000);
+        UUID item = item("KEPT-NONE", 5_000, 9_000);
+        // Stock whose buying price nobody knew, as old records brought it in; the item page has asked for one since.
+        TestDatabase.owner()
+                .sql("UPDATE retail_stock_balances SET avg_cost_minor = 0 WHERE tenant_id = ? AND product_id = ?")
+                .params(t.tenantId(), item)
+                .update();
         JsonNode sale = created(walkIn(item, piece, "3", 400L, STAFF));
         assertThat(keptOk(sale, null, "4", 400, EDITOR)).isTrue();
         bought(item, "5000", 8_000);
