@@ -72,6 +72,7 @@ knows: whether anything ever left it. Three things make that hard to say:
    waits is on the phone all along: it stays marked, and the next Fix opens it.
    **The page of the form may be open already.** A form that is on the screen reads the draft when it is told of it (`sayRestored`). What reads it only as it opens (Count stock, the price of an item) is opened
    again, and what stands in the place of a form (the last one is saved, or waits on this phone, or the two buttons of a sale) makes way for it (`useWhenRestored`).
+   **While a save of that form has no answer yet, Fix does not open it.** The entry says so ("Wait a moment, then tap Fix again."), and nothing is marked, switched or taken off (`beingSaved`); a save that begins while Fix is at work ends before the form opens (`savesEnded`).
 14. **To the one who just discarded it, "Discarded. It is not sent." (issue #1815)** "This was discarded already" is for an entry that another tab or an earlier visit discarded.
 
 ## Consequences

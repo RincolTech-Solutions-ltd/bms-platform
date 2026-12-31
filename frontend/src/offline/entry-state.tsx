@@ -12,7 +12,7 @@ import { exponentOf, formatMinor, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
 import type { SettledHow } from './store';
 import { BEING_CHANGED_WORDS, LEAVE_IT, emptyForm, formHas, leaveAsItWas } from './being-changed';
-import { draftInProgress, dropHeldDraft, holdDraft, keepForFix, newIdempotencyKey, sayRestored } from '../areas/staff/retail/idempotency';
+import { beingSaved, draftInProgress, dropHeldDraft, holdDraft, keepForFix, newIdempotencyKey, savesEnded, sayRestored } from '../areas/staff/retail/idempotency';
 import { DAY_FIELDS, fixDraftOf } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
 import { beingChanged, KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, neverSent, newItemRef, recordNoun, sinceWords, usedBy, waitsOnWords, type OutboxItem } from './outbox';
@@ -135,6 +135,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
   const [asking, setAsking] = useState(false);
   const [askingNew, setAskingNew] = useState(false);
   const [formInUse, setFormInUse] = useState(false);
+  const [stillSaving, setStillSaving] = useState(false);
   const [notChanged, setNotChanged] = useState(false);
   const [shopNot, setShopNot] = useState<'held' | 'gone' | null>(null);
   const [fixing, setFixing] = useState(false);
@@ -210,6 +211,10 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
     // What the last tap said is not about this one.
     setFormInUse(false);
     setNotChanged(false);
+    setShopNot(null);
+    // Another entry of that form is on its way (fifth review of #1818): nothing is marked, switched or taken off until it has its answer.
+    setStillSaving(beingSaved(fix.draftName));
+    if (beingSaved(fix.draftName)) return;
     /** False when a screen holds the shop since it was asked: said here, and Fix opens the form once the shop can be switched. */
     const inItsShop = (): boolean => {
       const held = elsewhere && staff.chooseBranch?.(item.branchId) === false;
@@ -241,6 +246,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       setNotChanged(false);
       const form = newIdempotencyKey();
       const begun = await offline?.engine.change(item.id, form).catch(() => undefined);
+      if (begun) await savesEnded(fix.draftName);
       const kept = begun ? keepForFix(fix.draftName, draft, undefined, form) : null;
       // No room for the draft: the entry waits as it did.
       if (begun && kept === null) await offline?.engine.leaveAsItWas(item.id).catch(() => undefined);
@@ -262,6 +268,8 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
     const settled = elsewhere ? await offline?.engine.settledAs(item.id).catch(() => undefined) : undefined;
     const there = settled !== undefined || inItsShop();
     const back = there ? await takeOff('fixed') : undefined;
+    // A save that began in the form meanwhile ends there first; the draft is in the tab, held.
+    if (back) await savesEnded(fix.draftName);
     busy.current = false;
     if (back) return open(true);
     dropHeldDraft(fix.draftName);
@@ -289,6 +297,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       {noCostAccess && !maybeRecorded && <p className="muted" data-testid="needs-cost-discard">Ask the owner to add this item, then Discard it here.</p>}
       {stalePrice && !maybeRecorded && !online && <p className="muted" data-testid="stale-price-online"><Reach>Fix it when the phone is back online: the price is then read again.</Reach></p>}
       {formInUse && <p role="alert">That form has other work in it. Save or clear it first, then tap {reused ? 'This is a new entry' : 'Fix'} again.</p>}
+      {stillSaving && <p role="alert">{`${item.entry?.kind === 'stocktake' ? 'Your count' : 'The last entry from that form'} is still being saved. Wait a moment, then tap ${reused ? 'This is a new entry' : 'Fix'} again.`}</p>}
       {notChanged && <p role="alert">{NOT_CHANGED_WORDS}</p>}
       {shopNot === 'gone' && (
         <p role="alert">

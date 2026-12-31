@@ -10,7 +10,7 @@ import { Reach, useCutOffWords, useSentWhenWords } from './not-the-internet';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
 import { DiscardedHere, WentMeanwhile } from './store';
 import { waitsOn, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
-import { draftKey, newIdempotencyKey, spendKey, useWhenRestored } from '../areas/staff/retail/idempotency';
+import { draftKey, newIdempotencyKey, spendKey, useWhenRestored, whileSaved } from '../areas/staff/retail/idempotency';
 import { useOptionalStaff } from '../areas/staff/context';
 import { Amounts } from '../components/Amounts';
 
@@ -193,18 +193,19 @@ export function useEntrySave(): EntrySave {
   const branchName = useBranchName();
   const [kept, setKept] = useState<OutboxItem | null>(null);
   // Fix of an entry of this form from the list, this one or another: the panel would cover the form that has it now.
-  useWhenRestored(kept?.entry?.fix?.draftName, () => setKept(null));
+  // Asked by the last save and not by `kept`, which may not be drawn yet when Fix opens the form as soon as that save ends.
   const last = useRef<{ name?: string; key: string } | null>(null);
+  useWhenRestored((name) => name === last.current?.name, () => setKept(null));
   const replaced = useCallback(() => {
     const now = last.current?.name === undefined ? null : draftKey(last.current.name);
     return now !== null && now !== last.current?.key;
   }, []);
-  const save = useCallback(
-    async <T,>({ formKey, ...spec }: FormEntry, send: () => Promise<T>): Promise<T | Kept> => {
+  const send = useCallback(
+    async <T,>({ formKey, ...spec }: FormEntry, request: () => Promise<T>): Promise<T | Kept> => {
       last.current = { name: spec.fix?.draftName, key: formKey ?? spec.key };
       // When the save began: an entry kept on the phone is dated by it, even one whose online answer was lost (#839 review).
       const madeAt = spec.madeAt ?? new Date();
-      if (!offline) return send();
+      if (!offline) return request();
       // Issue #1741: it changes an entry that waits on the phone. That one was never sent, so it goes from the outbox now too, never from here: whatever
       // the answer, what was typed is in the list then, and the two change places in one step.
       const old = await offline.engine.changing(spec.key);
@@ -223,7 +224,7 @@ export function useEntrySave(): EntrySave {
       } catch (e) {
         // Online, an entry that cannot be made for the phone is still sent as it always was; offline there is nothing to send.
         if (old || !offline.connectivity.online()) throw e;
-        return send();
+        return request();
       }
       // The entry already on the phone under this key, if any: the outbox adds and never writes over.
       const earlier = (again = true) => {
@@ -291,7 +292,7 @@ export function useEntrySave(): EntrySave {
         // A save never waits longer than ENTRY_ANSWER_MS (the 8 seconds a sale waits, issue #812): with no answer by then the
         // entry is left on the phone under the same key, with when it was made, and the late answer and the outbox's send are
         // one record (the key covers the request without its offline block).
-        const answer = await answerWithin(send(), ENTRY_ANSWER_MS);
+        const answer = await answerWithin(request(), ENTRY_ANSWER_MS);
         if (held) await offline.engine.formAnswered(item.id).catch(() => undefined);
         return answer;
       } catch (e) {
@@ -306,6 +307,11 @@ export function useEntrySave(): EntrySave {
     },
     [offline, branchName, replaced],
   );
+  // Fix opens no form of this name until it ends.
+  const save = useCallback(<T,>(spec: FormEntry, online: () => Promise<T>): Promise<T | Kept> => {
+    const name = spec.fix?.draftName;
+    return name === undefined ? send(spec, online) : whileSaved(name, send(spec, online));
+  }, [send]);
   const another = useCallback(() => setKept(null), []);
   return { offlineMode: offline !== null && !online, save, kept, another, replaced };
 }

@@ -43,7 +43,7 @@ import { KeptOnPhone, isKept, refusedForCertain, useEntrySave } from '../../../o
 import { keptWords, type Kept } from '../../../offline/entries';
 import { lastOnline } from '../../../offline/connectivity';
 import { newItemsOf } from '../../../offline/catalogue';
-import { draftKey, forgetDraft, newIdempotencyKey, restoredDraft, useWhenRestored } from './idempotency';
+import { draftKey, forgetDraft, newIdempotencyKey, restoredDraft, useWhenRestored, whileSaved } from './idempotency';
 import { Reach } from '../../../offline/not-the-internet';
 
 // Stock-take (FR-RET-08): count the products of a branch, review the variance the server works
@@ -488,7 +488,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         reviewedAt.current = { occurred_at: new Date().toISOString(), online_as_of: asOf };
         return phoneReview(valid, new Map((stock.data ?? []).map((r) => [r.product_id ?? '', r])), branchId);
       }
-      return retail.createStocktake({ branch_id: branchId, lines: valid });
+      // For someone who may not commit, this sends the count to the owner.
+      return whileSaved(COUNT_FIX_DRAFT, retail.createStocktake({ branch_id: branchId, lines: valid }));
     },
     onSuccess: (st) => {
       if (!st) return show(CHANGED_ELSEWHERE, 'info');
@@ -583,7 +584,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // setDone there is the list of counted items, not a success note
   const commit = useMutation({
     meta: { what: 'The stock count' },
-    mutationFn: (acknowledged: string[]) => savingCount(draft?.id ?? '', retail.commitStocktake(draft?.id ?? '', acknowledged)),
+    mutationFn: (acknowledged: string[]) => whileSaved(COUNT_FIX_DRAFT, savingCount(draft?.id ?? '', retail.commitStocktake(draft?.id ?? '', acknowledged))),
     // Re-review of #1071 (ADR-158): the review has no Keep the app number, so the items the server names go back to the sheet
     // empty, with a line saying so; nothing was saved, and the review made here is thrown away.
     onError: (e) => {
@@ -1120,7 +1121,10 @@ export function StocktakePage() {
   // Fix put a count back (issue #1815): the sheet takes one in only as it opens, so it opens again, also when the page was open already. The counts typed
   // here are on the phone as they are typed and come back with it, and what the address asked for was for the first sheet.
   const [round, setRound] = useState(0);
-  useWhenRestored(COUNT_FIX_DRAFT, () => setRound((n) => n + 1));
+  // In two steps: a save that ended just now has first to take what went in off the sheet that is there, and so off this device, where the next one reads it.
+  const [asked, setAsked] = useState(0);
+  useWhenRestored(COUNT_FIX_DRAFT, () => setAsked((n) => n + 1));
+  useEffect(() => setRound(asked), [asked]);
   const fresh = round === 0 && branchId !== null && branchId === (opened ?? branchId);
   return (
     <Gate screen="stocktake" title={WORDS.countStock}>

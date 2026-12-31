@@ -39,6 +39,30 @@ interface Saved<T> { key: string; draft: T; sent?: string }
  */
 const leaving = new Set<string>();
 export const holdDraft = (name: string): void => void leaving.add(name);
+/**
+ * The saves of the form under each draft name that have no answer yet (fifth review of #1818). Fix opens no form beside one: the end of the save would come to
+ * a form that holds another entry by then, or to one that is gone. Kept for the app and not the form, so it holds when the page was left too.
+ */
+const saves = new Map<string, Set<Promise<void>>>();
+export const beingSaved = (name: string): boolean => saves.has(name);
+/** Counts `save` as one of the form under `name` until it ends, however it ends. Every request gives up by itself (`answerWithin`, WRITE_DEADLINE_MS). */
+export function whileSaved<T>(name: string, save: Promise<T>): Promise<T> {
+  const all = saves.get(name) ?? new Set();
+  const over = () => {
+    all.delete(ended);
+    if (all.size === 0) saves.delete(name);
+  };
+  const ended: Promise<void> = save.then(over, over);
+  saves.set(name, all.add(ended));
+  return save;
+}
+/** For a save that began while Fix was at work: resolves once none is left, and the form has done what it does at the end of one. */
+export async function savesEnded(name: string): Promise<void> {
+  while (beingSaved(name)) {
+    await Promise.all(saves.get(name) ?? []);
+    await new Promise((done) => setTimeout(done, 0));
+  }
+}
 const DRAFT_DROPPED = 'retail-draft-dropped';
 /** The entry stays on the phone: its draft goes, and a form that opened meanwhile keeps what was typed in it as its own. */
 export function dropHeldDraft(name: string): void {
