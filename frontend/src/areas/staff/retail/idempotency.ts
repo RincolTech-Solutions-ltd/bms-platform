@@ -32,10 +32,25 @@ function tabStore(): DraftStore | null {
 /** `sent`: the business day the key first went to the server; from then on its body must not change under it (#670). */
 interface Saved<T> { key: string; draft: T; sent?: string }
 
+/**
+ * The drafts that Fix has kept in the tab while their entries are still being taken off the phone (issue #1815). Until that is done no form reads one, writes
+ * over it or drops it, whichever page opens meanwhile: were the entry to stay after all, it would stand in the list and in a form at once. The draft itself
+ * is in the tab all along, so an app that closes in between loses nothing.
+ */
+const leaving = new Set<string>();
+export const holdDraft = (name: string): void => void leaving.add(name);
+const DRAFT_DROPPED = 'retail-draft-dropped';
+/** The entry stays on the phone: its draft goes, and a form that opened meanwhile keeps what was typed in it as its own. */
+export function dropHeldDraft(name: string): void {
+  leaving.delete(name);
+  forgetDraft(name);
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DRAFT_DROPPED, { detail: name }));
+}
+
 /** The saved draft and key under `name`, or a fresh key and `initial` when none is readable. */
 export function loadDraft<T>(store: DraftStore | null, name: string, initial: T): Saved<T> {
   try {
-    const raw = store?.getItem(`retail-draft:${name}`);
+    const raw = leaving.has(name) ? null : store?.getItem(`retail-draft:${name}`);
     if (raw) {
       const saved = JSON.parse(raw) as Partial<Saved<T>>;
       const known = typeof saved.key === 'string' && saved.key !== '';
@@ -50,6 +65,7 @@ export function loadDraft<T>(store: DraftStore | null, name: string, initial: T)
 }
 
 export function saveDraft<T>(store: DraftStore | null, name: string, saved: Saved<T>): void {
+  if (leaving.has(name)) return;
   try {
     store?.setItem(`retail-draft:${name}`, JSON.stringify(saved));
   } catch {
@@ -88,10 +104,11 @@ export function draftKey(name: string, store: DraftStore | null = tabStore()): s
 
 let lastRestored: string | null = null;
 /** Fix put this draft back last, and it is still there: for a page that opens for it and does not show its form at once. */
-export const wasRestored = (name: string): boolean => lastRestored === name && draftInProgress(name);
+export const wasRestored = (name: string): boolean => lastRestored === name && !leaving.has(name) && draftInProgress(name);
 
-/** The second half: a form under `name` that is open reads it. */
+/** The second half: the draft can be read, and a form under `name` that is open reads it. */
 export function sayRestored(name: string): void {
+  leaving.delete(name);
   lastRestored = name;
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DRAFT_RESTORED, { detail: name }));
 }
@@ -151,6 +168,7 @@ export function withChoices<D extends object, F extends D>(draft: D, shown: F, n
 }
 
 function markInProgress(store: DraftStore | null, name: string, busy: boolean): void {
+  if (leaving.has(name)) return;
   try {
     if (busy) store?.setItem(`retail-draft-busy:${name}`, '1');
     else store?.removeItem(`retail-draft-busy:${name}`);
@@ -173,6 +191,7 @@ export function forgetDraft(name: string, store: DraftStore | null = tabStore())
 }
 
 export function dropDraft(store: DraftStore | null, name: string): void {
+  if (leaving.has(name)) return;
   try {
     store?.removeItem(`retail-draft:${name}`);
     store?.removeItem(`retail-draft-busy:${name}`);
@@ -261,6 +280,17 @@ export function usePersistedDraft<T>(
     };
     window.addEventListener(DRAFT_RESTORED, hear);
     return () => window.removeEventListener(DRAFT_RESTORED, hear);
+  }, [store, name, blank]);
+  // What was typed here while Fix held the name was not kept in the tab; it is now.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hear = (e: Event) => {
+      if ((e as CustomEvent<string>).detail !== name || done.current) return;
+      saveDraft(store, name, current.current);
+      markInProgress(store, name, JSON.stringify(current.current.draft) !== JSON.stringify(blank));
+    };
+    window.addEventListener(DRAFT_DROPPED, hear);
+    return () => window.removeEventListener(DRAFT_DROPPED, hear);
   }, [store, name, blank]);
   // Another entry went on the phone under this key: what is typed here goes on under a new one.
   useEffect(() => {

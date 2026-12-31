@@ -647,9 +647,11 @@ function takeFixedPrice(name: string): { key: string; draft: PriceDraft } | null
     const store = typeof sessionStorage === 'undefined' ? null : tabWork;
     if (!store || !draftInProgress(name, store)) return null;
     const saved = loadDraft<PriceDraft | null>(store, name, null);
+    // Still held while its entry leaves the phone: the form is told once it can be read.
+    if (saved.draft === null) return null;
     store.removeItem(`retail-draft:${name}`);
     store.removeItem(`retail-draft-busy:${name}`);
-    return saved.draft && { key: saved.key, draft: saved.draft };
+    return { key: saved.key, draft: saved.draft };
   } catch {
     return null;
   }

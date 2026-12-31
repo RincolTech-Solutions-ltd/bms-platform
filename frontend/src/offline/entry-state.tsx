@@ -12,7 +12,7 @@ import { exponentOf, formatMinor, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
 import type { SettledHow } from './store';
 import { BEING_CHANGED_WORDS, LEAVE_IT, emptyForm, formHas, leaveAsItWas } from './being-changed';
-import { draftInProgress, forgetDraft, keepForFix, newIdempotencyKey, sayRestored } from '../areas/staff/retail/idempotency';
+import { draftInProgress, dropHeldDraft, holdDraft, keepForFix, newIdempotencyKey, sayRestored } from '../areas/staff/retail/idempotency';
 import { DAY_FIELDS, fixDraftOf } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
 import { beingChanged, KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, neverSent, newItemRef, recordNoun, sinceWords, usedBy, waitsOnWords, type OutboxItem } from './outbox';
@@ -207,6 +207,9 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
   const fixIt = async () => {
     if (fixHere) return setFixing(true);
     if (!fix || busy.current) return;
+    // What the last tap said is not about this one.
+    setFormInUse(false);
+    setNotChanged(false);
     /** False when a screen holds the shop since it was asked: said here, and Fix opens the form once the shop can be switched. */
     const inItsShop = (): boolean => {
       const held = elsewhere && staff.chooseBranch?.(item.branchId) === false;
@@ -246,26 +249,22 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       if (begun !== false) setNotChanged(true);
       return;
     }
-    // Its form has it before it leaves the phone, so an app that dies in between, or a phone with no room, never loses it.
+    // The tab has it before it leaves the phone, so an app that dies in between, or a phone with no room, never loses it. No form reads it before `open`.
     const key = keepForFix(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft);
     if (key === null) return setNotChanged(true);
+    holdDraft(fix.draftName);
     // A refused advance stays in the outbox while it is fixed (ADR-154), so a repayment kept after it keeps waiting; its form
     // saves the fixed one under the same temporary id and takes this one off then.
-    if (item.entry?.kind !== 'advance' || reused) {
-      busy.current = true;
-      // One put right or discarded in another tab opens no form, so the shop stays. The others leave the phone only once their shop is in use: after it there
-      // is no row left to say why no form opened.
-      const settled = elsewhere ? await offline?.engine.settledAs(item.id).catch(() => undefined) : undefined;
-      const there = settled !== undefined || inItsShop();
-      const back = there ? await takeOff('fixed') : undefined;
-      busy.current = false;
-      if (back) return open(true);
-      // The form of that shop may have read the draft as the shop was switched.
-      forgetDraft(fix.draftName);
-      sayRestored(fix.draftName);
-      return;
-    }
-    open();
+    if (item.entry?.kind === 'advance' && !reused) return inItsShop() ? open(true) : dropHeldDraft(fix.draftName);
+    busy.current = true;
+    // One put right or discarded in another tab opens no form, so the shop stays. The others leave the phone only once their shop is in use: after it there
+    // is no row left to say why no form opened.
+    const settled = elsewhere ? await offline?.engine.settledAs(item.id).catch(() => undefined) : undefined;
+    const there = settled !== undefined || inItsShop();
+    const back = there ? await takeOff('fixed') : undefined;
+    busy.current = false;
+    if (back) return open(true);
+    dropHeldDraft(fix.draftName);
   };
   const leave = async () => {
     if (!offline || busy.current) return;
