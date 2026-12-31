@@ -182,7 +182,11 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
     ResponseEntity<JsonNode> soldOffline(UUID list, UUID product, long minor, String perms) {
         // Never before today, when the prices of the list start: just after midnight half an hour ago is yesterday.
         Instant midnight = today.atStartOfDay(BusinessClock.DEFAULT_ZONE).toInstant();
-        Instant at = laterOf(Instant.now().minus(Duration.ofMinutes(30)), midnight);
+        return soldOffline(list, product, minor, perms, laterOf(Instant.now().minus(Duration.ofMinutes(30)), midnight));
+    }
+
+    ResponseEntity<JsonNode> soldOffline(UUID list, UUID product, long minor, String perms, Instant at) {
+        Instant midnight = today.atStartOfDay(BusinessClock.DEFAULT_ZONE).toInstant();
         return sell(
                 list,
                 product,
@@ -449,14 +453,15 @@ class RetailPackageFollowsPieceIT extends IntegrationTest {
                 .isEmpty();
         assertThat(clashes(soldOffline(wholesale, product, 600_000, SELLER), 600_000))
                 .containsExactly("price_changed");
+        Instant before = Instant.now();
         price(wholesale, product, piece, 4_700);
         assertThat(clashes(soldOffline(wholesale, product, 440_000, SELLER), 440_000))
                 .containsExactly("price_changed");
         // Typed, and more than the list asked when the sale was made, before the rise of the same day (issue #1790).
-        assertThat(clashes(soldOffline(wholesale, product, 441_234, SELLER), 441_234))
+        assertThat(clashes(soldOffline(wholesale, product, 441_234, SELLER, before), 441_234))
                 .containsExactly("price_typed");
         // Below that too, which staff may not do (issue #1787).
-        assertThat(clashes(soldOffline(wholesale, product, 439_999, SELLER), 439_999))
+        assertThat(clashes(soldOffline(wholesale, product, 439_999, SELLER, before), 439_999))
                 .containsExactlyInAnyOrder("price_typed", "below_cost");
         // The size a package had before is kept nowhere, so its price then cannot be told from a typed one.
         resize(product, "90");
