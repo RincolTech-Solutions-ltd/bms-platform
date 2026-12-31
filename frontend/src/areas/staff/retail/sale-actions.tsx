@@ -222,7 +222,8 @@ export function PaySaleAction({ sale: loaded, compact = false, read }: { sale: S
         </p>
       )}
       {takesPayment(sale) && mode !== null && (
-        <PayPanel sale={sale} full={mode === 'full'} onDone={() => setMode(null)} />
+        // Each way of paying is a form of its own, with its own draft and key: Fix may open one while the other is there (issue #1829).
+        <PayPanel key={mode} sale={sale} full={mode === 'full'} onDone={() => setMode(null)} />
       )}
     </div>
   );
