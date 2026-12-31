@@ -826,11 +826,14 @@ describe('Record a sale offline', () => {
     const key = 'c0ffee00-0000-4000-8000-000000001793';
     const many = { ...bulb, qty: '9.000' } as Product;
     const sentFromOutbox: OutboxItem[] = [];
+    const stores: ReturnType<typeof memoryStore>[] = [];
     const name = `retail-draft:sale:${seller.user_id ?? ''}:${branch}`;
     /** `there`: how the other tab's sale stands by now. `typed`: what was changed here. */
     async function secondTab(online: boolean, qty: string, there: Partial<OutboxItem> = {}, typed: object = {}, item: Product = many, meanwhile?: (store: ReturnType<typeof memoryStore>) => Promise<void>) {
       listProducts.mockResolvedValue([many]);
       const store = memoryStore();
+      stores.push(store);
+      sentFromOutbox.length = 0;
       const send = async (i: OutboxItem) => {
         sentFromOutbox.push(i);
         return { status: 201, body: { id: 'sale-3', sale_no: 'RS00000045' } };
@@ -906,13 +909,43 @@ describe('Record a sale offline', () => {
     // Issue #1798: the copy made offline has every price and the online request only a changed one, so the server takes the second for another sale.
     it.each(['queued', 'failed'] as const)('unchanged, with the internet, and %s: the outbox sends it, and nothing goes from the form', async (state) => {
       createSale.mockRejectedValue(new RetailError('A different sale was already recorded with this client sale id. Start a new sale for the changes.', 422, 'client_sale_conflict'));
-      sentFromOutbox.length = 0;
       await secondTab(true, '1', { state });
       expect(await screen.findByRole('region', { name: 'Sale receipt' })).toBeTruthy();
       await waitFor(() => expect(screen.getByTestId('receipt-number').textContent).toContain('RS00000045'));
       expect(createSale).not.toHaveBeenCalled();
       expect(sentFromOutbox).toMatchObject([{ id: key, request: { lines: [{ unit_price_minor: 5000 }] } }]);
       expect(document.body.textContent).not.toMatch(/Start a new sale/);
+      // Nobody changed the buyer (issue #1801), though the online request leaves the name out.
+      expect(screen.queryByTestId('kept-photo-note')).toBeNull();
+    });
+
+    // Issue #1801: a sale paid now, tried online, leaves its customer out.
+    const customer = (id: string) => ({ customerId: id, newBuyerName: '' });
+    const keptFor = (id: string) => ({ request: { branch_id: branch, payment_method: 'cash' as const, customer_id: id, client_sale_id: key, lines: [{ product_id: many.id!, qty: '1.000', unit_price_minor: 5000 }] } });
+    it.each([
+      ['the customer it was kept with', keptFor('c1'), customer('c1'), false],
+      ['another customer', keptFor('c1'), customer('c2'), true],
+      ['a customer where it was kept without one', {}, customer('c1'), true],
+      ['the customer taken off', keptFor('c1'), customer(''), false],
+      ['another name', {}, { newBuyerName: 'Test Buyer 22' }, true],
+    ])('unchanged but for the buyer, with the internet, and here %s: the receipt says that the first stays only when another is named', async (_, there, typed, said) => {
+      await secondTab(true, '1', there, typed);
+      expect(await screen.findByRole('region', { name: 'Sale receipt' })).toBeTruthy();
+      expect(screen.queryByTestId('kept-photo-note') !== null).toBe(said);
+      expect(createSale).not.toHaveBeenCalled();
+    });
+
+    it('and the form of the other tab takes its copy off while this one gets no answer: that copy is put back, not one of this form', async () => {
+      const request = { branch_id: branch, payment_method: 'cash' as const, customer_id: 'c1', client_sale_id: key, lines: [{ product_id: many.id!, qty: '1.000' }], occurred_at: new Date().toISOString(), recorded_offline: true };
+      createSale.mockImplementation(async () => {
+        await stores.at(-1)!.deleteItem(key);
+        throw new TypeError('Failed to fetch');
+      });
+      const store = await secondTab(true, '1', { request, formUntil: Date.now() + SALE_ANSWER_MS });
+      expect(await screen.findByRole('region', { name: 'Sale receipt' })).toBeTruthy();
+      await waitFor(() => expect(sentFromOutbox).toHaveLength(1));
+      expect(sentFromOutbox[0]).toMatchObject({ id: key, request });
+      expect(await kept(store)).toEqual([[true, 5000]]);
     });
 
     it('unchanged, with the internet, while the form of the other tab waits for its answer: the same request goes', async () => {

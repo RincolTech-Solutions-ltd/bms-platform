@@ -382,12 +382,12 @@ class RetailOfflineSalesIT extends IntegrationTest {
         while (System.nanoTime() < until) {
             long waiting =
                     TestDatabase.owner().sql("""
-                            SELECT count(DISTINCT w.pid) FROM pg_locks w
-                             WHERE NOT w.granted
-                               AND EXISTS (SELECT 1 FROM unnest(pg_blocking_pids(w.pid)) AS b(pid)
-                                            WHERE b.pid IN (SELECT pid FROM pg_locks WHERE locktype = 'transactionid'
-                                                               AND NOT granted AND transactionid::text = ?))
-                            """).param(txid).query(Long.class).single();
+                        SELECT count(DISTINCT w.pid) FROM pg_locks w
+                         WHERE NOT w.granted
+                           AND EXISTS (SELECT 1 FROM unnest(pg_blocking_pids(w.pid)) AS b(pid)
+                                        WHERE b.pid IN (SELECT pid FROM pg_locks WHERE locktype = 'transactionid'
+                                                           AND NOT granted AND transactionid::text = ?))
+                        """).param(txid).query(Long.class).single();
             if (waiting > 0) {
                 return true;
             }
@@ -544,8 +544,8 @@ class RetailOfflineSalesIT extends IntegrationTest {
         assertThat(api.get("/sale-clashes?status=resolved", MANAGER).getBody().get("items"))
                 .hasSize(1);
         assertThat(TestDatabase.owner()
-                        .sql(
-                                "SELECT count(*) FROM audit_log WHERE action = 'retail.sale_clash.resolved' AND entity_id = ?")
+                        .sql("SELECT count(*) FROM audit_log WHERE action = 'retail.sale_clash.resolved' AND"
+                                + " entity_id = ?")
                         .param(UUID.fromString(clash))
                         .query(Long.class)
                         .single())
@@ -674,6 +674,244 @@ class RetailOfflineSalesIT extends IntegrationTest {
         assertThat(conflict.getBody().get("code").asString()).isEqualTo("client_sale_conflict");
         assertThat(sales()).isEqualTo(1);
         assertThat(balance()).isEqualTo("4.000");
+    }
+
+    /** Issue #1801: the sale as the screen sends it online: a price only where one was typed. */
+    Map<String, Object> onlineLines(UUID client, List<Map<String, Object>> lines) {
+        Map<String, Object> online = new LinkedHashMap<>();
+        online.put("branch_id", t.headOffice());
+        online.put("payment_method", "cash");
+        online.put("lines", lines);
+        online.put("client_sale_id", client);
+        return online;
+    }
+
+    /** The same sale as the phone keeps it with no internet: every line has its price. */
+    Map<String, Object> phoneCopy(Map<String, Object> online, List<Map<String, Object>> lines) {
+        Map<String, Object> copy = new LinkedHashMap<>(online);
+        copy.put("lines", lines);
+        copy.put("occurred_at", Instant.now().minus(Duration.ofMinutes(1)).toString());
+        copy.put("recorded_offline", true);
+        copy.put("prices_as_of", Instant.now().minus(Duration.ofHours(1)).toString());
+        return copy;
+    }
+
+    UUID recorded(Map<String, Object> body) {
+        ResponseEntity<JsonNode> r = send(body, UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(r.getHeaders().getFirst("Idempotent-Replayed")).isNull();
+        return RetailTestSupport.id(r);
+    }
+
+    void isThatSale(Map<String, Object> body, UUID sale, String permissions) {
+        ResponseEntity<JsonNode> r = api.postKeyed(
+                "/sales", body, permissions, "*", UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(r.getHeaders().getFirst("Idempotent-Replayed")).isEqualTo("true");
+        assertThat(RetailTestSupport.id(r)).isEqualTo(sale);
+    }
+
+    void isAnotherSale(Map<String, Object> body, String permissions) {
+        ResponseEntity<JsonNode> r = api.postKeyed(
+                "/sales", body, permissions, "*", UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(r.getBody().get("code").asString()).isEqualTo("client_sale_conflict");
+    }
+
+    /**
+     * Issue #1801: recorded online in one tab with no price on its line, then sent from the phone's outbox by another tab with the
+     * price in it, under the same key and under a new one. The price charged decides, not the one of today.
+     */
+    @Test
+    void aCopyWithThePriceThatWasChargedIsTheSaleRecordedWithoutOne() {
+        api.stockUp(t.headOffice(), product, "5");
+        Map<String, Object> online = onlineLines(UUID.randomUUID(), List.of(Map.of("product_id", product, "qty", "1")));
+        String key = UUID.randomUUID().toString();
+        ResponseEntity<JsonNode> first = send(online, key);
+        assertThat(first.getStatusCode()).as("%s", first.getBody()).isEqualTo(HttpStatus.CREATED);
+        UUID sale = RetailTestSupport.id(first);
+        Map<String, Object> copy =
+                phoneCopy(online, List.of(Map.of("product_id", product, "qty", "1.000", "unit_price_minor", 2_000)));
+        ResponseEntity<JsonNode> sameKey = send(copy, key);
+        assertThat(sameKey.getStatusCode()).as("%s", sameKey.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(RetailTestSupport.id(sameKey)).isEqualTo(sale);
+        isThatSale(copy, sale, SALES);
+
+        assertThat(api.editPrices(product, Map.of("sell_minor", 2_500, "reason", "Test price rise"), ADMIN)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        isThatSale(copy, sale, SALES);
+        for (Map<String, Object> line : List.<Map<String, Object>>of(
+                Map.of("product_id", product, "qty", "1", "unit_price_minor", 2_500),
+                Map.of("product_id", product, "qty", "1", "unit_price_minor", 1_999),
+                Map.of("product_id", product, "qty", "2", "unit_price_minor", 2_000),
+                Map.of("product_id", product, "qty", "2", "unit_price_minor", 1_000))) {
+            isAnotherSale(phoneCopy(online, List.of(line)), SALES);
+        }
+        Map<String, Object> byBank = new LinkedHashMap<>(copy);
+        byBank.put("payment_method", "bank");
+        isAnotherSale(byBank, SALES);
+        assertThat(sales()).isEqualTo(1);
+        assertThat(balance()).isEqualTo("4.000");
+    }
+
+    /** Issue #1801: the other way round. A line with no price means the price of now, so it is the same sale only while that was charged. */
+    @Test
+    void aRequestWithNoPriceIsTheSaleRecordedWithOneOnlyAtThePriceOfNow() {
+        api.stockUp(t.headOffice(), product, "5");
+        Map<String, Object> online = onlineLines(UUID.randomUUID(), List.of(Map.of("product_id", product, "qty", "1")));
+        UUID sale = recorded(
+                phoneCopy(online, List.of(Map.of("product_id", product, "qty", "1", "unit_price_minor", 2_000))));
+        isThatSale(online, sale, SALES);
+        Map<String, Object> typed = onlineLines(UUID.randomUUID(), List.of(Map.of("product_id", product, "qty", "1")));
+        recorded(phoneCopy(typed, List.of(Map.of("product_id", product, "qty", "1", "unit_price_minor", 1_900))));
+        isAnotherSale(typed, SALES);
+
+        assertThat(api.editPrices(product, Map.of("sell_minor", 2_500, "reason", "Test price rise"), ADMIN)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        isAnotherSale(online, SALES);
+        assertThat(sales()).isEqualTo(2);
+        assertThat(balance()).isEqualTo("3.000");
+    }
+
+    /** Issue #1801: a sale paid now, tried online, leaves its customer out; two customers are two sales. */
+    @Test
+    void aCopyThatNamesTheCustomerIsTheSaleRecordedWithoutOneAndTwoCustomersAreTwo() {
+        api.stockUp(t.headOffice(), product, "5");
+        UUID one = RetailTestSupport.id(api.post("/customers", Map.of("name", "Test Buyer 31"), ADMIN));
+        UUID two = RetailTestSupport.id(api.post("/customers", Map.of("name", "Test Buyer 32"), ADMIN));
+        Map<String, Object> online = onlineLines(UUID.randomUUID(), List.of(Map.of("product_id", product, "qty", "1")));
+        UUID sale = recorded(online);
+        Map<String, Object> named =
+                phoneCopy(online, List.of(Map.of("product_id", product, "qty", "1", "unit_price_minor", 2_000)));
+        named.put("customer_id", one);
+        isThatSale(named, sale, SALES);
+
+        Map<String, Object> ofOne = new LinkedHashMap<>(named);
+        ofOne.put("client_sale_id", UUID.randomUUID());
+        recorded(ofOne);
+        Map<String, Object> ofTwo = new LinkedHashMap<>(ofOne);
+        ofTwo.put("customer_id", two);
+        isAnotherSale(ofTwo, SALES);
+        assertThat(sales()).isEqualTo(2);
+    }
+
+    /** Issue #1801: a pack is compared by its own price, never by the rounded price of a piece, and a piece is not a pack. */
+    @Test
+    void aPackIsTheSameSaleOnlyInThatPackAtItsOwnPrice() {
+        api.stockUp(t.headOffice(), product, "60");
+        switchUnits(true);
+        UUID carton = api.unit("carton");
+        assertThat(api.post(
+                                "/products/" + product + "/units",
+                                Map.of("unit_id", carton, "factor", "12", "sell_minor", 23_501),
+                                ADMIN)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        Map<String, Object> online = onlineLines(
+                UUID.randomUUID(),
+                List.of(
+                        Map.of("product_id", product, "qty", "1", "unit_id", carton),
+                        Map.of("product_id", product, "qty", "2")));
+        UUID sale = recorded(online);
+        Map<String, Object> pieces = Map.of("product_id", product, "qty", "2", "unit_price_minor", 2_000);
+        isThatSale(
+                phoneCopy(
+                        online,
+                        List.of(
+                                Map.of(
+                                        "product_id",
+                                        product,
+                                        "qty",
+                                        "1",
+                                        "unit_id",
+                                        carton,
+                                        "unit_price_minor",
+                                        23_501),
+                                pieces)),
+                sale,
+                SALES);
+        // 23,501 for 12 is 1,958.4 each, which the line keeps as 1,958: neither that nor 12 x 1,958 is what was
+        // charged.
+        for (Map<String, Object> line : List.<Map<String, Object>>of(
+                Map.of("product_id", product, "qty", "1", "unit_id", carton, "unit_price_minor", 23_496),
+                Map.of("product_id", product, "qty", "1", "unit_id", carton, "unit_price_minor", 1_958),
+                Map.of("product_id", product, "qty", "12", "unit_price_minor", 1_958),
+                Map.of("product_id", product, "qty", "1", "unit_price_minor", 23_501))) {
+            isAnotherSale(phoneCopy(online, List.of(line, pieces)), SALES);
+        }
+        // One line less.
+        isAnotherSale(phoneCopy(online, List.of(pieces)), SALES);
+        assertThat(sales()).isEqualTo(1);
+    }
+
+    /** Issue #1801: the price a list gave is the price charged, and the list may have another one since. */
+    @Test
+    void aSalePricedFromAListIsTheSameSaleAtThePriceTheListGave() {
+        api.stockUp(t.headOffice(), product, "5");
+        capability("price_lists", true);
+        String perms = ADMIN + ",retail.pricelist.manage,retail.pricelist.use";
+        UUID list = RetailTestSupport.id(api.post("/price-lists", Map.of("name", "Test Trade"), perms));
+        ResponseEntity<JsonNode> item =
+                api.post("/price-lists/" + list + "/items", Map.of("product_id", product, "price_minor", 1_800), perms);
+        assertThat(item.getStatusCode()).as("%s", item.getBody()).isEqualTo(HttpStatus.CREATED);
+        Map<String, Object> online = onlineLines(UUID.randomUUID(), List.of(Map.of("product_id", product, "qty", "1")));
+        online.put("price_list_id", list);
+        ResponseEntity<JsonNode> first =
+                api.postKeyed("/sales", online, perms, "*", UUID.randomUUID().toString());
+        assertThat(first.getStatusCode()).as("%s", first.getBody()).isEqualTo(HttpStatus.CREATED);
+        assertThat(first.getBody().get("total_minor").asLong()).isEqualTo(1_800);
+        UUID sale = RetailTestSupport.id(first);
+        isThatSale(
+                phoneCopy(online, List.of(Map.of("product_id", product, "qty", "1", "unit_price_minor", 1_800))),
+                sale,
+                perms);
+        isAnotherSale(
+                phoneCopy(online, List.of(Map.of("product_id", product, "qty", "1", "unit_price_minor", 2_000))),
+                perms);
+
+        // Recorded with its price: a request with none is at the price of its list, so without the list it is another
+        // sale.
+        Map<String, Object> second = new LinkedHashMap<>(online);
+        second.put("client_sale_id", UUID.randomUUID());
+        ResponseEntity<JsonNode> kept = api.postKeyed(
+                "/sales",
+                phoneCopy(second, List.of(Map.of("product_id", product, "qty", "1", "unit_price_minor", 1_800))),
+                perms,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(kept.getStatusCode()).as("%s", kept.getBody()).isEqualTo(HttpStatus.CREATED);
+        isThatSale(second, RetailTestSupport.id(kept), perms);
+        Map<String, Object> noList = new LinkedHashMap<>(second);
+        noList.remove("price_list_id");
+        isAnotherSale(noList, perms);
+        assertThat(sales()).isEqualTo(2);
+    }
+
+    /** Issue #1801: a phone that reports such a copy as refused gets the sale it is, so no manager is asked about it. */
+    @Test
+    void aReportOfTheCopyWithItsPriceIsClosedByTheSaleRecordedWithoutOne() {
+        api.stockUp(t.headOffice(), product, "5");
+        UUID client = UUID.randomUUID();
+        Map<String, Object> online = onlineLines(client, List.of(Map.of("product_id", product, "qty", "1")));
+        UUID sale = recorded(online);
+        Map<String, Object> changed =
+                phoneCopy(online, List.of(Map.of("product_id", product, "qty", "1", "unit_price_minor", 1_999)));
+        assertThat(api.post("/offline-failures", failureReport(client, changed), SALES)
+                        .getBody()
+                        .get("status")
+                        .asString())
+                .isEqualTo("open");
+        UUID other = UUID.randomUUID();
+        Map<String, Object> next = onlineLines(other, List.of(Map.of("product_id", product, "qty", "1")));
+        UUID nextSale = recorded(next);
+        Map<String, Object> copy =
+                phoneCopy(next, List.of(Map.of("product_id", product, "qty", "1", "unit_price_minor", 2_000)));
+        ResponseEntity<JsonNode> reported = api.post("/offline-failures", failureReport(other, copy), SALES);
+        assertThat(reported.getBody().get("status").asString()).isEqualTo("recorded");
+        assertThat(reported.getBody().get("sale_id").asString()).isEqualTo(nextSale.toString());
+        assertThat(nextSale).isNotEqualTo(sale);
     }
 
     /**
@@ -892,12 +1130,16 @@ class RetailOfflineSalesIT extends IntegrationTest {
     }
 
     void switchUnits(boolean on) {
+        capability("units", on);
+    }
+
+    void capability(String name, boolean on) {
         String settings = "core.settings.manage";
         String etag = api.get("/settings/capabilities", settings).getHeaders().getETag();
         ResponseEntity<JsonNode> r = api.call(
                 HttpMethod.PUT,
                 "/settings/capabilities",
-                Map.of("units", on),
+                Map.of(name, on),
                 settings,
                 "*",
                 etag == null ? Map.of() : Map.of("If-Match", etag));
@@ -1242,12 +1484,12 @@ class RetailOfflineSalesIT extends IntegrationTest {
         assertThat(soldToo.getStatusCode()).as("%s", soldToo.getBody()).isEqualTo(HttpStatus.CREATED);
         TestDatabase.owner()
                 .sql("""
-                        INSERT INTO retail_offline_failures (id, tenant_id, client_sale_id, branch_id, made_by, occurred_at,
-                            payment_method, total_minor, request, code, message)
-                        SELECT gen_random_uuid(), tenant_id, client_sale_id, branch_id, created_by, occurred_at, 'cash',
-                               2000, ?::jsonb, 'period_closed', 'The period is closed.'
-                          FROM retail_sales WHERE client_sale_id = ?
-                        """)
+                    INSERT INTO retail_offline_failures (id, tenant_id, client_sale_id, branch_id, made_by, occurred_at,
+                        payment_method, total_minor, request, code, message)
+                    SELECT gen_random_uuid(), tenant_id, client_sale_id, branch_id, created_by, occurred_at, 'cash',
+                           2000, ?::jsonb, 'period_closed', 'The period is closed.'
+                      FROM retail_sales WHERE client_sale_id = ?
+                    """)
                 .params(
                         "{\"branch_id\":\"" + t.headOffice()
                                 + "\",\"payment_method\":\"cash\",\"lines\":[{\"product_id\":\"" + product
