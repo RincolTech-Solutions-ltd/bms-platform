@@ -117,6 +117,20 @@ describe('an entry that is being changed (review of #1806)', () => {
     await form.close();
   });
 
+  it.each([360, 390, 412].flatMap((w) => [[w, 'light'], [w, 'dark']] as const))('Fix and Discard stand clear of Done at %ipx, %s, and Fix is as wide as a button (issue #1815)', async (width, theme) => {
+    const page = await at(width, theme, 'offline&done', (p) => p.getByTestId('offline-form-note'));
+    await page.getByRole('button', { name: 'Save expense' }).click();
+    await page.getByTestId('kept-on-phone').waitFor();
+    const box = async (name: string) => (await page.getByRole('button', { name, exact: true }).boundingBox())!;
+    const [fix, discard, done, another] = [await box('Fix'), await box('Discard'), await box('Done'), await box('Record another')];
+    const under = (upper: typeof fix, lower: typeof fix) => Math.round(lower.y - upper.y - upper.height);
+    expect(under(fix, done), 'above Done').toBe(under(done, another));
+    expect(under(discard, done), 'above Done').toBe(under(done, another));
+    expect(fix.width, 'Fix').toBeGreaterThanOrEqual(72);
+    await shot(page, `kept-done-${width}-${theme}`);
+    await page.close();
+  });
+
   it('the rows of the open list stay where they are while the entries go', async () => {
     const page = await at(390, 'light', 'sheet&changing', (p) => p.getByTestId('sync-dot'));
     const answers: (() => void)[] = [];

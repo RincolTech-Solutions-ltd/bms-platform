@@ -17,12 +17,13 @@ import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
 // The page offline-forms.layout.test.ts opens in a real browser (issue #812): the expense form of
-// an administrator, `?mode=offline` with the phone offline (the offline note, then Saved on this phone), `?mode=online` with the
+// an administrator, `?mode=offline` with the phone offline (the offline note, then Saved on this phone; with `&done` as on its own page, which has Done), `?mode=online` with the
 // real API client posting to /api (the test answers it through a throttled network), and `?mode=sheet` with the sync sheet
 // holding a refused expense and one waiting; with `&changing` two more wait
 // behind them, and the first of those that wait is being changed. The lists are in the query cache. Every name and amount is invented.
 
-const mode = new URLSearchParams(window.location.search).get('mode') ?? 'offline';
+const params = new URLSearchParams(window.location.search);
+const mode = params.get('mode') ?? 'offline';
 const me = { ...mockMe('admin'), tours: { 'tours-off': { status: 'dismissed', version: 1 } } } as unknown as Me;
 const branch = me.branches?.[0]?.id ?? '';
 const categories: ExpenseCategory[] = [
@@ -57,7 +58,7 @@ if (mode === 'sheet' && offline) {
   });
   const refused = { ...made('k-refused', 30, 'Transport, Fuel'), state: 'failed' as const, attempts: 1, error: { code: 'validation_failed', message: 'This item is switched off. Choose another one.' } };
   void offline.store.putItem(refused).then(() => offline.store.putItem(made('k-waiting', 10, 'Cleaning, Soap'))).then(async () => {
-    if (new URLSearchParams(window.location.search).has('changing')) {
+    if (params.has('changing')) {
       await offline.store.putItem({ ...made('k-waiting', 10, 'Cleaning, Soap'), fixing: ['form-1'] });
       for (const [n, detail] of ['Transport, Boda', 'Rent, Test Shop A'].entries()) await offline.store.putItem(made(`k-more-${n}`, 8 - n, detail));
     }
@@ -69,7 +70,7 @@ function Page() {
   const [saved, setSaved] = useState(false);
   return (
     <div className="app-shell"><div className="app-content"><main>
-      {mode === 'sheet' ? <SyncStatus /> : saved ? <p data-testid="saved-online">Expense saved</p> : <ExpenseForm branchId={branch} onSaved={() => setSaved(true)} />}
+      {mode === 'sheet' ? <SyncStatus /> : saved ? <p data-testid="saved-online">Expense saved</p> : <ExpenseForm branchId={branch} onSaved={() => setSaved(true)} onDone={params.has('done') ? () => undefined : undefined} />}
     </main></div></div>
   );
 }

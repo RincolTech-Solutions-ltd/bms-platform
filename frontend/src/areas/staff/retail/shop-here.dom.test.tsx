@@ -122,3 +122,14 @@ describe('the toast on a change of shop (issue #680)', () => {
     expect(switchedTo(me, 'b-two')).toBe('You are now in Test Shop Two (SHOP2).');
   });
 });
+
+it('a switch says whether the shop is in use now, so a page that needs it does not go on without it (issue #1815)', () => {
+  let ask: (selection: string) => boolean = () => true;
+  let holds = true;
+  const Page = () => { ask = useBranchSwitch(me, 'b-one', () => !holds).choose; return null; };
+  render(<Page />);
+  expect(ask('b-two')).toBe(false);
+  expect(ask('b-one')).toBe(true);
+  holds = false;
+  act(() => expect(ask('b-two')).toBe(true));
+});
