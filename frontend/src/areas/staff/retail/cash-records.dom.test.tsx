@@ -19,13 +19,6 @@ import { hasOwnOrder, listUser, writeChainOf, type CashList } from './list-chain
 import { keep, readKept } from './remembered';
 import { dayName } from './sales-days-state';
 
-// A fixed day: on 1 January "this year" is one day long and yesterday is shown with its year, so the words and rows here change.
-const FIXED = vi.hoisted(() => {
-  const now = new Date('2026-12-23T09:00:00Z');
-  vi.useFakeTimers({ toFake: ['Date'], now });
-  return now;
-});
-
 // The cash lists (issue #1513, ADR-228): the total of the days first, then the newest day as its records and each earlier day as one
 // row; a record is one row with no button on it, and opens in place with everything known about it and Void or Delete at its end.
 // Fabricated names and amounts; the query cache is filled first.
@@ -91,7 +84,7 @@ describe('two choices that are the same days', () => {
         await waitFor(() => expect(figure()).toContain(`Banked ${tapped.toLowerCase()}`));
       }
     } finally {
-      vi.useFakeTimers({ toFake: ['Date'], now: FIXED });
+      vi.useRealTimers();
     }
   });
 });

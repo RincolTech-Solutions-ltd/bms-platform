@@ -12,9 +12,6 @@ import { CashSummary } from './cash-summary';
 import { CashWhyScreen } from './cash-why';
 import { CloseDayScreen } from './close-day';
 
-// A fixed day: on 1 January "this year" is one day long and yesterday is shown with its year, so the words and rows here change.
-vi.hoisted(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T09:00:00Z') }));
-
 // Issue #1511 (ADR-236): one page says what is left to do to close the day, and the cash book opens on today with the one answer
 // first. Fabricated shops and amounts only.
 

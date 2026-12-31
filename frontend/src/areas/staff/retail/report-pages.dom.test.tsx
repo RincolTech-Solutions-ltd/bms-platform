@@ -21,9 +21,6 @@ import { MarginsPage } from './margins';
 import { ProfitTable } from './profit';
 import { AllSales } from './sales';
 
-// A fixed day: on 1 January "this year" is one day long and yesterday is shown with its year, so the words and rows here change.
-vi.hoisted(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-23T09:00:00Z') }));
-
 // The reports on a phone (issue #1410, ui-rules rule 59): the days in one button, the other choices behind Filter, and nothing said
 // about nothing. How far down the first figure is, is measured by layout/report-pages.layout.test.ts. Every name and amount is invented.
 
