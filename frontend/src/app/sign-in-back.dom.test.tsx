@@ -32,7 +32,7 @@ async function wait() {
 
 function Rows({ read, name = 'rows' }: { read: () => Promise<string>; name?: string }) {
   const q = useQuery({ queryKey: [name], queryFn: read });
-  return <div>{q.data && <p>{q.data}</p>}<Problem error={q.error} /></div>;
+  return <div>{q.data && <p>{q.data}</p>}<Problem error={q.error} retry={() => void q.refetch()} /></div>;
 }
 const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const show = (qc: QueryClient, node: React.ReactNode) => render(<QueryClientProvider client={qc}>{node}</QueryClientProvider>);
@@ -70,5 +70,53 @@ describe('a page under the notice that the sign-in could not be checked (issue #
     act(() => setAccessToken(null));
     await settle();
     expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  const buttons = () => screen.queryAllByRole('button', { name: 'Try again' });
+
+  it('leaves out the button with the words, and keeps both for what is not read again by itself', async () => {
+    const qc = client();
+    stop = readAgainOnceSignedIn(qc);
+    const list = vi.fn(async (): Promise<string> => { throw new Error(SIGN_IN_READ); });
+    show(qc, <><Rows read={list} /><Problem error={new Error(SIGN_IN_READ)} retry={() => {}} /></>);
+    await settle();
+    expect(buttons()).toHaveLength(2);
+    await act(wait);
+    // The list's are gone; the failure that is of no list stays whole.
+    expect(screen.getAllByText(SIGN_IN_READ)).toHaveLength(1);
+    expect(buttons()).toHaveLength(1);
+  });
+
+  it('reads a list by itself once: refused again, it keeps its words and its button and waits for the person', async () => {
+    const qc = client();
+    stop = readAgainOnceSignedIn(qc);
+    let good = false;
+    const list = vi.fn(async () => { if (!good) throw new Error(SIGN_IN_READ); return 'The rows'; });
+    show(qc, <Rows read={list} />);
+    await settle();
+    // The server takes the profile and refuses the lists, minute after minute.
+    for (let i = 0; i < 4; i++) {
+      await act(wait);
+      act(() => signInTaken());
+      await settle();
+    }
+    expect(list).toHaveBeenCalledTimes(2);
+    await act(wait);
+    expect(screen.getByText(SIGN_IN_READ)).toBeTruthy();
+    expect(buttons()).toHaveLength(1);
+
+    // The person's own Try again reads, and a list that loaded well since is read by itself another time.
+    good = true;
+    await act(async () => { buttons()[0]?.click(); });
+    expect(await screen.findByText('The rows')).toBeTruthy();
+    good = false;
+    await act(() => qc.refetchQueries());
+    act(() => signInTaken());
+    await act(wait);
+    good = true;
+    const before = list.mock.calls.length;
+    act(() => signInTaken());
+    await settle();
+    expect(list).toHaveBeenCalledTimes(before + 1);
   });
 });
