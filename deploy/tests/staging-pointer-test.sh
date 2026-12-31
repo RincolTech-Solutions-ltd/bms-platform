@@ -66,7 +66,7 @@ step() {
     code=0
     (
         cd "$RUN" || exit 99
-        # shellcheck disable=SC2329 # called by the step, through the export
+        # shellcheck disable=SC2317,SC2329 # called by the step, through the export
         sleep() { SECONDS=$(( SECONDS + $1 )); echo "$SECONDS" > "$STATE/waited"; }
         export -f sleep
         export STATE="$RUN/state" TMPDIR="$RUN" PATH="$WORK/bin:$PATH" IMAGE_PREFIX=ghcr.io/example/bms-platform SHA_TAG=sha-1234567
