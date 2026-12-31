@@ -123,6 +123,15 @@ button[aria-disabled='true'],
   min-width: 72px;
 }
 
+/* While it is being changed it has three, which stay on one line on a phone 360 wide. */
+.entry-actions-three {
+  gap: var(--tap-gap);
+}
+
+.entry-actions-three > .btn-sm {
+  padding-inline: 10px;
+}
+
 .btn-block {
   display: flex;
   width: 100%;

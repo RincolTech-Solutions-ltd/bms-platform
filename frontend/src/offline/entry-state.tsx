@@ -299,7 +299,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
           </div>
         </div>
       ) : (
-        <div className="cluster entry-actions">
+        <div className={`cluster entry-actions${beingChanged(item) ? ' entry-actions-three' : ''}`}>
           {(fix || fixHere) && !noCostAccess && (
             <button type="button" className="btn-sm" onClick={() => (reused ? setAskingNew(true) : void fixIt())}>
               {reused ? 'This is a new entry' : 'Fix'}
