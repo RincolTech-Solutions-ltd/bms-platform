@@ -1492,6 +1492,32 @@ class RetailListPriceFloorIT extends IntegrationTest {
         assertThat(lowest(null, null, cable, piece, "1", "owner_price", STAFF)).isEqualTo(7_000);
     }
 
+    /** A list whose only price is for a package that is switched off does not hide a price in use of a later step (review of #1805). */
+    @Test
+    void aPackageThatIsSwitchedOffDoesNotWinTheStep() {
+        UUID nobodys = cable("STEP-PACK-OFF", 5_000, 9_000, "100", null);
+        price(wholesale, nobodys, roll, "0", 550_000);
+        UUID main = list("Test Main");
+        pricing(buyer("Test Buyer 01", "price_list_id", main), Map.of());
+        price(main, nobodys, piece, "0", 7_000);
+        roll(nobodys, Map.of("active", false));
+        assertThat(lowest(null, null, nobodys, piece, "1", "owner_price", STAFF))
+                .isEqualTo(7_000);
+    }
+
+    @Test
+    void aPackageThatIsSwitchedOffInTheListOfAGroupDoesNotHideTheOneOfACustomer() {
+        UUID item = cable("STEP-GROUP-OFF", 5_000, 9_000, "100", null);
+        UUID shops = list("Test Shops");
+        group("Test Shops", shops);
+        price(shops, item, roll, "0", 550_000);
+        UUID one = list("Test One Buyer");
+        buyer("Test Buyer 02", "price_list_id", one);
+        price(one, item, piece, "0", 7_000);
+        roll(item, Map.of("active", false));
+        assertThat(lowest(null, null, item, piece, "1", "owner_price", STAFF)).isEqualTo(7_000);
+    }
+
     @Test
     void listsThatPriceDifferentUnitsAreComparedInTheUnitSold() {
         UUID cable = cable("TWO-UNITS", 5_000, 9_000, "100", null);

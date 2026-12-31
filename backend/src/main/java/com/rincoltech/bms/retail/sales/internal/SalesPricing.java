@@ -469,7 +469,10 @@ class SalesPricing {
      * The price of a pack that is switched off counts only when those lists have no other for the item (issue #1790).
      */
     private Map<UUID, List<LimitingPrice>> counting(Sold sold, LocalDate on, Instant at) {
-        List<LimitingPrice> all = pricing.limitingPrices(sold.productId(), on, at);
+        return counting(pricing.limitingPrices(sold.productId(), on, at), sold);
+    }
+
+    static Map<UUID, List<LimitingPrice>> counting(List<LimitingPrice> all, Sold sold) {
         int widest = all.stream().mapToInt(LimitingPrice::whose).min().orElse(RetailPricing.FOR_EVERYBODY);
         List<LimitingPrice> theirs =
                 all.stream().filter(p -> p.whose() == widest).toList();
