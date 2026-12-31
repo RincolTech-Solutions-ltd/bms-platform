@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { asFormError, unknownOutcome, type FormError } from '../../../api/lending-forms';
 import { useApplicationsApi, useCollateralApi, useMembersApi } from '../../../api/lending-context';
 import type { Loan, LoanListItem } from '../../../api/lending';
+import type { LoanRequest } from '../../../api/loan-requests';
 import { FieldsNeededNote } from '../../../app/ui/Field';
 import { showChoice } from '../../../app/ui/clash';
 import { isStale } from '../../../app/ui/edit-form';
@@ -16,13 +17,14 @@ import { Problem } from '../retail/ui';
 import { failureTeller, notSavedWords, useSayDone } from '../retail/toast';
 import {
   applicationOrder, applicationProblems, blankApplication, createBody, draftOf, draftQuestion, guarantorsBody, mendApplication, mergeApplication, partiesChanged, pledgeable, pledgesBody,
-  PURPOSES, rateWords, sameSent, termsOf, termWords, updateBody, type ApplicationDraft, type ApplicationField, type ChosenMember, type GuarantorDraft,
+  PURPOSES, rateWords, requestedApplication, requestedTerm, sameSent, termsOf, termWords, updateBody, type ApplicationDraft, type ApplicationField, type ChosenMember, type GuarantorDraft,
 } from './application-state';
 import { AlreadySent, ClashChoice, type Gone, type Moved } from './application-clash';
 import { KeptFormOffer, useKeptForm } from './kept-form';
 import { typeWords } from './collateral-state';
 import { Group, SaveBar, SelectField, TextField, useFormErrors, type FormErrors } from './form-fields';
 import { AskedFor, borrowerOf } from './loan-top';
+import { useGivenRequest } from './loan-request';
 import { LendingGate } from './loans';
 import { businessZone } from '../../../api/retail';
 import { amountText, currencyOf, draftsFirst, money, tenantCurrency } from './loan-state';
@@ -46,9 +48,11 @@ interface Props {
   loan?: Loan;
   /** The member to start from (from the member's page). */
   memberId?: string;
+  /** What a customer asked for online, to start from (issue #1823). */
+  request?: LoanRequest;
 }
 
-export function ApplicationForm({ loan: loaded, memberId }: Props) {
+export function ApplicationForm({ loan: loaded, memberId, request }: Props) {
   const sayDone = useSayDone();
   const { me } = useStaff();
   const phone = useIsPhone();
@@ -59,7 +63,8 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   const onScreen = useStillHere();
   const queryClient = useQueryClient();
   const [base, setBase] = useState<Loan | undefined>(loaded);
-  const [draft, setDraft] = useState<ApplicationDraft>(() => (loaded ? draftOf(loaded) : blankApplication(memberId)));
+  const start = (): ApplicationDraft => (loaded ? draftOf(loaded) : request ? requestedApplication(request, memberId) : blankApplication(memberId));
+  const [draft, setDraft] = useState<ApplicationDraft>(start);
   const [chosen, setChosen] = useState<{ id: string; name: string; no: string } | null>(null);
   const [addingGuarantor, setAddingGuarantor] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,12 +76,12 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
   // application as this person found it, to tell what was typed here. `gone`: it was sent before this form sent it.
   const [moved, setMoved] = useState<Moved | null>(null);
   const [chose, setChose] = useState<readonly ApplicationField[]>([]);
-  const [opened, setOpened] = useState<ApplicationDraft>(() => (loaded ? draftOf(loaded) : blankApplication(memberId)));
+  const [opened, setOpened] = useState<ApplicationDraft>(start);
   const [gone, setGone] = useState<Gone | null>(null);
   const today = useBusinessToday();
   const editing = base !== undefined;
   // A new application's unfinished form stays on the phone as it is typed (issue #1013, ADR-137); it goes once the draft loan exists.
-  const [blank] = useState<{ draft: ApplicationDraft; chosen: ChosenMember | null }>(() => ({ draft: blankApplication(memberId), chosen: null }));
+  const [blank] = useState<{ draft: ApplicationDraft; chosen: ChosenMember | null }>(() => ({ draft: start(), chosen: null }));
 
   const products = useQuery({ queryKey: ['lending', 'loan-products', 'active'], queryFn: () => api.products() });
   // A draft keeps the product version it was made on, and the server checks a change against that version (LoanService.update,
@@ -135,6 +140,8 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
     if (openId) document.getElementById('af-open-draft')?.scrollIntoView?.({ block: 'center' });
   }, [openId]);
   const set = <K extends keyof ApplicationDraft>(key: K, value: ApplicationDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
+  // A form kept from before and continued may be of no request, or of another one.
+  const asked = request && draft.requestId === request.id ? request : undefined;
   const inputMode = exponentOf(currency) ? 'decimal' : 'numeric';
 
   /** A draft of this member with the same amount, made in the last ten minutes. Rejects when the look itself fails. */
@@ -272,6 +279,11 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
         </section>
       )}
       {loaded && <AskedFor loan={loaded} page="Change" />}
+      {asked && !editing && (
+        <p className="alert alert-info" role="note">
+          <span>{asked.full_name} asked online for <Amounts>{money(asked.amount_minor, asked.currency)}</Amounts> over {termWords(asked.term_count, asked.term_unit)}. Check it with them before you send.</span>
+        </p>
+      )}
       <FieldsNeededNote />
       {tried && form.count(order) > 0 && <p role="alert" className="alert alert-danger">Some entries need a look. They are marked below.</p>}
       <SaveGuardNotice guard={guard} what="application" found={(l) => <Link to="/staff/lending/loans/$loanId" params={{ loanId: l.id ?? '' }}>Open draft {l.loan_no}</Link>} />
@@ -286,7 +298,7 @@ export function ApplicationForm({ loan: loaded, memberId }: Props) {
           <>
             <MemberPicker id={form.idOf('member_id')} required chosen={shown} error={form.error('member_id')} errorId={`${form.idOf('member_id')}-error`}
               onChoose={(m) => { setChosen(m); form.edited('member_id'); setDraft((d) => ({ ...d, memberId: m?.id ?? '', pledges: [] })); }} />
-            <SelectField name="product_id" label="Loan product" form={form} required value={draft.productId} onChange={(v) => setDraft((d) => ({ ...d, productId: v, pledges: [] }))}
+            <SelectField name="product_id" label="Loan product" form={form} required value={draft.productId} onChange={(v) => setDraft((d) => ({ ...d, productId: v, pledges: [], term: d.term || requestedTerm(asked, products.data?.find((p) => p.id === v)) }))}
               blankLabel={products.isPending ? 'Loading products' : 'Choose a product'} options={(products.data ?? []).map((p) => ({ value: p.id ?? '', label: `${p.name ?? ''} (${p.code ?? ''})` }))}
               empty={products.data || products.isError ? { text: 'No loan products yet.', ask: 'Ask the owner to add a loan product first.', load: products } : undefined} />
           </>
@@ -404,12 +416,34 @@ const newRoute = getRouteApi('/staff/lending/applications/new');
 
 function NewApplication() {
   const { me } = useStaff();
-  const { memberId } = newRoute.useSearch();
+  const { memberId, requestId } = newRoute.useSearch();
   return (
     <LendingGate title="New loan application" form>
-      {mayApply(me) ? <ApplicationForm memberId={memberId} /> : <NoAccess what="start a loan application" />}
+      {mayApply(me) ? <NewApplicationBody memberId={memberId} requestId={requestId} /> : <NoAccess what="start a loan application" />}
     </LendingGate>
   );
+}
+
+/** The new form, once the customer's request it starts from (issue #1823) is read. One that is already answered starts nothing. */
+export function NewApplicationBody({ memberId, requestId }: { memberId?: string; requestId?: string }) {
+  const given = useGivenRequest(requestId);
+  // As it was when the form opened: its own save answers the request, and a form with typed work in it is never taken away.
+  const first = useRef(given.data);
+  first.current ??= given.data;
+  const request = first.current;
+  if (!requestId) return <ApplicationForm memberId={memberId} />;
+  if (request && request.status !== 'new') {
+    return (
+      <section className="rt-card stack">
+        <p role="status">This loan request is already answered.</p>
+        <Link className="btn btn-block" to="/staff/lending/requests/$requestId" params={{ requestId }}>Open the request</Link>
+      </section>
+    );
+  }
+  if (request) return <ApplicationForm memberId={memberId} request={request} />;
+  return given.error
+    ? <><Problem error={given.error} /><button type="button" className="btn-block" onClick={() => void given.refetch()}>Try again</button></>
+    : <p className="loading">Loading the request</p>;
 }
 
 const editRoute = getRouteApi('/staff/lending/loans/$loanId/edit');

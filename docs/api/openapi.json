@@ -1884,6 +1884,34 @@
         },
         "required" : [ "is_blacklisted" ]
       },
+      "BlockedLoanRequestPhone" : {
+        "properties" : {
+          "blocked_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "blocked_by_name" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          }
+        }
+      },
+      "BlockedLoanRequestPhones" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/BlockedLoanRequestPhone"
+            },
+            "type" : "array"
+          }
+        }
+      },
       "Branch" : {
         "properties" : {
           "closed_at" : {
@@ -2714,6 +2742,11 @@
       },
       "CreateLoanRequest" : {
         "properties" : {
+          "loan_request_id" : {
+            "description" : "The request from the public link this application answers; it is marked taken (ADR-256)",
+            "format" : "uuid",
+            "type" : "string"
+          },
           "member_id" : {
             "format" : "uuid",
             "type" : "string"
@@ -9514,6 +9547,226 @@
         },
         "required" : [ "value_date" ]
       },
+      "LoanRequest" : {
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "blocked" : {
+            "description" : "The number is blocked",
+            "type" : "boolean"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "decided_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "decided_by_name" : {
+            "type" : "string"
+          },
+          "earlier" : {
+            "description" : "What it said before it was changed, the oldest first: the first version and the last four; empty when it was never changed",
+            "items" : {
+              "$ref" : "#/components/schemas/LoanRequestVersion"
+            },
+            "type" : "array"
+          },
+          "first_sent_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "full_name" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "last_sent_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "loan_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "loan_no" : {
+            "type" : "string"
+          },
+          "member_elsewhere" : {
+            "description" : "A member with this number belongs to a branch the caller may not read",
+            "type" : "boolean"
+          },
+          "members" : {
+            "description" : "Members with this number whom the caller may read",
+            "items" : {
+              "$ref" : "#/components/schemas/LoanRequestMember"
+            },
+            "type" : "array"
+          },
+          "phone" : {
+            "description" : "E.164",
+            "type" : "string"
+          },
+          "purpose_category" : {
+            "type" : "string"
+          },
+          "purpose_text" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "term_count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "term_unit" : {
+            "type" : "string"
+          },
+          "times_sent" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }
+      },
+      "LoanRequestListItem" : {
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "first_sent_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "full_name" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "last_sent_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "purpose_category" : {
+            "type" : "string"
+          },
+          "purpose_text" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "term_count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "term_unit" : {
+            "type" : "string"
+          },
+          "times_sent" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }
+      },
+      "LoanRequestMember" : {
+        "description" : "A member whose main phone number is the one in the request",
+        "properties" : {
+          "full_name" : {
+            "type" : "string"
+          },
+          "member_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "member_no" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LoanRequestPage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/LoanRequestListItem"
+            },
+            "type" : "array"
+          },
+          "next_cursor" : {
+            "type" : "string"
+          }
+        }
+      },
+      "LoanRequestSettingsRequest" : {
+        "properties" : {
+          "open" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "open" ]
+      },
+      "LoanRequestSummary" : {
+        "properties" : {
+          "link" : {
+            "description" : "The page on the business's own address",
+            "type" : "string"
+          },
+          "open" : {
+            "description" : "The link takes requests",
+            "type" : "boolean"
+          },
+          "waiting" : {
+            "description" : "Requests nobody has answered",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "LoanRequestVersion" : {
+        "description" : "What an open request said before a later sending changed it",
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "full_name" : {
+            "type" : "string"
+          },
+          "purpose_category" : {
+            "type" : "string"
+          },
+          "purpose_text" : {
+            "type" : "string"
+          },
+          "sent_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "term_count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "term_unit" : {
+            "type" : "string"
+          }
+        }
+      },
       "LoanSchedule" : {
         "description" : "FR-DIS-04: the items and a totals row that equals the loan totals",
         "properties" : {
@@ -12280,6 +12533,75 @@
           }
         }
       },
+      "PublicLoanRequestAccepted" : {
+        "description" : "The same words whatever the business knows of the number",
+        "properties" : {
+          "message" : {
+            "type" : "string"
+          }
+        }
+      },
+      "PublicLoanRequestForm" : {
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "maximum" : 1000000000000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "full_name" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "phone" : {
+            "maxLength" : 30,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "purpose_category" : {
+            "pattern" : "business|school_fees|medical|agriculture|household|construction|other",
+            "type" : "string"
+          },
+          "purpose_text" : {
+            "description" : "Needed when the purpose is other",
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "request_key" : {
+            "description" : "Made by the page for what is typed now; the same key again changes nothing",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "term_count" : {
+            "format" : "int32",
+            "maximum" : 520,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "term_unit" : {
+            "pattern" : "week|month",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount_minor", "full_name", "phone", "purpose_category", "request_key", "term_count", "term_unit" ]
+      },
+      "PublicLoanRequestPage" : {
+        "description" : "What the public page needs to show itself",
+        "properties" : {
+          "business_name" : {
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "open" : {
+            "description" : "False when the link is off or the business takes no requests",
+            "type" : "boolean"
+          }
+        }
+      },
       "PushConfig" : {
         "properties" : {
           "enabled" : {
@@ -12818,6 +13140,14 @@
           }
         },
         "required" : [ "method_key", "reason", "reference" ]
+      },
+      "RefuseLoanRequest" : {
+        "properties" : {
+          "block_phone" : {
+            "description" : "Also drop whatever this number sends from now on",
+            "type" : "boolean"
+          }
+        }
       },
       "RelatedMember" : {
         "properties" : {
@@ -39871,6 +40201,203 @@
         "tags" : [ "lending-products" ]
       }
     },
+    "/api/v1/lending/loan-requests" : {
+      "get" : {
+        "operationId" : "listLoanRequests",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "default" : "new",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoanRequestPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Loan requests from the public link, the last sent first; a request belongs to no branch",
+        "tags" : [ "lending-loan-requests" ]
+      }
+    },
+    "/api/v1/lending/loan-requests/blocked" : {
+      "get" : {
+        "operationId" : "listBlockedLoanRequestPhones",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BlockedLoanRequestPhones"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Phone numbers whose requests are dropped",
+        "tags" : [ "lending-loan-requests" ]
+      }
+    },
+    "/api/v1/lending/loan-requests/blocked/{block_id}" : {
+      "delete" : {
+        "operationId" : "unblockLoanRequestPhone",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "block_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "summary" : "Take requests from this number again",
+        "tags" : [ "lending-loan-requests" ]
+      }
+    },
+    "/api/v1/lending/loan-requests/settings" : {
+      "put" : {
+        "operationId" : "updateLoanRequestSettings",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LoanRequestSettingsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoanRequestSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Switch the public link on or off",
+        "tags" : [ "lending-loan-requests" ]
+      }
+    },
+    "/api/v1/lending/loan-requests/summary" : {
+      "get" : {
+        "operationId" : "getLoanRequestSummary",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoanRequestSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Whether the link is on, its address, and how many requests wait",
+        "tags" : [ "lending-loan-requests" ]
+      }
+    },
+    "/api/v1/lending/loan-requests/{request_id}" : {
+      "get" : {
+        "operationId" : "getLoanRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "request_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoanRequest"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "One request, with the members whose number it is (within the caller's branches)",
+        "tags" : [ "lending-loan-requests" ]
+      }
+    },
+    "/api/v1/lending/loan-requests/{request_id}/refuse" : {
+      "post" : {
+        "operationId" : "refuseLoanRequest",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "request_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RefuseLoanRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LoanRequest"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Refuse a request, and block its number when asked",
+        "tags" : [ "lending-loan-requests" ]
+      }
+    },
     "/api/v1/lending/loans" : {
       "get" : {
         "operationId" : "listLoans",
@@ -42146,6 +42673,52 @@
         },
         "summary" : "The statement of a period: interest, fees, penalties, less write-offs and expenses, net; arrears now and disbursed as context",
         "tags" : [ "lending-performance" ]
+      }
+    },
+    "/api/v1/lending/public/loan-requests" : {
+      "get" : {
+        "operationId" : "getPublicLoanRequestPage",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLoanRequestPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Whether the business takes loan requests from its link, and its name and currency (issue #1823)",
+        "tags" : [ "lending-loan-requests" ]
+      },
+      "post" : {
+        "operationId" : "sendPublicLoanRequest",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PublicLoanRequestForm"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PublicLoanRequestAccepted"
+                }
+              }
+            },
+            "description" : "Accepted"
+          }
+        },
+        "summary" : "Ask for a loan without signing in; the answer never says what the business knows of the number (issue #1823)",
+        "tags" : [ "lending-loan-requests" ]
       }
     },
     "/api/v1/lending/renewal-fees/held" : {

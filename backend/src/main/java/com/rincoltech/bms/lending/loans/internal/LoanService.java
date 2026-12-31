@@ -38,6 +38,7 @@ import com.rincoltech.bms.lending.members.MemberLookup.MemberSummary;
 import com.rincoltech.bms.lending.products.ProductCatalog;
 import com.rincoltech.bms.lending.products.ProductCatalog.ProductTerms;
 import com.rincoltech.bms.lending.products.ScheduleCalculator;
+import com.rincoltech.bms.lending.requests.LoanRequests;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -76,6 +77,7 @@ class LoanService {
     private final BusinessClock clock;
     private final ServicingRepository servicing;
     private final RenewalRepository renewals;
+    private final LoanRequests requests;
 
     private final Branches places;
 
@@ -91,10 +93,12 @@ class LoanService {
             BusinessClock clock,
             ServicingRepository servicing,
             RenewalRepository renewals,
+            LoanRequests requests,
             Branches places) {
         this.places = places;
         this.repo = repo;
         this.renewals = renewals;
+        this.requests = requests;
         this.members = members;
         this.products = products;
         this.collateral = collateral;
@@ -166,6 +170,9 @@ class LoanService {
                 1);
         repo.insert(loan);
         repo.history(loan.id(), "draft", principal.userId());
+        if (r.loanRequestId() != null) {
+            requests.taken(r.loanRequestId(), loan.id());
+        }
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("loan_no", loan.loanNo());
         after.put("member_id", member.id());

@@ -1,9 +1,11 @@
 import type { CollateralItem } from '../../../api/collateral';
 import type { FieldMessages } from '../../../api/lending-forms';
 import type { Loan, LoanListItem } from '../../../api/lending';
+import type { LoanRequest } from '../../../api/loan-requests';
 import { businessToday, showDayMonth } from '../../../api/business-day';
 import { clockTime } from '../retail/cash-state';
 import type { CreateLoanBody, DecisionBody, GuarantorInput, LoanAppraisal, LoanProduct, PledgeInput, UpdateLoanBody } from '../../../api/loan-applications';
+import { PURPOSES } from '../../../components/loan-purposes';
 import { parseMinor } from '../../../components/money';
 import { amountRule, amountText, currencyOf, money, words } from './loan-state';
 
@@ -12,15 +14,7 @@ import { amountRule, amountText, currencyOf, money, words } from './loan-state';
 // in the product's currency (the business's, issue #289) and sent as integer minor units (ADR-004). The server checks all of it
 // again; these only say what is wrong before a round trip.
 
-export const PURPOSES = [
-  { value: 'business', label: 'Business' },
-  { value: 'agriculture', label: 'Farming' },
-  { value: 'school_fees', label: 'School fees' },
-  { value: 'medical', label: 'Medical' },
-  { value: 'household', label: 'Household' },
-  { value: 'construction', label: 'Building' },
-  { value: 'other', label: 'Other' },
-] as const;
+export { PURPOSES };
 
 export const purposeWords = (value: string | undefined): string => PURPOSES.find((p) => p.value === value)?.label ?? words(value);
 
@@ -72,11 +66,22 @@ export interface ApplicationDraft {
   date: string;
   guarantors: GuarantorDraft[];
   pledges: PledgeDraft[];
+  /** The customer's request this application answers (issue #1823); saving the draft marks it taken. */
+  requestId?: string;
 }
 
 export const blankApplication = (memberId = ''): ApplicationDraft => ({
   memberId, productId: '', amount: '', term: '', purpose: '', purposeText: '', date: '', guarantors: [], pledges: [],
 });
+
+/** A new application from what a customer asked for on the public page (issue #1823). The time waits for the product: its unit may be another. */
+export const requestedApplication = (r: LoanRequest, memberId = ''): ApplicationDraft => ({
+  ...blankApplication(memberId), requestId: r.id, amount: amountText(r.amount_minor ?? 0, r.currency), purpose: r.purpose_category ?? '', purposeText: r.purpose_text ?? '',
+});
+
+/** The time the customer asked for, where the chosen product counts in the same unit; else nothing, and the person decides. */
+export const requestedTerm = (r: LoanRequest | undefined, product: LoanProduct | undefined): string =>
+  r && r.term_unit === termsOf(product)?.term_unit ? String(r.term_count ?? '') : '';
 
 /** A draft to change, from the loan as the server holds it. Guarantor names are not on the loan: the number stands in. */
 export function draftOf(l: Loan): ApplicationDraft {
@@ -188,6 +193,7 @@ export function createBody(d: ApplicationDraft, currency: string): CreateLoanBod
     purpose_category: d.purpose,
     purpose_text: blank(d.purposeText),
     proposed_disbursement_date: blank(d.date),
+    loan_request_id: d.requestId,
   };
 }
 
@@ -424,6 +430,7 @@ export function mendApplication(raw: unknown): { draft: ApplicationDraft; chosen
         .map((g) => ({ memberId: text(g.memberId), name: text(g.name), no: text(g.no), amount: text(g.amount), relationship: text(g.relationship) })),
       pledges: list(d.pledges).filter((p) => text(p.collateralId) !== '')
         .map((p) => ({ collateralId: text(p.collateralId), label: text(p.label), value: typeof p.value === 'number' ? p.value : 0, amount: text(p.amount) })),
+      ...(text(d.requestId) !== '' ? { requestId: text(d.requestId) } : {}),
     },
     chosen: c && text(c.id) !== '' ? { id: text(c.id), name: text(c.name), no: text(c.no) } : null,
   };

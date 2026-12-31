@@ -2205,6 +2205,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/lending/loan-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Loan requests from the public link, the last sent first; a request belongs to no branch */
+        get: operations["listLoanRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/loan-requests/blocked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Phone numbers whose requests are dropped */
+        get: operations["listBlockedLoanRequestPhones"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/loan-requests/blocked/{block_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Take requests from this number again */
+        delete: operations["unblockLoanRequestPhone"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/loan-requests/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Switch the public link on or off */
+        put: operations["updateLoanRequestSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/loan-requests/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the link is on, its address, and how many requests wait */
+        get: operations["getLoanRequestSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/loan-requests/{request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One request, with the members whose number it is (within the caller's branches) */
+        get: operations["getLoanRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/loan-requests/{request_id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuse a request, and block its number when asked */
+        post: operations["refuseLoanRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lending/loans": {
         parameters: {
             query?: never;
@@ -2995,6 +3114,24 @@ export interface paths {
         get: operations["getLendingStatement"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/lending/public/loan-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the business takes loan requests from its link, and its name and currency (issue #1823) */
+        get: operations["getPublicLoanRequestPage"];
+        put?: never;
+        /** Ask for a loan without signing in; the answer never says what the business knows of the number (issue #1823) */
+        post: operations["sendPublicLoanRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11408,6 +11545,17 @@ export interface components {
             /** @description Required when blacklisting (FR-MEM-13) */
             reason?: string;
         };
+        BlockedLoanRequestPhone: {
+            /** Format: date-time */
+            blocked_at?: string;
+            blocked_by_name?: string;
+            /** Format: uuid */
+            id?: string;
+            phone?: string;
+        };
+        BlockedLoanRequestPhones: {
+            items?: components["schemas"]["BlockedLoanRequestPhone"][];
+        };
         Branch: {
             /**
              * Format: date-time
@@ -11778,6 +11926,11 @@ export interface components {
             terms: components["schemas"]["LoanProductTerms"];
         };
         CreateLoanRequest: {
+            /**
+             * Format: uuid
+             * @description The request from the public link this application answers; it is marked taken (ADR-256)
+             */
+            loan_request_id?: string;
             /** Format: uuid */
             member_id: string;
             /** Format: uuid */
@@ -14922,6 +15075,102 @@ export interface components {
              */
             value_date: string;
         };
+        LoanRequest: {
+            /** Format: int64 */
+            amount_minor?: number;
+            /** @description The number is blocked */
+            blocked?: boolean;
+            currency?: string;
+            /** Format: date-time */
+            decided_at?: string;
+            decided_by_name?: string;
+            /** @description What it said before it was changed, the oldest first: the first version and the last four; empty when it was never changed */
+            earlier?: components["schemas"]["LoanRequestVersion"][];
+            /** Format: date-time */
+            first_sent_at?: string;
+            full_name?: string;
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            last_sent_at?: string;
+            /** Format: uuid */
+            loan_id?: string;
+            loan_no?: string;
+            /** @description A member with this number belongs to a branch the caller may not read */
+            member_elsewhere?: boolean;
+            /** @description Members with this number whom the caller may read */
+            members?: components["schemas"]["LoanRequestMember"][];
+            /** @description E.164 */
+            phone?: string;
+            purpose_category?: string;
+            purpose_text?: string;
+            status?: string;
+            /** Format: int32 */
+            term_count?: number;
+            term_unit?: string;
+            /** Format: int32 */
+            times_sent?: number;
+        };
+        LoanRequestListItem: {
+            /** Format: int64 */
+            amount_minor?: number;
+            currency?: string;
+            /** Format: date-time */
+            first_sent_at?: string;
+            full_name?: string;
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            last_sent_at?: string;
+            purpose_category?: string;
+            purpose_text?: string;
+            status?: string;
+            /** Format: int32 */
+            term_count?: number;
+            term_unit?: string;
+            /** Format: int32 */
+            times_sent?: number;
+        };
+        /** @description A member whose main phone number is the one in the request */
+        LoanRequestMember: {
+            full_name?: string;
+            /** Format: uuid */
+            member_id?: string;
+            member_no?: string;
+            status?: string;
+        };
+        LoanRequestPage: {
+            items?: components["schemas"]["LoanRequestListItem"][];
+            next_cursor?: string;
+        };
+        LoanRequestSettingsRequest: {
+            open: boolean;
+        };
+        LoanRequestSummary: {
+            /** @description The page on the business's own address */
+            link?: string;
+            /** @description The link takes requests */
+            open?: boolean;
+            /**
+             * Format: int64
+             * @description Requests nobody has answered
+             */
+            waiting?: number;
+        };
+        /** @description What an open request said before a later sending changed it */
+        LoanRequestVersion: {
+            /** Format: int64 */
+            amount_minor?: number;
+            currency?: string;
+            full_name?: string;
+            purpose_category?: string;
+            purpose_text?: string;
+            /** Format: date-time */
+            sent_at?: string;
+            /** Format: int32 */
+            term_count?: number;
+            term_unit?: string;
+        };
         /** @description FR-DIS-04: the items and a totals row that equals the loan totals */
         LoanSchedule: {
             currency?: string;
@@ -16236,6 +16485,34 @@ export interface components {
             /** Format: date */
             promised_date?: string;
         };
+        /** @description The same words whatever the business knows of the number */
+        PublicLoanRequestAccepted: {
+            message?: string;
+        };
+        PublicLoanRequestForm: {
+            /** Format: int64 */
+            amount_minor: number;
+            full_name: string;
+            phone: string;
+            purpose_category: string;
+            /** @description Needed when the purpose is other */
+            purpose_text?: string;
+            /**
+             * Format: uuid
+             * @description Made by the page for what is typed now; the same key again changes nothing
+             */
+            request_key: string;
+            /** Format: int32 */
+            term_count: number;
+            term_unit: string;
+        };
+        /** @description What the public page needs to show itself */
+        PublicLoanRequestPage: {
+            business_name?: string;
+            currency?: string;
+            /** @description False when the link is off or the business takes no requests */
+            open?: boolean;
+        };
         PushConfig: {
             enabled?: boolean;
             public_key?: string;
@@ -16483,6 +16760,10 @@ export interface components {
             reason: string;
             /** @description The lender's own reference for the refund (a bank or wallet reference), printable characters */
             reference: string;
+        };
+        RefuseLoanRequest: {
+            /** @description Also drop whatever this number sends from now on */
+            block_phone?: boolean;
         };
         RelatedMember: {
             full_name?: string;
@@ -31610,6 +31891,162 @@ export interface operations {
             };
         };
     };
+    listLoanRequests: {
+        parameters: {
+            query?: {
+                status?: string;
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanRequestPage"];
+                };
+            };
+        };
+    };
+    listBlockedLoanRequestPhones: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockedLoanRequestPhones"];
+                };
+            };
+        };
+    };
+    unblockLoanRequestPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                block_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateLoanRequestSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoanRequestSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanRequestSummary"];
+                };
+            };
+        };
+    };
+    getLoanRequestSummary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanRequestSummary"];
+                };
+            };
+        };
+    };
+    getLoanRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanRequest"];
+                };
+            };
+        };
+    };
+    refuseLoanRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefuseLoanRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoanRequest"];
+                };
+            };
+        };
+    };
     listLoans: {
         parameters: {
             query?: {
@@ -33083,6 +33520,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LendingStatement"];
+                };
+            };
+        };
+    };
+    getPublicLoanRequestPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicLoanRequestPage"];
+                };
+            };
+        };
+    };
+    sendPublicLoanRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicLoanRequestForm"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicLoanRequestAccepted"];
                 };
             };
         };

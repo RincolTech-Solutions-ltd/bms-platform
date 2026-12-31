@@ -96,6 +96,9 @@ type Session = Pick<Me, 'permissions' | 'permission_scopes' | 'user_id'> & { mod
 /** Start an application: read loans, find the member (the picker searches members) and create, in some branch. */
 export const mayApply = (me: Session): boolean => showLending(me) && holds(me, MEMBERS_READ) && holds(me, LOANS_CREATE);
 
+/** Switch the link for customers on or off (issue #1823): whoever manages the business's settings. */
+export const mayShareAskLink = (me: Session): boolean => holds(me, 'core.settings.manage');
+
 const STEP_STATUSES: Record<ApplicationStep, string[]> = {
   edit: ['draft'],
   submit: ['draft'],

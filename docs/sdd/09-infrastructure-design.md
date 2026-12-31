@@ -410,7 +410,9 @@ logged by id and class only and retried the next night; `bms.imports.retention-e
 Platform jobs (no tenant bound): `core.notifications.outbox-sender` every 30 seconds (at most 50
 rows a run), `core.notifications.outbox-purge` nightly at 03:15 (sent rows after 30 days) and
 `core.onboarding.application-housekeeping` nightly at 02:45 (expiry after 14 days unconfirmed,
-deletion 90 days after closing), all Africa/Kampala (ADR-024).
+deletion 90 days after closing), all Africa/Kampala (ADR-024). `lending.loan-request-retention` nightly at 02:20 deletes
+the loan requests of every business that are 90 days past their answer or their last sending (at most 180 days after the last
+sending), and earlier versions 90 days after they were sent (ADR-256).
 
 ## 9.10 Backups and restore
 

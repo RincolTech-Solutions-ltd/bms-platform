@@ -15,12 +15,13 @@ import { BesideSave, TheirsReplaced, alreadyIn, theirWords, isStale, type Change
 import { useStillHere } from '../../../app/ui/still-here';
 import { currencyOf, tenantCurrency } from './loan-state';
 import { exponentOf, parseMinor } from '../../../components/money';
+import { useGivenRequest } from './loan-request';
 import { MembersGate } from './member-ui';
 import { SaveGuardNotice, useSaveGuard } from './save-guard';
 import { mayCreateMember, mayEditMember, memberBranches } from './member-permissions';
 import {
   blankMember, createBody, draftOf, duplicateHold, GENDERS, ID_TYPES, isEmpty, MARITAL, memberProblems, mendMember, normaliseNin, normaliseUganda, reasonWords,
-  updateBody, type MemberDraft,
+  showPhone, updateBody, type MemberDraft,
 } from './member-state';
 import { KeptFormOffer, useKeptForm } from './kept-form';
 import { PhotoQueueControl, usePhotoQueue, type Sender } from './photo-queue';
@@ -118,7 +119,7 @@ const memberValue = (currency: string) => (key: keyof MemberDraft | 'status', d:
   return typeof value === 'string' ? value.trim() : value;
 };
 
-export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord; onSaved?: (m: MemberRecord) => void }) {
+export function MemberForm({ member: loaded, onSaved, given }: { member?: MemberRecord; onSaved?: (m: MemberRecord) => void; /** The name and phone a new member starts with (issue #1823). */ given?: Pick<MemberDraft, 'fullName' | 'phone'> }) {
   const sayDone = useSayDone();
   const { me, branch } = useStaff();
   const api = useMembersApi();
@@ -129,9 +130,9 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
   const editing = member !== undefined;
   const allowed = memberBranches(me);
   const startBranch = allowed.find((b) => b.id === branch)?.id ?? (allowed.length === 1 ? allowed[0]?.id : undefined) ?? '';
-  const [draft, setDraft] = useState<MemberDraft>(() => (member ? draftOf(member) : blankMember(startBranch)));
+  const [draft, setDraft] = useState<MemberDraft>(() => (member ? draftOf(member) : { ...blankMember(startBranch), ...given }));
   // A new member's unfinished form stays on the phone as it is typed (issue #1013, ADR-137); photos are not kept.
-  const [blank] = useState(() => blankMember(startBranch));
+  const [blank] = useState(() => ({ ...blankMember(startBranch), ...given }));
   const kept = useKeptForm('member', me.user_id, draft, blank, mendMember, !editing);
   const [status, setStatus] = useState(member?.status ?? 'active');
   const [idempotencyKey] = useState(newIdempotencyKey);
@@ -365,13 +366,32 @@ export function MemberForm({ member: loaded, onSaved }: { member?: MemberRecord;
 
 function NewMember() {
   const { me } = useStaff();
+  const { requestId } = newRoute.useSearch();
   return (
     <MembersGate title="Add a member" tourId="member-new" form>
-      {mayCreateMember(me) ? <MemberForm /> : <NoAccess what="add members" />}
+      {!mayCreateMember(me) ? <NoAccess what="add members" /> : requestId ? <MemberFromRequest requestId={requestId} /> : <MemberForm />}
     </MembersGate>
   );
 }
 
+/** A new member out of a customer's loan request (issue #1823): the name and phone filled in, then on to the application. */
+export function MemberFromRequest({ requestId }: { requestId: string }) {
+  const request = useGivenRequest(requestId);
+  const navigate = useNavigateHere();
+  const r = request.data;
+  if (!r) {
+    return request.error
+      ? <><Problem error={request.error} /><button type="button" className="btn-block" onClick={() => void request.refetch()}>Try again</button></>
+      : <p className="loading">Loading the request</p>;
+  }
+  // Another person's kept form may have been continued instead: only the one who asked goes on to the application.
+  const next = (m: MemberRecord) => void (r.status === 'new' && m.phone_e164 === r.phone
+    ? navigate({ to: '/staff/lending/applications/new', search: { memberId: m.id, requestId } })
+    : navigate({ to: '/staff/lending/members/$memberId', params: { memberId: m.id ?? '' } }));
+  return <MemberForm given={{ fullName: r.full_name ?? '', phone: showPhone(r.phone) }} onSaved={next} />;
+}
+
+const newRoute = getRouteApi('/staff/lending/members/new');
 const editRoute = getRouteApi('/staff/lending/members/$memberId/edit');
 
 function EditMember() {

@@ -41,3 +41,12 @@
 .wrap-anywhere {
   overflow-wrap: anywhere;
 }
+
+/* The public page that asks for a loan (issue #1823): the number and its unit on one row,
+   one under the other when the letters are large on a small phone, so "Months" is never cut. */
+.ask-time {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  align-items: start;
+  gap: var(--space-3);
+}

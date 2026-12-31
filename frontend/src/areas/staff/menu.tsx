@@ -10,7 +10,7 @@ import { canConfigureAdvisor, showInsights } from './insights/permissions';
 import { canConfigureRetailAdvisor } from './retail/advisor-card';
 import { showInvestments } from './lending/investment-state';
 import { showCollateral, showMembers } from './lending/member-permissions';
-import { showLending } from './lending/permissions';
+import { mayApply, showLending } from './lending/permissions';
 import { showSavings } from './lending/savings-permissions';
 import { showReceivePayments, showReconciliation, showUnallocated } from './payments/state';
 import { holdsReports, showReports } from './reports/permissions';
@@ -144,6 +144,7 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
       label: 'Lending',
       links: [
         showLending(me) && { to: '/staff/lending', label: 'Loans', icon: icons.calendar, exact: true, tour: 'nav-lending', section: 'lending' },
+        mayApply(me) && { to: '/staff/lending/requests', label: 'Loan requests', icon: icons.inbox, hint: 'What customers asked for online', section: 'lending' },
         showMembers(me) && { to: '/staff/lending/members', label: 'Members', icon: icons.people, tour: 'nav-members', section: 'lending' },
         !showMembers(me) && showCollateral(me) && { to: '/staff/lending/collateral', label: 'Collateral', icon: icons.lock, section: 'lending' },
         showSavings(me) && { to: '/staff/lending/savings', label: 'Savings', icon: icons.coins, section: 'lending' },

@@ -38,6 +38,7 @@ export const ALL_SHOPS_PAGES: readonly AllShopsPage[] = [
   retail('in-transit', 'retail.stock.read'),
   retail('reorder', 'retail.purchase.create'),
   { path: /^\/staff\/lending\/performance\/?$/, reads: 'lending.reports.portfolio' },
+  { path: /^\/staff\/lending\/requests(\/[^/]+)?\/?$/, reads: 'lending.loans.create' },
   { path: /^\/staff\/lending\/existing-loans\/?$/, reads: 'lending.loans.read' },
   { path: /^\/staff\/payments\/(unallocated|reconciliation)\/?$/, reads: 'core.payments.read' },
 ];

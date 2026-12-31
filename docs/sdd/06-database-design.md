@@ -3155,6 +3155,15 @@ without a journal), with its allocation rows; the disbursement likewise. The per
 
 Built: the arrears notices' record (issue #227, migration V84, pull request #290). `lending_loan_notices` (`loan_id`, `schedule_item_id`, `template_key` one of `loan.overdue_1`, `_7`, `_30`, `business_date`), append-only, forced RLS, composite foreign keys: one row per arrears notice queued, so a loan is not sent another about a different instalment within seven days.
 
+Built: loan requests from the public link (issue #1823, ADR-256, migration V209), four tables with forced RLS. `lending_loan_request_settings`
+(`tenant_id` the key, `is_open` default false, `changed_by`, `changed_at`). `lending_loan_requests` (`status` `new`, `taken` or `refused`,
+`full_name`, `phone_e164`, `amount_minor`, `currency`, `purpose_category`, `purpose_text`, `term_count`, `term_unit` `week` or `month`,
+`last_key`, `times_sent`, `first_sent_at`, `last_sent_at`, `decided_by`, `decided_at`, `loan_id`), with one `new` row per phone number (partial
+unique index). `lending_loan_request_versions` (`request_id`, `version_no`, `request_key`, `sent_at` and the details) keeps what an open request said before
+a later sending changed it, the first version and the last four; each goes 90 days after its own `sent_at`, and with its request (`ON DELETE CASCADE`). `lending_loan_request_blocks` (`phone_e164` unique per business). `lending_loan_requests_housekeeping()` deletes answered rows 90
+days after the answer and others 90 days after they were last sent, none later than 180 days after the last sending, and the old versions, for every business; `lending_erase_personal_data()` clears the
+requests, earlier versions and blocks of a business that closes.
+
 Optional tables and columns for the trade capabilities (FR-RET-33 to FR-RET-40): `retail_branch_roles`,
 `retail_product_units`, `retail_price_lists`, `retail_price_list_items`, `retail_customer_groups`,
 `retail_document_series`, `retail_documents`, `retail_quotations`, `retail_purchase_orders`,

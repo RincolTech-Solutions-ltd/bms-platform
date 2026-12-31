@@ -75,6 +75,19 @@ class SuspendedTenantInterceptorTest {
         }
     }
 
+    /** The public page of a lender gives its own closed answer, which says no reason (ADR-256). */
+    @Test
+    void aLoanRequestFromThePublicPageIsPassedOnInEveryState() {
+        for (String status : List.of("suspended", "ended", "closing")) {
+            assertThat(refusal(status, "/api/v1/lending/public/loan-requests"))
+                    .as(status)
+                    .isNull();
+            assertThat(refusal(status, "/api/v1/lending/loan-requests"))
+                    .as(status)
+                    .isNotNull();
+        }
+    }
+
     @Test
     void anyOtherWriteIsRefused() {
         assertThat(refusal("ended", "/api/v1/data-export/settings")).isEqualTo("subscription_ended");

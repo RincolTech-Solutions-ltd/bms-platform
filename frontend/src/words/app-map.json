@@ -238,6 +238,28 @@
       "capabilities": []
     },
     {
+      "path": "/staff/lending/requests",
+      "label": "Loan requests",
+      "hint": "What customers asked for online",
+      "words": [
+        "loan request",
+        "online",
+        "link",
+        "apply online",
+        "ask for a loan",
+        "website"
+      ],
+      "needs": [
+        "lending.loans.create",
+        "lending.loans.read",
+        "lending.members.read"
+      ],
+      "modules": [
+        "lending"
+      ],
+      "capabilities": []
+    },
+    {
       "path": "/staff/lending/savings",
       "label": "Savings",
       "hint": "",
