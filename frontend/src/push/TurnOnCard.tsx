@@ -13,54 +13,89 @@ import { dueToAsk, dueToTell, readAsk, recordDone, recordNotNow, recordStoppedNo
 // the card with what to do and Try again (issue #1779); left like that, the card asks again the next time the app opens.
 //
 // Where notifications were stopped (issue #1792) the card says so, in a browser tab too and whatever was answered to the offer: the person
-// signed in again and would otherwise not know that they hear nothing. It keeps away from the Sell screen, where it would push a sale in
-// hand down, and from the Notifications page, whose switch says the same.
+// signed in again and would otherwise not know that they hear nothing.
+//
+// The card stands above the page, and what it asks takes seconds to answer. It never comes in over a page that is already drawn, or the
+// button under a finger would be another one (Approve of the request above): it is kept, and drawn together with the next page. Home has links
+// only, so there it comes at once. A page gone back to is as it was left. It is never on the Sell screen, nor on the Notifications page,
+// whose switch says the same.
 
 const defaultPush = createPush();
 
 type Push = Pick<ReturnType<typeof createPush>, 'state' | 'enable' | 'allowed'>;
 
-const STOPPED_KEEPS_OFF = /^\/staff\/(retail\/sale|notifications)\/?$/;
+const HOME = '/staff';
+const SWITCH = '/staff/notifications';
+const NEVER = ['/staff/retail/sale', SWITCH];
 
-export function TurnOnCard({ push = defaultPush, now = () => Date.now(), pathname = '' }: { push?: Push; now?: () => number; pathname?: string }) {
+/** `page` is the page that is drawn (useDrawnPage), not the address on its way. */
+export function TurnOnCard({ push = defaultPush, now = () => Date.now(), page = HOME }: { push?: Push; now?: () => number; page?: string }) {
   const install = useSyncExternalStore(subscribe, getState, getServerState);
   const moment = install.installed || install.accepted;
   const [asking, setAsking] = useState(() => dueToAsk(readAsk(), now()));
   const [telling, setTelling] = useState(() => dueToTell(readAsk(), now()));
   const offers = moment && asking;
-  const away = STOPPED_KEEPS_OFF.test(pathname);
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ title: string; help: string } | null>(null);
   const [failed, setFailed] = useState<{ title: string; help: string } | null>(null);
+  const [missed, setMissed] = useState(false);
+  const [tries, setTries] = useState(0);
 
+  const stopped = state === 'stopped';
+  const wanted = done !== null || (stopped ? telling : offers && state === 'off');
+
+  // Each page drawn so far, and whether the card was drawn with it. Settled while a new page is rendered, so before its first drawing.
+  const [drawn, setDrawn] = useState<{ page: string; card: Record<string, boolean> }>({ page, card: { [page]: false } });
+  if (drawn.page !== page) {
+    setDrawn({ page, card: { ...drawn.card, [page]: wanted && (drawn.card[page] ?? true) } });
+    // Not read last time: asked again as the next page opens.
+    if (missed) setTries(tries + 1);
+  }
+
+  // Only a browser that allowed notifications can have had them stopped, so no other tab asks the server anything.
+  const reads = offers || (telling && push.allowed());
+  const atSwitch = page === SWITCH;
   const known = useRef<PushState | null>(null);
 
   useEffect(() => {
-    // Only a browser that allowed notifications can have had them stopped, so no other tab asks the server anything.
-    if (!offers && !(telling && push.allowed())) return;
-    // Read once. A stopped device is read again after the pages where the card keeps away: it may have been turned on there.
-    if (known.current !== null && known.current !== 'stopped') return;
-    if (known.current === 'stopped' && away) {
+    if (!reads) return;
+    if (atSwitch) {
+      // It may be turned on or off there, so it is read again after it.
+      if (known.current === 'stopped' || known.current === 'off') known.current = null;
       setState(null);
       return;
     }
+    if (known.current !== null) return;
     let live = true;
+    setMissed(false);
     // Only reads what the device can do; never asks the browser anything.
     push
       .state()
       .then((s) => {
         if (!live) return;
         known.current = s;
-        setState(s === 'stopped' && away ? null : s);
+        setState(s);
       })
       .catch(() => {
-        if (live) setState(null);
+        if (!live) return;
+        setState(null);
+        setMissed(true);
       });
     return () => {
       live = false;
     };
-  }, [offers, telling, away, push]);
+  }, [reads, atSwitch, push, tries]);
+
+  // No internet as the app opened: asked again, quietly, when it is back.
+  useEffect(() => {
+    if (!missed) return;
+    const back = () => setTries((n) => n + 1);
+    window.addEventListener('online', back);
+    return () => window.removeEventListener('online', back);
+  }, [missed]);
+
+  if (!wanted || NEVER.includes(page) || !(drawn.card[page] || page === HOME)) return null;
 
   if (done) {
     return (
@@ -75,8 +110,6 @@ export function TurnOnCard({ push = defaultPush, now = () => Date.now(), pathnam
       </aside>
     );
   }
-  const stopped = state === 'stopped';
-  if (stopped ? !telling : !offers || state !== 'off') return null;
 
   function later() {
     if (stopped) recordStoppedNotNow(now());

@@ -200,7 +200,7 @@ describe('a device where notifications were stopped (issue #1792)', () => {
       localStorage.setItem('bms.push.ask', JSON.stringify(answered));
       const { card } = await load();
       const push = fakePush('stopped');
-      render(<card.TurnOnCard push={push} pathname="/staff" />);
+      render(<card.TurnOnCard push={push} page="/staff" />);
       await waitFor(() => expect(told()).toBeTruthy());
       expect(screen.getByText(/signed out everywhere, or your password was changed/)).toBeTruthy();
       expect(title()).toBeNull();
@@ -213,11 +213,11 @@ describe('a device where notifications were stopped (issue #1792)', () => {
 
   it('says so in a browser tab too, and a tab that never allowed notifications asks the server nothing', async () => {
     const { card } = await load({ standalone: false });
-    render(<card.TurnOnCard push={fakePush('stopped')} pathname="/staff" />);
+    render(<card.TurnOnCard push={fakePush('stopped')} page="/staff" />);
     await waitFor(() => expect(told()).toBeTruthy());
     cleanup();
     const never = fakePush('off');
-    render(<card.TurnOnCard push={never} pathname="/staff" />);
+    render(<card.TurnOnCard push={never} page="/staff" />);
     await quiet();
     expect(never.state).not.toHaveBeenCalled();
   });
@@ -227,7 +227,7 @@ describe('a device where notifications were stopped (issue #1792)', () => {
     let clock = Date.UTC(2026, 11, 31, 9);
     const show = async (state: PushState = 'stopped') => {
       cleanup();
-      render(<card.TurnOnCard push={fakePush(state)} now={() => clock} pathname="/staff" />);
+      render(<card.TurnOnCard push={fakePush(state)} now={() => clock} page="/staff" />);
       await quiet();
     };
     for (let time = 1; time <= 5; time++) {
@@ -248,23 +248,23 @@ describe('a device where notifications were stopped (issue #1792)', () => {
     localStorage.setItem('bms.push.ask', JSON.stringify({ notNow: 0, at: 0, done: true, stoppedAt: Date.now() }));
     const { card } = await load();
     const { forgetStoppedNotNow } = await import('./turn-on');
-    render(<card.TurnOnCard push={fakePush('stopped')} pathname="/staff" />);
+    render(<card.TurnOnCard push={fakePush('stopped')} page="/staff" />);
     await quiet();
     expect(told()).toBeNull();
     cleanup();
     forgetStoppedNotNow();
-    render(<card.TurnOnCard push={fakePush('stopped')} pathname="/staff" />);
+    render(<card.TurnOnCard push={fakePush('stopped')} page="/staff" />);
     await waitFor(() => expect(told()).toBeTruthy());
   });
 
   it('keeps away from a sale and from the Notifications page, and is gone after the switch there turned them on', async () => {
     const { card } = await load();
     const push = fakePush('stopped');
-    const at = async (pathname: string) => {
-      view.rerender(<card.TurnOnCard push={push} pathname={pathname} />);
+    const at = async (page: string) => {
+      view.rerender(<card.TurnOnCard push={push} page={page} />);
       await quiet();
     };
-    const view = render(<card.TurnOnCard push={push} pathname="/staff/retail/sale" />);
+    const view = render(<card.TurnOnCard push={push} page="/staff/retail/sale" />);
     await quiet();
     expect(told()).toBeNull();
     await at('/staff');
@@ -279,6 +279,85 @@ describe('a device where notifications were stopped (issue #1792)', () => {
     await at('/staff/retail/sale');
     await at('/staff');
     expect(push.state).toHaveBeenCalledTimes(asked);
+  });
+});
+
+describe('never over a page that is already drawn (issue #1792)', () => {
+  const heading = { stopped: 'Notifications stopped on this device', off: 'Get told when something needs you?' };
+
+  /** A device that answers when told to, and the card above one page after another. */
+  async function walk(state: 'stopped' | 'off', first: string) {
+    const { card } = await load();
+    let answer: (s: PushState) => void = () => undefined;
+    const push = { ...fakePush(state), state: vi.fn(() => new Promise<PushState>((done) => (answer = done))) };
+    const view = render(<card.TurnOnCard push={push} page={first} />);
+    return {
+      push,
+      /** Whether the card is there in the first drawing of the page, before anything else has run. */
+      open(page: string) {
+        view.rerender(<card.TurnOnCard push={push} page={page} />);
+        return this.shown();
+      },
+      answers: (s: PushState = state) => act(async () => answer(s)),
+      shown: () => screen.queryByRole('heading', { name: heading[state] }) !== null,
+    };
+  }
+
+  it.each(['stopped', 'off'] as const)('a late answer waits for the next page, and Home shows it at once: %s', async (state) => {
+    const on = await walk(state, '/staff/approvals');
+    await on.answers();
+    expect(on.shown()).toBe(false);
+    expect(on.open('/staff/money')).toBe(true);
+    cleanup();
+    const home = await walk(state, '/staff');
+    expect(home.shown()).toBe(false);
+    await home.answers();
+    expect(home.shown()).toBe(true);
+  });
+
+  it.each(['stopped', 'off'] as const)('a page gone back to is as it was left, and never Sell or Notifications: %s', async (state) => {
+    const on = await walk(state, '/staff/approvals');
+    await on.answers();
+    expect(on.open('/staff/money')).toBe(true);
+    expect(on.open('/staff/approvals')).toBe(false);
+    expect(on.open('/staff/money')).toBe(true);
+    expect(on.open('/staff/retail/sale')).toBe(false);
+    expect(on.open('/staff/retail/stock')).toBe(true);
+    // It may have been changed on the Notifications page, so it is read again, and that answer is late too.
+    expect(on.open('/staff/notifications')).toBe(false);
+    expect(on.open('/staff/retail/stock')).toBe(false);
+    await on.answers();
+    expect(on.shown()).toBe(false);
+    expect(on.open('/staff/retail/sales')).toBe(true);
+    expect(on.push.state).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks again when the internet is back, and as the next page opens, when it could not be read', async () => {
+    const { card } = await load();
+    const push = fakePush('stopped');
+    push.state.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
+    const view = render(<card.TurnOnCard push={push} page="/staff/approvals" />);
+    const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+    const shown = () => screen.queryByRole('heading', { name: heading.stopped }) !== null;
+    await settle();
+    await settle();
+    // Not by itself: only the internet or another page asks again.
+    expect(push.state).toHaveBeenCalledTimes(1);
+    act(() => void window.dispatchEvent(new Event('online')));
+    await settle();
+    expect(push.state).toHaveBeenCalledTimes(2);
+    view.rerender(<card.TurnOnCard push={push} page="/staff/money" />);
+    await settle();
+    expect(push.state).toHaveBeenCalledTimes(3);
+    act(() => void window.dispatchEvent(new Event('online')));
+    await settle();
+    expect(push.state).toHaveBeenCalledTimes(4);
+    expect(shown()).toBe(false);
+    view.rerender(<card.TurnOnCard push={push} page="/staff/retail" />);
+    expect(shown()).toBe(true);
+    act(() => void window.dispatchEvent(new Event('online')));
+    await settle();
+    expect(push.state).toHaveBeenCalledTimes(4);
   });
 });
 

@@ -92,6 +92,23 @@ describe.each(['light', 'dark'])('turning notifications on at 390px, %s (#1779)'
     await page.close();
   });
 
+  it.each(['stopped', 'on'])('an answer that comes late never moves the button of the page that is open: %s (#1792)', async (end) => {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, userAgent: IPHONE, hasTouch: true, isMobile: true });
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+    const approve = page.getByRole('button', { name: 'Approve' });
+    await openLayout(page, `layout/turn-on-card.html?late=1&theme=${theme}&end=${end}`, approve);
+    const before = await approve.boundingBox();
+    await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
+    await settle(page.locator('main'));
+    expect(await approve.boundingBox()).toEqual(before);
+    expect(await page.locator('.notify-card').count()).toBe(0);
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await page.locator('.notify-card').waitFor();
+    await settle(page.locator('main'));
+    expect((await approve.boundingBox())?.y).toBeGreaterThan(before?.y ?? 0);
+    await page.close();
+  });
+
   it.each(['unsure', 'refused'])('a device that cannot be checked can be turned off: %s (#1782)', async (end) => {
     const page = await open(`layout/turn-on-card.html?page=1&theme=${theme}&end=${end}`);
     if (end === 'refused') {

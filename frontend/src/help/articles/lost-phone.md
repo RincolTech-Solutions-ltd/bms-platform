@@ -11,7 +11,7 @@ A lost or stolen phone that was signed in to BMS can be signed out at once, from
 3. Tap **Sign out everywhere** again to say yes. Every phone and computer you were signed in on is signed out, this one too. The lost phone is refused the next time it opens BMS, and gets no more notifications.
 4. Sign in again here with your password.
 
-> Notifications are off on this phone or computer too. When you sign in again, a card says so: tap **Turn on**. Or open **Notifications** in the menu and tap the switch.
+> Notifications are off on this phone or computer too. After you sign in again, a card on **Home** says so: tap **Turn on**. Or open **Notifications** in the menu and tap the switch.
 
 > A notification BMS sent just before you signed out may still show on the lost phone. It never shows a name, a phone number or an amount.
 

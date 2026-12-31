@@ -194,11 +194,16 @@ protocol), who may be pushed to and how a device belongs to a person, which even
       ends that. It is in the query because a server of the release before refuses a field it does not know.
     - **An ordinary sign-out is as decision 5 says**: `stays_off` is false, and the next sign-in there turns notifications on again.
     - The Notifications page then says that they stopped here, why, and that a tap on the switch turns them on.
-    - **The turn-on card says it too, right after the next sign-in**, since after a new password or five wrong codes the person did nothing that
+    - **The turn-on card says it too, after the next sign-in**: on Home at once, elsewhere with the next page, since after a new password or five wrong codes the person did nothing that
       they know stops notifications, and would miss the safeguard notices without knowing. In the state `stopped` it is a message and not
       ADR-057's offer: it shows also where the card had turned notifications on before or was refused three times, and in a browser tab.
       Not now hides it for 3 days, each time again, until notifications are on. It keeps away from the Sell screen and from the Notifications
       page, whose switch says the same.
+    - **The card never moves a page that is already drawn**, neither as this message nor as the offer. It stands above the page and its
+      answer takes seconds, so it could push another request's Approve under the finger. The answer is kept, and the card is drawn together
+      with the next page. Home holds links only, so there it comes at once. A page gone back to is as it was left. "Drawn" is the page on the screen
+      (`useDrawnPage`), not the address, which changes while the page before can still be tapped. What could not be read, with no internet, is asked
+      again when the connection is back and as the next page opens.
     - A request that was on its way takes the person's row, as everything that ends their sessions does, and then finds its session ended.
       A message for several devices asks about each one again just before it is sent there.
     - What the push service had accepted before the tap cannot be called back: a phone that was off can still show it when it comes on, for up to
