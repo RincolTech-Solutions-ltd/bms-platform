@@ -16,18 +16,27 @@ import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
 
 // The page turn-on-card.layout.test.ts lays out in a real browser (issue #1779): the card above Home, or with ?page=1 the switch of the
-// Notifications page. A tap ends as ?end= says: on, blocked, failed or busy. ?theme=dark draws the dark theme. The device is a fake.
+// Notifications page. A tap ends as ?end= says: on, blocked, failed, refused (then the device cannot be checked) or busy; end=unsure cannot be checked from the start. ?theme=dark draws the dark theme. The device is a fake.
 
 const query = new URLSearchParams(window.location.search);
 const end = query.get('end') ?? 'on';
 try { localStorage.clear(); localStorage.setItem('bms.theme', query.get('theme') ?? 'light'); } catch { /* a blocked storage draws the light theme */ }
 
 let state: PushState = 'off';
+let unsure = end === 'unsure';
 const push = {
-  state: () => Promise.resolve(state),
+  state: () => (unsure ? Promise.reject(new PushFailed('refused')) : Promise.resolve(state)),
+  disable: () => {
+    unsure = false;
+    return Promise.resolve((state = 'off'));
+  },
   enable: () => {
     if (end === 'busy') return new Promise<PushState>(() => undefined);
     if (end === 'failed') return Promise.reject(new PushFailed('no_answer'));
+    if (end === 'refused') {
+      unsure = true;
+      return Promise.reject(new PushFailed('refused'));
+    }
     state = end as PushState;
     return Promise.resolve(state);
   },

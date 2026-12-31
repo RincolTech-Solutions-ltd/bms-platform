@@ -40,6 +40,12 @@ stay and work again when keys are set (with the old pair; a new pair needs the r
 - A person says that turning on failed: the app says it only when the server gave no answer and its list has no new device, or when a step
   before that stopped (issue #1779). The browser console of that device has the step: `question`, `worker`, `phone`, `no_answer` or
   `refused`, with the kind of error. It is not sent to the server. Try again carries on from where it stopped.
+- A person says that a device turned off is still under Your devices: the server gave no answer at the tap. The device hears nothing, and
+  the server is told at the next open there (`localStorage` `bms.push.off`, issue #1782). If another person opens BMS there first, the row
+  goes when the push service says that the address is gone; where the browser would not let go of its subscription the row stays, and the
+  first person has to Remove it. The console codes of a failure begin with `off:` or `remove:`.
+- A removed device is back in the list: it was removed from another device and BMS was opened on it again, still signed in. For a lost
+  phone: Sign out everywhere, sign in again, then Remove it. Signing out everywhere alone does not stop its notifications (issue #1792).
 - Logs carry the outbox id, counts and the push service's status only: never an endpoint, a key or the text.
 - The service worker file `/push-sw.js` is served `no-cache`; if handlers look stale after a deploy, hard refresh the installed app once.
 

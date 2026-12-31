@@ -73,4 +73,21 @@ describe.each(['light', 'dark'])('turning notifications on at 390px, %s (#1779)'
     if (end === 'failed') expect(await page.getByRole('button', { name: 'Try again' }).isVisible()).toBe(true);
     await page.close();
   });
+
+  it.each(['unsure', 'refused'])('a device that cannot be checked can be turned off: %s (#1782)', async (end) => {
+    const page = await open(`layout/turn-on-card.html?page=1&theme=${theme}&end=${end}`);
+    if (end === 'refused') {
+      await page.getByText('Off. Turn it on').waitFor();
+      await page.getByRole('switch').click({ force: true });
+    }
+    const off = page.getByRole('button', { name: 'Turn off on this device' });
+    await off.waitFor();
+    await settle(page.locator('main'));
+    await shot(page, `page-${end}-${theme}`);
+    for (const button of [off, page.getByRole('button', { name: 'Try again' })]) expect((await button.boundingBox())?.height).toBeGreaterThanOrEqual(48);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await off.click();
+    await page.getByText('Off. Turn it on').waitFor();
+    await page.close();
+  });
 });

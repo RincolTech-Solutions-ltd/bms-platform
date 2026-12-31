@@ -45,6 +45,42 @@ export function stateWords(state: PushState | undefined, ios: boolean): string {
   }
 }
 
+/** What did not go through, what to do about it, and Try again in the same place (ui rule 76), with the way out where there is one. */
+function Failure({ error, busy, again, turnOff }: { error: Error; busy: boolean; again: () => void; turnOff?: () => void }) {
+  return (
+    <div className="alert alert-danger alert-stack">
+      <div role="alert">
+        {error instanceof PushFailed && <strong>{error.title} </strong>}
+        {messageOf(error)}
+      </div>
+      {turnOff ? (
+        <Unchecked busy={busy} again={again} turnOff={turnOff} />
+      ) : (
+        <BusyButton type="button" className="btn-sm" busy={busy} onClick={again}>
+          Try again
+        </BusyButton>
+      )}
+    </div>
+  );
+}
+
+/** What a person can do while it is not known whether this device is on: the switch cannot be used then, so off has its own button. */
+function Unchecked({ busy, again, turnOff }: { busy: boolean; again: () => void; turnOff: () => void }) {
+  return (
+    <div className="cluster">
+      <BusyButton type="button" className="btn-primary" busy={busy} onClick={again}>
+        Try again
+      </BusyButton>
+      <button type="button" /* busy-exempt: the switch says Working itself, and this button goes then */ onClick={turnOff}>
+        Turn off on this device
+      </button>
+    </div>
+  );
+}
+
+/** Why the check of this device did not go through, and what to do. */
+const uncheckedWords = (e: unknown) => `Could not check this device. ${e instanceof PushFailed ? e.message : 'Check your internet, then try again.'}`;
+
 export function PushToggle({ push = defaultPush }: { push?: ReturnType<typeof createPush> }) {
   const queryClient = useQueryClient();
   const state = useQuery({ queryKey: ['push-state'], queryFn: () => push.state(), retry: false });
@@ -61,7 +97,7 @@ export function PushToggle({ push = defaultPush }: { push?: ReturnType<typeof cr
       setError(e);
       void queryClient.invalidateQueries({ queryKey: ['push-state'] });
     },
-    meta: { success: (next: PushState, { on }: { on: boolean }) => (on !== isOn(next) ? null : on ? 'Notifications turned on' : 'Notifications turned off'), what: 'The change to notifications on this phone' },
+    meta: { success: (next: PushState, { on }: { on: boolean }) => (on !== isOn(next) ? null : on ? 'Notifications turned on' : 'Notifications turned off'), what: 'The change to notifications on this device' },
   });
   // Started here and not by the mutation, which waits a moment first: the browser's question must come inside the tap (issue #1779).
   const start = (on: boolean) => {
@@ -85,18 +121,12 @@ export function PushToggle({ push = defaultPush }: { push?: ReturnType<typeof cr
         aria-describedby="push-state-words"
       />
       <p id="push-state-words" role="status">
-        {change.isPending ? 'Working. This can take up to a minute.' : state.isError ? 'Could not check this device. Reload the page.' : stateWords(current, isIosDevice())}
+        {change.isPending ? 'Working. This can take up to a minute.' : state.isError ? (error ? 'Could not check this device.' : uncheckedWords(state.error)) : stateWords(current, isIosDevice())}
       </p>
-      {error && !change.isPending && (
-        <div className="alert alert-danger alert-stack">
-          <div role="alert">
-            {error instanceof PushFailed && <strong>{error.title} </strong>}
-            {messageOf(error)}
-          </div>
-          <BusyButton type="button" className="btn-sm" busy={change.isPending} onClick={() => start(change.variables?.on ?? true)}>
-            Try again
-          </BusyButton>
-        </div>
+      {error && !change.isPending && <Failure error={error} busy={change.isPending} again={() => start(change.variables?.on ?? true)} turnOff={state.isError && change.variables?.on ? () => start(false) : undefined} />}
+      {/* An installed app has no button to reload a page, so the check is asked again here (issue #1782). */}
+      {state.isError && !error && !change.isPending && (
+        <Unchecked busy={state.isFetching} again={() => void state.refetch()} turnOff={() => start(false)} />
       )}
     </div>
   );
@@ -107,25 +137,25 @@ function Devices({ push }: { push: ReturnType<typeof createPush> }) {
   const list = useQuery({ queryKey: ['push-devices'], queryFn: () => pushApi.list(), retry: false });
   // The same read as the switch above (one cache entry): whether that switch can be turned on here.
   const state = useQuery({ queryKey: ['push-state'], queryFn: () => push.state(), retry: false });
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Error | null>(null);
   const remove = useMutation({
-    mutationFn: (device: PushDevice) => pushApi.remove(device.id ?? ''),
+    mutationFn: (device: PushDevice) => push.remove(device.id ?? ''),
     onSuccess: () => {
       setError(null);
       void queryClient.invalidateQueries({ queryKey: ['push-devices'] });
       void queryClient.invalidateQueries({ queryKey: ['push-state'] });
     },
-    onError: (e) => setError(messageOf(e)),
+    onError: (e) => {
+      setError(e);
+      void queryClient.invalidateQueries({ queryKey: ['push-devices'] });
+      void queryClient.invalidateQueries({ queryKey: ['push-state'] });
+    },
     meta: { success: (_: unknown, device: PushDevice) => `${device.label ?? 'The device'} no longer gets notifications`, what: (device: PushDevice) => `The removal of ${device.label ?? 'the device'}` },
   });
   const devices = list.data ?? [];
   return (
     <div className="stack">
-      {error && (
-        <p role="alert" className="alert alert-danger">
-          {error}
-        </p>
-      )}
+      {error && !remove.isPending && <Failure error={error} busy={remove.isPending} again={() => remove.variables && remove.mutate(remove.variables)} />}
       {list.isError && <p role="alert">Could not load your devices.</p>}
       {/* Said once the list and this device's state are both read, so it never changes under the eye. Off, it points to the switch
           above; on, this device is not listed yet; blocked, unsupported or not offered, the card above says why. */}
@@ -155,6 +185,7 @@ function Devices({ push }: { push: ReturnType<typeof createPush> }) {
           ))}
         </ul>
       )}
+      {remove.isPending && <p className="hint" role="status">Working. This can take up to a minute.</p>}
     </div>
   );
 }
