@@ -1,0 +1,6 @@
+{
+  "text": "You can put a wrong expense right on your phone before it is sent.",
+  "to": "/staff/retail/expenses",
+  "module": "retail",
+  "needs": ["retail.expense.record"]
+}

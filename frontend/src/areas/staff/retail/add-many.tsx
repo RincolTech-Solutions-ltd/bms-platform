@@ -12,9 +12,11 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useStillHere } from '../../../app/ui/still-here';
 import { failureTeller } from './toast';
 import { parseMinor } from '../../../components/money';
+import { useChanging } from '../../../offline/being-changed';
 import { EntryState } from '../../../offline/entry-state';
-import { OfflineFormNote, isKept, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
+import { NamesDiscarded, OfflineFormNote, isKept, refusedForCertain, useEntrySave } from '../../../offline/keep-entry';
 import { setsPriceLists } from '../../../offline/price-lists';
+import { useOutbox } from '../../../offline/offline-context';
 import type { OutboxItem } from '../../../offline/outbox';
 import { AddsTo } from '../branch-picker';
 import { useStaff } from '../context';
@@ -51,6 +53,8 @@ export const ADD_MANY = 'Add many items';
 const COUNT = 'retail.stocktake.commit';
 const SAVE = 'Save the list';
 const BUY = 'retail.purchase.create';
+/** A list that waited on the phone is changed as a whole: a row left out would be nowhere (issue #1741). */
+export const WHOLE_LIST = 'Nothing was saved. Put every item on the list right, or take it off the list, then tap Save the list.';
 /** Review of #1163: Add to its stock on credit before the supplier is chosen. */
 export const SUPPLIER_FIRST = 'Choose the supplier you owe, then tap Save the list.';
 export const PAID_OFFLINE = 'You are offline. Paying for stock needs the internet. Save the list when the phone is back online, or choose Stock I had before using the app to keep it on this phone.';
@@ -108,14 +112,17 @@ function AddManyFields() {
     { rows: startRows(), where: null, pending: null },
   );
   const entries = useEntrySave();
-  const where = draft.where ?? places.find((b) => b.id === here.branchId)?.id ?? places[0]?.id ?? '';
+  // The shop, the way of paying and the supplier of the last list, for the next one on this screen. Not in the draft: an empty form that holds a choice
+  // counts as work, and then Fix of the list just kept on the phone could not open it (review of #1806).
+  const [last, setLast] = useState<Partial<Pick<ListDraft, 'where' | 'paidWith' | 'supplierId'>>>({});
+  const where = draft.where ?? last.where ?? places.find((b) => b.id === here.branchId)?.id ?? places[0]?.id ?? '';
   const whereName = places.find((b) => b.id === where)?.name ?? 'this shop';
   const active = (categories.data ?? []).filter((c) => c.active !== false);
   const switchedOn = (units.data ?? []).filter((u) => u.active !== false);
   const piece = pieceUnit(units.data ?? []);
   const lastSaved = readLastGroup(me.user_id ?? '', where || here.branchId || '') ?? '';
-  const last = active.some((c) => c.id === lastSaved) ? lastSaved : '';
-  const groups = groupsOf(draft.rows, last);
+  const lastGroup = active.some((c) => c.id === lastSaved) ? lastSaved : '';
+  const groups = groupsOf(draft.rows, lastGroup);
   const [found, setFound] = useState<Found>({});
   const [showErrors, setShowErrors] = useState(false);
   const [result, setResult] = useState<string | null>(null);
@@ -133,10 +140,10 @@ function AddManyFields() {
   // says it, and Save waits for Stock I had before using the app or another shop: a list chosen as Cash never goes in as
   // opening stock unseen. Someone who may buy at no shop sees no how it is paid, and their list is stock they had, as before.
   const mayBuyAny = places.some((b) => holdsAt(me, BUY, b.id));
-  const paidWith: PaidWith = !mayBuyAny ? 'had' : draft.paidWith ?? 'cash';
+  const paidWith: PaidWith = !mayBuyAny ? 'had' : draft.paidWith ?? last.paidWith ?? 'cash';
   const cannotBuyHere = paidWith !== 'had' && !mayBuy;
   const cannotBuyLine = `You cannot buy stock for ${whereName}, so these can go in only as stock you already had. Choose ${HAD_BEFORE}, or a shop where you buy.`;
-  const supplierId = draft.supplierId ?? '';
+  const supplierId = draft.supplierId ?? last.supplierId ?? '';
   const suppliers = useSuppliers(supplierId);
   const bought = paidWith !== 'had';
   const context = {
@@ -207,6 +214,8 @@ function AddManyFields() {
 
   const stillHere = useStillHere();
   const listKey = draft.listKey ?? draftKey;
+  const changing = useChanging(listKey) !== undefined;
+  const outbox = useOutbox();
   const save = useMutation({
     // An entry kept on the phone is said by the toast itself (doneToasts); a saved list says how many were added.
     meta: { success: (done: ImportResult) => resultLine((done?.added ?? 0) + (done?.stock_added ?? 0), 0).replace(/\.$/, ''), what: 'The list of items', key: (plan: Plan) => plan.key },
@@ -218,7 +227,11 @@ function AddManyFields() {
           kind: 'items', body: { csv: plan.csv, ...(plan.branchId ? { branch_id: plan.branchId } : {}), ...(plan.paidFrom ? { paid_from: plan.paidFrom } : {}), ...(plan.supplierId ? { supplier_id: plan.supplierId } : {}) }, key: plan.key, branchId: where,
           detail: `${count} ${count === 1 ? 'item' : 'items'}`,
           // Fixed later, the list comes back without its spent key, so it is a new request.
-          fix: { to: '/staff/retail/catalogue/import', draftName, draft: { rows: draft.rows, where: draft.where, pending: null, keys: plan.keys } },
+          // It holds what the entry holds (review of #1806): its rows alone, and what the form filled in by itself: the shop, how it was paid and the categories.
+          fix: {
+            to: '/staff/retail/catalogue/import', draftName,
+            draft: { rows: draft.rows.flatMap((r, i) => (plan.keys.includes(r.key) ? [{ ...r, categoryId: groups[i] ?? '', categoryChosen: true }] : [])), where: where || null, paidWith, supplierId, pending: null, keys: plan.keys },
+          },
         },
         () => retail.importProducts(plan.csv, false, false, { branchId: plan.branchId, key: plan.key, ...paidSent(plan) }),
       );
@@ -241,13 +254,13 @@ function AddManyFields() {
       const left = draft.rows.filter((r) => !sent.has(r.key) && !isBlank(r));
       const needLook = left.length;
       // The group is remembered as on Quick add, once an item is added with it at that shop.
-      const lastGroup = [...draft.rows].reverse().map((r) => (sent.has(r.key) ? groups[draft.rows.indexOf(r)] : '')).find(Boolean);
-      if (lastGroup) writeLastGroup(me.user_id ?? '', where || here.branchId || '', lastGroup);
+      const usedGroup = [...draft.rows].reverse().map((r) => (sent.has(r.key) ? groups[draft.rows.indexOf(r)] : '')).find(Boolean);
+      if (usedGroup) writeLastGroup(me.user_id ?? '', where || here.branchId || '', usedGroup);
       // A new key for the next list: all saved, a fresh blank list; some left, those rows under a new key.
       if (left.length === 0) {
         discard();
-        setDraft((d) => ({ ...d, where: draft.where, paidWith: draft.paidWith, supplierId: draft.supplierId }));
-      } else setDraft({ rows: left, where: draft.where, pending: null, listKey: newIdempotencyKey(), paidWith: draft.paidWith, supplierId: draft.supplierId });
+        setLast({ where: draft.where ?? last.where, paidWith: draft.paidWith ?? last.paidWith, supplierId });
+      } else setDraft({ rows: left, where: draft.where ?? last.where ?? null, pending: null, listKey: newIdempotencyKey(), paidWith: draft.paidWith ?? last.paidWith, supplierId });
       setNotSure(false);
       setRefusal(null);
       setShowErrors(needLook > 0);
@@ -263,8 +276,13 @@ function AddManyFields() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
     onError: (error) => {
-      // Too old to be sent again (issue #1734): the key stays, and the way to a new list asks first.
-      if ((error as { code?: string }).code === SENT_EARLIER) return setNotSure(false);
+      // Too old to be sent again (issue #1734), or the entry that it changes went or was settled meanwhile (issue #1741): the key stays, it is said, and
+      // the way to a new list asks first.
+      if ((error as { code?: string }).code === SENT_EARLIER) {
+        setNotSure(false);
+        setRefusal(error);
+        return;
+      }
       if (!refusedForCertain(error)) {
         // It may have gone through: the key and the request are kept, every field is locked, Save sends exactly it again.
         setNotSure(true);
@@ -272,7 +290,7 @@ function AddManyFields() {
       }
       // Nothing was saved: a new key for the next try, and the import's words say why.
       setNotSure(false);
-      setDraft({ ...draft, pending: null, listKey: newIdempotencyKey() });
+      setDraft({ ...draft, pending: null, listKey: error instanceof NamesDiscarded ? draft.listKey : newIdempotencyKey() });
       setResult(null);
       setRefusal(error);
     },
@@ -288,7 +306,8 @@ function AddManyFields() {
     setResult(null);
     setDraft((d) => ({ ...d, rows: d.rows.map((x) => (x.key === r.key ? next : x)) }));
     const [c] = checkRows([next], { ...context, groups: [groups[index] ?? ''] });
-    if (!c?.send || save.isPending || checking || draft.pending) return;
+    // A list that waits on the phone (issue #1741) is saved whole, in its place.
+    if (!c?.send || save.isPending || checking || draft.pending || changing) return;
     // Review of #1163: what holds the one tap is said, never a silent no-op; the row waits for Save the list.
     if (buys([c.send]) && cannotBuyHere) return setResult(cannotBuyLine);
     if (buys([c.send]) && entries.offlineMode) return setResult(PAID_OFFLINE);
@@ -336,6 +355,8 @@ function AddManyFields() {
       if (first) setTimeout(() => document.getElementById(`am-name-${first.key}`)?.focus());
       return;
     }
+    // Issue #1741: what is left out would no longer be on the phone.
+    if (changing && good.length < filled) return setResult(WHOLE_LIST);
     // Issue #1161: money leaves a till only online, and a credit purchase names its supplier; said before anything is sent.
     const buying = buys(good.map((g) => g.send));
     if (buying && cannotBuyHere) return setResult(cannotBuyLine);
@@ -354,6 +375,7 @@ function AddManyFields() {
         setResult(resultLine(0, filled));
         return;
       }
+      if (changing && passed.length < good.length) return setResult(WHOLE_LIST);
       save.mutate(planOf(passed));
     } catch (error) {
       setRefusal(error);
@@ -427,7 +449,7 @@ function AddManyFields() {
       {result && <p role="status" className={`alert ${result.startsWith('0 ') ? 'alert-warning' : 'alert-success'}`} data-testid="am-result"><Reach>{result}</Reach></p>}
       {keptItem && <EntryState item={keptItem} />}
       {notSure && <p role="alert" className="alert alert-warning" data-testid="am-not-sure">{notSureLine(SAVE)}</p>}
-      {!save.isPending && sentTooLongAgo(listKey) && <MaybeSaved sentKey={listKey} onClear={thisEntry.onClear}>{thisEntry.children}</MaybeSaved>}
+      {!save.isPending && (sentTooLongAgo(listKey) || (held && outbox.settled?.[listKey] !== undefined) || (refusal as { code?: string } | null)?.code === SENT_EARLIER) && <MaybeSaved sentKey={listKey} error={refusal} onClear={thisEntry.onClear}>{thisEntry.children}</MaybeSaved>}
       <Problem error={refusal instanceof RetailError || refusal instanceof Error ? refusal : null} />
       <ActionBar testId="am-save-bar">
         <p className="hint am-count" data-tour="add-many-save" data-testid="am-count">

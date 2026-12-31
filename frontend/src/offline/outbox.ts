@@ -117,6 +117,15 @@ export interface OutboxItem {
   nextAttemptAt: number;
   /** A try under its key got no answer, or none that says what became of it (issue #1734), so a first refusal after it is not final. */
   lost?: boolean;
+  /** How many of its tries certainly did not leave the phone, which had no network at all (issue #1741). */
+  stayed?: number;
+  /** A request of it went out that its tries do not count: from its form, or before they were counted from none again (issue #1741). */
+  wasSent?: boolean;
+  /**
+   * Its maker is changing it in its form (issue #1741): it stays on the phone as it was, in the list, and is not sent until the form saves it, which puts
+   * the changed one in its place, or until it is left as it was. The keys of the forms it was opened in: a save under any of them is that change.
+   */
+  fixing?: string[];
   /** How many times the server refused this item under its key since a try without an answer (issue #812: a lost entry is Fixed only after two). */
   refusals?: number;
   /** The server's refusal of a failed item, or the last reason a try did not go through. */
@@ -126,6 +135,8 @@ export interface OutboxItem {
   decision?: 'open' | 'retry' | 'discarded' | 'recorded';
   /** The server's sale, once sent. */
   sale?: { id: string; saleNo: string };
+  /** The sale was recorded first by a request that left its customer out, so it is not on the sale (issue #1803). */
+  noCustomer?: boolean;
   /** An entry the server took: its id, and whether it waits for an administrator to approve it (ADR-091). */
   recorded?: { id: string; waiting: boolean; since?: SinceRecorded; server?: ServerRecord; /** Issue #1613: wholesale prices set later than this entry was made, which stay. */ newer?: WholesaleSaved['prices'] };
   sentAt?: number;
@@ -206,10 +217,11 @@ export function waitsOn(item: OutboxItem, items: OutboxItem[]): OutboxItem[] {
   // The route too (ADR-154): a repayment names the advance it repays in its path, as `/advances/<id>/repayments`.
   const text = JSON.stringify([item.request ?? item.entry?.body ?? {}, ...(item.entry?.path.split(/[/?]/) ?? [])]);
   const named = parents.filter((p) => text.includes(`"${newItemRef(p) ?? ''}"`));
-  // Issue #1613 (ADR-243): a sale at the list Wholesale made on this phone goes after the entry that makes it. A refused one made nothing,
+  // Issue #1613 (ADR-243): a sale at the list Wholesale made on this phone goes after the entry that makes it. A refused one made nothing, one that is being
+  // changed may take long (issue #1741),
   // and the server records such a sale as a clash, so it never holds a sale back.
   const list = item.request?.price_list_id;
-  const makes = list ? items.filter((i) => i.entry?.body.wholesale_list_ref === list && i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed') : [];
+  const makes = list ? items.filter((i) => makesList(i, list) && !beingChanged(i) && i.state !== 'sent' && i.state !== 'discarded' && i.state !== 'failed') : [];
   return inOrder([...new Set([...named, ...makes, ...countsBefore(item, items, text)])]);
 }
 
@@ -228,7 +240,8 @@ function countsBefore(item: OutboxItem, items: OutboxItem[], text: string): Outb
   // A refused count recorded nothing, so a sale is not held behind it (review of #1059, round 3: a day's sales never sit only
   // on the phone): a count fixed is made later, and one sent again as it was meets the sale as the counter's own later sale,
   // a clash the server refuses. Other stock entries, which the server cannot tell apart so, stay behind it until it is fixed.
-  const held = (c: OutboxItem) => c.state !== 'sent' && c.state !== 'discarded' && !(c.state === 'failed' && !item.entry);
+  // One that is being changed (issue #1741) is counted again at its own time, so nothing waits for the person to finish it.
+  const held = (c: OutboxItem) => c.state !== 'sent' && c.state !== 'discarded' && !beingChanged(c) && !(c.state === 'failed' && !item.entry);
   return order.filter((c, n) => n < at && c.entry?.kind === 'stocktake' && held(c)
     && ((c.entry.body.lines ?? []) as { product_id?: string }[]).some((l) => typeof l.product_id === 'string' && text.includes(`"${l.product_id}"`)));
 }
@@ -252,7 +265,7 @@ export function waitsOnWords(item: OutboxItem, items: OutboxItem[]): string {
  */
 export function sendable(items: OutboxItem[], held: readonly string[] = []): OutboxItem[] {
   // Judged against every item, held ones too: a new item a form is still sending is still waited for.
-  return inOrder(items).filter((i) => (i.state === 'queued' || i.state === 'sending') && !held.includes(i.id) && waitsOn(i, items).length === 0);
+  return inOrder(items).filter((i) => (i.state === 'queued' || i.state === 'sending') && !beingChanged(i) && !held.includes(i.id) && waitsOn(i, items).length === 0);
 }
 
 /**
@@ -264,6 +277,37 @@ export function nextToSend(items: OutboxItem[], now: number, held: readonly stri
   const head = sendable(items, held)[0];
   return head && dueAt(head, now) <= now ? head : undefined;
 }
+
+/**
+ * No request of it can have reached the server (issue #1741), so it may be changed or taken off the phone: it waits its turn, no form sent it, and each
+ * try there was, if any, was made with no network at all. Whatever is not known for certain counts as sent.
+ */
+export const neverSent = (item: OutboxItem): boolean =>
+  item.state === 'queued' && !item.wasSent && !item.lost && !item.entry?.lost && item.formUntil === undefined
+  && item.attempts === (item.stayed ?? 0) && !item.refusals && item.serverTries === undefined;
+
+/**
+ * Its maker is changing it, so it is not sent (issue #1741). One that a tab with an older version sent all the same, which knows no mark, is an entry on its
+ * way like any other, though the mark is still on it.
+ */
+export const beingChanged = (item: OutboxItem): boolean => item.fixing !== undefined && neverSent(item);
+
+/** The entry makes the wholesale list with the temporary id `list` (issue #1613). */
+const makesList = (item: OutboxItem, list: string | null | undefined): boolean => !!list && item.entry?.body?.wholesale_list_ref === list;
+
+/** What waits on the phone and names `item`: a sale of a new item, a repayment of an advance. Not what only goes after it, as a sale after a count. */
+export function usedBy(item: OutboxItem, items: OutboxItem[]): OutboxItem[] {
+  if (item.entry?.kind === 'stocktake' || (!newItemRef(item) && !item.entry?.body.wholesale_list_ref)) return [];
+  // A sale at the list of a delivery that is being changed does not wait for it, and uses it all the same.
+  return items.filter((i) => i.state !== 'sent' && i.state !== 'discarded' && (waitsOn(i, items).some((p) => p.id === item.id) || (beingChanged(item) && makesList(item, i.request?.price_list_id))));
+}
+
+/**
+ * Its maker may take it off the phone, to fix it in its form or to discard it: an entry, never a sale, that was refused, or that was never sent and
+ * that nothing else on the phone names (issue #1741). What names it would be refused by the server, and a sale of it could not be put right here.
+ */
+export const mayLeave = (item: OutboxItem, items: OutboxItem[]): boolean =>
+  item.entry !== undefined && (item.state === 'failed' || (neverSent(item) && usedBy(item, items).length === 0));
 
 /** How long past the form's own wait an item stays the form's (issue #844): the time the form takes to settle it. */
 export const FORM_SLACK_MS = 5_000;
@@ -310,6 +354,27 @@ export function failedCount(items: OutboxItem[]): number {
   return items.filter((i) => i.state === 'failed').length;
 }
 
+/** It does not go by itself: it was refused, or its maker is changing it (issue #1741). */
+export const needsSomebody = (item: OutboxItem): boolean => item.state === 'failed' || beingChanged(item);
+
+/** The entry that the form with `key` is changing (issue #1741); undefined for a form that makes a new one. */
+export const changedBy = (items: readonly OutboxItem[], key: string): OutboxItem | undefined => items.find((i) => i.fixing?.includes(key));
+
+/** What the server is given of it that may name another record: its body or request, and the parts of its route. */
+const namesIn = (item: OutboxItem): string => {
+  // The temporary id of a list it makes itself names nothing.
+  const { wholesale_list_ref: _makes, ...body } = item.entry?.body ?? {};
+  return JSON.stringify([item.request ?? body, ...(item.entry?.path.split(/[/?]/) ?? [])]);
+};
+
+/** The id of a record made on this phone and discarded before it was sent that `item` names, which the server would refuse (issue #1741). */
+export function discardedIn(item: OutboxItem, signs: Record<string, { how: string }> = {}): string | undefined {
+  const gone = Object.keys(signs).filter((id) => signs[id]?.how === 'discarded' && id !== item.id && id !== newItemRef(item));
+  if (gone.length === 0) return undefined;
+  const text = namesIn(item);
+  return gone.find((id) => text.includes(`"${id}"`));
+}
+
 /** "3 waiting to sync", or an empty string when nothing waits. */
 export function waitingWords(count: number): string {
   return count === 0 ? '' : `${count} waiting to sync`;
@@ -346,9 +411,9 @@ export const STALE_PRICE_WORDS =
 
 /** The answer to one try, as the engine reads it. */
 export type SendOutcome =
-  | { kind: 'sent'; sale?: { id: string; saleNo: string }; recorded?: OutboxItem['recorded']; made?: Partial<Product> }
-  /** `unanswered`: nobody knows whether the server took it. */
-  | { kind: 'retry'; code?: string; message: string; answered?: boolean; unanswered?: boolean }
+  | { kind: 'sent'; sale?: { id: string; saleNo: string }; noCustomer?: boolean; recorded?: OutboxItem['recorded']; made?: Partial<Product> }
+  /** `unanswered`: nobody knows whether the server took it. `stayed`: it did not leave the phone. */
+  | { kind: 'retry'; code?: string; message: string; answered?: boolean; unanswered?: boolean; stayed?: boolean }
   | { kind: 'auth' }
   | { kind: 'held' }
   | { kind: 'refused'; code?: string; message: string; fix?: OutboxEntry['fix'] };
@@ -469,11 +534,11 @@ export function applyOutcome(item: OutboxItem, outcome: SendOutcome, now: number
       const entry = newItem && outcome.made && item.entry
         ? { ...item.entry, newItem: { ...newItem, ...Object.fromEntries(Object.entries(outcome.made).filter(([, v]) => v !== undefined)) } }
         : item.entry;
-      return { ...item, state: 'sent', sale: outcome.sale, recorded: outcome.recorded, sentAt: now, error: undefined, ...(entry ? { entry } : {}) };
+      return { ...item, state: 'sent', sale: outcome.sale, ...(outcome.noCustomer ? { noCustomer: true } : {}), recorded: outcome.recorded, sentAt: now, error: undefined, ...(entry ? { entry } : {}) };
     }
     case 'retry': {
       const attempts = item.attempts + 1;
-      const lost = outcome.unanswered ? { lost: true, refusals: 0 } : {};
+      const lost = outcome.unanswered ? { lost: true, refusals: 0 } : outcome.stayed ? { stayed: (item.stayed ?? 0) + 1 } : {};
       if (outcome.answered) {
         const serverTries = (item.serverTries ?? 0) + 1;
         const firstServerTryAt = item.firstServerTryAt ?? now;
@@ -511,7 +576,7 @@ export function applyOutcome(item: OutboxItem, outcome: SendOutcome, now: number
 
 /** A failed item sent again (by its seller, or because a manager asked): queued now, with the same client sale id and key. */
 export function requeue(item: OutboxItem, now: number): OutboxItem {
-  return { ...item, state: 'queued', attempts: 0, serverTries: 0, firstServerTryAt: undefined, nextAttemptAt: now };
+  return { ...item, state: 'queued', attempts: 0, stayed: 0, wasSent: true, serverTries: 0, firstServerTryAt: undefined, nextAttemptAt: now };
 }
 
 /** An item a manager discarded: kept to show for a day, never sent again. */
@@ -525,9 +590,9 @@ export function markDiscarded(item: OutboxItem, now: number, message?: string): 
   };
 }
 
-/** Entries (not sales) sent in the last day, newest first, so the sheet can say they were sent. */
+/** Entries sent in the last day, newest first, so the sheet can say they were sent; of the sales only one that went without its customer. */
 export function sentEntries(items: OutboxItem[]): OutboxItem[] {
-  return inOrder(items).filter((i) => i.entry && i.state === 'sent').reverse();
+  return inOrder(items).filter((i) => (i.entry || i.noCustomer) && i.state === 'sent').reverse();
 }
 
 /** Sent and discarded items past {@link KEEP_SENT_MS} are shown no more. */

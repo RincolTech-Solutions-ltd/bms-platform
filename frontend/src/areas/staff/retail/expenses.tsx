@@ -41,6 +41,7 @@ import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { AddByName, EmptyChoice, showsEmptyChoice, type AddInline, type ChoiceAdd } from '../../../app/ui/EmptyChoice';
 import { BranchLink, addOn } from './screen-link';
 import type { Kept } from '../../../offline/entries';
+import { useOwnDay } from '../../../offline/being-changed';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, RECEIPT_LATER_NOTE, ReceiptPhoto, ReceiptPhotoChoice, bounded, withPhotoNote } from './receipt-photo';
 import { Amounts } from '../../../components/Amounts';
@@ -82,7 +83,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   useFromTheTop(entries.kept);
   // ADR-137: anyone may enter today or one of the last 7 days; the owner any earlier day with a reason. Issue #1041: offline
   // too, the date box shows and the day chosen travels with the entry kept on the phone; today is the phone's day.
-  const entry = useEntryDate(branchId, draft.date, draft.dateReason, true);
+  const entry = useEntryDate(branchId, draft.date, draft.dateReason, true, useOwnDay(key));
   // Issue #1134 (ADR-167): Paid from, shop cash unless the owner chooses the shop's savings or the bank. A source the person
   // may not choose (an edited expense the owner paid from savings) is kept and shown, never changed to shop cash. Offline a
   // savings or bank expense is not saved: the server checks those balances when it is sent.

@@ -34,10 +34,10 @@ import { useFromTheTop } from '../../../app/ui/kept-place';
  * ADR-120 (issue #811): the date of a new entry at a branch, from the person's permission and what they chose. `recent` (an expense
  * or savings, ADR-137, issue #1007) lets anyone choose today or one of the last 7 days; the owner keeps every earlier day.
  */
-export function useEntryDate(branchId: string | null | undefined, chosen: string | undefined, reason: string | undefined, recent = false): EntryDate {
+export function useEntryDate(branchId: string | null | undefined, chosen: string | undefined, reason: string | undefined, recent = false, /** The day of the entry that the form changes: `useOwnDay` of its key (issue #1741). */ ownDay?: string): EntryDate {
   const { me } = useStaff();
   const reasonsRequired = useChangeReasons();
-  return entryDate(holdsAt(me, BACKDATE, branchId), chosen, reason, useBusinessToday(), recent, reasonsRequired);
+  return entryDate(holdsAt(me, BACKDATE, branchId), chosen, reason, useBusinessToday(), recent, reasonsRequired, ownDay);
 }
 
 /**
@@ -83,7 +83,7 @@ export function DateField({ id, label, entry, value, reason, onChange, onReason,
       {!entry.reasonAsked && chosen && chosen !== entry.day && (
         <p role="alert" className="rt-flag">{showDate(chosen)} is not one of the last {RECENT_DAYS} days (or is after today). Older days are the owner's, so this entry is for {showDate(entry.day)}.</p>
       )}
-      {!entry.reasonAsked && !folded && <Hint>You can enter today or any of the last {RECENT_DAYS} days. A day whose cash was banked, or a day before this shop's first day in the app, is refused.</Hint>}
+      {!entry.reasonAsked && !entry.own && !folded && <Hint>You can enter today or any of the last {RECENT_DAYS} days. A day whose cash was banked, or a day before this shop's first day in the app, is refused.</Hint>}
     </>
   );
 }

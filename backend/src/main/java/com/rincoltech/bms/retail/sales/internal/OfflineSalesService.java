@@ -7,6 +7,7 @@ import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.retail.catalogue.NewRecordRefs;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
+import com.rincoltech.bms.retail.catalogue.RetailCatalogue.ProductSnapshot;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Clash;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.ClashPage;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Failure;
@@ -350,8 +351,14 @@ class OfflineSalesService {
         return sale.filter(s -> r != null && s.requestHash() != null)
                 .filter(s -> s.requestHash().equals(SalesService.requestHash(r))
                         || SameSale.asCharged(
-                                sales.find(s.saleId(), false).orElseThrow().sale(), r, line -> null))
+                                sales.find(s.saleId(), false).orElseThrow().sale(),
+                                SameSale.inOwnUnits(r, this::ownUnit),
+                                line -> null))
                 .map(OfflineSalesRepository.Recorded::saleId);
+    }
+
+    private UUID ownUnit(UUID productId) {
+        return catalogue.find(productId).map(ProductSnapshot::unitId).orElse(null);
     }
 
     /**

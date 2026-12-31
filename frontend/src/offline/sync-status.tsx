@@ -1,14 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type MutableRefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { showWhen } from '../api/business-day';
 import { api, problemOf } from '../api/client';
 import { BusyButton } from '../app/ui/BusyButton';
 import { useBackCloses } from '../app/back';
 import { money } from '../areas/staff/retail/ui';
-import { EntryState, KEY_REUSED_CODE, MAY_BE_RECORDED_WORDS, SEND_AGAIN_WORDS, SETTLED_WORDS, entryStateWords, makerName, mayBeRecorded } from './entry-state';
-import { GAVE_UP_CODE, attentionShort, attentionWords, discarded, failedCount, heldWords, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
+import { EntryState, KEY_REUSED_CODE, LATE_WORDS, MAY_BE_RECORDED_WORDS, NO_CUSTOMER_WORDS, SEND_AGAIN_WORDS, SETTLED_WORDS, entryStateWords, makerName, mayBeRecorded } from './entry-state';
+import { GAVE_UP_CODE, attentionShort, attentionWords, discarded, heldWords, needsSomebody, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
 import { Reach } from './not-the-internet';
 import { useOffline, useOnline, useOutbox } from './offline-context';
+import { SALE_CREATE, SALE_VOID } from '../areas/staff/retail/permissions';
+import { useOptionalStaff } from '../areas/staff/context';
 import { Amounts } from '../components/Amounts';
 import { icons } from '../components/icons';
 
@@ -17,7 +19,7 @@ import { icons } from '../components/icons';
 // 430px it is the dot and the number alone ("3"), so the branch name keeps its room (issue #605); its name keeps the words. Since
 // issue #526 it is drawn only while offline, sending, or with sales waiting or failed; online with nothing waiting shows nothing. Tapping it opens a sheet of the queued and failed sales with Sync now and, for a
 // manager (retail.offline.resolve), the sales other people's phones could not record. Nothing is drawn for a person who
-// does not sell. While an entry failed the button and the sheet say that first (issue #1762): the warning icon in place of the dot, how many
+// does not sell. While an entry failed, or is being changed by its maker (issue #1741), the button and the sheet say that first (issue #1762): the warning icon in place of the dot, how many
 // need attention in place of how many wait, and the same words as the sheet's heading; online or offline is said in words below it.
 
 export type DotState = 'online' | 'offline' | 'syncing';
@@ -123,7 +125,7 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
   if (!offline) return null;
   const list = waiting(outbox.items, outbox.formHeld);
   // Of the list, as is the count: one that a form of this tab still holds is in neither (issue #1766).
-  const failed = failedCount(list);
+  const failed = list.filter(needsSomebody).length;
   const gone = discarded(outbox.items).length;
   const signIn = outbox.needsSignIn;
   const state = dotState(online, outbox.syncing);
@@ -169,7 +171,7 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
         </button>
       )}
       <dialog ref={sheet} className="sheet sync-sheet" aria-labelledby="sync-title" onClose={closed}>
-        <SyncSheet online={online} onClose={hide} checked={checked} setChecked={setChecked} />
+        <SyncSheet open={shown} online={online} onClose={hide} checked={checked} setChecked={setChecked} />
       </dialog>
     </div>
   );
@@ -193,19 +195,51 @@ export function OthersWaitingNote() {
   );
 }
 
-function SyncSheet({ online, onClose, checked, setChecked }: { online: boolean; onClose: () => void; checked: string | null; setChecked: (words: string | null) => void }) {
+/**
+ * The rows of the open sheet in the order in which they stood when it was opened, new ones last: one that is sent, or that fails, while the person looks
+ * stays where it is, so no button moves under a finger (review of #1806). What is sent moves to its own list when the sheet is opened again.
+ */
+function useSteadyRows(open: boolean, items: readonly OutboxItem[], waits: readonly OutboxItem[]): OutboxItem[] {
+  const order = useRef<string[]>([]);
+  // What needs somebody stands first, then what goes by itself, each oldest first.
+  const first = [...waits].sort((a, b) => Number(needsSomebody(b)) - Number(needsSomebody(a)));
+  if (!open) order.current = [];
+  else order.current = [...order.current, ...first.map((i) => i.id).filter((id) => !order.current.includes(id))];
+  if (!open) return first;
+  return order.current.map((id) => items.find((i) => i.id === id)).filter((i): i is OutboxItem => i !== undefined && (i.state === 'sent' || waits.includes(i)));
+}
+
+/** A row that keeps its height when its buttons go because it is being sent, so the rows under it stay where they are. */
+function Row({ failed, children }: { failed: boolean; children: ReactNode }) {
+  const row = useRef<HTMLLIElement>(null);
+  const height = useRef(0);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const live = el.querySelector('button') !== null;
+    if (live) {
+      el.style.minHeight = '';
+      height.current = el.offsetHeight;
+    } else el.style.minHeight = height.current > 0 ? `${height.current}px` : '';
+  });
+  return <li ref={row} className={failed ? 'sync-row sync-row-failed' : 'sync-row'}>{children}</li>;
+}
+
+function SyncSheet({ open, online, onClose, checked, setChecked }: { open: boolean; online: boolean; onClose: () => void; checked: string | null; setChecked: (words: string | null) => void }) {
   const offline = useOffline();
   const outbox = useOutbox();
-  // What needs somebody stands first, then what goes by itself, each oldest first.
-  const list = waiting(outbox.items, outbox.formHeld).sort((a, b) => Number(b.state === 'failed') - Number(a.state === 'failed'));
-  const failed = failedCount(list);
+  const staff = useOptionalStaff();
+  const list = waiting(outbox.items, outbox.formHeld);
+  const rows = useSteadyRows(open, outbox.items, list);
+  const failed = list.filter(needsSomebody).length;
   const state = dotState(online, outbox.syncing);
   // Sync now sends no failed entry. What managers decided about a failed sale is read by a run alone, so with nothing else to send the button asks
   // for that; about an entry no manager decides.
   const nothingToSend = list.length === failed;
-  const check = nothingToSend && list.some((i) => !i.entry);
+  const check = nothingToSend && list.some((i) => !i.entry && i.state === 'failed');
   const gone = discarded(outbox.items);
-  const sent = sentEntries(outbox.items);
+  const sent = sentEntries(outbox.items).filter((i) => !rows.includes(i));
+  const mayChangeSales = [SALE_CREATE, SALE_VOID].every((p) => (staff?.me.permissions ?? []).includes(p));
   if (!offline) return null;
   const checkAgain = async () => {
     setChecked(null);
@@ -232,10 +266,10 @@ function SyncSheet({ online, onClose, checked, setChecked }: { online: boolean; 
           Your sign-in has expired. Sign in again to send the waiting sales.
         </p>
       )}
-      {outbox.notSent && <p role="status">{SETTLED_WORDS[outbox.notSent]}</p>}
-      {list.length > 0 && (
+      {outbox.notSent && !rows.some((i) => i.id === outbox.notSentId) && <p role="status">{outbox.notSent === 'late' ? LATE_WORDS : SETTLED_WORDS[outbox.notSent]}</p>}
+      {rows.length > 0 && (
         <ul className="sync-list" aria-label="Waiting to sync">
-          {list.map((item) => (
+          {rows.map((item) => (
             <SyncRow key={item.id} item={item} onAgain={() => void offline.engine.sendAgain(item.id)} />
           ))}
         </ul>
@@ -263,7 +297,7 @@ function SyncSheet({ online, onClose, checked, setChecked }: { online: boolean; 
         {online
           ? 'Sales and other entries of this phone are sent one at a time, oldest first.'
           : <Reach>Sales and other entries are kept on this phone and sent when it is back online.</Reach>}{' '}
-        Changing a saved entry needs the internet.
+        An entry that was not sent yet can be fixed or discarded here. {mayChangeSales ? 'A sale cannot: change it in Sales once it is sent.' : 'A sale cannot: once it is sent, ask a manager to change it.'}
       </p>
       {check && !outbox.syncing && !outbox.needsSignIn && checked && <p role="status">{checked}</p>}
       <div className="form-actions">
@@ -285,18 +319,20 @@ function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
   const failed = item.state === 'failed';
   // Issue #1055: a sale that uses a new item added on the phone goes after it, and says so.
   const waits = item.state === 'queued' ? waitsOnWords(item, outbox.items) : '';
+  const late = outbox.notSent && outbox.notSentId === item.id && <p role="status">{outbox.notSent === 'late' ? LATE_WORDS : SETTLED_WORDS[outbox.notSent]}</p>;
   if (item.entry) {
     return (
-      <li className={failed ? 'sync-row sync-row-failed' : 'sync-row'}>
+      <Row failed={failed}>
         <div>
           <strong>{item.entry.words}</strong> {showWhen(item.occurredAt)}, {item.branchName}<Amounts>{item.totalMinor > 0 ? `, ${money(item.totalMinor)}` : ''}</Amounts>
         </div>
         <EntryState item={item} />
-      </li>
+        {late}
+      </Row>
     );
   }
   return (
-    <li className={failed ? 'sync-row sync-row-failed' : 'sync-row'}>
+    <Row failed={failed}>
       <div>
         <strong>{item.provisionalNo}</strong> {showWhen(item.occurredAt)}, {item.branchName}, {METHOD_WORDS[item.method ?? ''] ?? item.method} <Amounts>{money(item.totalMinor)}</Amounts>
       </div>
@@ -315,10 +351,13 @@ function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
       ) : item.state === 'held' ? (
         // Kept as it is for the person who made it, never typed again (issue #852).
         <p className="muted">{heldWords(makerName(offline, item))}</p>
+      ) : item.state === 'sent' ? (
+        <p className="muted">{`Sent as receipt ${item.sale?.saleNo ?? ''}.${item.noCustomer ? ` ${NO_CUSTOMER_WORDS}` : ''}`}</p>
       ) : (
         <p className="muted">{waits || (item.state === 'sending' ? 'Sending' : item.attempts > 0 ? `Waiting to try again: ${item.error?.message ?? ''}` : 'Waiting its turn')}</p>
       )}
-    </li>
+      {late}
+    </Row>
   );
 }
 

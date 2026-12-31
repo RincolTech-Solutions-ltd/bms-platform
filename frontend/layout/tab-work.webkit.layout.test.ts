@@ -1,6 +1,6 @@
 import { webkit, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, it } from 'vitest';
-import { checkEndedTab, checkOneTabTakesIt, checkReloadKeepsIt, checkSettledSign, checkSharedEntry, checkSignOut, checkSignOutElsewhere } from './tab-work-checks';
+import { checkChangedOnce, checkDiscardedOrNamed, checkEndedTab, checkOneTabTakesIt, checkOlderTabWipesTheMark, checkReloadKeepsIt, checkSentOrTakenOff, checkSettledSign, checkSharedEntry, checkSignOut, checkSignOutElsewhere } from './tab-work-checks';
 
 // The checks of tab-work.layout.test.ts in Playwright's WebKit: the locks and the storage are the browser's own, and an
 // iPhone's browsers are all WebKit. Only LAYOUT_WEBKIT=1 lets this file into a run (layout/vitest.config.ts), as CI does.
@@ -22,4 +22,8 @@ describe('what a closed tab leaves in WebKit (#1734)', () => {
   it('a tab that was ended does not bring back what another took over', () => checkEndedTab(browser, {}));
   it('a sign-out in one tab clears the plain drafts of the others', () => checkSignOutElsewhere(browser, {}));
   it('of two tabs one takes a refused entry off, and its sign stays until its time', () => checkSettledSign(browser, {}));
+  it('a waiting entry is sent by one tab or taken off by another, never both', () => checkSentOrTakenOff(browser, {}));
+  it('a new item discarded in one tab is never named by a sale that another tab keeps', () => checkDiscardedOrNamed(browser, {}));
+  it('an entry changed in two tabs is saved once, in the place of the first', () => checkChangedOnce(browser, {}));
+  it('an entry whose mark an older tab wiped is not recorded a second time', () => checkOlderTabWipesTheMark(browser, {}));
 });

@@ -19,6 +19,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { FoldedRows } from '../../../app/ui/FoldedRow';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
+import { useOwnDay } from '../../../offline/being-changed';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { Amounts } from '../../../components/Amounts';
 import { useFromTheTop } from '../../../app/ui/kept-place';
@@ -38,7 +39,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
   const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
   const bad = draft.amount.trim() !== '' && minor === null;
   const wrong = left && bad;
-  const entry = useEntryDate(branchId, draft.date, draft.dateReason);
+  const entry = useEntryDate(branchId, draft.date, draft.dateReason, false, useOwnDay(key));
   // Issue #812: offline, or when the network drops, the withdrawal is kept on the phone.
   const entries = useEntrySave();
   useFromTheTop(entries.kept);

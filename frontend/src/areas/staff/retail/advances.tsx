@@ -36,6 +36,7 @@ import { showDate } from './transfers';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
+import { useOwnDay, withoutOwn } from '../../../offline/being-changed';
 import { KeptOnPhone, NotSaved, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave } from '../../../offline/keep-entry';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { keptWords, type Kept } from '../../../offline/entries';
@@ -104,7 +105,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
   const { left, box, form } = useLeftBox(draft.principal.trim() !== '');
   const bad = draft.principal.trim() !== '' && minor === null;
   const wrong = left && bad;
-  const entry = useEntryDate(branchId, draft.date, draft.dateReason);
+  const entry = useEntryDate(branchId, draft.date, draft.dateReason, false, useOwnDay(key));
   // Issue #1055 (ADR-152): offline, or when the network drops, the advance is kept on the phone and dated the day it was made.
   const entries = useEntrySave();
   useFromTheTop(entries.kept);
@@ -219,7 +220,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const open = useQuery({ queryKey: ['retail', 'advances', 'open'], queryFn: () => retail.listAdvances({ openOnly: true }), enabled: canList });
   // Repayments kept on the phone and not sent yet come off what each advance still owes here (fourth review of #1057), as on a
   // sale, so a second repayment kept offline is never more than the balance; so do those sent since the list was read.
-  const outbox = useOutbox();
+  const outbox = withoutOwn(useOutbox(), key);
   // Review of #1059: an advance kept on the phone and since recorded is also named by its temporary id in the repayments
   // kept before it arrived, so those count against the advance it became too.
   const refsOf = (id: string | undefined) => [id ?? '', ...outbox.items.filter((i) => i.entry?.kind === 'advance' && i.recorded?.id !== undefined && i.recorded.id === id).map((i) => String(i.entry?.body.client_ref ?? ''))];
@@ -239,7 +240,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
   const bad = draft.amount.trim() !== '' && problem !== null;
   const wrong = left && bad;
-  const entry = useEntryDate(branchId, draft.date, draft.dateReason);
+  const entry = useEntryDate(branchId, draft.date, draft.dateReason, false, useOwnDay(key));
   const built = { branch_id: branchId, amount_minor: amountOrNull(draft.amount) ?? 0, method: draft.method, ...(entries.offlineMode ? {} : dateFields(entry, 'paid_on')) };
   const again = sentAs<typeof built>(key, draft);
   // success-screen: the Saved panel replaces the form

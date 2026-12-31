@@ -5,7 +5,7 @@ import type { ListChange } from '../api/saved-items';
 import { lineTotalMinor, milliOf, qtyString } from '../areas/staff/retail/maths';
 import { baseQtyMilli, chosenPack, packPriceFromPiece } from '../areas/staff/retail/units-state';
 import { PRICELIST_MANAGE, PRICELIST_USE, PRICE_LISTS, SALE_CREATE, capabilityOn, holds, holdsAt } from '../areas/staff/retail/permissions';
-import { newItemRef, type OutboxItem } from './outbox';
+import { beingChanged, newItemRef, type OutboxItem } from './outbox';
 import type { Catalogue } from './store';
 
 // The price lists on the phone (issue #1613, ADR-243): kept with the items copy, for whoever sets them and, of the lists opened to staff
@@ -132,7 +132,7 @@ export function listRefOf(item: OutboxItem): string | undefined {
 }
 
 /** The temporary id of a list some entry on this phone has still to make: the next entry gives it the same, so there is one list. */
-export const refInUse = (items: readonly OutboxItem[]): string | undefined => items.filter((i) => i.state !== 'sent' && i.state !== 'discarded').map(listRefOf).find((r) => r !== undefined);
+export const refInUse = (items: readonly OutboxItem[]): string | undefined => items.filter((i) => i.state !== 'sent' && i.state !== 'discarded' && !beingChanged(i)).map(listRefOf).find((r) => r !== undefined);
 
 /**
  * The copy with the prices of the entries still on the phone, oldest first. One the server refused is not a price of the shop. A new item
@@ -143,7 +143,8 @@ export function withKeptPrices(catalogue: Catalogue | null, items: readonly Outb
   let lists = catalogue.priceLists;
   const own = new Map(Object.values(catalogue.products).flat().map((p: Product) => [p.id, p.unit_id]));
   for (const item of [...items].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))) {
-    if (item.state === 'discarded' || item.state === 'failed' || !item.entry) continue;
+    // One that is being changed (issue #1741) may lose its prices, so nothing is sold at them meanwhile.
+    if (item.state === 'discarded' || item.state === 'failed' || beingChanged(item) || !item.entry) continue;
     const body = item.entry.body as Body;
     const ref = newItemRef(item);
     const entries = item.entry.kind === 'quick-add' && ref ? [{ product_id: ref, wholesale_prices: body.wholesale_prices }]

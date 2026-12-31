@@ -52,6 +52,8 @@ One thing must never happen: one payment sent from two places, or under two keys
      changes", though nothing was changed, and whoever does that records it twice. When the fingerprints differ (ADR-067 decision 5), the server now compares the request with the recorded sale: the shop, the way of paying and each line in
      its order by the item, the pack, the quantity and the price of one. A pack is compared by its own price, never by the rounded price of a piece. A line without a price stands for the price of now, by the same list. For a sale paid now, one without a
      customer is the same as one with; a credit sale always compares who owes. Anything else is another sale, and only that is still told to start a new one. A manager is not asked about a refused copy that is the recorded sale.
+   - **Amended for issue #1803.** The item's own unit named on a line is the same as no unit. A customer who is named only on the copy that came second is not put on the recorded sale; the phone tells the seller so
+     (ADR-253 decision 9).
 4. **A tab copied by the browser (Duplicate tab) starts empty.** It finds the lock of its name held, after 1.5 seconds, and leaves everything to the first.
 5. **How long.** A draft that was never sent is given to a later tab for 24 hours from when it was first kept, as in ADR-137. The tab it was typed in
    keeps it as long as that tab lives, also when the phone put it to sleep, so nothing goes from under somebody who is still at it. A save without an answer stays as it is for 6 days,
@@ -121,7 +123,8 @@ The first screen waits for the take-over, a few milliseconds as a rule and 3 sec
 - A form that is open while another tab puts its entry right or discards it learns of it when it reads the outbox again (a sync does), or when Send again or Save is tapped, not before.
 - A tab with an older version leaves no sign. Its Fix or Discard is noticed only by a tab that still showed the entry as refused.
 - After a try without an answer Fix and Discard of a refused entry come one Send again later than before.
-- The same two copies at the very same moment: the second finds the key taken, and the outbox shows it as refused once. Send again finds the sale.
+- The same two copies at the very same moment (corrected by issue #1803): the second one finds the key taken. The server now looks once more for the sale that took it and gives
+  that sale back, so nobody sees a refusal. Before, the row said "a different one, so it was not saved", Send again was not offered, and only the report to the server healed it.
 - A line sent without a price, when the first sale has one, is compared with the price of now. After a price change it is therefore refused, though the person may have changed nothing.
 - A tab with a version from before issue #1793 takes no lock for an entry, so beside such a tab the old race is still there until it has the new version.
 - A tab that is open does not get what another leaves when it closes; the next start does.
