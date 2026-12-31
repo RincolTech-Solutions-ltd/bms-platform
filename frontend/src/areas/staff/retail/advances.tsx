@@ -736,8 +736,9 @@ export function RepayAdvanceScreen() {
       ) : (
         <>
           {!phone && receiving}
-          {/* The address changes before the page does: the form of one advance is never drawn for the next (review of #1567). */}
-          <RepaymentForm key={`${branchId}-${round}-${advanceId ?? ''}`} branchId={branchId} advanceId={round === 0 ? advanceId : undefined} goTo={goTo} onSaved={(repayment, advance) => setSaved({ repayment, advance })} onDone={leave} />
+          {/* The address changes before the page does: the form of one advance is never drawn for the next (review of #1567). It alone names the
+              advance, also after Record another repayment: one chosen then, or opened by Fix, is that advance's form (issue #1829). */}
+          <RepaymentForm key={`${branchId}-${round}-${advanceId ?? ''}`} branchId={branchId} advanceId={advanceId} goTo={goTo} onSaved={(repayment, advance) => setSaved({ repayment, advance })} onDone={leave} />
           {phone && receiving}
         </>
       )}

@@ -203,6 +203,7 @@ export function PaySaleAction({ sale: loaded, compact = false, read }: { sale: S
   // so a second payment kept offline is never more than the balance and refused once sent.
   // One that is put right in this form does not come off what it pays (issue #1741).
   const outbox = withoutOwn(useOutbox(), draftKey(part), draftKey(whole));
+  const [partChanged, wholeChanged] = [useChanging(draftKey(part) ?? ''), useChanging(draftKey(whole) ?? '')];
   const kept = keptOnSale(keptEntries(outbox), loaded.id);
   const off = keptOnSale(notInRead(outbox, read), loaded.id);
   const sale = off > 0 ? { ...loaded, balance_minor: Math.max(0, (loaded.balance_minor ?? 0) - off) } : loaded;
@@ -215,6 +216,10 @@ export function PaySaleAction({ sale: loaded, compact = false, read }: { sale: S
       {note}
       {kept > 0 && <p className="hint" data-testid="sale-payment-waiting"><Amounts>{money(kept)}</Amounts> paid on this sale is saved on this phone and not sent yet.</p>}
       {off > kept && <SentNotRead minor={off - kept} />}
+      {/* Its form goes when another payment covers the whole sale: said here, or the person would not know where it went (issue #1829). */}
+      {(partChanged ?? wholeChanged) && owedMinor(sale) === 0 && (
+        <p className="hint" role="status" data-testid="changed-payment-closed">This sale owes nothing more, so the payment you were changing is closed. It is not sent. If it is not needed, discard it in the list of what waits.</p>
+      )}
       {takesPayment(sale) && mode === null && (
         <p className="cluster">
           <button type="button" className={compact ? 'btn-sm' : 'btn-primary'} onClick={() => setMode('part')}>Record payment</button>
