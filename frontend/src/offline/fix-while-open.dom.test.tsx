@@ -24,7 +24,7 @@ import { StocktakePage } from '../areas/staff/retail/stocktake';
 import { MoveStock } from '../areas/staff/retail/transfer';
 import { UsagePage } from '../areas/staff/retail/usage';
 import { AddWithdrawalScreen } from '../areas/staff/retail/withdrawals';
-import { NoAnswer, rememberOnline } from './connectivity';
+import { ENTRY_ANSWER_MS, NoAnswer, rememberOnline } from './connectivity';
 import { offlineEntry, type EntrySpec } from './entries';
 import { EntryState } from './entry-state';
 import { OfflineProvider, useOutbox } from './offline-context';
@@ -94,6 +94,7 @@ function open(phone: Phone, page: ReactElement, at = branch, chosen = vi.fn((_: 
   return chosen;
 }
 const page = () => within(screen.getByTestId('page'));
+const rowOf = (id: string) => screen.queryByTestId(`row-${id}`);
 const fixOf = (id: string) => act(async () => void fireEvent.click(within(screen.getByTestId(`row-${id}`)).getByRole('button', { name: 'Fix' })));
 const typed = (name: string, draft: object, key = 'k-typed') => {
   sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key, draft }));
@@ -109,11 +110,11 @@ const submit = async (name: RegExp) => {
 };
 
 /** A count of `at` that waits on the phone, or that the server refused. */
-async function countOn(phone: Phone, at: string, refused = false) {
+async function countOn(phone: Phone, at: string, refused = false, key = 'k-count') {
   const now = new Date();
   const entry = offlineEntry({
-    kind: 'stocktake', key: 'k-count', scope: phone.scope, branchId: at, branchName: 'Test Shop', now, body: { branch_id: at, commit: true, acknowledged: [], lines: [{ product_id: 'p1', counted_qty: '8.000' }] },
-    fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: { branchId: at, counts: { p1: '8' }, packCounts: {}, listed: ['p1'], done: ['p1'], madeAt: now.getTime() } },
+    kind: 'stocktake', key, scope: phone.scope, branchId: at, branchName: 'Test Shop', now, body: { branch_id: at, commit: true, acknowledged: [], lines: [{ product_id: 'p1', counted_qty: '8.000' }] },
+    fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: { branchId: at, counts: { p1: '8' }, packCounts: {}, listed: ['p1'], done: ['p1'], madeAt: now.getTime(), onlineAsOf: new Date(now.getTime() - 60_000).toISOString() } },
   });
   await phone.store.putItem(refused ? { ...entry, state: 'failed', attempts: 1, error: { code: 'validation_failed', message: 'Test refusal.' } } : entry);
   await act(() => phone.engine.load());
@@ -492,19 +493,155 @@ describe('Fix while a save of that form has no answer yet', () => {
     expect(page().queryByTestId('kept-on-phone')).toBeNull();
   }
 
-  it.each([...ENDS, MOVED] as End[])('savings left to the suggestion, of the same shop: the entry stays in the form when %s', async (how) => {
+  const WAIT = 'The last entry from that form is still being saved. Wait a moment, then tap Fix again.';
+  const rowSays = (id: string) => within(screen.getByTestId(`row-${id}`)).queryByRole('alert')?.textContent ?? '';
+
+  it.each([...ENDS, MOVED] as End[])('savings left to the suggestion, of the same shop: Fix waits, and works again when %s', async (how) => {
     const phone = phoneOf(true);
     const f = sent.savings;
+    await refusedOne(phone, f, f.fixed);
+    const switched = open(phone, f.page());
+    const end = held();
+    await submit(f.button);
+    await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+    const before = phone.items().find((i) => i.id === 'k-wait');
+    await fixOf('k-wait');
+    expect(rowSays('k-wait')).toBe(WAIT);
+    expect(phone.items().find((i) => i.id === 'k-wait')).toEqual(before);
+    expect(inDraft(f)).not.toContain('"270"');
+    expect(switched).not.toHaveBeenCalled();
+    await end(how);
+    await fixOf('k-wait');
+    expect(rowOf('k-wait')).toBeNull();
+    await stands(f);
+    expect(phone.items()).toHaveLength(how === 'no answer came, so it waits on the phone' ? 1 : 0);
+  });
+
+  it.each(FORMS)('$form: an entry that waits is not marked, and nothing is switched, while another one is being saved', async (f) => {
+    const phone = phoneOf(true);
+    await anotherOf(phone, f);
+    const before = phone.items();
+    typed(f.name, f.draft);
+    const switched = open(phone, f.page());
+    const end = held();
+    await submit(f.button);
+    await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+    await fixOf('k-wait');
+    expect(rowSays('k-wait')).toBe(WAIT);
+    expect(phone.items().find((i) => i.id === 'k-wait')).toEqual(before[0]);
+    expect(switched).not.toHaveBeenCalled();
+    await end('it is saved');
+    await fixOf('k-wait');
+    expect(await page().findByTestId('being-changed')).toBeTruthy();
+  });
+
+  it('a save that never gets an answer gives up by itself, and Fix works then', async () => {
+    const phone = phoneOf(true);
+    const f = sent.savings;
+    await refusedOne(phone, f, f.fixed);
+    open(phone, f.page());
+    held();
+    await page().findByRole('button', { name: f.button });
+    await waitFor(() => expect(page().getByRole('button', { name: f.button }).hasAttribute('data-not-ready')).toBe(false));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+    try {
+      await submit(f.button);
+      await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+      await act(() => vi.advanceTimersByTimeAsync(ENTRY_ANSWER_MS - 1_000));
+      await fixOf('k-wait');
+      expect(rowSays('k-wait')).toBe(WAIT);
+      await act(() => vi.advanceTimersByTimeAsync(2_000));
+      await fixOf('k-wait');
+      await stands(f);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([sent.savings])('$form: the page was left and opened again before the answer', async (f) => {
+    const phone = phoneOf(true);
     await refusedOne(phone, f, f.fixed);
     open(phone, f.page());
     const end = held();
     await submit(f.button);
     await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+    cleanup();
+    open(phone, f.page());
     await fixOf('k-wait');
-    expect(phone.items().some((i) => i.id === 'k-wait')).toBe(false);
-    await end(how);
+    expect(rowSays('k-wait')).toBe(WAIT);
+    await end('it is saved');
+    await fixOf('k-wait');
     await stands(f);
-    expect(phone.items()).toHaveLength(how === 'no answer came, so it waits on the phone' ? 1 : 0);
+  });
+
+  // Fifth review of #1818: Count stock keeps no draft in the tab, so what it sent stayed on the sheet that Fix opened, and could be saved again.
+  describe('a stock count', () => {
+    const COUNT_WAIT = 'Your count is still being saved. Wait a moment, then tap Fix again.';
+    const two = [{ product_id: 'p1', code: 'P1', description: 'Test item', unit: 'pc', qty: '9.000' }, { product_id: 'p2', code: 'P2', description: 'Test other', unit: 'pc', qty: '4.000' }];
+    const key = countKey(window.location.host, branch, uid);
+    const stored = () => Object.keys((JSON.parse(localStorage.getItem(key) ?? '{}') as { counts?: object }).counts ?? {});
+    let answer: (how: End) => void = () => undefined;
+    const waits = () => new Promise((resolve, reject) => {
+      answer = (how) => how === 'it is saved' ? resolve({ id: 'st1', status: 'committed', lines: [{ product_id: 'p2', counted_qty: '3.000', description: 'Test other' }] })
+        : reject(how === 'it is refused' ? new RetailError('Test refusal.', 422, 'validation_failed') : new NoAnswer());
+    });
+    const end = (how: End) => act(async () => { answer(how); await new Promise((done) => setTimeout(done, 30)); });
+    const press = async (name: RegExp | string) => act(async () => void fireEvent.click(await page().findByRole('button', { name })));
+    /** Item 2 is counted and its save is on its way, as a count of this page (commit), or with the times it was counted in (keep). */
+    async function saving(way: string) {
+      const phone = phoneOf(true);
+      const commit = vi.fn(waits);
+      Object.assign(retail, { listStock: async () => two, createStocktake: async () => ({ id: 'st1', branch_id: branch, status: 'draft', lines: [{ product_id: 'p2', counted_qty: '3.000', expected_qty: '4.000', variance_qty: '-1.000', description: 'Test other' }] }), commitStocktake: commit });
+      writeCount(key, { counts: { p2: '3' }, packCounts: {}, listed: ['p2'], done: ['p2'], at: { p2: Date.now() } });
+      await countOn(phone, branch, true);
+      open(phone, <StocktakePage />);
+      await counted();
+      if (way === 'keep') {
+        // Its lines carry their times once a refused count was put back.
+        await fixOf('k-count');
+        await page().findByRole('button', { name: /\(2 counted\)/ });
+        await countOn(phone, branch, true, 'k-next');
+        Object.assign(retail, { createStocktake: commit });
+      }
+      const review = async () => { await press(/Review the count/); };
+      const save = async () => { await press('Save the count'); await waitFor(() => expect(commit).toHaveBeenCalledTimes(1)); };
+      return { phone, id: way === 'keep' ? 'k-next' : 'k-count', review, save, commit };
+    }
+
+    it.each(['commit', 'keep'].flatMap((way) => ENDS.map((how) => [way, how] as const)))('%s: Fix waits for the save, and works again when %s', async (way, how) => {
+      const { phone, id, review, save, commit } = await saving(way);
+      await review();
+      await save();
+      const before = phone.items().find((i) => i.id === id);
+      await fixOf(id);
+      expect(rowSays(id)).toBe(COUNT_WAIT);
+      expect(phone.items().find((i) => i.id === id)).toEqual(before);
+      expect(sessionStorage.getItem(`retail-draft:${COUNT_FIX_DRAFT}`)).toBeNull();
+      await end(how);
+      // What went in, or waits on the phone, has left the sheet; what did not is still there.
+      const gone = how === 'it is saved' || (way === 'keep' && how === ENDS[1]);
+      expect(stored().includes('p2')).toBe(!gone);
+      await fixOf(id);
+      // Item 1 is in the count that waits on the phone now, so it comes back to be counted again (ADR-154).
+      const left = way === 'keep' && how === ENDS[1] ? 0 : gone ? 1 : 2;
+      await page().findByRole('button', { name: new RegExp(`\\(${left} counted\\)`) });
+      expect(phone.items().some((i) => i.id === id)).toBe(false);
+      expect(commit).toHaveBeenCalledTimes(1);
+    });
+
+    it('saved while the refused one is taken off the phone: the sheet opens again once the save has its answer', async () => {
+      const { phone, id, review, save } = await saving('commit');
+      await review();
+      const takeOff = slowly(phone);
+      await fixOf(id);
+      await save();
+      await takeOff(false);
+      expect(page().queryByRole('button', { name: /Review the count/ })).toBeNull();
+      expect(phone.items()).toEqual([]);
+      await end('it is saved');
+      await counted();
+      expect(stored()).toEqual(['p1']);
+    });
   });
 
   it.each([sent.savings, sent.banking, sent.withdrawal].flatMap((f) => ENDS.map((how) => ({ ...f, how }))))('$form saved while the refused one is taken off the phone: the entry stays in the form when $how', async ({ how, fixed, ...f }) => {
@@ -517,7 +654,9 @@ describe('Fix while a save of that form has no answer yet', () => {
     const end = held();
     await submit(f.button);
     await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+    // It opens once the save has its answer.
     await takeOff(false);
+    expect(page().queryByDisplayValue('270')).toBeNull();
     await end(how);
     await stands(f);
   });
@@ -551,20 +690,5 @@ describe('Fix while a save of that form has no answer yet', () => {
     expect(JSON.parse(inDraft(f) || '{}')).toMatchObject({ key: 'k-fixed' });
     expect(page().queryByTestId('kept-on-phone')).toBeNull();
     expect(page().getAllByRole('button', { name: f.button }).filter((b) => b.getAttribute('type') === 'submit')).toHaveLength(1);
-  });
-
-  it('the form was left and opened again by Fix: the late answer leaves its draft in the tab', async () => {
-    const phone = phoneOf(true);
-    const f = sent.savings;
-    await refusedOne(phone, f, f.fixed);
-    open(phone, f.page());
-    const end = held();
-    await submit(f.button);
-    await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
-    cleanup();
-    open(phone, f.page());
-    await fixOf('k-wait');
-    await end('it is saved');
-    await stands(f);
   });
 });
