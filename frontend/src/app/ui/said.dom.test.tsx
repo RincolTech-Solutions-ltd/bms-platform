@@ -24,6 +24,12 @@ function Phone() {
 const box = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'Phone' });
 const said = () => screen.queryByRole('alert')?.textContent ?? null;
 const type = (value: string) => { act(() => box().focus()); fireEvent.input(box(), { target: { value } }); };
+/** The words come once the click is over, so the form has read it first; that a tick is kept is read in Chromium, layout/customer-payment. */
+const press = () => act(async () => {
+  fireEvent.click(screen.getByRole('button'));
+  expect(said()).toBeNull();
+  await new Promise((done) => { setTimeout(done); });
+});
 
 afterEach(cleanup);
 
@@ -38,14 +44,14 @@ describe('useSaid', () => {
     }
   });
 
-  it.each<[string, () => void]>([
+  it.each<[string, () => unknown]>([
     ['the box is left', () => act(() => box().blur())],
-    ['a button is pressed, the cursor still in the box', () => void fireEvent.click(screen.getByRole('button'))],
-    ['the form is sent', () => void fireEvent.submit(box())],
-  ])('says it once %s', (_, leave) => {
+    ['a button is pressed, the cursor still in the box', press],
+    ['the form is sent', () => fireEvent.submit(box())],
+  ])('says it once %s', async (_, leave) => {
     render(<Phone />);
     type('071');
-    leave();
+    await leave();
     expect(said()).toBe('Type all ten digits.');
     expect(box().getAttribute('aria-invalid')).toBe('true');
   });
@@ -65,13 +71,13 @@ describe('useSaid', () => {
     expect(said()).toBe('Type all ten digits.');
   });
 
-  it('waits for the click when a press leaves the box, so no button moves from under the finger', () => {
+  it('waits for the click when a press leaves the box, so no button moves from under the finger', async () => {
     render(<Phone />);
     type('071');
     fireEvent.pointerDown(screen.getByRole('button'));
     act(() => box().blur());
     expect(said()).toBeNull();
-    fireEvent.click(screen.getByRole('button'));
+    await press();
     expect(said()).toBe('Type all ten digits.');
   });
 });

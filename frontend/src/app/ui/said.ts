@@ -35,8 +35,13 @@ function watch(): void {
   }, 500);
   document.addEventListener('pointerup', over, true);
   document.addEventListener('pointercancel', over, true);
-  // A phone may leave the cursor in the box when a button is pressed, so the click counts as leaving it too.
-  document.addEventListener('click', (e) => { pressing = false; if (e.target !== box) leave(); }, true);
+  // A phone may leave the cursor in the box when a button is pressed, so the click counts as leaving it too. Told once the click is over:
+  // a render before the form has read it would put a tick box back as it was, and the tick would be lost.
+  document.addEventListener('click', (e) => {
+    pressing = false;
+    const typedIn = box;
+    if (e.target !== typedIn) window.setTimeout(() => { if (box === typedIn) leave(); });
+  }, true);
   document.addEventListener('submit', () => leave(), true);
 }
 
