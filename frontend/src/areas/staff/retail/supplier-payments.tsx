@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
+import { LineTable } from '../../../app/ui/LineTable';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
@@ -141,26 +142,22 @@ export function SupplierPaymentView({ payment, nameOf, payable }: { payment: Sup
         ]}
       />
       <div className="table-wrap" tabIndex={0} data-tour="payment-allocations">
-        <table>
-          <thead>
-            <tr><th>Paid</th><th>Supplier&apos;s invoice</th><th className="num">Amount</th></tr>
-          </thead>
-          <tbody>
-            {(payment.allocations ?? []).map((a, i) => (
-              <tr key={a.bill_id ?? a.purchase_id ?? i}>
-                <td>
-                  {a.bill_id && !openBills ? a.bill_no : a.bill_id ? (
-                    <Link to="/staff/retail/supplier-bills/$billId" params={{ billId: a.bill_id }}>{a.bill_no}</Link>
-                  ) : (
-                    <>Stock bought on credit {a.purchase_no}</>
-                  )}
-                </td>
-                <td>{a.supplier_ref ?? ''}</td>
-                <td className="num"><Money minor={a.amount_minor ?? 0} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <LineTable
+          rows={payment.allocations ?? []}
+          keyOf={(a, i) => a.bill_id ?? a.purchase_id ?? i}
+          columns={[
+            {
+              head: 'Paid', is: 'item',
+              cell: (a) => (a.bill_id && !openBills ? a.bill_no : a.bill_id ? (
+                <Link to="/staff/retail/supplier-bills/$billId" params={{ billId: a.bill_id }}>{a.bill_no}</Link>
+              ) : (
+                <>Stock bought on credit {a.purchase_no}</>
+              )),
+            },
+            { head: "Supplier's invoice", is: 'more', cell: (a) => a.supplier_ref ?? '' },
+            { head: 'Amount', is: 'total', cell: (a) => <Money minor={a.amount_minor ?? 0} /> },
+          ]}
+        />
       </div>
     </section>
   );

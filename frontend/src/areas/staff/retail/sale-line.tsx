@@ -92,7 +92,10 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   const noQty = lineFigures({ ...line, price: '1' }) === null;
   const priceWrong = lineFigures({ ...line, qty: '1' }) === null;
   const priceBad = useLateWords(typed, priceWrong ? 'price' : null, inPrice) !== null;
-  const check = useLateWords(typed, f === null ? 'Check quantity and price' : null, noQty ? (priceWrong ? new RegExp(`^(qty|price)-${i}$`) : inQty) : inPrice);
+  // The one thing that is wrong, and both only when both are (issue #1795).
+  // Type what is missing, check what was typed and cannot be used.
+  const verb = (noQty && line.qty.trim() !== '') || (priceWrong && line.price.trim() !== '') ? 'Check' : 'Type';
+  const check = useLateWords(typed, f !== null ? null : `${verb} the ${noQty && priceWrong ? 'quantity and price' : noQty ? 'quantity' : 'selling price'}`, noQty ? (priceWrong ? new RegExp(`^(qty|price)-${i}$`) : inQty) : inPrice);
   const wrong = useLateWords(typed, hint, aboutPrice(hint) ? inPrice : inQty);
   const floor = useLateWords(typed, floorBelow ? floorWords ?? PRICE_FLOOR_MESSAGE : null, inPrice);
   const forced = !unpriced && (floor !== null || priceAsked || priceBad || aboutPrice(wrong)
@@ -107,7 +110,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   const noteOf = (unitId: string): string => {
     if (unpriced || (price?.unseen && unitId !== (pack?.unit_id ?? ''))) return '';
     const minor = unitId === (pack?.unit_id ?? '') ? unknown ?? f?.priceMinor : unitPrice ? unitPrice(unitId) : defaultPrice(line.product, unitId || undefined);
-    // The line whose own price or quantity is not readable says so under it (Check quantity and price).
+    // The line whose own price or quantity is not readable says so under it (Type the selling price).
     return typeof minor === 'number' ? money(minor) : PRICE_WORDS[minor ?? 'checking'];
   };
   const normal = price && normalPriceNote(price.resolved, price.listName, unitWord(unit), override);

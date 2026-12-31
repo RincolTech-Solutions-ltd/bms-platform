@@ -1,3 +1,4 @@
+import { LineTable } from '../app/ui/LineTable';
 import { qtyWords } from '../areas/staff/retail/units-state';
 import { useMemo, type ReactNode } from 'react';
 import type { Product } from '../api/retail';
@@ -116,26 +117,16 @@ export function ProvisionalReceipt({ item, onNew, note }: { item: OutboxItem; on
         )}
       </p>
       <div className="table-wrap" tabIndex={0}>
-        <table>
-          <thead>
-            <tr>
-              <th>Item</th>
-              <th className="num">Qty</th>
-              <th className="num">Selling price</th>
-              <th className="num">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {now.lines.map((l, i) => (
-              <tr key={i}>
-                <td>{l.description}</td>
-                <td className="num">{showQty(l.qty)}</td>
-                <td className="num">{money(l.unitPriceMinor)}</td>
-                <td className="num">{money(l.totalMinor)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <LineTable
+          rows={now.lines}
+          keyOf={(_, i) => i}
+          columns={[
+            { head: 'Item', is: 'item', cell: (l) => l.description },
+            { head: 'Qty', is: 'qty', cell: (l) => showQty(l.qty) },
+            { head: 'Selling price', is: 'price', cell: (l) => money(l.unitPriceMinor) },
+            { head: 'Total', is: 'total', cell: (l) => money(l.totalMinor) },
+          ]}
+        />
       </div>
       <p className="rt-total">Total <Amounts>{money(now.totalMinor)}</Amounts></p>
       {now.state === 'discarded' ? (

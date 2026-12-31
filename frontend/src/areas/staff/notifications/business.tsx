@@ -94,7 +94,7 @@ export function BusinessNotificationsScreen() {
           return (
             <SettingRow
               key={s.key}
-              role="switch"
+              type="switch"
               title={s.title}
               hint={s.words}
               checked={on}

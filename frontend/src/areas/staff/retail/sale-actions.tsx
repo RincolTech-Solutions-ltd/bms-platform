@@ -25,7 +25,7 @@ import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
-import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
+import { NO_BOX, useLateWords, useTypedBox } from '../../../app/ui/late-words';
 
 // Two actions on a sale, for a shop owner (issues #326 and #327): take a payment on a credit sale, from the credit sales list and from
 // the sale itself, and void a sale from the sale itself. The API checks every rule again under the sale's lock; the screens only save a
@@ -54,7 +54,9 @@ export function PayFormView({ sale, today, form, full, bar = false, busy, error,
   const shown = settledDate(full ? fullPay(form, sale) : form, todayOnly === true, today);
   const problem = payProblem(shown, sale, today);
   const typed = useTypedBox();
-  const said = useLateWords(typed, problem, /-amount$/);
+  // Words about the date are not about the amount: with the whole balance typed they would be the same (issue #1795).
+  const aboutDate = problem !== null && problem === payProblem(fullPay(shown, sale), sale, today);
+  const said = useLateWords(typed, problem, aboutDate ? NO_BOX : /-amount$/);
   const save = full ? 'Mark as paid' : 'Save payment';
   const cancel = <button type="button" /* busy-exempt: cancel waits for the payment */ className="btn-ghost" disabled={busy} onClick={onCancel}>Cancel</button>;
   const send = (

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useLateWords, useTypedBox } from './late-words';
@@ -90,6 +90,42 @@ describe('useLateWords', () => {
     act(() => box().blur());
     expect(said()).toBeNull();
     fireEvent.click(button('Save'));
+    expect(said()).toBe(WORDS);
+  });
+
+  it('waits for the end of a press outside the form too, and is said after the click, never during it (issue #1795)', async () => {
+    render(<><Phone /><a href="#next">Next</a></>);
+    type('071');
+    const next = screen.getByRole('link', { name: 'Next' });
+    fireEvent.pointerDown(next);
+    act(() => box().blur());
+    expect(said()).toBeNull();
+    fireEvent.click(next);
+    // Drawn in the middle of a click, a tick would be put back and the tap lost (customer-payment.layout.test.ts).
+    expect(said()).toBeNull();
+    await waitFor(() => expect(said()).toBe(WORDS));
+  });
+
+  it.each([
+    ['a press with no click after it', () => <p>Test words</p>, 0],
+    ['a button switched off by its group', () => <fieldset disabled><button type="button">Test words</button></fieldset>, 0],
+  ])('is not held by %s (issue #1795)', async (_, Other, button) => {
+    render(<><Phone /><Other /></>);
+    type('071');
+    const on = screen.getByText('Test words');
+    fireEvent.pointerDown(on, { button });
+    act(() => box().blur());
+    expect(said()).toBeNull();
+    fireEvent.pointerUp(on, { button });
+    await waitFor(() => expect(said()).toBe(WORDS));
+  });
+
+  it('is not held by a press of another button than the main one (issue #1795)', () => {
+    render(<><Phone /><p>Test words</p></>);
+    type('071');
+    const down = new MouseEvent('pointerdown', { bubbles: true, button: 2 });
+    act(() => { screen.getByText('Test words').dispatchEvent(down); });
+    act(() => box().blur());
     expect(said()).toBe(WORDS);
   });
 

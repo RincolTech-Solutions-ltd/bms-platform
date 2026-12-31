@@ -362,6 +362,34 @@ button.list-row:focus-visible {
   font-size: var(--text-xs);
 }
 
+/* What the amount is made of (issue #1795): a line each, name at the left and amount at the right, whole. On a wide screen the lines stay
+   under the amount, near enough to read across. */
+.list-row-figures {
+  display: grid;
+  flex: 0 0 100%;
+  gap: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.list-row-figures > span {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+}
+
+.list-row-figures .num {
+  margin-left: auto;
+}
+
+@media (min-width: 720px) {
+  .list-row-figures {
+    flex-basis: 20rem;
+    margin-left: auto;
+  }
+}
+
 .list-row-danger {
   color: var(--color-danger);
 }

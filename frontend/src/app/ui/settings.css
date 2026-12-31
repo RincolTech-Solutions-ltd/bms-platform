@@ -45,6 +45,69 @@
   height: 24px;
 }
 
+/* The one rounded switch (issue #1795). Off and on differ in where the knob stands and in the tick on it, not in the colour alone. */
+.set-row > .switch.switch {
+  appearance: none;
+  position: relative;
+  width: 52px !important;
+  height: 32px;
+  border: 2px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted);
+  cursor: pointer;
+}
+
+.set-row > .switch::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color-border-strong);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.set-row > .switch:checked {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.set-row > .switch:checked::before {
+  background: var(--color-on-primary);
+  transform: translateX(20px);
+}
+
+/* The tick on the knob, in the colour of the switch round it. */
+.set-row > .switch:checked::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 31px;
+  width: 6px;
+  height: 10px;
+  border: solid var(--color-primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.set-row > .switch:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+@media (forced-colors: active) {
+  .set-row > .switch::before,
+  .set-row > .switch:checked::before {
+    background: ButtonText;
+  }
+
+  .set-row > .switch:checked::after {
+    border-color: ButtonFace;
+  }
+}
+
 .set-row-box.set-row-box {
   flex-wrap: wrap;
 }

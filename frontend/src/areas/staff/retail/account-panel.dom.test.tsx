@@ -102,6 +102,9 @@ describe('taking a payment on account', () => {
     type(/RS-c, 5 Feb 2026/, '600');
     type(/RS-b, 5 Jan 2026/, '200');
     expect(saveButton().getAttribute('data-not-ready')).toBe('true');
+    // Said once a box of the sales is left (issue #1795).
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.blur(screen.getByLabelText(/RS-b, 5 Jan 2026/));
     expect(screen.getByRole('alert').textContent).toMatch(/add up/i);
     type(/RS-b, 5 Jan 2026/, '300');
     expect(saveButton().getAttribute('data-not-ready')).toBeNull();

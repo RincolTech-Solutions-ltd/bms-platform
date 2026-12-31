@@ -94,6 +94,8 @@ describe('the levels of the profit drill (issue #1255)', () => {
     // Net first: 1,000,000 less 20,000, 30,000 and 400,000.
     expect(row.textContent).toContain('UGX 550,000');
     expect(row.textContent).toContain('18.33% of sales');
+    // Each on a line of its own, its name beside it, never one sentence (issue #1795).
+    expect([...row.querySelectorAll('.list-row-figures > span')].map((f) => f.textContent?.trim())).toEqual(['Sales UGX 3,000,000', 'Cost of goods UGX 2,000,000', 'Gross profit UGX 1,000,000', 'Profit 18.33% of sales']);
     expect(trail()).toBeNull();
   });
 

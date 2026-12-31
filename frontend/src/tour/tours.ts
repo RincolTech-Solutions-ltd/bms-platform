@@ -1389,7 +1389,7 @@ export const branchesPage: Tour = {
       id: 'list',
       target: 'branches-list',
       title: 'Your branches',
-      body: 'Each card is a branch. Tap Close this branch for a shop you no longer use. Tap Mark as keeping no goods for a head office with no stock. Goods left there can still be moved out. Closed branches are hidden. Tick Show closed branches to see them, then tap Reopen to bring one back.',
+      body: 'Each card is a branch. Tap Close this branch for a shop you no longer use. Tap Mark as keeping no goods for a head office with no stock. Goods left there can still be moved out. Closed branches are hidden. Turn on Show closed branches to see them, then tap Reopen to bring one back.',
     },
     {
       id: 'store',

@@ -1,20 +1,29 @@
 import type { InputHTMLAttributes, ReactNode } from 'react';
 
 // One setting as a plain row (issue #1412, docs/ui-rules.md rule 64): its name on the first line, one short line under it, and the
-// switch, the choice or the small box at the end. The whole row is the tap target of a switch. The look is `.settings-page` in
+// tick, the switch, the choice or the small box at the end. The whole row is the tap target. The switch is the app's one rounded switch
+// (issue #1795): a checkbox underneath, so a tap, a key and a screen reader (role switch) all know it. The look is `.settings-page` in
 // src/app/ui/settings.css, which also keeps every other box of a settings page out of the card it stands in.
 
 type Input = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'id' | 'name' | 'className'>;
 
-/** A switch or, with `type="radio"`, one choice of several. What it does in more than a line stands under the row, in a `Hint`. */
-export function SettingRow({ title, hint, type = 'checkbox', group, ...input }: Input & { title: ReactNode; hint?: ReactNode; type?: 'checkbox' | 'radio'; /** The name the choices of one question share. */ group?: string }) {
+/**
+ * A tick: one of a list, words a person agrees to, or a setting that stands only after a Save. `type="switch"`: a setting that is on or off
+ * the moment it is tapped. `type="radio"`: one choice of several. What it does in more than a line stands under the row, in a `Hint`. `unknown`: whether it is on could not be read, or not yet, so no switch is drawn,
+ * since one drawn empty says Off.
+ */
+export function SettingRow({ title, hint, type = 'checkbox', group, unknown = false, ...input }: Input & { title: ReactNode; hint?: ReactNode; type?: 'checkbox' | 'switch' | 'radio'; /** The name the choices of one question share. */ group?: string; unknown?: boolean }) {
+  const words = (
+    <span className="set-words">
+      <strong>{title}</strong>
+      {hint && <span className="hint"> {hint}</span>}
+    </span>
+  );
+  if (unknown) return <div className="set-row">{words}</div>;
   return (
     <label className="set-row">
-      <span className="set-words">
-        <strong>{title}</strong>
-        {hint && <span className="hint"> {hint}</span>}
-      </span>
-      <input {...input} type={type} name={group} />
+      {words}
+      {type === 'switch' ? <input {...input} type="checkbox" role="switch" className="switch" /> : <input {...input} type={type} name={group} />}
     </label>
   );
 }
