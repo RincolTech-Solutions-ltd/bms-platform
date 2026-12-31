@@ -709,10 +709,10 @@ describe('the default chain, one level at a time', () => {
     expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ from: '2026-10-19', to: '2026-10-19', status: 'completed' }));
   });
 
-  // JUSTIFICATION-A3: the column-folding half of the phone check, done here in jsdom by forcing useIsPhone's own
-  // media query, the same way other dom tests here do; the real browser measurements (48px, no overflow) are
-  // frontend/layout/sales-all-row.layout.test.ts at 360, 390 and 412px.
-  it('stacks quantity, price, time and payment under the item name on a phone, with no Qty, Time or Paid by column', async () => {
+  // Issue #1795: the table is one and the same at every width, and the style sheet alone puts "2 x UGX 3,000" under
+  // the name on a phone. What that looks like is measured in a real browser: frontend/layout/sales-all-row.layout.test.ts
+  // and phone-faults.layout.test.ts.
+  it('keeps the quantity, price, total, day and payment of a line in its own cells on a phone too', async () => {
     vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined }));
     writeChain(chainUser(me), 'all', ['year', 'day', 'item']);
     listSales.mockImplementation(async () => ({
@@ -726,15 +726,18 @@ describe('the default chain, one level at a time', () => {
     fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
     fireEvent.click(await head(/^All .*UGX/));
     const row = (await screen.findByText('Test Product Cable 2m')).closest('tr') as HTMLElement;
-    // Item (with the stacked hints) and Total only: Qty, Unit price, Time and Paid by fold into the item cell on a phone.
-    expect(row.querySelectorAll('td')).toHaveLength(2);
-    expect(row.textContent).toContain('2 at UGX 3,000');
-    expect(row.textContent).toContain('16:05');
-    expect(row.textContent).toContain('Cash');
-    expect(row.textContent).toContain('UGX 6,000');
-    expect(screen.queryByRole('columnheader', { name: 'Qty' })).toBeNull();
-    expect(screen.queryByRole('columnheader', { name: 'Time' })).toBeNull();
-    expect(screen.queryByRole('columnheader', { name: 'Paid by' })).toBeNull();
+    const cells = [...row.querySelectorAll('td')].map((c) => c.textContent);
+    expect(cells).toHaveLength(7); // the last is the button that opens its sale
+    expect(cells[0]).toBe('Test Product Cable 2m');
+    expect(cells[1]).toContain('2');
+    expect(cells[2]).toContain('UGX 3,000');
+    expect(cells[3]).toBe('UGX 6,000');
+    expect(cells[4]).toContain('16:05');
+    expect(cells[5]).toContain('Cash');
+    // The heading of every column stays for a reader that cannot see the shape.
+    for (const name of ['Item', 'Qty', 'Selling price', 'Total', 'Day', 'Paid by', 'Sale']) {
+      expect(screen.getByRole('columnheader', { name })).toBeTruthy();
+    }
   });
 
   it('offers All below a chosen category too, going on down with that category\'s share only (issue #1060)', async () => {

@@ -4,8 +4,8 @@ import { openLayout, settle } from './open';
 
 // The All row above a day's categories (issue #1018) in a real browser, on a phone 360, 390 and 412 wide: a ListRow of at
 // least 56px (issue #1062) as wide as the categories beside it, one border width all round and no gradient (no coloured edge stripe), the money in tabular
-// figures, the page never scrolling sideways even with a long item and category name. Open, its lines stack quantity, price,
-// time and payment under the item name, with no Qty, Day or Paid by column (issue #1060: the lines the end of the chain opens onto). The page is layout/sales-all-row.html.
+// figures, the page never scrolling sideways even with a long item and category name. Open, its lines have the item and
+// the total on the first line, and quantity, price, day and payment under it (issues #1060 and #1795: the lines the end of the chain opens onto). The page is layout/sales-all-row.html.
 
 let browser: Browser;
 
@@ -56,17 +56,24 @@ describe.each([360, 390, 412])('the All row above a day\'s categories on a phone
     await page.close();
   });
 
-  it('stacks quantity, price, time and payment under the item name, with no Qty, Time or Paid by column', async () => {
+  it('puts the total beside the item name, and quantity, price, day and payment under it, with no head of columns', async () => {
     const page = await open(width);
-    const headers = await page.locator('th').evaluateAll((els) => els.map((el) => el.textContent ?? ''));
-    expect(headers, 'Qty, Unit price, Time and Paid by fold into the item cell').not.toContain('Qty');
-    expect(headers).not.toContain('Time');
-    expect(headers).not.toContain('Day');
-    expect(headers).not.toContain('Paid by');
     expect(await pageWidth(page), 'the page never scrolls sideways, even with a long item name').toBeLessThanOrEqual(width);
-    const firstRow = page.locator('tbody tr').first();
-    expect(await firstRow.locator('td').count(), 'the item cell and the Total only').toBe(2);
-    expect(await firstRow.innerText()).toContain('UGX 30,000');
+    const row = page.locator('.line-table tbody tr').first();
+    const box = async (cell: string) => {
+      const b = await row.locator(cell).first().boundingBox();
+      if (!b) throw new Error(`${cell} is not drawn`);
+      return { top: b.y, bottom: b.y + b.height, right: b.x + b.width };
+    };
+    const [item, qty, price, total, more] = [await box('.lt-item'), await box('.lt-qty'), await box('.lt-price'), await box('.lt-total'), await box('.lt-more')];
+    expect(Math.abs(total.top - item.top), 'the total starts on the first line').toBeLessThanOrEqual(6);
+    expect(total.right, 'inside the phone').toBeLessThanOrEqual(width);
+    expect(qty.top, 'how many, under the name').toBeGreaterThanOrEqual(item.bottom - 1);
+    expect(Math.abs(price.top - qty.top), 'the price of one beside how many').toBeLessThanOrEqual(2);
+    expect(more.top, 'the day under those').toBeGreaterThanOrEqual(qty.bottom - 1);
+    expect(await row.locator('.lt-total').innerText()).toContain('UGX 30,000');
+    const head = await page.locator('.line-table thead').boundingBox();
+    expect(head === null || head.height <= 1, 'the head is for a screen reader only').toBe(true);
     await page.close();
   });
 });

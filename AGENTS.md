@@ -519,6 +519,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`insights/charts.tsx`) writes no two chart values in one place. Rules 10, 15, 58 and 67 of `docs/ui-rules.md`. Tests: `late-words.dom.test.tsx`,
   `late-words-forms.dom.test.tsx`, `scan.dom.test.tsx`, `kept-place.dom.test.tsx`, `chart-axis.test.ts`, `layout/phone-faults.layout.test.ts`,
   `layout/figure-rows.layout.test.ts`, `layout/loan-pages.layout.test.ts`.
+- **Built (one shape for the lines of a record, and one switch, issue #1795):** PWA only, no API change. `LineTable` (`app/ui/LineTable.tsx`) draws the
+  lines of a sale, a receipt, a purchase order, a delivery, a supplier's invoice, credit note, payment and landed costs: a table from 720px, on a
+  phone the item and its total, then "2 x UGX 1,000". `ListRow`'s `figures` give each figure under an amount its own line (Made so far).
+  `SettingRow type="switch"` is the one rounded switch, for a setting that counts at once; `unknown` draws none. `useSavePress` holds late words during
+  a press anywhere on the page. Rules 10, 15, 53, 58, 64 and 67 of `docs/ui-rules.md`. Tests: `LineTable.dom.test.tsx`, `SettingRow.dom.test.tsx`,
+  `phone-leftovers.dom.test.tsx`, `layout/phone-faults.layout.test.ts`.
 - **Built (slow movers on Stock health, issue #414, FR-RET-64):** reports only, no migration, no permission: `slow_movers` in
   `GET /retail/reports/stock-health` (items that sold in the branch in the last 90 days but would take more than the business's
   `slow_mover_months`, default 4, to sell at that pace, or sold under `slow_mover_min_sold`, default 0 meaning off; apart from dead

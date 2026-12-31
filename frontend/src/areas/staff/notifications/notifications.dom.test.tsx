@@ -132,7 +132,10 @@ describe('a device that could not be checked (issue #1782)', () => {
     push.state.mockRejectedValueOnce(new PushFailed('no_answer'));
     await show(push);
     expect(await screen.findByText('Could not check this device. Check your internet, then try again.')).toBeTruthy();
-    expect(toggle().disabled).toBe(true);
+    // No switch at all: one drawn empty would say Off (issue #1795). The setting itself is still named.
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.getByText('Notifications on this device', { selector: 'strong' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(toggle().checked).toBe(true));
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();

@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
+import { LineTable } from '../../../app/ui/LineTable';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { EmptyState } from '../../../app/ui/EmptyState';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
@@ -20,7 +21,7 @@ import { showDate } from './maths';
 import { holdsAt, PURCHASE_CREATE } from './permissions';
 import { ReceiptPhoto } from './receipt-photo';
 import { alreadyVoided, listIsStale, quantityWords, stateOf, voidReasonOf, MIN_VOID_REASON } from './restock-correct-state';
-import { Gate, Problem, Success, money, useBranchView, useIsPhone, useProfitAccess } from './ui';
+import { Gate, Problem, Success, money, useBranchView, useProfitAccess } from './ui';
 import { ItemLink } from './screen-link';
 import { ListGroupBy, ViewSwitch, useListView } from './list-chain';
 import { PURCHASE_ALL, PURCHASE_NAMES, PURCHASE_ORDER, listUser, opensOnOwnOrder, restocksWord, withoutShop } from './list-chain-state';
@@ -100,7 +101,6 @@ export function CorrectPanel({ purchase, onDone, onCancel }: { purchase: Purchas
 export function RestockCard({ purchase, supplier, onDone }: { purchase: Purchase; supplier?: string; onDone: (message: string | null) => void }) {
   const { me } = useStaff();
   const navigate = useNavigate();
-  const phone = useIsPhone();
   const today = businessToday();
   const voided = purchase.status === 'voided';
   const lines = purchase.lines ?? [];
@@ -127,18 +127,17 @@ export function RestockCard({ purchase, supplier, onDone }: { purchase: Purchase
           Voided {showDate(purchase.voided_on)}. Reason: {purchase.void_reason}
         </p>
       )}
-      <div className="table-wrap" tabIndex={0}><table>
-        <thead><tr><th>Item</th>{!phone && <th className="num">Qty</th>}{sums && <th className="num">Total</th>}</tr></thead>
-        <tbody>
-          {lines.map((l) => (
-            <tr key={l.id}>
-              <td><ItemLink productId={l.product_id}>{l.description}</ItemLink>{phone && <><br /><span className="hint">{quantityWords(l)}</span></>}</td>
-              {!phone && <td className="num">{quantityWords(l)}</td>}
-              {sums && <td className="num">{money(l.line_total_minor ?? 0)}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table></div>
+      <div className="table-wrap" tabIndex={0}>
+        <LineTable
+          rows={lines}
+          keyOf={(l) => l.id ?? ''}
+          columns={[
+            { head: 'Item', is: 'item', cell: (l) => <ItemLink productId={l.product_id}>{l.description}</ItemLink> },
+            { head: 'Qty', is: 'qty', cell: (l) => quantityWords(l) },
+            sums && { head: 'Total', is: 'total', cell: (l) => money(l.line_total_minor ?? 0) },
+          ]}
+        />
+      </div>
       {typeof worth === 'number' && (
         <div className="table-wrap facts-table" data-testid="delivery-worth"><table aria-label={`What purchase ${purchase.purchase_no ?? ''} is worth`}>
           <tbody>

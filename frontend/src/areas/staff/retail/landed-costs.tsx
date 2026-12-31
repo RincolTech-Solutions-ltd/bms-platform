@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
+import { LineTable } from '../../../app/ui/LineTable';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -104,39 +105,21 @@ export function AllocationTable({ lines, total, received }: {
   return (
     <div className="table-wrap" tabIndex={0}>
       {!shares && <p className="hint" data-testid="landed-shares-hidden">Amounts are shown to people who may see profit.</p>}
-      <table data-testid="landed-allocation">
-        <thead>
-          <tr>
-            <th>Item</th>
-            <th>Delivery</th>
-            <th className="num">Received</th>
-            {shares && <th className="num">Share of the charges</th>}
-            {profit && <th className="num">Added to the stock you still have</th>}
-            {profit && <th className="num">Counted against what is already sold</th>}
-            {profit && <th>What happened to the cost</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {lines.map((l, i) => (
-            <tr key={l.receipt_line_id ?? i}>
-              <td><ItemLink productId={l.product_id}>{l.description}</ItemLink></td>
-              <td>{l.receipt_id && openReceipts ? <Link to="/staff/retail/goods-received/$receiptId" params={{ receiptId: l.receipt_id }}>{l.receipt_no}</Link> : l.receipt_no}</td>
-              <td className="num">{received?.[l.receipt_line_id ?? ''] || lineQtyWords(l.qty, '')}</td>
-              {shares && <td className="num">{l.allocated_minor === undefined ? '' : money(l.allocated_minor)}</td>}
-              {profit && <td className="num">{money(l.to_inventory_minor ?? 0)}</td>}
-              {profit && <td className="num">{money(l.to_cogs_minor ?? 0)}</td>}
-              {profit && <td><Amounts>{costEffectWords(l)}</Amounts></td>}
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          {shares ? (
-            <tr className="row-total"><td colSpan={3}><strong>Total of the charges</strong></td><td className="num"><strong><Amounts>{money(sum)}</Amounts></strong></td>{profit && <td colSpan={3} />}</tr>
-          ) : (
-            <tr className="row-total"><td colSpan={3}><strong>Total of the charges: <Amounts>{money(sum)}</Amounts></strong></td></tr>
-          )}
-        </tfoot>
-      </table>
+      <LineTable
+        testId="landed-allocation"
+        rows={lines}
+        keyOf={(l, i) => l.receipt_line_id ?? i}
+        foot={shares ? 'Total' : <>Total of the charges: <Amounts>{money(sum)}</Amounts></>}
+        columns={[
+          { head: 'Item', is: 'item', cell: (l) => <ItemLink productId={l.product_id}>{l.description}</ItemLink> },
+          { head: 'Delivery', is: 'more', cell: (l) => (l.receipt_id && openReceipts ? <Link to="/staff/retail/goods-received/$receiptId" params={{ receiptId: l.receipt_id }}>{l.receipt_no}</Link> : l.receipt_no) },
+          { head: 'Received', is: 'more', num: true, cell: (l) => received?.[l.receipt_line_id ?? ''] || lineQtyWords(l.qty, '') },
+          shares && { head: 'Share of the charges', is: 'more', num: true, cell: (l) => (l.allocated_minor === undefined ? '' : money(l.allocated_minor)), sum: money(sum) },
+          profit && { head: 'Added to the stock you still have', is: 'more', num: true, cell: (l) => money(l.to_inventory_minor ?? 0) },
+          profit && { head: 'Counted against what is already sold', is: 'more', num: true, cell: (l) => money(l.to_cogs_minor ?? 0) },
+          profit && { head: 'What happened to the cost', is: 'more', cell: (l) => costEffectWords(l) },
+        ]}
+      />
     </div>
   );
 }
@@ -165,20 +148,15 @@ export function LandedCostView({ cost, nameOf, payable }: { cost: LandedCost; na
       />
       <h3>The charges</h3>
       <div className="table-wrap" tabIndex={0} data-tour="landed-charges-table">
-        <table>
-          <thead>
-            <tr><th>Kind</th><th>What for</th><th className="num">Amount</th></tr>
-          </thead>
-          <tbody>
-            {(cost.charges ?? []).map((c, i) => (
-              <tr key={c.line_no ?? i}>
-                <td>{kindWords(c.kind)}</td>
-                <td>{c.description ?? ''}</td>
-                <td className="num">{money(c.amount_minor ?? 0)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <LineTable
+          rows={cost.charges ?? []}
+          keyOf={(c, i) => c.line_no ?? i}
+          columns={[
+            { head: 'Kind', is: 'item', cell: (c) => kindWords(c.kind) },
+            { head: 'What for', is: 'more', bare: true, cell: (c) => c.description ?? '' },
+            { head: 'Amount', is: 'total', cell: (c) => money(c.amount_minor ?? 0) },
+          ]}
+        />
       </div>
       <h3>How it was shared over the goods</h3>
       <div data-tour="landed-shared">

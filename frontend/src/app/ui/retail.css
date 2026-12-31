@@ -3450,10 +3450,6 @@ td.num.qty-packs {
   margin: var(--space-2) 0 var(--space-3);
 }
 
-.pd-meta > span + span::before {
-  content: " ";
-}
-
 .pd-statement {
   margin-top: var(--space-4);
   padding: var(--space-4);

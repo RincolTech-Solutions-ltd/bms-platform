@@ -7,7 +7,7 @@ import { SettingBox, SettingRow } from './SettingRow';
 
 afterEach(cleanup);
 
-it('has the name first, its line under it and the switch at the end, and a tap on the words switches it', () => {
+it('has the name first, its line under it and the tick at the end, and a tap on the words ticks it', () => {
   const onChange = vi.fn();
   render(<SettingRow title="Customer returns" hint="Take goods back." checked={false} onChange={onChange} />);
   const box = screen.getByRole('checkbox', { name: /^Customer returns\s*Take goods back\.$/ });
@@ -16,6 +16,17 @@ it('has the name first, its line under it and the switch at the end, and a tap o
   expect(row.querySelector('strong')?.textContent).toBe('Customer returns');
   fireEvent.click(screen.getByText('Take goods back.'));
   expect(onChange).toHaveBeenCalledTimes(1);
+});
+
+it('is a rounded switch where it counts at once, said as on or off, and no switch while that is not known (issue #1795)', () => {
+  const row = (props: object) => <SettingRow type="switch" title="Notifications on this device" hint="On or off." onChange={() => undefined} {...props} />;
+  const { rerender } = render(row({ checked: true }));
+  const box = screen.getByRole('switch', { name: /^Notifications on this device/ }) as HTMLInputElement;
+  // A checkbox underneath: Tab reaches it, Space changes it, and a tap anywhere on the row does.
+  expect([box.type, box.checked, box.className]).toEqual(['checkbox', true, 'switch']);
+  rerender(row({ checked: false, unknown: true }));
+  expect(screen.queryByRole('switch')).toBeNull();
+  expect(screen.getByText('Notifications on this device')).toBeTruthy();
 });
 
 it('is one choice of several with radio, under the name the choices share', () => {

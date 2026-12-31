@@ -250,7 +250,7 @@ describe('the sizes and the estimate', () => {
 
   it('switches the weekly email off', async () => {
     show();
-    const box = (await screen.findByRole('checkbox')) as HTMLInputElement;
+    const box = (await screen.findByRole('switch')) as HTMLInputElement;
     expect(box.checked).toBe(true);
     fireEvent.click(box);
     await waitFor(() => expect(client.PUT).toHaveBeenCalledWith('/api/v1/data-export/settings', { body: { weekly_email: false } }));
@@ -311,7 +311,7 @@ describe('the weekly switch', () => {
   it('is the Owner\'s alone: another administrator sees it but cannot change it', async () => {
     status.owner = false;
     show();
-    const box = (await screen.findByRole('checkbox')) as HTMLInputElement;
+    const box = (await screen.findByRole('switch')) as HTMLInputElement;
     expect(box.checked).toBe(true);
     expect(box.disabled).toBe(true);
     expect(screen.getByText(/Only the Owner of the business can switch the weekly email/)).toBeTruthy();

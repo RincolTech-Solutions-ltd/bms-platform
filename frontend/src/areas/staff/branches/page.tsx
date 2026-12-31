@@ -186,7 +186,7 @@ export function BranchesScreen() {
       {list.data && (
         <>
           {hidden > 0 && (
-            <SettingRow title={`Show closed branches (${hidden})`} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+            <SettingRow type="switch" title={`Show closed branches (${hidden})`} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
           )}
           {shown.length === 0 ? (
             <p className="empty-state">No branches to show.</p>

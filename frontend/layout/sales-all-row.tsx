@@ -10,7 +10,7 @@ import { StaffContext } from '../src/areas/staff/context';
 import { SaleLinesTable, type SaleLineRow } from '../src/areas/staff/retail/sales';
 import { salesWord, saleTime } from '../src/areas/staff/retail/sales-grouped-state';
 import { showDate } from '../src/areas/staff/retail/transfers';
-import { Gate, money, useIsPhone } from '../src/areas/staff/retail/ui';
+import { Gate, money } from '../src/areas/staff/retail/ui';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
 import { layoutRouter } from './router';
@@ -35,7 +35,6 @@ const rows: SaleLineRow[] = [
 const methodLabel = (m: string | undefined) => ({ cash: 'Cash', mobile_money: 'Mobile money', bank: 'Bank', credit: 'Credit' })[m ?? ''] ?? m ?? '';
 
 function Page() {
-  const phone = useIsPhone();
   return (
     <Gate screen="salesHistory" title="All sales">
       {/* What LevelPicker draws for a level (sales-chain.tsx, Row), then what SaleLines draws at the end of the chain. */}
@@ -45,7 +44,6 @@ function Page() {
       </ul>
       <p className="rt-group-note">Total {money(45_000)}</p>
       <SaleLinesTable
-        phone={phone}
         rows={rows}
         extra={[
           { head: 'Day', cell: ({ sale }) => `${showDate(sale.sale_date)}, ${saleTime(sale.created_at)}` },

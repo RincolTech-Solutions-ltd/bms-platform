@@ -31,10 +31,12 @@ export function RowList({ label, children }: { label?: string; children: ReactNo
   );
 }
 
-export function ListRow({ title, meta, amount, tag, tone, to, search, hash, onClick, chevron = to !== undefined || onClick !== undefined, tour }: {
+export function ListRow({ title, meta, figures, amount, tag, tone, to, search, hash, onClick, chevron = to !== undefined || onClick !== undefined, tour }: {
   title: ReactNode;
   /** The one muted line: a date and a buyer, a stock count, a role. */
   meta?: ReactNode;
+  /** Issue #1795: what the amount is made of, one on each line under the row, its name at the left and its amount at the right. */
+  figures?: [name: string, amount: ReactNode][];
   /** Already formatted with money(), so the one formatter draws it. */
   amount?: ReactNode;
   /** Issue #1502: the small line under the amount (Cash, 12 days late). */
@@ -66,6 +68,11 @@ export function ListRow({ title, meta, amount, tag, tone, to, search, hash, onCl
           <span className={tone === 'warning' ? 'badge badge-warning' : 'list-row-tag'}>{tag}</span>
         </span></>
       ) : amount !== undefined && <>{' '}<span className="list-row-amount">{amount}</span></>}
+      {figures && (
+        <span className="list-row-figures">
+          {figures.map(([name, value]) => <span key={name}>{' '}<span>{name}</span>{' '}<span className="num"><Amounts>{value}</Amounts></span></span>)}
+        </span>
+      )}
       {chevron && <span className="list-row-chevron">{icons.chevron}</span>}
     </>
   );

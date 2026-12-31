@@ -70,7 +70,9 @@ back to what opened it.
     next leave or send (issue #1153: Name your shop, Amount received). An error that is not a `Field` follows the same rule
     through `useLateWords` (`app/ui/late-words.ts`, issue #1783): its words wait only while the person is typing in the very box they are
     about, and are said when the box is left, on Enter, or on a press of a button. Everything else is said at once: a scan, plus and minus, a
-    change made elsewhere, another box's problem. Words said before go as soon as they are not what is wrong any more. The red edge
+    change made elsewhere, another box's problem: a date or a branch, chosen and not typed, is `NO_BOX`. A press anywhere on the page holds the
+    words until its click, so what is pressed never moves from under the finger or the mouse (`app/ui/save-press.ts`, issue #1795). Words name
+    the one thing that is wrong ("Type the selling price", or "Check the quantity" where what is typed cannot be used), and two only when both are. Words said before go as soon as they are not what is wrong any more. The red edge
     (`aria-invalid`) comes with the words; `data-needed` is on the wrong box from the start, so the first press of Save goes to it. The send
     button is `notReady`, never `disabled`: Enter does nothing at all in a form whose button is off.
     Buy stock's "Enter a quantity for at least one branch." shows once a line typed in is left or Save is pressed, never the
@@ -166,7 +168,8 @@ back to what opened it.
     of a few plain words, because most people read very little (issue #682): the screen's own `show(text, 'success')`, or
     the words in the mutation's `meta: { success }` (or `sayDone` for a write by hand) that the app's one `DoneToast` says,
     with Undo where `meta.undo` can take it back. Success is never said twice in a toast and a success note: a screen that
-    already shows a success note keeps that and is exempt. A success screen that replaces the form is not exempt (issue
+    already shows a success note keeps that and is exempt; where the page itself then shows the new state (a purchase order that says Sent and
+    offers Receive goods) the toast alone says it, read out, with no box over it (issue #1795). A success screen that replaces the form is not exempt (issue
     #824): it still says it in a toast, and its write carries `// success-screen: <what replaces the form>`. A save that
     waits for approval raises no success toast. The success toast guard in `busy-guard.test.ts` fails a write that says
     nothing, unless `// toast-exempt: <kind>: <reason>` sits above it, the kind one of `saves nothing`, `waits for
@@ -627,6 +630,11 @@ back to what opened it.
     rule 52 with the name, or the first card, within 100px of the top, and a loan has one main
     action with the rarer ones under More (issue #1432).
     `loan-top.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.
+    The lines of one saved record (a sale, a receipt, a purchase order, a delivery, a supplier's invoice, credit note or payment, landed costs) are a
+    `LineTable` (`frontend/src/app/ui/LineTable.tsx`, issue #1795). Under 720px on a screen each line has the shape it has on Sell: the item with its
+    total at the right, "2 x UGX 1,000" under it, then what else is said of it, each on a line behind its name. Only a total that the
+    quantity and the price under it come to stands without its name; any other figure (what an invoice says, a share of charges) is `more`. From 720px and on paper it is the
+    table. It is one table for a screen reader at every width. `layout/phone-faults.layout.test.ts`.
 
 ## A total says what it covers (issue #1401)
 
@@ -686,7 +694,9 @@ back to what opened it.
     never a sentence in a narrow column. A label with its "?" stands at the left and its amount at the right, on one line and one baseline, and
     every row of such a list is as tall as the 48px of the "?", with one or without (issue #1776, `app/ui/amounts.css`,
     `layout/figure-rows.layout.test.ts`); the amount goes under its label only where the two do not fit. In a `ListRow` too the amount goes under the words where they do not
-    fit beside each other, never over them, and the arrow keeps its place at the right in the middle of the row (issue #1778). The values
+    fit beside each other, never over them, and the arrow keeps its place at the right in the middle of the row (issue #1778). What the amount is
+    made of is the row's `figures`: a line for each, name left and amount right, never one sentence (issue #1795). An amount of ten digits or more
+    (`.amount-long`) gives way in size, not in shape, where text made very large leaves its row too narrow. The values
     beside a chart come from `axisOf` (`insights/charts.tsx`), so no two are written in one place. A main figure with a "?" puts both
     its label and what it covers beside it (`.key-figure-head`). A big figure stands in a box that is its container and
     takes its size from it (`cqi`), so ten digits and a minus fit with text 1.3 times larger, and never below the text beside it. Figures
@@ -748,7 +758,8 @@ back to what opened it.
     and 6px to its box, on the page's own background; a form built of stacks takes `form-flow`. **An amount is said to be wrong** once the person leaves the box or presses Save (`useLeftBox`), never as the
     form opens; a wrong box carries `data-needed` from the start, so the first press of Save takes the person to it. **A note reads top to bottom**, its words in one flow and its buttons under them (`.alert` in `feedback.css`, issue #1129).
     **Leaving a box by pressing Save says nothing until the press
-    has ended** (`useSavePress`, `app/ui/save-press.ts`), or the words would move the button from under the finger; New loan application, Register collateral and
+    has ended** (`useSavePress`, `app/ui/save-press.ts`), or the words would move the button from under the finger; after any other press they come once its click has done its work, since a form
+    drawn anew in the middle of a click puts a tick back (issue #1795). New loan application, Register collateral and
     Existing loans do the same through `useFormErrors` (`form.press` on the form); the other loan forms do not yet (issue #1488).
     The help has the same bar: an answer starts with its words, and asking stands under them. The way to other pages (Past usage and damage, Adding many, What I owe suppliers) stands after the form.
     `layout/shop-lists.layout.test.ts` measures them all.
@@ -762,8 +773,10 @@ back to what opened it.
     such a page is one small row. No link leads to a page that is off: its name stays as plain words. The **More** page has the menu's
     groups under the menu's names.
 
-64. A settings page is plain rows (issue #1412). Each switch is one `SettingRow` (`frontend/src/app/ui/SettingRow.tsx`): its name on the
-    first line, one short line about it under the name, the switch at the end, and the whole row is its label, at least 48px high. A
+64. A settings page is plain rows (issue #1412). Each setting is one `SettingRow` (`frontend/src/app/ui/SettingRow.tsx`): its name on the
+    first line, one short line about it under the name, its control at the end, and the whole row is its label, at least 48px high. A setting that
+    counts the moment it is tapped is the rounded switch (`type="switch"`, issue #1795); one that waits for a Save, one of a list, and words a
+    person agrees to are a tick. While it could not be read whether it is on, or not yet, no switch is drawn (`unknown`): an empty one says Off. A
     choice of one is the same row with a round mark, and a number or a time stands in a small box at the end (`SettingBox`). What needs
     more words than one line keeps them behind the info button (`Hint`). Related rows are one card (`rt-card`) under one heading, a
     hairline between them: **no bullet, no box in a box**, and no name run together with its explanation. The page carries `settings-page`
@@ -811,7 +824,8 @@ back to what opened it.
     A page stands where the person expects it (issue #1783, `app/ui/kept-place.ts`). A part that changes in the address, such as Made so far by
     year and month, stays in sight: `usePartInPlace` and the class `kept-part`; a switch of the same figures (Gross or Net) moves nothing, and
     Back stands where the person left. What takes the place of a form once it is saved is read from its top, the title clear of the bar:
-    `useFromTheTop(what was saved)`. `layout/phone-faults.layout.test.ts` holds both.
+    `useFromTheTop(what was saved)`, or from the top of its own card where the form is far down a page (a repayment on a loan, issue #1795).
+    A line opened on Controls opens where it is. `layout/phone-faults.layout.test.ts` holds both.
 
 ## Lists of money (issue #1509)
 

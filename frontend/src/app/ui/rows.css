@@ -118,6 +118,25 @@
   }
 }
 
+/* The lines of a saved record on a phone (LineTable): the row is shaded, not the pieces it is made of there. */
+@media screen and (max-width: 719px) {
+  .line-table > tbody > tr:nth-child(even) {
+    background-color: var(--color-row-shade);
+  }
+
+  .line-table > tfoot > tr {
+    background-color: var(--color-row-total);
+  }
+
+  @media (hover: hover) {
+    .line-table > tbody > tr:nth-child(n):hover {
+      --color-link: var(--color-row-link);
+
+      background-color: var(--color-row-hover);
+    }
+  }
+}
+
 /* On a phone the lines run from edge to edge under the list's header, so the shade reaches past the words. */
 @media screen and (max-width: 719px) {
   .lh-end ~ * .ps-list:not(.sw-list),
