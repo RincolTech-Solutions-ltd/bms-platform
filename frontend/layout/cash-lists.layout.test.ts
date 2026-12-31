@@ -8,8 +8,6 @@ import { openLayout, settle } from './open';
 // layout/money-pages.html.
 
 let browser: Browser;
-/** A fixed day: on 1 January every day of last year is shown with its year, and the newest month has one day. */
-const FIXED = new Date('2026-12-23T09:00:00Z');
 
 beforeAll(async () => {
   browser = await chromium.launch();
@@ -26,7 +24,6 @@ const ROW = 'main .row-list .list-row';
 
 async function open(name: string, width: number, height: number, theme = 'light', more = ''): Promise<Page> {
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 1024, isMobile: width < 1024 });
-  await page.clock.setFixedTime(FIXED);
   await openLayout(page, `layout/money-pages.html?page=${name}&theme=${theme}${more}`, page.locator(more ? 'main .key-figure-value' : ROW));
   await settle(page.locator('main'));
   return page;

@@ -9,8 +9,6 @@ import { openLayout, settle } from './open';
 // The page is layout/compact-header.html. With SHOTS=<folder> each level of each page is saved there.
 
 let browser: Browser;
-/** A fixed day: on 1 January every day of last year is shown with its year, and the newest month has one day. */
-const FIXED = new Date('2026-12-23T09:00:00Z');
 
 const WIDTH = 412;
 const HEIGHT = 900;
@@ -42,7 +40,6 @@ const PAGES = ['report', 'expenses', 'savings', 'banking', 'withdrawals', 'advan
 describe.each(PAGES)('the %s list at 412 by 900 (#1159)', (name) => {
   it('starts the first row of figures within the top 45% of the screen at every level', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, hasTouch: true, isMobile: true });
-    await page.clock.setFixedTime(FIXED);
     await openLayout(page, `layout/compact-header.html?page=${name}${AT[name] ?? ''}`, page.locator(ROWS));
     await settle(page.locator('main'));
     // Up to the top first: the cash book lists open on their newest month.
