@@ -43084,19 +43084,19 @@
       "post" : {
         "operationId" : "subscribePushDevice",
         "parameters" : [ {
-          "in" : "header",
-          "name" : "User-Agent",
-          "required" : false,
-          "schema" : {
-            "type" : "string"
-          }
-        }, {
           "in" : "query",
           "name" : "tapped",
           "required" : false,
           "schema" : {
             "default" : false,
             "type" : "boolean"
+          }
+        }, {
+          "in" : "header",
+          "name" : "User-Agent",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
           }
         } ],
         "requestBody" : {
