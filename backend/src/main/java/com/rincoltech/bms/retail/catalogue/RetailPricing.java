@@ -76,31 +76,35 @@ public interface RetailPricing {
 
     /**
      * Whether the list has a set of minimum profit bands of its own (issue #1787). Without one its prices are the owner's
-     * own decision, held only to the cost.
+     * own decision, held only to the cost. A set whose every amount is 0 is none (issue #1789).
      */
     boolean hasOwnMinimum(UUID priceListId);
 
     /**
      * The prices of the product, valid on the day, in the lists that limit what staff may type (issue #1787): those switched on
-     * and with no minimum profit bands of their own. One read for all lists, units and breaks. With {@code at} not null, a
+     * and with no minimum profit bands of their own ({@link #hasOwnMinimum}). One read for all lists, units and breaks. With {@code at} not null, a
      * moment of that day, a price changed or taken off later that day counts as it was at that moment, and one first set after it does not count
      * (issue #1790).
      */
     List<LimitingPrice> limitingPrices(UUID productId, LocalDate on, Instant at);
 
+    /** As {@link #limitingPrices} for one list that is on, whether it has minimum profit bands of its own or not (issue #1804). */
+    List<LimitingPrice> pricesIn(UUID priceListId, UUID productId, LocalDate on, Instant at);
+
+    /** A list for everybody: never given to a customer or a group, or named Wholesale. */
+    int FOR_EVERYBODY = 0;
+    /** The list of a customer group that is on. */
+    int FOR_A_GROUP = 1;
+    /** A special list: given to a customer, or to a group that is off by now, or to either of them before. */
+    int SPECIAL = 2;
+
     /**
-     * {@code given}: the list of a customer or of a group that is on, and not the one named Wholesale, which is for everybody.
+     * {@code whose}: for whom the owner made the list (issue #1789), the smallest number for the most people.
      * {@code size}: how many pieces the unit holds, null for the piece. {@code off}: a pack that is switched off, whose price
      * still limits the piece when the list has no other (issue #1790).
      */
     record LimitingPrice(
-            UUID listId,
-            boolean given,
-            UUID unitId,
-            BigDecimal size,
-            boolean off,
-            BigDecimal minQty,
-            long priceMinor) {}
+            UUID listId, int whose, UUID unitId, BigDecimal size, boolean off, BigDecimal minQty, long priceMinor) {}
 
     /** A list: {@code strict} refuses a product that is not in it instead of falling back to the retail price. */
     record PriceListRef(UUID id, String name, boolean strict, boolean active) {}

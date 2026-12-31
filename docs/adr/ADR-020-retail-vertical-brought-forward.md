@@ -20,7 +20,8 @@ bands beside named band sets attached to item categories and price lists, and th
 applied; see the second amendment at the end.
 
 Amended (2026-12-31, issue #1787): a price in a price list with no band set of its own is held to the buying price, not to the
-general or category bands, and staff may not sell below it, with or without the list; see the third amendment at the end.
+general or category bands, and staff may not sell below it, with or without the list; see the third amendment at the end. Its gaps
+were settled the same day by issues #1790, #1804 and #1789.
 
 ## Context
 
@@ -275,20 +276,21 @@ attached to the list, about twelve phone screens away, and then anyone who may c
 - **On a line priced from a list the price in it stands**, also where the item's own selling price is lower: whoever sells at the item's own price takes the
   list off.
 - **Which lists count off the list:** those switched on, with no set of their own. A list with a set is judged by that set, so its prices say
-  nothing about the least. A list given to a customer or to a group that is on holds a price for them, and a special price for one buyer must not
-  lower the limit for everybody: it counts only for an item no other list prices. Then it does count, since a walk-in should not be sold below the
+  nothing about the least. A list given to a customer or to a group holds a price for them, and a special price must not
+  lower the limit for everybody: it counts only for an item that no list for more people prices (issue #1789, below). Then it does count, since a walk-in should not be sold below the
   best price a chosen buyer gets, and since many shops keep their one wholesale list on a group. The list named Wholesale is for everybody
   whoever else has it, so giving it to one customer does not switch the limit off.
 - **An edit of a sale:** a line left as it was is not judged, so how a sale was paid can always be put right. A line whose quantity changed is
   judged as a new one, but a price the owner had for the new quantity on the day of the sale stands: in the list (off a list, in any that
-  counts), or the item's own. Any other price is held to the rules of a new one, but by the lower of the buying price saved on the line and today's (issue #1790, below).
-- **A price that is kept is judged by the lower of the buying price it was given at and today's; a price typed anew by today's** (issue #1790). A cost that
+  counts), or the item's own. Any other price is held to the rules of a new one, but by the buying price saved on the line or today's, whichever allows it (issue #1790, below).
+- **A price that is kept is enough when the buying price it was given at or today's allows it; a price typed anew is judged by today's** (issues #1790, #1804). A cost that
   rose since the sale says nothing about a price that was enough on its day, and a price that would pass if typed today does no harm when it is kept, so
-  putting the quantity right is refused for neither. The minimum profit is the one set today, whatever it was at the sale. The limit of the owner's lists stays. Each correction saves the average of its own day, so on a sale that was corrected before, the
+  putting the quantity right is refused for neither. With bands whose minimum profit falls as the buying price rises, the lower buying price can ask for the
+  higher price, so both are tried. When neither allows it, the refusal names the lower limit. The minimum profit is the one set today, whatever it was at the sale. The limit of the owner's lists stays. Each correction saves the average of its own day, so on a sale that was corrected before, the
   buying price is that of the first sale from which the line has kept its price (`SalesRepository.soldLines`). A line saved with a buying price of 0
   had none and is judged by today's. The quantity of a kept price has no upper limit: one piece sold long ago can be corrected to many at that price,
   which needs `retail.sale.void` and is in the audit log. The live check gets the sale and the line, and reads the buying price itself.
-- **A list with its own set works as before**, for staff and owner alike.
+- **A list with its own set works as before**, for staff and owner alike. A set whose every amount is 0 is no set on a price list (issue #1789, below).
 - **One rule, every caller.** `SalesPricing.hold` judges the sale, the live check, a sale made with no network, a quotation, an order and an edit. The
   check of a price while it is typed, the mark in the list and Where money is leaking read the same floor function with the list. Prices to
   check looks at the item's own selling price, so it does not change.
@@ -304,7 +306,7 @@ before. A package worked out from a single price at the cost can round to a litt
 no network** at a price the phone had saved is held to the cost only, since the owner may have raised the price meanwhile; one typed below the
 list's price is marked for the owner. What it would have come to at the owner's price is kept with the mark (`least_total_minor`, never a figure of the
 cost), and Where money is leaking counts the difference by itself, not made good by other sales of the item. Such a sale is marked only when its price was too
-low at its own moment as well (issue #1790): by the owner's prices as they were then (one changed later that day as before the change, one first set later not at all), the item's own price then, and the branch's average buying
+low at its own moment as well (issue #1790): by the owner's prices as they were then (one changed later that day as before the change, one first set later not at all, also in a list with a set of its own, issue #1804), the item's own price then, and the branch's average buying
 price then, which is worked out from the stock movements up to that moment (a landed cost or a price credit since the last movement out is not in it). It is marked by the lower of the limits of then and now, and that is the figure kept
 with the mark. A price set on a phone with no network counts from the time on that phone; once it has ended, only from when it reached the server, since its
 row no longer says more, so such a sale can go without a mark but never gets a wrong one.
@@ -319,6 +321,27 @@ switch off a rule they should never meet, and leaves staff free to go down to th
 
 **Worse:** a shop whose staff bargained below a list price now has to have the owner do it, or change the list. The retail bands no longer warn
 of a list price with a thin profit.
+
+**What #1789 settled (31 Dec 2026, migration V207).** Each is the default an owner would expect, with nothing to switch:
+
+- **A set of 0 on a price list is no set.** Before this amendment it was the way to sell from a list at a small profit. The buying price is the floor either way, so
+  the only difference was that staff could go below the price the owner typed. Now they cannot. One amount above 0 in the set, and the set decides. On a category a set of 0 stays
+  what it is: it takes the category out of the general bands. An owner who does want staff to bargain from such a list down to the buying price gives them
+  `retail.price.edit`, or puts a set of 1 on it.
+- **The limit off a list goes by the lists made for the most people** that price the item: those for everybody, else those of a group that is on, else the special
+  ones. A list for everybody is one never given to anybody, or the one named Wholesale. So a main list under another name that a group buys at goes before a
+  special list of one customer. Two lists of two groups still count alike, and the lower price is the limit.
+- **A special list stays special.** The server remembers that a list was given (`retail_price_lists.given_at`), so switching a group off or moving the last customer
+  off its list does not make a special price the limit for everybody. V207 marks the lists given before from the audit log. A list for everybody that one customer once had
+  is then special too: its price stops counting off the list where a list that was never given prices the item, and staff choose it on the sale as before.
+  A mark "for everybody" on the list was the other way, and is one more setting to know about.
+- **An earlier `sale_date` is no way to an older price.** A new sale dated before today is held, for whoever may not set prices, to the limits of that day and of today.
+  Asking for `retail.entry.backdate` was the other way, but a sale has never asked for it (ADR-120 decision 7), and who may date a sale is another question than what it may cost. No screen
+  sends such a date. A correction keeps the day and the prices of its sale; a sale made with no network keeps its own rule.
+- **The buying price can still be felt out**, and this is accepted. A price that is refused at the buying price and taken one shilling above it says what it is, on the
+  live check and on the sale itself, as it did before there were lists. Hiding it would mean refusing good sales or not saying why. The check stays limited to 180 a minute for each
+  person. Every answer keeps the figure for whoever may see it.
+- **An app older than the server** says "The selling price is too low." of a rule it does not know, and nothing about the buying price.
 
 **Watch for:** yes or no while typing tells a patient seller where the limit is, also of a list they may not open; the rate limit only slows that. A new caller that judges a sale price asks `SalesPricing.hold`, not the floor alone, or staff can go below the list. V205 replaces
 two functions, adds one empty column and moves no data; during a release swap the server of before reads the new floor, so for those minutes anyone who may type a price

@@ -350,8 +350,8 @@ class SalesPricing {
      * {@code asSaved}: a phone with no network charged a price it had saved, so it is held to the cost only.
      * {@code on} is the day the line is priced at, and {@code at}, when not null, the moment of a sale made with no network: the
      * owner's prices count as they were then (issue #1790), and {@code d} is that of {@link #decideAt}.
-     * {@code costMinor} is the buying price the price is judged by: today's for a price typed anew, the one saved on the line for
-     * a price that is kept when a sale is corrected (issue #1790).
+     * {@code costMinor} is the buying price the price is judged by: today's, or that of the moment {@code at}. A price that is kept when
+     * a sale is corrected is judged by the one saved on the line as well ({@link #holdKept}).
      */
     Held hold(
             UUID branch,
@@ -390,16 +390,36 @@ class SalesPricing {
     }
 
     /**
-     * As {@link #decide}, by the prices of the list as they were at a moment of the day (issue #1790). For a list with a minimum
-     * profit of its own that is {@code now}: such a line is held to that set and not to the price in the list.
+     * As {@link #hold}, for a price that may be kept from a sale being corrected: it is enough when today's buying price allows it or
+     * {@code savedCostMinor}, the one saved on the line, null for none (issues #1790, #1804). Refused by both, by the lower limit.
      */
+    Held holdKept(
+            UUID branch, Sold sold, long priceMinor, long costMinor, Long savedCostMinor, Decision d, LocalDate on) {
+        Held today = hold(branch, sold, priceMinor, costMinor, d, false, on, null);
+        if (today.ok() || savedCostMinor == null) {
+            return today;
+        }
+        Held saved = hold(branch, sold, priceMinor, savedCostMinor, d, false, on, null);
+        return saved.ok() ? saved : lower(sold, today, costMinor, saved, savedCostMinor);
+    }
+
+    /**
+     * What a new sale dated on an earlier day is held to besides the rules of that day, for whoever may not set prices: those of today
+     * as well, so that naming a day before the owner raised a price is no way to the old one (issue #1789). Null for no such rule.
+     */
+    Held holdToday(UUID branch, Chosen list, Sold sold, long priceMinor, long costMinor, LocalDate day) {
+        LocalDate today = today();
+        return day.isBefore(today) && !mayGoBelowListPrice(branch)
+                ? hold(branch, sold, priceMinor, costMinor, decide(list, sold, today), false, today, null)
+                : null;
+    }
+
+    /** As {@link #decide}, by the prices of the list as they were at a moment of the day (issues #1790, #1804). */
     Decision decideAt(Chosen list, Decision now, Sold sold, LocalDate on, Instant at) {
-        if (list == null || pricing.hasOwnMinimum(list.id())) {
+        if (list == null) {
             return now;
         }
-        List<LimitingPrice> then = pricing.limitingPrices(sold.productId(), on, at).stream()
-                .filter(p -> p.listId().equals(list.id()))
-                .toList();
+        List<LimitingPrice> then = pricing.pricesIn(list.id(), sold.productId(), on, at);
         LimitingPrice own = at(of(then, sold.unitId()), sold.qty());
         if (own != null) {
             return new Decision("list", list.id(), own.minQty(), own.priceMinor(), false, null);
@@ -443,15 +463,16 @@ class SalesPricing {
     }
 
     /**
-     * The prices of the item in each list that limits what staff may type off a list. A list given to a customer or a group
-     * holds their price, which must not lower the limit for everybody, so it counts only when no other list prices the item.
+     * The prices of the item in each list that limits what staff may type off a list. A special price must not lower the limit
+     * for everybody, so of the lists that price the item only those made for the most people count: the ones for everybody, else
+     * those of a group, else those of a customer (issues #1787, #1789).
      * The price of a pack that is switched off counts only when those lists have no other for the item (issue #1790).
      */
     private Map<UUID, List<LimitingPrice>> counting(Sold sold, LocalDate on, Instant at) {
         List<LimitingPrice> all = pricing.limitingPrices(sold.productId(), on, at);
-        boolean forAll = all.stream().anyMatch(p -> !p.given());
+        int widest = all.stream().mapToInt(LimitingPrice::whose).min().orElse(RetailPricing.FOR_EVERYBODY);
         List<LimitingPrice> theirs =
-                all.stream().filter(p -> !forAll || !p.given()).toList();
+                all.stream().filter(p -> p.whose() == widest).toList();
         boolean inUse = theirs.stream().anyMatch(p -> !p.off());
         return theirs.stream()
                 .filter(p -> !inUse || !p.off() || p.unitId().equals(sold.unitId()))

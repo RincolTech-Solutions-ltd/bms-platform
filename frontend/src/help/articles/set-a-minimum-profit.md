@@ -16,9 +16,9 @@ A minimum profit stops a sale at a retail price that is too low. You say how muc
 
 What about wholesale? A price you set in Wholesale, or in another price list, is not held to these amounts. You can set any price from the buying price up, and staff cannot sell below it when they sell from that list. On a sale without a list, they cannot type less than the lowest price your lists have for the item. There is nothing to switch off.
 
-> Do you want a minimum profit on a price list too? Add a set and choose the list under **Price lists that use** it. Then the set decides how low a sale from that list can go, for staff too.
+> Do you want a minimum profit on a price list too? Add a set and choose the list under **Price lists that use** it. Then the set decides how low a sale from that list can go, for staff too. A set of 0 changes nothing for a list: staff still cannot sell below its prices.
 
-> Do you correct only the quantity of a sale? The price you keep is checked by the buying price of when it was sold or by today's, whichever is lower. So it is not refused because you pay more now. The minimum profit you have set today counts, also for an old sale. A new price is checked by today's buying price.
+> Do you correct only the quantity of a sale? The price you keep is fine when it was enough by the buying price of when it was sold, or is enough by today's. So it is not refused because you pay more now. The minimum profit you have set today counts, also for an old sale. A new price is checked by today's buying price.
 
 > An item with no price in the list is sold at its own selling price, and the minimum profit counts for it.
 

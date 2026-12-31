@@ -1,0 +1,7 @@
+{
+  "text": "Staff keep to a price list's prices also when its minimum profit is set to 0.",
+  "to": "/staff/retail/settings",
+  "module": "retail",
+  "capability": "price_lists",
+  "needs": ["retail.price.edit"]
+}

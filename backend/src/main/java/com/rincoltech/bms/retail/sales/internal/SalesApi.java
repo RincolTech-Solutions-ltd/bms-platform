@@ -65,7 +65,10 @@ final class SalesApi {
             @Schema(description = "Defaults to the caller's one branch")
             UUID branchId,
 
-            @Schema(description = "Defaults to today; not in the future")
+            @Schema(
+                    description = "Defaults to today; not in the future. On an earlier day a caller without"
+                            + " retail.price.edit is held to the lowest prices of today as well as those of that day (issue"
+                            + " #1789)")
             LocalDate saleDate,
 
             @NotNull @Pattern(regexp = SALE_METHODS) String paymentMethod,
@@ -1017,7 +1020,8 @@ final class SalesApi {
 
             @Schema(
                     description = "Issue #1073: the day the line is priced at, as the sale is; Edit this sale sends"
-                            + " the sale's date. Defaults to today; never in the future")
+                            + " the sale's date. A new sale on an earlier day is held to today's prices as well (issue"
+                            + " #1789), which this check does not say. Defaults to today; never in the future")
             LocalDate saleDate,
 
             @Schema(
@@ -1028,8 +1032,8 @@ final class SalesApi {
 
             @Schema(
                     description =
-                            "Issue #1790: with kept_price, the sale being corrected; the price is then judged by the lower"
-                                    + " of the buying price saved on the line and today's. Passed over, so that today's counts, unless the"
+                            "Issue #1790: with kept_price, the sale being corrected; the price is then enough when"
+                                    + " the buying price saved on the line or today's allows it. Passed over, so that today's counts, unless the"
                                     + " caller may correct that sale and the line has this product, unit and price")
             UUID saleId,
 
