@@ -1226,6 +1226,26 @@ On approval of `loan_bring_in` the loan becomes `active` (or `closed` when repai
 (`GET .../transactions` shows them with `historic` true, no `journal_entry_id` and no receipt number) and one opening entry at go-live.
 `POST .../transactions/{txn_id}/reverse` of a historic repayment is 422 `historic_not_reversible`.
 
+### 7.11.13a Lending: loan requests (`/lending/loan-requests`, `/lending/public/loan-requests`)
+
+Built (#1823, ADR-256, `docs/specs/loan-request-link.md`). The two public routes need no token; the business is the one of the address, as for
+`GET /branding`. With the lending module off every route is 404.
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/lending/public/loan-requests` | public | `PublicLoanRequestPage` `{open, business_name, currency}` |
+| POST | `/lending/public/loan-requests` | public | `{request_key, full_name, phone, amount_minor, purpose_category, purpose_text?, term_count, term_unit}`. 202 `{message}`, the same words and about the same time (at least 400 ms) whether the number is a member's, has an open request, is blocked or sends too often. The same `request_key` again changes nothing; another request of the same number replaces the open one. 422 field codes `invalid_phone`, `required` (`purpose_text` when the purpose is `other`); 404 `not_open`; 429 `rate_limited` (30 an hour from one address) or `too_many_today` (200 new requests in a day for the business) |
+| GET | `/lending/loan-requests` | `lending.loans.create` | `status` (`new` by default, `taken`, `refused`; else 422 `invalid_status`), `limit`, `cursor`; newest first, without the phone number |
+| GET | `/lending/loan-requests/summary` | `lending.loans.create` | `{open, link, waiting}` |
+| PUT | `/lending/loan-requests/settings` | `core.settings.manage` | `{open}`; audited; the summary |
+| GET | `/lending/loan-requests/{request_id}` | `lending.loans.create` | `LoanRequest`: the details, `members` with this number the caller may read, `member_elsewhere` when one is at a branch they may not read, `blocked`, and once answered `decided_at`, `decided_by_name`, `loan_id`, `loan_no` |
+| POST | `/lending/loan-requests/{request_id}/refuse` | `lending.loans.create` | `{block_phone?}`; 409 `loan_request_answered` when it is answered already |
+| GET | `/lending/loan-requests/blocked` | `lending.loans.create` | The blocked numbers |
+| DELETE | `/lending/loan-requests/blocked/{block_id}` | `lending.loans.create` | Takes a block away |
+
+`POST /lending/loans` takes an optional `loan_request_id`: the request is marked `taken` with the loan's id in the same transaction. 409
+`loan_request_answered` when it is not `new`, 422 `unknown_loan_request` when it is not the business's.
+
 ### 7.11.14 Lending: collateral (`/lending/collateral`)
 
 Built (#13): every route below, and `GET, POST .../{collateral_id}/documents` (photos and scans,
