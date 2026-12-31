@@ -128,7 +128,35 @@ describe('an entry that is being changed (review of #1806)', () => {
     expect(under(discard, done), 'above Done').toBe(under(done, another));
     expect(fix.width, 'Fix').toBeGreaterThanOrEqual(72);
     await shot(page, `kept-done-${width}-${theme}`);
+    await page.getByRole('button', { name: 'Discard', exact: true }).click();
+    await page.getByRole('button', { name: 'Discard', exact: true }).click();
+    await page.getByText('Discarded. It is not sent.').waitFor();
+    await shot(page, `discarded-${width}-${theme}`);
     await page.close();
+  });
+
+  it.each([360, 412].flatMap((w) => [[w, 'light'], [w, 'dark']] as const))('what the entry and its form say of the shop, the day and the suggestion fits at %ipx, %s (issue #1815)', async (width, theme) => {
+    const fitsWide = async (page: Page, words: string) => {
+      const box = await page.getByText(words).boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= width, words).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    };
+    const list = await at(width, theme, 'sheet&elsewhere', (p) => p.getByTestId('sync-dot'));
+    await list.getByTestId('sync-dot').click();
+    const row = list.getByRole('listitem').filter({ hasText: 'Cleaning, Soap' });
+    await row.getByRole('button', { name: 'Fix', exact: true }).click();
+    await fitsWide(list, 'This entry is of Test Shop A, and the shop cannot be switched now');
+    await shot(list, `other-shop-${width}-${theme}`);
+    await list.close();
+    const payment = await at(width, theme, 'payment', (p) => p.getByTestId('being-changed'));
+    await fitsWide(payment, 'If you save the change, the payment is dated today.');
+    await shot(payment, `new-day-${width}-${theme}`);
+    await payment.close();
+    const savings = await at(width, theme, 'savings', (p) => p.getByTestId('first-suggestion'));
+    await fitsWide(savings, 'The suggestion was UGX 4,000 when you first saved this.');
+    await savings.getByTestId('first-suggestion').scrollIntoViewIfNeeded();
+    await shot(savings, `savings-${width}-${theme}`);
+    await savings.close();
   });
 
   it('the rows of the open list stay where they are while the entries go', async () => {

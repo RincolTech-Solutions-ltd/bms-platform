@@ -28,7 +28,7 @@ import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
-import { useOwnDay } from '../../../offline/being-changed';
+import { useChanging, useOwnDay } from '../../../offline/being-changed';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { Amounts } from '../../../components/Amounts';
 import { useFromTheTop } from '../../../app/ui/kept-place';
@@ -44,7 +44,11 @@ import { useFromTheTop } from '../../../app/ui/kept-place';
 // The day may save at most its profit less its expenses (ADR-080): the screen shows the three figures and
 // says so under the amount before anything is sent. The reason for a changed amount is optional (#538).
 
-interface SavingsDraft { date: string; dateReason?: string; amount: string; reason: string; other: string }
+interface SavingsDraft {
+  date: string; dateReason?: string; amount: string; reason: string; other: string;
+  /** In an entry kept on the phone whose amount was left to the suggestion: what that was (issue #1815). */
+  suggested?: number;
+}
 
 const EMPTY = { amount: '', reason: '', other: '' };
 
@@ -104,6 +108,10 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   // ADR-115: the server says whether this caller may change the amount (the owner's setting before the day is saved, or the
   // overwrite permission); an older server without the flag leaves it to the permission.
   const canOverwrite = s?.may_change_amount ?? holds(me, SAVINGS_OVERWRITE);
+  // The suggestion of the day may be another one by now, and the server takes no older one, so the form says both (issue #1815).
+  const first = (useChanging(key)?.entry?.fix?.draft as Partial<SavingsDraft> | undefined)?.suggested;
+  const suggestedNow = s?.suggested_minor ?? 0;
+  const suggestionMoved = first !== undefined && draft.amount.trim() === '' && first !== suggestedNow;
   const reason = reasonText(draft.reason, draft.other ?? '');
   const explained = s ? explainSuggestion(s, day, businessToday()) : null;
   const plan = s ? planSavings({ branchId, date: day, sent: entry.sent, suggestion: s, amount: draft.amount, reason, canOverwrite, today: businessToday() }) : null;
@@ -124,7 +132,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
         {
           kind: 'savings', path: salesStaff ? '/api/v1/retail/savings/sales-staff' : undefined, body, key, branchId,
           ...(entry.earlier ? { detail: `for ${showDate(entry.day)}` } : {}),
-          amountMinor: body.amount_minor, fix: { to: ADD_SAVINGS, draftName: name, draft },
+          amountMinor: body.amount_minor, fix: { to: ADD_SAVINGS, draftName: name, draft: { ...draft, suggested: draft.amount.trim() === '' && profitView ? s?.suggested_minor : undefined } },
         },
         () => retail.createSavings(body, key, { salesStaff }),
       );
@@ -236,6 +244,11 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
                 data-needed={bad || undefined}
                 aria-describedby={showProblem ? 'savings-amount-problem' : undefined}
               />
+              {suggestionMoved && (
+                <p className="hint" data-testid="first-suggestion">
+                  <Amounts>{`The suggestion was ${money(first)} when you first saved this. It is ${money(suggestedNow)} now, and that is saved if you leave the amount blank.`}</Amounts>
+                </p>
+              )}
               {showProblem && <p id="savings-amount-problem" role="alert" className="rt-flag">{plan?.problem}</p>}
               {plan?.overwrite && canOverwrite && (
                 reasonOpen || draft.reason !== '' ? (

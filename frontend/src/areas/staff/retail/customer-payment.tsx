@@ -16,7 +16,7 @@ import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { SkeletonList } from '../../../components/states';
-import { withoutOwn } from '../../../offline/being-changed';
+import { newDayWords, useChanging, withoutOwn } from '../../../offline/being-changed';
 import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
@@ -195,6 +195,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   useKeptShown(entries.kept !== null, onKept);
   const outbox = withoutOwn(useOutbox(), key);
   const mine = lessKept(open.filter((s) => reachesAt(me, SALE_CREATE, s.branch_id)), notInRead(outbox, read), customerId);
+  const newDay = newDayWords(useChanging(key), splitCountsWhenPaid(form, mine), today);
   const [otherwise, setOtherwise] = useState<readonly AccountAllocation[] | null>(null);
   useFromTheTop(otherwise ?? entries.kept);
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
@@ -243,7 +244,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   const thisEntry = { save: pay, formKey: key, onClear: () => { discard(); pay.reset(); }, children: 'This is a new payment' };
   return (
     <>
-      <SentEarlier {...thisEntry} />
+      <SentEarlier {...thisEntry} changeNote={newDay} />
       {entries.offlineMode && <OfflineFormNote what="payment" />}
       {!pay.isPending && (draft.tried !== undefined || !mayForget(pay.error, key)) && (
         <MaybeSaved sentKey={key} error={pay.error} onClear={thisEntry.onClear}>{thisEntry.children}</MaybeSaved>

@@ -3,11 +3,13 @@ import { RouterContextProvider } from '@tanstack/react-router';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { Me } from '../src/api/client';
-import { businessToday, type ExpenseCategory } from '../src/api/retail';
+import { businessToday, daysBefore, type ExpenseCategory, type Sale } from '../src/api/retail';
 import { mockMe } from '../src/api/retail-mock';
 import { setAccessToken } from '../src/auth/session';
 import { StaffContext } from '../src/areas/staff/context';
 import { ExpenseForm } from '../src/areas/staff/retail/expenses';
+import { PayPanel, payDraftOf } from '../src/areas/staff/retail/sale-actions';
+import { SavingsForm } from '../src/areas/staff/retail/savings';
 import { offlineEntry } from '../src/offline/entries';
 import { OfflineProvider } from '../src/offline/offline-context';
 import { SyncStatus } from '../src/offline/sync-status';
@@ -20,7 +22,8 @@ import { layoutRouter } from './router';
 // an administrator, `?mode=offline` with the phone offline (the offline note, then Saved on this phone; with `&done` as on its own page, which has Done), `?mode=online` with the
 // real API client posting to /api (the test answers it through a throttled network), and `?mode=sheet` with the sync sheet
 // holding a refused expense and one waiting; with `&changing` two more wait
-// behind them, and the first of those that wait is being changed. The lists are in the query cache. Every name and amount is invented.
+// behind them, and the first of those that wait is being changed; with `&elsewhere` another shop is in use, and Sell holds it.
+// `?mode=payment` and `?mode=savings`: the form of an entry of yesterday, or of another suggestion, that is being changed (issue #1815). The lists are in the query cache. Every name and amount is invented.
 
 const params = new URLSearchParams(window.location.search);
 const mode = params.get('mode') ?? 'offline';
@@ -66,11 +69,27 @@ if (mode === 'sheet' && offline) {
   });
 }
 
+const yesterday = daysBefore(businessToday(), 1);
+const sale = { id: 'sale-1', sale_no: 'T-1', branch_id: branch, sale_date: yesterday, status: 'completed', payment_method: 'credit', total_minor: 90000, balance_minor: 90000, paid_minor: 0, counted_when_paid: true, lines: [] } as unknown as Sale;
+const changed = mode === 'payment'
+  ? { kind: 'sale-payment' as const, path: '/api/v1/retail/sales/sale-1/payments', name: payDraftOf(me.user_id, 'sale-1', 'part'), body: { amount_minor: 30000, method: 'cash', paid_on: yesterday }, amountMinor: 30000, draft: { amount: '30000', method: 'cash', paidOn: yesterday } }
+  : mode === 'savings'
+    ? { kind: 'savings' as const, name: `savings:${me.user_id ?? ''}:${branch}`, body: { branch_id: branch, suggestion_token: 't-1' }, draft: { date: businessToday(), amount: '', reason: '', other: '', suggested: 4000 } }
+    : null;
+if (changed && offline) {
+  const { name, draft, ...rest } = changed;
+  client.setQueryData(['retail', 'savings-suggestion', branch, businessToday()], { branch_id: branch, business_date: businessToday(), suggestion_token: 't-2', suggested_minor: 9000, available_minor: 40000, daily_profit_minor: 45000, day_expenses_minor: 5000, total_sold_minor: 120000, may_change_amount: true });
+  sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key: 'form-1', draft }));
+  sessionStorage.setItem(`retail-draft-busy:${name}`, '1');
+  const entry = offlineEntry({ ...rest, key: 'k-1', scope: offline.scope, branchId: branch, branchName: 'Test Shop A', now: new Date(), fix: { to: '/staff/retail/expenses', draftName: name, draft } });
+  void offline.store.putItem({ ...entry, fixing: ['form-1'] }).then(() => offline.engine.load());
+}
+
 function Page() {
   const [saved, setSaved] = useState(false);
   return (
     <div className="app-shell"><div className="app-content"><main>
-      {mode === 'sheet' ? <SyncStatus /> : saved ? <p data-testid="saved-online">Expense saved</p> : <ExpenseForm branchId={branch} onSaved={() => setSaved(true)} onDone={params.has('done') ? () => undefined : undefined} />}
+      {mode === 'sheet' ? <SyncStatus /> : mode === 'payment' ? <PayPanel sale={sale} full={false} onDone={() => undefined} /> : mode === 'savings' ? <SavingsForm branchId={branch} /> : saved ? <p data-testid="saved-online">Expense saved</p> : <ExpenseForm branchId={branch} onSaved={() => setSaved(true)} onDone={params.has('done') ? () => undefined : undefined} />}
     </main></div></div>
   );
 }
@@ -78,7 +97,7 @@ function Page() {
 createRoot(document.getElementById('root') as HTMLElement).render(
   <RouterContextProvider router={layoutRouter('/staff/retail/expenses')}>
     <QueryClientProvider client={client}>
-      <StaffContext.Provider value={{ me, branch }}>
+      <StaffContext.Provider value={{ me, branch: params.has('elsewhere') ? me.branches?.[1]?.id ?? '' : branch, chooseBranch: () => false }}>
         <OfflineProvider value={offline}>
           <Page />
         </OfflineProvider>

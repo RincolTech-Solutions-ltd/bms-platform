@@ -2049,6 +2049,14 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   says "The first count was already sent. This is saved as a new count."
 - **Fix opens the form as the entry is**: how it was paid, the shop, the day, the supplier and the amount, also what the form had filled in. With
   another shop in use it changes to the shop of the entry, and the message says which shop you are in now.
+  When it cannot, no form opens and the entry says why (issue #1815): "This entry is of Test Shop A, and the shop cannot be switched now: a count on
+  your sale is not saved. Connect to the internet, save the count in Sell or press Not now, then tap Fix again.", or "You no longer have Test Shop A,
+  so this entry cannot be changed here. Ask the owner to give you that shop again."
+- **What a change cannot keep is said first** (issue #1815). A payment of an earlier day on a sale counted when the buyer pays: "The money was taken on
+  30 Dec. If you save the change, the payment is dated today. To keep the first day, tap Send as it was.", in the note at the top. Savings left to the
+  suggestion, under the amount: "The suggestion was UGX 400 when you first saved this. It is UGX 900 now, and that is saved if you leave the amount blank."
+- **After Discard** the panel says "Discarded. It is not sent."; "This was discarded already" is for an entry that another tab or an earlier visit
+  discarded. Fix and Discard stand as far above Done as Record another stands below it, and Fix is at least 72px wide.
 - **The rows of the open list stay where they are** while entries go: a row keeps its height when its buttons go, and a sent one reads "Sent. It is
   recorded." in its place until the list is opened again. What is said of one entry stands under that entry.
 - **Online**, a save with no answer within the 8 seconds a sale waits, or lost on the network, is kept on the phone the same

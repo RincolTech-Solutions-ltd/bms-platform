@@ -5,7 +5,7 @@ import { keyMayBeRecorded, refusedStatus, SENT_EARLIER, SENT_EARLIER_WORDS, sent
 import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
 import { DATE_FIELDS, DAY_FIELDS, changedEntry, formDay, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
-import { EntryState, LATE_WORDS, SETTLED_WORDS } from './entry-state';
+import { DISCARDED_WORDS, EntryState, LATE_WORDS, SETTLED_WORDS } from './entry-state';
 import { Reach, useCutOffWords, useSentWhenWords } from './not-the-internet';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
 import { DiscardedHere, WentMeanwhile } from './store';
@@ -392,19 +392,21 @@ export function KeptOnPhone({ item, onNew, newLabel = 'Record another', onDone, 
         {now.entry?.words}
         <Amounts>{now.totalMinor > 0 ? `, ${money(now.totalMinor)}` : ''}</Amounts>
       </p>
-      {settled ? <p role="status">{SETTLED_WORDS[settled]}</p> : <EntryState item={now} onFixed={onNew} />}
+      {settled ? <p role="status">{outbox.discardedHere?.includes(item.id) ? DISCARDED_WORDS : SETTLED_WORDS[settled]}</p> : <EntryState item={now} onFixed={onNew} />}
       {!settled && outbox.notSent === 'late' && outbox.notSentId === item.id && <p role="status">{LATE_WORDS}</p>}
       {note && !settled && now.state !== 'discarded' && <p className="alert alert-warning" data-testid="kept-photo-note">{note}</p>}
       {/* A form on its own page (issue #1142, review of #1143): Done goes back to the list and is the main button. */}
       {onDone ? (
-        <div className="stack">
+        <div className="stack kept-next">
           <button type="button" className="rt-primary" onClick={onDone}>Done</button>
           <button type="button" onClick={onNew}>{newLabel}</button>
         </div>
       ) : (
-        <button type="button" className="rt-primary" onClick={onNew}>
-          {newLabel}
-        </button>
+        <div className="kept-next">
+          <button type="button" className="rt-primary" onClick={onNew}>
+            {newLabel}
+          </button>
+        </div>
       )}
     </section>
   );

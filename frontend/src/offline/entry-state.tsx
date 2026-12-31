@@ -55,6 +55,8 @@ export const SETTLED_WORDS: Record<SettledHow, string> = {
   left: 'The entry was left as it was, so this change is not saved. Look at it in the list before you enter it again.',
   went: LATE_WORDS,
 };
+/** To the person who discarded it on this page just now (issue #1815): nothing happened "already". */
+export const DISCARDED_WORDS = 'Discarded. It is not sent.';
 /** Under an entry that waits but may have reached the server, or is on its way now: why there is no Fix and no Discard. */
 export const MAY_HAVE_GONE_WORDS = 'It may already be recorded, so it cannot be changed here. Once it is sent, you can change it in its list.';
 export const GOING_WORDS = 'It cannot be changed while it is being sent.';
@@ -134,6 +136,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
   const [askingNew, setAskingNew] = useState(false);
   const [formInUse, setFormInUse] = useState(false);
   const [notChanged, setNotChanged] = useState(false);
+  const [shopNot, setShopNot] = useState<'held' | 'gone' | null>(null);
   const [fixing, setFixing] = useState(false);
   const online = useOnline();
   const busy = useRef(false);
@@ -189,6 +192,18 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       return undefined;
     }
   };
+  /**
+   * The form of one shop has its draft under that shop: with another one in use it would open empty, and the entry could be typed a second time (review of
+   * #1806). So its shop is in use before anything else is done; when it cannot be, the entry says why and stays as it is (issue #1815).
+   */
+  const inItsShop = (draftName: string): boolean => {
+    setShopNot(null);
+    const ofShop = item.entry?.kind === 'stocktake' || draftName.split(':').includes(item.branchId);
+    if (!ofShop || !staff || staff.branch === item.branchId) return true;
+    const why = !(staff.me.branches ?? []).some((b) => b.id === item.branchId) ? 'gone' : staff.chooseBranch?.(item.branchId) === false ? 'held' : null;
+    setShopNot(why);
+    return why === null;
+  };
   const fixIt = async () => {
     if (fixHere) return setFixing(true);
     if (!fix || busy.current) return;
@@ -196,18 +211,16 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       onFixed?.();
       sayRestored(fix.draftName);
       const target = fixTarget(fix);
-      // The form of one shop has its draft under that shop: with another one in use it would open empty (review of #1806).
-      const ofShop = item.entry?.kind === 'stocktake' || fix.draftName.split(':').includes(item.branchId);
-      if (ofShop && staff && staff.branch !== item.branchId && (staff.me.branches ?? []).some((b) => b.id === item.branchId)) staff.chooseBranch?.(item.branchId);
       void router?.navigate({ to: target.to, ...(target.search ? { search: target.search } : {}) });
     };
     // Its form in this tab has the change already, with what was typed since.
-    if (formHas(item)) return open();
+    if (formHas(item)) return inItsShop(fix.draftName) ? open() : undefined;
     // The form already holds other work (review of #839): nothing is written over it and the entry stays here.
     if (draftInProgress(fix.draftName)) {
       setFormInUse(true);
       return;
     }
+    if (!inItsShop(fix.draftName)) return;
     // A refused count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
     // A new advance gets a temporary id of its own: the first one is saved under the old one, which the server makes once.
     const draft = reused && item.entry?.kind === 'advance' ? { ...(fix.draft as object), clientRef: undefined } : fixDraftOf(item);
@@ -262,6 +275,8 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       {stalePrice && !maybeRecorded && !online && <p className="muted" data-testid="stale-price-online"><Reach>Fix it when the phone is back online: the price is then read again.</Reach></p>}
       {formInUse && <p role="alert">That form has other work in it. Save or clear it first, then tap {reused ? 'This is a new entry' : 'Fix'} again.</p>}
       {notChanged && <p role="alert">{NOT_CHANGED_WORDS}</p>}
+      {shopNot === 'gone' && <p role="alert">You no longer have {item.branchName}, so this entry cannot be changed here. Ask the owner to give you that shop again.</p>}
+      {shopNot === 'held' && <p role="alert"><Reach>{`This entry is of ${item.branchName}, and the shop cannot be switched now: a count on your sale is not saved. Connect to the internet, save the count in Sell or press Not now, then tap ${reused ? 'This is a new entry' : 'Fix'} again.`}</Reach></p>}
       {askingNew ? (
         <div role="alert" className="alert alert-warning" data-testid="confirm-new">
           <p>The first one is saved. If this is the same one, it is recorded twice. Open it as a new entry?</p>
@@ -284,7 +299,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
           </div>
         </div>
       ) : (
-        <div className="cluster">
+        <div className="cluster entry-actions">
           {(fix || fixHere) && !noCostAccess && (
             <button type="button" className="btn-sm" onClick={() => (reused ? setAskingNew(true) : void fixIt())}>
               {reused ? 'This is a new entry' : 'Fix'}

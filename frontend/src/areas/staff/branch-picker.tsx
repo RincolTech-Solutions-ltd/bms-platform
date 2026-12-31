@@ -68,11 +68,14 @@ export function switchedTo(me: Me, selection: string): string {
   return `You are now in ${branchLabel((me.branches ?? []).find((b) => b.id === selection)) || 'that branch'}.`;
 }
 
-/** Issue #680: every change of branch, from the bar, the menu or a page, says where the person now is in the house toast. */
-export function useBranchSwitch(me: Me | undefined, branch: string | null, choose: (selection: string) => boolean): { choose: (selection: string) => void; toast: ReactNode } {
+/** Issue #680: every change of branch, from the bar, the menu or a page, says where the person now is in the house toast. `choose` answers whether that branch is in use now. */
+export function useBranchSwitch(me: Me | undefined, branch: string | null, choose: (selection: string) => boolean): { choose: (selection: string) => boolean; toast: ReactNode } {
   const { show, toast } = useToast();
   const switchTo = (selection: string) => {
-    if (me && selection !== branch && choose(selection)) show(switchedTo(me, selection), 'info');
+    if (selection === branch) return true;
+    if (!me || !choose(selection)) return false;
+    show(switchedTo(me, selection), 'info');
+    return true;
   };
   return { choose: switchTo, toast };
 }

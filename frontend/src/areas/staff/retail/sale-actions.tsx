@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { withoutOwn } from '../../../offline/being-changed';
+import { newDayWords, useChanging, withoutOwn } from '../../../offline/being-changed';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { useRef, useState } from 'react';
 import { RETAIL_CURRENCY, RetailError, isWaiting, retail, type Sale } from '../../../api/retail';
@@ -105,6 +105,7 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
   const form = payFormOf(draft, sale, today);
   // Issue #1055 (ADR-152): offline, or when the network drops, the payment is kept on the phone and keeps the day it was taken.
   const entries = useEntrySave();
+  const newDay = newDayWords(useChanging(key), todayOnly, today);
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   useKeptShown(entries.kept !== null, onKept);
@@ -156,7 +157,7 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
   const thisEntry = { save: send, formKey: key, onClear: () => { discard(); send.reset(); }, children: 'This is a new payment' };
   return (
     <>
-    <SentEarlier {...thisEntry} />
+    <SentEarlier {...thisEntry} changeNote={newDay} />
     {entries.offlineMode && <OfflineFormNote what="payment" />}
     {!send.isPending && !settled && <MaybeSaved sentKey={key} error={send.error} onClear={thisEntry.onClear}>{thisEntry.children}</MaybeSaved>}
     <PayFormView
