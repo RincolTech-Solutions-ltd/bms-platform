@@ -5,9 +5,10 @@ import { keyMayBeRecorded, refusedStatus, SENT_EARLIER, SENT_EARLIER_WORDS, sent
 import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
 import { DATE_FIELDS, DAY_FIELDS, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
-import { EntryState, SETTLED_WORDS } from './entry-state';
+import { EntryState, LATE_WORDS, SETTLED_WORDS } from './entry-state';
 import { Reach, useCutOffWords, useSentWhenWords } from './not-the-internet';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
+import type { SettledHow } from './store';
 import { waitsOn, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { newIdempotencyKey, spendKey } from '../areas/staff/retail/idempotency';
 import { useOptionalStaff } from '../areas/staff/context';
@@ -122,12 +123,24 @@ export function saleOnPhone(items: readonly OutboxItem[], item: OutboxItem, past
   throw new NotSaved(found, again);
 }
 
+/** A new item, customer or other record that was added on this phone and discarded before it was sent (issue #1741): the server would refuse what names it. */
+function notDiscarded(item: OutboxItem, settled: Record<string, SettledHow> = {}): void {
+  const gone = Object.keys(settled).filter((id) => settled[id] === 'discarded');
+  if (gone.length === 0) return;
+  const text = JSON.stringify([item.request ?? item.entry?.body ?? {}, ...(item.entry?.path.split(/[/?]/) ?? [])]);
+  const id = gone.find((g) => g !== item.id && text.includes(`"${g}"`));
+  if (!id) return;
+  const line = item.lines[item.request?.lines?.findIndex((l) => l.product_id === id) ?? -1];
+  throw new Error(line ? `Not saved. ${line.description} was discarded on this phone. Take it off, then save again.` : 'Not saved. Something chosen here was added on this phone and then discarded. Choose another one, then save again.');
+}
+
 const NOT_KEPT = 'Not saved on this phone. Try again.';
 /**
  * Puts `item` in the outbox, or gives the one that is there under its id, as `onPhone` finds it. What stood in the way may be gone once the outbox was read
  * again (one sent over a day ago), so it is added once more. Never given back as kept when it is not there.
  */
 async function putOnPhone(engine: Offline['engine'], item: OutboxItem, onPhone: () => OutboxItem | undefined): Promise<OutboxItem> {
+  notDiscarded(item, engine.snapshot().settled);
   for (let tries = 0; tries < 2; tries += 1) {
     if (await engine.queue(item)) return item;
     const found = onPhone();
@@ -362,7 +375,8 @@ export function KeptOnPhone({ item, onNew, newLabel = 'Record another', onDone, 
         {now.entry?.words}
         <Amounts>{now.totalMinor > 0 ? `, ${money(now.totalMinor)}` : ''}</Amounts>
       </p>
-      {settled ? <p role="status">{SETTLED_WORDS[settled]}</p> : <EntryState item={now} />}
+      {settled ? <p role="status">{SETTLED_WORDS[settled]}</p> : <EntryState item={now} onFixed={onNew} />}
+      {!settled && outbox.notSent === 'late' && <p role="status">{LATE_WORDS}</p>}
       {note && !settled && now.state !== 'discarded' && <p className="alert alert-warning" data-testid="kept-photo-note">{note}</p>}
       {/* A form on its own page (issue #1142, review of #1143): Done goes back to the list and is the main button. */}
       {onDone ? (

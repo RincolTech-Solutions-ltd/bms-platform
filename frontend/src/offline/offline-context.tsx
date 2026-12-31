@@ -10,6 +10,7 @@ import { REFRESH_EVERY_MS, readPriceLists, refreshCatalogue, withNewItems, withQ
 import { browserConnectivity, type Connectivity } from './connectivity';
 import { sayDone } from '../areas/staff/retail/toast';
 import { sentWords } from './entries';
+import { NO_CUSTOMER_WORDS } from './entry-state';
 import { GAVE_UP_CODE, formMayHold, isMoneyOwed, mayBeRecorded, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { figuresOf } from './item-figures';
 import { keepsPriceLists, listToRead, savedPriceOf, withKeptPrices, withListChange, type SavedPriceList } from './price-lists';
@@ -601,6 +602,7 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
         const was = seen.get(i.id);
         seen.set(i.id, i.state);
         if (i.entry && i.state === 'sent' && was !== undefined && was !== 'sent') sayDone(sentWords(i));
+        if (i.noCustomer && i.state === 'sent' && was !== undefined && was !== 'sent') sayDone(`Sale ${i.sale?.saleNo ?? ''} is sent. ${NO_CUSTOMER_WORDS}`, undefined, 'info');
       }
     });
   }, [engine]);

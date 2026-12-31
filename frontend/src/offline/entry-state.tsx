@@ -1,5 +1,5 @@
 import { useRouter } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { RETAIL_CURRENCY } from '../api/retail';
 import { businessToday, showDate } from '../api/business-day';
 import { retailMessage } from '../api/retail-errors';
@@ -11,10 +11,10 @@ import { Amounts } from '../components/Amounts';
 import { exponentOf, formatMinor, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
 import type { SettledHow } from './store';
-import { draftInProgress, restoreDraft } from '../areas/staff/retail/idempotency';
+import { draftInProgress, forgetDraft, keepForFix, sayRestored } from '../areas/staff/retail/idempotency';
 import { DAY_FIELDS } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
-import { KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, newItemRef, recordNoun, sinceWords, waitsOnWords, type OutboxItem } from './outbox';
+import { KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, neverSent, newItemRef, recordNoun, sinceWords, usedBy, waitsOnWords, type OutboxItem } from './outbox';
 import { Reach } from './not-the-internet';
 
 // The state of an entry kept on the phone that is not a sale (issue #812, ADR-067 decision 13), as the sync sheet and the
@@ -50,6 +50,13 @@ export const SETTLED_WORDS: Record<SettledHow, string> = {
   fixed: 'This was put right already. Check whether it was recorded before you enter it again.',
   discarded: 'This was discarded already, so it is not sent. Start a new entry if you still need it.',
 };
+/** Fix or Discard came too late (issue #1741): the entry was on its way, so nothing here changed it. */
+export const LATE_WORDS = 'It was already on its way, so it was not changed. When it is recorded, you can change it in its list.';
+/** Under an entry that waits but may have reached the server, or is on its way now: why there is no Fix and no Discard. */
+export const MAY_HAVE_GONE_WORDS = 'It may already have reached the server, so it cannot be changed here.';
+export const GOING_WORDS = 'It cannot be changed while it is being sent.';
+/** Under a sale that went without its customer (issue #1803). */
+export const NO_CUSTOMER_WORDS = 'It was recorded without the customer, so it is not in that customer\'s sales.';
 /** The phone could not write that an entry is fixed or discarded, so it is neither. */
 export const NOT_CHANGED_WORDS = 'This could not be changed. Try again.';
 /** For somebody who cannot send it again. */
@@ -69,6 +76,7 @@ export function entryStateWords(item: OutboxItem, name?: string): string {
   if (mayBeRecorded(item)) return SEND_AGAIN_WORDS;
   if (item.state === 'failed') return `Not recorded: ${item.error?.message ?? ''}`;
   if (item.state === 'sending') return 'Sending';
+  if (neverSent(item)) return 'Waiting to be sent';
   return item.attempts > 0 ? `Waiting to try again: ${item.error?.message ?? ''}` : 'Waiting to be sent';
 }
 
@@ -101,11 +109,18 @@ export function makerName(offline: Offline | null, item: OutboxItem): string | u
   return offline && item.scope === offline.scope ? offline.name : undefined;
 }
 
+/** What names a waiting entry, so that it cannot leave the phone before that is sent. `here`: its name and price can still be put right. */
+function usedWords(item: OutboxItem, users: number, here: boolean): string {
+  const what = item.entry?.kind === 'purchase' ? 'delivery' : recordNoun(item);
+  return `${users === 1 ? '1 sale or entry on this phone uses' : `${users} sales and entries on this phone use`} this ${what}, so it cannot be ${here ? 'discarded' : 'changed'} before it is sent.`;
+}
+
 /**
- * The state, and for a refused entry what its maker can do: Fix (its form opens on it, with a new key), Send again, or
- * Discard (asked first). No manager decides an entry: the server never recorded it.
+ * The state, and what its maker can do. A refused entry: Fix (its form opens on it, with a new key), Send again, or Discard (asked first). One that was
+ * never sent (issue #1741): Fix or Discard, and any other one that waits says why not. No manager decides an entry: the server never recorded it.
+ * `onFixed`: it is off the phone and its form opens, so what stands in the place of that form goes.
  */
-export function EntryState({ item }: { item: OutboxItem }) {
+export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () => void }) {
   const offline = useOffline();
   const outbox = useOutbox();
   const router = useRouter({ warn: false });
@@ -115,16 +130,25 @@ export function EntryState({ item }: { item: OutboxItem }) {
   const [notChanged, setNotChanged] = useState(false);
   const [fixing, setFixing] = useState(false);
   const online = useOnline();
+  const busy = useRef(false);
   // Issue #1055: an entry that uses a new item added on the phone says which one it waits for, and why.
   const waits = item.state === 'queued' ? waitsOnWords(item, outbox.items) : '';
-  if (waits) return <p className="muted" data-testid="waits-on">{waits}</p>;
+  const waiting = neverSent(item) && !outbox.formHeld?.includes(item.id);
   // A held entry has nothing to Fix, Send again or Discard (issue #852): it is kept as it is and goes with its maker.
-  if (item.state !== 'failed') return <p className="muted"><Amounts>{`${entryStateWords(item, makerName(offline, item))}${serverHasWords(item)}`}</Amounts></p>;
+  if (item.state !== 'failed' && !waiting) {
+    const why = item.state === 'sending' ? GOING_WORDS : item.state === 'queued' ? MAY_HAVE_GONE_WORDS : '';
+    return (
+      <>
+        <p className="muted" data-testid={waits ? 'waits-on' : undefined}><Amounts>{waits || `${entryStateWords(item, makerName(offline, item))}${serverHasWords(item)}`}</Amounts></p>
+        {why && item.entry && <p className="muted" data-testid="why-not-changed">{why}</p>}
+      </>
+    );
+  }
   // A refused new item is put right here, under the same temporary id, so what uses it still names it (issue #1055).
   // Issue #1055, last slice (ADR-153): so is a refused category, unit, name, supplier or customer, by its name.
   const anItem = item.entry?.kind === 'item' || item.entry?.kind === 'quick-add';
   if (fixing) return anItem ? <NewItemFix item={item} onDone={() => setFixing(false)} /> : <NewRecordFix item={item} onDone={() => setFixing(false)} />;
-  const users = newItemRef(item) ? outbox.items.filter((i) => i.state !== 'sent' && waitsOnWords(i, [item]) !== '').length : 0;
+  const users = usedBy(item, outbox.items).length;
   // The server may have recorded it (it gave up answering, or was still recording): a new key, or discarding it and typing
   // it again, could save it twice, so only Send again, under its own key, is offered (the lead's decision 2 on the third
   // review of #839; Fix and Discard come back once the server has refused that key). An entry sent online first whose
@@ -137,7 +161,8 @@ export function EntryState({ item }: { item: OutboxItem }) {
   // A price change refused because the price moved on (fourth review of #1057): sent again it is refused again, so Send again
   // is not offered, and Fix opens the price as the server has it, so only online.
   const stalePrice = item.entry?.kind === 'price' && item.error?.code === VERSION_CONFLICT;
-  const fix = maybeRecorded || (stalePrice && !online) ? undefined : item.entry?.fix;
+  const inUse = waiting && users > 0;
+  const fix = maybeRecorded || inUse || (stalePrice && !online) ? undefined : item.entry?.fix;
   // Issue #1161 (ADR-174): a new item refused because its maker may not see profit cannot be fixed on this phone: it
   // says who adds it, and only Discard is offered.
   const noCostAccess = item.error?.code === ADD_NEEDS_COST_CODE;
@@ -157,22 +182,26 @@ export function EntryState({ item }: { item: OutboxItem }) {
   };
   const fixIt = async () => {
     if (fixHere) return setFixing(true);
-    if (!fix) return;
+    if (!fix || busy.current) return;
     // The form already holds other work (review of #839): nothing is written over it and the entry stays here.
     if (draftInProgress(fix.draftName)) {
       setFormInUse(true);
       return;
     }
-    // A refused advance stays in the outbox while it is fixed (ADR-154), so a repayment kept after it keeps waiting; its form
-    // saves the fixed one under the same temporary id and takes this one off then.
-    if (item.entry?.kind !== 'advance' || reused) {
-      const back = await takeOff('fixed');
-      if (!back) return;
-    }
     // A count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
     // A new advance gets a temporary id of its own: the first one is saved under the old one, which the server makes once.
     const draft = reused && item.entry?.kind === 'advance' ? { ...(fix.draft as object), clientRef: undefined } : fix.draft;
-    restoreDraft(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft);
+    // Its form has it before it leaves the phone, so an app that dies in between, or a phone with no room, never loses it (issue #1741).
+    if (!keepForFix(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft)) return setNotChanged(true);
+    // A refused advance stays in the outbox while it is fixed (ADR-154), so a repayment kept after it keeps waiting; its form
+    // saves the fixed one under the same temporary id and takes this one off then. One never sent would go meanwhile, as it was.
+    if (item.entry?.kind !== 'advance' || reused || waiting) {
+      busy.current = true;
+      const back = await takeOff('fixed').finally(() => (busy.current = false));
+      if (!back) return forgetDraft(fix.draftName);
+    }
+    onFixed?.();
+    sayRestored(fix.draftName);
     const target = fixTarget(fix);
     void router?.navigate({ to: target.to, ...(target.search ? { search: target.search } : {}) });
   };
@@ -184,9 +213,12 @@ export function EntryState({ item }: { item: OutboxItem }) {
           {/* The server's words, less a "Tap Fix ...": there is no Fix yet. */}
           <p className="muted">{item.error?.message.replace(/ Tap Fix .*$/, '')}</p>
         </>
+      ) : waiting ? (
+        <p className="muted" data-testid={waits ? 'waits-on' : undefined}>{waits || entryStateWords(item)}</p>
       ) : (
         <p className="sync-reason">{entryStateWords(item)}</p>
       )}
+      {inUse && <p className="muted" data-testid="in-use">{usedWords(item, users, fixHere)}</p>}
       {noCostAccess && !maybeRecorded && <p className="muted" data-testid="needs-cost-discard">Ask the owner to add this item, then Discard it here.</p>}
       {stalePrice && !maybeRecorded && !online && <p className="muted" data-testid="stale-price-online"><Reach>Fix it when the phone is back online: the price is then read again.</Reach></p>}
       {formInUse && <p role="alert">That form has other work in it. Save or clear it first, then tap {reused ? 'This is a new entry' : 'Fix'} again.</p>}
@@ -201,7 +233,7 @@ export function EntryState({ item }: { item: OutboxItem }) {
         </div>
       ) : asking ? (
         <div className="stack">
-          <p>Discard this entry? It is not recorded and is not sent again.</p>
+          <p>{waiting ? 'Discard this entry? It was not sent yet, so it is not recorded.' : 'Discard this entry? It is not recorded and is not sent again.'}</p>
           {users > 0 && !reused && <p data-testid="discard-users">{users === 1 ? `1 sale or entry uses this ${recordNoun(item)}: the server refuses it too.` : `${users} sales and entries use this ${recordNoun(item)}: the server refuses them too.`}</p>}
           <div className="cluster">
             <button type="button" className="btn-danger btn-sm" onClick={() => void takeOff('discarded')}>
@@ -220,12 +252,12 @@ export function EntryState({ item }: { item: OutboxItem }) {
             </button>
           )}
           {/* While it may be recorded this is the only button there is, so no refusal takes it away: the next answer brings the others back. */}
-          {(maybeRecorded || (!stalePrice && !noCostAccess && !reused)) && (
+          {!waiting && (maybeRecorded || (!stalePrice && !noCostAccess && !reused)) && (
             <button type="button" className="btn-sm" onClick={() => void offline?.engine.sendAgain(item.id)}>
               Send again
             </button>
           )}
-          {!maybeRecorded && (
+          {!maybeRecorded && !inUse && (
             <button type="button" className="btn-ghost btn-sm" onClick={() => setAsking(true)}>
               Discard
             </button>
@@ -276,7 +308,7 @@ function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
   };
   return (
     <div className="stack" role="group" aria-label="Fix the new item" data-testid="new-item-fix">
-      <p className="sync-reason">{entryStateWords(item)}</p>
+      <p className={item.state === 'failed' ? 'sync-reason' : 'muted'}>{entryStateWords(item)}</p>
       <Field id={`fix-${item.id}-name`} label="Description" required value={name} maxLength={300} onChange={(e) => setName(e.target.value)} error={nameProblem} showError={tried} autoComplete="off" />
       <Field
         id={`fix-${item.id}-sell`}
@@ -301,7 +333,7 @@ function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
       )}
       <div className="cluster">
         <button type="button" className="btn-sm" onClick={save}>
-          Send it again
+          {item.state === 'failed' ? 'Send it again' : 'Save'}
         </button>
         <button type="button" className="btn-ghost btn-sm" onClick={onDone}>
           Cancel
@@ -337,11 +369,11 @@ function NewRecordFix({ item, onDone }: { item: OutboxItem; onDone: () => void }
   };
   return (
     <div className="stack" role="group" aria-label={`Fix the new ${noun}`} data-testid="new-record-fix">
-      <p className="sync-reason">{entryStateWords(item)}</p>
+      <p className={item.state === 'failed' ? 'sync-reason' : 'muted'}>{entryStateWords(item)}</p>
       <Field id={`fix-${item.id}-name`} label="Name" required value={name} maxLength={200} onChange={(e) => setName(e.target.value)} error={problem} showError={tried} autoComplete="off" />
       <div className="cluster">
         <button type="button" className="btn-sm" onClick={save}>
-          Send it again
+          {item.state === 'failed' ? 'Send it again' : 'Save'}
         </button>
         <button type="button" className="btn-ghost btn-sm" onClick={onDone}>
           Cancel

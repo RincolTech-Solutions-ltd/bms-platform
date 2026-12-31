@@ -5,7 +5,7 @@ import { api, problemOf } from '../api/client';
 import { BusyButton } from '../app/ui/BusyButton';
 import { useBackCloses } from '../app/back';
 import { money } from '../areas/staff/retail/ui';
-import { EntryState, KEY_REUSED_CODE, MAY_BE_RECORDED_WORDS, SEND_AGAIN_WORDS, SETTLED_WORDS, entryStateWords, makerName, mayBeRecorded } from './entry-state';
+import { EntryState, KEY_REUSED_CODE, LATE_WORDS, MAY_BE_RECORDED_WORDS, NO_CUSTOMER_WORDS, SEND_AGAIN_WORDS, SETTLED_WORDS, entryStateWords, makerName, mayBeRecorded } from './entry-state';
 import { GAVE_UP_CODE, attentionShort, attentionWords, discarded, failedCount, heldWords, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
 import { Reach } from './not-the-internet';
 import { useOffline, useOnline, useOutbox } from './offline-context';
@@ -232,7 +232,7 @@ function SyncSheet({ online, onClose, checked, setChecked }: { online: boolean; 
           Your sign-in has expired. Sign in again to send the waiting sales.
         </p>
       )}
-      {outbox.notSent && <p role="status">{SETTLED_WORDS[outbox.notSent]}</p>}
+      {outbox.notSent && <p role="status">{outbox.notSent === 'late' ? LATE_WORDS : SETTLED_WORDS[outbox.notSent]}</p>}
       {list.length > 0 && (
         <ul className="sync-list" aria-label="Waiting to sync">
           {list.map((item) => (
@@ -263,7 +263,7 @@ function SyncSheet({ online, onClose, checked, setChecked }: { online: boolean; 
         {online
           ? 'Sales and other entries of this phone are sent one at a time, oldest first.'
           : <Reach>Sales and other entries are kept on this phone and sent when it is back online.</Reach>}{' '}
-        Changing a saved entry needs the internet.
+        An entry that was not sent yet can be fixed or discarded here. A sale cannot: change it in Sales once it is sent.
       </p>
       {check && !outbox.syncing && !outbox.needsSignIn && checked && <p role="status">{checked}</p>}
       <div className="form-actions">
@@ -315,6 +315,8 @@ function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
       ) : item.state === 'held' ? (
         // Kept as it is for the person who made it, never typed again (issue #852).
         <p className="muted">{heldWords(makerName(offline, item))}</p>
+      ) : item.state === 'sent' ? (
+        <p className="muted">{`Sent as receipt ${item.sale?.saleNo ?? ''}. ${NO_CUSTOMER_WORDS}`}</p>
       ) : (
         <p className="muted">{waits || (item.state === 'sending' ? 'Sending' : item.attempts > 0 ? `Waiting to try again: ${item.error?.message ?? ''}` : 'Waiting its turn')}</p>
       )}

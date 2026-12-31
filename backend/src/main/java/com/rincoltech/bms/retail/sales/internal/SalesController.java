@@ -1,7 +1,9 @@
 package com.rincoltech.bms.retail.sales.internal;
 
 import com.rincoltech.bms.core.approvals.ApprovalWaiting;
+import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.AuthenticatedEndpoint;
 import com.rincoltech.bms.kernel.RequiresPermission;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.Customer;
@@ -73,7 +75,16 @@ class SalesController {
     ResponseEntity<Sale> create(
             @RequestHeader(name = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody SaleRequest request) {
-        Outcome<Sale> outcome = service.create(idempotencyKey, request);
+        Outcome<Sale> outcome;
+        try {
+            outcome = service.create(idempotencyKey, request);
+        } catch (ApiException e) {
+            // Issue #1803: another copy of this very sale may have been recorded under the key at the same moment.
+            if (!Idempotency.KEY_REUSED.equals(e.code())) {
+                throw e;
+            }
+            outcome = new Outcome<>(service.recordedMeanwhile(request).orElseThrow(() -> e), true);
+        }
         ResponseEntity.BodyBuilder response = ResponseEntity.created(
                 URI.create("/api/v1/retail/sales/" + outcome.body().id()));
         if (outcome.replayed()) {

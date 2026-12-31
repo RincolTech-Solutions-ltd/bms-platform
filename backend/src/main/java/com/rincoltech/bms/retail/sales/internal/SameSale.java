@@ -7,6 +7,7 @@ import com.rincoltech.bms.retail.sales.internal.SalesApi.SaleRequest;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Function;
 
 /**
@@ -39,6 +40,43 @@ final class SameSale {
             }
         }
         return true;
+    }
+
+    /**
+     * The request with a line sent in the item's own unit written as the sale keeps it, with no unit (issue #1803): one piece
+     * is one piece, whether the line names the unit or not. {@code ownUnit} gives the own unit of an item, or null.
+     */
+    static SaleRequest inOwnUnits(SaleRequest r, Function<UUID, UUID> ownUnit) {
+        if (r.lines() == null
+                || r.lines().stream().allMatch(l -> l == null || l.unitId() == null || l.productId() == null)) {
+            return r;
+        }
+        List<SaleLineRequest> lines = r.lines().stream()
+                .map(l -> l == null
+                                || l.unitId() == null
+                                || l.productId() == null
+                                || !l.unitId().equals(ownUnit.apply(l.productId()))
+                        ? l
+                        : new SaleLineRequest(
+                                l.productId(), l.qty(), l.unitPriceMinor(), null, l.priceOverrideReason()))
+                .toList();
+        return new SaleRequest(
+                r.branchId(),
+                r.saleDate(),
+                r.paymentMethod(),
+                r.customerId(),
+                r.buyerName(),
+                r.buyerContact(),
+                r.dueDate(),
+                r.priceListId(),
+                r.creditOverrideReason(),
+                lines,
+                r.clientSaleId(),
+                r.occurredAt(),
+                r.recordedOffline(),
+                r.pricesAsOf(),
+                r.location(),
+                r.creditOverConfirmed());
     }
 
     /**

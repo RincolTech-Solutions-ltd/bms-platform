@@ -3155,6 +3155,9 @@ Accepted (this list is the ADR index):
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
+- ADR-253 A waiting entry can be put right or discarded until its first try (Accepted, #1741 and #1803; amends ADR-067 decision 13 (e)): `neverSent` in
+  `frontend/src/offline/outbox.ts` decides, whatever is not certain counts as sent; the engine's `claim` and the store's `settle` are one step each, so an entry
+  is sent or taken off, never both; a sale and what others use stay; two copies of one sale at the same moment are both answered with it.
 - ADR-252 A help video never covers the app it shows, and the recorder refuses one that is not right (Accepted, #1773; amends ADR-183
   decisions 4, 5 and 7): the app in a phone on #05090c, the caption in a band above it, one calm blue ring (#00aeef) exact on its control,
   no red, no dimming; opening (the article's title) and closing (`outcome`); no silence over 3 s; a ring off its control, an error not

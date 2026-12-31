@@ -15,7 +15,7 @@ import { useCutOffWords, useSentWhenWords } from './not-the-internet';
 import { useCatalogue, useOffline, useOutbox } from './offline-context';
 import { READING_AGAIN } from '../areas/staff/retail/item-lines';
 import { itemsScope, useReadingAgain, useStockKnown } from './item-figures';
-import { MAY_BE_RECORDED_WORDS } from './entry-state';
+import { MAY_BE_RECORDED_WORDS, NO_CUSTOMER_WORDS } from './entry-state';
 import { mayBeRecorded, type OutboxItem } from './outbox';
 import { Amounts } from '../components/Amounts';
 
@@ -149,6 +149,7 @@ export function ProvisionalReceipt({ item, onNew, note }: { item: OutboxItem; on
       ) : (
         !sent && <p className="muted">Saved on this phone, it will send when the connection is better.</p>
       )}
+      {sent && now.noCustomer && <p className="alert alert-warning" data-testid="no-customer">{NO_CUSTOMER_WORDS}</p>}
       {note && now.state !== 'discarded' && <p className="alert alert-warning" data-testid="kept-photo-note">{note}</p>}
       <button type="button" className="rt-primary" onClick={onNew}>
         New sale
