@@ -18,7 +18,7 @@ import { CustomerPaymentScreen } from '../areas/staff/retail/customer-payment';
 import { RecordExpenseScreen } from '../areas/staff/retail/expenses';
 import { saveDraft, sayRestored } from '../areas/staff/retail/idempotency';
 import { RestockPage } from '../areas/staff/retail/restock';
-import { PaySaleAction, payDraftOf } from '../areas/staff/retail/sale-actions';
+import { PaySaleAction, PaymentsNotSaved, payDraftOf } from '../areas/staff/retail/sale-actions';
 import { AddSavingsScreen } from '../areas/staff/retail/savings';
 import { StocktakePage } from '../areas/staff/retail/stocktake';
 import { MoveStock } from '../areas/staff/retail/transfer';
@@ -185,6 +185,15 @@ async function anotherOf(phone: Phone, { kind, name, draft, to }: Pick<Form, 'ki
   await act(() => phone.engine.load());
 }
 
+/** A payment that waits on the phone, or that the server refused. */
+async function paymentOf(phone: Phone, { kind, name, draft, to }: Pick<Form, 'kind' | 'name' | 'draft' | 'to'>, refused: boolean, key = 'k-wait') {
+  const { amount, method } = draft as { amount: string; method: string };
+  const path = kind === 'sale-payment' ? '/api/v1/retail/sales/sale-1/payments' : kind === 'account-payment' ? '/api/v1/retail/customers/c1/payments' : '/api/v1/retail/advances/a1/repayments';
+  const entry = offlineEntry({ kind, key, path, scope: phone.scope, branchId: branch, branchName: 'Test Shop A', body: { branch_id: branch, amount_minor: Number(amount), method }, amountMinor: Number(amount), now: new Date(), fix: { to, draftName: name, draft } });
+  await phone.store.putItem(refused ? { ...entry, state: 'failed', attempts: 1, error: { code: 'payment_exceeds_balance', message: 'Test refusal.' } } : entry);
+  await act(() => phone.engine.load());
+}
+
 describe('Fix while the page of the form is open and something else stands in the place of the form', () => {
   it.each(FORMS)('$form: the page still says that the last one is saved', async (f) => {
     const phone = phoneOf(true);
@@ -287,8 +296,8 @@ describe('Fix while the page of the form is open and something else stands in th
 
   // The form is closed by what the other way paid, and the page says why the payment that was being changed is not there any more.
   it('a payment of a sale being changed, and then the sale owes nothing more: the page says why the form went, until that payment is discarded', async () => {
-    const CLOSED = 'This sale owes nothing more, so the payment you were changing is closed. It is not sent. If it is not needed, discard it in the list of what waits.';
-    const says = () => page().queryByTestId('changed-payment-closed')?.textContent ?? '';
+    const CLOSED = 'A payment of UGX 300 (cash) is not saved. This sale owes nothing more.';
+    const says = () => page().queryByTestId('payment-not-saved')?.querySelector('p')?.textContent ?? '';
     const phone = phoneOf();
     const read = { dataUpdatedAt: Date.now() } as never;
     const pay = { kind: 'sale-payment' as const, name: payDraftOf(uid, 'sale-1', 'part'), draft: { amount: '300', method: 'cash', paidOn: today }, to: '/staff/retail/sales/sale-1' };
@@ -298,7 +307,7 @@ describe('Fix while the page of the form is open and something else stands in th
     await waitFor(() => expect(phone.items()).toHaveLength(1));
     // Nothing is being changed yet, so nothing is said of it.
     expect(says()).toBe('');
-    await anotherOf(phone, pay);
+    await paymentOf(phone, pay, false);
     expect(says()).toBe('');
     await fixOf('k-wait');
     expect(says()).toBe(CLOSED);
@@ -314,8 +323,134 @@ describe('Fix while the page of the form is open and something else stands in th
     expect(says()).toBe('');
     cleanup();
     open(phone, <PaySaleAction sale={{ ...sale, balance_minor: 0 }} read={read} />);
-    await act(async () => void await phone.engine.takeBack('k-wait', 'discarded'));
+    fireEvent.click(page().getByRole('button', { name: 'Discard' }));
+    await act(async () => void fireEvent.click(page().getByRole('button', { name: 'Discard it' })));
+    await waitFor(() => expect(phone.items()).toEqual([]));
     expect(says()).toBe('');
+  });
+
+  // Review of #1830: a refused payment left the list with Fix, and its form could not open. The page held it nowhere anybody could see.
+  describe('a payment whose form cannot open, because nothing is owed any more', () => {
+    const salePay = (way: 'part' | 'full', method: string) => ({
+      kind: 'sale-payment' as const, name: payDraftOf(uid, 'sale-1', way), draft: { amount: way === 'part' ? '300' : '900', method, paidOn: today }, to: '/staff/retail/sales/sale-1',
+    });
+    const line = () => page().queryAllByTestId('payment-not-saved').map((e) => e.querySelector('p')?.textContent);
+    const read = (more: object = {}) => ({ dataUpdatedAt: Date.now(), ...more }) as never;
+    const paid = { ...sale, balance_minor: 0 };
+    const press = (name: string) => act(async () => void fireEvent.click(page().getByRole('button', { name })));
+    const said = (amount: number, way: string, why = 'This sale owes nothing more.') => `A payment of UGX ${amount} (${way}) is not saved. ${why}`;
+
+    const CASES = (['part', 'full'] as const).flatMap((form) => ([['cash', 'cash'], ['mobile_money', 'mobile money'], ['bank', 'bank']] as const).flatMap(([method, way]) => [true, false].map((refused) => ({ form, method, way, refused }))));
+    it.each(CASES)('sale ($form, $method, refused: $refused): Fix leaves it in the list and the page says so, also after a reload, until it is discarded', async ({ form, method, way, refused }) => {
+      const phone = phoneOf();
+      await paymentOf(phone, salePay(form, method), refused);
+      open(phone, <PaySaleAction sale={paid} read={read()} />);
+      await fixOf('k-wait');
+      expect(phone.items().map((i) => i.id)).toEqual(['k-wait']);
+      expect(rowOf('k-wait')).toBeTruthy();
+      expect(page().queryByRole('form')).toBeNull();
+      expect(line()).toEqual([said(form === 'part' ? 300 : 900, way)]);
+      // The app was closed: what the tab held is gone, and the phone has it all the same.
+      cleanup();
+      sessionStorage.clear();
+      open(phone, <PaySaleAction sale={paid} read={read()} />);
+      expect(line()).toEqual([said(form === 'part' ? 300 : 900, way)]);
+      await press('Discard');
+      expect(phone.items()).toHaveLength(1);
+      await press('Discard it');
+      await waitFor(() => expect(phone.items()).toEqual([]));
+      expect(line()).toEqual([]);
+    });
+
+    it('sale: with two of them each is named, and one that is only waiting its turn is not', async () => {
+      const phone = phoneOf();
+      await paymentOf(phone, salePay('part', 'cash'), true, 'k-1');
+      await paymentOf(phone, salePay('full', 'bank'), true, 'k-2');
+      await paymentOf(phone, salePay('part', 'mobile_money'), false, 'k-3');
+      open(phone, <PaySaleAction sale={paid} read={read()} />);
+      expect(line().sort()).toEqual([said(300, 'cash'), said(900, 'bank')]);
+    });
+
+    it.each(['part', 'full'] as const)('sale (%s): while it owes, the refused one leaves the list as its form opens, with the sale read again first', async (form) => {
+      const phone = phoneOf();
+      await paymentOf(phone, salePay(form, 'bank'), true);
+      let done = () => {};
+      const Reading = () => {
+        const [fetching, setFetching] = useState(true);
+        done = () => setFetching(false);
+        return <PaySaleAction sale={sale} read={read({ isFetching: fetching })} />;
+      };
+      open(phone, <Reading />);
+      await fixOf('k-wait');
+      expect(phone.items()).toHaveLength(1);
+      expect(page().queryByRole('form')).toBeNull();
+      await act(async () => done());
+      await waitFor(() => expect(phone.items()).toEqual([]));
+      expect(await page().findByRole('form', { name: form === 'part' ? 'Record a payment' : 'Mark as paid' })).toBeTruthy();
+      expect(page().getByRole('radio', { name: 'Bank' }).getAttribute('aria-checked')).toBe('true');
+      expect(line()).toEqual([]);
+    });
+
+    it('sale: a payment typed in its form is said too when the sale is paid meanwhile, and goes with Discard', async () => {
+      const phone = phoneOf();
+      typed(payDraftOf(uid, 'sale-1', 'part'), { amount: '300', method: 'cash' });
+      open(phone, <PaySaleAction sale={paid} read={read()} />);
+      expect(line()).toEqual(['The payment of UGX 300 (cash) you typed is not saved. This sale owes nothing more.']);
+      await press('Discard');
+      await press('Discard it');
+      expect(line()).toEqual([]);
+      expect(sessionStorage.getItem(`retail-draft:${payDraftOf(uid, 'sale-1', 'part')}`)).toBeNull();
+    });
+
+    it('sale: on the copy saved on the phone nothing opens, and the refused payment is still in the list', async () => {
+      const phone = phoneOf();
+      await paymentOf(phone, salePay('part', 'cash'), true);
+      open(phone, <PaymentsNotSaved saleId="sale-1" />);
+      await fixOf('k-wait');
+      expect(phone.items()).toHaveLength(1);
+      expect(line()).toEqual([said(300, 'cash', 'It can be put right here once the phone is online and the sale is read again.')]);
+    });
+
+    it.each([true, false])('a payment on account (refused: %s): the same', async (refused) => {
+      Object.assign(retail, { customerBalance: async () => ({ customer_id: 'c1', balance_minor: 0, open_sales: [] }), customerAccount: async () => ({ customer_id: 'c1', name: 'Test Buyer', as_of: today, lines: [] }) });
+      const phone = phoneOf(true);
+      await paymentOf(phone, { kind: 'account-payment', name: `account-payment:${uid}:c1`, draft: { amount: '300', method: 'mobile_money', paidOn: today, branchId: branch, manual: false, amounts: {} }, to: '/staff/retail/credit-sales/pay/c1' }, refused);
+      open(phone, <CustomerPaymentScreen customerId="c1" />);
+      await page().findByText('Nothing is left to pay here.', { selector: '.empty-line *' });
+      await fixOf('k-wait');
+      expect(phone.items()).toHaveLength(1);
+      expect(line()).toEqual([said(300, 'mobile money', 'This customer owes nothing more.')]);
+      await press('Discard');
+      await press('Discard it');
+      await waitFor(() => expect(phone.items()).toEqual([]));
+      expect(line()).toEqual([]);
+    });
+
+    it('a refused repayment of an advance that is repaid by now stays in the list, and the page says so; of one that owes it opens', async () => {
+      const phone = phoneOf(true);
+      const repay = (advanceId: string) => ({ kind: 'repayment' as const, name: `repayment:${uid}:${branch}`, draft: { date: today, advanceId, method: 'bank', amount: '300' }, to: '/staff/retail/advances/repay' });
+      await paymentOf(phone, repay('gone'), true, 'k-gone');
+      open(phone, <RepayAdvanceScreen />, branch, undefined, '/staff/retail/advances/repay');
+      await waitFor(() => expect(page().getByRole('option', { name: /A-1/ })).toBeTruthy());
+      await fixOf('k-gone');
+      expect(phone.items().map((i) => i.id)).toEqual(['k-gone']);
+      expect(line()).toEqual(['A repayment of UGX 300 (bank) is not saved. The advance it is for is not one that still owes.']);
+      await paymentOf(phone, repay('a1'), true, 'k-owes');
+      await fixOf('k-owes');
+      await waitFor(() => expect(phone.items().map((i) => i.id)).toEqual(['k-gone']));
+      expect((page().getByLabelText('Amount repaid') as HTMLInputElement).value).toBe('300');
+      expect((page().getByLabelText('Advance being repaid') as HTMLSelectElement).value).toBe('a1');
+    });
+
+    it('a repayment being changed, of an advance that is repaid by now: its form says why it cannot be saved', async () => {
+      const phone = phoneOf(true);
+      await paymentOf(phone, { kind: 'repayment', name: `repayment:${uid}:${branch}`, draft: { date: today, advanceId: 'gone', method: 'bank', amount: '300' }, to: '/staff/retail/advances/repay' }, false);
+      open(phone, <RepayAdvanceScreen />, branch, undefined, '/staff/retail/advances/repay');
+      await fixOf('k-wait');
+      expect((await page().findByTestId('advance-repaid')).textContent).toContain('The advance it is for is not one that still owes. What you typed is not saved.');
+      expect((page().getByLabelText('Amount repaid') as HTMLInputElement).value).toBe('300');
+      expect(phone.items()).toHaveLength(1);
+    });
   });
 
   describe('a repayment, where the address names the advance', () => {

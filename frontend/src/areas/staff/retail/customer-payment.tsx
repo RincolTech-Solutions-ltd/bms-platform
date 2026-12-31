@@ -20,6 +20,7 @@ import { newDayWords, useChanging, withoutOwn } from '../../../offline/being-cha
 import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
+import { PaymentNotSaved, useNotSaved, withoutChanged } from '../../../offline/not-saved';
 import { useOutbox } from '../../../offline/offline-context';
 import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { useStaff } from '../context';
@@ -35,7 +36,7 @@ import { useLeave, useLeftBox } from './cash-ui';
 import { bothForms } from '../../../app/ui/save-press';
 import { daysTo, dueWords } from './credit-buyers-state';
 import { MaybeSaved, SaveButton, SentEarlier, type EntryOf } from './clear-form';
-import { draftInProgress, draftKey, usePersistedDraft, useWhenRestored, withChoices } from './idempotency';
+import { draftInProgress, draftKey, useFormAsked, usePersistedDraft, useWhenRestored, withChoices } from './idempotency';
 import { keptForCustomer, keptOnSale, lessKept } from './kept-payments';
 import { showDate } from './maths';
 import { PaymentFields } from './payment-fields';
@@ -178,7 +179,7 @@ function SharedOtherwise({ parts, shopOf, onDone }: { parts: readonly AccountAll
 }
 
 /** With customer accounts on: the payment on account, over the sales of every shop where the person may take payments, as the server shares it. */
-function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone }: { customerId: string; name?: string; open: readonly OpenSale[]; /** The read `open` came with. */ read: Read; /** What to say when no sale can be paid here. */ nothing: string; onKept: (shown: boolean) => void; onDone: () => void }) {
+function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone }: { customerId: string; name?: string; open: readonly OpenSale[]; /** The read `open` came with. */ read: Read & { isFetching?: boolean }; /** What to say when no sale can be paid here. */ nothing: string; onKept: (shown: boolean) => void; onDone: () => void }) {
   const { me, branch } = useStaff();
   const queryClient = useQueryClient();
   const shopOf = useBranchName();
@@ -195,6 +196,11 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   useKeptShown(entries.kept !== null, onKept);
   const outbox = withoutOwn(useOutbox(), key);
   const mine = lessKept(open.filter((s) => reachesAt(me, SALE_CREATE, s.branch_id)), notInRead(outbox, read), customerId);
+  // The same with nothing that is being changed counted: whether the form can stand at all (issue #1829).
+  const formStands = payableSales(lessKept(open.filter((s) => reachesAt(me, SALE_CREATE, s.branch_id)), notInRead(withoutChanged(outbox), read), customerId)).length > 0;
+  const reading = read.isFetching === true;
+  useFormAsked((ask) => (ask.name !== draftOf || reading ? null : formStands));
+  const notSaved = useNotSaved((of) => of === draftOf);
   const changing = useChanging(key);
   const newDay = newDayWords(changing, splitCountsWhenPaid(form, mine), today, holdsAt(me, BACKDATE, changing?.branchId));
   const [otherwise, setOtherwise] = useState<readonly AccountAllocation[] | null>(null);
@@ -244,7 +250,9 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   });
   if (otherwise) return <SharedOtherwise parts={otherwise} shopOf={shopOf} onDone={onDone} />;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} newLabel="Take another payment" onDone={onDone} />;
-  if (payableSales(mine).length === 0) return <EmptyState text={nothing} />;
+  if (payableSales(mine).length === 0) {
+    return <>{!formStands && <PaymentNotSaved items={notSaved} typedIn={[draftOf]} because={open.length === 0 ? 'This customer owes nothing more.' : nothing} />}<EmptyState text={nothing} /></>;
+  }
   const thisEntry = { save: pay, formKey: key, onClear: () => { discard(); pay.reset(); }, children: 'This is a new payment' };
   return (
     <>
@@ -337,9 +345,12 @@ function SalePayment({ sales, read, nothing, onKept, onDone }: {
       </>
     );
   }
-  if (payable.length === 0) return <EmptyState text={nothing} />;
+  // Something was typed for a sale that is not one to pay any more.
+  const gone = chosen === null ? null : <PaymentNotSaved items={[]} typedIn={[payDraftOf(me.user_id, chosen, 'part')]} because="That sale owes nothing more." />;
+  if (payable.length === 0) return <>{gone}<EmptyState text={nothing} /></>;
   return (
     <section ref={(el) => { place.current = el; }} tabIndex={-1} aria-label="The sales they owe on" data-tour="customer-pay-form">
+      {gone}
       <Card title="Which sale is it for?">
         <RowList label="Which sale is it for?">
           {payable.map((s) => (

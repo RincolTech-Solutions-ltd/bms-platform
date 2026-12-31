@@ -156,6 +156,37 @@ export function useWhenRestored(mine: string | undefined | ((name: string) => bo
   }, []);
 }
 
+/**
+ * Fix of a refused payment (issue #1829). Its form may not stand any more: what it pays may owe nothing by now. So Fix only asks for the form, the entry stays
+ * in the list, and the page takes it over (`begin`) once it can really show the form. One at a time: the last tap is the one that counts.
+ */
+export interface FormAsk { name: string; itemId: string; begin: () => void }
+let asked: FormAsk | null = null;
+const FORM_ASKED = 'retail-form-asked';
+export function askForForm(ask: FormAsk): void {
+  asked = ask;
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(FORM_ASKED));
+}
+/** For the page of such a form. `may`: true when the form can stand now, false when it cannot, null while the page is still reading or the form is not its own. */
+export function useFormAsked(may: (ask: FormAsk) => boolean | null): void {
+  const latest = useRef(may);
+  latest.current = may;
+  const [look] = useState(() => () => {
+    if (!asked) return;
+    const ask = asked;
+    const answer = latest.current(ask);
+    if (answer === null) return;
+    asked = null;
+    if (answer) ask.begin();
+  });
+  // After every draw: what the page reads decides.
+  useEffect(look);
+  useEffect(() => {
+    window.addEventListener(FORM_ASKED, look);
+    return () => window.removeEventListener(FORM_ASKED, look);
+  }, [look]);
+}
+
 /** The form that has each key, so the parts it draws with its key find what went from it earlier. */
 const formOf = new Map<string, string>();
 export const formNameOf = (key: string): string | undefined => formOf.get(key);
@@ -222,7 +253,11 @@ export function dropDraft(store: DraftStore | null, name: string): void {
   } catch {
     // Nothing to do.
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DRAFT_GONE, { detail: name }));
 }
+
+/** The event after a draft was dropped, for what stands in the place of a form that closed. */
+export const DRAFT_GONE = 'retail-draft-gone';
 
 /**
  * A money-moving form's draft and its one `Idempotency-Key`, kept together in this tab's

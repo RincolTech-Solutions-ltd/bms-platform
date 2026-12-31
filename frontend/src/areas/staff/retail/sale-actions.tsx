@@ -7,7 +7,7 @@ import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { useWhileHere } from '../../../app/ui/still-here';
 import { useStaff } from '../context';
-import { draftInProgress, draftKey, usePersistedDraft, useWhenRestored, wasRestored, withChoices } from './idempotency';
+import { draftInProgress, draftKey, useFormAsked, usePersistedDraft, useWhenRestored, wasRestored, withChoices } from './idempotency';
 import { MaybeSaved, SaveButton, SentEarlier, type EntryOf } from './clear-form';
 import { keptOnSale } from './kept-payments';
 import { PaymentFields } from './payment-fields';
@@ -21,6 +21,7 @@ import { useChangeReasons } from './change-reasons';
 import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
+import { PaymentNotSaved, useNotSaved, withoutChanged } from '../../../offline/not-saved';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
@@ -189,11 +190,22 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
 }
 
 /**
+ * In the place of the payment form while the sale on the screen is the copy saved on this phone, on which nothing can be paid: Fix of a payment of it leads here
+ * and opens nothing, and the payment stays in the list (issue #1829).
+ */
+export function PaymentsNotSaved({ saleId }: { saleId: string | undefined }) {
+  const { me } = useStaff();
+  const names = [payDraftOf(me.user_id, saleId, 'part'), payDraftOf(me.user_id, saleId, 'full')];
+  useFormAsked((ask) => (names.includes(ask.name) ? false : null));
+  return <PaymentNotSaved items={useNotSaved((name) => names.includes(name))} because="It can be put right here once the phone is online and the sale is read again." />;
+}
+
+/**
  * Take a payment on a credit sale that still owes (retail.sale.create at the sale's branch): "Record payment" and the
  * "Mark as paid" shortcut (the old app's words, issue #830: the whole balance, today, in cash unless another way is picked). An imported sale shows a note instead (one short line when `compact`, as in a list row). Nothing shows for
  * anyone else. Only this screen keeps imported sales from being paid; the API does not check it yet.
  */
-export function PaySaleAction({ sale: loaded, compact = false, read }: { sale: Sale; compact?: boolean; /** The read the sale came in: a kept payment sent since comes off it until it is read again. */ read: Read }) {
+export function PaySaleAction({ sale: loaded, compact = false, read }: { sale: Sale; compact?: boolean; /** The read the sale came in: a kept payment sent since comes off it until it is read again. */ read: Read & { isFetching?: boolean } }) {
   const { me } = useStaff();
   const [part, whole] = [payDraftOf(me.user_id, loaded.id, 'part'), payDraftOf(me.user_id, loaded.id, 'full')];
   // Fix of a payment of this sale opens the form it was typed in, whether this page was open already or opens for it.
@@ -203,11 +215,24 @@ export function PaySaleAction({ sale: loaded, compact = false, read }: { sale: S
   // so a second payment kept offline is never more than the balance and refused once sent.
   // One that is put right in this form does not come off what it pays (issue #1741).
   const outbox = withoutOwn(useOutbox(), draftKey(part), draftKey(whole));
-  const [partChanged, wholeChanged] = [useChanging(draftKey(part) ?? ''), useChanging(draftKey(whole) ?? '')];
   const kept = keptOnSale(keptEntries(outbox), loaded.id);
   const off = keptOnSale(notInRead(outbox, read), loaded.id);
   const sale = off > 0 ? { ...loaded, balance_minor: Math.max(0, (loaded.balance_minor ?? 0) - off) } : loaded;
-  if (!holdsAt(me, SALE_CREATE, sale.branch_id)) return null;
+  // What it owes when nothing that is being changed is sent, so the answer is the same in every tab (issue #1829).
+  const leftAfter = { ...loaded, balance_minor: Math.max(0, (loaded.balance_minor ?? 0) - keptOnSale(notInRead(withoutChanged(outbox), read), loaded.id)) };
+  const may = holdsAt(me, SALE_CREATE, sale.branch_id);
+  const formStands = may && takesPayment(leftAfter);
+  // A read that began when the page opened may say that it owes less, so a refused payment leaves the list only after it.
+  const reading = read.isFetching === true;
+  useFormAsked((ask) => (ask.name !== part && ask.name !== whole ? null : reading ? null : formStands));
+  const notSaved = useNotSaved((name) => name === part || name === whole);
+  const closed = formStands ? null : (
+    <PaymentNotSaved
+      items={notSaved} typedIn={[part, whole]}
+      because={!may ? 'You cannot take payments on this sale.' : importedAndOwing(leftAfter) ? 'This sale takes no payment here.' : owedMinor(leftAfter) === 0 ? 'This sale owes nothing more.' : 'This sale takes no payment now.'}
+    />
+  );
+  if (!may) return closed;
   const note = importedAndOwing(sale)
     ? <p className="hint" data-testid="imported-note">{compact ? IMPORTED_SHORT : IMPORTED_FULL}</p>
     : null;
@@ -216,10 +241,7 @@ export function PaySaleAction({ sale: loaded, compact = false, read }: { sale: S
       {note}
       {kept > 0 && <p className="hint" data-testid="sale-payment-waiting"><Amounts>{money(kept)}</Amounts> paid on this sale is saved on this phone and not sent yet.</p>}
       {off > kept && <SentNotRead minor={off - kept} />}
-      {/* Its form goes when another payment covers the whole sale: said here, or the person would not know where it went (issue #1829). */}
-      {(partChanged ?? wholeChanged) && owedMinor(sale) === 0 && (
-        <p className="hint" role="status" data-testid="changed-payment-closed">This sale owes nothing more, so the payment you were changing is closed. It is not sent. If it is not needed, discard it in the list of what waits.</p>
-      )}
+      {closed}
       {takesPayment(sale) && mode === null && (
         <p className="cluster">
           <button type="button" className={compact ? 'btn-sm' : 'btn-primary'} onClick={() => setMode('part')}>Record payment</button>

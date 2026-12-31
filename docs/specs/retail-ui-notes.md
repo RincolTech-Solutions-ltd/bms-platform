@@ -2059,10 +2059,14 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   **While a save of that form has no answer yet**, Fix does not open it. The entry says "The last entry from that form is still being saved. Wait a moment,
   then tap Fix again." (a count: "Your count is still being saved. ..."), and the line goes when that save has ended. When the save began just after the
   tap, the app's message says "The last entry from that form is still being saved. The one you are fixing opens after it.", and the form opens then (issue #1829).
-  **A payment of a sale that owes nothing more** has no form, also when it was being changed as another payment covered the sale. The sale then says
-  "This sale owes nothing more, so the payment you were changing is closed. It is not sent. If it is not needed, discard it in the list of what waits."
+  **A payment whose form cannot open** never goes without a word (`offline/not-saved.tsx`, issue #1829): a payment of a sale, a payment on account and a
+  repayment, when nothing is owed any more. Fix takes a refused one off the list only once the page has read what is owed and shows the form. If there is
+  no form, it stays in the list, and the page says, in the place of the form: "A payment of UGX 300 (cash) is not saved. This sale owes nothing more.",
+  with **Discard**, which asks first. The same line is there for a waiting one that is being changed, in every tab and after the app was closed. For what was
+  only typed when the form closed: "The payment of UGX 300 (cash) you typed is not saved. This sale owes nothing more." One that was sent and has no answer:
+  "A payment of UGX 300 (cash) was sent and may already be recorded. Check the payments before you enter it again."
   **Repay an advance**: after **Record another repayment** the form is empty; an advance chosen in it, or a waiting repayment opened by Fix, shows in it as
-  on that advance's own page (issue #1829).
+  on that advance's own page (issue #1829). When that advance is repaid by now, the form says "The advance it is for is not one that still owes."
 - **What a change cannot keep is said first** (issue #1815). A payment of an earlier day on a sale counted when the buyer pays: "The money was taken on
   30 Dec. If you save the change, the payment is dated today. To keep the first day, tap Send as it was.", in the note at the top. Someone who may not
   enter earlier days reads after it "It must be sent today: tomorrow that day is too far back.", and for a day further back, in the place of both, "Send
