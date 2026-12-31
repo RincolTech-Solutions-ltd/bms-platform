@@ -307,7 +307,7 @@ class RetailSoldAsIT extends IntegrationTest {
         List<String> filters = new java.util.ArrayList<>(List.of(
                 "payment_method=mobile_money",
                 "payment_method=cash",
-                "buyer=Test%20Buyer",
+                "buyer=test buyer",
                 "branch_id=" + t.headOffice(),
                 "category_id=" + category,
                 "item_id=" + pen,
