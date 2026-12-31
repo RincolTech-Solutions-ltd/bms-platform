@@ -43,8 +43,9 @@ runs the copy, not the repository).
 
 ## When the pointer job times out
 
-The pointer job waits 25 minutes for the signatures and then fails, leaving `staging` where it was. That now
-needs BOTH signers to be off or refusing. Causes on the Mac, in order: the Mac is off or asleep, the agent is
+The pointer job waits 25 minutes for the images and their signatures and then fails, leaving `staging` where it was; the
+staging host then says so in the operator chat (`deploy.md`, "The registry is late"). A signature by a key that is not on main is
+waited on too, since the other signer's may follow; the error then says "signed, but by no trusted key". For a job to get no signature in time, BOTH signers must be off or refusing. Causes on the Mac, in order: the Mac is off or asleep, the agent is
 not loaded, the Keychain is locked, `gh` is logged out, or the signer refused the run (the log says why, for
 example "build ran on ... refused"). On the server: `systemctl status bms-signer`, `journalctl -u bms-signer`
 (a refused key file, an expired gh token or gh log token, `deploy/cosign.d/backup.pub` not yet on main). Fix the cause, then
