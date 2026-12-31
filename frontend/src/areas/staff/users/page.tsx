@@ -291,7 +291,7 @@ export function UsersScreen() {
                     )}
                     {mode?.id === u.id && mode?.kind === 'sign-out' && (
                       <div className="alert alert-warning stack" role="group" aria-label={`Sign out ${u.full_name}`}>
-                        <p>Sign <strong>{u.full_name}</strong> out on every phone and computer? Use this when their phone is lost or stolen. They stay on your business's staff and sign in again with their password.</p>
+                        <p>Sign <strong>{u.full_name}</strong> out on every phone and computer? Notifications stop there too. Use this when their phone is lost or stolen. They stay on your business's staff and sign in again with their password.</p>
                         <p className="cluster">
                           <BusyButton type="button" className="btn-danger" busy={busyId === u.id} disabled={busyId !== null} onClick={() => void signOutDevices(u)}>
                             Yes, sign them out

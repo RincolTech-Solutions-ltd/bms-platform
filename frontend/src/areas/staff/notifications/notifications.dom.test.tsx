@@ -111,6 +111,21 @@ describe('the switch', () => {
   });
 });
 
+describe('a device that was removed or signed out everywhere (issue #1792)', () => {
+  it('says that notifications are off here, why, and that a tap on the switch turns them on', async () => {
+    const push = fakePush('stopped');
+    await show(push);
+    expect(await screen.findByText('Off. Notifications stopped here when this device was removed, signed out everywhere, or your password was changed. To get them here again, tap the switch.')).toBeTruthy();
+    expect(await screen.findByText('No device yet: turn on Notifications on this device above to add this one.')).toBeTruthy();
+    expect(ready(toggle())).toBe(true);
+    expect(toggle().checked).toBe(false);
+    expect(push.enable).not.toHaveBeenCalled();
+    fireEvent.click(toggle());
+    await waitFor(() => expect(toggle().checked).toBe(true));
+    expect(push.enable).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('a device that could not be checked (issue #1782)', () => {
   it('is not said to be off, and is checked again in the same place', async () => {
     const push = fakePush('on');

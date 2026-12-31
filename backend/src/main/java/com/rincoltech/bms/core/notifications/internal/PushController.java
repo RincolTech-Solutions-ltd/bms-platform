@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -61,12 +62,14 @@ class PushController {
     @AuthenticatedEndpoint(kind = "staff")
     @Operation(
             summary = "Register this device for notifications, or refresh it: one row per endpoint, moved to the caller"
-                    + " when another person used the device before (ADR-050)",
+                    + " when another person used the device before. A device that was removed, or signed out everywhere,"
+                    + " is registered only when tapped (ADR-050)",
             operationId = "subscribePushDevice")
     ResponseEntity<Device> subscribe(
             @Valid @RequestBody SubscribeRequest request,
+            @RequestParam(name = "tapped", defaultValue = "false") boolean tapped,
             @RequestHeader(name = "User-Agent", required = false) String userAgent) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(devices.subscribe(request, userAgent));
+        return ResponseEntity.status(HttpStatus.CREATED).body(devices.subscribe(request, tapped, userAgent));
     }
 
     @PostMapping(path = "/subscriptions/unsubscribe", consumes = MediaType.APPLICATION_JSON_VALUE)

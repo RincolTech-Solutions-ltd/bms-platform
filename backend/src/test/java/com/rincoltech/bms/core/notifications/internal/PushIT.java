@@ -56,10 +56,16 @@ class PushIT extends IntegrationTest {
     static final class FakePushSender implements PushSender {
         final List<String[]> sent = Collections.synchronizedList(new ArrayList<>());
         final Map<String, Outcome> answers = new HashMap<>();
+        /** What happens in the business while a message to this address is on its way; run once. */
+        final Map<String, Runnable> meanwhile = new HashMap<>();
 
         @Override
         public Outcome send(Target target, String payload, int ttlSeconds) {
             sent.add(new String[] {target.endpoint(), payload, Integer.toString(ttlSeconds)});
+            Runnable now = meanwhile.remove(target.endpoint());
+            if (now != null) {
+                now.run();
+            }
             return answers.getOrDefault(target.endpoint(), Outcome.SENT);
         }
 

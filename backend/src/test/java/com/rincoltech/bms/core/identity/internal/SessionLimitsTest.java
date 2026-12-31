@@ -14,7 +14,7 @@ class SessionLimitsTest {
 
     @Test
     void staffStaySignedInWhileUsedForUpToNinetyDays() {
-        StaffAccounts staff = new StaffAccounts(null, null, null, null, null, null);
+        StaffAccounts staff = new StaffAccounts(null, null, null, null, null, null, null);
         assertThat(staff.idleTtl()).isEqualTo(Duration.ofDays(30));
         assertThat(staff.absoluteTtl()).isEqualTo(Duration.ofDays(90));
         assertThat(staff.lostReplyLimit()).isEqualTo(Duration.ofDays(3));

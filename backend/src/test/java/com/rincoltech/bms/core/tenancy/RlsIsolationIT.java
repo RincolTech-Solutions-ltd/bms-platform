@@ -361,6 +361,11 @@ public class RlsIsolationIT {
                         INSERT INTO push_subscriptions (id, tenant_id, user_id, endpoint, endpoint_hash, p256dh, auth)
                         VALUES (?, ?, ?, 'https://fcm.googleapis.com/fcm/send/test-rls', repeat('c', 64), repeat('A', 87), repeat('B', 22))
                         """).params(UUID.randomUUID(), t.tenantId(), user).update();
+        // A device where notifications ended (migration V206, ADR-050 decision 12c).
+        owner.sql("""
+                        INSERT INTO push_device_endings (tenant_id, endpoint_hash, user_id, stays_off, ended_at)
+                        VALUES (?, repeat('d', 64), ?, true, now())
+                        """).params(t.tenantId(), user).update();
         // A subscription payment the operator recorded (migration V75, issue #407), by a fabricated operator.
         UUID recorder = UUID.randomUUID();
         UUID subscriptionPayment = UUID.randomUUID();

@@ -43084,6 +43084,14 @@
       "post" : {
         "operationId" : "subscribePushDevice",
         "parameters" : [ {
+          "in" : "query",
+          "name" : "tapped",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
           "in" : "header",
           "name" : "User-Agent",
           "required" : false,
@@ -43113,7 +43121,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Register this device for notifications, or refresh it: one row per endpoint, moved to the caller when another person used the device before (ADR-050)",
+        "summary" : "Register this device for notifications, or refresh it: one row per endpoint, moved to the caller when another person used the device before. A device that was removed, or signed out everywhere, is registered only when tapped (ADR-050)",
         "tags" : [ "notifications" ]
       }
     },

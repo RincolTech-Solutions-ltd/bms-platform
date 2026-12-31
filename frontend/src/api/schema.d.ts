@@ -3406,7 +3406,7 @@ export interface paths {
         /** The caller's own devices that receive notifications: label, when added, when last used (ADR-050) */
         get: operations["listPushDevices"];
         put?: never;
-        /** Register this device for notifications, or refresh it: one row per endpoint, moved to the caller when another person used the device before (ADR-050) */
+        /** Register this device for notifications, or refresh it: one row per endpoint, moved to the caller when another person used the device before. A device that was removed, or signed out everywhere, is registered only when tapped (ADR-050) */
         post: operations["subscribePushDevice"];
         delete?: never;
         options?: never;
@@ -33705,7 +33705,9 @@ export interface operations {
     };
     subscribePushDevice: {
         parameters: {
-            query?: never;
+            query?: {
+                tapped?: boolean;
+            };
             header?: {
                 "User-Agent"?: string;
             };

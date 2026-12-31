@@ -102,6 +102,11 @@ final class PushOutboxChannel implements OutboxChannel {
         int gone = 0;
         int rejected = 0;
         for (Device device : devices) {
+            // Asked again for each: the send before may have taken seconds, and the device may have been stopped since
+            // (issue #1792).
+            if (!stillOn(tenantId, userId, device.id())) {
+                continue;
+            }
             PushSender.Outcome outcome = sender.send(device.target(), payload, ttl);
             switch (outcome) {
                 case SENT -> {
@@ -143,16 +148,31 @@ final class PushOutboxChannel implements OutboxChannel {
     }
 
     private List<Device> devicesOf(UUID userId) {
-        return jdbc.sql(
-                        "SELECT s.id, s.endpoint, s.p256dh, s.auth FROM push_subscriptions s"
-                                + " JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.user_id"
-                                + " AND u.status = 'active' AND u.kind = 'staff'"
-                                + " WHERE s.user_id = ? ORDER BY greatest(s.created_at, coalesce(s.last_used_at, s.created_at)) DESC")
+        return jdbc.sql("SELECT s.id, s.endpoint, s.p256dh, s.auth FROM push_subscriptions s"
+                        + " JOIN users u ON u.tenant_id = s.tenant_id AND u.id = s.user_id"
+                        + " AND u.status = 'active' AND u.kind = 'staff'"
+                        + " WHERE s.user_id = ? AND NOT " + PushDevices.STAYS_OFF
+                        + " ORDER BY greatest(s.created_at, coalesce(s.last_used_at, s.created_at)) DESC")
                 .param(userId)
                 .query((rs, n) -> new Device(
                         rs.getObject("id", UUID.class),
                         new PushSender.Target(rs.getString("endpoint"), rs.getString("p256dh"), rs.getString("auth"))))
                 .list();
+    }
+
+    private boolean stillOn(UUID tenantId, UUID userId, UUID deviceId) {
+        try {
+            return tenantJobs.callForTenant(
+                    tenantId,
+                    () -> jdbc.sql("SELECT count(*) FROM push_subscriptions s WHERE s.id = ? AND s.user_id = ? AND NOT "
+                                            + PushDevices.STAYS_OFF)
+                                    .params(deviceId, userId)
+                                    .query(Integer.class)
+                                    .single()
+                            > 0);
+        } catch (TenantJobs.InactiveTenantException e) {
+            return false;
+        }
     }
 
     private void touch(UUID tenantId, UUID deviceId) {

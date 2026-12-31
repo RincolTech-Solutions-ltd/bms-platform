@@ -361,7 +361,7 @@ class PasswordResets {
                 .params(Timestamp.from(now), link.id())
                 .update();
         revokeOpen(user.id(), now);
-        int revoked = accounts.sessions().revokeAllOf(user.id(), "password_reset", now);
+        int revoked = accounts.endEverywhere(user.id(), "password_reset", now);
         audit.record(
                 new AuditLog.Entry(
                         "core.password_reset.used",

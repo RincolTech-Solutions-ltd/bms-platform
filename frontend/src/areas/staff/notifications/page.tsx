@@ -32,6 +32,8 @@ export function stateWords(state: PushState | undefined, ios: boolean): string {
       return 'On. This device will tell you when something needs you.';
     case 'off':
       return 'Off. Turn it on to hear when something needs you.';
+    case 'stopped':
+      return 'Off. Notifications stopped here when this device was removed, signed out everywhere, or your password was changed. To get them here again, tap the switch.';
     case 'blocked':
       return `Blocked. ${blockedHelp(ios)}`;
     case 'not_offered':
@@ -78,8 +80,8 @@ function Unchecked({ busy, again, turnOff }: { busy: boolean; again: () => void;
   );
 }
 
-/** Why the check of this device did not go through, and what to do. */
-const uncheckedWords = (e: unknown) => `Could not check this device. ${e instanceof PushFailed ? e.message : 'Check your internet, then try again.'}`;
+/** Why the check of this device did not go through, and what to do: the words of the cause, since a refusal is not the internet. */
+const uncheckedWords = (e: Error) => `Could not check this device. ${e.message}`;
 
 export function PushToggle({ push = defaultPush }: { push?: ReturnType<typeof createPush> }) {
   const queryClient = useQueryClient();
@@ -109,7 +111,7 @@ export function PushToggle({ push = defaultPush }: { push?: ReturnType<typeof cr
   const current = state.data;
   const on = isOn(current);
   // Only a state the person can change shows an enabled switch: blocked, unsupported and not offered are explained instead.
-  const usable = current === 'on' || current === 'off';
+  const usable = current === 'on' || current === 'off' || current === 'stopped';
   return (
     <div className="stack">
       <SettingRow
@@ -160,7 +162,7 @@ function Devices({ push }: { push: ReturnType<typeof createPush> }) {
       {/* Said once the list and this device's state are both read, so it never changes under the eye. Off, it points to the switch
           above; on, this device is not listed yet; blocked, unsupported or not offered, the card above says why. */}
       {list.isSuccess && state.isSuccess && devices.length === 0 && (
-        <p className="hint">{state.data === 'off' ? 'No device yet: turn on Notifications on this device above to add this one.' : state.data === 'on' ? 'This device is not listed yet: turn the switch above off and on again to add it.' : 'No device receives notifications for you yet.'}</p>
+        <p className="hint">{state.data === 'off' || state.data === 'stopped' ? 'No device yet: turn on Notifications on this device above to add this one.' : state.data === 'on' ? 'This device is not listed yet: turn the switch above off and on again to add it.' : 'No device receives notifications for you yet.'}</p>
       )}
       {devices.length > 0 && (
         <ul className="set-list">

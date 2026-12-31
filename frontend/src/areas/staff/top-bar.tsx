@@ -231,7 +231,7 @@ export function SignOutEverywhere({ open, waiting, noAnswer = false, busy, onCon
       }
     >
       <p>You are signed out on every phone and computer, this one too. Use it when a phone is lost or someone else may be using your account.</p>
-      <p>You sign in again with your password.</p>
+      <p>Notifications stop on all of them. You sign in again with your password, then turn them on in Notifications where you want them.</p>
       {waiting > 0 && <p className="muted">{waiting === 1 ? '1 sale is' : `${waiting} sales are`} still on this phone. They stay here and are sent when you sign in here again.</p>}
       {noAnswer && <p>{NO_ANSWER_TITLE}. {NO_ANSWER_WORDS}</p>}
     </Sheet>

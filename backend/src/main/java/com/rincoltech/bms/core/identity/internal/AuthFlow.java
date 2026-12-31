@@ -611,7 +611,8 @@ class AuthFlow {
 
     /**
      * Sign out everywhere (issue #647): every session of the user ends, this one included, so a lost or lent phone is
-     * refused on its next request. Audited with how many sessions ended.
+     * refused on its next request, and notifications stop on every device of the user (issue #1792). Audited with how many
+     * sessions ended.
      */
     @Transactional
     int logoutEverywhere(Accounts accounts, UUID userId) {
@@ -619,7 +620,7 @@ class AuthFlow {
         // first, and
         // its new session is revoked here, or waits and then finds its session revoked.
         accounts.byIdForUpdate(userId).orElseThrow(AuthFlow::revoked);
-        int ended = accounts.sessions().revokeAllOf(userId, "sign_out", clock.now());
+        int ended = accounts.endEverywhere(userId, "sign_out", clock.now());
         accounts.audit("core.auth.signed_out_everywhere", userId, Map.of("sessions_ended", ended));
         return ended;
     }
@@ -736,7 +737,7 @@ class AuthFlow {
         accounts.audit("core.mfa.failed", account.id(), Map.of("consecutive_failures", failures.consecutive()));
         if (failures.consecutive() == MAX_FAILURES) {
             accounts.audit("core.auth.step_up_locked", account.id(), Map.of("locked_minutes", LOCK.toMinutes()));
-            accounts.sessions().revokeAllOf(account.id(), "admin", now);
+            accounts.endEverywhere(account.id(), "admin", now);
         }
     }
 
