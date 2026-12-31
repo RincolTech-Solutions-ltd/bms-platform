@@ -41,12 +41,17 @@ One thing must never happen: one payment sent from two places, or under two keys
      said of one a manager discarded. Nothing is called saved on this phone that is not there: it is added once more, and else "Not saved on this phone. Try again."
    - **What makes another sale is what the server compares:** the shop, the way of paying, and for each line the item, the pack, the quantity and the price, by their ids. An item renamed
      between the two tabs changes nothing. Two different customers make two sales, but a sale tried online may leave its customer out, so one without a customer is the same sale.
-     When only the customer, the name or the phone differs, the first one stays and the receipt says so.
+     When only the customer, the name or the phone differs, the first one stays. The receipt says so when this form names one that the first sale does not have (issue #1801), and not where it names less, since an online request
+     leaves a customer out though nobody took them off.
    - **Amended for issue #1798: a sale never goes under the id of another one that is past its day.** The outbox shows a sent or a discarded sale for a day. The server refuses the id of a
      discarded one for good, so a changed sale saved under it later ended as discarded by a manager, though nobody discarded it. A changed sale is now refused as above and has a new key for the next tap. For
-     this the phone keeps the id, the total and the day of a discarded sale for 30 days, without what was sold and to whom. A sent one is known only to a tab that saw it. The same sale, sent, may go again under its id.
+     this the phone keeps of a discarded sale for 30 days: its id and key, the shop, the way of paying, the total, when it was made and discarded, and the words of the discard. Not what was sold, nor to whom, nor where. A sent one is known only to a tab that saw it. The same sale, sent, may go again under its id.
    - **The same sale that waits on the phone is sent by the outbox alone, also with the internet.** The copy made offline has every price, and an online request only a changed one, so the server would take the second to
-     arrive for another sale and say "Start a new sale for the changes". While the form of another tab still waits for its answer, this one sends the very request that went from there.
+     arrive for another sale and say "Start a new sale for the changes" (since issue #1801 it compares them by the price that was charged, see below). While the form of another tab still waits for its answer, this one sends the very request that went from there.
+   - **The server knows the same sale by the price that was charged (issue #1801).** One recorded online in one tab, and then saved with no internet in another, came back as refused with "Start a new sale for the
+     changes", though nothing was changed, and whoever does that records it twice. When the fingerprints differ (ADR-067 decision 5), the server now compares the request with the recorded sale: the shop, the way of paying and each line in
+     its order by the item, the pack, the quantity and the price of one. A pack is compared by its own price, never by the rounded price of a piece. A line without a price stands for the price of now, by the same list. For a sale paid now, one without a
+     customer is the same as one with; a credit sale always compares who owes. Anything else is another sale, and only that is still told to start a new one. A manager is not asked about a refused copy that is the recorded sale.
 4. **A tab copied by the browser (Duplicate tab) starts empty.** It finds the lock of its name held, after 1.5 seconds, and leaves everything to the first.
 5. **How long.** A draft that was never sent is given to a later tab for 24 hours from when it was first kept, as in ADR-137. The tab it was typed in
    keeps it as long as that tab lives, also when the phone put it to sleep, so nothing goes from under somebody who is still at it. A save without an answer stays as it is for 6 days,
@@ -116,7 +121,8 @@ The first screen waits for the take-over, a few milliseconds as a rule and 3 sec
 - A form that is open while another tab puts its entry right or discards it learns of it when it reads the outbox again (a sync does), or when Send again or Save is tapped, not before.
 - A tab with an older version leaves no sign. Its Fix or Discard is noticed only by a tab that still showed the entry as refused.
 - After a try without an answer Fix and Discard of a refused entry come one Send again later than before.
-- The other way round is still there: a sale recorded online in one tab and then saved with no internet in another, both under one key. It is recorded once, but the outbox shows the second as refused, with those words.
+- The same two copies at the very same moment: the second finds the key taken, and the outbox shows it as refused once. Send again finds the sale.
+- A line sent without a price, when the first sale has one, is compared with the price of now. After a price change it is therefore refused, though the person may have changed nothing.
 - A tab with a version from before issue #1793 takes no lock for an entry, so beside such a tab the old race is still there until it has the new version.
 - A tab that is open does not get what another leaves when it closes; the next start does.
 - A tab with the old version writes no record, so the others do not know of its saves until it has the new one.

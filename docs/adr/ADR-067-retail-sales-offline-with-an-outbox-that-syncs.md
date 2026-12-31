@@ -140,7 +140,8 @@ left, the branch, the period, the person's roles.
    The sale stores `request_hash`, the SHA-256 of a fixed canonical text of what the sale is (the branch, the payment
    method, the credit buyer's `customer_id`, and per line the item, the pack, the quantity and the price), never of how it
    was delivered (`occurred_at`, `recorded_offline`, `prices_as_of`) or of a field added later: a later send under the same client sale id with a different request is 422
-   `client_sale_conflict` and records nothing. The hash covers exactly `branch_id`, `payment_method`, `customer_id` and
+   `client_sale_conflict` and records nothing. Amended for issue #1801: when the hashes differ, a request that is the recorded sale at the price that was charged is
+   that sale too, whether its lines say the price or not (ADR-251 decision 3). The hash covers exactly `branch_id`, `payment_method`, `customer_id` and
    per line `product_id`, `unit_id`, `qty` (trailing zeros dropped) and `unit_price_minor`. It leaves out `sale_date`,
    `price_list_id`, `buyer_name`, `buyer_contact`, `due_date` and `credit_override_reason`, so a replay that changes only
    those is answered with the earlier sale, not a conflict; the outbox always resends the same body, so this never
@@ -191,7 +192,7 @@ left, the branch, the period, the person's roles.
    discard their own, never ask for it again, and only with a second written reason (`self_discard_reason`, at least 5
    characters and not the first reason again; else 422), audited `retail.offline_sale.self_discard` with both reasons (decision
    11 d). A failure whose client sale id already has a sale made from the same request (the reported request's
-   `request_hash`, decision 5, equals the sale's: a refusal reported for a sale whose answer was lost) is written, or
+   `request_hash`, decision 5, equals the sale's, or it is that sale at the price charged: a refusal reported for a sale whose answer was lost) is written, or
    closed, as `recorded` with that sale, and is never discarded: 409 `offline_failure_decided`. Sameness is decided by the
    request hash, never by the refusal code the device sends: a different request under that id stays open as a conflict,
    with no sale, whatever its code. A send of the sale locks
