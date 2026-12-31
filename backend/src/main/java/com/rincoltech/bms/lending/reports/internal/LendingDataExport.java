@@ -20,7 +20,7 @@ import org.springframework.stereotype.Component;
 /**
  * The lending sheets of "Download my data" (issue #334 step 1, ADR-074): Members, Loans with what each still owes,
  * Repayments (with recoveries and the reversals of either) in date order, and Arrears, the loans past due as the nightly
- * arrears run left them, then the requests from the public link and the numbers blocked there (ADR-256). Every branch and every officer: the file is the business's own copy, read by an administrator.
+ * arrears run left them, then the requests from the public link, what the changed ones said before, and the numbers blocked there (ADR-256). Every branch and every officer: the file is the business's own copy, read by an administrator.
  */
 @Component
 class LendingDataExport implements DataExportSection {
@@ -356,6 +356,39 @@ class LendingDataExport implements DataExportSection {
                     rs.getString("status"),
                     sheets.date(rs.getTimestamp("decided_at")),
                     rs.getString("loan_no"));
+        });
+        DatedRows earlier = sheets.register(
+                "earlier_loan_requests",
+                "Earlier loan requests",
+                List.of(
+                        new Column("sent_on", "Sent on", Kind.DATE),
+                        new Column("name", "Name", Kind.TEXT),
+                        new Column("phone", "Phone", Kind.TEXT),
+                        new Column("amount", "Amount asked for", Kind.MONEY),
+                        new Column("purpose", "Purpose", Kind.TEXT),
+                        new Column("purpose_text", "In their words", Kind.TEXT),
+                        new Column("term", "Term", Kind.COUNT),
+                        new Column("term_unit", "Term in", Kind.TEXT)),
+                count("SELECT count(*) FROM lending_loan_request_versions"),
+                PERSONAL);
+        each("""
+                SELECT v.sent_at, v.full_name, r.phone_e164, v.amount_minor, v.purpose_category, v.purpose_text, v.term_count,
+                       v.term_unit
+                  FROM lending_loan_request_versions v
+                  JOIN lending_loan_requests r ON r.tenant_id = v.tenant_id AND r.id = v.request_id
+                 ORDER BY v.sent_at, v.request_id, v.version_no
+                """, rs -> {
+            LocalDate sent = sheets.date(rs.getTimestamp("sent_at"));
+            earlier.row(
+                    sent,
+                    sent,
+                    rs.getString("full_name"),
+                    rs.getString("phone_e164"),
+                    money(rs, "amount_minor"),
+                    rs.getString("purpose_category"),
+                    rs.getString("purpose_text"),
+                    rs.getObject("term_count", Integer.class),
+                    rs.getString("term_unit"));
         });
         Rows blocked = sheets.table(
                 "blocked_numbers",

@@ -12,12 +12,13 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -63,15 +64,17 @@ class PublicLoanRequestController {
             summary = "Ask for a loan without signing in; the answer never says what the business knows of the number"
                     + " (issue #1823)",
             operationId = "sendPublicLoanRequest")
-    ResponseEntity<Accepted> send(@Valid @RequestBody Form form) {
-        addresses.acquire(PER_ADDRESS, RequestContext.clientIp());
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    Accepted send(@Valid @RequestBody Form form) {
+        String address = RequestContext.clientIp();
+        addresses.acquire(PER_ADDRESS, address);
         long started = System.nanoTime();
         try {
-            service.send(form);
+            service.send(form, address);
         } finally {
             pad(started);
         }
-        return ResponseEntity.accepted().body(new Accepted(ANSWER));
+        return new Accepted(ANSWER);
     }
 
     private void pad(long startedNanos) {

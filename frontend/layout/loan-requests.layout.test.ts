@@ -24,7 +24,7 @@ afterAll(async () => {
 const PAGES: [string, string, number][] = [
   ['ask', 'text=Send', 1], ['ask-filled', 'text=A sewing machine >> nth=0', 1], ['ask-sent', 'text=will call you', 0], ['ask-closed', 'text=not open', 0], ['ask-failed', 'text=Try again', 1],
   ['staff', '.ps-line', 0], ['staff-empty', '#ask-link', 1], ['staff-off', 'text=Switch on', 1], ['staff-off-clerk', 'text=The link is off', 0], ['staff-failed', 'text=Try again', 0],
-  ['one-member', 'text=Start the application', 1], ['one-new', 'text=Add as a member', 1], ['one-taken', 'text=Open loan', 0], ['application', 'text=asked online', 1], ['member-new', '#mf-phone', 1],
+  ['one-member', 'text=Start the application', 1], ['one-new', 'text=Add as a member', 1], ['one-changed', 'text=Changed since it was first sent', 1], ['one-none-active', 'text=none of them is active', 0], ['one-taken', 'text=Open loan', 0], ['application', 'text=asked online', 1], ['member-new', '#mf-phone', 1],
 ];
 const READY: Record<string, string> = { ask: 'form', 'ask-filled': 'form' };
 
@@ -55,7 +55,7 @@ const measure = (page: Page) => page.evaluate(() => {
   };
 });
 
-describe.each([[320, 700, 0, 1.5], [360, 740, 0, 1], [412, 915, 0, 1], [412, 915, 1, 1], [1366, 768, 0, 1], [1366, 768, 1, 1]])('loan requests at %i by %i, dark %i, letters times %f (#1823)', (width, height, dark, font) => {
+describe.each([[320, 700, 0, 1.5], [320, 700, 1, 1.5], [360, 740, 0, 1], [360, 740, 1, 1], [412, 915, 0, 1], [412, 915, 1, 1], [1366, 768, 0, 1], [1366, 768, 1, 1]])('loan requests at %i by %i, dark %i, letters times %f (#1823)', (width, height, dark, font) => {
   it.each(PAGES)('%s', async (which, ready, mains) => {
     const page = await open(which, ready, width, height, dark, font);
     await shot(page, `${which}-${width}-${font === 1 ? '' : 'big-'}${dark ? 'dark' : 'light'}`);

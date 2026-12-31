@@ -2212,7 +2212,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Loan requests from the public link, the newest first; a request belongs to no branch */
+        /** Loan requests from the public link, the last sent first; a request belongs to no branch */
         get: operations["listLoanRequests"];
         put?: never;
         post?: never;
@@ -15084,6 +15084,8 @@ export interface components {
             /** Format: date-time */
             decided_at?: string;
             decided_by_name?: string;
+            /** @description What it said before it was changed, the oldest first: the first version and the last four; empty when it was never changed */
+            earlier?: components["schemas"]["LoanRequestVersion"][];
             /** Format: date-time */
             first_sent_at?: string;
             full_name?: string;
@@ -15154,6 +15156,20 @@ export interface components {
              * @description Requests nobody has answered
              */
             waiting?: number;
+        };
+        /** @description What an open request said before a later sending changed it */
+        LoanRequestVersion: {
+            /** Format: int64 */
+            amount_minor?: number;
+            currency?: string;
+            full_name?: string;
+            purpose_category?: string;
+            purpose_text?: string;
+            /** Format: date-time */
+            sent_at?: string;
+            /** Format: int32 */
+            term_count?: number;
+            term_unit?: string;
         };
         /** @description FR-DIS-04: the items and a totals row that equals the loan totals */
         LoanSchedule: {
@@ -33530,8 +33546,8 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description Accepted */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

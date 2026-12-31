@@ -2440,7 +2440,7 @@ and delete it later: a commit is permanent.
   or 404. `staff-prices.tsx` draws them on My stock and Prices and stock. Tests: `RetailListsForSellersIT`, `staff-lists.dom.test.tsx`, `staff-prices.dom.test.tsx`.
 - **Built (loan requests from a public link, issue #1823, ADR-256, FR-ORG-10 to FR-ORG-13):** migration V209, no permission. `lending.requests`: `/ask-for-a-loan` on the business's
   own address (off until `core.settings.manage` switches it on under Loan requests), `POST /lending/public/loan-requests` answers the same for every number, a request is no
-  member and no loan; staff (`lending.loans.create`) start the usual application with it (`loan_request_id`), or refuse and block; 90 days' retention; `docs/specs/loan-request-link.md`.
+  member and no loan; staff (`lending.loans.create`) start the usual application with it (`loan_request_id`), or refuse and block, and see what a changed one said before; refuse whatever PostgreSQL would refuse before the number is looked at; 90 days' retention; `docs/specs/loan-request-link.md`.
 - **Built (retail and wholesale apart in the sales reports, issue #1817, ADR-255, FR-RET-156):** no migration, no permission, no setting. `retail_sale_lines.price_list_id` decides, line by
   line; no list is Retail. `sold_as` on `GET /retail/reports/sales-analysis` (net of returns, with the items) and as a level and a filter of `GET /retail/sales/summary` (as its total
   counts). **Never split by the sale's own list**: an item the list has no price for is Retail. Nothing is sent or drawn when nothing was sold at a list. Tests: `RetailSoldAsIT`,

@@ -85,6 +85,17 @@ final class LoanRequestApi {
     @Schema(name = "LoanRequestMember", description = "A member whose main phone number is the one in the request")
     record Match(UUID memberId, String memberNo, String fullName, String status) {}
 
+    @Schema(name = "LoanRequestVersion", description = "What an open request said before a later sending changed it")
+    record Version(
+            Instant sentAt,
+            String fullName,
+            long amountMinor,
+            String currency,
+            String purposeCategory,
+            String purposeText,
+            int termCount,
+            String termUnit) {}
+
     @Schema(name = "LoanRequest")
     record Detail(
             UUID id,
@@ -100,6 +111,12 @@ final class LoanRequestApi {
             int timesSent,
             Instant firstSentAt,
             Instant lastSentAt,
+
+            @Schema(
+                    description = "What it said before it was changed, the oldest first: the first version and the last"
+                            + " four; empty when it was never changed")
+            List<Version> earlier,
+
             Instant decidedAt,
             String decidedByName,
             UUID loanId,

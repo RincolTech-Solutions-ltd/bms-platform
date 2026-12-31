@@ -151,6 +151,7 @@ function AskFields({ business, currency, draft, setDraft, send, failed, onSent, 
       </div>
       <p>
         When you tap Send, {business} gets these details so that they can call you about a loan. If no loan is started, your request is deleted within 6 months.
+        If they block your number, they keep the number until they unblock it.
       </p>
       {failure && <p role="alert" className="alert alert-danger">{failure}</p>}
       <BusyButton className="btn-primary btn-lg" busy={busy}>Send</BusyButton>

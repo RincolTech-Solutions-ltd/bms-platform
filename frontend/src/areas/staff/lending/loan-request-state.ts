@@ -18,11 +18,16 @@ export function sentShort(iso: string | undefined, today: string = businessToday
   return day === today ? clockTime(iso) : day.slice(0, 4) === today.slice(0, 4) ? showDayMonth(day) : showDate(day);
 }
 
+/** "today at 14:05", "on 5 Sep 2026 at 14:05". */
+export function whenWords(iso: string, today: string = businessToday()): string {
+  const day = businessToday(new Date(iso), businessZone());
+  return `${day === today ? 'today' : `on ${showDate(day)}`} at ${clockTime(iso)}`;
+}
+
 /** "Sent today at 14:05", "Sent 3 times, last on 5 Sep 2026 at 14:05". */
 export function sentWords(r: Pick<LoanRequestListItem, 'last_sent_at' | 'times_sent'>, today: string = businessToday()): string {
   if (!r.last_sent_at) return '';
-  const day = businessToday(new Date(r.last_sent_at), businessZone());
-  const when = `${day === today ? 'today' : `on ${showDate(day)}`} at ${clockTime(r.last_sent_at)}`;
+  const when = whenWords(r.last_sent_at, today);
   return (r.times_sent ?? 1) > 1 ? `Sent ${r.times_sent} times, last ${when}` : `Sent ${when}`;
 }
 
@@ -39,13 +44,15 @@ export type NextStep =
   | { kind: 'member'; id: string; name: string; no: string }
   | { kind: 'inactive'; id: string; name: string; no: string }
   | { kind: 'several' }
+  /** Members share the number and none of them is active, so there is nobody to choose. */
+  | { kind: 'none-active' }
   | { kind: 'elsewhere' }
   | { kind: 'new' };
 
 export function nextStep(r: LoanRequest): NextStep {
   const members = r.members ?? [];
   const one = members[0];
-  if (members.length > 1) return { kind: 'several' };
+  if (members.length > 1) return { kind: members.some((m) => m.status === 'active') ? 'several' : 'none-active' };
   if (one) return { kind: one.status === 'active' ? 'member' : 'inactive', id: one.member_id ?? '', name: one.full_name ?? '', no: one.member_no ?? '' };
   return { kind: r.member_elsewhere ? 'elsewhere' : 'new' };
 }

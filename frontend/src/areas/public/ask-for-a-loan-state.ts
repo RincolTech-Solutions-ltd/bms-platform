@@ -26,16 +26,19 @@ const LONGEST = 520;
 
 const minorOf = (d: AskDraft, currency: string): number => Number(d.amount || '0') * 10 ** (exponentOf(currency) ?? 2);
 
+/** What was typed or pasted, without control characters and half characters (an emoji cut at the box's limit): the server refuses those. */
+const plain = (text: string): string => text.replace(/\p{Cc}/gu, ' ').replace(/\p{Cs}/gu, '').replace(/ {2,}/g, ' ').trim();
+
 /** What is missing or wrong, by the request's own field names. */
 export function askProblems(d: AskDraft, currency: string): Record<string, string> {
   const out: Record<string, string> = {};
-  if (d.name.trim() === '') out.full_name = 'Type your name.';
+  if (plain(d.name) === '') out.full_name = 'Type your name.';
   if (d.phone.trim() === '') out.phone = 'Type your phone number.';
   else if (phoneProblem(d.phone)) out.phone = phoneProblem(d.phone) as string;
   if (minorOf(d, currency) <= 0) out.amount_minor = 'Type how much you need.';
   else if (!Number.isSafeInteger(minorOf(d, currency))) out.amount_minor = 'Type a smaller amount.';
   if (d.purpose === '') out.purpose_category = 'Choose what it is for.';
-  if (d.purpose === 'other' && d.purposeText.trim() === '') out.purpose_text = 'Say what it is for.';
+  if (d.purpose === 'other' && plain(d.purposeText) === '') out.purpose_text = 'Say what it is for.';
   if (Number(d.term || '0') <= 0) out.term_count = 'Type a number.';
   else if (Number(d.term) > LONGEST) out.term_count = 'Type a shorter time.';
   return out;
@@ -45,11 +48,11 @@ export function askProblems(d: AskDraft, currency: string): Record<string, strin
 export function askBody(d: AskDraft, currency: string, key: string): AskForm {
   return {
     request_key: key,
-    full_name: d.name.trim(),
+    full_name: plain(d.name),
     phone: d.phone.trim(),
     amount_minor: minorOf(d, currency),
     purpose_category: d.purpose,
-    purpose_text: d.purpose === 'other' ? d.purposeText.trim() : undefined,
+    purpose_text: d.purpose === 'other' ? plain(d.purposeText) : undefined,
     term_count: Number(d.term),
     term_unit: d.unit,
   };

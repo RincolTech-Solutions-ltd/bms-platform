@@ -107,7 +107,8 @@ side.
    written once) before it is served; if that cannot be written the request fails (issue #1489, ADR-014).
 5. User status is `active`.
 6. Tenant not `suspended` for state-changing methods, else 423 `tenant_suspended`. Staff sign-in,
-   MFA, refresh and sign-out stay open so staff can still read and export (FR-TEN-06).
+   MFA, refresh and sign-out stay open so staff can still read and export (FR-TEN-06). The public loan request is
+   passed on and answers 404 `not_open` itself, so a stranger learns no reason (ADR-256).
 7. Route's declared permission is held (chapter 8), else 403 `permission_denied`.
 8. Branch scope: the target record's branch is within the principal's scope, else 404
    `not_found` (a record outside scope is indistinguishable from a missing one).
@@ -1234,11 +1235,11 @@ Built (#1823, ADR-256, `docs/specs/loan-request-link.md`). The two public routes
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | GET | `/lending/public/loan-requests` | public | `PublicLoanRequestPage` `{open, business_name, currency}` |
-| POST | `/lending/public/loan-requests` | public | `{request_key, full_name, phone, amount_minor, purpose_category, purpose_text?, term_count, term_unit}`. 202 `{message}`, the same words and about the same time (at least 400 ms) whether the number is a member's, has an open request, is blocked or sends too often. The same `request_key` again changes nothing; another request of the same number replaces the open one. 422 field codes `invalid_phone`, `required` (`purpose_text` when the purpose is `other`); 404 `not_open`; 429 `rate_limited` (30 an hour from one address) or `too_many_today` (200 new requests in a day for the business) |
-| GET | `/lending/loan-requests` | `lending.loans.create` | `status` (`new` by default, `taken`, `refused`; else 422 `invalid_status`), `limit`, `cursor`; newest first, without the phone number |
+| POST | `/lending/public/loan-requests` | public | `{request_key, full_name, phone, amount_minor, purpose_category, purpose_text?, term_count, term_unit}`. 202 `{message}`, the same words and about the same time (at least 400 ms) whether the number is a member's, has an open request, is blocked or sends too often. The same `request_key` again changes nothing; another request of the same number replaces the open one. 422 field codes `invalid_phone`, `invalid_text` (`full_name` or `purpose_text` holds a control character or half a surrogate pair), `required` (`purpose_text` when the purpose is `other`), all before the number is looked at; 404 `not_open` when the link is off and when the business is suspended, has ended or is closing (never 423); 429 `rate_limited` (30 an hour from one address) or `too_many_today` (40 in 24 hours from one address, or 200 new requests in 24 hours for the business) |
+| GET | `/lending/loan-requests` | `lending.loans.create` | `status` (`new` by default, `taken`, `refused`; else 422 `invalid_status`), `limit`, `cursor`; the last sent first, without the phone number |
 | GET | `/lending/loan-requests/summary` | `lending.loans.create` | `{open, link, waiting}` |
 | PUT | `/lending/loan-requests/settings` | `core.settings.manage` | `{open}`; audited; the summary |
-| GET | `/lending/loan-requests/{request_id}` | `lending.loans.create` | `LoanRequest`: the details, `members` with this number the caller may read, `member_elsewhere` when one is at a branch they may not read, `blocked`, and once answered `decided_at`, `decided_by_name`, `loan_id`, `loan_no` |
+| GET | `/lending/loan-requests/{request_id}` | `lending.loans.create` | `LoanRequest`: the details, `earlier` (what it said before it was changed, the oldest first: the first version and the last four), `members` with this number the caller may read, `member_elsewhere` when one is at a branch they may not read, `blocked`, and once answered `decided_at`, `decided_by_name`, `loan_id`, `loan_no` |
 | POST | `/lending/loan-requests/{request_id}/refuse` | `lending.loans.create` | `{block_phone?}`; 409 `loan_request_answered` when it is answered already |
 | GET | `/lending/loan-requests/blocked` | `lending.loans.create` | The blocked numbers |
 | DELETE | `/lending/loan-requests/blocked/{block_id}` | `lending.loans.create` | Takes a block away |

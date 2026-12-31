@@ -93,7 +93,7 @@ class LoanRequestService implements LoanRequests {
         return new Page(
                 shown.stream().map(LoanRequestService::item).toList(),
                 more
-                        ? Cursor.encode(shown.getLast().firstSentAt() + "|"
+                        ? Cursor.encode(shown.getLast().lastSentAt() + "|"
                                 + shown.getLast().id())
                         : null);
     }
@@ -121,6 +121,7 @@ class LoanRequestService implements LoanRequests {
                 r.timesSent(),
                 r.firstSentAt(),
                 r.lastSentAt(),
+                repo.versions(r.id()),
                 r.decidedAt(),
                 r.decidedByName(),
                 r.loanId(),

@@ -1,13 +1,15 @@
 -- V209: a customer asks for a loan online (issue #1823, ADR-256). V208 is the highest version on main and no open pull request holds a
 -- migration (1 January 2027); the number is checked again at merge (ADR-206).
 --
--- Expand only, safe on a populated database: three new tenant tables with row-level security, and the lending eraser replaced by itself
--- plus the deletion of two of them, and one new function for the nightly deletion. No existing table or column is touched and no permission is added. The release before this one
+-- Expand only, safe on a populated database: four new tenant tables with row-level security, and the lending eraser replaced by itself
+-- plus the deletion of three of them, and one new function for the nightly deletion. No existing table or column is touched and no permission is added. The release before this one
 -- never reads the tables. The lock cost is SHARE ROW EXCLUSIVE on `tenants` and `lending_loans` (the foreign keys) for the milliseconds the
 -- file runs, given up after 5 seconds.
 --
 -- PRIVACY: a request holds the name and phone number of a person who may be nobody's customer. It is deleted 90 days after it was
--- answered or last sent (lending.loan-request-retention), and with the business.
+-- answered, or after it was last sent when nobody answered (lending.loan-request-retention), and with the business. A request answered on
+-- its last day is so kept nearly twice 90 days, and the page says "within 6 months". A blocked number is kept until staff unblock it, and the
+-- page says that too.
 
 SET LOCAL lock_timeout = '5s';
 
@@ -51,12 +53,34 @@ CREATE TABLE lending_loan_requests (
 );
 -- One open request for one phone number, whatever is sent at the same moment.
 CREATE UNIQUE INDEX lending_loan_requests_one_open ON lending_loan_requests (tenant_id, phone_e164) WHERE status = 'new';
-CREATE INDEX lending_loan_requests_by_status ON lending_loan_requests (tenant_id, status, first_sent_at DESC, id DESC);
+CREATE INDEX lending_loan_requests_by_status ON lending_loan_requests (tenant_id, status, last_sent_at DESC, id DESC);
 CREATE INDEX lending_loan_requests_by_phone ON lending_loan_requests (tenant_id, phone_e164);
 CREATE INDEX lending_loan_requests_by_day ON lending_loan_requests (tenant_id, first_sent_at);
 CREATE INDEX lending_loan_requests_by_loan ON lending_loan_requests (tenant_id, loan_id) WHERE loan_id IS NOT NULL;
 SELECT bms_apply_tenant_rls('lending_loan_requests');
 SELECT bms_grant_app('lending_loan_requests', 'SELECT, INSERT, UPDATE, DELETE');
+
+-- What an open request said before a later sending changed it: whoever knows a number can change its request, so staff see both. The first
+-- version and the last four are kept, and they go with their request.
+CREATE TABLE lending_loan_request_versions (
+    tenant_id        uuid         NOT NULL REFERENCES tenants (id),
+    request_id       uuid         NOT NULL,
+    -- Which sending it was: the times_sent of the request while it said this.
+    version_no       integer      NOT NULL CHECK (version_no > 0),
+    request_key      uuid         NOT NULL,
+    sent_at          timestamptz  NOT NULL,
+    full_name        varchar(120) NOT NULL,
+    amount_minor     bigint       NOT NULL CHECK (amount_minor > 0 AND amount_minor <= 1000000000000000),
+    currency         char(3)      NOT NULL CHECK (currency ~ '^[A-Z]{3}$'),
+    purpose_category text         NOT NULL,
+    purpose_text     varchar(200),
+    term_count       smallint     NOT NULL CHECK (term_count BETWEEN 1 AND 520),
+    term_unit        text         NOT NULL CHECK (term_unit IN ('week', 'month')),
+    PRIMARY KEY (tenant_id, request_id, version_no),
+    FOREIGN KEY (tenant_id, request_id) REFERENCES lending_loan_requests (tenant_id, id) ON DELETE CASCADE
+);
+SELECT bms_apply_tenant_rls('lending_loan_request_versions');
+SELECT bms_grant_app('lending_loan_request_versions', 'SELECT, INSERT, DELETE');
 
 -- Phone numbers staff do not want to hear from again. What they send is dropped and they get the usual answer.
 CREATE TABLE lending_loan_request_blocks (
@@ -70,7 +94,7 @@ CREATE TABLE lending_loan_request_blocks (
 SELECT bms_apply_tenant_rls('lending_loan_request_blocks');
 SELECT bms_grant_app('lending_loan_request_blocks', 'SELECT, INSERT, DELETE');
 
--- The lending part of removing a closed business (V102), the same but for the two deletions before RETURN. CREATE OR REPLACE keeps its
+-- The lending part of removing a closed business (V102), the same but for the three deletions before RETURN. CREATE OR REPLACE keeps its
 -- owner and its grants.
 CREATE OR REPLACE FUNCTION lending_erase_personal_data() RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -105,6 +129,8 @@ BEGIN
     GET DIAGNOSTICS v_n = ROW_COUNT; v_rows := v_rows + v_n;
     UPDATE lending_insights_digest_settings SET email_recipients = '{}', telegram_chat_id = NULL WHERE tenant_id = v_tenant;
     GET DIAGNOSTICS v_n = ROW_COUNT; v_rows := v_rows + v_n;
+    DELETE FROM lending_loan_request_versions WHERE tenant_id = v_tenant;
+    GET DIAGNOSTICS v_n = ROW_COUNT; v_rows := v_rows + v_n;
     DELETE FROM lending_loan_requests WHERE tenant_id = v_tenant; GET DIAGNOSTICS v_n = ROW_COUNT; v_rows := v_rows + v_n;
     DELETE FROM lending_loan_request_blocks WHERE tenant_id = v_tenant;
     GET DIAGNOSTICS v_n = ROW_COUNT; v_rows := v_rows + v_n;
@@ -112,7 +138,8 @@ BEGIN
 END
 $$;
 
--- Nightly, for every business, also one that is suspended or has switched lending off: the page promises the customer that the details go.
+-- Nightly, for every business, also one that is suspended or has switched lending off: 90 days after the answer, or after the last sending when
+-- nobody answered. The earlier versions go with their request (ON DELETE CASCADE).
 CREATE FUNCTION lending_loan_requests_housekeeping() RETURNS integer
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE

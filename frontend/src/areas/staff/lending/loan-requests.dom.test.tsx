@@ -168,6 +168,27 @@ describe('one request', () => {
     expect(href(await screen.findByRole('link', { name: 'Test Borrower 02 (M000002)' }).then(() => 'Test Borrower 02 (M000002)'))).toContain('memberId=m2');
   });
 
+  it('of a number that members share, none of them active, says what to do and opens each of them', async () => {
+    open({ members: [{ ...asMember, status: 'exited' }, { ...asMember, member_id: 'm2', member_no: 'M000002', full_name: 'Test Borrower 02', status: 'blacklisted' }] });
+    expect(await screen.findByText('More than one member has this number, and none of them is active. Make the right one active first to start an application.')).toBeTruthy();
+    expect(screen.queryByText(/Choose who is asking/)).toBeNull();
+    expect(href('Open Test Borrower 02 (M000002)')).toBe('/staff/lending/members/m2');
+    expect(screen.queryByRole('link', { name: /Start the application|Add as a member/ })).toBeNull();
+    expect(button('Refuse')).toBeTruthy();
+  });
+
+  it('that was changed says so and shows what it said before', async () => {
+    open({ times_sent: 2, earlier: [{ sent_at: '2026-12-29T08:00:00Z', full_name: 'Test Borrower 07', amount_minor: 90_000, currency: 'UGX', purpose_category: 'other', purpose_text: 'A sewing machine', term_count: 6, term_unit: 'week' }] });
+    const before = await screen.findByRole('region', { name: 'Changed since it was first sent' });
+    for (const words of ['Test Borrower 07', '90,000', '6 weeks', 'A sewing machine', '29 Dec 2026']) expect(before.textContent).toContain(words);
+  });
+
+  it('that was never changed says nothing of it', async () => {
+    open({ earlier: [] });
+    await screen.findByText('No member has this number.');
+    expect(screen.queryByText(/Changed since/)).toBeNull();
+  });
+
   it('of a member elsewhere, or who is not active, starts nothing here', async () => {
     open({ member_elsewhere: true });
     expect(await screen.findByText(/a member at another branch/)).toBeTruthy();

@@ -38,7 +38,7 @@ class LoanRequestController {
     @GetMapping
     @RequiresPermission("lending.loans.create")
     @Operation(
-            summary = "Loan requests from the public link, the newest first; a request belongs to no branch",
+            summary = "Loan requests from the public link, the last sent first; a request belongs to no branch",
             operationId = "listLoanRequests")
     Page list(
             @RequestParam(name = "status", defaultValue = "new") String status,

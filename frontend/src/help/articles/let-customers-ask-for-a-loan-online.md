@@ -11,8 +11,9 @@ You share one link. A customer opens it on a phone, types what they need and sen
 
 1. Tap **More** at the bottom, then **Loan requests**. The owner taps **Switch on**. The link is off until then.
 2. Tap **Copy**, or **WhatsApp**. You can also print the link on a poster. New people and members can both use it.
-3. When a request comes, whoever takes loan applications gets a notification. Tap the request and call the customer.
+3. When a request comes, whoever takes loan applications gets a notification. Tap the request and call the customer. After 20 requests in one day the notifications stop until the next day, and the list still shows every request.
 4. If the number belongs to a member, tap **Start the application**. If not, tap **Add as a member** first. The details are filled in for you.
-5. To say no, tap **Refuse**. Turn on **Block this number too** if you want nothing more from that number.
+5. If a request says **Changed since it was first sent**, somebody sent it again with other details. Ask the customer which are right.
+6. To say no, tap **Refuse**. Turn on **Block this number too** if you want nothing more from that number.
 
-> A request is not a loan. It adds no member and no money until you save the application, and your usual approvals still apply. Requests are deleted 90 days after you answer them.
+> A request is not a loan. It adds no member and no money until you save the application, and your usual approvals still apply. A request is deleted 90 days after you answer it, or 90 days after it was last sent if nobody answers. A blocked number stays on your list until you tap **Unblock**.

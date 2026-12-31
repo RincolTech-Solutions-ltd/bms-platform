@@ -14,7 +14,7 @@ import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { purposeWords, termWords } from './application-state';
-import { nextStep, sentWords } from './loan-request-state';
+import { nextStep, requestPurpose, sentWords, whenWords } from './loan-request-state';
 import { CallButton } from './loan-top';
 import { LendingGate } from './loans';
 import { money } from './loan-state';
@@ -40,6 +40,27 @@ function Asked({ r, today }: { r: LoanRequest; today: string }) {
       <p>{purposeWords(r.purpose_category)}{r.purpose_text ? `: ${r.purpose_text}` : ''}</p>
       <p className="ln-muted">{sentWords(r, today)}</p>
       <CallButton phone={r.phone} name={r.full_name ?? 'the customer'} />
+    </section>
+  );
+}
+
+/** What it said before: whoever knows a number can send again for it, so staff see that the details are not the first ones. */
+function Changed({ r, today }: { r: LoanRequest; today: string }) {
+  if (!r.earlier?.length) return null;
+  return (
+    <section className="rt-card stack" aria-labelledby="changed-title">
+      <h2 id="changed-title">Changed since it was first sent</h2>
+      <p>The details above are the last ones sent. Ask the customer which are right.</p>
+      <ul className="ln-list">
+        {r.earlier.map((v) => (
+          <li key={v.sent_at} className="ln-asked">
+            <p className="ln-muted">Sent {whenWords(v.sent_at ?? '', today)}</p>
+            <p>{v.full_name}</p>
+            <p><strong className="num"><Amounts>{money(v.amount_minor, v.currency)}</Amounts></strong> over {termWords(v.term_count, v.term_unit)}</p>
+            <p>{requestPurpose(v)}</p>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -104,6 +125,12 @@ function Waiting({ r }: { r: LoanRequest }) {
             {(r.members ?? []).filter((m) => m.status === 'active').map((m) => <Link key={m.member_id} className="btn btn-block" {...applyWith(r, m.member_id)}>{m.full_name} ({m.member_no})</Link>)}
           </>
         )}
+        {next.kind === 'none-active' && (
+          <>
+            <p>More than one member has this number, and none of them is active. Make the right one active first to start an application.</p>
+            {(r.members ?? []).map((m) => <Link key={m.member_id} className="btn btn-block" to="/staff/lending/members/$memberId" params={{ memberId: m.member_id ?? '' }}>Open {m.full_name} ({m.member_no})</Link>)}
+          </>
+        )}
         {next.kind === 'new' && <p><Link {...applyWith(r)}>They are a member with another number</Link></p>}
       </section>
       {refusing ? <Refuse r={r} onClose={() => setRefusing(false)} /> : (
@@ -131,6 +158,7 @@ export function LoanRequestBody({ requestId }: { requestId: string }) {
       <Problem error={read.error} />
       {read.error && <button type="button" className="btn-block" onClick={() => void read.refetch()}>Try again</button>}
       {r && <Asked r={r} today={today} />}
+      {r && <Changed r={r} today={today} />}
       {r && (r.status === 'new' ? <Waiting r={r} /> : <Answered r={r} />)}
     </LendingGate>
   );

@@ -55,6 +55,16 @@ class JdbcAuditLog implements AuditLog {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(Entry entry, UUID actorUserId, String actorKind) {
+        write(entry, actorUserId, actorKind, RequestContext.clientIp());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordWithoutAddress(Entry entry) {
+        write(entry, null, "system", null);
+    }
+
+    private void write(Entry entry, UUID actorUserId, String actorKind, String clientIp) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("before", mask(entry.before()));
         data.put("after", mask(entry.after()));
@@ -71,7 +81,7 @@ class JdbcAuditLog implements AuditLog {
                 .param(entry.entityType())
                 .param(entry.entityId())
                 .param(RequestContext.requestId())
-                .param(RequestContext.clientIp())
+                .param(clientIp)
                 .param(toJson(data))
                 .update();
     }

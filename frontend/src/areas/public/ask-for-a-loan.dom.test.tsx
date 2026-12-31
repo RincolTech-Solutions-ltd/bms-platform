@@ -92,6 +92,18 @@ describe('asking for a loan from the link', () => {
     expect(screen.queryByText('Use a Uganda mobile number, for example 0712 345 678.')).toBeNull();
   });
 
+  it('sends plain text, whatever was pasted, and takes blank text for no answer', () => {
+    const typed = { ...BLANK_ASK, name: ' Test\u0000 Borrower\t01\ud83d', phone: '0700000001', amount: '1000', purpose: 'other', purposeText: 'A\u0007 test', term: '3' };
+    expect(askBody(typed, 'UGX', 'k')).toMatchObject({ full_name: 'Test Borrower 01', purpose_text: 'A test' });
+    expect(askProblems({ ...typed, name: '\u0000\u0007' }, 'UGX').full_name).toBe('Type your name.');
+  });
+
+  it('says how long the request is kept, and what a block keeps', async () => {
+    mount();
+    await screen.findByRole('button', { name: 'Send' });
+    expect(screen.getByRole('main').textContent).toContain('If no loan is started, your request is deleted within 6 months. If they block your number, they keep the number until they unblock it.');
+  });
+
   it('can be corrected after it was sent', async () => {
     mount();
     await fill();

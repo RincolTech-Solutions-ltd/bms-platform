@@ -9567,6 +9567,13 @@
           "decided_by_name" : {
             "type" : "string"
           },
+          "earlier" : {
+            "description" : "What it said before it was changed, the oldest first: the first version and the last four; empty when it was never changed",
+            "items" : {
+              "$ref" : "#/components/schemas/LoanRequestVersion"
+            },
+            "type" : "array"
+          },
           "first_sent_at" : {
             "format" : "date-time",
             "type" : "string"
@@ -9725,6 +9732,38 @@
             "description" : "Requests nobody has answered",
             "format" : "int64",
             "type" : "integer"
+          }
+        }
+      },
+      "LoanRequestVersion" : {
+        "description" : "What an open request said before a later sending changed it",
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "full_name" : {
+            "type" : "string"
+          },
+          "purpose_category" : {
+            "type" : "string"
+          },
+          "purpose_text" : {
+            "type" : "string"
+          },
+          "sent_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "term_count" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "term_unit" : {
+            "type" : "string"
           }
         }
       },
@@ -40184,7 +40223,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Loan requests from the public link, the newest first; a request belongs to no branch",
+        "summary" : "Loan requests from the public link, the last sent first; a request belongs to no branch",
         "tags" : [ "lending-loan-requests" ]
       }
     },
@@ -42650,7 +42689,7 @@
           "required" : true
         },
         "responses" : {
-          "200" : {
+          "202" : {
             "content" : {
               "application/json" : {
                 "schema" : {
@@ -42658,7 +42697,7 @@
                 }
               }
             },
-            "description" : "OK"
+            "description" : "Accepted"
           }
         },
         "summary" : "Ask for a loan without signing in; the answer never says what the business knows of the number (issue #1823)",

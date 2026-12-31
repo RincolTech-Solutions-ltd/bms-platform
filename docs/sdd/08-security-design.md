@@ -1345,7 +1345,10 @@ Detailed requirements are NFR-DP-01 to NFR-DP-08 in chapter 4. Design consequenc
   the `email` of a `core.user.invited` row is masked from then on.
 - Loan requests (ADR-256, issue #1823) hold the name, phone number and wish of a person who may have no other record here, typed by whoever
   opened the link, so nobody has proved the number is theirs. The public route never asks the members module about a number, answers the
-  same for every number, keeps nothing from a blocked one, and logs and audits ids only; the push notice names nobody. They are
+  same for every number, refuses text the database cannot hold before the number is looked at, keeps nothing from a blocked one, and logs
+  and audits ids only, with no internet address in the audit row of what a customer sent; the push notice names nobody. A link
+  that is off and a business that is not active answer alike. What an open request said before it was changed is kept and shown to staff. A blocked number is
+  kept until staff unblock it, and the page says so. Requests and their earlier versions are
   deleted 90 days after the answer (or after they were last sent), when the business closes, and are in the data download, their
   numbers left out of the weekly email copy.
 - Applications (ADR-024) hold a business contact's name, email and phone. Only platform operators

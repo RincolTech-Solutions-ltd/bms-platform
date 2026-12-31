@@ -21,12 +21,12 @@ export class AskError extends Error {
 }
 
 const FAILED = 'Your request was not sent. Check the connection and tap Send again.';
-const FIELD: Record<string, string> = { phone: 'Use a Uganda mobile number, for example 0712 345 678.', amount_minor: 'Type a smaller amount.', term_count: 'Type a shorter time.' };
+const FIELD: Record<string, string> = { full_name: 'Use letters and numbers only.', purpose_text: 'Use letters and numbers only.', phone: 'Use a Uganda mobile number, for example 0712 345 678.', amount_minor: 'Type a smaller amount.', term_count: 'Type a shorter time.' };
 
 function refusal(error: unknown, status: number, otherwise: string): AskError {
   const problem = problemOf(error);
-  // 404: the link is off, or the business does not lend; 423: the business is not active. The page says the same for each.
-  if (status === 404 || status === 423) return new AskError('This page is not open.', status, true);
+  // The link is off, or the business does not lend or is not active: the same for each.
+  if (status === 404) return new AskError('This page is not open.', status, true);
   if (problem.code === 'too_many_today') return new AskError('No more requests can be taken today. Try again tomorrow, or call the business.', status);
   if (status === 429) return new AskError('Too many tries from here. Wait a while and try again.', status);
   if (status === 422 || status === 400) {

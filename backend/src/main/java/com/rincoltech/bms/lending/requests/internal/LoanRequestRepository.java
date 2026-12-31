@@ -2,7 +2,7 @@ package com.rincoltech.bms.lending.requests.internal;
 
 import com.rincoltech.bms.kernel.Cursor;
 import com.rincoltech.bms.lending.requests.internal.LoanRequestApi.Blocked;
-import com.rincoltech.bms.lending.requests.internal.LoanRequestApi.Form;
+import com.rincoltech.bms.lending.requests.internal.LoanRequestApi.Version;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -36,6 +36,30 @@ class LoanRequestRepository {
             String decidedByName,
             UUID loanId,
             String loanNo) {}
+
+    /** What the customer says, all but the number. */
+    record Details(
+            String fullName,
+            long amountMinor,
+            String currency,
+            String purposeCategory,
+            String purposeText,
+            int termCount,
+            String termUnit) {}
+
+    enum Outcome {
+        NEW,
+        /** The open request says something else now. */
+        CHANGED,
+        SAME
+    }
+
+    record Stored(Outcome outcome, UUID id) {}
+
+    private record Open(UUID id, UUID lastKey, Details details) {}
+
+    /** Versions kept beside the first one. */
+    static final int LATER_VERSIONS = 4;
 
     private static final String ROW = """
             SELECT r.*, u.full_name AS decided_by_name, l.loan_no
@@ -88,47 +112,109 @@ class LoanRequestRepository {
 
     /** This very request came before, whatever became of it since. */
     boolean cameBefore(String phone, UUID key) {
-        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM lending_loan_requests WHERE phone_e164 = ? AND last_key = ?)")
-                .params(phone, key)
-                .query(Boolean.class)
-                .single();
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM lending_loan_requests r
+                                        WHERE r.phone_e164 = ?
+                                          AND (r.last_key = ?
+                                               OR EXISTS (SELECT 1 FROM lending_loan_request_versions v
+                                                           WHERE v.tenant_id = r.tenant_id AND v.request_id = r.id AND v.request_key = ?)))
+                        """).params(phone, key, key).query(Boolean.class).single();
     }
 
-    /**
-     * Stores a request, or puts its details over those of the number's open one.
-     *
-     * @return the id of a request that is new; empty when an open one was changed or was sent with this key already
-     */
-    Optional<UUID> store(Form f, String phone, String purposeText, String currency, Instant at) {
-        UUID id = UUID.randomUUID();
+    /** Stores a request, or puts its details over those of the number's open one, which keeps what it said before. */
+    Stored store(Details d, String phone, UUID key, Instant at) {
+        for (int i = 0; i < 3; i++) {
+            Optional<Open> open = lockOpen(phone);
+            if (open.isPresent()) {
+                return change(open.get(), d, key, at);
+            }
+            Optional<UUID> made = insert(d, phone, key, at);
+            if (made.isPresent()) {
+                return new Stored(Outcome.NEW, made.get());
+            }
+            // Another request of the number was stored between the two statements: it is the open one now.
+        }
+        throw new IllegalStateException("the open request of a number changed three times in a moment");
+    }
+
+    private Optional<Open> lockOpen(String phone) {
+        return jdbc.sql("SELECT * FROM lending_loan_requests WHERE phone_e164 = ? AND status = 'new' FOR UPDATE")
+                .param(phone)
+                .query((rs, n) ->
+                        new Open(rs.getObject("id", UUID.class), rs.getObject("last_key", UUID.class), details(rs)))
+                .optional();
+    }
+
+    private Optional<UUID> insert(Details d, String phone, UUID key, Instant at) {
         return jdbc.sql("""
                         INSERT INTO lending_loan_requests (id, tenant_id, full_name, phone_e164, amount_minor, currency,
                             purpose_category, purpose_text, term_count, term_unit, last_key, first_sent_at, last_sent_at)
                         VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                        ON CONFLICT (tenant_id, phone_e164) WHERE status = 'new' DO UPDATE
-                           SET full_name = excluded.full_name, amount_minor = excluded.amount_minor, currency = excluded.currency,
-                               purpose_category = excluded.purpose_category, purpose_text = excluded.purpose_text,
-                               term_count = excluded.term_count, term_unit = excluded.term_unit, last_key = excluded.last_key,
-                               last_sent_at = excluded.last_sent_at, times_sent = lending_loan_requests.times_sent + 1
-                         WHERE lending_loan_requests.last_key <> excluded.last_key
+                        ON CONFLICT (tenant_id, phone_e164) WHERE status = 'new' DO NOTHING
                         RETURNING id
                         """)
                 .params(
-                        id,
-                        f.fullName().strip(),
+                        UUID.randomUUID(),
+                        d.fullName(),
                         phone,
-                        f.amountMinor(),
-                        currency,
-                        f.purposeCategory(),
-                        purposeText,
-                        f.termCount(),
-                        f.termUnit(),
-                        f.requestKey(),
+                        d.amountMinor(),
+                        d.currency(),
+                        d.purposeCategory(),
+                        d.purposeText(),
+                        d.termCount(),
+                        d.termUnit(),
+                        key,
                         Timestamp.from(at),
                         Timestamp.from(at))
                 .query(UUID.class)
-                .optional()
-                .filter(id::equals);
+                .optional();
+    }
+
+    private Stored change(Open open, Details d, UUID key, Instant at) {
+        if (open.lastKey().equals(key)) {
+            return new Stored(Outcome.SAME, open.id());
+        }
+        boolean changed = !open.details().equals(d);
+        if (changed) {
+            keepVersion(open.id());
+        }
+        jdbc.sql("""
+                        UPDATE lending_loan_requests
+                           SET full_name = ?, amount_minor = ?, currency = ?, purpose_category = ?, purpose_text = ?, term_count = ?,
+                               term_unit = ?, last_key = ?, last_sent_at = ?, times_sent = times_sent + 1
+                         WHERE id = ?
+                        """)
+                .params(
+                        d.fullName(),
+                        d.amountMinor(),
+                        d.currency(),
+                        d.purposeCategory(),
+                        d.purposeText(),
+                        d.termCount(),
+                        d.termUnit(),
+                        key,
+                        Timestamp.from(at),
+                        open.id())
+                .update();
+        return new Stored(changed ? Outcome.CHANGED : Outcome.SAME, open.id());
+    }
+
+    /** Keeps what the request says now, and of all it said the first and the last {@link #LATER_VERSIONS}. */
+    private void keepVersion(UUID id) {
+        jdbc.sql("""
+                        INSERT INTO lending_loan_request_versions (tenant_id, request_id, version_no, request_key, sent_at, full_name,
+                            amount_minor, currency, purpose_category, purpose_text, term_count, term_unit)
+                        SELECT tenant_id, id, times_sent, last_key, last_sent_at, full_name, amount_minor, currency, purpose_category,
+                               purpose_text, term_count, term_unit
+                          FROM lending_loan_requests WHERE id = ?
+                        """).param(id).update();
+        jdbc.sql("""
+                        DELETE FROM lending_loan_request_versions
+                         WHERE request_id = ?
+                           AND version_no > (SELECT min(version_no) FROM lending_loan_request_versions WHERE request_id = ?)
+                           AND version_no NOT IN (SELECT version_no FROM lending_loan_request_versions WHERE request_id = ?
+                                                   ORDER BY version_no DESC LIMIT ?)
+                        """).params(id, id, id, LATER_VERSIONS).update();
     }
 
     boolean blocked(String phone) {
@@ -146,15 +232,15 @@ class LoanRequestRepository {
                 .single();
     }
 
-    /** The newest first, {@code limit} at most, after the row of the cursor when there is one. */
+    /** The last sent first, {@code limit} at most, after the row of the cursor when there is one. */
     List<Row> page(String status, Cursor.Key after, int limit) {
         Timestamp at = after == null ? null : Timestamp.from(after.at());
         UUID id = after == null ? null : after.id();
         return jdbc.sql(ROW + """
                          WHERE r.status = ?
                            AND (CAST(? AS timestamptz) IS NULL
-                                OR (r.first_sent_at, r.id) < (CAST(? AS timestamptz), CAST(? AS uuid)))
-                         ORDER BY r.first_sent_at DESC, r.id DESC
+                                OR (r.last_sent_at, r.id) < (CAST(? AS timestamptz), CAST(? AS uuid)))
+                         ORDER BY r.last_sent_at DESC, r.id DESC
                          LIMIT ?
                         """)
                 .params(status, at, at, id, limit)
@@ -167,6 +253,25 @@ class LoanRequestRepository {
                 .param(id)
                 .query(LoanRequestRepository::row)
                 .optional();
+    }
+
+    /** What the request said before it was changed, the oldest first. */
+    List<Version> versions(UUID id) {
+        return jdbc.sql("SELECT * FROM lending_loan_request_versions WHERE request_id = ? ORDER BY version_no")
+                .param(id)
+                .query((rs, n) -> {
+                    Details d = details(rs);
+                    return new Version(
+                            rs.getTimestamp("sent_at").toInstant(),
+                            d.fullName(),
+                            d.amountMinor(),
+                            d.currency(),
+                            d.purposeCategory(),
+                            d.purposeText(),
+                            d.termCount(),
+                            d.termUnit());
+                })
+                .list();
     }
 
     /** Answers an open request; false when it is not open (any more). */
@@ -210,6 +315,17 @@ class LoanRequestRepository {
                         .param(id)
                         .update()
                 == 1;
+    }
+
+    private static Details details(ResultSet rs) throws SQLException {
+        return new Details(
+                rs.getString("full_name"),
+                rs.getLong("amount_minor"),
+                rs.getString("currency"),
+                rs.getString("purpose_category"),
+                rs.getString("purpose_text"),
+                rs.getInt("term_count"),
+                rs.getString("term_unit"));
     }
 
     private static Row row(ResultSet rs, int n) throws SQLException {

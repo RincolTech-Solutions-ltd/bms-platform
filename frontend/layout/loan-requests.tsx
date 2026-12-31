@@ -46,7 +46,13 @@ const request = (i: number, over: Partial<LoanRequest> = {}): LoanRequest => ({
 const asMember = { member_id: 'm1', member_no: 'M000201', full_name: NAMES[0], status: 'active' };
 const link = 'https://test-lender.example.com/ask-for-a-loan';
 const none = ['staff-empty', 'staff-off', 'staff-off-clerk'].includes(which);
+const earlier = [
+  { sent_at: sentOn(3), full_name: NAMES[0], amount_minor: 200_000, currency: 'UGX', purpose_category: 'business', term_count: 3, term_unit: 'month' },
+  { sent_at: sentOn(2), full_name: 'Test Borrower With A Rather Long Name 02', amount_minor: 12_500_000, currency: 'UGX', purpose_category: 'other', purpose_text: 'A sewing machine and the cloth for the first orders', term_count: 12, term_unit: 'month' },
+];
 const ONE: Record<string, LoanRequest> = {
+  'one-changed': request(0, { times_sent: 3, earlier, members: [asMember] }),
+  'one-none-active': request(0, { members: [{ ...asMember, status: 'exited' }, { ...asMember, member_id: 'm2', member_no: 'M000202', full_name: NAMES[1], status: 'exited' }] }),
   'one-member': request(0, { members: [asMember] }), 'one-new': request(1), refuse: request(1), application: request(0, { members: [asMember] }), 'member-new': request(0),
   'one-taken': request(0, { status: 'taken', loan_id: 'l1', loan_no: 'LN000207', decided_at: sentOn(0), decided_by_name: 'Test Officer 01', members: [asMember] }),
 };
@@ -85,7 +91,7 @@ const PUBLIC: Record<string, () => ReactElement> = {
 };
 const STAFF: Record<string, [string, () => ReactElement]> = {
   ...Object.fromEntries(['staff', 'staff-empty', 'staff-off', 'staff-off-clerk', 'staff-failed'].map((p) => [p, ['requests', () => <LoanRequests />]])),
-  ...Object.fromEntries(['one-member', 'one-new', 'one-taken', 'refuse'].map((p) => [p, ['requests/r1', () => <LoanRequestBody requestId="r1" />]])),
+  ...Object.fromEntries(['one-member', 'one-new', 'one-changed', 'one-none-active', 'one-taken', 'refuse'].map((p) => [p, ['requests/r1', () => <LoanRequestBody requestId="r1" />]])),
   application: ['applications/new', () => <LendingGate title="New loan application" form><NewApplicationBody memberId="m1" requestId="r0" /></LendingGate>],
   'member-new': ['members/new', () => <MembersGate title="Add a member" form><MemberFromRequest requestId="r0" /></MembersGate>],
 };
