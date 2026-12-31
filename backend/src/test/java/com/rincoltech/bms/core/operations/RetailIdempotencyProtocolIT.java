@@ -9,6 +9,7 @@ import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
 import com.rincoltech.bms.testsupport.KeyOwnership;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -95,6 +96,42 @@ class RetailIdempotencyProtocolIT extends IntegrationTest {
         assertThat(other.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(other.getBody().get("code").asString()).isEqualTo("idempotency_key_reused");
         assertThat(cb.accountMovement("operating_expenses", hq)).isEqualTo(12_000);
+    }
+
+    /** Issue #1793: two tabs of one phone hold the same entry and send it at the same moment, five times over. */
+    @Test
+    void twoTabsThatSendOneEntryAtOnceRecordItOnce() {
+        for (int round = 1; round <= 5; round++) {
+            List<ResponseEntity<JsonNode>> answers = bothAtOnce(expense(12_000), expense(12_000));
+            assertThat(answers).allSatisfy(r -> assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CREATED));
+            assertThat(RetailTestSupport.id(answers.get(0))).isEqualTo(RetailTestSupport.id(answers.get(1)));
+            assertThat(cb.accountMovement("operating_expenses", hq)).isEqualTo(12_000L * round);
+        }
+    }
+
+    /** The same with the amount changed in one tab: one of the two is recorded and the other one is refused. */
+    @Test
+    void twoTabsThatSendOneEntryAtOnceWithOneOfThemChangedRecordOneAndRefuseTheOther() {
+        long recorded = 0;
+        for (int round = 1; round <= 5; round++) {
+            List<ResponseEntity<JsonNode>> answers = bothAtOnce(expense(12_000), expense(13_000));
+            boolean first = answers.get(0).getStatusCode().equals(HttpStatus.CREATED);
+            ResponseEntity<JsonNode> refused = answers.get(first ? 1 : 0);
+            assertThat(answers.get(first ? 0 : 1).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+            assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+            assertThat(refused.getBody().get("code").asString()).isEqualTo("idempotency_key_reused");
+            recorded += first ? 12_000 : 13_000;
+            assertThat(cb.accountMovement("operating_expenses", hq)).isEqualTo(recorded);
+        }
+    }
+
+    private List<ResponseEntity<JsonNode>> bothAtOnce(Object one, Object other) {
+        String key = "idem-" + UUID.randomUUID();
+        CompletableFuture<ResponseEntity<JsonNode>> first =
+                CompletableFuture.supplyAsync(() -> post("/expenses", one, key));
+        CompletableFuture<ResponseEntity<JsonNode>> second =
+                CompletableFuture.supplyAsync(() -> post("/expenses", other, key));
+        return List.of(first.join(), second.join());
     }
 
     @Test
