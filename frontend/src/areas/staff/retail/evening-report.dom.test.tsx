@@ -56,6 +56,17 @@ function openPage(me = admin) {
 }
 
 describe('the Evening report page', () => {
+  it('says what was sold at each price list beside the total, only when something was (issue #1817)', async () => {
+    report.mockResolvedValueOnce({ ...LIVE, sold_at_lists: [{ name: 'Wholesale', sales_minor: 48_000 }] });
+    openPage();
+    const label = await screen.findByText('Wholesale sales');
+    expect(label.closest('.key-figure-row')?.textContent).toContain('UGX 48,000');
+    cleanup();
+    openPage();
+    await screen.findByText('Top items');
+    expect(screen.queryByText('Wholesale sales')).toBeNull();
+  });
+
   it('says No sales yet today for an answer just read, and Not known yet once a newer read failed (issue #1410)', async () => {
     const none = { ...LIVE, business_date: businessToday(), total: { ...LIVE.total, sales_minor: 0, sale_count: 0 }, sent_copy_at: undefined };
     report.mockResolvedValueOnce(none as never);

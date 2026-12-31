@@ -112,7 +112,15 @@ class EveningFiguresService implements EveningFigures {
         }
         if (ids.isEmpty()) {
             return new Day(
-                    date, tenant.profile().currency(), days, List.of(), List.of(), List.of(), List.of(), List.of());
+                    date,
+                    tenant.profile().currency(),
+                    days,
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of(),
+                    List.of());
         }
         Map<UUID, String> names = new LinkedHashMap<>();
         shops.forEach(s -> names.put(s.id(), s.name()));
@@ -150,7 +158,11 @@ class EveningFiguresService implements EveningFigures {
             cancels.add(cancel("returned", e));
         }
         cancels.sort(Comparator.comparing(Cancel::at).reversed());
-        return new Day(date, tenant.profile().currency(), days, top, runningOut, owing, sellers, cancels);
+        List<SoldAtList> soldAtLists = analysis.soldAs(ids, date, date).stream()
+                .filter(a -> a.id() != null && a.sales() > 0)
+                .map(a -> new SoldAtList(a.label(), a.sales()))
+                .toList();
+        return new Day(date, tenant.profile().currency(), days, top, runningOut, owing, sellers, cancels, soldAtLists);
     }
 
     @Override

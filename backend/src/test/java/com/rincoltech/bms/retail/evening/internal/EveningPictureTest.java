@@ -201,6 +201,7 @@ class EveningPictureTest {
                 null,
                 null,
                 FiguresCover.named(
-                        r.shops().stream().map(EveningApi.ShopDay::name).toList(), of, closedLeftOut));
+                        r.shops().stream().map(EveningApi.ShopDay::name).toList(), of, closedLeftOut),
+                List.of());
     }
 }

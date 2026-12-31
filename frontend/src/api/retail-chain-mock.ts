@@ -7,10 +7,10 @@ import { summariseSales } from './retail-summary-mock';
 // apart, profit exists only for a session holding retail.profit.read, groups are bounded and the rest is reached by
 // next_to (year, month, day) or next_offset.
 
-const LEVELS: SummaryLevel[] = ['branch', 'year', 'month', 'seller', 'day', 'method', 'category', 'item', 'variant'];
+const LEVELS: SummaryLevel[] = ['branch', 'year', 'month', 'seller', 'day', 'method', 'sold_as', 'category', 'item', 'variant'];
 const METHODS = ['cash', 'mobile_money', 'bank', 'credit'] as const;
 const METHOD_LABELS: Record<string, string> = { cash: 'Cash', mobile_money: 'Mobile money', bank: 'Bank', credit: 'Credit' };
-const BOUND: Record<SummaryLevel, number> = { year: 20, month: 12, day: 31, branch: 100, seller: 50, method: 50, category: 50, item: 50, variant: 50 };
+const BOUND: Record<SummaryLevel, number> = { year: 20, month: 12, day: 31, branch: 100, seller: 50, method: 50, sold_as: 50, category: 50, item: 50, variant: 50 };
 
 /** What the mock knows of the world around a sale. */
 export interface ChainContext {
@@ -21,6 +21,8 @@ export interface ChainContext {
   product: (id: string | undefined) => { name: string; categoryId: string; categoryName: string; familyId?: string; familyName?: string } | undefined;
   /** Whether the tenant has an item with sizes and colours: only then is the variant level offered. */
   variants?: boolean;
+  /** Whether the tenant ever made a price list: only then is the sold_as level offered (issue #1817). */
+  priceLists?: boolean;
 }
 
 type Line = NonNullable<Sale['lines']>[number];
@@ -36,8 +38,8 @@ export function summariseChain(sales: Sale[], q: SalesSummaryQuery, ctx: ChainCo
   const chain = q.chain ?? [q.level];
   const at = chain.indexOf(q.level);
   const next = at >= 0 ? chain[at + 1] : undefined;
-  const wrap = (s: SalesSummary): SalesSummary => ({ ...s, group_by: q.level, levels: chain, available_levels: LEVELS.filter((l) => ctx.variants || l !== 'variant'), ...(next ? { next_level: next } : {}) });
-  const overLines = q.level === 'category' || q.level === 'item' || q.level === 'variant' || !!q.categoryId || !!q.itemId;
+  const wrap = (s: SalesSummary): SalesSummary => ({ ...s, group_by: q.level, levels: chain, available_levels: LEVELS.filter((l) => (ctx.variants || l !== 'variant') && (l !== 'sold_as' || ctx.priceLists)), ...(next ? { next_level: next } : {}) });
+  const overLines = q.level === 'category' || q.level === 'item' || q.level === 'variant' || q.level === 'sold_as' || !!q.categoryId || !!q.itemId || !!q.soldAs;
   if (!overLines && (q.level === 'year' || q.level === 'month' || q.level === 'day')) {
     const r = summariseSales(sales, q.level, ctx.profit);
     return wrap({ ...r, items: (r.items ?? []).map((g) => ({ ...g, key: g.period, label: g.period })) });
@@ -45,7 +47,7 @@ export function summariseChain(sales: Sale[], q: SalesSummaryQuery, ctx: ChainCo
   const entries: Entry[] = sales.flatMap((sale) => {
     if (!overLines) return [{ sale }];
     return (sale.lines ?? [])
-      .filter((l) => (!q.itemId || l.product_id === q.itemId || ctx.product(l.product_id)?.familyId === q.itemId) && (!q.categoryId || ctx.product(l.product_id)?.categoryId === q.categoryId))
+      .filter((l) => (!q.itemId || l.product_id === q.itemId || ctx.product(l.product_id)?.familyId === q.itemId) && (!q.categoryId || ctx.product(l.product_id)?.categoryId === q.categoryId) && (!q.soldAs || (l.price?.price_list_id ?? 'retail') === q.soldAs))
       .map((line) => ({ sale, line }));
   });
   const keyOf = (e: Entry): { key: string; label: string; from?: string; to?: string } => {
@@ -57,6 +59,8 @@ export function summariseChain(sales: Sale[], q: SalesSummaryQuery, ctx: ChainCo
       case 'method': return { key: e.sale.payment_method ?? '', label: METHOD_LABELS[e.sale.payment_method ?? ''] ?? 'Unknown' };
       case 'category': { const p = ctx.product(e.line?.product_id); return { key: p?.categoryId ?? 'unknown', label: p?.categoryName ?? 'Unknown' }; }
       case 'item': { const p = ctx.product(e.line?.product_id); return p?.familyId ? { key: p.familyId, label: p.familyName ?? p.name } : { key: e.line?.product_id ?? '', label: e.line?.description ?? p?.name ?? 'Unknown' }; }
+      // Issue #1817: by the price list that gave the line its price; anything else is Retail.
+      case 'sold_as': return e.line?.price?.price_list_id ? { key: e.line.price.price_list_id, label: e.line.price.price_list ?? 'Unknown' } : { key: 'retail', label: 'Retail' };
       case 'variant': return { key: e.line?.product_id ?? '', label: ctx.product(e.line?.product_id)?.name ?? e.line?.description ?? 'Unknown' };
       case 'year': return { key: date.slice(0, 4), label: date.slice(0, 4), from: `${date.slice(0, 4)}-01-01`, to: `${date.slice(0, 4)}-12-31` };
       case 'month': return { key: date.slice(0, 7), label: date.slice(0, 7), from: `${date.slice(0, 7)}-01`, to: `${date.slice(0, 7)}-${new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0)).getUTCDate()}` };
@@ -98,7 +102,7 @@ export function summariseChain(sales: Sale[], q: SalesSummaryQuery, ctx: ChainCo
   }
   const time = q.level === 'year' || q.level === 'month' || q.level === 'day';
   const order = (k: string | undefined) => METHODS.indexOf((k ?? '') as (typeof METHODS)[number]);
-  const all = [...groups.values()].sort((a, b) => (q.level === 'method' ? order(a.key) - order(b.key) : time ? (b.key ?? '').localeCompare(a.key ?? '') : (b.total_minor ?? 0) - (a.total_minor ?? 0) || (a.key ?? '').localeCompare(b.key ?? '')));
+  const all = [...groups.values()].sort((a, b) => (q.level === 'method' ? order(a.key) - order(b.key) : q.level === 'sold_as' && (a.key === 'retail') !== (b.key === 'retail') ? (a.key === 'retail' ? -1 : 1) : time ? (b.key ?? '').localeCompare(a.key ?? '') : (b.total_minor ?? 0) - (a.total_minor ?? 0) || (a.key ?? '').localeCompare(b.key ?? '')));
   const offset = time ? 0 : (q.offset ?? 0);
   const size = BOUND[q.level];
   const page = all.slice(offset, offset + size).map(({ sold, sales: s, voided, ...g }) => ({

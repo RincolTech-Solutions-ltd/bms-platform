@@ -1363,6 +1363,7 @@ export function createMockRetail(): RetailApi {
         return p ? { name: p.description, categoryId: categoryId(p.category), categoryName: p.category, ...(f ? { familyId: f.id, familyName: f.name } : {}) } : undefined;
       },
       variants: families.size > 0,
+      priceLists: sales.some((x) => (x.lines ?? []).some((l) => l.price?.price_list_id)),
     })),
 
     getSale: (id) => {

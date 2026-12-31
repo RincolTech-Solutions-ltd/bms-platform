@@ -62,7 +62,18 @@ final class EveningApi {
                             "When a copy of this day was sent to WhatsApp, so the page can offer it; null when none was")
             Instant sentCopyAt,
 
-            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers,
+
+            @JsonInclude(JsonInclude.Include.NON_EMPTY)
+            @Schema(
+                    description =
+                            "What was sold at each price list, net of goods taken back, the most first; absent when"
+                                    + " nothing was, and on a copy sent before issue #1817")
+            List<SoldAtList> soldAtLists) {
+
+        Report {
+            soldAtLists = soldAtLists == null ? List.of() : List.copyOf(soldAtLists);
+        }
 
         Report withLines(List<String> lines) {
             return new Report(
@@ -80,7 +91,8 @@ final class EveningApi {
                     List.copyOf(lines),
                     sentAt,
                     sentCopyAt,
-                    covers);
+                    covers,
+                    soldAtLists);
         }
 
         /** This day as the copy sent at {@code at}; null for a copy not yet sent. */
@@ -100,7 +112,8 @@ final class EveningApi {
                     aiLines,
                     at,
                     at,
-                    covers);
+                    covers,
+                    soldAtLists);
         }
 
         /** The live figures, naming when a copy was sent, if one was. */
@@ -120,7 +133,8 @@ final class EveningApi {
                     aiLines,
                     null,
                     at,
-                    covers);
+                    covers,
+                    soldAtLists);
         }
     }
 
@@ -170,6 +184,9 @@ final class EveningApi {
 
     @Schema(name = "RetailEveningSeller")
     record Seller(String name, long salesMinor, long saleCount) {}
+
+    @Schema(name = "RetailEveningSoldAtList")
+    record SoldAtList(String name, long salesMinor) {}
 
     @Schema(name = "RetailEveningCancel")
     record Cancel(

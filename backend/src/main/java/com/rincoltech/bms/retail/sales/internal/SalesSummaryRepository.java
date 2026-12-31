@@ -33,9 +33,18 @@ class SalesSummaryRepository {
     /** The time levels, whose groups are bounded by a date and continued with {@code to}. */
     static final List<String> TIME_LEVELS = List.of("year", "month", "day");
 
+    /**
+     * Issue #1817 (ADR-255): what the lines were sold as, the price list that gave each line its price. A line no list
+     * priced is {@link #RETAIL}; a price changed by hand on a list's price stays with the list.
+     */
+    static final String SOLD_AS = "sold_as";
+
+    /** The key of the lines sold at the shop's own price; every other key of the level is a price list's id. */
+    static final String RETAIL = "retail";
+
     /** Every level, in the default order of the grouping chain. */
     static final List<String> LEVELS =
-            List.of("branch", "year", "month", "seller", "day", "method", "category", "item", "variant");
+            List.of("branch", "year", "month", "seller", "day", "method", SOLD_AS, "category", "item", "variant");
 
     /** Issue #970: the groups of the method level, in the order they are shown, and the words for each. */
     static final Map<String, String> METHOD_LABELS =
@@ -76,7 +85,8 @@ class SalesSummaryRepository {
             UUID itemId,
             int offset,
             int limit,
-            List<UUID> saleIds) {
+            List<UUID> saleIds,
+            String soldAs) {
 
         /** Without frozen sales: every caller but an Export's frozen search (issue #1319). */
         Spec(
@@ -95,7 +105,8 @@ class SalesSummaryRepository {
                 UUID categoryId,
                 UUID itemId,
                 int offset,
-                int limit) {
+                int limit,
+                String soldAs) {
             this(
                     level,
                     withProfit,
@@ -113,17 +124,20 @@ class SalesSummaryRepository {
                     itemId,
                     offset,
                     limit,
-                    null);
+                    null,
+                    soldAs);
         }
 
         /**
-         * True when the figures are summed over sale lines: a category, an item or a variant is the level or was chosen
-         * above.
+         * True when the figures are summed over sale lines: a category, an item, a variant or what it was sold as is the
+         * level or was chosen above.
          */
         boolean overLines() {
             return level.equals("category")
                     || level.equals("item")
                     || level.equals("variant")
+                    || level.equals(SOLD_AS)
+                    || soldAs != null
                     || categoryId != null
                     || itemId != null;
         }
@@ -132,6 +146,13 @@ class SalesSummaryRepository {
     /** Whether the tenant has an item with sizes and colours (issue #384): only then is the variant level offered. */
     boolean anyItemWithVariants() {
         return jdbc.sql("SELECT EXISTS (SELECT 1 FROM retail_product_families)")
+                .query(Boolean.class)
+                .single();
+    }
+
+    /** Whether the business ever made a price list (issue #1817): only then is the level of what was sold as offered. */
+    boolean anyPriceList() {
+        return jdbc.sql("SELECT EXISTS (SELECT 1 FROM retail_price_lists)")
                 .query(Boolean.class)
                 .single();
     }
@@ -163,6 +184,7 @@ class SalesSummaryRepository {
             case "day" -> "retail_sales.sale_date";
             // Issue #970: how the sale was paid; a credit sale stays Credit whatever was paid on it later.
             case "method" -> "retail_sales.payment_method";
+            case SOLD_AS -> "coalesce(sl.price_list_id::text, '" + RETAIL + "')";
             default -> "date_trunc('" + level + "', retail_sales.sale_date::timestamp)::date";
         };
         String done = "retail_sales.status = 'completed'";
@@ -242,6 +264,14 @@ class SalesSummaryRepository {
             sql.append(" AND ").append(productOrItem("sl.product_id", "itemId"));
             params.put("itemId", spec.itemId());
         }
+        if (spec.soldAs() != null) {
+            if (RETAIL.equals(spec.soldAs())) {
+                sql.append(" AND sl.price_list_id IS NULL");
+            } else {
+                sql.append(" AND sl.price_list_id = :soldAs");
+                params.put("soldAs", UUID.fromString(spec.soldAs()));
+            }
+        }
         sql.append(" GROUP BY 1");
         String names = switch (level) {
             case "branch" -> " LEFT JOIN branches x ON x.id = g.grp";
@@ -249,6 +279,7 @@ class SalesSummaryRepository {
             case "item" ->
                 " LEFT JOIN retail_products x ON x.id = g.grp LEFT JOIN retail_product_families f ON f.id = g.grp";
             case "variant" -> " LEFT JOIN retail_products x ON x.id = g.grp";
+            case SOLD_AS -> " LEFT JOIN retail_price_lists x ON x.id::text = g.grp";
             default -> "";
         };
         String label = switch (level) {
@@ -256,13 +287,15 @@ class SalesSummaryRepository {
             case "item" -> "coalesce(f.name, x.description)";
             case "variant" -> "x.description";
             case "branch", "category" -> "x.name";
+            case SOLD_AS -> "CASE WHEN g.grp = '" + RETAIL + "' THEN 'Retail' ELSE x.name END";
             default -> "NULL";
         };
         String order = time
                 ? "g.grp DESC"
                 : level.equals("method")
                         ? "array_position(ARRAY['cash', 'mobile_money', 'bank', 'credit'], g.grp::text)"
-                        : "g.total_minor DESC, g.grp";
+                        // Retail first, then the lists, the biggest first.
+                        : (level.equals(SOLD_AS) ? "g.grp <> '" + RETAIL + "', " : "") + "g.total_minor DESC, g.grp";
         String outer = "WITH g AS (" + sql + ") SELECT g.*, " + label + " AS label FROM g" + names + " ORDER BY "
                 + order + " OFFSET :offset LIMIT :limit";
         params.put("offset", spec.offset());

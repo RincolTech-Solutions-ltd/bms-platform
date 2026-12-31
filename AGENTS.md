@@ -2438,6 +2438,10 @@ and delete it later: a commit is permanent.
   before, on for a new one named Wholesale). `RetailPricing.PriceListRef.openTo` is the one rule for a seller who reads a list or sells from it, and `listsFor` and `takesAnyList` in
   `offline/price-lists.ts` on the phone. **Never grant the sales role `retail.pricelist.*`**: `role_permissions` is for every business. A new reader of list prices asks `openTo`; a list that is not open is left out
   or 404. `staff-prices.tsx` draws them on My stock and Prices and stock. Tests: `RetailListsForSellersIT`, `staff-lists.dom.test.tsx`, `staff-prices.dom.test.tsx`.
+- **Built (retail and wholesale apart in the sales reports, issue #1817, ADR-255, FR-RET-156):** no migration, no permission, no setting. `retail_sale_lines.price_list_id` decides, line by
+  line; no list is Retail. `sold_as` on `GET /retail/reports/sales-analysis` (net of returns, with the items) and as a level and a filter of `GET /retail/sales/summary` (as its total
+  counts). **Never split by the sale's own list**: an item the list has no price for is Retail. Nothing is sent or drawn when nothing was sold at a list. Tests: `RetailSoldAsIT`,
+  `ScreenExportsSoldAsIT`, `sales-items.dom.test.tsx`.
 - **Built (a package with no price of its own in a list follows the single unit, issue #1621, ADR-246):** no migration. `SalesPricing.decide` takes what a line is
   sold in (`Sold`) and is the one place on the server that prices it; `resolvedHere` in `offline/price-lists.ts` does the same on the phone, both by the cases of
   `fixtures/retail/package-follows-piece-1621.json`. A new reader of list prices asks one of the two, never the rows alone. Tests: `RetailPackageFollowsPieceIT`,
@@ -3171,6 +3175,8 @@ Accepted (this list is the ADR index):
   until `addItem` puts the changed one in its place with the first one's time (`changedEntry`); `addItem` also refuses what names a discarded record; a sale and what others use stay; two copies of one sale at the same moment are both answered with it.
 - ADR-254 The owner opens a price list to everyone who sells (Accepted, #1808; amends ADR-033 and ADR-243): a switch on the list, not a permission; off for
   every list of before, on for a new Wholesale; a list that is not open is in no answer to a seller; a sale made offline before it was closed is recorded and marked.
+- ADR-255 Retail and wholesale are counted by line, by the price list that gave the price (Accepted, #1817; builds on ADR-033 and ADR-243): a price changed by hand
+  stays with its list, an item with no price in the list is Retail; the rows add up to the total of the page they are on.
 - ADR-252 A help video never covers the app it shows, and the recorder refuses one that is not right (Accepted, #1773; amends ADR-183
   decisions 4, 5 and 7): the app in a phone on #05090c, the caption in a band above it, one calm blue ring (#00aeef) exact on its control,
   no red, no dimming; opening (the article's title) and closing (`outcome`); no silence over 3 s; a ring off its control, an error not

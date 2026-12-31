@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { retailAnalytics, type AnalysisRow, type SalesAnalysis, type StockedItem } from '../../../api/retail-analytics';
+import { retailAnalytics, type AnalysisRow, type SalesAnalysis, type SoldAs, type StockedItem } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
 import { Bars, Choice, Empty, MAX_RANGE_DAYS, Section, Sparkline, ToSales, ToStock, moneyOrNone, percentOrNone, rangeProblem } from './analytics-ui';
 import { qtyWords } from './units-state';
@@ -20,7 +20,9 @@ import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { ALL_SELLERS } from './permissions';
 import { Segmented } from '../../../app/ui/Segmented';
+import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { ItemByShopReport } from './item-by-shop';
+import { salesWord } from './sales-grouped-state';
 import { Amounts } from '../../../components/Amounts';
 
 // Sales analysis (issue #149, step 1): totals over time and by branch, category, item and seller for a
@@ -115,6 +117,32 @@ function Stocked({ items, total, empty }: { items: StockedItem[]; total: number;
   );
 }
 
+/**
+ * Retail and each price list used (issue #1817, ADR-255), a row that opens to the items sold that way. The server sends them only when
+ * something was sold at a price list in these days, and they add up to the totals above, goods taken back included.
+ */
+function SoldAsRows({ groups, profit }: { groups: SoldAs[]; profit: boolean }) {
+  return (
+    <Section title="Sold as">
+      <FoldedRows label="Sold as">
+        {groups.map((g) => {
+          const items = g.items ?? [];
+          const count = salesWord(g.sale_count ?? 0);
+          return (
+            <FoldedRow
+              key={g.price_list_id ?? 'retail'} label={g.label ?? 'Unknown'} value={profit ? `Profit ${moneyOrNone(g.gross_profit_minor)}` : money(g.sales_minor ?? 0)}
+              meta={profit ? `${count} for ${money(g.sales_minor ?? 0)}${percentOrNone(g.margin_bp) ? `, margin ${percentOrNone(g.margin_bp)}` : ''}` : count}
+            >
+              <RowsTable title="Item" rows={items} profit={profit} />
+              {(g.items_total ?? 0) > items.length && <p className="hint">Showing {items.length} of {g.items_total}. Raise Rows to show to see more.</p>}
+            </FoldedRow>
+          );
+        })}
+      </FoldedRows>
+    </Section>
+  );
+}
+
 const ITEM_VIEWS = [{ value: 'list', label: 'List' }, { value: 'shops', label: 'Shops as columns' }] as const;
 
 export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
@@ -157,6 +185,8 @@ export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
         </>
       )}
       {profit && <Hint>Profit here is sales less the cost the items had when they were sold. Usage, damage and stock count differences are in Daily profit.</Hint>}
+
+      {(data.sold_as ?? []).length > 0 && <SoldAsRows groups={data.sold_as ?? []} profit={profit} />}
 
       {shown(series) && <Section title="Over time">
         {series.length === 0 ? <Empty /> : (

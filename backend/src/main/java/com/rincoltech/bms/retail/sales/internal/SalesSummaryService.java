@@ -71,6 +71,7 @@ class SalesSummaryService {
             UUID sellerId,
             UUID categoryId,
             UUID itemId,
+            String soldAs,
             Integer offset) {}
 
     @Transactional(readOnly = true)
@@ -86,9 +87,12 @@ class SalesSummaryService {
         UUID own = ownSellerOnly(principal, filter, q.sellerId());
         // Issue #384: the variant level is offered only to a tenant that has an item with sizes and colours.
         boolean variants = repo.anyItemWithVariants();
+        // Issue #1817: what a line was sold as is offered only to a business that made a price list.
+        boolean lists = repo.anyPriceList();
         List<String> available = SalesSummaryRepository.LEVELS.stream()
                 .filter(l -> (sellers && own == null) || !l.equals("seller"))
                 .filter(l -> variants || !l.equals("variant"))
+                .filter(l -> lists || !l.equals(SalesSummaryRepository.SOLD_AS))
                 .toList();
         List<String> chain = chain(q.groupBy());
         if ((!sellers || own != null) && (chain.contains("seller") || (own == null && q.sellerId() != null))) {
@@ -113,6 +117,7 @@ class SalesSummaryService {
         if (q.from() != null && q.to() != null && q.from().isAfter(q.to())) {
             throw ApiException.validation(List.of(new FieldProblem("from", "invalid", "from is after to.")));
         }
+        String soldAs = soldAs(q.soldAs());
         if (q.offset() != null && q.offset() < 0) {
             throw ApiException.validation(List.of(new FieldProblem("offset", "invalid", "offset is zero or more.")));
         }
@@ -159,7 +164,8 @@ class SalesSummaryService {
                 q.categoryId(),
                 q.itemId(),
                 offset,
-                size + 1));
+                size + 1,
+                soldAs));
         boolean more = rows.size() > size;
         List<Group> items = more ? rows.subList(0, size) : rows;
         LocalDate nextTo = more && time ? items.getLast().from().minusDays(1) : null;
@@ -175,6 +181,22 @@ class SalesSummaryService {
                 nextTo,
                 nextOffset,
                 places.cover(filter).people(own == null ? FiguresCover.EVERYONE : FiguresCover.OWN));
+    }
+
+    /** The {@code sold_as} filter: null, {@code retail} or a price list's id in its usual form (issue #1817). */
+    static String soldAs(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        if (SalesSummaryRepository.RETAIL.equals(raw)) {
+            return raw;
+        }
+        try {
+            return UUID.fromString(raw).toString();
+        } catch (IllegalArgumentException e) {
+            throw ApiException.validation(
+                    List.of(new FieldProblem("sold_as", "invalid", "sold_as is retail or a price list's id.")));
+        }
     }
 
     /** The chain of {@code group_by}: known levels only, each once, in the order given. */
@@ -193,7 +215,7 @@ class SalesSummaryService {
                             new FieldProblem(
                                     "group_by",
                                     "invalid",
-                                    "group_by is a list of branch, year, month, seller, day, method, category, item or variant, each once.")));
+                                    "group_by is a list of branch, year, month, seller, day, method, sold_as, category, item or variant, each once.")));
         }
         return chain;
     }

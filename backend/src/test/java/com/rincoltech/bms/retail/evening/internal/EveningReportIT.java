@@ -57,6 +57,7 @@ class EveningReportIT extends IntegrationTest {
     static final UUID OPEN_LINK_OTHER = UUID.randomUUID();
     static final UUID OPEN_NO_LINK = UUID.randomUUID();
     static final UUID OPEN_LINK_EACH = UUID.randomUUID();
+    static final UUID OPEN_LISTS = UUID.randomUUID();
 
     /** The proof the stubbed guard accepts; anything else goes to the real one, which refuses. */
     static final String PROOF = "Fabricated-Proof-1";
@@ -80,7 +81,8 @@ class EveningReportIT extends IntegrationTest {
                                         OPEN_LINK,
                                         OPEN_LINK_OTHER,
                                         OPEN_NO_LINK,
-                                        OPEN_LINK_EACH)
+                                        OPEN_LINK_EACH,
+                                        OPEN_LISTS)
                                 .stream()
                                 .map(UUID::toString)
                                 .toList()));
@@ -135,6 +137,66 @@ class EveningReportIT extends IntegrationTest {
             }
         }
         throw new AssertionError("no shop " + id);
+    }
+
+    /** Issue #1817, ADR-255: by line, so the item the list has no price for is not in it. */
+    @Test
+    void theReportNamesAPriceListOnlyOnADaySomethingWasSoldAtIt() {
+        TestDatabase.Fixture t = TestDatabase.tenant("retail-eve-lists", false, true, OPEN_LISTS);
+        RetailTestSupport api = sales(t);
+        assertThat(api.get("/evening-report", ADMIN).getBody().has("sold_at_lists"))
+                .isFalse();
+
+        String lists = ADMIN + ",retail.pricelist.manage,retail.pricelist.use";
+        String etag = api.get("/settings/capabilities", "core.settings.manage")
+                .getHeaders()
+                .getETag();
+        assertThat(api.call(
+                                HttpMethod.PUT,
+                                "/settings/capabilities",
+                                Map.of("price_lists", true, "units", true),
+                                "core.settings.manage",
+                                "*",
+                                etag == null ? Map.of() : Map.of("If-Match", etag))
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        UUID listed = api.product("EVE-2", 30, 100);
+        UUID other = api.product("EVE-3", 50, 200);
+        api.stockUp(t.headOffice(), listed, "20");
+        api.stockUp(t.headOffice(), other, "20");
+        String wholesale = api.post("/price-lists", Map.of("name", "Wholesale"), lists)
+                .getBody()
+                .get("id")
+                .asString();
+        String piece =
+                api.get("/products/" + listed, ADMIN).getBody().get("unit_id").asString();
+        assertThat(api.post(
+                                "/price-lists/" + wholesale + "/items",
+                                Map.of("product_id", listed, "unit_id", piece, "min_qty", "0", "price_minor", 80),
+                                lists)
+                        .getStatusCode()
+                        .is2xxSuccessful())
+                .isTrue();
+        ResponseEntity<JsonNode> sold = api.postKeyed(
+                "/sales",
+                Map.of(
+                        "branch_id",
+                        t.headOffice(),
+                        "payment_method",
+                        "cash",
+                        "price_list_id",
+                        wholesale,
+                        "lines",
+                        List.of(Map.of("product_id", listed, "qty", "5"), Map.of("product_id", other, "qty", "1"))),
+                lists,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(sold.getStatusCode()).as("%s", sold.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        JsonNode atLists = api.get("/evening-report", ADMIN).getBody().get("sold_at_lists");
+        assertThat(atLists).hasSize(1);
+        assertThat(atLists.get(0).get("name").asString()).isEqualTo("Wholesale");
+        assertThat(atLists.get(0).get("sales_minor").asLong()).isEqualTo(400);
     }
 
     @Test
