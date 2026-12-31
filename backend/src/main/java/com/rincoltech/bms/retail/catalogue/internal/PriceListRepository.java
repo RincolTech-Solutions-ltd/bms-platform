@@ -191,20 +191,21 @@ class PriceListRepository {
     }
 
     /**
-     * As {@link com.rincoltech.bms.retail.catalogue.RetailPricing#limitingPrices}; {@code everybodys} is never a given list. A
+     * As {@link com.rincoltech.bms.retail.catalogue.RetailPricing#limitingPrices}, or for the one list {@code only} as its
+     * {@code pricesIn}; {@code everybodys} is for everybody whoever has it, and any other list given once stays behind those never given (V207). A
      * price changed or taken off within its day ends the day before (V199), at {@code decided_at}: of those that ended so after
      * {@code at}, the first to end is the one that stood at that moment, before the price of the day itself. A price set after {@code at} is
      * left out: it was set at {@code created_at}, when it reached the server, or before that by the time of the phone it was kept
      * on, which {@code decided_at} says until the price ends. So one set on a phone and ended since counts only from when it
      * reached the server, which can leave a sale without a mark and never gives it a wrong one.
      */
-    List<LimitingPrice> limitingPrices(UUID productId, LocalDate on, Instant at, String everybodys) {
+    List<LimitingPrice> limitingPrices(UUID only, UUID productId, LocalDate on, Instant at, String everybodys) {
         return jdbc.sql("""
                         SELECT DISTINCT ON (l.id, i.unit_id, i.min_qty) l.id,
-                               lower(l.name) <> lower(:everybodys)
-                                 AND (EXISTS (SELECT 1 FROM retail_customers c WHERE c.price_list_id = l.id)
-                                   OR EXISTS (SELECT 1 FROM retail_customer_groups g WHERE g.price_list_id = l.id AND g.active))
-                                 AS given,
+                               CASE WHEN lower(l.name) = lower(:everybodys) OR l.given_at IS NULL THEN 0
+                                    WHEN EXISTS (SELECT 1 FROM retail_customer_groups g WHERE g.price_list_id = l.id AND g.active) THEN 2
+                                    WHEN EXISTS (SELECT 1 FROM retail_customers c WHERE c.price_list_id = l.id) THEN 3
+                                    ELSE 1 END AS whose,
                                i.unit_id, u.factor, u.active IS FALSE AS off, i.min_qty, i.price_minor
                           FROM retail_price_list_items i
                           JOIN retail_price_lists l ON l.id = i.price_list_id AND l.active
@@ -213,16 +214,18 @@ class PriceListRepository {
                            AND i.valid_from <= :on
                            AND (i.valid_to IS NULL OR i.valid_to >= :on OR i.valid_to = CAST(:on AS date) - 1 AND i.decided_at > :at)
                            AND (CAST(:at AS timestamptz) IS NULL OR least(i.created_at, i.decided_at) <= :at)
-                           AND bms_retail_profit_band_set_in(NULL::uuid, l.id) IS NULL
+                           AND CASE WHEN CAST(:only AS uuid) IS NULL THEN bms_retail_profit_band_set_in(NULL::uuid, l.id) IS NULL
+                                    ELSE l.id = :only END
                          ORDER BY l.id, i.unit_id, i.min_qty, (i.valid_to >= :on) IS NOT FALSE, i.decided_at
                         """)
+                .param("only", only, java.sql.Types.OTHER)
                 .param("everybodys", everybodys)
                 .param("product", productId)
                 .param("on", Date.valueOf(on), java.sql.Types.DATE)
                 .param("at", at == null ? null : at.atOffset(ZoneOffset.UTC), java.sql.Types.TIMESTAMP_WITH_TIMEZONE)
                 .query((rs, n) -> new LimitingPrice(
                         rs.getObject("id", UUID.class),
-                        rs.getBoolean("given"),
+                        rs.getInt("whose"),
                         rs.getObject("unit_id", UUID.class),
                         rs.getBigDecimal("factor"),
                         rs.getBoolean("off"),
