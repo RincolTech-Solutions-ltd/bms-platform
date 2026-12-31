@@ -843,6 +843,11 @@
   gap: var(--tap-gap);
 }
 
+/* What a request said before it was changed, one version apart from the next. */
+li.ln-asked + li.ln-asked {
+  margin-top: var(--space-4);
+}
+
 /* The loan requests (issue #1823): the rows run from edge to edge on a phone, as under the header of the other lists. */
 .lr-rows {
   --ps-inset: var(--space-1);
