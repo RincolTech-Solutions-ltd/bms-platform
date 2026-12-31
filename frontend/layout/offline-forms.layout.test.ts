@@ -53,6 +53,29 @@ async function fitsAndTall(page: Page, name: string | RegExp) {
   expect(box!.height, String(name)).toBeGreaterThanOrEqual(47.5);
 }
 
+describe('a waiting entry in the sync sheet (#1741)', () => {
+  it.each([360, 390])('has its own Fix and Discard, 48px high and inside a phone %ipx wide, light and dark', async (width) => {
+    for (const theme of ['light', 'dark']) {
+      const page = await browser.newPage({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true });
+      await openLayout(page, 'layout/offline-forms.html?mode=sheet', page.getByTestId('sync-dot'));
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await page.getByTestId('sync-dot').click();
+      const row = page.getByRole('listitem').filter({ hasText: 'Cleaning, Soap' });
+      await row.getByText('Waiting to be sent').waitFor();
+      const inside = async (name: string) => {
+        const box = await row.getByRole('button', { name, exact: true }).boundingBox();
+        expect(box && box.x >= 0 && box.x + box.width <= width && box.height >= 47.5, `${name} ${theme} ${JSON.stringify(box)}`).toBe(true);
+      };
+      for (const name of ['Fix', 'Discard']) await inside(name);
+      await row.getByRole('button', { name: 'Discard', exact: true }).click();
+      await row.getByText('It was not sent yet, so it is not recorded.').waitFor();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/waiting-entry-${width}-${theme}.png` });
+      await page.close();
+    }
+  });
+});
+
 describe('the daily forms kept on the phone at 412px (#812)', () => {
   it('fits the offline note and Saved on this phone', async () => {
     const page = await phone();

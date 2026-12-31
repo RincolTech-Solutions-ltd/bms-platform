@@ -170,3 +170,26 @@ export async function checkSettledSign(browser: Browser, options: BrowserContext
   expect((await next.evaluate(() => window.outbox.left())).signs).toEqual({});
   await close();
 }
+
+/** A waiting entry taken off in one tab as another tab is about to send it, many times (issue #1741): one of the two happens, never both and never neither. */
+export async function checkSentOrTakenOff(browser: Browser, options: BrowserContextOptions) {
+  const { open, close } = await phone(browser, options);
+  const [one, two] = [await open(), await open()];
+  const ids = Array.from({ length: 30 }, (_, i) => `w${i}`);
+  await one.evaluate((all) => Promise.all(all.map((id) => window.outbox.waiting(id))), ids);
+  // Every second one is asked for by the other tab first, so both ends of the race are met.
+  const [took, sent] = await Promise.all([
+    one.evaluate((all) => Promise.all(all.map((id) => window.outbox.settle(id, 500))), ids),
+    two.evaluate((all) => Promise.all(all.map((id) => window.outbox.claim(id))), [...ids].reverse()),
+  ]);
+  const claimed = [...sent].reverse();
+  ids.forEach((id, i) => expect([took[i] === id, claimed[i] === 'sending'].filter(Boolean), id).toHaveLength(1));
+  const left = await two.evaluate(() => window.outbox.left());
+  expect([...left.items].sort()).toEqual(ids.filter((_, i) => claimed[i]).sort());
+  expect(Object.keys(left.signs).sort()).toEqual(ids.filter((_, i) => took[i]).sort());
+  // What was taken off is not put back by a tab that still shows it.
+  await one.evaluate(() => window.outbox.waiting('again').then(() => window.outbox.settle('again', 500)));
+  expect(await two.evaluate(() => window.outbox.waiting('again'))).toBe(false);
+  expect(await two.evaluate(() => window.outbox.claim('again'))).toBeUndefined();
+  await close();
+}

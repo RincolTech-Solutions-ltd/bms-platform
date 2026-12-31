@@ -39,10 +39,13 @@ const tab = {
       .filter((k) => k.startsWith('retail-draft:'))
       .map((k) => (JSON.parse(sessionStorage.getItem(k) ?? '{}') as { key: string }).key),
 };
-/** The phone's own outbox (IndexedDB), as every tab of it has it: a refused entry, taken off with its sign, and what is left. */
+/** The phone's own outbox (IndexedDB), as every tab of it has it: a refused and a waiting entry, taken off with its sign or on its way, and what is left. */
 const store = indexedDbStore();
 const outbox = {
   refused: (id: string) => store.putItem({ id, scope: 'here|a', state: 'failed', entry: { kind: 'expense' } } as unknown as OutboxItem),
+  waiting: (id: string) => store.addItem({ id, scope: 'here|a', state: 'queued', attempts: 0, entry: { kind: 'expense' } } as unknown as OutboxItem).then(() => true, () => false),
+  /** What the engine does first with an entry it is about to send. */
+  claim: async (id: string) => (await store.changeItem('here|a', id, (i) => (i.state === 'queued' ? { ...i, state: 'sending' } : undefined)))?.state,
   settle: async (id: string, at?: number) => (await store.settle('here|a', id, { how: 'fixed', at }))?.id,
   sweep: (now: number) => store.sweepSettled(now, 1000),
   left: async () => ({ items: (await store.outbox('here|a')).map((i) => i.id), signs: await store.settled('here|a') }),
