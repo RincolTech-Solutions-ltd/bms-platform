@@ -2,6 +2,7 @@ import { chromium, type Browser, type CDPSession, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkBigStepsHold, checkHoverHolds, checkKeysAndTypingMove, checkScrollUpHolds } from './item-scroll-checks';
 import { openLayout } from './open';
+import { SHIFT_MS } from '../src/test-utils/fixed-day';
 
 // The full screen item picker holds the whole list (issue #999, AppSheet's way): at 360 and 412 wide with the keyboard open (about
 // 400px of the screen visible) the 5,000 items are listed before anything is typed, at least 5 rows are in view, a tap still adds,
@@ -475,7 +476,8 @@ async function checkTouchFling(page: Page, width: number): Promise<void> {
   // A quick swipe down (the list moves up): 12 moves of 22px, 8ms apart by their timestamps (the browser reads the speed from
   // them, whatever the delay in delivering them; a pause before the lift and it sees a finger at rest, with no fling), and the
   // finger lifts 8ms after the last move, at speed.
-  const t0 = Date.now() / 1000;
+  // The browser compares them with its own clock, not with the fixed day of the tests: on a later day the swipe did nothing (issue #1832).
+  const t0 = (Date.now() - SHIFT_MS) / 1000;
   const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', i: number, points: { x: number; y: number }[]) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points, timestamp: t0 + i * 0.008 });
   await touch('touchStart', 0, [{ x, y }]);
