@@ -24,6 +24,8 @@ import { Hint } from '../../../app/ui/Hint';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { useNavigateHere } from '../../../app/ui/still-here';
+import { useFromTheTop } from '../../../app/ui/kept-place';
+import { useSaid } from '../../../app/ui/said';
 
 // The landed cost form (the purchasing capability, issue #199). Choose who is owed (the forwarder or agent, one of your supplier
 // rows) and their invoice, type the charges and the total printed on the invoice, choose how to share them over the goods, find the
@@ -61,7 +63,7 @@ export function GoodsPicker({ onAdd, chosen }: { onAdd: (receipt: GoodsReceipt) 
 }
 
 function ChargeRow({ charge, index, onChange, onRemove }: { charge: ChargeForm; index: number; onChange: (c: ChargeForm) => void; onRemove?: () => void }) {
-  const problem = charge.amount.trim() === '' ? null : chargeProblem(charge);
+  const problem = useSaid(charge.amount.trim() === '' ? null : chargeProblem(charge));
   return (
     <li className="rt-card" data-testid={`charge-${index}`}>
       <div className="rt-row">
@@ -85,8 +87,8 @@ function ChargeRow({ charge, index, onChange, onRemove }: { charge: ChargeForm; 
 }
 
 function GoodsLineRow({ line, method, onChange }: { line: GoodsLineForm; method: LandedForm['method']; onChange: (l: GoodsLineForm) => void }) {
-  const problem = line.ticked ? lineProblem(line, method) : null;
   const touched = (method === 'weight' && line.weight.trim() !== '') || (method === 'manual' && line.amount.trim() !== '');
+  const problem = useSaid(line.ticked && touched ? lineProblem(line, method) : null);
   return (
     <li className="rt-card" data-testid={`landed-line-${line.receiptLineId}`}>
       <label>
@@ -99,16 +101,16 @@ function GoodsLineRow({ line, method, onChange }: { line: GoodsLineForm; method:
       {line.ticked && method === 'weight' && (
         <>
           <label htmlFor={`lw-${line.receiptLineId}`}>Weight of {line.description}</label>
-          <input id={`lw-${line.receiptLineId}`} inputMode="decimal" value={line.weight} onChange={(e) => onChange({ ...line, weight: e.target.value })} aria-invalid={problem !== null && touched} />
+          <input id={`lw-${line.receiptLineId}`} inputMode="decimal" value={line.weight} onChange={(e) => onChange({ ...line, weight: e.target.value })} aria-invalid={problem !== null} />
         </>
       )}
       {line.ticked && method === 'manual' && (
         <>
           <label htmlFor={`la-${line.receiptLineId}`}>Share of {line.description}</label>
-          <MoneyAmountInput id={`la-${line.receiptLineId}`} value={line.amount} onChange={(v) => onChange({ ...line, amount: v })} aria-invalid={problem !== null && touched} />
+          <MoneyAmountInput id={`la-${line.receiptLineId}`} value={line.amount} onChange={(v) => onChange({ ...line, amount: v })} aria-invalid={problem !== null} />
         </>
       )}
-      {problem && touched && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
+      {problem && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
     </li>
   );
 }
@@ -124,6 +126,11 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
   const problem = landedProblem(form);
   const typed = typedTotal(form);
   const charges = chargesTotal(form);
+  const mismatch = useSaid(typed !== null && typed !== charges ? 'The total you typed is not the sum of the charges. Check both against the invoice.' : null);
+  const problemSaid = useSaid(problem);
+  const left = sharesLeft(form);
+  // What is left is counted while a share is typed; it is marked as wrong once the box is left.
+  const uneven = useSaid(left === 0 ? null : 'uneven') !== null;
   const setCharge = (i: number, c: ChargeForm) => onChange({ ...form, charges: form.charges.map((x, n) => (n === i ? c : x)) });
   const setLine = (id: string, l: GoodsLineForm) => onChange({ ...form, lines: form.lines.map((x) => (x.receiptLineId === id ? l : x)) });
   return (
@@ -148,9 +155,7 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
       <p className="rt-total" aria-live="polite" data-testid="landed-charges-total">The charges come to <Amounts>{money(charges)}</Amounts></p>
       <label htmlFor="landed-total">Invoice total, as printed</label>
       <MoneyAmountInput id="landed-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />
-      {typed !== null && typed !== charges && (
-        <p role="alert" className="rt-flag" data-testid="landed-total-mismatch">The total you typed is not the sum of the charges. Check both against the invoice.</p>
-      )}
+      {mismatch && <p role="alert" className="rt-flag" data-testid="landed-total-mismatch">{mismatch}</p>}
 
       <fieldset data-tour="landed-method">
         <legend>How to spread the charges over the goods</legend>
@@ -177,14 +182,14 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
         </section>
       ))}
       {form.method === 'manual' && tickedLines(form).length > 0 && (
-        <p data-testid="landed-shares-left" className={sharesLeft(form) === 0 ? 'hint' : 'rt-flag'}>
-          <Amounts>{sharesLeft(form) === 0 ? 'The shares add up to the total.' : sharesLeft(form) > 0 ? `${money(sharesLeft(form))} of the total is not given to a line yet.` : `${money(-sharesLeft(form))} more is given to lines than the total.`}</Amounts>
+        <p data-testid="landed-shares-left" className={uneven ? 'rt-flag' : 'hint'}>
+          <Amounts>{left === 0 ? 'The shares add up to the total.' : left > 0 ? `${money(left)} of the total is not given to a line yet.` : `${money(-left)} more is given to lines than the total.`}</Amounts>
         </p>
       )}
 
       <label htmlFor="landed-note">Note (optional)</label>
       <input id="landed-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />
-      {problem && <p role="alert" className="rt-flag" data-testid="landed-problem"><Amounts>{problem}</Amounts></p>}
+      {problemSaid && <p role="alert" className="rt-flag" data-testid="landed-problem"><Amounts>{problemSaid}</Amounts></p>}
       <ActionBar><button type="submit" className="rt-primary" disabled={problem !== null} data-tour="landed-review">Review</button></ActionBar>
     </form>
   );
@@ -225,6 +230,7 @@ export function LandedCostNewPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigateHere();
   const [reviewing, setReviewing] = useState(false);
+  useFromTheTop(reviewing);
   const { key, draft, setDraft, finish, discard } = usePersistedDraft<LandedForm>(`landed-cost:${me.user_id ?? ''}`, blankLanded(businessToday()));
   // "Add landed cost" on a delivery arrives with that delivery already chosen.
   const params = useSearch({ strict: false }) as { receipt?: string };

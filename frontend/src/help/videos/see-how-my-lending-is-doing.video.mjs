@@ -54,7 +54,7 @@ export default {
         const today = kampalaToday();
         const year = Number(today.slice(0, 4)) - (today.slice(5, 7) === '01' ? 1 : 0);
         await d.see(months.getByText(`January ${year}`, { exact: true }).first(), `January ${year} is labelled with its name`);
-        // The drill opens at the top of the page: bring the months back into view.
+        // The tap brings Made so far to the top of the screen: bring its months into view.
         await d.scrollTo(months);
       },
     },

@@ -11,6 +11,8 @@ import { LinkBox, type ShownLink } from './link-box';
 import { RolePick } from './role-pick';
 import { WhoCanDoWhat } from './who-can-do-what';
 import { ADD_ONS, COSTS, COSTS_HINTS, TILL, canManageUsers, costsFit, emptyInvite, hasProblems, inviteBody, inviteProblems, offeredChoices, purchasingOffered, roleChoices, type InviteDraft, type InviteProblems } from './state';
+import { useFromTheTop } from '../../../app/ui/kept-place';
+import { useSaid } from '../../../app/ui/said';
 
 // Invite a staff user (issue #319; FR-IAM-01). Phone first: most staff are reached on a phone, so the phone box comes before the
 // email and either one is enough. After the invitation the one-time link is shown once, in a box with WhatsApp and Copy buttons.
@@ -36,6 +38,11 @@ export function InviteScreen() {
   // The person may already be on the staff (a lost answer, or a second tap): point at the list, where Get a new link is.
   const [lookInList, setLookInList] = useState(false);
   const [link, setLink] = useState<ShownLink | null>(null);
+  useFromTheTop(link);
+
+  const problems = inviteProblems(draft);
+  const phoneSaid = useSaid(draft.phone.trim() === '' ? null : problems.phone);
+  const emailSaid = useSaid(draft.email.trim() === '' ? null : problems.email);
 
   if (!allowed) {
     return (
@@ -46,7 +53,6 @@ export function InviteScreen() {
     );
   }
 
-  const problems = inviteProblems(draft);
   // A business with the retail module calls its branches shops and stores.
   const retail = !me.modules || me.modules.includes('retail');
   const set = (patch: Partial<InviteDraft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -118,13 +124,13 @@ export function InviteScreen() {
         {shown('fullName') && <p role="alert" className="field-error">{shown('fullName')}</p>}
 
         <label htmlFor="invite-phone">Phone number</label>
-        <input id="invite-phone" data-tour="invite-phone" type="tel" inputMode="tel" autoComplete="off" placeholder="0712 345 678" value={draft.phone} aria-invalid={Boolean(problems.phone)} onChange={(e) => set({ phone: e.target.value })} />
-        {draft.phone.trim() !== '' && problems.phone && <p role="alert" className="field-error">{problems.phone}</p>}
+        <input id="invite-phone" data-tour="invite-phone" type="tel" inputMode="tel" autoComplete="off" placeholder="0712 345 678" value={draft.phone} aria-invalid={phoneSaid !== null} onChange={(e) => set({ phone: e.target.value })} />
+        {phoneSaid && <p role="alert" className="field-error">{phoneSaid}</p>}
         <p className="field-hint">A Uganda mobile number. Either a phone or an email is enough.</p>
 
         <label htmlFor="invite-email">Email address (if they have one)</label>
-        <input id="invite-email" type="email" inputMode="email" autoComplete="off" value={draft.email} aria-invalid={Boolean(problems.email)} onChange={(e) => set({ email: e.target.value })} />
-        {draft.email.trim() !== '' && problems.email && <p role="alert" className="field-error">{problems.email}</p>}
+        <input id="invite-email" type="email" inputMode="email" autoComplete="off" value={draft.email} aria-invalid={emailSaid !== null} onChange={(e) => set({ email: e.target.value })} />
+        {emailSaid && <p role="alert" className="field-error">{emailSaid}</p>}
         {shown('contact') && <p role="alert" className="field-error">{shown('contact')}</p>}
 
         <div data-tour="invite-role">

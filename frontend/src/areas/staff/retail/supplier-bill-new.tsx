@@ -22,6 +22,7 @@ import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { useNavigateHere } from '../../../app/ui/still-here';
+import { useSaid } from '../../../app/ui/said';
 
 // The supplier invoice form (the purchasing capability, ADR-033, issue #198). Choose the supplier and the goods received from them
 // that the invoice is for, then type what the invoice says: its number, dates, the supplier's price and the total as printed. The
@@ -31,6 +32,8 @@ import { useNavigateHere } from '../../../app/ui/still-here';
 
 /** The three-way check: for each line what the invoice says, what the goods were received at, and the difference. */
 export function MatchPanel({ match, checking }: { match: SupplierBillMatch; checking?: boolean }) {
+  const mismatch = useSaid(match.total_mismatch ? 'The total you typed is not the sum of the lines. Check both against the paper invoice before saving.' : null);
+  const differs = useSaid(match.reason_required ? 'This invoice differs from the goods received by more than the business allows. Say why below before saving.' : null);
   return (
     <section className="rt-card" aria-label="Check against the goods received" data-testid="bill-match" aria-busy={checking}>
       <h2>Checked against the goods received</h2>
@@ -61,18 +64,15 @@ export function MatchPanel({ match, checking }: { match: SupplierBillMatch; chec
       </div>
       <p data-testid="bill-variance"><Amounts>{invoiceSentence(match.variance_minor)}</Amounts></p>
       <p className="hint">The business allows a difference of up to <Amounts>{money(match.tolerance_minor ?? 0)}</Amounts> without a reason.</p>
-      {match.total_mismatch && (
-        <p role="alert" className="alert alert-danger" data-testid="bill-total-mismatch">The total you typed is not the sum of the lines. Check both against the paper invoice before saving.</p>
-      )}
-      {match.reason_required && (
-        <p role="alert" className="alert alert-warning" data-testid="bill-reason-required">This invoice differs from the goods received by more than the business allows. Say why below before saving.</p>
-      )}
+      {mismatch && <p role="alert" className="alert alert-danger" data-testid="bill-total-mismatch">{mismatch}</p>}
+      {differs && <p role="alert" className="alert alert-warning" data-testid="bill-reason-required">{differs}</p>}
     </section>
   );
 }
 
 function BillLineCard({ line, index, onChange }: { line: BillLineForm; index: number; onChange: (line: BillLineForm) => void }) {
   const problem = line.ticked ? billLineProblem(line) : null;
+  const said = useSaid(problem);
   return (
     <li className="rt-card" data-testid={`bill-line-${index}`}>
       <label>
@@ -86,15 +86,15 @@ function BillLineCard({ line, index, onChange }: { line: BillLineForm; index: nu
         <div className="rt-row">
           <div>
             <label htmlFor={`bq-${index}`}>Quantity billed of {line.description}</label>
-            <input id={`bq-${index}`} inputMode="decimal" value={line.qty} onChange={(e) => onChange({ ...line, qty: e.target.value })} aria-invalid={problem !== null} />
+            <input id={`bq-${index}`} inputMode="decimal" value={line.qty} onChange={(e) => onChange({ ...line, qty: e.target.value })} aria-invalid={said !== null} />
           </div>
           <div>
             <label htmlFor={`bp-${index}`}>Supplier&apos;s price for one {line.unit} of {line.description}</label>
-            <MoneyAmountInput id={`bp-${index}`} value={line.price} onChange={(v) => onChange({ ...line, price: v })} aria-invalid={problem !== null} />
+            <MoneyAmountInput id={`bp-${index}`} value={line.price} onChange={(v) => onChange({ ...line, price: v })} aria-invalid={said !== null} />
           </div>
         </div>
       )}
-      {problem && <p role="alert" className="rt-flag">{problem}</p>}
+      {said && <p role="alert" className="rt-flag">{said}</p>}
       {line.ticked && problem === null && <p>Invoice line <strong><Amounts>{money(billLineTotal(line))}</Amounts></strong></p>}
     </li>
   );
@@ -115,6 +115,9 @@ export function BillFormView({ form, suppliers, loadingLines, match, checking, m
 }) {
   const reasonsAsked = useChangeReasons();
   const problem = billProblem(form, match, reasonsAsked);
+  const said = useSaid(ticked(form).length > 0 ? problem : null);
+  // The box for the reason comes with the words that ask for it, never while a price is typed.
+  const asksWhy = useSaid(match?.reason_required ? 'why' : null) !== null;
   const setLine = (i: number, line: BillLineForm) => onChange({ ...form, lines: form.lines.map((l, n) => (n === i ? line : l)) });
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy && !checking) onSubmit(); }} data-tour="bill-form">
@@ -143,18 +146,18 @@ export function BillFormView({ form, suppliers, loadingLines, match, checking, m
       {checking && <p className="hint" role="status">Checking against the goods received</p>}
       <Problem error={matchError} />
       {match && <MatchPanel match={match} checking={checking} />}
-      {match?.reason_required && reasonsAsked && (
+      {asksWhy && reasonsAsked && (
         <>
           <label htmlFor="bill-reason">Why does the invoice differ from the goods received? (at least {MIN_REASON} characters)</label>
           <textarea id="bill-reason" rows={3} maxLength={300} value={form.varianceReason} onChange={(e) => onChange({ ...form, varianceReason: e.target.value })} />
         </>
       )}
-      {match?.reason_required && !reasonsAsked && (
+      {asksWhy && !reasonsAsked && (
         <ReasonField id="bill-reason" label="Why does the invoice differ from the goods received?" value={form.varianceReason} onChange={(varianceReason) => onChange({ ...form, varianceReason })} asked={false} />
       )}
       <label htmlFor="bill-note">Note (optional)</label>
       <input id="bill-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />
-      {problem && ticked(form).length > 0 && <p role="alert" className="rt-flag">{problem}</p>}
+      {said && <p role="alert" className="rt-flag">{said}</p>}
       <Problem error={error} />
       <ActionBar>
         <BusyButton type="submit" className="rt-primary" busy={busy === true} disabled={checking} notReady={problem !== null} data-tour="bill-save"><ActionWords amount={buttonAmount(parseMinor(form.total, RETAIL_CURRENCY))}>Save supplier invoice</ActionWords></BusyButton>

@@ -44,6 +44,8 @@ import { SaleRow } from './sale-row';
 import { useSales } from './sales-data';
 import { ScreenLink } from './screen-link';
 import { Problem, buttonAmount, money, useBranchName } from './ui';
+import { useFromTheTop } from '../../../app/ui/kept-place';
+import { useSaid } from '../../../app/ui/said';
 
 // Record payment from a customer (issue #1510, ADR-232): the one page that takes money from a customer who owes, opened from their row in
 // Customers who owe, from Collect credit, from Credit sales and from their account, so nobody looks for the sale first. What the money
@@ -96,7 +98,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, entry, 
   const todayOnly = splitCountsWhenPaid(form, open);
   const shown = settledPayment(form, open, today);
   const problem = paymentProblem(shown, open, today);
-  const amountText = form.amount.trim();
+  const said = useSaid(form.amount.trim() === '' ? null : problem);
   const preview = !form.manual && problem === null ? oldestFirst(open, buildPaymentRequest(shown).amount_minor, shown.paidOn).parts : [];
   const rowOf = (saleId: string): ManualRow => form.rows.find((r) => r.saleId === saleId) ?? { saleId, text: '' };
   const setRow = (saleId: string, text: string) =>
@@ -141,7 +143,7 @@ export function PaymentPanel({ form, open, branches, today, busy, error, entry, 
           ))}
         </div>
       )}
-      {problem && amountText !== '' && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
+      {said && <p role="alert" className="rt-flag"><Amounts>{said}</Amounts></p>}
       <Problem error={error} />
       <ActionBar>
         {entry ? <SaveButton {...entry} button={save} /> : save}
@@ -185,6 +187,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   const outbox = useOutbox();
   const mine = lessKept(open.filter((s) => reachesAt(me, SALE_CREATE, s.branch_id)), notInRead(outbox, read), customerId);
   const [otherwise, setOtherwise] = useState<readonly AccountAllocation[] | null>(null);
+  useFromTheTop(otherwise ?? entries.kept);
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   // Which sales the page said it pays, as it was pressed: the page may read them again before the answer comes.

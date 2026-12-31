@@ -22,6 +22,7 @@ import { UnitPicker } from './unit-picker';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar } from '../../../app/ui/ActionBar';
 import { useNavigateHere } from '../../../app/ui/still-here';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Items with sizes and colours (issue #384, ADR-051): the owner of a baby clothes shop chooses the sizes and the prints once and
 // every combination becomes a variant with its own code, price and stock. A variant is an item of its own everywhere else (sale,
@@ -411,6 +412,7 @@ export function JoinPage() {
   // An item without sizes picked in the "item that already has sizes" search: said, not ignored.
   const [notSized, setNotSized] = useState<string | null>(null);
   const [done, setDone] = useState<{ id: string; name: string; count: number } | null>(null);
+  useFromTheTop(done);
   const targetItem = useQuery({ queryKey: ['retail', 'family', target?.id], queryFn: () => retail.getFamily(target?.id ?? ''), enabled: target !== null });
   const there = targetItem.data?.variants ?? [];
   const suggested = joinSuggestion(rows.map((r) => r.product.description ?? ''), target?.name);

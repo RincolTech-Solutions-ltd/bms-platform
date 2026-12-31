@@ -43,6 +43,7 @@ import { keptEntries, notInRead, sumOf } from '../../../offline/kept-money';
 import type { OutboxItem } from '../../../offline/outbox';
 import { DRILL_PARAM, useAddressRecord, useAddressText, writeParams } from '../../../app/back';
 import { Amounts } from '../../../components/Amounts';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Advances to the owner or the company, and their repayments (FR-RET-26). Not the lending module: no
 // schedule, interest or collateral. Recording an advance needs retail.advance.create, a repayment
@@ -106,6 +107,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
   const entry = useEntryDate(branchId, draft.date, draft.dateReason);
   // Issue #1055 (ADR-152): offline, or when the network drops, the advance is kept on the phone and dated the day it was made.
   const entries = useEntrySave();
+  useFromTheTop(entries.kept);
   const partyName = (parties.data ?? []).find((p) => p.id === draft.partyId)?.name;
   const built = {
     // Offline the date is hidden and the phone's day is used, so no day left in the draft goes unseen (review of #1057).
@@ -211,6 +213,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const today = useBusinessToday();
   // Issue #1055 (ADR-152): offline, or when the network drops, the repayment is kept on the phone and dated the day it was made.
   const entries = useEntrySave();
+  useFromTheTop(entries.kept);
   const canList = holds(me, CASHBOOK_READ);
   // Only advances that still have a balance can be repaid.
   const open = useQuery({ queryKey: ['retail', 'advances', 'open'], queryFn: () => retail.listAdvances({ openOnly: true }), enabled: canList });

@@ -28,6 +28,8 @@ import { newItemsOf } from '../../../offline/catalogue';
 import { useOutbox } from '../../../offline/offline-context';
 import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, ReceiptPhotoChoice, receiptRowValue, sendReceiptPhotoAfter } from './receipt-photo';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
+import { useFromTheTop } from '../../../app/ui/kept-place';
+import { useSaid } from '../../../app/ui/said';
 
 // Usage and damage (FR-RET-07): items taken out of stock for use in the shop or because they are
 // damaged, with a reason. Valued at cost by the server; no cost is shown here.
@@ -43,6 +45,16 @@ export function usageQtyProblem(qty: string): string | null {
 }
 
 interface Line { product: Product; qty: string }
+
+function UsageQty({ index, line, onChange }: { index: number; line: Line; onChange: (qty: string) => void }) {
+  const said = useSaid(usageQtyProblem(line.qty));
+  return (
+    <>
+      <Stepper id={`uq-${index}`} label={`Quantity (${line.product.unit})`} name={line.product.description} value={line.qty} min={1} inputMode="decimal" invalid={said !== null} onChange={onChange} />
+      {said && <p role="alert" className="rt-flag">{said}</p>}
+    </>
+  );
+}
 
 export function buildUsage(input: { branchId: string; kind: 'used' | 'damaged'; reason: string; lines: Line[] }): UsageRequest {
   return {
@@ -113,6 +125,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
   // success-screen: with onSaved the Usage and damage page opens its Saved screen, and the toast says it too (#824)
   // Issue #812: offline, or when the network drops, the usage or damage is kept on the phone and sent later.
   const entries = useEntrySave();
+  useFromTheTop(entries.kept);
   // Issue #819: the optional receipt photo goes after the entry is saved and said, never holding the form; it is cleared on every
   // save, also one kept on the phone, so it never goes with the next entry.
   const [receipt, setReceipt] = useState<File | null>(null);
@@ -173,9 +186,7 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
         <div key={l.product.id} className="rt-card line-card">
           {flashOf(l.product.id ?? '')}
           <LineHead product={l.product} warnStock leftTestId={`line-left-${i}`} onRemove={() => setLines((ls) => ls.filter((_, n) => n !== i))} />
-          <Stepper id={`uq-${i}`} label={`Quantity (${l.product.unit})`} name={l.product.description} value={l.qty} min={1} inputMode="decimal" invalid={usageQtyProblem(l.qty) !== null}
-            onChange={(v) => setLines((ls) => ls.map((x, n) => (n === i ? { ...x, qty: v } : x)))} />
-          {usageQtyProblem(l.qty) && <p role="alert" className="rt-flag">{usageQtyProblem(l.qty)}</p>}
+          <UsageQty index={i} line={l} onChange={(v) => setLines((ls) => ls.map((x, n) => (n === i ? { ...x, qty: v } : x)))} />
         </div>
       ))}
       </div>}
@@ -209,6 +220,7 @@ export function UsagePage() {
   const { me } = useStaff();
   const { branchId } = useStockingBranch();
   const [done, setDone] = useState<Usage | null>(null);
+  useFromTheTop(done);
   const [round, setRound] = useState(0);
   // Issue #1407: on a phone the first box comes first, and the way to the past ones stands after the form.
   const phone = useIsPhone();

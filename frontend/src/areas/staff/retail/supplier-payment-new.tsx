@@ -24,6 +24,7 @@ import { WORDS } from '../../../app/glossary';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useNavigateHere } from '../../../app/ui/still-here';
+import { useSaid } from '../../../app/ui/said';
 
 // The supplier payment form (ADR-033, issue #198; no capability needed since issue #557): choose the supplier and the branch that
 // pays, how it is paid, the amount and the day it was paid (today or before; it pays only what was owed on that day). By default the payment clears the oldest first (an invoice or a credit restock, by its due date). Choosing
@@ -41,6 +42,20 @@ function OwedList({ items }: { items: SupplierOpenItem[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** What the payment gives to one thing owed, when the person chooses. */
+function PayItem({ item: i, text, onChange }: { item: SupplierOpenItem; text: string; onChange: (v: string) => void }) {
+  const said = useSaid(itemAmountProblem(i, text));
+  return (
+    <div className="rt-card">
+      <label htmlFor={`amt-${itemKey(i)}`}>
+        Pay on {KIND_WORDS[i.kind ?? 'bill']} {i.number}{i.supplier_ref ? ` (invoice ${i.supplier_ref})` : ''}, due {showDate(i.due_date)}, {lateWords(i.days_past_due).toLowerCase()}, owed <Money minor={i.open_minor ?? 0} />
+      </label>
+      <MoneyAmountInput id={`amt-${itemKey(i)}`} value={text} onChange={onChange} aria-invalid={said !== null} />
+      {said && <p role="alert" className="rt-flag num"><Amounts>{said}</Amounts></p>}
+    </div>
   );
 }
 
@@ -62,6 +77,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
   const phone = useIsPhone();
   const today = useBusinessToday();
   const leftBox = useLeftBox(form.amount.trim() !== '');
+  const said = useSaid(leftBox.left && (form.amount.trim() !== '' || form.supplierId !== '') ? problem : null);
   // No amount, or more than the supplier is owed: the first press of Save goes to it.
   const paid = paymentAmount(form);
   const bad = form.amount.trim() !== '' && (paid === null || (form.allocation === 'oldest_first' && owed !== undefined && paid > owed));
@@ -112,25 +128,13 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
       {form.allocation === 'manual' && (
         <section aria-label="Choose what it pays" data-testid="pay-manual" className="stack">
           {!items && <p className="hint">Choose a supplier to see what is owed.</p>}
-          {items?.map((i) => {
-            const text = form.amounts[itemKey(i)] ?? '';
-            const bad = itemAmountProblem(i, text);
-            return (
-              <div key={itemKey(i)} className="rt-card">
-                <label htmlFor={`amt-${itemKey(i)}`}>
-                  Pay on {KIND_WORDS[i.kind ?? 'bill']} {i.number}{i.supplier_ref ? ` (invoice ${i.supplier_ref})` : ''}, due {showDate(i.due_date)}, {lateWords(i.days_past_due).toLowerCase()}, owed <Money minor={i.open_minor ?? 0} />
-                </label>
-                <MoneyAmountInput id={`amt-${itemKey(i)}`} value={text} onChange={(v) => onChange({ ...form, amounts: { ...form.amounts, [itemKey(i)]: v } })} aria-invalid={bad !== null} />
-                {bad && <p role="alert" className="rt-flag num"><Amounts>{bad}</Amounts></p>}
-              </div>
-            );
-          })}
+          {items?.map((i) => <PayItem key={itemKey(i)} item={i} text={form.amounts[itemKey(i)] ?? ''} onChange={(v) => onChange({ ...form, amounts: { ...form.amounts, [itemKey(i)]: v } })} />)}
           <p className="num" data-testid="pay-remaining" aria-live="polite">
             Given out <Money minor={allocatedMinor(form.amounts)} /> of <Money minor={paymentAmount(form) ?? 0} />. <Amounts>{left === 0 ? 'Nothing is left to give out.' : left > 0 ? `${money(left)} is left to give out.` : `${money(-left)} too much is given out.`}</Amounts>
           </p>
         </section>
       )}
-      {leftBox.left && problem && (form.amount.trim() !== '' || form.supplierId !== '') && <p role="alert" className="rt-flag num"><Amounts>{problem}</Amounts></p>}
+      {said && <p role="alert" className="rt-flag num"><Amounts>{said}</Amounts></p>}
       <Problem error={error} />
       <ActionBar>
         <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="payment-save"><ActionWords amount={buttonAmount(paymentAmount(form))}>Save payment</ActionWords></BusyButton>

@@ -5,6 +5,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { Segmented } from '../../../app/ui/Segmented';
 import { Stepper } from '../../../app/ui/Stepper';
+import { useSaid } from '../../../app/ui/said';
 import { Amounts, BigAmount } from '../../../components/Amounts';
 import { icons } from '../../../components/icons';
 import { useOptionalStaff } from '../context';
@@ -85,8 +86,12 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
   const needsReason = (override || (price?.unseen === true && line.typed === true) || (changedOffline && offlinePrice?.canType === true)) && onReason !== undefined;
   // The price opens on a tap, and stays open while something in it stops the sale.
   const [chosen, setChosen] = useState(false);
-  const priceBad = lineFigures({ ...line, qty: '1' }) === null;
-  const forced = !unpriced && (floorBelow || priceAsked || priceBad || aboutPrice(hint)
+  // Nothing is said wrong while the quantity or the price is typed (issue #1783): the figure is left blank until the box is left.
+  const priceBad = useSaid(lineFigures({ ...line, qty: '1' }) === null ? 'price' : null) !== null;
+  const check = useSaid(f === null ? 'Check quantity and price' : null);
+  const wrong = useSaid(hint);
+  const floor = useSaid(floorBelow ? floorWords ?? PRICE_FLOOR_MESSAGE : null);
+  const forced = !unpriced && (floor !== null || priceAsked || priceBad || aboutPrice(wrong)
     || (needsReason && asked && !reasonOk(line.reason)) || (changedOffline && offlinePrice?.canType === false));
   const open = chosen || forced;
   const more = useRef<HTMLDivElement>(null);
@@ -123,11 +128,11 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
         </div>
       )}
       <div className="line-figures">
-        <Stepper plain id={`qty-${i}`} label={`Quantity (${unitWords(unit)})`} name={line.product.description} value={line.qty} onChange={onQty} min={1} inputMode="decimal" invalid={f === null || (hint !== null && !aboutPrice(hint))} />
+        <Stepper plain id={`qty-${i}`} label={`Quantity (${unitWords(unit)})`} name={line.product.description} value={line.qty} onChange={onQty} min={1} inputMode="decimal" invalid={check !== null || (wrong !== null && !aboutPrice(wrong))} />
         {unpriced ? <span data-testid={`line-total-${i}`}>Priced from the customer's list when saved</span> : (
           <button type="button" className="line-price" aria-expanded={open} aria-controls={`price-more-${i}`} data-tour={price ? 'sale-price-source' : undefined} onClick={() => setChosen(!open)}>
             <span className="line-amount" data-testid={`line-total-${i}`}>
-              {f && unknown ? PRICE_WORDS[unknown] : f ? <><span className="visually-hidden">Line total </span><BigAmount>{money(f.totalMinor)}</BigAmount></> : <span className="rt-flag">Check quantity and price</span>}
+              {f && unknown ? PRICE_WORDS[unknown] : f ? <><span className="visually-hidden">Line total </span><BigAmount>{money(f.totalMinor)}</BigAmount></> : check ? <span className="rt-flag">{check}</span> : '\u00a0'}
             </span>{' '}
             <span className="line-edit">
               <Amounts>{f === null || unknown ? '' : `${f.qtyMilli === 1000 ? (unit ? quantityIn('1', unit) : '1 item') : `${money(f.priceMinor)} each`}, `}</Amounts>
@@ -143,8 +148,8 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
       {!unpriced && (
         <div ref={more} id={`price-more-${i}`} className="line-more" hidden={!open} onFocus={() => setChosen(true)}>
           <label htmlFor={`price-${i}`}>{pack ? `${WORDS.sellingPrice} per ${unitWord(pack.unit)}` : WORDS.sellingPrice}</label>
-          <MoneyAmountInput id={`price-${i}`} value={unknown && !line.typed ? '' : line.price} onChange={onPrice} aria-invalid={priceBad || floorBelow || aboutPrice(hint)} readOnly={readOnly || noPrice} />
-          {floorBelow && <p role="alert" className="rt-flag" data-testid={`price-floor-${i}`}>{floorWords ?? PRICE_FLOOR_MESSAGE}</p>}
+          <MoneyAmountInput id={`price-${i}`} value={unknown && !line.typed ? '' : line.price} onChange={onPrice} aria-invalid={priceBad || floor !== null || aboutPrice(wrong)} readOnly={readOnly || noPrice} />
+          {floor && <p role="alert" className="rt-flag" data-testid={`price-floor-${i}`}>{floor}</p>}
           {price?.resolved && (
             <p className="hint" data-testid={`price-source-${i}`}>
               {sourceNote(price.resolved, price.listName)}
@@ -162,7 +167,7 @@ export function SaleLineCard({ line, index, unitsOn, unitPrice, price, offlinePr
       )}
       {notes}
       {/* The floor's words under the price say it already. */}
-      {hint && !(floorBelow && aboutPrice(hint)) && <p role="alert" className="rt-flag">{hint}</p>}
+      {wrong && !(floor && aboutPrice(wrong)) && <p role="alert" className="rt-flag">{wrong}</p>}
     </div>
   );
 }

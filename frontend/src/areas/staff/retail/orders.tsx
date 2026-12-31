@@ -39,6 +39,7 @@ import { Figures } from '../../../app/ui/Figures';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useSaid } from '../../../app/ui/said';
 
 // Customer orders with delivery (issue #385, ADR-052): orders that come by WhatsApp, Instagram, Facebook, a phone call or at the
 // counter. Saving an order keeps its items aside so the till cannot sell them; nothing is paid yet. The order is packed, sent out
@@ -72,6 +73,7 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
     },
   });
   const problem = deliverProblem(order, form);
+  const said = useSaid(problem);
   const fig = deliverFigures(order, form);
   const later = form.choice === 'part' || form.choice === 'credit' || form.choice === 'account';
   return (
@@ -104,7 +106,7 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
       )}
       <label htmlFor={`deliver-note-${order.id}`}>Note (optional)</label>
       <input id={`deliver-note-${order.id}`} value={form.note} maxLength={500} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-      {problem && <p role="alert" className="rt-flag">{problem}</p>}
+      {said && <p role="alert" className="rt-flag">{said}</p>}
       <Problem error={deliver.error} />
       <ActionBar>
         <BusyButton busy={deliver.isPending} type="button" className="rt-primary" notReady={problem !== null} onClick={() => deliver.mutate()}>

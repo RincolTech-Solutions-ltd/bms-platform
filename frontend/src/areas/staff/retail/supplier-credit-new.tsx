@@ -26,6 +26,7 @@ import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { useNavigateHere } from '../../../app/ui/still-here';
+import { useSaid } from '../../../app/ui/said';
 
 // The supplier credit note form (the purchasing capability, issue #199). Choose the supplier invoice the credit note is against, say
 // whether goods are sent back or a price is adjusted, and type, line by line, how many are sent back (or how much is taken off), then
@@ -61,7 +62,7 @@ export function InvoicePicker({ onPick }: { onPick: (bill: SupplierBill) => void
 
 function CreditLineCard({ line, kind, index, onChange }: { line: CreditLineForm; kind: CreditForm['kind']; index: number; onChange: (l: CreditLineForm) => void }) {
   const used = lineUsed(line, kind);
-  const problem = used ? creditLineProblem(line, kind) : null;
+  const problem = useSaid(used ? creditLineProblem(line, kind) : null);
   return (
     <li className="rt-card" data-testid={`credit-line-${index}`}>
       <p>
@@ -110,6 +111,7 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
   const reasonsAsked = useChangeReasons();
   const problem = creditProblem(form, bill?.open_minor, reasonsAsked);
   const used = usedLines(form);
+  const said = useSaid(form.billId !== '' && used.length > 0 ? problem : null);
   const setLine = (i: number, line: CreditLineForm) => onChange({ ...form, lines: form.lines.map((l, n) => (n === i ? line : l)) });
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); if (!problem && !busy) onSubmit(); }} data-tour="credit-form">
@@ -147,7 +149,7 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
       <MoneyAmountInput id="credit-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />
       <label htmlFor="credit-note">Note (optional)</label>
       <input id="credit-note" value={form.note} maxLength={300} onChange={(e) => onChange({ ...form, note: e.target.value })} />
-      {problem && form.billId !== '' && used.length > 0 && <p role="alert" className="rt-flag" data-testid="credit-problem"><Amounts>{problem}</Amounts></p>}
+      {said && <p role="alert" className="rt-flag" data-testid="credit-problem"><Amounts>{said}</Amounts></p>}
       <Problem error={error} />
       <ActionBar>
         <BusyButton type="submit" className="rt-primary" busy={busy === true} notReady={problem !== null} data-tour="credit-save"><ActionWords amount={buttonAmount(parseMinor(form.total, RETAIL_CURRENCY))}>Save credit note</ActionWords></BusyButton>

@@ -40,6 +40,7 @@ import { newItemsOf } from '../../../offline/catalogue';
 import { useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Move stock to another branch (FR-RET-16). The branch chosen at the top of the page is the one the
 // stock leaves; it moves at cost, so nothing is gained or lost. One idempotency key per draft, kept
@@ -82,6 +83,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
   // Issue #812: offline, or when the network drops, the move is kept on the phone and sent later. Offline the phone dates it
   // and no date box shows, so a draft's earlier day never holds the save (second review of #839).
   const entries = useEntrySave();
+  useFromTheTop(entries.kept);
   const outbox = useOutbox();
   const reasonsRequired = useChangeReasons();
   const today = useBusinessToday();
@@ -317,6 +319,7 @@ export function MoveStock() {
   const linked = prefill && (me.branches ?? []).some((b) => b.id === prefill.from && b.stocks_goods !== false) && holdsAt(me, TRANSFER, prefill.from);
   const branchId = linked ? prefill.from : session.branchId;
   const [done, setDone] = useState<Transfer | null>(null);
+  useFromTheTop(done);
   const [round, setRound] = useState(0);
   return (
     <Gate screen="transfer" title="Move stock">

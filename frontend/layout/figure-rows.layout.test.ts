@@ -1,5 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { readMadeSoFar } from './made-so-far-checks';
 import { openLayout, settle } from './open';
 
 // Issue #1776 (docs/ui-rules.md rule 58): on How my lending is doing the amounts stood higher than their labels, one fell to a line of its own
@@ -127,5 +128,21 @@ describe.each(['light', 'dark'])('a label and its amount, %s', (theme) => {
         if (minor === ORDINARY && width >= 390) expect(r.under, 'rows with the amount under').toBeLessThanOrEqual(2);
       }
     });
+  });
+});
+
+// Issues #1778 and #1783: both years of the page end in a loss, the case where the amounts, the arrow and the chart's values met.
+describe.each(['light', 'dark'])('Made so far of How my lending is doing, %s', (theme) => {
+  it.each([
+    [320, ORDINARY, 1], [360, ORDINARY, 1], [390, ORDINARY, 1], [412, ORDINARY, 1],
+    [320, LARGE, 1], [360, LARGE, 1], [390, LARGE, 1], [412, LARGE, 1],
+    [320, ORDINARY, 1.3], [360, ORDINARY, 1.3], [412, ORDINARY, 1.3], [320, ORDINARY, 2],
+  ])('has nothing over anything else at %i wide, UGX %i, text %d times as large', async (width, minor, size) => {
+    const page = await open('lending', width, minor, theme);
+    await page.evaluate((s) => { document.documentElement.style.fontSize = `${s * 100}%`; }, size);
+    await settle(page.locator('main'));
+    const wrong = await page.evaluate(readMadeSoFar);
+    await page.close();
+    expect(wrong).toEqual([]);
   });
 });

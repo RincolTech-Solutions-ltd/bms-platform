@@ -28,6 +28,7 @@ import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
 import { RetailRefused } from '../switched-off';
+import { useFromTheTop } from '../../../app/ui/kept-place';
 
 // Take goods back against a sale (returns capability, ADR-033, issue #201). Each line of the sale shows what was sold, what has
 // come back already and what can still come back; the person enters a quantity, the reason and where the goods go, then how the
@@ -233,6 +234,7 @@ export function ReturnNewPage() {
   const phone = useIsPhone();
   const allowed = canUse(me, 'returns');
   const [outcome, setOutcome] = useState<ReturnOutcome | null>(null);
+  useFromTheTop(outcome);
   const sale = useQuery({ queryKey: ['retail', 'sale', saleId], queryFn: () => retail.getSale(saleId), enabled: allowed });
   const earlier = useQuery({ queryKey: ['retail', 'sale-returns', saleId], queryFn: () => retail.listSaleReturns(saleId), enabled: allowed });
   useCrumbLabel(sale.data?.sale_no ? `Take goods back from ${sale.data.sale_no}` : undefined);

@@ -46,6 +46,22 @@ export function niceMax(max: number): number {
   return 10 * power;
 }
 
+/**
+ * The axis of a chart: its ends and the values written beside it, zero always among them and no two in one place. With nothing above
+ * zero the axis ends at zero (issue #1778: a top of 1 over a loss of millions wrote two labels over each other), and between a profit
+ * and a loss of very different sizes the small end is left without its label.
+ */
+export function axisOf(values: number[], top?: number): { min: number; max: number; ticks: number[] } {
+  const highest = Math.max(0, ...values);
+  const lowest = Math.min(0, ...values);
+  const min = lowest < 0 ? -niceMax(-lowest) : 0;
+  const max = top ?? (highest === 0 && min < 0 ? 0 : niceMax(highest));
+  if (min === 0) return { min, max, ticks: [0, max / 2, max] };
+  if (max === 0) return { min, max, ticks: [min, min / 2, 0] };
+  const apart = (max - min) / 8;
+  return { min, max, ticks: [min, 0, max].filter((t) => t === 0 || Math.abs(t) >= apart) };
+}
+
 function tick(value: number, kind: string, currency: string): string {
   if (kind === 'money') return compactMinor(value, currency);
   if (kind === 'basis_points') return `${Math.round(value / 100)}%`;
@@ -161,12 +177,10 @@ export function LineChart({ title, series, points, kind, currency, height = 220 
   const plotW = Math.max(40, width - PAD.left - PAD.right);
   const plotH = height - PAD.top - PAD.bottom;
   const values = points.flatMap((p) => p.values.map((v) => v ?? 0));
-  const max = niceMax(Math.max(0, ...values));
   // A negative value (a month whose write-offs exceed its income) extends the axis below zero.
-  const min = Math.min(0, ...values) < 0 ? -niceMax(-Math.min(...values)) : 0;
+  const { min, max, ticks } = axisOf(values);
   const x = (i: number) => PAD.left + (points.length <= 1 ? plotW / 2 : (i * plotW) / (points.length - 1));
   const y = (v: number) => PAD.top + plotH - ((v - min) / (max - min)) * plotH;
-  const ticks = min < 0 ? [min, 0, max] : [0, max / 2, max];
   const labelEvery = Math.max(1, Math.ceil(points.length / Math.max(2, Math.floor(plotW / 64))));
 
   function pick(e: PointerEvent<SVGRectElement>) {
@@ -282,9 +296,7 @@ export function ColumnChart({ title, label, points, kind, currency, height = 200
   const id = useId();
   const plotW = Math.max(40, width - PAD.left - PAD.right);
   const plotH = height - PAD.top - PAD.bottom;
-  const max = kind === 'basis_points' ? 10_000 : niceMax(Math.max(0, ...points.map((p) => p.values[0] ?? 0)));
-  const lowest = Math.min(0, ...points.map((p) => p.values[0] ?? 0));
-  const min = lowest < 0 ? -niceMax(-lowest) : 0;
+  const { min, max, ticks } = axisOf(points.map((p) => p.values[0] ?? 0), kind === 'basis_points' ? 10_000 : undefined);
   const slot = points.length === 0 ? plotW : plotW / points.length;
   const bar = Math.max(2, Math.min(32, slot - 2));
   const y = (v: number) => PAD.top + plotH - ((Math.max(min, Math.min(v, max)) - min) / (max - min)) * plotH;
@@ -310,7 +322,7 @@ export function ColumnChart({ title, label, points, kind, currency, height = 200
           <p className="ln-muted">No data in this range.</p>
         ) : (
           <svg width={width} height={height} role="img" aria-labelledby={id} aria-describedby={onPick && pickWords ? `${id}-pick` : undefined} tabIndex={0} onKeyDown={key} onBlur={() => setActive(null)}>
-            {(min < 0 ? [min, 0, max] : [0, max / 2, max]).map((t) => (
+            {ticks.map((t) => (
               <g key={t}>
                 <line className="iv-grid" x1={PAD.left} x2={PAD.left + plotW} y1={y(t)} y2={y(t)} />
                 <text className="iv-axis" x={PAD.left - 6} y={y(t) + 4} textAnchor="end">{tick(t, kind, currency)}</text>

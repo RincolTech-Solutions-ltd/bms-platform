@@ -1,6 +1,7 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { offenders } from './amount-checks';
+import { readBalances } from './made-so-far-checks';
 import { openLayout, settle } from './open';
 
 // The loan pages and the statements on a phone, in Chromium (issue #1405, FR-UXN-20, docs/ui-rules.md rule 53): no table wider
@@ -238,4 +239,15 @@ it('opens a payment to its parts by keyboard', async () => {
   expect(await p.getByRole('list', { name: 'Payments' }).getByText('Interest').first().isVisible()).toBe(true);
   expect((await summary.boundingBox())?.height).toBeGreaterThanOrEqual(48);
   await p.close();
+});
+
+// Issue #1778: on the Balances card the labels were smaller than their amounts and stood 3px higher.
+describe.each(['light', 'dark'])('the balances of a loan, %s', (theme) => {
+  it.each([320, 360, 390, 412])('have labels of their amounts\' size and on their baseline at %i wide', async (width) => {
+    const p = await open('loan', width, 844);
+    await p.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+    const wrong = await p.evaluate(readBalances);
+    await p.close();
+    expect(wrong).toEqual([]);
+  });
 });

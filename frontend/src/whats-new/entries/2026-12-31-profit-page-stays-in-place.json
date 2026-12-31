@@ -1,0 +1,6 @@
+{
+  "text": "Tap a year or a month of your profit and the page now stays where you were reading.",
+  "to": "/staff/retail/evaluation",
+  "module": "retail",
+  "needs": ["retail.profit.read"]
+}

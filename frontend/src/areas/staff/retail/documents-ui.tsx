@@ -11,6 +11,7 @@ import { DOCUMENT_ISSUE, canIssueDocuments, holdsAt } from './permissions';
 import { Problem, money } from './ui';
 import { BranchLink } from './screen-link';
 import { Hint } from '../../../app/ui/Hint';
+import { useSaid } from '../../../app/ui/said';
 import { Amounts } from '../../../components/Amounts';
 
 // The parts of the optional documents screens that more than one page shows (documents capability, ADR-033, issue #197):
@@ -152,6 +153,7 @@ export function SeriesRow({ series, canEdit, busy, onSave }: { series: DocumentS
   const [typed, setTyped] = useState(series.prefix ?? '');
   const problem = prefixProblem(typed);
   const changed = typed !== (series.prefix ?? '');
+  const said = useSaid(changed ? problem : null);
   return (
     <li className="rt-card" data-testid={`series-${type}`}>
       <strong>{typeLabel(type)}</strong>
@@ -159,7 +161,7 @@ export function SeriesRow({ series, canEdit, busy, onSave }: { series: DocumentS
         <div className="rt-row">
           <div>
             <label htmlFor={`prefix-${type}`}>Prefix</label>
-            <input id={`prefix-${type}`} value={typed} maxLength={8} aria-invalid={problem !== null} onChange={(e) => setTyped(tidyPrefix(e.target.value))} />
+            <input id={`prefix-${type}`} value={typed} maxLength={8} aria-invalid={said !== null} onChange={(e) => setTyped(tidyPrefix(e.target.value))} />
           </div>
           <BusyButton busy={busy ?? false} type="button" disabled={!changed || problem !== null} aria-label={`Save the ${typeLabel(type)} prefix`} onClick={() => onSave(type, typed)}>
             Save
@@ -168,7 +170,7 @@ export function SeriesRow({ series, canEdit, busy, onSave }: { series: DocumentS
       ) : (
         <p>Prefix {series.prefix}</p>
       )}
-      {canEdit && problem && changed && <p role="alert" className="rt-flag">{problem}</p>}
+      {canEdit && said && <p role="alert" className="rt-flag">{said}</p>}
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {(series.branches ?? []).map((b) => (
           <li key={b.branch_id} className="hint">
