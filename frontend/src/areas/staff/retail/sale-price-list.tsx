@@ -36,7 +36,7 @@ export function PriceListChoice({ value, onChange, customer, answer, refused = f
   value: string | undefined;
   onChange: (listId: string | undefined) => void;
   customer: Customer | undefined;
-  /** What the server last answered for this sale: it knows the customer's list when the customer's own row does not say. */
+  /** What the server last answered for this sale, for a seller without the list they chose: it knows the customer's list when the customer's own row does not say. */
   answer: PriceResolution | undefined;
   /** The server refused the chosen list (listRefused). */
   refused?: boolean;
@@ -48,7 +48,7 @@ export function PriceListChoice({ value, onChange, customer, answer, refused = f
   otherwise?: ReactNode;
 }) {
   const lists = useQuery({ queryKey: ['retail', 'price-lists'], queryFn: () => retail.listPriceLists(), enabled: saved === undefined });
-  const groups = useQuery({ queryKey: ['retail', 'customer-groups'], queryFn: () => retail.listCustomerGroups(), enabled: customer?.customer_group_id !== undefined });
+  const groups = useQuery({ queryKey: ['retail', 'customer-groups'], queryFn: () => retail.listCustomerGroups(), enabled: !staff && customer?.customer_group_id !== undefined });
   // Closed to staff a moment ago: the lists are read again, or the one refused would come back to the choice.
   const { refetch } = lists;
   useEffect(() => {
@@ -68,6 +68,8 @@ export function PriceListChoice({ value, onChange, customer, answer, refused = f
   const own = ownListOf(customer, groups.data, active) ?? said;
   const now = value ?? own?.id ?? NORMAL;
   const names = new Map(active.map((l) => [l.id ?? '', l.name ?? '']));
+  // Issue #1808: the customer's own list, closed to staff, stands in a seller's choice for this customer, or there is no way back to it.
+  const theirs = staff && own && !names.has(own.id) && answer?.price_list ? { value: own.id, label: answer.price_list } : null;
   return (
     <>
       {off && (
@@ -80,11 +82,11 @@ export function PriceListChoice({ value, onChange, customer, answer, refused = f
         label="Prices for this sale"
         tour="sale-price-list"
         testId="price-list"
-        value={now === NORMAL || names.has(now) ? now : null}
+        value={now === NORMAL || names.has(now) || now === theirs?.value ? now : null}
         // The customer's own list is what the sale takes with none chosen: a tap on it undoes the choice, so it never stays for the next.
         onChange={(id) => onChange(id === NORMAL || id === own?.id ? undefined : id)}
         // With no list chosen the server takes the customer's own, so the normal price cannot be asked for beside it.
-        options={[{ value: NORMAL, label: normalName(active), disabled: own !== null }, ...active.map((l) => ({ value: l.id ?? '', label: l.name ?? '' }))]}
+        options={[{ value: NORMAL, label: normalName(active), disabled: own !== null }, ...active.map((l) => ({ value: l.id ?? '', label: l.name ?? '' })), ...(theirs ? [theirs] : [])]}
       />}
       {own && (
         <p className="hint price-list-own" role="status" data-testid="price-list-in-force">

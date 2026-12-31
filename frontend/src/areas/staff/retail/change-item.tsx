@@ -480,6 +480,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
         <ul className="row-list fold-rows line-fold">
           <WholesaleRow
             id={id}
+            standing
             wholesale={wholesale}
             item={{ productId: from.id }}
             units={unitsOfItem(from, { unitsOn, costMinor: profit ? from.cost_minor : undefined, retailMinor: sellMinor ?? from.sell_minor ?? null })}

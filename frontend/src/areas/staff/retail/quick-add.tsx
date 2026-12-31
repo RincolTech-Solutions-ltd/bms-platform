@@ -660,7 +660,7 @@ function QuickAddFields({ initialName, onSell, firstItem, emptyShop }: { initial
       </div>
       {wholesale.on && (
         <FoldedRows label="More prices">
-          <WholesaleRow id="qa" wholesale={wholesale} item={{ categoryId: categoryId || generalOn?.id, costMinor }} units={wholesaleUnits} typed={wholesaleTyped} now={{}} onTyped={setWholesaleTyped} showErrors={showErrors}
+          <WholesaleRow id="qa" standing wholesale={wholesale} item={{ categoryId: categoryId || generalOn?.id, costMinor }} units={wholesaleUnits} typed={wholesaleTyped} now={{}} onTyped={setWholesaleTyped} showErrors={showErrors}
             onList={(next) => { setWholesaleList(next.id); setWholesaleTyped(forOtherList(wholesaleTyped, typedFor({ kind: 'one', list: next, on: [] }))); }} />
         </FoldedRows>
       )}

@@ -98,9 +98,13 @@ function withRow(list: SavedPriceList, item: PriceListItem, today: string): Save
   return { ...list, prices: over ? rest : [...rest, row] };
 }
 
-/** Whether a list was switched on whose prices the phone has not: it is read before Sell offers it, never shown without its prices. */
+/**
+ * Whether the lists are read again for this change: a list was switched on whose prices the phone has not, so that Sell never offers it without
+ * them, or a price was saved in a list the phone does not know, such as the Wholesale made with it. The answer of that save does not say whether
+ * staff may use the list (issue #1808).
+ */
 export const listToRead = (catalogue: Catalogue, change: ListChange): boolean =>
-  'list' in change && change.list.active !== false && (change.list.current_items ?? 0) > 0 && !catalogue.priceLists?.some((l) => l.id === change.list.id);
+  'prices' in change ? catalogue.priceLists !== undefined && !catalogue.priceLists.some((l) => l.id === change.prices.price_list_id) : 'list' in change && change.list.active !== false && (change.list.current_items ?? 0) > 0 && !catalogue.priceLists?.some((l) => l.id === change.list.id);
 
 /** The copy with a change the server has just made to the price lists; unchanged when no lists are kept. */
 export function withListChange(catalogue: Catalogue, change: ListChange, today: string = businessToday()): Catalogue {

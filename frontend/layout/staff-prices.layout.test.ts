@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { openLayout, settle } from './open';
 
 // The prices of a list opened to staff (issue #1808, FR-RET-155, ADR-254) on phones 360 and 390 wide, light and dark, and with text twice as
-// large: beside the selling price on Prices and stock and on My stock, in the choice on Sell with no network, and the owner's switch. Nothing
+// large: beside the selling price on Prices and stock and on My stock, in the choice on Sell with no network, the owner's switch, and how the list stands on Quick add. Nothing
 // goes past the screen, no figure is cut, every control is 48px, and the choice stays where it is when it is tapped. With LAYOUT_SHOTS=1 it saves
 // the pictures in frontend/layout-shots/staff-prices, which is not committed.
 
@@ -119,7 +119,39 @@ describe.each(CASES)('at %ipx, %s', (width, theme) => {
     expect(await switches.evaluateAll((all) => all.map((s) => (s as HTMLInputElement).checked))).toEqual([true, false]);
     await tall(page.locator('label', { has: switches.first() }).first());
     expect(await cut(page, '[data-testid="price-list-card"]')).toEqual([]);
+    expect(await page.getByText(/^This list has its own minimum profit/).count()).toBe(1);
     await page.close();
+  });
+
+  it('Quick add says how the list stands, with no switch, and asks before the way to Price lists drops what was typed', async () => {
+    for (const [name, params, words] of [['open', '', 'Everyone who sells can use Wholesale prices.'], ['closed', '&closed=1', 'Only administrators can use Wholesale prices.']] as const) {
+      const page = await open(width, `page=add&theme=${theme}${params}`, (p) => p.getByRole('button', { name: /^Wholesale prices/ }));
+      await page.getByRole('button', { name: /^Wholesale prices/ }).click();
+      const standing = page.getByTestId('qa-wholesale-staff');
+      await standing.waitFor();
+      expect(await standing.textContent()).toContain(words);
+      expect(await page.getByRole('switch').count()).toBe(0);
+      await page.getByLabel(/^Wholesale price for one piece/).fill('16500');
+      const link = page.getByRole('link', { name: 'Change in Price lists' });
+      await link.scrollIntoViewIfNeeded();
+      await settle(link);
+      await tall(link);
+      await shot(page, `add-${name}-${width}-${theme}`);
+      const before = await link.boundingBox();
+      await link.click();
+      const stay = page.getByRole('button', { name: 'Stay here' });
+      await stay.scrollIntoViewIfNeeded();
+      await settle(stay);
+      await tall(stay);
+      await tall(page.getByRole('link', { name: 'Leave without saving' }));
+      await shot(page, `add-${name}-asks-${width}-${theme}`);
+      expect((await link.boundingBox())?.x).toBe(before?.x);
+      await fits(page, width);
+      expect(await cut(page, '[data-testid="qa-wholesale-staff"]')).toEqual([]);
+      await stay.click();
+      expect(await page.getByLabel(/^Wholesale price for one piece/).inputValue()).toBe('16,500');
+      await page.close();
+    }
   });
 });
 

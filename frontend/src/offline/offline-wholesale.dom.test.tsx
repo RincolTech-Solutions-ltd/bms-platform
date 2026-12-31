@@ -183,7 +183,8 @@ describe('a wholesale price saved online', () => {
       engineDeps: (s: typeof store, scope: string) => ({ store: s, scope, send: async () => ({ status: 503, body: {} }), refreshSession: async () => false, report: async (i: { id: string }) => ({ id: i.id, client_sale_id: i.id, status: 'open' as const }), decisions: async () => [], now: () => Date.now(), later: () => () => {} }),
     };
     const make = () => services as never;
-    const { result } = renderHook(() => useOfflineSupport(me, true, make, new QueryClient()));
+    const client = new QueryClient();
+    const { result } = renderHook(() => useOfflineSupport(me, true, make, client));
     await waitFor(() => expect(result.current?.catalogue?.priceLists).toEqual([]));
     await settle();
     const [items, before] = [products.mock.calls.length, priceLists.mock.calls.length];

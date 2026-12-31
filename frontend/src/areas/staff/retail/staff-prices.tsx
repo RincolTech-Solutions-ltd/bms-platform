@@ -3,10 +3,10 @@ import { RETAIL_CURRENCY, type Product } from '../../../api/retail';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { Amounts } from '../../../components/Amounts';
 import { formatMinor } from '../../../components/money';
-import { copyReadAt } from '../../../offline/catalogue';
 import { useCatalogue, useOffline } from '../../../offline/offline-context';
-import { listPrice, resolvedHere, type SavedPriceList } from '../../../offline/price-lists';
+import { keepsPriceLists, listPrice, resolvedHere, type SavedPriceList } from '../../../offline/price-lists';
 import type { Catalogue } from '../../../offline/store';
+import { useOptionalStaff } from '../context';
 import { milliOf } from './maths';
 import { defaultPrice } from './sale-state';
 import { qtyWords, sellingPacks, unitWord } from './units-state';
@@ -25,8 +25,6 @@ export interface OpenPrices { lists: readonly OpenList[]; of: (productId: string
 
 const NONE: OpenPrices = { lists: [], of: () => undefined };
 const ONE = 1000;
-/** A copy older than this is read again when the page opens, as the item picker does (issue #999). */
-const FRESH_MS = 2 * 60 * 1000;
 
 function pricesOf(product: Product, lists: readonly SavedPriceList[], today: string): StaffPrices | undefined {
   const inUnit = (unitId: string | undefined, unit: string): UnitPrices => {
@@ -76,17 +74,18 @@ export function openPrices(copy: Catalogue | null, today: string): OpenPrices {
   return found.size === 0 ? NONE : { lists: named, of: (id) => found.get(id) };
 }
 
-/** The same for a page, read again when it opens on an old copy. */
+/** The same for a page. Its lists alone are read again when it opens, not the items and customers, and only where there may be some. */
 export function useOpenPrices(): OpenPrices {
   const offline = useOffline();
+  const me = useOptionalStaff()?.me;
   const copy = useCatalogue();
   const today = useBusinessToday();
   const asked = useRef(false);
   useEffect(() => {
-    if (asked.current || !offline?.catalogue) return;
+    if (asked.current || !offline?.catalogue || !me || !keepsPriceLists(me)) return;
     asked.current = true;
-    if (offline.connectivity.online() && Date.now() - copyReadAt(offline.catalogue) > FRESH_MS) void offline.refresh();
-  }, [offline]);
+    void offline.refreshLists?.();
+  }, [offline, me]);
   return useMemo(() => openPrices(copy, today), [copy, today]);
 }
 

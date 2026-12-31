@@ -10,7 +10,8 @@ import { useOnline } from '../../../offline/offline-context';
 import { useOptionalStaff, useStaff } from '../context';
 import { AddPanel } from './catalogue';
 import { STATUS_LABEL, afterEnding, belowCostHint, priceFlag, buildItemRequest, emptyItemForm, endDay, fromQty, itemNamed, itemProblem, lastDayWords, mayBeOneItemsList, pricedUnit, pricesIn, singleItemHint, unitChoices, usualList, withProduct, type ItemForm } from './price-list-state';
-import { canSeeProfit } from './permissions';
+import { PRICE_EDIT, canSeeProfit, holds } from './permissions';
+import { asksProfit } from './profit-bands-state';
 import { StaffSwitch, staffMayUseSaid } from './staff-switch';
 import { Gate, Note, ProductPicker, Problem, changeFailureText, requireVersion } from './ui';
 import { AddHere, ItemLink } from './screen-link';
@@ -44,12 +45,14 @@ import { Reach } from '../../../offline/not-the-internet';
 
 const money = (minor: number): string => formatMinor(minor, RETAIL_CURRENCY);
 
-export function ListCard({ list, selected, busy, hint, takeFocus, onFocused, onOpen, onChange }: {
+export function ListCard({ list, selected, busy, hint, ownMinimum, takeFocus, onFocused, onOpen, onChange }: {
   list: PriceList;
   selected: boolean;
   busy?: boolean;
   /** Issue #1345: the hint on a list made for one item, from singleItemHint. */
   hint?: string | null;
+  /** The list has a minimum profit of its own, which staff may go down to (issue #1808). */
+  ownMinimum?: boolean;
   /** Issue #1345: a list that just moved between the sections takes the focus on its Prices button, once. */
   takeFocus?: boolean;
   onFocused?: () => void;
@@ -78,7 +81,7 @@ export function ListCard({ list, selected, busy, hint, takeFocus, onFocused, onO
       </p>
       <p className="hint">{pricesIn(list)}. {list.strict ? 'An item missing from this list cannot be sold to its customers.' : 'An item missing from this list is sold at the retail price.'}</p>
       {hint && <Note>{hint}</Note>}
-      <StaffSwitch list={list} busy={busy} onChange={(staff_may_use) => onChange({ staff_may_use })} />
+      <StaffSwitch list={list} ownMinimum={ownMinimum} busy={busy} onChange={(staff_may_use) => onChange({ staff_may_use })} />
       {editing ? (
         <div className="stack">
           <label htmlFor={`list-name-${list.id}`}>Name</label>
@@ -487,8 +490,10 @@ export function PriceLists() {
     queries: single.map((l) => ({ queryKey: ['retail', 'price-list-items', l.id, 'only-item'], queryFn: () => retail.listPriceListItems(l.id ?? '', {}) })),
   });
   const onlyItem = (l: PriceList) => only[single.indexOf(l)]?.data?.items?.[0];
+  const bands = useQuery({ queryKey: ['retail', 'profit-bands'], queryFn: () => retail.profitBands(), enabled: holds(me, PRICE_EDIT), retry: false });
+  const ownMinimum = (l: PriceList) => bands.data?.sets?.some((s) => s.price_list_ids?.includes(l.id ?? '') && asksProfit(s)) === true;
   const card = (l: PriceList) => (
-    <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} hint={singleItemHint(l, all, onlyItem(l))} takeFocus={moved !== null && moved.id === l.id && (l.active !== false) === moved.active} onFocused={clearMoved} onOpen={() => { setStart(null); if (open === l.id) closeList(); else if (l.id) setOpen(l.id); }} onChange={(body) => change.mutate({ list: l, body })} />
+    <ListCard key={l.id} list={l} selected={open === l.id} busy={change.isPending} hint={singleItemHint(l, all, onlyItem(l))} ownMinimum={ownMinimum(l)} takeFocus={moved !== null && moved.id === l.id && (l.active !== false) === moved.active} onFocused={clearMoved} onOpen={() => { setStart(null); if (open === l.id) closeList(); else if (l.id) setOpen(l.id); }} onChange={(body) => change.mutate({ list: l, body })} />
   );
   return (
     <Gate screen="priceLists" title="Price lists">

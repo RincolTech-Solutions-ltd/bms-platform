@@ -2539,12 +2539,17 @@ error stays open, and Undo beside Save takes typed changes back. One line there 
 ## The prices of a list opened to staff (issue #1808, ADR-254, FR-RET-155)
 
 The owner's switch is one `SettingRow type="switch"`, "Everyone who sells can use these prices", with one line under it: "Staff see them beside the selling
-price and can choose them on Sell. Keep it off for a list you made for one customer." It stands on the list's card in Price lists and under the wholesale
-prices of an item (Quick add, Buy stock, Change), where it is the list's own and is saved at once, apart from the form. It is not drawn for a list that is switched off,
-offline, or with a server that does not know it.
+price and can choose them on Sell. Keep it off for a list you made for one customer." It stands on the list's card in Price lists and nowhere else. It is not drawn for a list that is
+switched off, or with a server that does not know it. On a list with its own minimum profit a line under it says "This list has its own minimum profit. Staff who may change a
+price can go below these prices, down to that minimum."
+
+Under the wholesale prices on Quick add and Change one quiet line says how the list stands: "Everyone who sells can use Wholesale prices." or "Only administrators can use
+Wholesale prices.", and under it the row "Change in Price lists". With something typed and not saved, the row asks first, in place: "What you typed here is not
+saved yet. If you leave, it is lost." with Stay here and Leave without saving. Buy stock has none of it, nor has any form offline.
 
 Sell draws Prices for this sale for a seller as for the owner, with the open lists only. A list closed during a sale says "You can no longer sell at the
-prices chosen for this sale. Choose others to save it." with Use the normal prices. When the lists cannot be read a seller is told nothing: the sale is at the normal prices.
+prices chosen for this sale. Choose others to save it." with Use the normal prices. A customer's own list that is closed to staff stands in the choice by its name while that customer
+is on the sale, and Retail is not offered, so a seller who tapped Wholesale can go back to it. When the lists cannot be read a seller is told nothing: the sale is at the normal prices.
 
 My stock says "Sell 3,000, Wholesale 2,500 a metre" on the row, and the opened row lists every price, one to a line: "Retail, one metre", "Wholesale, one metre",
 "Wholesale, from 100 metres", "Retail, one box", "Wholesale, one box". Prices and stock has a column for the list beside Selling price: on a phone only when it is

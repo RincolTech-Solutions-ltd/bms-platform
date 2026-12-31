@@ -308,6 +308,10 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   });
   const checking = asked !== 'null' && (settled !== asked || resolution.isFetching);
   const refusedList = !checking && draft.priceListId !== undefined && listRefused(resolution.error);
+  // Issue #1808: a seller who chose a list cannot be told from its answer which list the customer has, so that is asked beside it, for one line.
+  const askedFor = !anyList && draft.priceListId !== undefined && draft.customerId ? draft.lines[0] : undefined;
+  const ownAsked = pricesOn && askedFor ? JSON.stringify(resolveRequestOf({ ...draft, priceListId: undefined, lines: [{ ...askedFor, qty: '1', unitId: undefined }] })) : null;
+  const ownList = useQuery({ queryKey: ['retail', 'prices', ownAsked], queryFn: () => retail.resolvePrices(JSON.parse(ownAsked ?? 'null')), enabled: ownAsked !== null, retry: false });
   const inForce = pricesOn && !checking && resolution.data?.price_list ? resolution.data : null;
   const pricedFrom = inForce && (
     <p className="hint" data-tour="sale-price-list" data-testid="price-list-in-force">
@@ -1000,7 +1004,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       )}
 
       {listsHere.length > 0 && !locked && <PriceListChoice value={draft.priceListId} onChange={(priceListId) => update({ priceListId })} customer={undefined} answer={undefined} saved={listsHere} />}
-      {canChooseList && <PriceListChoice value={draft.priceListId} onChange={(priceListId) => update({ priceListId })} customer={buyerRow} answer={checking ? undefined : resolution.data} refused={refusedList} staff={!anyList} otherwise={anyList ? null : pricedFrom} />}
+      {canChooseList && <PriceListChoice value={draft.priceListId} onChange={(priceListId) => update({ priceListId })} customer={buyerRow} answer={askedFor ? ownList.data : checking ? undefined : resolution.data} refused={refusedList} staff={!anyList} otherwise={anyList ? null : pricedFrom} />}
 
       <LinesTitle count={shown.lines.length} on="on the sale" pops={pops} />
       {draft.lines.length === 0 && <EmptyState title="No items yet.">Search or scan to add.</EmptyState>}

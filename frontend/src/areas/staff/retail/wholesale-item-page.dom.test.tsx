@@ -122,7 +122,7 @@ describe('the wholesale prices on the page of an item', () => {
     expect(at()).toBe('/staff/retail/stock');
     fireEvent.click(s.getByRole('button', { name: 'Stay here' }));
     expect(s.queryByText(/^What you typed here/)).toBeNull();
-    expect(box(s).value).toBe('4300');
+    expect(box(s).value).toBe('4,300');
     fireEvent.click(s.getByRole('link', { name: 'Change in Price lists' }));
     fireEvent.click(s.getByRole('link', { name: 'Leave without saving' }));
     await waitFor(() => expect(at()).toBe('/staff/retail/price-lists'));

@@ -20,7 +20,7 @@ import { PRICE_FLOOR_DELAY_MS } from './price-floor-state';
 import { priceFlag } from './price-list-state';
 import { asksProfit } from './profit-bands-state';
 import { ScreenLink } from './screen-link';
-import { StaffSwitchHere } from './staff-switch';
+import { StaffStanding } from './staff-switch';
 import { Note, money } from './ui';
 import { checkToAsk, emptyWords, listState, listToSend, lowWords, nothingShown, pricedFrom, pricesNow, shownPrice, typePrice, typedFor, wholesaleHold, wholesaleWrong, type JudgedItem, type ListName, type ListState, type PricedFrom, type PricesNow, type TypedPrices, type WholesaleHold, type WholesaleUnit } from './wholesale-state';
 
@@ -41,7 +41,7 @@ export interface Wholesale {
   fromOf: (productId: string | undefined) => PricedFrom;
   /** The prices in this list are the least staff may sell at: it is known to have no minimum profit of its own (issue #1787). */
   leastForStaff: boolean;
-  /** That list as the server has it, for the switch that opens it to staff (issue #1808); not known with no internet. */
+  /** That list as the server has it, for whether staff may use it (issue #1808); not known with no internet. */
   onServer?: PriceList;
 }
 
@@ -140,7 +140,7 @@ function useJudged(wholesale: Wholesale, item: JudgedItem, units: readonly Whole
   return Object.fromEntries(asked.ids.map((unit, i) => [unit, read.data?.prices?.[i]]));
 }
 
-export function WholesaleRow({ id, wholesale, item, units, typed, now, onTyped, onList, showErrors = false, disabled = false, name }: {
+export function WholesaleRow({ id, wholesale, item, units, typed, now, onTyped, onList, showErrors = false, disabled = false, standing = false, name }: {
   id: string;
   wholesale: Wholesale;
   item: JudgedItem;
@@ -153,6 +153,8 @@ export function WholesaleRow({ id, wholesale, item, units, typed, now, onTyped, 
   showErrors?: boolean;
   /** Being saved, or sent with an answer that is not known yet. */
   disabled?: boolean;
+  /** Say who can use the list (issue #1808): in the form of one item, not on each line of a delivery. */
+  standing?: boolean;
   /** The item, said to a screen reader where several items have this row. */
   name?: string;
 }) {
@@ -223,7 +225,7 @@ export function WholesaleRow({ id, wholesale, item, units, typed, now, onTyped, 
         );
       })}
       {ready && wholesale.leastForStaff && <p className="hint" data-testid={`${id}-wholesale-least`}>{state.on.length > 1 ? WHOLESALE_LEAST_OF_ALL : WHOLESALE_LEAST}</p>}
-      {ready && wholesale.onServer && <StaffSwitchHere list={wholesale.onServer} />}
+      {ready && standing && wholesale.onServer && <StaffStanding id={`${id}-wholesale`} list={wholesale.onServer} />}
     </FoldedRow>
   );
 }
