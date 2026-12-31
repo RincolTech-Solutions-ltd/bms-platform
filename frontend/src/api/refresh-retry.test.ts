@@ -59,7 +59,7 @@ import { getAccessToken, setAccessToken } from '../auth/session';
 // The tokens are shaped like real ones (header.claims.signature), so the person they are for can be read: test-person-a
 // in both, with an expired and a fresh one. A token this page cannot read never counts as the same person (review of #1349).
 import { branches } from './branches';
-import { APP_UPDATING_CHECK, api, updatingRetry } from './client';
+import { APP_UPDATING_CHECK, api, droppedConnection, updatingRetry } from './client';
 import { RetailError, retail } from './retail';
 
 const SESSION_ENDED = 'Your session has ended. Sign in again.';
@@ -246,5 +246,52 @@ describe('the resend after a refresh', () => {
     // A read saves nothing and is still sent again.
     const { error } = await api.GET('/api/v1/me');
     expect(error).toBeUndefined();
+  });
+});
+
+describe('a server that refuses the tokens it gives out (issue #1539)', () => {
+  /** Another token of the same person at each refresh, none of which the server takes. */
+  const refusing = () => {
+    server.valid = 'none';
+    server.refresh = () => Promise.resolve(new Response(JSON.stringify({ access_token: `h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.s${server.refreshes}` }), { status: 200 }));
+  };
+  const me = () => api.GET('/api/v1/me');
+
+  it('is asked for a few renewals, then for one a minute, and the person stays signed in', async () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    try {
+      refusing();
+      for (let i = 0; i < 10; i++) await me();
+      expect(server.refreshes).toBe(3);
+      expect(getAccessToken()).not.toBeNull();
+      // Not "Your session has ended": nobody knows that, so it reads as a server that could not be reached and a sale stays on the phone.
+      const { error, response } = await me();
+      expect(response.status).toBe(503);
+      expect(droppedConnection(error)).toBe(true);
+
+      clock.mockReturnValue(61_001);
+      for (let i = 0; i < 5; i++) await me();
+      expect(server.refreshes).toBe(4);
+
+      // The server is right again: the next try is taken, and a token that expires later is renewed as ever.
+      clock.mockReturnValue(121_002);
+      server.refresh = () => { server.valid = 'h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.good'; return Promise.resolve(new Response(JSON.stringify({ access_token: server.valid }), { status: 200 })); };
+      expect((await me()).response.status).toBe(200);
+      expect(server.refreshes).toBe(5);
+      refusing();
+      for (let i = 0; i < 10; i++) await me();
+      expect(server.refreshes).toBe(8);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('renewals whose first request is taken are never counted together', async () => {
+    for (let i = 0; i < 12; i++) {
+      server.refresh = () => { server.valid = `h.eyJzdWIiOiJ0ZXN0LXBlcnNvbi1hIiwibiI6ImZyZXNoIn0.t${i}`; return Promise.resolve(new Response(JSON.stringify({ access_token: server.valid }), { status: 200 })); };
+      server.valid = 'expired';
+      expect((await api.GET('/api/v1/settings')).response.status).toBe(200);
+    }
+    expect(server.refreshes).toBe(12);
   });
 });
