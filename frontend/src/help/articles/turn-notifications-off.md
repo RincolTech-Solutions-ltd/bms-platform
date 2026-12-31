@@ -13,7 +13,9 @@ BMS can tell this phone or computer when something needs you, such as an approva
 
 > Removing the device in your hand is the same as turning notifications off on it.
 
-> If you remove another phone while you are still signed in on it, it is added again when someone opens BMS there. For a lost phone, tap **Sign out everywhere** first, sign in again here, then tap **Remove** beside the lost phone.
+> A phone you remove from another phone or computer stays off, also when someone opens BMS on it or signs in there. It is on again only when someone turns notifications on there.
+
+> Lost a phone? Tap your menu at the top right, then **Sign out everywhere**. Notifications stop on every phone and computer you used. After you sign in again, turn them on where you want them.
 
 > If the internet drops while you turn notifications off, this device still stops. It may stay under **Your devices** until you open BMS with internet again.
 

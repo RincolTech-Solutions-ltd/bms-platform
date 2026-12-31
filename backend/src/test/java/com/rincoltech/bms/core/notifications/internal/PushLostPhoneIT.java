@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * A lost phone (issue #1792, ADR-050 decision 14): one tap on Sign out everywhere, and nothing more reaches it. The server
+ * A lost phone (issue #1792, ADR-050 decision 12c): one tap on Sign out everywhere, and nothing more reaches it. The server
  * remembers where notifications ended, so neither the app opening there nor a new sign-in turns them on, only a person's tap on that
  * device. Real sign-ins and a real PostgreSQL, a fake push service. {@code opens} is what the app sends as it opens, also the app of
  * the release before, which sends the same for a tap. Fabricated people and devices.

@@ -61,6 +61,12 @@ describe('the turn-on card', () => {
     expect(push.enable).toHaveBeenCalledTimes(1);
   });
 
+  it('shows also on a device that was signed out everywhere, where only a tap turns notifications on (issue #1792)', async () => {
+    const { card } = await load();
+    render(<card.TurnOnCard push={fakePush('stopped')} />);
+    expect(await screen.findByRole('heading', { name: 'Get told when something needs you?' })).toBeTruthy();
+  });
+
   it('does not show in a browser tab until the install is accepted, then shows', async () => {
     const { card, install } = await load({ standalone: false });
     const push = fakePush('off');

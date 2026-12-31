@@ -31,7 +31,8 @@ function fail(error: unknown, fallback: string): never {
 export interface PushApi {
   config(): Promise<{ enabled: boolean; publicKey: string | null }>;
   list(): Promise<PushDevice[]>;
-  subscribe(body: PushSubscriptionBody): Promise<PushDevice>;
+  /** `tapped`: a person turned notifications on here just now. Without it a device that must stay off is refused (issue #1792). */
+  subscribe(body: PushSubscriptionBody, tapped?: boolean): Promise<PushDevice>;
   unsubscribe(endpoint: string): Promise<void>;
   remove(id: string): Promise<void>;
 }
@@ -49,8 +50,9 @@ export const pushApi: PushApi = {
     return data.items ?? [];
   },
 
-  async subscribe(body) {
-    const { data, error } = await api.POST('/api/v1/notifications/push/subscriptions', { body });
+  async subscribe(body, tapped = false) {
+    // In the query and not in the body: a server of the release before refuses a field it does not know.
+    const { data, error } = await api.POST('/api/v1/notifications/push/subscriptions', { body, params: tapped ? { query: { tapped } } : {} });
     if (error || !data) fail(error, 'Could not turn notifications on for this device.');
     return data;
   },

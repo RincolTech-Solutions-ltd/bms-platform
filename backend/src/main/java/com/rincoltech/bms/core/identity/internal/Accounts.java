@@ -103,6 +103,13 @@ interface Accounts {
     SessionStore sessions();
 
     /**
+     * Ends every session of the account, and with them the notifications on all of a staff member's devices, which stay off until a
+     * person turns them on there with a tap (ADR-050 decision 12c, issue #1792). The one way to end them all, so a lost phone never goes
+     * on showing notifications. Call it with the account's row locked. Returns how many sessions ended.
+     */
+    int endEverywhere(UUID userId, String reason, Instant at);
+
+    /**
      * The {@link #recordFailure} statement for {@code table}; parameters: now, now, the maximum
      * failures, the lock end, the id. Every expression reads the row being updated, so a waiting
      * statement re-evaluates against the committed count.

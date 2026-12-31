@@ -4,15 +4,18 @@ job: start
 order: 50
 words: lost phone, phone lost, stolen phone, phone stolen, lost, stolen, sign out, sign out everywhere, signed in, log out, logout, other phone, devices, someone else, still signed in
 ---
-A lost or stolen phone that was signed in to BMS can be signed out at once, from any other phone or computer.
+A lost or stolen phone that was signed in to BMS can be signed out at once, from any other phone or computer. Its notifications stop too.
 
 1. Sign in to BMS on another phone or a computer.
 2. Tap your menu at the top right, then **Sign out everywhere**.
-3. Tap **Sign out everywhere** again to say yes. Every phone and computer you were signed in on is signed out, this one too. The lost phone is refused the next time it opens BMS.
+3. Tap **Sign out everywhere** again to say yes. Every phone and computer you were signed in on is signed out, this one too. The lost phone is refused the next time it opens BMS, and gets no more notifications.
 4. Sign in again here with your password.
-5. Open **Notifications** in the menu. If the lost phone is under **Your devices**, tap **Remove** beside it. Signing out alone does not stop its notifications.
 
-> No other phone or computer at hand? Ask the owner or an administrator. On the Staff page they tap **Sign out their devices** on your card, then **Yes, sign them out**. You stay on your business's staff and sign in again with your password.
+> Notifications are off on this phone or computer too. To turn them on here again, open **Notifications** in the menu and tap the switch.
+
+> A notification BMS sent just before you signed out may still show on the lost phone. It never shows a name, a phone number or an amount.
+
+> No other phone or computer at hand? Ask the owner or an administrator. On the Staff page they tap **Sign out their devices** on your card, then **Yes, sign them out**. That stops the notifications too. You stay on your business's staff and sign in again with your password.
 
 > Think someone saw your password too? Choose a new one with **Forgot password?** on the page where you sign in. A new password also signs you out everywhere.
 

@@ -55,7 +55,7 @@ export function TurnOnCard({ push = defaultPush, now = () => Date.now() }: { pus
       </aside>
     );
   }
-  if (!moment || !asking || state !== 'off') return null;
+  if (!moment || !asking || (state !== 'off' && state !== 'stopped')) return null;
 
   async function turnOn() {
     setBusy(true);

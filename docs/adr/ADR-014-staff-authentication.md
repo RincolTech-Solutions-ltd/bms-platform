@@ -164,7 +164,8 @@ owner decided on 28 October 2026 (D71) that a phone in use stays signed in, with
    everywhere, deactivation, a password or MFA reset), so a refresh running at the same moment either finishes first and its
    new session is revoked, or waits and finds its session revoked; before, a refresh could add a session the revocation did
    not see.
-6. **What ends every session is unchanged**: a password reset, deactivation, an MFA reset and the step-up lock.
+6. **What ends every session is unchanged**: a password reset, deactivation, an MFA reset and the step-up lock. Since issue #1792 each of
+   them also stops notifications on the person's devices (`Accounts.endEverywhere`, ADR-050 decision 12c).
 7. **The trade-off.** An unlocked phone, or a copied refresh cookie, stays usable for up to 30 idle days and 90 in all, not 7.
    The controls are the phone's screen lock, Sign out everywhere from any other device, an administrator's Sign out their
    devices, deactivation and a new password. The help article "My phone was lost. How do I sign it out?" says so.

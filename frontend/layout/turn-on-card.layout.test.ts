@@ -74,6 +74,19 @@ describe.each(['light', 'dark'])('turning notifications on at 390px, %s (#1779)'
     await page.close();
   });
 
+  it('a device that was signed out everywhere says so in full, and one tap turns it on (#1792)', async () => {
+    const page = await open(`layout/turn-on-card.html?page=1&theme=${theme}&end=stopped`);
+    const words = page.getByText('signed out everywhere');
+    await words.waitFor();
+    await settle(page.locator('main'));
+    await shot(page, `page-stopped-${theme}`);
+    expect(await words.evaluate((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight + 1)).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.getByRole('switch').click({ force: true });
+    await page.getByText('On. This device').waitFor();
+    await page.close();
+  });
+
   it.each(['unsure', 'refused'])('a device that cannot be checked can be turned off: %s (#1782)', async (end) => {
     const page = await open(`layout/turn-on-card.html?page=1&theme=${theme}&end=${end}`);
     if (end === 'refused') {

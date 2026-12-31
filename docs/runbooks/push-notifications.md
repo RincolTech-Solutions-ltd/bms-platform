@@ -41,11 +41,15 @@ stay and work again when keys are set (with the old pair; a new pair needs the r
   before that stopped (issue #1779). The browser console of that device has the step: `question`, `worker`, `phone`, `no_answer` or
   `refused`, with the kind of error. It is not sent to the server. Try again carries on from where it stopped.
 - A person says that a device turned off is still under Your devices: the server gave no answer at the tap. The device hears nothing, and
-  the server is told at the next open there (`localStorage` `bms.push.off`, issue #1782). If another person opens BMS there first, the row
-  goes when the push service says that the address is gone; where the browser would not let go of its subscription the row stays, and the
-  first person has to Remove it. The console codes of a failure begin with `off:` or `remove:`.
-- A removed device is back in the list: it was removed from another device and BMS was opened on it again, still signed in. For a lost
-  phone: Sign out everywhere, sign in again, then Remove it. Signing out everywhere alone does not stop its notifications (issue #1792).
+  the server is told at the next open there (`localStorage` `bms.push.off`, issue #1782). If another person opens BMS there first, that
+  ends the row too (issue #1792). The console codes of a failure begin with `off:` or `remove:`.
+- A lost phone: Sign out everywhere from any other device, or an administrator's Sign out their devices, is all there is to do. Notifications
+  stop on every device of the person (issue #1792, ADR-050 decision 12c). What the push service had accepted before may still show, for up to 12
+  hours. A person who did this before the release with migration V206 taps it once more, or removes the phone under Your devices.
+- A person says that notifications stopped after they signed in again: they, or an administrator, signed them out everywhere, their password or
+  two-step sign-in was reset, or the device was removed. The Notifications page on the device says so, and one tap on the switch turns them on.
+  The table `push_device_endings` has a row for the device with `stays_off` true. Never delete it by hand: it may be the lost phone.
+- Turning on is refused on such a device with 409 `push_device_off`: that app is of the release before. Close it and open it again, so that it updates.
 - Logs carry the outbox id, counts and the push service's status only: never an endpoint, a key or the text.
 - The service worker file `/push-sw.js` is served `no-cache`; if handlers look stale after a deploy, hard refresh the installed app once.
 

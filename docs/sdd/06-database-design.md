@@ -749,6 +749,15 @@ the endpoint is the device, so it is one row in the tenant, and a second person 
 they are never logged or audited, and they are not copied into the outbox. The same migration widens the CHECK on `notification_outbox.channel` to
 `email`, `telegram`, `sms` and `push`.
 
+### `push_device_endings` (RLS)
+
+(ADR-050 decision 12c; migration `V206`, issue #1792) At most one row per device of a business where notifications ended. `endpoint_hash char(64)
+NOT NULL` (as in `push_subscriptions`; the address and the keys are not kept), `user_id uuid NOT NULL` (whose device it was, FK `(tenant_id,
+user_id)`), `stays_off boolean NOT NULL` (false after a sign-out on the device, and the next sign-in there registers it again; true when it was
+removed or every session of the person ended, and then only a tap there does), `ended_at timestamptz NOT NULL`. Primary key `(tenant_id,
+endpoint_hash)`. Index `(tenant_id, user_id)`. Grants `SELECT, INSERT, UPDATE, DELETE`: the row goes when the device is registered again, and with
+the business (`app_erase_core_personal_data()`).
+
 ### `feedback_items` (RLS)
 
 (std without `updated_at` and `version`; ADR-065; migration `V80`, issue #447) One row per idea, problem or question a member of staff
@@ -2410,6 +2419,7 @@ erDiagram
     BRANCHES ||--o{ USER_ROLE_ASSIGNMENTS : scopes
     USERS ||--o{ AUTH_SESSIONS : opens
     USERS ||--o{ PUSH_SUBSCRIPTIONS : "receives notifications on"
+    USERS ||--o{ PUSH_DEVICE_ENDINGS : "had notifications ended on"
     USERS ||--o{ APPROVAL_REQUESTS : "requests or decides"
     GL_ACCOUNTS ||--o{ JOURNAL_LINES : "posted to"
     JOURNAL_ENTRIES ||--|{ JOURNAL_LINES : contains
