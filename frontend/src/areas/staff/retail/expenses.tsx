@@ -7,7 +7,7 @@ import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { icons } from '../../../components/icons';
 import { Segmented } from '../../../app/ui/Segmented';
-import { isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem, type PaidFrom } from '../../../api/retail';
+import { businessToday, isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem, type PaidFrom } from '../../../api/retail';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
@@ -21,6 +21,7 @@ import { CashRecords, useCashDays } from './cash-records';
 import { DateField, Saved, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { amountOrNull, recordsWord, voidLandsOn, voidOffered, type CashFigures } from './cash-state';
 import type { ReportDays } from './remembered';
+import { useReportsByLevels } from './reports-open';
 import { EXPENSE_LEVELS, EXPENSE_ORDER } from './list-chain-state';
 import {
   MIN_EXPLANATION, PAID_FROM_LABELS, PAID_FROM_NEEDS_NETWORK, activeCategories, deleteExpenseReason, draftOfExpense, itemsOf, needsExplanation, paidFromChoices, paidFromWords, planExpense, withItem,
@@ -570,6 +571,7 @@ const VIEWS: readonly ReportView[] = ['days', 'totals'];
 export function ExpensesReportScreen() {
   const scope = useReadScope();
   const days = useCashDays('expensesReport');
+  const byLevels = useReportsByLevels();
   // The view is in the address (issue #1075, ADR-159), so Back from a record, or a reload, keeps it.
   const [view, setView] = useAddressText<ReportView>('view', 'days', (raw) => VIEWS.includes(raw as ReportView));
   const [by, setBy] = useState<ReportGroup>('category');
@@ -584,6 +586,7 @@ export function ExpensesReportScreen() {
       {/* Issue #1142 (ADR-169): only the report, the period first. The form is on its own page behind Add expense. Issue #1159:
           Totals, the rarely used second view, is one small icon button beside the days, with Group by. */}
       <PageDays
+        bare={byLevels && view === 'days' && readParam('by') !== 'days' && days.from === '' && days.to === businessToday()}
         from={days.from} to={days.to} named={days.name} openStart tour="expenses-report-window" onChange={days.set}
         tools={(
           <button type="button" className="btn-ghost report-tool" data-tour="expenses-report-view" aria-label="Totals" title="Totals" aria-pressed={view === 'totals'} onClick={() => setView(view === 'days' ? 'totals' : 'days')}>

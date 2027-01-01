@@ -3214,6 +3214,7 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **An edited expense** opens as it was saved: saving voids the old one, so Back never lands on it. Cancel goes back to the old one.
 - **Group by** has Day by day first (Largest first on Still owing). A person's own order of levels is kept, and so is the last choice.
   A person who saved an order and never chose the view opens on the levels, on every day (issue #1614); Day by day chosen is kept.
+  A business that opens its reports by the levels comes before both (issue #1861, below).
 - **Where each control went.** Void on Banking, Shop savings and Cash withdrawals: the row "Void this ..." at the end of the opened record.
   Edit and Delete on an expense: the rows "Edit this expense" and "Delete this expense" there. Open on an advance: the row itself. Repay:
   the bar of the opened advance. Void on an advance and on a repayment: rows at the end of the advance. The receipt photo: in the opened expense.
@@ -3345,3 +3346,13 @@ ADR-242, FR-RET-149.
 - A period that a report was opened with stays until it is chosen again.
 - In code: `businessToday()` and `useBusinessToday()` for the day, `businessNow()` for the time of a new entry, never `new Date()`. `phoneClockWrong()` for the words.
 - Tests: `offline/wrong-phone-date.dom.test.tsx` (a sale, an account, an advance; a day behind, a day ahead and right; online and offline), `offline/untouched-day.dom.test.tsx` (every dated form, opened before the server is heard, after a sleep and over midnight).
+
+## Reports that open by shop, year, month and day (issue #1861, ADR-259)
+
+- **The setting** is on Retail settings, How reports open: "By shop, year, month and day" or "Day by day, this week". It is the business's, for everyone.
+- **Which reports:** All sales, Credit sales, Expenses, the Expenses report, Shop savings, Banking, Cash withdrawals, Advances (All advances first), Repayments,
+  Past purchases, Past usage and damage, and the Cash book (the last 12 months).
+- **The screen of a level** is the way back, the level's name with what it covers, All, and the rows, each a name and one amount. Counts are in the records.
+- **Behind the small buttons:** Group by (with Day by day), Filter (Sales or Profit too), Export, and on a long level the search. No days button while every day is shown.
+- **For the visit, in the address:** `by`, `order`, `days`, and `as=flat` for the flat list. Nothing is kept on the phone.
+- In code: `reports-open.ts` (`useReportsByLevels`, `useVisitOrder`, `useVisitView`), and `plain` on a list's view.

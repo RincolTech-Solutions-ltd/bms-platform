@@ -1,0 +1,6 @@
+{
+  "text": "Choose in Retail settings how reports open: by shop, year and month, or day by day.",
+  "to": "/staff/retail/settings",
+  "module": "retail",
+  "needs": ["core.settings.manage"]
+}

@@ -56,16 +56,20 @@ export interface ReportDays {
   to: string;
   /** The choice in force, none for days picked by hand. */
   name: string | undefined;
-  set: (range: { from: string; to: string }, name?: string) => void;
+  /** `push: false`: part of a step already taken (another view), never one of its own. */
+  set: (range: { from: string; to: string }, name?: string, options?: { push?: boolean }) => void;
 }
 
-/** The days of a report, `usual` (the name of a choice) until this person takes others. A choice named is worked out from today. */
-export function useReportDays(name: string, usual: string, wide = false): ReportDays {
+/**
+ * The days of a report, `usual` (the name of a choice) until this person takes others. A choice named is worked out from today.
+ * `visit` (issue #1861): a report the business opens by its levels neither reads nor keeps a choice on the phone.
+ */
+export function useReportDays(name: string, usual: string, wide = false, visit = false): ReportDays {
   const user = chainUser(useStaff().me);
   const choices = reportChoices(businessToday());
   const named = (label: string | null) => choices.find((c) => c.label === label);
   // Issue #1614: `wide` opens on every day, up to today, as the levels of a person's own order do.
-  const [chosen, setChosen] = useState<{ label: string } | { from: string; to: string }>(() => (wide ? { from: '', to: businessToday() } : { label: named(readKept(user, `${name}.days`))?.label ?? usual }));
+  const [chosen, setChosen] = useState<{ label: string } | { from: string; to: string }>(() => (wide ? { from: '', to: businessToday() } : { label: named(visit ? null : readKept(user, `${name}.days`))?.label ?? usual }));
   const range = 'label' in chosen ? named(chosen.label) : chosen;
   return {
     from: range?.from ?? '',
@@ -74,7 +78,7 @@ export function useReportDays(name: string, usual: string, wide = false): Report
     set: (next, taken) => {
       const label = named(taken ?? null)?.label;
       setChosen(label ? { label } : { from: next.from, to: next.to });
-      if (label) keep(user, `${name}.days`, label === usual ? null : label);
+      if (label && !visit) keep(user, `${name}.days`, label === usual ? null : label);
     },
   };
 }
@@ -86,10 +90,10 @@ const EVERY = { from: '', to: '' };
 
 /**
  * As {@link useReportDays}, with days picked by hand kept in the address (issue #1509): a list whose rows open a page of their own finds
- * the same days on Back.
+ * the same days on Back. `visit`: a named choice is in the address too, since nothing else keeps it (issue #1861).
  */
-export function useAddressReportDays(name: string, usual: string, wide = false): ReportDays {
-  const kept = useReportDays(name, usual, wide);
+export function useAddressReportDays(name: string, usual: string, wide = false, visit = false): ReportDays {
+  const kept = useReportDays(name, usual, wide, visit);
   const [picked, setPicked] = useAddressValue<{ from: string; to: string } | null>('days', null, (d) => d && `${d.from}~${d.to}`, (raw) => {
     if (raw === '~') return EVERY;
     const [, from = '', to] = DAYS.exec(raw) ?? [];
@@ -98,11 +102,11 @@ export function useAddressReportDays(name: string, usual: string, wide = false):
   });
   return {
     ...(picked ? { from: picked.from, to: picked.to || businessToday() } : kept),
-    name: picked ? undefined : kept.name,
-    set: (next, taken) => {
+    name: !picked || (visit && picked.from === kept.from && picked.to === kept.to) ? kept.name : undefined,
+    set: (next, taken, options) => {
       const named = reportChoices(businessToday()).some((c) => c.label === taken);
       if (named) kept.set(next, taken);
-      setPicked(named ? null : next.from === '' && next.to === businessToday() ? EVERY : { from: next.from, to: next.to });
+      setPicked(named && !visit ? null : next.from === '' && next.to === businessToday() ? EVERY : { from: next.from, to: next.to }, options);
     },
   };
 }

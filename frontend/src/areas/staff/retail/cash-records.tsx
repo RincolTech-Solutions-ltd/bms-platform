@@ -16,6 +16,7 @@ import { ImportedBadge, RecordsByShop, type RecordLike } from './cash-ui';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { ListGroupBy, type ListExport } from './list-chain';
 import { CASH_NAMES, CASH_ORDER, cashLevelsFor, hasOwnOrder, listUser, readChainOf, writeChainOf, type CashLevel, type CashList } from './list-chain-state';
+import { useReportsByLevels, useVisitOrder } from './reports-open';
 import { keep, opensOnLevels, opensWide, useAddressReportDays, type ReportDays } from './remembered';
 import { dayName, whenWords } from './sales-days-state';
 import { CASHBOOK_READ } from './permissions';
@@ -87,18 +88,20 @@ const linkedDay = (): boolean => typeof window !== 'undefined' && ONE_DAY.test(n
  * The days of a cash list, the last 30 to start with, remembered by name (issue #1509). A link may name one day (`?day=`); days chosen
  * afterwards take its place in the address too, so they stand when the person comes back from a record or a form. Issue #1614: a person
  * who saved their own order of levels and never chose the view opens on the levels, so on every day; a link that names a day never
- * does, and Still owing (`owing`) keeps its own rule, as in CashRecords.
+ * does, and Still owing (`owing`) keeps its own rule, as in CashRecords. Issue #1861: so does everyone of a business that opens its
+ * reports by the levels, and a choice of days is then for this visit only.
  */
 export function useCashDays(list: CashList, owing = false): ReportDays {
   const user = listUser(useStaff().me);
-  const [wide] = useState(() => !linkedDay() && opensWide(user, list, !owing && hasOwnOrder(user, list)));
-  const kept = useAddressReportDays(list, 'Last 30 days', wide);
+  const levels = useReportsByLevels();
+  const [wide] = useState(() => !linkedDay() && (levels ? !owing : opensWide(user, list, !owing && hasOwnOrder(user, list))));
+  const kept = useAddressReportDays(list, 'Last 30 days', wide, levels);
   const [day, setDay] = useAddressValue('day', '', (d) => d || null, (raw) => (ONE_DAY.test(raw) ? raw : undefined), false);
   return {
     ...kept,
     ...(day ? { from: day, to: day, name: undefined } : {}),
-    set: (range, name) => {
-      kept.set(range, name);
+    set: (range, name, options) => {
+      kept.set(range, name, options);
       setDay('');
     },
   };
@@ -115,7 +118,10 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   const known = props.known ?? cashLevelsFor(list, me.is_owner === true, levels);
   // Issue #1614: a saved order opens the levels; Still owing (`owing`) keeps its own rule, Largest first unless the levels were chosen (ADR-237).
   // A link that names a day opens on that day, day by day, whatever was saved or chosen.
-  const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || (!linkedDay() && opensOnLevels(user, list, !owing && hasOwnOrder(user, list))) ? 'levels' : 'days'));
+  // Issue #1861: the business's own choice comes before both.
+  const byLevels = useReportsByLevels();
+  const [visitOrder, setVisitOrder] = useVisitOrder(known, levels);
+  const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || (!linkedDay() && (byLevels ? !owing : opensOnLevels(user, list, !owing && hasOwnOrder(user, list)))) ? 'levels' : 'days'));
   const [by, setBy] = useAddressText<'days' | 'levels'>('by', opening, (raw) => raw === 'days' || raw === 'levels', true, false, 'days');
   const [on, openDay, closeDay] = useAddressRecord('on');
   const [id, openRecord, closeRecord] = useAddressRecord('record');
@@ -129,7 +135,10 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   useMissingChoice(on !== null && !rows.some((r) => r.business_date === on), asked, closeDay);
   const place = usePlace(`${id ?? ''}|${on ?? ''}`);
 
-  const daysButton = days && !ownDays && <PageDays from={days.from} to={days.to} named={days.name} openStart tour={tour && `${tour}-days`} onChange={days.set} />;
+  const byDays = (!report || byLevels) && by === 'days';
+  // Every day by its levels (issue #1861): the years and the months are the choice of days, so no button stands over them.
+  const bare = byLevels && !byDays && days?.from === '' && days.to === today;
+  const daysButton = days && !ownDays && <PageDays bare={bare} from={days.from} to={days.to} named={days.name} openStart tour={tour && `${tour}-days`} onChange={days.set} />;
   if (query.data === undefined) {
     return (
       <>
@@ -173,19 +182,18 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
     );
   };
 
-  const chain = readChainOf<CashLevel>(user, list, levels, known);
-  const byDays = !report && by === 'days';
+  const chain = byLevels ? visitOrder : readChainOf<CashLevel>(user, list, levels, known);
   const first = {
     label: owing ? 'Largest first' : 'Day by day', on: byDays,
     onPick: () => {
       setBy('days');
       writeParams({ [DRILL_PARAM]: null }, false);
       // Issue #1614: kept as a choice, so a saved order of levels never takes its place. Still owing keeps its old rule (no choice stored).
-      keep(user, `${list}.by`, owing ? null : 'days');
+      if (!byLevels) keep(user, `${list}.by`, owing ? null : 'days');
       // Every day was the levels' start, not a choice: the days go back to the usual 30, so the unpaged list never sums all of history.
       if (days && days.from === '' && days.name === undefined) {
         const usual = reportChoices(today).find((c) => c.label === 'Last 30 days');
-        if (usual) days.set({ from: usual.from, to: usual.to }, usual.label);
+        if (usual) days.set({ from: usual.from, to: usual.to }, usual.label, { push: false });
       }
     },
   };
@@ -195,8 +203,8 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
         {daysButton}
         {failed}
         <RecordsByShop
-          rows={all} empty={empty} what={what} list={list} levels={levels} known={props.known} figures={owing ? { ...figures, amount: figures.owed, owed: undefined } : figures} totalWord={totalWord} range={range} fromTop={report} exporting={exporting}
-          first={report ? undefined : first} renderRow={(row) => rowOf(row, 'dated')}
+          rows={all} empty={empty} what={what} list={list} levels={levels} known={props.known} figures={owing ? { ...figures, amount: figures.owed, owed: undefined } : figures} totalWord={totalWord} range={range} fromTop={report || byLevels} exporting={exporting}
+          first={report && !byLevels ? undefined : first} renderRow={(row) => rowOf(row, 'dated')}
         />
       </>
     );
@@ -271,9 +279,15 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
         <ListGroupBy
           chain={chain} order={known} usual={levels} names={CASH_NAMES} hidden={branchId ? ['branch'] : []} first={first}
           onChange={(next) => {
-            writeChainOf(user, list, next);
-            keep(user, `${list}.by`, 'levels');
+            if (!byLevels) {
+              writeChainOf(user, list, next);
+              keep(user, `${list}.by`, 'levels');
+            }
             setBy('levels');
+            if (!byLevels) return;
+            // The levels are of every day, unless the person took other days than the usual ones.
+            setVisitOrder(next);
+            if (days?.name === 'Last 30 days') days.set({ from: '', to: today }, 'Every day', { push: false });
           }}
         />
       )}

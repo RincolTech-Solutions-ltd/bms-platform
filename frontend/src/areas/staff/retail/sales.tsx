@@ -31,8 +31,9 @@ import { useRootFigures } from './sales-grouped';
 import { saleTime } from './sales-grouped-state';
 import { SalesChain, useChainView } from './sales-chain';
 import { withinAMonth } from './few-days';
-import { chainUser, effectiveChain, hasOwnChain, readChain, usableChain, usableLevels, usualLevels, type ChainLevel, type OpenGroups, type Selection } from './sales-chain-state';
+import { ALL_LEVELS, DEFAULT_CHAIN, chainUser, effectiveChain, hasOwnChain, readChain, usableChain, usableLevels, usualLevels, type ChainLevel, type OpenGroups, type Selection } from './sales-chain-state';
 import { clearDrillPath } from './drill-ui';
+import { orderInAddress, useReportsByLevels } from './reports-open';
 import { keep, opensOnLevels, opensWide, readKept } from './remembered';
 import { METHODS, methodLabel, saleState } from './sale-words';
 import { More, useSales } from './sales-data';
@@ -52,7 +53,7 @@ import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOff
 import { CreditBuyers, type DueChoice } from './credit-buyers';
 import { ContactLinks } from './contact-links';
 import { ReportViewSwitch, ShopRail, chosenUnder, reportShops, shopsWithFigures, type FiguresState, type FoundFigures, type ReportView } from './shop-rail';
-import { currentDrill, useAddressText, useAddressValue, writeParams } from '../../../app/back';
+import { currentDrill, readParam, useAddressText, useAddressValue, writeParams } from '../../../app/back';
 import { Segmented } from '../../../app/ui/Segmented';
 import { MARGIN_SORTS, type MarginSort } from './sales-margin-state';
 import { showQty } from './maths';
@@ -522,7 +523,9 @@ export function CreditSales() {
   const nameOf = useBranchName();
   const search = useLiveSearch({ urlParam: 'buyer' });
   // In the address, each a step of its own, so Back from a sale or a buyer finds the list as it was. A link into the levels opens them.
-  const [linked] = useState<Owing>(() => (currentDrill().size > 0 ? 'all' : 'buyers'));
+  // Issue #1861: a business that opens its reports by the levels starts on every credit sale by them, unless a link names who or what is owed.
+  const byLevels = useReportsByLevels();
+  const [linked] = useState<Owing>(() => (currentDrill().size > 0 || (byLevels && !['who', 'due', 'buyer'].some((p) => readParam(p))) ? 'all' : 'buyers'));
   const [owing, setOwing] = useAddressText<Owing>('show', linked, (raw) => OWING.some((o) => o.value === raw), true, false, 'buyers');
   const [due, setDue] = useAddressText<DueChoice>('due', 'all', (raw) => ['late', 'soon', 'later'].includes(raw));
   const [who, setWho] = useAddressText<string>('who', '');
@@ -603,9 +606,15 @@ const EVERY_DAY = { from: '', to: '' };
 /**
  * What All sales opens on: a link into the levels as it was made; else the view this person chose, with their last choice of days;
  * else (issue #1614, ADR-228 amendment) the levels in the order this person saved, on every day; else the day view on this week.
+ * Issue #1861 (ADR-259): a business that opens its reports by the levels (`byLevels`) opens on them, on every day, whatever this person
+ * or this phone kept; only a link that names days is day by day.
  */
-function openingOn(user: string, today: string, linked: boolean): { by: SalesBy; days: { from: string; to: string } } {
+function openingOn(user: string, today: string, linked: boolean, byLevels: boolean): { by: SalesBy; days: { from: string; to: string } } {
   if (linked && currentDrill().size > 0) return { by: 'levels', days: EVERY_DAY };
+  if (byLevels) {
+    const named = linked && (isDay(readParam('day') ?? '') || readParam('days') !== null) && readParam('by') === null;
+    return named ? { by: 'days', days: usualDays(today) } : { by: 'levels', days: EVERY_DAY };
+  }
   const own = hasOwnChain(user, 'all');
   if (opensWide(user, 'sales', own)) return { by: 'levels', days: EVERY_DAY };
   const by: SalesBy = opensOnLevels(user, 'sales', own) ? 'levels' : 'days';
@@ -651,10 +660,11 @@ export function AllSales() {
   const user = chainUser(me);
   const router = useRouter({ warn: false });
   const entry = router?.state.location.state.__TSR_key;
+  const byLevels = useReportsByLevels();
   const [{ kept, stale }] = useState(() => {
     const k = allSalesKept;
     // Never past the business day it was left on: a buyer search, the To date and the open groups are not kept over midnight.
-    const fresh = k !== null && ((entry !== undefined && k.entry === entry) || k.adopt === true) && k.day === today && k.user === user && k.key === key && k.chain === JSON.stringify(readChain(user, 'all'));
+    const fresh = k !== null && ((entry !== undefined && k.entry === entry) || k.adopt === true) && k.day === today && k.user === user && k.key === key && k.chain === JSON.stringify(byLevels ? orderInAddress(ALL_LEVELS, DEFAULT_CHAIN) : readChain(user, 'all'));
     // A sale was opened from this list earlier in the session, but not in a way that keeps it (a new business day, a
     // different entry, shop or chain): the remembered drill-down path (issue #1019) is cleared along with it, so a day
     // that starts fresh, or a list reached another way, never finds a stale place to open on.
@@ -663,7 +673,7 @@ export function AllSales() {
   });
   useEffect(() => { allSalesKept = null; }, []);
   // Issue #1509: day by day, this week, unless this person last chose otherwise or a link names a level; issue #1614: or saved their own order.
-  const [opening] = useState(() => openingOn(user, today, !stale));
+  const [opening] = useState(() => openingOn(user, today, !stale, byLevels));
   const [by, setBy] = useAddressText<SalesBy>('by', kept?.by ?? opening.by, (raw) => raw === 'days' || raw === 'levels' || raw === 'items', true, stale, 'days');
   const usual = opening.days;
   // Issue #1075 (review of b292d9a): the period, the way of paying, the item, the Cash or Profit view and Group by amount are
@@ -680,7 +690,7 @@ export function AllSales() {
   const [opened, setOpened] = useAddressText('day', kept?.opened ?? '', isDay, true, stale, '');
   // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
   useEffect(() => {
-    if (stale) writeParams({ by: opening.by === 'levels' ? 'levels' : null, day: null, days: null, paid: null, seller: null, sold: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null, sort: null }, false);
+    if (stale) writeParams({ by: opening.by === 'levels' ? 'levels' : null, day: null, days: null, paid: null, seller: null, sold: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null, sort: null, order: null }, false);
   }, [stale, opening]);
   const from = days.from;
   const to = days.to || today;
@@ -788,25 +798,25 @@ export function AllSales() {
     setDays(!range.from && range.to === today ? EVERY_DAY : name === 'This week' ? usualDays(today) : range);
     // The days opened alone close with a step of their own only when there was one: the new days are the step.
     setOpened('', { push: false });
-    if (name) keep(user, 'sales.days', name);
+    if (name && !byLevels) keep(user, 'sales.days', name);
   };
   const setLevels = (next: ChainLevel[]) => {
     // Every year shows where the levels start, as before, unless this person chose other days.
     if (by !== 'levels') {
       setBy('levels');
-      if (daily && readKept(user, 'sales.days') === null && days.from === usualDays(today).from && days.to === '') setDays(EVERY_DAY, { push: false });
+      if (daily && (byLevels || readKept(user, 'sales.days') === null) && days.from === usualDays(today).from && days.to === '') setDays(EVERY_DAY, { push: false });
       setOpened('', { push: false });
-      keep(user, 'sales.by', 'levels');
+      if (!byLevels) keep(user, 'sales.by', 'levels');
     }
     groups.setChain(next);
   };
   const showDays = () => {
     if (daily) return;
     setBy('days');
-    if (days.from === '' && days.to === '' && readKept(user, 'sales.days') !== 'Every day') setDays(usualDays(today), { push: false });
+    if (days.from === '' && days.to === '' && (byLevels || readKept(user, 'sales.days') !== 'Every day')) setDays(usualDays(today), { push: false });
     groups.setChain(groups.chain);
     // Issue #1614: Day by day is a choice of its own, kept, so an order of levels saved before it never takes its place.
-    keep(user, 'sales.by', 'days');
+    if (!byLevels) keep(user, 'sales.by', 'days');
   };
   // Issue #1616: All items keeps the days, the shop and the filters on screen; it is not kept for the next visit.
   const showItems = () => {
@@ -879,15 +889,17 @@ export function AllSales() {
   );
   const clear = () => { search.clear(); itemBox.clear(); setMethod(''); setProductId(''); setByAmount(false); setSellerId(''); setSoldAs(''); if (daily || allItems) setShopPick({ key, id: null }); };
   const on = Number(search.term !== '') + Number(method !== '' && !daily) + Number(itemSearch !== '' && !allItems) + Number(byAmount && !allItems) + Number(shopName !== '') + Number(sellerId !== '');
+  // Issue #1861: only the level on screen. The years and the months are the choice of days, and Sales or Profit is in the filter sheet.
+  const plain = groups.plain && by === 'levels';
   const head = !(open && !router) && (
     <>
-      <PeriodButton from={from} to={to} named={picked} openStart tour="sales-range" onChange={(range, name) => { setPicked(name); setRange(range, name); }} />
+      {!(plain && from === '' && days.to === '') && <PeriodButton from={from} to={to} named={picked} openStart tour="sales-range" onChange={(range, name) => { setPicked(name); setRange(range, name); }} />}
       {!phone && grouping}
-      <ListFilter tour="sales-filters" on={on} done="Show the sales" onClear={clear}>{sorting}{filters}</ListFilter>
+      <ListFilter tour="sales-filters" on={on} done="Show the sales" onClear={clear}>{plain && !bare && cashOrProfit}{sorting}{filters}</ListFilter>
       {!phone && <ReportToolsSlot />}
     </>
   );
-  const switches = <>{!bare && cashOrProfit}{phone && grouping}</>;
+  const switches = <>{!bare && !plain && cashOrProfit}{phone && grouping}</>;
   // What emptied the list has its way out in the list's place: the search, else the item or the shop.
   const none = search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" />
     : itemFilter || shopName || sellerId ? <EmptyState text="No sales with this filter in these days." action={{ label: 'Clear the filter', onClick: clear }} /> : undefined;

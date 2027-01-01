@@ -11,8 +11,9 @@ import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
-import { retail, type Advance, type AdvanceReport, type Repayment, type RepaymentListed } from '../../../api/retail';
+import { businessToday, retail, type Advance, type AdvanceReport, type Repayment, type RepaymentListed } from '../../../api/retail';
 import { REPAYMENT_ORDER } from './list-chain-state';
+import { useReportsByLevels } from './reports-open';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
 import { useOnTime } from '../../../app/ui/useOnTime';
@@ -44,7 +45,7 @@ import { keptWords, type Kept } from '../../../offline/entries';
 import { keptEntries, notInRead, sumOf } from '../../../offline/kept-money';
 import { FORM_NOT_HERE, PaymentNotSaved, useNotSaved, withoutChanged } from '../../../offline/not-saved';
 import { beingChanged, type OutboxItem } from '../../../offline/outbox';
-import { DRILL_PARAM, useAddressRecord, useAddressText, writeParams } from '../../../app/back';
+import { DRILL_PARAM, readParam, useAddressRecord, useAddressText, writeParams } from '../../../app/back';
 import { Amounts } from '../../../components/Amounts';
 import { useFromTheTop } from '../../../app/ui/kept-place';
 
@@ -444,6 +445,8 @@ export function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void;
   // or that it could not.
   const owing = useOwing();
   const outside = owingOutside(owing.data ?? [], days);
+  // Every day holds them all: there is nothing to check outside it.
+  const every = days.from === '' && days.to >= businessToday();
   return (
     <>
       <CashRecords
@@ -459,8 +462,8 @@ export function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void;
         words={(a) => ({ title: a.party_name ?? 'Advance', about: [a.advance_no, a.purpose], tag: (a.balance_minor ?? 0) > 0 ? `owes ${money(a.balance_minor ?? 0)}` : 'fully repaid' })}
         onOpen={(a) => onOpen(a.id ?? '')}
       />
-      {owing.isPending && <p className="hint" data-testid="advances-owing-checking">Checking older advances…</p>}
-      {owing.isError && (
+      {owing.isPending && !every && <p className="hint" data-testid="advances-owing-checking">Checking older advances…</p>}
+      {owing.isError && !every && (
         <div data-testid="advances-owing-failed"><Card><RowList label="Other days"><ListRow title="Could not check older advances" meta="See Still owing" onClick={onOwing} /></RowList></Card></div>
       )}
       {outside.length > 0 && (
@@ -480,11 +483,14 @@ export function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void;
 }
 
 export function AdvanceList({ onOpen }: { onOpen: (id: string) => void }) {
-  const [showing, setShowing] = useAddressText<AdvanceShow>('tab', 'outstanding', (raw) => SHOW.some((s) => s.value === raw));
+  // Issue #1861: a business that opens its reports by the levels starts on every advance by them; a link to one person opens who owes.
+  const byLevels = useReportsByLevels();
+  const [usual] = useState<AdvanceShow>(() => (byLevels && readParam('who') === null ? 'all' : 'outstanding'));
+  const [showing, setShowing] = useAddressText<AdvanceShow>('tab', usual, (raw) => SHOW.some((s) => s.value === raw), true, false, 'outstanding');
   const pick = (next: AdvanceShow) => {
     setShowing(next);
     // Each list opens at its own start: a day or a person opened in the last one is not in this one.
-    writeParams({ on: null, by: null, who: null, [DRILL_PARAM]: null }, false);
+    writeParams({ on: null, by: null, who: null, [DRILL_PARAM]: null, ...(byLevels ? { order: null, days: null } : {}) }, false);
   };
   return (
     <section aria-label={showing === 'repayments' ? 'Repayments' : 'Advances'}>

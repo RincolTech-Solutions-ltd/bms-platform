@@ -233,7 +233,7 @@ describe('a business that opens its reports by shop, year, month and day (issue 
     await waitFor(() => expect(document.querySelector('.key-figure')?.textContent).toContain('Sold yesterday'));
     sales.unmount();
     const spent = show(<ExpenseRecords />, '/staff/retail/expenses?day=2026-10-22');
-    expect(await screen.findByRole('button', { name: /^Test Fuel/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /Test Fuel/ })).toBeTruthy();
     expect(askedFrom('expenses')).toEqual(['2026-10-22']);
     spent.unmount();
     show(<CashSummary />, '/staff/retail/cash-summary?day=2026-10-21');
@@ -259,5 +259,23 @@ describe('a business that left its reports day by day', () => {
     sales.unmount();
     show(<BankingRecords />, '/staff/retail/banking', usual);
     expect(await screen.findByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
+  });
+});
+
+describe('the setting', () => {
+  it('is saved by the administrator for the whole business', async () => {
+    const { ReportsOpenSetting } = await import('./settings');
+    const { retail } = await import('../../../api/retail');
+    const change = vi.spyOn(retail, 'changeCapabilities').mockResolvedValue({ capabilities: { reports_open: 'levels' }, version: 8 } as never);
+    show(<ReportsOpenSetting read={{ capabilities: { reports_open: 'days' }, version: 7 } as never} />, '/staff/retail/settings');
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /^Day by day, this week/ }).checked).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: /^By shop, year, month and day/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(change).toHaveBeenCalledWith({ reports_open: 'levels' }, 7));
+  });
+
+  it('throws nothing away of what a phone kept when it is switched', async () => {
+    const { accessOf } = await import('../../../offline/read-cache');
+    expect(accessOf(me)).toBe(accessOf({ ...usual, module_capabilities: { retail: [] } } as Me));
   });
 });

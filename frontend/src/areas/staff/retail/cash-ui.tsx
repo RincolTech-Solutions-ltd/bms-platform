@@ -16,6 +16,7 @@ import { newIdempotencyKey, useWhenRestored } from './idempotency';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { ListChain, ListGroupBy, timeTitle, useListView, type ListExport, type RowFigures, type TreeKind } from './list-chain';
 import { levelsFor, spanOf } from './few-days';
+import { useReportsByLevels, useVisitOrder } from './reports-open';
 import { CASH_NAMES, CASH_ORDER, CASH_PLURALS, cashLevelsFor, listUser, pathOf, readChainOf, selectIn, withoutShop, type CashLevel, type CashList, type ListSelection, type OpenGroups } from './list-chain-state';
 import { ALL_KEY } from './drill-ui';
 import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permissions';
@@ -375,7 +376,12 @@ export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderR
   // Issue #1277: the owner's bankings, withdrawals and savings also offer the person who entered each record.
   const offered = known ?? cashLevelsFor(list, me.is_owner === true, levels);
   // Issue #1142 (ADR-169): the owner's own order from Group by, remembered per user and list; the usual order until he changes it.
-  const [chain, setChain] = useState<CashLevel[]>(() => readChainOf(listUser(me), list, levels, offered));
+  const [kept, setKept] = useState<CashLevel[]>(() => readChainOf(listUser(me), list, levels, offered));
+  // Issue #1861: in a business that opens its reports by the levels, an order is for this visit, in the address.
+  const plain = useReportsByLevels();
+  const [visitOrder, setVisitOrder] = useVisitOrder(offered, levels);
+  const chain = plain ? visitOrder : kept;
+  const setChain = plain ? setVisitOrder : setKept;
   // With one shop chosen at the top of the page the shop level would be a single row: it is left out (as All sales does).
   const { branchId } = useBranchView();
   const shown = withoutShop(chain, branchId !== null);

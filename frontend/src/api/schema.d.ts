@@ -17524,6 +17524,11 @@ export interface components {
              */
             profile?: "shops" | "stores_and_shops" | "wholesale" | "wholesale_and_shops";
             purchasing?: boolean;
+            /**
+             * @description Issue #1861 (ADR-259): how every dated report of the business opens, on every phone: days (the default), day by day; levels, by shop, year, month and day. While it is levels, /me lists reports_by_levels
+             * @enum {string}
+             */
+            reports_open?: "days" | "levels";
             returns?: boolean;
             /**
              * Format: int64
@@ -27935,6 +27940,11 @@ export interface components {
              */
             profile?: "shops" | "stores_and_shops" | "wholesale" | "wholesale_and_shops";
             purchasing?: boolean;
+            /**
+             * @description How every dated report of the business opens (issue #1861)
+             * @enum {string}
+             */
+            reports_open?: "days" | "levels";
             returns?: boolean;
             /**
              * Format: int32

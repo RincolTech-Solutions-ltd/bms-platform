@@ -1762,6 +1762,8 @@ every shop the caller may read profit for). Credit limits and item prices are re
 
 ### 7.11.23 Retail trade capabilities (`/retail`, ADR-033, issue #190)
 
+Built (issue #1861, ADR-259, FR-RET-158): the same group and route carry `reports_open`, how every dated report of the business opens: `days` (the default) or `levels`, read on `GET` and changed by a partial `PUT` (422 `validation_failed` on `reports_open` for any other word). While it is `levels`, `/me` lists `reports_by_levels` in `module_capabilities.retail`.
+
 Built (issue #1289, ADR-203, FR-RET-139): the same group and route carry `low_stock_selling_days`, the selling window of the low stock count (whole, 0 to 365, default 30; 0 switches the selling rule off), read on `GET` and changed by a partial `PUT` (422 `validation_failed` on `low_stock_selling_days` out of range, and for a fraction or a quoted number).
 
 Built (issue #1125, ADR-165, FR-RET-120): the same group and route carry `low_stock_level`, the business's low stock level (whole, 0 to 100,000, default 10; at 0 an item with no level of its own is low only when out of stock), read on `GET` and changed by a partial `PUT` (422 `validation_failed` on `low_stock_level` out of range, and for a fraction or a quoted number, which are never coerced). The stock lists' and the dashboard's `low_stock_threshold` report it, and the item search's `low_stock_level` falls back to it (absent while it is 0 and the item has no level).

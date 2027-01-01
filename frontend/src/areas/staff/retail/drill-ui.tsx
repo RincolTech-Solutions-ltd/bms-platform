@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DRILL_EVENT, currentDrill, drillToParam, drillUnder, hasDrillParam, overlayOpen, stepBack, stepKey, takeOwnStepOff, writeDrill } from '../../../app/back';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { matchesSearch, type LiveSearch } from '../../../app/ui/useLiveSearch';
@@ -313,6 +313,15 @@ export function DrillTrail({ crumbs, onRoot, onJump, onBack, backButton = true }
       </nav>
     </div>
   );
+}
+
+/**
+ * What the level on screen is, where its rows are a name and an amount alone (issue #1861): "Years", then what they cover. Without a name,
+ * only what they cover, as every other list says it.
+ */
+export function LevelHead({ name, children }: { name: string | undefined; children?: ReactNode }) {
+  if (name === undefined) return <>{children}</>;
+  return <div className="rt-level-head"><h2>{name.charAt(0).toUpperCase() + name.slice(1)}</h2>{children}</div>;
 }
 
 /** A level gets a search only once it holds more than about a phone screen of rows (issue #1060; issue #1159: more than twelve). */
