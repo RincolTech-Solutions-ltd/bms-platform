@@ -791,3 +791,16 @@ describe('How do I download my data to Excel? (issue #1241, FR-HLP-23)', () => {
   });
 });
 
+// Issue #1876: a phone shows a page of the menu under More or a tab of the bar at the bottom, so a step that opens a page from the
+// menu says where it is on a phone in the same sentence.
+describe('a page opened from the menu', () => {
+  it('says where it is on a phone', () => {
+    const dir = new URL('./articles/', import.meta.url);
+    const bare = readdirSync(dir).filter((f) => f.endsWith('.md')).flatMap((f) =>
+      readFileSync(new URL(f, dir), 'utf8').split(/(?<=\.)\s+/)
+        .filter((s) => /\b(?:in|from) the menu\b/.test(s) && !/on a phone|at the bottom/.test(s) && !s.includes('!['))
+        .map((s) => `${f}: ${s.trim()}`));
+    expect(bare).toEqual([]);
+  });
+});
+

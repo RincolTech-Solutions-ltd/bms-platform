@@ -8,7 +8,7 @@ words: download, export, excel, backup, back up, copy, data, all my data, sheets
 ---
 You can take every table of your business with you in one Excel file, a sheet each: sales, stock, purchases, customers who owe, the cash book, and loans when you lend. Making it changes nothing.
 
-1. Open **Download all my data** in the menu, under Business. It opens **Your data** in Business set-up.
+1. Open **Download all my data** in the menu, under Business (on a phone, tap **More** at the bottom). It opens **Your data** in Business set-up.
 2. Choose the **Period**: This month, Last month, This year or All time. Stock and lists are always as they are today.
 3. Tap **Get my data in Excel**. The card says how long it takes, often about 30 seconds. You can leave the page.
 4. When the file is ready the save starts by itself if you are still on the page. Or tap **Save to my phone**.
