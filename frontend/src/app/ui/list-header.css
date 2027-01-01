@@ -557,6 +557,12 @@
   transform: rotate(90deg);
 }
 
+/* Issue #1861: where the page shows nothing but the level, Group by is a bare sign, and Filter beside it is drawn the same. */
+.page-title:has([data-tour='sales-group-by'].report-tool) .lh-filter {
+  border-color: transparent;
+  background: transparent;
+}
+
 /* Beside the days only the sign and how many are on; its name is said to a screen reader. */
 .page-title .lh-filter-word {
   display: none;

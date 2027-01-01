@@ -25,13 +25,13 @@ export function PickRows<T extends string>({ picks, value, onPick }: { picks: re
   );
 }
 
-export function PickMenu<T extends string>({ title, picks, value, onPick, tour, holds }: { title: string; picks: readonly Pick<T>[]; value: T; onPick: (value: T) => void; tour?: string; /** The laptop's control a tour points at, which this menu stands for. */ holds?: string }) {
+export function PickMenu<T extends string>({ title, picks, value, onPick, tour, holds, now: short }: { title: string; picks: readonly Pick<T>[]; value: T; onPick: (value: T) => void; tour?: string; /** The laptop's control a tour points at, which this menu stands for. */ holds?: string; /** Said on the button in place of the choice's own words, where the title beside it says the rest. */ now?: string }) {
   const [open, setOpen] = useState(false);
   const now = picks.find((p) => p.value === value)?.label ?? title;
   return (
     <>
       <button type="button" className="btn-ghost pick-menu" aria-haspopup="dialog" aria-label={`${title}: ${now}`} data-tour={tour} data-tour-also={holds} onClick={() => setOpen(true)}>
-        <span>{now}</span>
+        <span>{short ?? now}</span>
         {icons.chevron}
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title={title}>

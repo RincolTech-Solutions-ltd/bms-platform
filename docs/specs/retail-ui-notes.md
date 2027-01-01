@@ -3224,6 +3224,7 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **An edited expense** opens as it was saved: saving voids the old one, so Back never lands on it. Cancel goes back to the old one.
 - **Group by** has Day by day first (Largest first on Still owing). A person's own order of levels is kept, and so is the last choice.
   A person who saved an order and never chose the view opens on the levels, on every day (issue #1614); Day by day chosen is kept.
+  A business that opens its reports by the levels comes before both (issue #1861, below).
 - **Where each control went.** Void on Banking, Shop savings and Cash withdrawals: the row "Void this ..." at the end of the opened record.
   Edit and Delete on an expense: the rows "Edit this expense" and "Delete this expense" there. Open on an advance: the row itself. Repay:
   the bar of the opened advance. Void on an advance and on a repayment: rows at the end of the advance. The receipt photo: in the opened expense.
@@ -3346,6 +3347,8 @@ ADR-242, FR-RET-149.
 - An entry that already waits on the phone keeps its time and its day.
 - **A date nobody touched is the day the form was opened on**, by the server's time, also when that is heard after the form was opened. Left open past midnight the form shows "Yesterday" and is saved on that day. A day picked in
   the date box stays (`useDayDraft`, never `businessToday()` in the draft of a form). An advance or an invoice chosen after midnight does not move it either.
+- **The lending forms, a new order and a quotation** follow the same rule (issue #1846): `useDayDraft` with `daily` (a lending draft opened again on a later day starts on today and says so), `from` (a quotation ends 30 days
+  after the day it was opened on) and `none` (an order may go without a delivery day).
 - **Fix of an entry that was refused for its time** opens on today when nobody chose the day. An entry or a draft left by an older version of the app does not say who chose: one that was today on the phone as it was kept nobody chose,
   and any other keeps its day and says "It will be dated 24 Dec. Check the date before you save it."
 - **Save after the phone slept** waits up to 4 seconds for the server's time, with the button busy, and then saves without a second tap (`useOnTime`). When the answer changed the amount filled in, or the form
@@ -3355,3 +3358,14 @@ ADR-242, FR-RET-149.
 - A period that a report was opened with stays until it is chosen again.
 - In code: `businessToday()` and `useBusinessToday()` for the day, `businessNow()` for the time of a new entry, never `new Date()`. `phoneClockWrong()` for the words.
 - Tests: `offline/wrong-phone-date.dom.test.tsx` (a sale, an account, an advance; a day behind, a day ahead and right; online and offline), `offline/untouched-day.dom.test.tsx` (every dated form, opened before the server is heard, after a sleep and over midnight).
+
+## Reports that open by shop, year, month and day (issue #1861, ADR-259)
+
+- **The setting** is on Retail settings, How reports open: "By shop, year, month and day" or "Day by day, this week". It is the business's, for everyone.
+- **Which reports:** All sales, Credit sales, Past purchases, Past usage and damage, and the Cash book (the last 12 months; a row shows the
+  last closing, each shop's own added together, or Not counted). The cash lists open as before for now and follow once the server adds up their steps.
+- **The screen of a level** is the way back, the level's name with what it covers, All, and the rows, each a name and one amount. Counts are in the records.
+- **Behind the small buttons:** Group by (with Day by day), Filter (Sales or Profit too), Export, and on a long level the search. No days button while every day is shown.
+- **For the visit, in the address:** `by`, `show`, `order`, `days`, and `as=flat` for the flat list. Nothing is kept on the phone. An address with no view is the levels; the menu's link to the open report starts it at its first level.
+- **Until the choice is known** the report shows Loading, never the days first.
+- In code: `reports-open.ts` (`useReportsByLevels`, `useVisitOrder`, `useVisitView`), `reportPage` around the page of each report, and `plain` on a list's view.

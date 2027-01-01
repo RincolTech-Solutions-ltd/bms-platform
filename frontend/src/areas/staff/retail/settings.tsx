@@ -192,6 +192,44 @@ export function OtherShopsSetting({ read, onSaved }: { read: CapabilitiesRead; o
   );
 }
 
+// JUSTIFICATION-A3: the business's choice of two ways issue #1861 asks for; no existing setting form holds it.
+/**
+ * Issue #1861 (ADR-259): how the dated reports of the business open, for everyone on every phone. Saved with the settings version like
+ * every other retail setting; /me is read again at once, so this phone follows without a new sign-in.
+ */
+export function ReportsOpenSetting({ read, onSaved }: { read: CapabilitiesRead; onSaved?: () => void }) {
+  const queryClient = useQueryClient();
+  const saved = read.capabilities.reports_open ?? 'days';
+  const [chosen, setChosen] = useState(saved);
+  // toast-exempt: said elsewhere: the Settings screen shows the success toast through onSaved
+  const save = useMutation({
+    meta: { what: 'The change to the settings' },
+    mutationFn: () => retail.changeCapabilities({ reports_open: chosen }, read.version),
+    onSuccess: (next) => {
+      queryClient.setQueryData(['retail', 'capabilities'], next);
+      void queryClient.invalidateQueries({ queryKey: ['me'] });
+      // Review of #1066: the Savings card saves against the same settings version, so it reads it again.
+      void queryClient.invalidateQueries({ queryKey: ['retail', 'savings-settings'] });
+      onSaved?.();
+    },
+    onError: (error) => reloadIfStale(error, queryClient),
+  });
+  return (
+    <fieldset className="stack" data-tour="retail-reports-open">
+      <legend>How reports open</legend>
+      <SettingRow type="radio" group="retail-reports-open" value="levels" title="By shop, year, month and day" hint="One step on each screen, over every day." checked={chosen === 'levels'} onChange={() => setChosen('levels')} />
+      <SettingRow type="radio" group="retail-reports-open" value="days" title="Day by day, this week" hint="The newest day first." checked={chosen === 'days'} onChange={() => setChosen('days')} />
+      <Hint>All sales, Credit sales, Past purchases, Past usage and the Cash book, for everyone on every phone. Expenses and the other money lists follow later.</Hint>
+      <Problem error={save.error && new Error(changeFailureText(save.error))} />
+      <p className="cluster">
+        <BusyButton type="button" className="rt-primary" busy={save.isPending} disabled={chosen === saved} onClick={() => save.mutate()}>
+          Save
+        </BusyButton>
+      </p>
+    </fieldset>
+  );
+}
+
 // JUSTIFICATION-A3: the business setting issue #1125 asks for; no existing settings card holds this one number.
 /**
  * Issue #1125 (FR-RET-120, ADR-165): the number of pieces at or below which an item with no level of its own counts as low, on My
@@ -268,6 +306,7 @@ export function RetailSettings() {
           onSaved={() => show('Slow movers setting saved', 'success')}
         />
       )}
+      {read.data && <ReportsOpenSetting key={`reports-${read.data.capabilities.reports_open ?? 'days'}`} read={read.data} onSaved={() => show('How reports open saved', 'success')} />}
       {read.data && <LowStockLevelSetting key={`low-${read.data.capabilities.low_stock_level ?? 10}-${read.data.capabilities.low_stock_selling_days ?? 30}`} read={read.data} onSaved={() => show('Low stock level saved', 'success')} />}
       {read.data && <OtherShopsSetting key={`shops-${read.data.capabilities.other_shops_stock !== false}`} read={read.data} onSaved={() => show('Stock in other shops setting saved', 'success')} />}
       <ProfitBandsSettings />

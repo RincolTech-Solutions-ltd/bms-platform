@@ -764,14 +764,15 @@ export const restocksPage: Tour = {
   // Show and group icon on the days line; a choice that is not the usual one shows under the dates (review of #1162).
   // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   // Version 7: the page opens on the purchases of the days, one row each; the days are beside the title (issue #1509).
-  version: 7,
+  // Version 8: a level opens onto its purchases where the business opens its reports by the levels (issue #1861).
+  version: 8,
   audience: (me) => held(me, RESTOCK),
   autoStart: false,
   page: '/staff/retail/restocks',
   steps: [
-    { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', title: 'Choose the days', body: 'Tap here to choose the days. The big amount is what you bought in them. Every purchase is kept, even a voided one.' },
-    { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Open a purchase', body: 'Tap a purchase to see its items. There you can tap Edit, or Correct this purchase if it was entered wrongly.' },
-    { id: 'grouped-view', target: 'list-group-by', module: 'retail', optional: true, title: 'Show and group', body: 'Tap the Show and group icon. Choose Flat list or Grouped, or show only the voided ones. Choose the order of shop, year, month, day, supplier, category and item. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.' },
+    { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', optional: true, title: 'Choose the days', body: 'Tap here to choose the days. The big amount is what you bought in them. Every purchase is kept, even a voided one.' },
+    { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Open a purchase', body: 'Tap a line to open it. A purchase shows its items. There you can tap Edit, or Correct this purchase if it was entered wrongly.' },
+    { id: 'grouped-view', target: 'list-group-by', module: 'retail', optional: true, title: 'Show and group', body: 'Tap the Show and group icon. Choose Flat list or Grouped, or show only the voided ones. Choose the order of shop, year, month, day, supplier, category and item. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out.' },
   ],
 };
 
@@ -798,12 +799,13 @@ export const salesPage: Tour = {
   // you came is one line starting with All, which goes back to the top, with no Start again (issue #1159, review of #1162).
   // Version 7: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   // Version 8: it opens day by day on this week; the days, the way of paying and the way it is grouped are in sight (issue #1509).
-  version: 8,
+  // Version 9: says no days it opens on, since the business chooses how its reports open (issue #1861).
+  version: 9,
   audience: (me) => held(me, 'retail.sale.read'),
   autoStart: false,
   page: '/staff/retail/sales',
   steps: [
-    { id: 'days', target: 'sales-range', module: 'retail', title: 'Choose the days', body: 'All sales opens on this week. Tap here for today, this month or any other days. We remember your choice.' },
+    { id: 'days', target: 'sales-range', module: 'retail', optional: true, title: 'Choose the days', body: 'Tap here for today, this week, this month or any other days.' },
     { id: 'paid', target: 'sales-paid', module: 'retail', optional: true, title: 'How it was paid', body: 'Tap Cash, MoMo, Bank or Credit to see only those sales. The big amount follows.' },
     { id: 'group-by', target: 'sales-group-by', module: 'retail', optional: true, title: 'Day by day, or another way', body: 'Tap here to go by shop, year, month, salesperson, category or item instead. More choices has the full order. Choose Day by day to come back.' },
     { id: 'filters', target: 'sales-filters', module: 'retail', title: 'Filter', body: 'Tap Filter to find the sales of one buyer or with one item, or to group them by amount.' },

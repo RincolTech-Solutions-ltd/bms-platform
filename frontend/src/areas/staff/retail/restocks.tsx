@@ -11,6 +11,8 @@ import { PeriodButton, shortRange } from '../../../app/ui/ReportHead';
 import { Covers } from '../covers';
 import { useAddressText } from '../../../app/back';
 import { useAddressReportDays } from './remembered';
+import { reportPage } from './report-page';
+import { useReportShops, useReportsByLevels } from './reports-open';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useEffect, useRef, useState } from 'react';
 import { businessToday, retail, type Purchase, type PurchasesSummary } from '../../../api/retail';
@@ -217,8 +219,10 @@ export function RestocksPage() {
   const today = businessToday();
   const { me } = useStaff();
   // Issue #1614: grouped by the person's own order, never chosen, opens on every day, not on the last 30.
-  const [wide] = useState(() => opensOnOwnOrder(listUser(me), 'restocks'));
-  const { from, to, name, set } = useAddressReportDays('restocks', 'Last 30 days', wide);
+  // Issue #1861: or because the business opens its reports by the levels.
+  const byLevels = useReportsByLevels();
+  const [wide] = useState(() => byLevels || opensOnOwnOrder(listUser(me), 'restocks'));
+  const { from, to, name, set } = useAddressReportDays('restocks', 'Last 30 days', wide, byLevels);
   // In the address, as the days picked by hand are, so Back from a purchase finds the list as it was.
   const [status, setStatus] = useAddressText<'all' | 'posted' | 'voided'>('show', 'all', (raw) => raw === 'posted' || raw === 'voided');
   const list = useListView(listUser(me), 'restocks', PURCHASE_ORDER, PURCHASE_ALL);
@@ -228,9 +232,12 @@ export function RestocksPage() {
   const kept = list.chain.filter((l) => variants || l !== 'variant');
   // Issue #1139: with one shop chosen at the top of the page the shop level would be a single row: it is left out, and the
   // groups are that shop's (as the grouped stock list does).
-  const { branchId } = useBranchView();
+  const chosenShop = useBranchView().branchId;
+  // Issue #1861: on the levels the shops are the first step, whichever is chosen at the top.
+  const shops = useReportShops(PURCHASE_CREATE, list.view === 'grouped');
+  const branchId = shops.every ? null : chosenShop;
   const chosen = kept.length > 0 ? kept : [...PURCHASE_ORDER];
-  const chained = { ...list, chain: withoutShop(chosen, branchId !== null) };
+  const chained = { ...list, chain: withoutShop(chosen, branchId !== null || shops.passed) };
   const grouped = list.view === 'grouped';
   const range = { from, to, ...(branchId ? { branchId } : {}) };
   const only = status === 'all' ? undefined : status;
@@ -253,8 +260,10 @@ export function RestocksPage() {
   const none = figures.whole && figures.count === 0 && figures.voided === 0;
   const everyDay = from === '' && to === today;
   const when = everyDay ? 'every day' : shortRange(from, to, today).replace(/^E/, 'e');
+  // Issue #1861: only the level on screen, every day of it: the years and months are the choice of days, and the total is on the All row.
+  const plain = list.plain && grouped;
   const note = [restocksWord(figures.count), when, figures.voided > 0 && `${figures.voided} voided, not counted`].filter(Boolean).join(', ');
-  const facts = figures.from.length > 0 && (
+  const facts = !plain && figures.from.length > 0 && (
     <Card title="Who you bought from">
       <RowList label="Who you bought from">
         {figures.from.map((g) => <ListRow key={g.key} title={g.label || 'No supplier'} meta={restocksWord(g.purchases_count ?? 0)} amount={g.total_minor === undefined ? undefined : money(g.total_minor)} />)}
@@ -263,7 +272,7 @@ export function RestocksPage() {
     </Card>
   );
   return (
-    <Gate screen="restock" title={WORDS.pastPurchases} head={<><PeriodButton from={from} to={to} named={name} openStart tour="restocks-filters" onChange={set} /><ReportToolsSlot /></>}>
+    <Gate screen="restock" title={WORDS.pastPurchases} head={<>{!(plain && everyDay) && <PeriodButton from={from} to={to} named={name} openStart tour="restocks-filters" onChange={set} />}<ReportToolsSlot /></>}>
       {/* Issue #1321 (ADR-196): the days, shop and status on screen, every purchase and line. */}
       <ExportButton exportKey="retail.export.restocks" what="the purchases on screen" params={{ branch_id: branchId ? [branchId] : undefined, from, to, status: only }} />
       {/* The list or its groups, which purchases, and the Group by order are in the one sheet of the small Show and group icon. */}
@@ -281,7 +290,7 @@ export function RestocksPage() {
           </>
         )}
       />}
-      {figures.whole && (
+      {figures.whole && !plain && (
         <KeyFigure
           label={status === 'voided' ? 'Voided in these days' : 'Bought in these days'}
           covers={<Covers of={figures.covers} />}
@@ -289,7 +298,7 @@ export function RestocksPage() {
           note={status === 'voided' ? when : note}
         />
       )}
-      {!figures.whole && figures.years.isPending && <p className="loading">Loading</p>}
+      {!figures.whole && !plain && figures.years.isPending && <p className="loading">Loading</p>}
       <Problem error={figures.years.error} retry={page.error ? readAgain : undefined} />
       {showing && <p className="hint">Only: {showing}</p>}
       <PageColumns label="These purchases in short" facts={facts || <></>}>
@@ -309,14 +318,14 @@ export function RestocksPage() {
             </>
           )}
           {/* Under the list, never above the figures (issue #1159, rule 49). */}
-          {!none && <Hint>Every purchase is kept. If you entered one wrongly, open it and tap Correct this purchase, then enter it again with the right quantity.</Hint>}
+          {!none && !plain && <Hint>Every purchase is kept. If you entered one wrongly, open it and tap Correct this purchase, then enter it again with the right quantity.</Hint>}
         </div>
       </PageColumns>
     </Gate>
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/restocks')({ component: RestocksPage });
+export const Route = createLazyRoute('/staff/retail/restocks')({ component: reportPage(RestocksPage) });
 
 // JUSTIFICATION-A3: a supplier's deliveries open one purchase (issue #820), read by id.
 /** One purchase on its own page: its number is the title, with Voided or Recorded beside it. */

@@ -61,8 +61,11 @@ export interface QuotationDraft {
 /** A quotation is valid for thirty days unless the maker says otherwise. */
 export const QUOTATION_DAYS = 30;
 
+/** The last day of the prices of a quotation made on `day`. */
+export const quotedUntil = (day: string): string => daysBefore(day, -QUOTATION_DAYS);
+
 export function blankQuotation(branchId: string, today: string): QuotationDraft {
-  return { branchId, customerId: '', buyerName: '', buyerContact: '', validUntil: daysBefore(today, -QUOTATION_DAYS), notes: '', lines: [] };
+  return { branchId, customerId: '', buyerName: '', buyerContact: '', validUntil: quotedUntil(today), notes: '', lines: [] };
 }
 
 /**

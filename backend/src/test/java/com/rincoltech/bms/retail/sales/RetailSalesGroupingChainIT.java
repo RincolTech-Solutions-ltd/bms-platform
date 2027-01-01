@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.retail.LevelsAddUp;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -654,5 +655,15 @@ class RetailSalesGroupingChainIT extends IntegrationTest {
         ResponseEntity<JsonNode> both =
                 one.get("/sales?status=completed&category_id=" + categoryB + "&seller_id=" + two.userId(), ADMIN);
         assertThat(both.getBody().get("items")).isEmpty();
+    }
+
+    /** Issue #1861: the steps a report opens by, over every day and every shop, each adding up to the row tapped before it. */
+    @Test
+    void theRowsOfEveryStepAddUpToTheRowTappedBeforeIt() {
+        List<String> chain = List.of(CHAIN.split(","));
+        assertThat(LevelsAddUp.walk(this::level, chain, "total_minor")).isGreaterThan(20);
+        assertThat(LevelsAddUp.walk(this::level, chain, "profit_minor"))
+                .as("the same steps read by profit")
+                .isGreaterThan(20);
     }
 }
