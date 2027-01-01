@@ -24000,6 +24000,7 @@ export interface components {
             /** Format: date */
             voided_on?: string;
         };
+        /** @description Issue #1850: what was asked for on this sale and waits for approval now (its deletion, a return, writing it off); on the read of one sale only, absent when nothing waits */
         RetailSaleWaiting: {
             /** @description retail_sale_void, retail_sale_return or retail_sale_write_off */
             action_type?: string;

@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOnline } from '../../offline/offline-context';
 import { NeedsInternet } from '../../offline/keep-entry';
-import { Link, Navigate, createLazyRoute } from '@tanstack/react-router';
-import { useState } from 'react';
+import { Link, createLazyRoute, useNavigate } from '@tanstack/react-router';
+import { useEffect, useState } from 'react';
 import { showWhen } from '../../api/business-day';
 import { type Approval, api, getApproval, listClosedApprovals, listPendingApprovals, problemOf } from '../../api/client';
 import { branchFilter } from '../../auth/branch';
@@ -238,8 +238,13 @@ export function Closed() {
 /** The queue needs the right to read approvals. Whoever only asks has a page of their own requests (issue #1850), where an older notice leads too. */
 export function Approvals() {
   const { me } = useStaff();
-  if ((me.permissions ?? []).includes('core.approvals.read')) return <Queue />;
-  return <Navigate to="/staff/my-requests" hash={hashId(window.location.hash)} replace />;
+  const mayRead = (me.permissions ?? []).includes('core.approvals.read');
+  const navigate = useNavigate();
+  // Once, and not with <Navigate>: that one navigates at every redraw, and this page is redrawn for as long as the other one loads.
+  useEffect(() => {
+    if (!mayRead) void navigate({ to: '/staff/my-requests', hash: hashId(window.location.hash), replace: true });
+  }, [mayRead, navigate]);
+  return mayRead ? <Queue /> : null;
 }
 
 function Queue() {

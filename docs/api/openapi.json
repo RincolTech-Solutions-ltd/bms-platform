@@ -26504,6 +26504,7 @@
         }
       },
       "RetailSaleWaiting" : {
+        "description" : "Issue #1850: what was asked for on this sale and waits for approval now (its deletion, a return, writing it off); on the read of one sale only, absent when nothing waits",
         "properties" : {
           "action_type" : {
             "description" : "retail_sale_void, retail_sale_return or retail_sale_write_off",
@@ -26516,8 +26517,7 @@
           "may_cancel" : {
             "type" : "boolean"
           }
-        },
-        "type" : "object"
+        }
       },
       "RetailSaleWriteOffInfo" : {
         "description" : "A credit sale whose unpaid part was written off as a loss",
