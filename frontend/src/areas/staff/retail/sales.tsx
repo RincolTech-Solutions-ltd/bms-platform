@@ -33,6 +33,7 @@ import { SalesChain, useChainView } from './sales-chain';
 import { withinAMonth } from './few-days';
 import { ALL_LEVELS, DEFAULT_CHAIN, chainUser, effectiveChain, hasOwnChain, readChain, usableChain, usableLevels, usualLevels, type ChainLevel, type OpenGroups, type Selection } from './sales-chain-state';
 import { clearDrillPath } from './drill-ui';
+import { reportPage } from './report-page';
 import { orderInAddress, useReportShops, useReportsByLevels } from './reports-open';
 import { keep, opensOnLevels, opensWide, readKept } from './remembered';
 import { METHODS, methodLabel, saleState } from './sale-words';
@@ -548,7 +549,7 @@ export function CreditSales() {
   // Issue #1861: a business that opens its reports by the levels starts on every credit sale by them, unless a link names who or what is owed.
   const byLevels = useReportsByLevels();
   const [linked] = useState<Owing>(() => (currentDrill().size > 0 || (byLevels && !['who', 'due', 'buyer'].some((p) => readParam(p))) ? 'all' : 'buyers'));
-  const [owing, setOwing] = useAddressText<Owing>('show', linked, (raw) => OWING.some((o) => o.value === raw), true, false, 'buyers');
+  const [owing, setOwing] = useAddressText<Owing>('show', linked, (raw) => OWING.some((o) => o.value === raw), true, false, byLevels ? 'all' : 'buyers');
   // Issue #1861: on the levels the shops are the first step, whichever is chosen at the top.
   const shops = useReportShops('retail.sale.read', owing === 'all');
   const all = top.all || shops.every;
@@ -705,7 +706,7 @@ export function AllSales() {
   useEffect(() => { allSalesKept = null; }, []);
   // Issue #1509: day by day, this week, unless this person last chose otherwise or a link names a level; issue #1614: or saved their own order.
   const [opening] = useState(() => openingOn(user, today, !stale, byLevels));
-  const [by, setBy] = useAddressText<SalesBy>('by', kept?.by ?? opening.by, (raw) => raw === 'days' || raw === 'levels' || raw === 'items', true, stale, 'days');
+  const [by, setBy] = useAddressText<SalesBy>('by', kept?.by ?? opening.by, (raw) => raw === 'days' || raw === 'levels' || raw === 'items', true, stale, byLevels ? 'levels' : 'days');
   // Issue #1861: on the levels the shops are the first step, whichever is chosen at the top.
   const everyShop = useReportShops('retail.sale.read', by === 'levels');
   const all = top.all || everyShop.every;
@@ -725,8 +726,8 @@ export function AllSales() {
   const [opened, setOpened] = useAddressText('day', kept?.opened ?? '', isDay, true, stale, '');
   // A stale handback starts fresh (issue #933): the views the address still names from before are cleared from it once.
   useEffect(() => {
-    if (stale) writeParams({ by: opening.by === 'levels' ? 'levels' : null, day: null, days: null, paid: null, seller: null, sold: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null, sort: null, order: null }, false);
-  }, [stale, opening]);
+    if (stale) writeParams({ by: opening.by === (byLevels ? 'levels' : 'days') ? null : opening.by, day: null, days: null, paid: null, seller: null, sold: null, product: null, view: null, amounts: null, buyer: null, item: null, shop: null, sort: null, order: null }, false);
+  }, [stale, opening, byLevels]);
   const from = days.from;
   const to = days.to || today;
   const search = useLiveSearch({ initialText: kept?.buyer, urlParam: stale ? undefined : 'buyer' });
@@ -1056,5 +1057,5 @@ function useShopFigures(filter: Omit<SalesSummaryQuery, 'level' | 'from' | 'to' 
   };
 }
 
-export const CreditRoute = createLazyRoute('/staff/retail/credit-sales')({ component: CreditSales });
-export const Route = createLazyRoute('/staff/retail/sales')({ component: AllSales });
+export const CreditRoute = createLazyRoute('/staff/retail/credit-sales')({ component: reportPage(CreditSales) });
+export const Route = createLazyRoute('/staff/retail/sales')({ component: reportPage(AllSales) });

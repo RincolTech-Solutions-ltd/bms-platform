@@ -5,8 +5,8 @@ import { retail, type Withdrawal } from '../../../api/retail';
 import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, voidOffered, warningWords } from './cash-state';
-import { cashExport, DateField, Saved, VoidRow, Warnings, useEntryDate, useLeftBox, useLeave, useMayVoid, useSavedFor } from './cash-ui';
-import { CashRecords, useCashDays, useCashScope } from './cash-records';
+import { cashExport, DateField, Saved, VoidRow, Warnings, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
+import { CashRecords, useCashDays } from './cash-records';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
@@ -104,7 +104,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
 }
 
 export function WithdrawalRecords({ onVoided }: { onVoided?: (message: string) => void }) {
-  const scope = useCashScope('withdrawals');
+  const scope = useReadScope();
   const days = useCashDays('withdrawals');
   const mayVoid = useMayVoid();
   const query = useQuery({

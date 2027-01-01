@@ -15,7 +15,7 @@ import { asOf } from '../covers-words';
 import { alreadyBankedLabel, bankingPrefill } from './banking-state';
 import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, voidOffered, warningWords, type BankingFlag } from './cash-state';
 import { cashExport, DateField, ImportedBadge, Saved, VoidRow, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
-import { CashRecords, useCashDays, useCashScope } from './cash-records';
+import { CashRecords, useCashDays } from './cash-records';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
 import { earlierCash } from './close-day-state';
@@ -260,7 +260,7 @@ export function BankingResult({ saved, shop = '' }: { saved: Banking; shop?: str
 export const bankingWarnings = (saved: Banking): string[] => (saved.warnings ?? []).map(warningWords).filter((w): w is string => w !== null);
 
 export function BankingRecords({ onVoided }: { onVoided?: (message: string) => void }) {
-  const scope = useCashScope('bankings');
+  const scope = useReadScope();
   const days = useCashDays('bankings');
   const mayVoid = useMayVoid();
   const query = useQuery({

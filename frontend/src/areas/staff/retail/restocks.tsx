@@ -11,6 +11,7 @@ import { PeriodButton, shortRange } from '../../../app/ui/ReportHead';
 import { Covers } from '../covers';
 import { useAddressText } from '../../../app/back';
 import { useAddressReportDays } from './remembered';
+import { reportPage } from './report-page';
 import { useReportShops, useReportsByLevels } from './reports-open';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useEffect, useRef, useState } from 'react';
@@ -322,7 +323,7 @@ export function RestocksPage() {
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/restocks')({ component: RestocksPage });
+export const Route = createLazyRoute('/staff/retail/restocks')({ component: reportPage(RestocksPage) });
 
 // JUSTIFICATION-A3: a supplier's deliveries open one purchase (issue #820), read by id.
 /** One purchase on its own page: its number is the title, with Voided or Recorded beside it. */

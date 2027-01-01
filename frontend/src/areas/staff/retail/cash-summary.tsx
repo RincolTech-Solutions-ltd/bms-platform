@@ -12,9 +12,10 @@ import { Covers } from '../covers';
 import type { FiguresCover } from '../covers-words';
 import { BELOW_ZERO, CashDay, type DayLinks } from './cash-day';
 import { ImportedBadge, startOpen, useReadScope } from './cash-ui';
-import { cashGroups, cashPeriodTotals, dayClosing, dayFlagWords, dayInOut, rowsIn, type CashGroup } from './cash-state';
+import { cashGroups, cashPeriodTotals, dayClosing, lastClosing, sendsClosings, dayFlagWords, dayInOut, rowsIn, type CashGroup } from './cash-state';
 import { ALL_KEY } from './drill-ui';
 import { ListChain, timeTitle, useListView, type ListExport, type RowFigures, type TreeKind } from './list-chain';
+import { reportPage } from './report-page';
 import { useReportShops, useReportsByLevels } from './reports-open';
 import { CASH_ORDER, CASH_PLURALS, listUser, selectIn, withoutShop, type CashLevel, type ListSelection, type OpenGroups } from './list-chain-state';
 import { WhyLink } from './cash-why';
@@ -132,11 +133,8 @@ const daysWord = (n: number) => (n === 1 ? '1 day' : `${n} days`);
  * `brief`: a day on a phone, only its closing cash, and the All row over days there, its closing cash with the cash in and out on one line
  * under it, so that five days stand on the first screen (issues #1406 and #1837).
  */
-export function levelFigures(rows: CashDailyRow[], day: boolean, phone = false, brief = day && phone, plain = false): RowFigures {
+export function levelFigures(rows: CashDailyRow[], day: boolean, phone = false, brief = day && phone): RowFigures {
   const t = cashPeriodTotals(rows);
-  const held = t.closingMinor ?? t.expectedMinor;
-  // Issue #1861: the name and one amount; what the amount is stands once over the rows, and the rest is in the day.
-  if (plain && held !== undefined) return { amount: <Money minor={held} /> };
   const only = rows.length === 1 ? rows[0] : undefined;
   const flag = day && only ? dayFlagWords(only, money) : '';
   const closing = t.closingMinor;
@@ -157,6 +155,17 @@ export function levelFigures(rows: CashDailyRow[], day: boolean, phone = false, 
     meta: parts.length > 0 ? <span className="rt-cash-figs">{parts.flatMap((p, i) => (i === 0 ? [p] : [' ', p]))}</span> : undefined,
     amount: end ? <span className={brief ? 'rt-cash-end rt-cash-brief' : 'rt-cash-end'}><span className="rt-cash-word">{end.word}</span> <Money minor={end.minor} /></span> : undefined,
   };
+}
+
+/**
+ * A row of the Cash book by its levels (issue #1861): the name and one amount, the cash in the shop at the last day that has a closing, each
+ * shop's own added together. Cash held is never a sum of days, so days brought in from the old app, which hold none, say Not counted.
+ * A reader who is sent no closing at all reads the cash expected of the days on every row instead; the two never stand in one list. A shop
+ * whose closings alone are kept from the reader says so.
+ */
+function heldFigures(rows: CashDailyRow[], closings: boolean): RowFigures {
+  const minor = closings ? lastClosing(rows) : cashPeriodTotals(rows).expectedMinor;
+  return { amount: minor === undefined ? <span className="rt-cash-word">{sendsClosings(rows) ? 'Not counted' : 'Not shown to you'}</span> : <Money minor={minor} /> };
 }
 
 const cashTitle = (level: CashLevel, g: CashGroup, sel: ListSelection) => timeTitle(level, g.key, sel) ?? g.label;
@@ -225,18 +234,22 @@ function CashTree({ rows, links, levels, within, oneDay, covers, scope }: { scop
   };
   const plain = useReportsByLevels();
   const view = useListView<CashLevel>(listUser(me), 'cashSummary', CASH_ORDER, CASH_ORDER, plain ? undefined : () => (oneDay ? new Map<string, string>() : startOpen(rows, levels, {}, shopName, within)), holds, levels);
+  const closings = sendsClosings(rows);
   const kind: TreeKind<CashLevel, CashGroup> = {
     name: 'cash-summary',
     plurals: CASH_PLURALS,
     fetch: () => Promise.resolve({ items: [] }),
     local: (level, sel) => cashGroups(rows, level, sel, {}, shopName),
     title: cashTitle,
-    figures: (level, g, sel) => levelFigures(rowsIn(rows, selectIn(sel, level, g)), oneDay || level === 'day', phone, undefined, plain),
+    figures: (level, g, sel) => {
+      const under = rowsIn(rows, selectIn(sel, level, g));
+      return plain ? heldFigures(under, closings) : levelFigures(under, oneDay || level === 'day', phone);
+    },
     nothing: 'No cash recorded in this period.',
     // Every day of the period is in hand (one request), so the All row's totals are always complete.
     // The shops of one day are added up nowhere else, so their All row says in, out, other changes and expected at every size.
-    allFigures: (items, sel) => levelFigures(rowsIn(rows, sel), false, phone, phone && /^\d{4}-\d{2}-\d{2}$/.test(items[0]?.key ?? ''), plain),
-    amountWords: cashPeriodTotals(rows).closingMinor === undefined ? 'cash expected' : 'cash in the shop',
+    allFigures: (items, sel) => (plain ? heldFigures(rowsIn(rows, sel), closings) : levelFigures(rowsIn(rows, sel), false, phone, phone && /^\d{4}-\d{2}-\d{2}$/.test(items[0]?.key ?? ''))),
+    amountWords: closings ? 'cash in the shop' : 'cash expected',
     oneEach: true,
   };
   const exporting: ListExport<CashLevel> = {
@@ -303,7 +316,10 @@ export function CashSummary() {
   const year = { from: daysBefore(today, 365), to: today };
   const [picked, setPicked] = useState<{ from: string; to: string } | 'year' | null>(() => {
     const asked = new URLSearchParams(globalThis.location?.search ?? '').get('day') ?? '';
-    return /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked < businessToday() ? { from: asked, to: asked } : byLevels ? 'year' : null;
+    const now = businessToday();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(asked) || asked > now) return byLevels ? 'year' : null;
+    // A link to today opens today, and stays on it as the days go by.
+    return asked === now ? null : { from: asked, to: asked };
   });
   const days = picked === 'year' ? year : picked ?? { from: today, to: today };
   const setDays = (next: { from: string; to: string }) => setPicked(next.from === today && next.to === today ? null : { from: next.from, to: next.to });
@@ -348,4 +364,4 @@ export function CashSummary() {
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/cash-summary')({ component: CashSummary });
+export const Route = createLazyRoute('/staff/retail/cash-summary')({ component: reportPage(CashSummary) });

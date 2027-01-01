@@ -13,7 +13,7 @@ import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { monthLabel, voidOffered } from './cash-state';
 import { cashExport, DateField, Saved, VoidRow, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
-import { CashRecords, useCashDays, useCashScope } from './cash-records';
+import { CashRecords, useCashDays } from './cash-records';
 import { keepSent, sentAs, sentForms } from '../../../api/sent-keys';
 import { SaveButton, SentEarlier, UnsureEntry } from './clear-form';
 import { useDayDraft } from './idempotency';
@@ -326,7 +326,7 @@ export function SavingsSpending({ scope, from, to }: { scope: string[] | undefin
 
 export function SavingsRecords({ onVoided }: { onVoided?: (message: string) => void }) {
   const { me } = useStaff();
-  const scope = useCashScope('savings');
+  const scope = useReadScope();
   const days = useCashDays('savings');
   const { from, to } = days;
   const mayVoid = useMayVoid();

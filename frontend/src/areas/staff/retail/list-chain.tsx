@@ -38,6 +38,9 @@ import { Problem } from './ui';
 
 const whole: Fit = (open) => open;
 
+/** The lists of this kind that open as the business chose (issue #1861). */
+const OPENS_BY_CHOICE: readonly ListName[] = ['restocks', 'usage', 'cashSummary'];
+
 /** The view the person chose and the chain, remembered per user and list; changing either closes everything. */
 export function useListView<L extends string>(
   user: string, list: ListName, order: readonly L[], known: readonly L[] = order, start?: (chain: L[]) => OpenGroups,
@@ -52,8 +55,8 @@ export function useListView<L extends string>(
   const [keptView, setViewState] = useState<ListView>(() => readView(user, list));
   const [kept, setChainState] = useState<L[]>(() => readChainOf(user, list, order, known));
   // Issue #1861: a business that opens its dated reports by the levels starts each visit at the first one; what a phone kept is neither read
-  // nor written, and a view or an order taken now is for this visit, in the address. My stock is no dated report.
-  const plain = useReportsByLevels() && list !== 'stock';
+  // nor written, and a view or an order taken now is for this visit, in the address. My stock is no dated report, and the cash lists open as before.
+  const plain = useReportsByLevels() && OPENS_BY_CHOICE.includes(list);
   const [visitView, setVisitView] = useVisitView();
   const [visitOrder, setVisitOrder] = useVisitOrder(known, order);
   const view = plain ? visitView : keptView;

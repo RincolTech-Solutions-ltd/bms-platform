@@ -4,6 +4,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { businessToday, lastDays, retail, type EntryDistance, type StockMovement, type UsageLevel, type UsageSummaryGroup } from '../../../api/retail';
 import { ListChain, ListGroupBy, ViewSwitch, timeTitle, useListView, type TreeKind } from './list-chain';
+import { reportPage } from './report-page';
 import { useReportShops, useReportsByLevels } from './reports-open';
 import { USAGE_NAMES, USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
 import { PageDays } from '../../../app/ui/ReportHead';
@@ -286,4 +287,4 @@ export function UsageHistoryPage() {
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/usage-history')({ component: UsageHistoryPage });
+export const Route = createLazyRoute('/staff/retail/usage-history')({ component: reportPage(UsageHistoryPage) });
