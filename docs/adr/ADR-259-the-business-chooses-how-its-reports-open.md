@@ -27,7 +27,9 @@ How the reports of a business open is not a habit of one phone. It is how that b
    picker at the top then says every shop, because that is what is counted. Only a person who can see one shop starts at the years. The
    choice at the top counts again on Day by day. The Cash book opens over the last 12 months, the most the server gives in one answer (366
    days). Its amount is the cash in the shop at the last day that has a closing, each shop's own added together, never a sum of days; where no
-   day has one, as on days brought in from the old app, the row says Not counted.
+   day has one, as on days brought in from the old app, the row says Not counted. A person without profit rights is given no closings: each row
+   is then the cash expected of its days added up, a daily amount and not a balance, and its heading says cash expected. A shop whose closings
+   the person may not see says Not shown to you.
 4. **The business's choice comes before anything kept on a phone.** A view, an order of levels, a choice of days and a remembered place
    stored before are neither read nor written. What a person changes (Day by day, another order, other days, the flat list) is for that visit: it is in
    the address (`by`, `show`, `order`, `days`, `as`), so Back and a reload find it, and opening the report again starts at the business's choice. An
