@@ -387,7 +387,10 @@ describe('what the button and the list left out (issue #1766)', () => {
     await waitFor(() => expect(offline.engine.snapshot().items).toEqual([]));
     await act(() => new Promise((done) => setTimeout(done, 20)));
     expect(offline.engine.snapshot().notSent).toBeUndefined();
-    expect(screen.getByRole('dialog').textContent).not.toMatch(/already|could not be changed/);
+    const sheet = document.querySelector<HTMLDialogElement>('dialog.sync-sheet')!;
+    expect(sheet.textContent).not.toMatch(/already|could not be changed/);
+    // Fix opens the form, so the list over it goes (issue #1844); Discard leaves the person in the list.
+    expect(sheet.open).toBe(name === 'Discard');
   });
 
   it.each(['Fix', 'Discard'])('%s of an entry that another tab took off: said, also when the phone cannot be read after it', async (name) => {

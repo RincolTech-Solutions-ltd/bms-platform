@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { defineConfig, type Plugin, type Rollup } from 'vite';
-import { VitePWA } from 'vite-plugin-pwa';
+import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa';
 
 // One PWA with a staff area and a member area, split by route and lazily loaded (ADR-009).
 // In development the API runs on :8080 (make dev); the dev server proxies to it so the app is
@@ -193,6 +193,32 @@ const BLOCKED_WORDS = /analytic|advert|banner|beacon|metric|pixel|popup|promo|sp
  */
 export const scriptName = (name: string): string => (BLOCKED_WORDS.test(name) ? 'part' : name);
 
+/** How sw.js is generated. */
+export const WORKER_FILE: VitePWAOptions['workbox'] = {
+  // Workbox's own code stands in sw.js (issue #1687). As a file of its own it makes the script import the rest in a promise: with the internet gone
+  // at that moment the script still ended well, and the browser installed a worker with nothing in it, which kept the new version away.
+  inlineWorkboxRuntime: true,
+  // The push and notification-click handlers (ADR-050, public/push-sw.js) and the offline shell (public/offline-sw.js: every page, the
+  // saving of the build's files and its readiness, ADR-150) run inside the generated worker. Both come in one file named by its
+  // content (offlineFiles above), imported first so its fetch listener answers before workbox's.
+  importScripts: WORKER_SCRIPTS,
+  // The build's own files are not precached: workbox fetches its list one file after the other, and offline-sw.js saves them (#1541).
+  globPatterns: ['theme-init.js'],
+  manifestTransforms: [
+    async (entries) => ({
+      manifest: entries,
+      warnings: SHELL.size === 0 ? ['bms-offline-files found no entry script: the offline shell is empty'] : [],
+    }),
+  ],
+  // No NavigationRoute of workbox's own: its createHandlerBoundToURL throws once the precache is gone (evicted or cleared)
+  // while the worker stays, which showed Chrome's own offline page. offline-sw.js answers every page instead and never throws.
+  navigateFallback: null,
+  // API calls always go to the network; the service worker caches no staff data (ADR-009). Retail sales offline
+  // keep their own copy in IndexedDB (ADR-067, frontend/src/offline/). Member read caches arrive with the member area.
+  // The manifest and icons of the business (ADR-066) are under /api/ too, so they always come from the network.
+  navigateFallbackDenylist: [/^\/api\//, /^\/healthz/, /^\/readyz/, /^\/version/],
+};
+
 export default defineConfig({
   build: {
     rollupOptions: {
@@ -226,27 +252,7 @@ export default defineConfig({
         // so How do I...? still works offline once the app has saved itself, without one picture failing the install.
       ],
       manifest: false,
-      workbox: {
-        // The push and notification-click handlers (ADR-050, public/push-sw.js) and the offline shell (public/offline-sw.js: every page, the
-        // saving of the build's files and its readiness, ADR-150) run inside the generated worker. Both come in one file named by its
-        // content (offlineFiles above), imported first so its fetch listener answers before workbox's.
-        importScripts: WORKER_SCRIPTS,
-        // The build's own files are not precached: workbox fetches its list one file after the other, and offline-sw.js saves them (#1541).
-        globPatterns: ['theme-init.js'],
-        manifestTransforms: [
-          async (entries) => ({
-            manifest: entries,
-            warnings: SHELL.size === 0 ? ['bms-offline-files found no entry script: the offline shell is empty'] : [],
-          }),
-        ],
-        // No NavigationRoute of workbox's own: its createHandlerBoundToURL throws once the precache is gone (evicted or cleared)
-        // while the worker stays, which showed Chrome's own offline page. offline-sw.js answers every page instead and never throws.
-        navigateFallback: null,
-        // API calls always go to the network; the service worker caches no staff data (ADR-009). Retail sales offline
-        // keep their own copy in IndexedDB (ADR-067, frontend/src/offline/). Member read caches arrive with the member area.
-        // The manifest and icons of the business (ADR-066) are under /api/ too, so they always come from the network.
-        navigateFallbackDenylist: [/^\/api\//, /^\/healthz/, /^\/readyz/, /^\/version/],
-      },
+      workbox: WORKER_FILE,
     }),
   ],
   server: {

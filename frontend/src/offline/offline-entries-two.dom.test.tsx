@@ -215,6 +215,20 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     expect(api.sends.map((s) => s.entry?.headers?.['If-Match'])).toEqual(['"4"']);
   });
 
+  it('opens a price change in the same form with Fix, without closing it first (issue #1844)', async () => {
+    const offline = testOffline(admin, { online: false });
+    const closed = vi.fn();
+    mount(<PriceForm product={soap} onSaved={() => undefined} onCancel={closed} />, offline);
+    fireEvent.change(document.getElementById('price-sell') as HTMLInputElement, { target: { value: '1800' } });
+    fireEvent.change(document.getElementById('price-reason') as HTMLInputElement, { target: { value: 'Test new price' } });
+    submit('Save the new price');
+    await screen.findByTestId('kept-on-phone');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Fix' })));
+    await screen.findByTestId('being-changed');
+    expect((document.getElementById('price-sell') as HTMLInputElement).value.replace(/\D/g, '')).toBe('1800');
+    expect(closed).not.toHaveBeenCalled();
+  });
+
   it('shows a stale price change refused in plain words with Fix, and it never holds up a repayment after it', async () => {
     const api = server((item) => (item.entry?.kind === 'price' ? { status: 409, body: { code: 'version_conflict', detail: 'The resource changed since it was read; the current version is 5.' } } : undefined));
     const offline = testOffline(admin, { online: false, deps: { send: api.send } });

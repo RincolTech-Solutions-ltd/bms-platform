@@ -89,6 +89,18 @@ describe('the installed app opened with the data off, through its real service w
     await context.close();
   });
 
+  it("the first visit loses the worker's own code: no empty worker stays, and the next opening saves the app (#1687)", async () => {
+    const shop = await openShop((path) => path.includes('/offline-worker-'));
+    const { context, page } = await newPhone(browser);
+    // It opens the app three times and waits until More says that the app is saved.
+    const worker = await firstOnlineVisit(page, shop);
+    expect(shop.served.filter((path) => path.includes('/offline-worker-')).length).toBeGreaterThan(1);
+    await dataOff(context, shop);
+    await coldOpen(page, "cold start after the worker's own code was lost once", () => page.goto(`${shop.origin}/staff/retail/sales`), worker);
+    await page.getByText(SAVED_SALES).first().waitFor({ timeout: OPEN_MS });
+    await context.close();
+  });
+
   it('the cache storage cleared while the worker stays registered: a plain page from the worker itself, never the browser error', async () => {
     const shop = await openShop();
     const { context, page } = await newPhone(browser);

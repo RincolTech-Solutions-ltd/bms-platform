@@ -28,8 +28,9 @@
 	# app would render unstyled on that device until its site data is cleared. Errors are not
 	# cached, so the next load repairs itself.
 	#
-	# Vite writes the bundle under /assets, but vite-plugin-pwa emits the workbox runtime at the
-	# ROOT as workbox-<hash>.js and sw.js reaches it with importScripts. Served index.html instead,
+	# Vite writes the bundle under /assets, but until issue #1687 vite-plugin-pwa emitted the workbox runtime at the
+	# ROOT as workbox-<hash>.js and sw.js reached it with importScripts. Since then it stands in sw.js; the files of
+	# earlier releases are still asked for. Served index.html instead,
 	# importScripts throws a SyntaxError and the service worker fails to install, which costs
 	# offline and push rather than only the styling, so it belongs in the same matcher.
 	#
