@@ -57,7 +57,8 @@ class AppMapTest {
 
     /**
      * Issue #1666 (ADR-247): Stock value opens with the profit, or with buying prices on top of a permission that shows selling
-     * prices; buying prices alone open no Stock value, and the pages of profit are never suggested to such a person.
+     * prices; buying prices alone open no Stock value, and the pages of profit are never suggested to such a person. Issue #1889: Stock
+     * value is the By item view of What my stock is worth, so the page it is found on is that one.
      */
     @Test
     void stockValueIsFoundByAReaderOfBuyingPricesWhoSeesSellingPrices() {
@@ -67,8 +68,8 @@ class AppMapTest {
             assertThat(MAP.search(asked, null, held, SHOP, Map.of(), 50))
                     .as(price)
                     .extracting(m -> m.screen().path())
-                    .contains("/staff/retail/valuation")
-                    .doesNotContain("/staff/retail/margins", "/staff/retail/profit", "/staff/retail/evaluation");
+                    .contains("/staff/retail/evaluation")
+                    .doesNotContain("/staff/retail/margins", "/staff/retail/profit");
         }
         for (Set<String> less : List.of(
                 Set.of("retail.stock.read", "retail.cost.read"),
@@ -77,7 +78,7 @@ class AppMapTest {
             assertThat(MAP.search(asked, null, less, SHOP, Map.of(), 50))
                     .as("%s", less)
                     .extracting(m -> m.screen().path())
-                    .doesNotContain("/staff/retail/valuation");
+                    .doesNotContain("/staff/retail/evaluation");
         }
     }
 
@@ -110,9 +111,9 @@ class AppMapTest {
         Set<String> owner = Set.of("retail.profit.read", "retail.stock.read");
         assertThat(MAP.search("what is this for", null, owner, SHOP, Map.of(), 3))
                 .isEmpty();
-        assertThat(MAP.search("what is this for", "/staff/retail/valuation", owner, SHOP, Map.of(), 3))
+        assertThat(MAP.search("what is this for", "/staff/retail/evaluation", owner, SHOP, Map.of(), 3))
                 .first()
                 .extracting(m -> m.screen().path())
-                .isEqualTo("/staff/retail/valuation");
+                .isEqualTo("/staff/retail/evaluation");
     }
 }

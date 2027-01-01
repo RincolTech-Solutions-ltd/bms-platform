@@ -185,11 +185,13 @@ export const valuationPage: Tour = {
   // Version 3 says buying price and selling price (issue #680).
   // Version 4 says the branch is chosen at the top, in the one place every page has it (issue #1505).
   // Version 5 also fits someone who sees buying prices and no profit (issue #1652).
-  version: 5,
+  // Version 6: the By item view of What my stock is worth, at its address, with the control of the views (issue #1889).
+  version: 6,
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
-  page: '/staff/retail/valuation',
+  page: '/staff/retail/evaluation/items',
   steps: [
+    retail({ id: 'views', target: 'page-views', optional: true, title: 'Choose a view', body: 'See your stock by shop or kind, or item by item.' }),
     retail({ id: 'total', target: 'valuation-total', title: 'What your stock is worth', body: 'The large figure is your stock at the price you sell it, for the branch at the top. If you do not see profit, it is what the stock cost.' }),
     retail({ id: 'figures', target: 'valuation-figures', title: 'By category and item', body: 'See the value at buying price, by category and by item. If you may see profit, you also see the value at selling price and the profit you expect. Tap an item to open it in Stock.' }),
   ],
@@ -295,11 +297,13 @@ export const evaluationPage: Tour = {
   // Version 2: the cards first, the detail closed under them (issue #1248). Version 3: the profit drill under the cards (issue #1255).
   // Version 4: Explain this and Where money is leaking (issue #1152, ADR-195).
   // Version 5: the days are one button beside the title (issue #1507).
-  version: 5,
+  // Version 6: the control of the views, By shop or kind and By item (issue #1889).
+  version: 6,
   audience: (me) => held(me, PROFIT),
   autoStart: false,
   page: '/staff/retail/evaluation',
   steps: [
+    retail({ id: 'views', target: 'page-views', optional: true, title: 'Choose a view', body: 'See your stock by shop or kind, or item by item.' }),
     rangeStep('evaluation-range', 'It sets the period for the profit made so far.'),
     retail({ id: 'results', target: 'evaluation-results', title: 'Where you stand', body: 'Each shop has a card, and the last card adds them up. First the profit made so far, then what your stock is worth. It is an estimate, not a promise.' }),
     // Issue #1152 (ADR-195): Explain this and Where money is leaking.

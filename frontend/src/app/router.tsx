@@ -1,4 +1,4 @@
-import { Outlet, createRootRoute, createRoute, createRouter, useRouterState } from '@tanstack/react-router';
+import { Outlet, createRootRoute, createRoute, createRouter, redirect, useRouterState } from '@tanstack/react-router';
 import { recordOf } from './record-pages';
 import { iconToKeep, PLATFORM_BRAND, useShellBrand } from './branding';
 import { useKeptIcon } from './business-icon';
@@ -186,6 +186,12 @@ const staffRetailRoute = createRoute({ getParentRoute: () => staffRoute, path: '
 // `search` reads the address's query for a screen that takes one (Quick add's name and Sell's item, issue #632).
 const retailScreen = <P extends string>(path: P, crumb?: string, search?: (s: Record<string, unknown>) => Record<string, string | undefined>) =>
   createRoute({ getParentRoute: () => staffRetailRoute, path, staticData: { crumb }, ...(search ? { validateSearch: search } : {}) });
+/**
+ * Issue #1889: the old address of a page that is now a view of another leads to that view, its search kept, in place of the step,
+ * so a saved link, a notice and Back still land there; the router does it on the phone, so also with no internet.
+ */
+const movedTo = (path: string, to: string) =>
+  createRoute({ getParentRoute: () => staffRetailRoute, path, beforeLoad: ({ location }) => { throw redirect({ href: `${to}${location.searchStr}`, replace: true }); } });
 /** The text parameters of the address that a screen reads, each one or nothing. */
 const textParams = (...names: string[]) => (s: Record<string, unknown>) =>
   Object.fromEntries(names.map((n) => [n, typeof s[n] === 'string' ? s[n] : undefined])) as Record<string, string | undefined>;
@@ -226,7 +232,9 @@ const retailTransferRoute = retailScreen('/transfer', 'Move stock').lazy(() => s
 const retailTransfersRoute = retailScreen('/transfers', 'Stock moves').lazy(() => screenFile(() => import('../areas/staff/retail/transfers')).then((m) => m.Route));
 const retailStockByLocationRoute = retailScreen('/stock-by-location', 'Stores and shops').lazy(() => screenFile(() => import('../areas/staff/retail/stock-by-location')).then((m) => m.Route));
 const retailInTransitRoute = retailScreen('/in-transit', 'On the way').lazy(() => screenFile(() => import('../areas/staff/retail/in-transit')).then((m) => m.Route));
-const retailValuationRoute = retailScreen('/valuation', 'Stock value').lazy(() => screenFile(() => import('../areas/staff/retail/profit')).then((m) => m.ValuationRoute));
+// Issue #1889: Stock value is the By item view of What my stock is worth; its old address leads there with its search.
+const retailValuationRoute = movedTo('/valuation', '/staff/retail/evaluation/items');
+const retailEvaluationItemsRoute = retailScreen('/evaluation/items', 'What my stock is worth').lazy(() => screenFile(() => import('../areas/staff/retail/profit')).then((m) => m.ValuationRoute));
 const retailProfitRoute = retailScreen('/profit', 'Daily profit').lazy(() => screenFile(() => import('../areas/staff/retail/profit')).then((m) => m.Route));
 const retailEveningReportRoute = retailScreen('/evening-report', 'Evening report').lazy(() => screenFile(() => import('../areas/staff/retail/evening-report')).then((m) => m.Route));
 const retailSalesAnalysisRoute = retailScreen('/sales-analysis', 'Sales analysis').lazy(() => screenFile(() => import('../areas/staff/retail/sales-analysis')).then((m) => m.Route));
@@ -592,6 +600,7 @@ export const router = createRouter({
         retailStockByLocationRoute,
         retailInTransitRoute,
         retailValuationRoute,
+        retailEvaluationItemsRoute,
         retailProfitRoute,
         retailEveningReportRoute,
         retailSalesAnalysisRoute,

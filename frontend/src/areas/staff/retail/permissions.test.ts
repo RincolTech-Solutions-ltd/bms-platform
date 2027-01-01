@@ -3,7 +3,8 @@ import { mockMe } from '../../../api/retail-mock';
 import { staffMenu } from '../menu';
 import { moneyLinks } from '../tabs';
 import {
-  HOME_GROUPS, MONEY_SCREENS, SCREENS, WHOLESALE_SCREENS, canOpenAccount, canSeeProfit, canUse, holdsAt, homeGroupOf, savesAsSalesStaff, screensFor, showRetail,
+  HOME_GROUPS, INSIDE_A_PAGE, MONEY_SCREENS, SCREENS, WHOLESALE_SCREENS, canOpenAccount, pageOpens, canSeeProfit, canUse, holdsAt, homeGroupOf, savesAsSalesStaff, screensFor, showRetail,
+  VIEWS_OF, type RetailScreen,
 } from './permissions';
 
 describe('retail permission gating', () => {
@@ -84,7 +85,7 @@ describe('retail permission gating', () => {
     // features on. The tile of a capability (Branch roles) is absent while the capability is off.
     expect(screensFor(admin).map((s) => s.screen)).toEqual(
       [
-        'sale', 'buyers', 'creditSales', 'salesHistory', 'orders', 'ordersReport', 'restock', 'usage', 'stock', 'pricesAndStock', 'stocktake', 'quickAdd', 'transfer', 'transfers', 'valuation', 'evaluation', 'profit',
+        'sale', 'buyers', 'creditSales', 'salesHistory', 'orders', 'ordersReport', 'restock', 'usage', 'stock', 'pricesAndStock', 'stocktake', 'quickAdd', 'transfer', 'transfers', 'evaluation', 'profit',
         'salesAnalysis', 'margins', 'stockHealth', 'creditControl', 'controls', 'catalogue',
         'banking', 'savings', 'expenses', 'withdrawals', 'advances', 'closeDay', 'cashSummary', 'momoMatch', 'bankingReport', 'expensesReport', 'expenseSetup',
         // Paying suppliers and what is owed need no capability (issue #557): they pay what Buy stock bought on credit.
@@ -92,6 +93,20 @@ describe('retail permission gating', () => {
         'settings',
       ],
     );
+  });
+
+  // Issue #1889: one row for what the stock is worth, open to whoever may use one of its views, each view keeping its own rights.
+  it('lists What my stock is worth once, for whoever may use one of its views', () => {
+    const rows = (...p: string[]) => screensFor({ permissions: p }).map((s) => s.screen).filter((s) => s === 'evaluation' || s === 'valuation');
+    expect(rows('retail.profit.read', 'retail.stock.read')).toEqual(['evaluation']);
+    expect(rows('retail.profit.read')).toEqual(['evaluation']);
+    const costs = { permissions: ['retail.stock.read', 'retail.cost.read', 'retail.sale.create'] };
+    expect(rows(...costs.permissions)).toEqual(['evaluation']);
+    expect(canUse(costs, 'evaluation')).toBe(false);
+    expect(canUse(costs, 'valuation')).toBe(true);
+    expect(rows('retail.stock.read', 'retail.sale.create')).toEqual([]);
+    expect(INSIDE_A_PAGE.has('valuation')).toBe(true);
+    expect(pageOpens(costs, 'evaluation')).toBe(true);
   });
 
   it('shows each cash book tile only with its permission', () => {
@@ -194,7 +209,9 @@ describe('the shop rows of the staff menu', () => {
     expect(rows).toContain('/staff/retail');
     const homeRows = screensFor(me, { sells: true }).map((s) => s.path);
     const allowed = SCREENS.filter((s) => canUse(me, s.screen));
-    for (const s of allowed) expect(rows.includes(s.path) || homeRows.includes(s.path), s.screen).toBe(true);
+    // Issue #1889: a view is reached through the row of its page.
+    const pageOf = (screen: RetailScreen) => SCREENS.find((p) => p.screen === (Object.entries(VIEWS_OF).find(([, views]) => views?.includes(screen))?.[0] ?? screen))?.path ?? '';
+    for (const s of allowed) expect(rows.includes(pageOf(s.screen)) || homeRows.includes(pageOf(s.screen)), s.screen).toBe(true);
     for (const screen of ['usage', 'banking', 'withdrawals', 'advances', 'customerAccounts'] as const) {
       if (canUse(me, screen)) expect(homeRows, screen).toContain(SCREENS.find((s) => s.screen === screen)?.path);
     }

@@ -55,11 +55,14 @@ describe('the app map (FR-HLP-24)', () => {
     expect(users && allowed(users, seller)).toBe(false);
   });
 
-  // Issue #1666 (ADR-247): the profit opens Stock value, or buying prices on top of a role that sees selling prices.
-  it('opens Stock value to a person with buying prices and no profit, as the app does, and to nobody with half of it', () => {
-    const value = built.screens.find((s) => s.path === '/staff/retail/valuation');
-    if (!value) throw new Error('no Stock value in the map');
-    expect(value.needs).toEqual(['retail.stock.read']);
+  // Issue #1666 (ADR-247): the profit opens Stock value, or buying prices on top of a role that sees selling prices. Issue #1889: Stock
+  // value is the By item view of What my stock is worth, so the page opens with the profit (its other view) or with all of that.
+  it('opens What my stock is worth to a person with buying prices and no profit, as the app does, and to nobody with half of it', () => {
+    const value = built.screens.find((s) => s.path === '/staff/retail/evaluation');
+    if (!value) throw new Error('no What my stock is worth in the map');
+    expect(built.screens.some((s) => s.path === '/staff/retail/valuation')).toBe(false);
+    expect(value.needs).toEqual([]);
+    expect(value.needs_any).toContain('retail.profit.read');
     const opens = (...permissions: string[]) => {
       const me = { ...mockMe('sales'), permissions } as Me;
       const app = new Set(featuresFor(me, { sells: true, ask: true }).map(featureKey)).has(value.path);
@@ -67,6 +70,7 @@ describe('the app map (FR-HLP-24)', () => {
       return app;
     };
     expect(opens('retail.stock.read', 'retail.profit.read')).toBe(true);
+    expect(opens('retail.profit.read')).toBe(true);
     for (const sees of ['retail.sale.create', 'retail.price.edit', 'retail.sale.all_sellers']) {
       expect(opens('retail.stock.read', 'retail.cost.read', sees)).toBe(true);
       expect(opens('retail.stock.read', sees)).toBe(false);
@@ -75,7 +79,7 @@ describe('the app map (FR-HLP-24)', () => {
     expect(opens('retail.cost.read', 'retail.sale.create')).toBe(false);
     // The pages of profit stay closed to that person.
     const me = { ...mockMe('sales'), permissions: ['retail.stock.read', 'retail.cost.read', 'retail.sale.create'] } as Me;
-    for (const path of ['/staff/retail/evaluation', '/staff/retail/margins', '/staff/retail/profit']) {
+    for (const path of ['/staff/retail/margins', '/staff/retail/profit']) {
       expect(built.screens.filter((s) => s.path === path && allowed(s, me)), path).toEqual([]);
     }
   });

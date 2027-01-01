@@ -956,15 +956,22 @@
     {
       "path": "/staff/retail/evaluation",
       "label": "What my stock is worth",
-      "hint": "What each shop paid for its stock, what it can sell it for, and the profit made so far",
+      "hint": "What your stock cost and what it sells for, by shop, kind or item",
       "words": [
         "evaluation",
         "business evaluation",
         "worth",
         "profit",
-        "net worth"
+        "net worth",
+        "stock value",
+        "value",
+        "cost"
       ],
-      "needs": [
+      "needs": [],
+      "needs_any": [
+        "retail.cost.read + retail.price.edit + retail.stock.read",
+        "retail.cost.read + retail.sale.all_sellers + retail.stock.read",
+        "retail.cost.read + retail.sale.create + retail.stock.read",
         "retail.profit.read"
       ],
       "modules": [
@@ -1848,29 +1855,6 @@
       ],
       "needs": [
         "retail.usage.report"
-      ],
-      "modules": [
-        "retail"
-      ],
-      "capabilities": []
-    },
-    {
-      "path": "/staff/retail/valuation",
-      "label": "Stock value",
-      "hint": "Stock at buying price and at selling price",
-      "words": [
-        "value",
-        "worth",
-        "cost"
-      ],
-      "needs": [
-        "retail.stock.read"
-      ],
-      "needs_any": [
-        "retail.cost.read + retail.price.edit",
-        "retail.cost.read + retail.sale.all_sellers",
-        "retail.cost.read + retail.sale.create",
-        "retail.profit.read"
       ],
       "modules": [
         "retail"

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { createLazyRoute } from '@tanstack/react-router';
+import { Navigate, createLazyRoute } from '@tanstack/react-router';
 import { useId, useState, type ReactNode } from 'react';
 import { businessToday } from '../../../api/retail';
 import { retailAnalytics, type Evaluation } from '../../../api/retail-analytics';
@@ -21,6 +21,7 @@ import { ExplainProfit } from './explain-profit';
 import { ItemByShopReport } from './item-by-shop';
 import { Amounts } from '../../../components/Amounts';
 import { WideTable } from '../../../app/ui/PhoneRows';
+import { ViewPick, WORTH_VIEWS } from './page-views';
 
 // Business evaluation (issue #149, step 5; summary first, issue #1248 and ADR-198). The top is one card per shop and one for the
 // shops together, each in two blocks: Made so far (profit in the chosen period, today and a day over the last 30 days), then If you
@@ -235,7 +236,7 @@ export function EvaluationPage() {
     document.getElementById('profit-drill')?.scrollIntoView?.({ block: 'start' });
   };
   return (
-    <Gate screen="evaluation" title="What my stock is worth">
+    <Gate screen="evaluation" title="What my stock is worth" head={<ViewPick views={WORTH_VIEWS} now="shop" />}>
       <PageDays from={range.from} to={range.to} named="This month" maxDays={MAX_RANGE_DAYS} tour="evaluation-range" onChange={setRange} />
       <div data-tour="evaluation-results">
         {summary.isPending && <SkeletonList label="Loading what my stock is worth" />}
@@ -272,4 +273,14 @@ export function EvaluationPage() {
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/evaluation')({ component: EvaluationPage });
+/**
+ * The page's own address (issue #1889): By shop or kind, or By item for a person who may see only that view, as the menu row and the old
+ * Stock value address both lead here.
+ */
+export function WorthPage() {
+  const { me } = useStaff();
+  if (!canUse(me, 'evaluation') && canUse(me, 'valuation')) return <Navigate to="/staff/retail/evaluation/items" replace />;
+  return <EvaluationPage />;
+}
+
+export const Route = createLazyRoute('/staff/retail/evaluation')({ component: WorthPage });

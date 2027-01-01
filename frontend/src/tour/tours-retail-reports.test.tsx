@@ -49,7 +49,7 @@ function screen(path: string): ReactElement {
     case '/staff/retail/branches/$branchId': return <BranchPageView branchId={ADMIN.branches?.[0]?.id ?? ''} />;
     case '/staff/retail/transfer': return <MoveStock />;
     case '/staff/retail/transfers': return <StockMoves />;
-    case '/staff/retail/valuation': return <ValuationPage />;
+    case '/staff/retail/evaluation/items': return <ValuationPage />;
     case '/staff/retail/profit': return <ProfitPage />;
     case '/staff/retail/sales-analysis': return <SalesAnalysisPage />;
     case '/staff/retail/margins': return <MarginsPage />;

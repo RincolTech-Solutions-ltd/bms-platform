@@ -15,7 +15,8 @@ This page shows, for each shop and for all shops together, the profit made so fa
 4. The last card is **All shops together**. If you see profit in some shops only, it is **Your shops together**, or **Your shop** for one. A business with one shop has one card.
 5. To see the items behind a card, tap a shop under **By category and item**, then a category.
 6. To see the profit by year, month, week and day, gross and net, tap **See it by year, month and day** on a card.
+7. To see every item at buying price and at selling price, tap **By shop or kind** beside the title and choose **By item**. This was the page called Stock value.
 
 > The stock figures use today's prices and leave out items with no stock. They are an estimate, not a promise.
 
-Closed shops are left out of the stock figures. A closed shop keeps its card for the profit it made. On **Stock value**, turn on **Show closed shops** to see its stock, marked (closed). **Export** then holds it too.
+Closed shops are left out of the stock figures. A closed shop keeps its card for the profit it made. On **By item**, turn on **Show closed shops** to see its stock, marked (closed). **Export** then holds it too.

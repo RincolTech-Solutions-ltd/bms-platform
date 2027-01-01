@@ -374,9 +374,9 @@ class AskAppMapIT extends IntegrationTest {
 
     @Test
     void frHlp26_theScreenAskedFromComesFirstWhenThePersonMayOpenIt() {
-        JsonNode a = ask(admin, "What is this for?", "/staff/retail/valuation");
+        JsonNode a = ask(admin, "What is this for?", "/staff/retail/evaluation");
         assertThat(a.get("source").asString()).isEqualTo("app_map");
-        assertThat(paths(a)).first().isEqualTo("/staff/retail/valuation");
+        assertThat(paths(a)).first().isEqualTo("/staff/retail/evaluation");
     }
 
     /** Issue #1666 (ADR-247): Stock value for a sales person who was given buying prices, never a page of profit, and no figure. */
@@ -385,13 +385,13 @@ class AskAppMapIT extends IntegrationTest {
         Api.Role sells = new Api.Role("retail_sales", t.headOffice());
         String seller = AskBmsIT.signIn(t, api, "map-seller", sells);
         String costs = AskBmsIT.signIn(t, api, "map-costs", sells, new Api.Role("retail_costs", t.headOffice()));
-        JsonNode a = ask(costs, "What is this for?", "/staff/retail/valuation");
+        JsonNode a = ask(costs, "What is this for?", "/staff/retail/evaluation");
         assertThat(a.get("source").asString()).isEqualTo("app_map");
-        assertThat(paths(a)).first().isEqualTo("/staff/retail/valuation");
+        assertThat(paths(a)).first().isEqualTo("/staff/retail/evaluation");
         assertThat(a.get("answer").isNull()).as("links only, no sentence").isTrue();
-        assertThat(paths(ask(seller, "What is this for?", "/staff/retail/valuation")))
-                .doesNotContain("/staff/retail/valuation");
-        for (String page : List.of("/staff/retail/margins", "/staff/retail/evaluation", "/staff/retail/profit")) {
+        assertThat(paths(ask(seller, "What is this for?", "/staff/retail/evaluation")))
+                .doesNotContain("/staff/retail/evaluation");
+        for (String page : List.of("/staff/retail/margins", "/staff/retail/profit")) {
             assertThat(paths(ask(costs, "What is this for?", page))).as(page).doesNotContain(page);
         }
     }

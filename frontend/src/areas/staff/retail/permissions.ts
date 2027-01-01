@@ -528,9 +528,10 @@ export const SCREENS: { screen: RetailScreen; path: string; label: string; hint:
   { screen: 'stockByLocation', path: '/staff/retail/stock-by-location', label: 'Stores and shops', hint: 'Stock in each store and shop, and on the way' },
   { screen: 'transfers', path: '/staff/retail/transfers', label: 'Stock moves', hint: 'Stock sent between branches' },
   { screen: 'inTransit', path: '/staff/retail/in-transit', label: 'On the way', hint: 'Stock sent and not yet received' },
-  { screen: 'valuation', path: '/staff/retail/valuation', label: 'Stock value', hint: 'Stock at buying price and at selling price' },
+  // Issue #1889: the By item view of What my stock is worth, never a row of its own (INSIDE_A_PAGE).
+  { screen: 'valuation', path: '/staff/retail/evaluation/items', label: 'Stock value', hint: 'Stock at buying price and at selling price' },
   // Issue #1248 (ADR-198): the owner's question in his own words, first under Reports, and since issue #1412 the page's only name.
-  { screen: 'evaluation', path: '/staff/retail/evaluation', label: 'What my stock is worth', hint: 'What each shop paid for its stock, what it can sell it for, and the profit made so far' },
+  { screen: 'evaluation', path: '/staff/retail/evaluation', label: 'What my stock is worth', hint: 'What your stock cost and what it sells for, by shop, kind or item' },
   { screen: 'profit', path: '/staff/retail/profit', label: 'Daily profit', hint: 'Profit per day' },
   { screen: 'eveningReport', path: '/staff/retail/evening-report', label: 'Evening report', hint: 'Every shop\'s day in one look, as sent to WhatsApp' },
   { screen: 'salesAnalysis', path: '/staff/retail/sales-analysis', label: 'Sales analysis', hint: 'Sales by day, shop, item and seller' },
@@ -594,7 +595,26 @@ export const CATALOGUE_LINKS: { screen: RetailScreen; path: string; label: strin
  * sales screen is left out, so a user whose branches are stores starts from the stock screens.
  */
 export function screensFor(me: Pick<Me, 'permissions' | 'module_capabilities'>, opts: { sells?: boolean } = {}) {
-  return SCREENS.filter((s) => canUse(me, s.screen) && (opts.sells !== false || s.screen !== 'sale'));
+  return SCREENS.filter((s) => !INSIDE_A_PAGE.has(s.screen) && pageOpens(me, s.screen) && (opts.sells !== false || s.screen !== 'sale'));
+}
+
+/**
+ * Issue #1889: one page for each question, with the pages that answered it in other ways as views inside it (page-views.tsx). The
+ * page is a row (menu, Retail page, feature search) when the person may use any of its views; each view keeps its own screen, so its
+ * own rights, and a view the person may not use is not offered.
+ */
+export const VIEWS_OF: Partial<Record<RetailScreen, readonly RetailScreen[]>> = {
+  evaluation: ['evaluation', 'valuation'],
+};
+
+/** The screens that are a view of another page, so never a row of their own. */
+export const INSIDE_A_PAGE: ReadonlySet<RetailScreen> = new Set<RetailScreen>(
+  Object.entries(VIEWS_OF).flatMap(([page, views]) => (views ?? []).filter((v) => v !== page)),
+);
+
+/** The person may open the page of `screen`: one of its views, or the screen itself. */
+export function pageOpens(me: Pick<Me, 'permissions' | 'module_capabilities'>, screen: RetailScreen): boolean {
+  return (VIEWS_OF[screen] ?? [screen]).some((s) => canUse(me, s));
 }
 
 // JUSTIFICATION-A3: issue #1026 needs one new piece of data (which group of the Retail page a screen sits under); no

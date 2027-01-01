@@ -18,7 +18,7 @@ const SUPPLIER = '00000000-0000-4000-8000-00000000c001';
 /** The pages, each with a record of the mock where its address has one. */
 const PAGES: { path: string; record?: string }[] = [
   '/staff/retail/savings', '/staff/retail/expenses', '/staff/retail/expenses-report', '/staff/retail/banking', '/staff/retail/banking-report', '/staff/retail/withdrawals',
-  '/staff/retail/advances', '/staff/retail/cash-summary', '/staff/retail/close-day', '/staff/retail/evaluation', '/staff/retail/valuation',
+  '/staff/retail/advances', '/staff/retail/cash-summary', '/staff/retail/close-day', '/staff/retail/evaluation', '/staff/retail/evaluation/items',
   '/staff/retail/profit', '/staff/retail/sales', '/staff/retail/credit-sales', 
   '/staff/retail/accounts', 
   '/staff/retail/stock', '/staff/retail/prices-and-stock', '/staff/retail/stock-by-location', '/staff/retail/in-transit', '/staff/retail/transfers',

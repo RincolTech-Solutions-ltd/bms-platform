@@ -19,6 +19,7 @@ import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOff
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Amounts } from '../../../components/Amounts';
 import { WideTable, type PhoneRow } from '../../../app/ui/PhoneRows';
+import { ViewPick, WORTH_VIEWS } from './page-views';
 
 // Stock value (FR-RET-09) is a stock read; the value at buying price arrives with the buying prices (ADR-247), the value at
 // selling price and the expected profit only with retail.profit.read.
@@ -216,7 +217,8 @@ export function ValuationPage() {
   // A closed shop shown is not in me.branches, so the answer's own names come first, flagged (closed).
   const nameOf = useReportBranchName(valuation.data?.branches);
   return (
-    <Gate screen="valuation" title="Stock value">
+    // Issue #1889: the By item view of What my stock is worth.
+    <Gate screen="valuation" title="What my stock is worth" head={<ViewPick views={WORTH_VIEWS} now="item" />}>
       {!all && branchId === null ? <BranchRequired permissions={needsOf('valuation')} /> : (
         <>
           {/* The key figure carries valuation-total once loaded; until then the skeleton holds its place for the tour. */}
@@ -428,5 +430,5 @@ export function ProfitPage() {
   );
 }
 
-export const ValuationRoute = createLazyRoute('/staff/retail/valuation')({ component: ValuationPage });
+export const ValuationRoute = createLazyRoute('/staff/retail/evaluation/items')({ component: ValuationPage });
 export const Route = createLazyRoute('/staff/retail/profit')({ component: ProfitPage });

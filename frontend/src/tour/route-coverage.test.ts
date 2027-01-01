@@ -7,6 +7,8 @@ import { TOURS } from './tours';
 // A route that really needs none is listed here with its reason, which a reviewer reads.
 const NO_TOUR: Record<string, string> = {
   '/staff/kit': 'the component kit (#520) is a review page for administrators, reached by its address, not a screen of the work',
+  // Issue #1889: old addresses that only lead to a view of another page; the tour is the view's.
+  '/staff/retail/valuation': 'leads to By item of What my stock is worth, whose tour it gets there',
 };
 
 /** A tour's `page` matches a route path segment by segment, a `$name` segment matching any one segment (model.ts, pageTourFor). */

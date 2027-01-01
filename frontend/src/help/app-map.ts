@@ -192,6 +192,29 @@ export function buildAppMap(): AppMap {
         s.permissions.add(p);
       }
     }
+    // Issue #1889: a page of views opens with one view's permission or all of another's (the profit, or stock, buying prices and a
+    // way to see selling prices): the fewest that open it without `p`, then each set with one of them swapped for another.
+    // JUSTIFICATION-A3: no pair stands in for the profit on What my stock is worth, so the pair step above finds nothing; this is its three-part form.
+    if (any.length === 0) {
+      for (const p of [...s.permissions].sort()) {
+        const free = [...all.permissions].filter((o) => o !== p && !s.permissions.has(o)).sort();
+        const without = new Set([...s.permissions].filter((o) => o !== p));
+        const opens = (extra: readonly string[]) => keysOf({ ...s, permissions: new Set([...without, ...extra]) }).has(key);
+        if (!opens(free)) continue;
+        let fewest = [...free];
+        for (const o of free) if (opens(fewest.filter((x) => x !== o))) fewest = fewest.filter((x) => x !== o);
+        const sets = new Set([fewest.join(TOGETHER)]);
+        for (const m of fewest) {
+          for (const o of free.filter((x) => !fewest.includes(x))) {
+            const swapped = [...fewest.filter((x) => x !== m), o].sort();
+            if (opens(swapped)) sets.add(swapped.join(TOGETHER));
+          }
+        }
+        s.permissions.delete(p);
+        any = [p, ...sets].sort();
+        break;
+      }
+    }
     screens.push({
       path: key,
       label: f.label,
