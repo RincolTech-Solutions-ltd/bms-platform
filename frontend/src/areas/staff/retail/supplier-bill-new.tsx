@@ -180,7 +180,7 @@ export function SupplierBillNewPage() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const navigate = useNavigateHere();
-  const { key, draft, finish, discard, sending, filled, keep } = useDayDraft<'billDate', BillForm>(`supplier-bill:${me.user_id ?? ''}`, 'billDate', blankBill(''));
+  const { key, draft, finish, discard, sending, filled, keep, dayNow } = useDayDraft<'billDate', BillForm>(`supplier-bill:${me.user_id ?? ''}`, 'billDate', blankBill(''));
   const suppliers = useSuppliers(draft.supplierId);
   const unbilled = useQuery({ queryKey: ['retail', 'unbilled-receipts', draft.supplierId], queryFn: () => retail.unbilledReceipts(draft.supplierId), enabled: draft.supplierId !== '' });
   // Until the person ticks or types, the lines are the supplier's own unbilled goods; the first change keeps the whole form.
@@ -196,6 +196,7 @@ export function SupplierBillNewPage() {
   });
   const checking = key2 !== '' && (key2 !== settledKey || match.isFetching);
   const shown = key2 === '' ? undefined : match.data;
+  const what = `The invoice${form.supplierRef.trim() ? ` ${form.supplierRef.trim()}` : ''} from ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}`;
   const save = useOnTime(useMutation({
     onMutate: sending,
     mutationFn: () => retail.createSupplierBill(buildBillRequest(form), key),
@@ -204,8 +205,8 @@ export function SupplierBillNewPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/supplier-bills/$billId', params: { billId: bill.id ?? '' } });
     },
-    meta: { success: (bill: { bill_no?: string }) => (bill?.bill_no ? `Supplier invoice ${bill.bill_no} saved` : 'Supplier invoice saved'), what: `The invoice${form.supplierRef.trim() ? ` ${form.supplierRef.trim()}` : ''} from ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}`, key },
-  }));
+    meta: { success: (bill: { bill_no?: string }) => (bill?.bill_no ? `Supplier invoice ${bill.bill_no} saved` : 'Supplier invoice saved'), what, key },
+  }), { dayNow, what });
   return (
     <Gate screen="supplierBills" title="New supplier invoice">
       <SentEarlier formKey={key} />

@@ -3330,9 +3330,13 @@ ADR-242, FR-RET-149.
 - **Offline with a wrong clock**, the note at the top of the form, and of Sell, ends with "The date or time on this phone is wrong. Set it right in the settings of the phone before you save."
   It shows only when it is certain: more than 2 minutes behind the server (now, or when it was last heard), or more than an hour ahead of it. It goes when the clock is put right.
 - An entry that already waits on the phone keeps its time and its day.
-- **A date nobody touched is today**, also when the server's time is heard after the form was opened, and past midnight. A day picked in the date box stays (`useDayDraft`, never `businessToday()` in the draft of a form).
-- **Save after the phone slept** waits up to 4 seconds for the server's time, with the button busy, and then saves without a second tap (`useOnTime`). On Savings and Banking, when the day turned and the amount filled in is
-  another one, nothing is sent: "It is another day now. Check the amount, then tap Save again."
+- **A date nobody touched is the day the form was opened on**, by the server's time, also when that is heard after the form was opened. Left open past midnight the form shows "Yesterday" and is saved on that day. A day picked in
+  the date box stays (`useDayDraft`, never `businessToday()` in the draft of a form).
+- **Fix of an entry that was refused for its time** opens on today when nobody chose the day. Kept by an older version of the app, it keeps its day and says "It will be dated 24 Dec. Check the date before you save it."
+- **Save after the phone slept** waits up to 4 seconds for the server's time, with the button busy, and then saves without a second tap (`useOnTime`). When the answer changed the amount filled in, or the form
+  asks for more, nothing is sent and the form says why in its error box: "It is another day now. Check the amount, then tap Save again.", "It is another day now. Check the form, then tap Save again.", or, on the same day, "The
+  amount is another one now. Check it, then tap Save again." and "Not saved yet. Check the form, then tap Save again." Left meanwhile, the page saves when the answer is there; for another day than it showed it does not, and a
+  notice says "The expense for Transport, Fuel was not saved. It is another day now. Open the form again and tap Save."
 - A period that a report was opened with stays until it is chosen again.
 - In code: `businessToday()` and `useBusinessToday()` for the day, `businessNow()` for the time of a new entry, never `new Date()`. `phoneClockWrong()` for the words.
 - Tests: `offline/wrong-phone-date.dom.test.tsx` (a sale, an account, an advance; a day behind, a day ahead and right; online and offline), `offline/untouched-day.dom.test.tsx` (every dated form, opened before the server is heard, after a sleep and over midnight).

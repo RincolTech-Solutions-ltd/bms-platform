@@ -143,13 +143,14 @@ const PAPERS: Form[] = [
 const box = (id: string) => document.getElementById(id) as HTMLInputElement | null;
 const kept = (name: string) => JSON.parse(tabWork.getItem(`retail-draft:${name}`) ?? '{}') as { key: string; draft: Record<string, unknown> };
 /** Types in the form: its own draft, with the day it holds, and what was typed in it. */
-async function type(form: Form, more: Record<string, unknown> = {}) {
+async function type(form: Form, more: Record<string, unknown> = {}, online = true) {
   await waitFor(() => expect(kept(form.name).key).toBeTruthy());
   const own = kept(form.name);
   tabWork.setItem(`retail-draft:${form.name}`, JSON.stringify({ ...own, draft: { ...own.draft, ...form.typed, ...more } }));
   tabWork.setItem(`retail-draft-busy:${form.name}`, '1');
   act(() => sayRestored(form.name));
-  await waitFor(() => expect(box(form.id)).toBeTruthy());
+  // With no internet most of these forms show no day.
+  if (online) await waitFor(() => expect(box(form.id)).toBeTruthy());
 }
 const submit = () => waitFor(() => {
   const button = [...document.querySelectorAll<HTMLButtonElement>('button[type=submit]')].find((b) => /^(Save|Move|Send|Record)/.test(b.textContent ?? ''));
@@ -262,8 +263,8 @@ describe('a normal midnight, with the form open (issue #1552)', () => {
     nextDay();
     await waitFor(() => expect(box('savings-date')?.closest('.date-face')?.textContent).toContain('Yesterday'));
     await act(() => new Promise((done) => setTimeout(done, 50)));
-    expect(button()).toMatch(/900/);
     if (who === 'an owner') fireEvent.change(box('savings-date-reason')!, { target: { value: 'Test reason here' } });
+    expect(button()).toMatch(/900/);
     await submit();
     await waitFor(() => expect(sent).toHaveBeenCalled());
     expect(sent.mock.calls[0]![0]).toMatchObject({ business_date: dayBack(1), suggestion_token: `t-${dayBack(1)}` });
@@ -377,7 +378,7 @@ describe('an entry that the server refused for its time, opened with Fix', () =>
     phoneIs(-30);
     const phone = newPhone(false);
     const first = open(form.at(), form.to, false, { phone });
-    await type(form, typed);
+    await type(form, typed, false);
     await submit();
     await waitFor(() => expect(phone.engine.snapshot().items).toHaveLength(1));
     const [item] = phone.engine.snapshot().items;
@@ -496,7 +497,7 @@ describe('Save just after a long sleep, before the server has answered', () => {
     phoneIs(-32);
     serverSays(-2);
     open(form.at(), form.to, online);
-    await type(form);
+    await type(form, {}, online);
     phoneIs(-30);
   }
 
@@ -583,6 +584,7 @@ describe('Save just after a long sleep, before the server has answered', () => {
       await submit();
       leavePage();
       expect((await screen.findByText(/was not saved\. It is another day now\./)).textContent).toContain('Open the form again and tap Save.');
+      fireEvent.click(screen.getByRole('button', { name: /^Close/ }));
       expect(sent).not.toHaveBeenCalled();
       cleanup();
       open(form.at(), form.to);

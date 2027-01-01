@@ -9,7 +9,7 @@ import { showRange } from '../../../app/ui/PeriodPicker';
 import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { Covers } from '../covers';
-import { ANOTHER_DAY, useOnTime } from '../../../app/ui/useOnTime';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { monthLabel, voidOffered } from './cash-state';
 import { cashExport, DateField, Saved, VoidRow, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
@@ -87,7 +87,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   const { me } = useStaff();
   const shopName = useBranchName();
   const phone = useIsPhone();
-  const { key, draft, setDraft, finish, discard, sending, name, day: shownDay, filled } = useDayDraft<'date', SavingsDraft>(`savings:${me.user_id ?? ''}:${branchId}`, 'date', { date: '', ...EMPTY });
+  const { key, draft, setDraft, finish, discard, sending, name, day: shownDay, dayNow, forFix, askDay } = useDayDraft<'date', SavingsDraft>(`savings:${me.user_id ?? ''}:${branchId}`, 'date', { date: '', ...EMPTY });
   // A draft restored with an amount shows its problem at once; a fresh form waits for blur (rule 10).
   const { left: touched, setLeft: setTouched, box, form } = useLeftBox(draft.amount.trim() !== '');
   const [reasonOpen, setReasonOpen] = useState(false);
@@ -125,6 +125,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
 
   /** How often the figures changed under Save savings: the new amount is read before the same button saves it. */
   const [looks, setLooks] = useState(0);
+  const what = 'The savings for the day';
   // success-screen: the Saved panel replaces the form
   const save = useOnTime(useMutation({
     mutationFn: () => {
@@ -135,12 +136,12 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
         {
           kind: 'savings', path: salesStaff ? '/api/v1/retail/savings/sales-staff' : undefined, body, key, branchId,
           ...(entry.earlier ? { detail: `for ${showDate(entry.day)}` } : {}),
-          amountMinor: body.amount_minor, fix: { to: ADD_SAVINGS, draftName: name, draft: { ...filled(draft), suggested: draft.amount.trim() === '' && profitView ? s?.suggested_minor : undefined } },
+          amountMinor: body.amount_minor, fix: { to: ADD_SAVINGS, draftName: name, ...forFix({ ...draft, suggested: draft.amount.trim() === '' && profitView ? s?.suggested_minor : undefined }) },
         },
         () => retail.createSavings(body, key, { salesStaff }),
       );
     },
-    meta: { success: (saved: Savings) => (saved?.amount_minor != null ? `Savings of ${money(saved.amount_minor)} saved` : 'Savings for the day saved'), what: 'The savings for the day', key },
+    meta: { success: (saved: Savings) => (saved?.amount_minor != null ? `Savings of ${money(saved.amount_minor)} saved` : 'Savings for the day saved'), what, key },
     onSuccess: (saved) => {
       const replaced = entries.replaced();
       if (isKept(saved)) {
@@ -164,7 +165,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
         setDraft({ date: draft.date, dateReason: draft.dateReason, ...EMPTY });
       }
     },
-  }), { blocked: () => blocked, seen: body?.amount_minor ?? s?.suggested_minor });
+  }), { blocked: () => blocked, dayNow, what, seen: body?.amount_minor ?? s?.suggested_minor });
 
 
   // Issue #1576: the days sent under this key that may be recorded. A day takes one savings only, so once the day it went for is recorded
@@ -204,7 +205,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
       {entries.offlineMode && <OfflineFormNote what="savings record" />}
       {entries.offlineMode && !s && <Note>The day's figures are not saved on this phone. Open Savings once while online to save them.</Note>}
       {/* Issue #799: sales staff open days of this month only; the server refuses an earlier one too. */}
-      <DateField id="savings-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} min={salesStaff ? `${businessToday().slice(0, 8)}01` : undefined} onChange={(date) => {
+      <DateField id="savings-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} min={salesStaff ? `${businessToday().slice(0, 8)}01` : undefined} ask={askDay} onChange={(date) => {
         // What was sent is settled: another day is a new entry, under a new key.
         if (settled) { discard(); save.reset(); }
         update({ date, dateReason: draft.dateReason, ...EMPTY });
@@ -281,7 +282,6 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
           )}
         </>
       )}
-      {save.moved && <p role="alert" className="rt-flag">{ANOTHER_DAY}</p>}
       <Problem error={save.error} />
       {!settled && <UnsureEntry {...thisEntry} note={elsewhere.length > 0 ? `It was sent for ${elsewhere.map((d) => showDate(d)).join(' and ')}.` : undefined} />}
       {/* With no amount typed the suggested one is saved, so that is the amount on the button. */}

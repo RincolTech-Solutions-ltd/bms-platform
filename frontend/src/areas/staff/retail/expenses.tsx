@@ -67,7 +67,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   const sayDone = useSayDone();
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, finish, discard, sending, name, day, filled, chooseDay } = useDayDraft<'date', ExpenseDraft>(replaces ? `expense-edit:${me.user_id ?? ''}:${replaces.id ?? ''}` : `expense:${me.user_id ?? ''}:${branchId}`, 'date', replaces ? draftOfExpense(replaces) : {
+  const { key, draft, setDraft, finish, discard, sending, name, day, chooseDay, dayNow, forFix, askDay } = useDayDraft<'date', ExpenseDraft>(replaces ? `expense-edit:${me.user_id ?? ''}:${replaces.id ?? ''}` : `expense:${me.user_id ?? ''}:${branchId}`, 'date', replaces ? draftOfExpense(replaces) : {
     date: '', categoryId: '', itemId: '', partyId: '', amount: '', explanation: '',
   });
   const today = useBusinessToday();
@@ -116,6 +116,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
     }
     return id ? { ...plan.request, receipt_document_id: id } : plan.request;
   };
+  const what = replaces ? 'The change to the expense' : `The expense${detail ? ` for ${detail}` : ''}`;
   // success-screen: the Saved panel replaces the form; one that waits for approval says so on the form instead; an edited one (issue #830) closes its form
   const save = useOnTime(useMutation({
     // Edit (issue #830): one call voids the old expense and saves this one naming it, in one transaction on the server, so any
@@ -131,11 +132,11 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       const { receipt_document_id: photoId, ...kept } = request;
       keptPhoto.current = receipt !== null || photoId != null;
       return replaces?.id ? retail.replaceExpense(replaces.id, request, key) : entries.save(
-        { kind: 'expense', body: kept, key, branchId, detail, amountMinor: request.amount_minor, fix: { to: RECORD_EXPENSE, draftName: name, draft: filled(draft) } },
+        { kind: 'expense', body: kept, key, branchId, detail, amountMinor: request.amount_minor, fix: { to: RECORD_EXPENSE, draftName: name, ...forFix(draft) } },
         () => retail.createExpense(request, key),
       );
     },
-    meta: { success: (saved: Expense) => (isWaiting(saved) ? null : withPhotoNote(`Expense${saved.amount_minor != null ? ` of ${money(saved.amount_minor)}` : ''} ${replaces ? 'updated' : 'saved'}`, photoNote.current)), what: replaces ? 'The change to the expense' : `The expense${detail ? ` for ${detail}` : ''}`, key },
+    meta: { success: (saved: Expense) => (isWaiting(saved) ? null : withPhotoNote(`Expense${saved.amount_minor != null ? ` of ${money(saved.amount_minor)}` : ''} ${replaces ? 'updated' : 'saved'}`, photoNote.current)), what, key },
     onSuccess: (saved) => {
       const replaced = entries.replaced();
       setReceipt(null);
@@ -153,7 +154,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       if (isWaiting(saved)) onWaiting?.(saved.amount_minor ?? 0);
       else onSaved?.(saved);
     },
-  }), { blocked: () => blocked });
+  }), { blocked: () => blocked, dayNow, what });
   const update = (patch: Partial<ExpenseDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // ADR-118 (issue #802): whoever records expenses adds a missing item in place, the same way as a new beneficiary.
   // A name the category has already picks that item; the new one goes into the list at once and is chosen.
@@ -186,7 +187,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       <SentEarlier {...thisEntry} />
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="expense" />}
-      <DateField id="expense-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />
+      <DateField id="expense-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} ask={askDay} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />
       {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash book for {showDate(entry.day)}</ScreenLink></p>}
 
       {showsEmptyChoice(categories, categories.data && activeCategories(list)) ? (

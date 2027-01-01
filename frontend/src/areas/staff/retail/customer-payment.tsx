@@ -211,6 +211,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   const sending = useRef(false);
   // Which sales the page said it pays, as it was pressed: the page may read them again before the answer comes.
   const shown = useRef<ReturnType<typeof oldestFirst>['parts']>([]);
+  const what = `The payment of ${name ?? 'the customer'}`;
   const pay = useOnTime(useMutation({
     // Until the server refuses for certain, a second try sends the same day and shop, also ones nobody chose.
     onMutate: () => setDraft((d) => ({ ...d, tried: { paidOn: form.paidOn, branchId: form.branchId } })),
@@ -246,9 +247,10 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
     meta: {
       success: (r: { receipt_no?: string; amount_minor?: number }) =>
         isKept(r) ? keptWords(r.kept) : `${r.amount_minor !== undefined ? `Payment of ${money(r.amount_minor)}` : 'Payment'} saved${r.receipt_no ? `, receipt ${r.receipt_no}` : ''}`,
-      what: `The payment of ${name ?? 'the customer'}`, key
+      what, key
     },
   }), {
+    what,
     go: (pay) => {
       if (sending.current) return;
       sending.current = true;

@@ -100,7 +100,7 @@ interface AdvanceDraft { date: string; dateReason?: string; partyId: string; tak
 export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Advance) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, putBack, finish, discard, sending, name, day, filled, chooseDay } = useDayDraft<'date', AdvanceDraft>(`advance:${me.user_id ?? ''}:${branchId}`, 'date', { date: '', partyId: '', takenById: '', principal: '', purpose: '' });
+  const { key, draft, setDraft, putBack, finish, discard, sending, name, day, chooseDay, dayNow, forFix, askDay } = useDayDraft<'date', AdvanceDraft>(`advance:${me.user_id ?? ''}:${branchId}`, 'date', { date: '', partyId: '', takenById: '', principal: '', purpose: '' });
   const parties = useCashParties();
   const today = useBusinessToday();
   const minor = amountOrNull(draft.principal);
@@ -132,6 +132,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       if (old.entry?.kind === 'advance' && old.state === 'failed' && old.id !== by && old.entry.body.client_ref === ref) void offline?.engine.takeBack(old.id, 'fixed').catch(() => undefined);
     }
   };
+  const what = `The advance to ${partyName ?? 'the person'}`;
   // success-screen: the Saved panel replaces the form
   const save = useOnTime(useMutation({
     meta: { success: (saved: Advance | Kept) => {
@@ -139,14 +140,14 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       if (isKept(saved)) return keptWords(saved.kept);
       const amount = saved?.principal_minor ?? minor;
       return `Advance${amount != null ? ` of ${money(amount)}` : ''}${saved?.party_name ? ` to ${saved.party_name}` : ''} saved`;
-    }, what: `The advance to ${partyName ?? 'the person'}`, key },
+    }, what, key },
     onMutate: () => {
       sending();
       keepSent(key, draft, body);
     },
     mutationFn: () => entries.save(
       {
-        kind: 'advance', body, key, branchId, detail: partyName, amountMinor: body.principal_minor, fix: { to: ADD_ADVANCE, draftName: name, draft: { ...filled(draft), clientRef: ref } },
+        kind: 'advance', body, key, branchId, detail: partyName, amountMinor: body.principal_minor, fix: { to: ADD_ADVANCE, draftName: name, ...forFix({ ...draft, clientRef: ref }) },
         newRecord: { id: ref, name: `to ${partyName ?? 'unknown'}` },
       },
       () => retail.createAdvance(body, key),
@@ -168,7 +169,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onSaved?.(saved);
     },
-  }), { blocked: () => blocked });
+  }), { blocked: () => blocked, dayNow, what });
   // Offline the date is the phone's (ADR-067 decision 13), so the owner's earlier day and its reason are not asked.
   const blocked: boolean = draft.partyId === '' || minor === null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
   const update = (patch: Partial<AdvanceDraft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -178,7 +179,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="advance" />}
-      {!entries.offlineMode && <DateField id="advance-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />}
+      {!entries.offlineMode && <DateField id="advance-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} ask={askDay} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />}
       <PartyPicker
         id="advance-party" keeps label="Who is the advance for?" parties={parties.data ?? []} loading={parties.data === undefined} load={parties} kinds={[...ADVANCE_KINDS]} listed={[...ADVANCE_KINDS]} value={draft.partyId}
         onChange={(partyId) => update({ partyId })} thing="person or company" things="people or companies" noneLabel="Choose who it is for"
@@ -217,7 +218,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const draftOf = (id: string | undefined) => `repayment:${me.user_id ?? ''}:${branchId}${id ? `:${id}` : ''}`;
-  const { key, draft, setDraft, finish, discard, sending, handTo, name, day, filled, chooseDay } = useDayDraft<'date', RepaymentDraft>(draftOf(advanceId), 'date', { date: '', advanceId: advanceId ?? '', method: 'cash', amount: '' });
+  const { key, draft, setDraft, finish, discard, sending, handTo, name, day, chooseDay, dayNow, forFix } = useDayDraft<'date', RepaymentDraft>(draftOf(advanceId), 'date', { date: '', advanceId: advanceId ?? '', method: 'cash', amount: '' });
   const today = useBusinessToday();
   // Issue #1055 (ADR-152): offline, or when the network drops, the repayment is kept on the phone and dated the day it was made.
   const entries = useEntrySave();
@@ -260,13 +261,14 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const newTime = newTimeWords(useChanging(key), entries.offlineMode ? today : entry.day, today);
   const built = { branch_id: branchId, amount_minor: amountOrNull(draft.amount) ?? 0, method: draft.method, ...(entries.offlineMode ? {} : dateFields(entry, 'paid_on')) };
   const again = sentAs<typeof built>(key, draft);
+  const what = `The repayment${advance ? ` on ${advance.advance_no ?? 'the advance'} of ${advance.party_name ?? ''}`.trimEnd() : ''}`;
   // success-screen: the Saved panel replaces the form
   const save = useOnTime(useMutation({
     meta: { success: (saved: Repayment | Kept) => {
       if (isKept(saved)) return keptWords(saved.kept);
       const amount = saved?.amount_minor ?? amountOrNull(draft.amount);
       return `Repayment${amount != null ? ` of ${money(amount)}` : ''}${advance?.party_name ? ` from ${advance.party_name}` : ''} saved`;
-    }, what: `The repayment${advance ? ` on ${advance.advance_no ?? 'the advance'} of ${advance.party_name ?? ''}`.trimEnd() : ''}`, key },
+    }, what, key },
     mutationFn: () => {
       sending();
       const body = again ?? built;
@@ -274,7 +276,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       return entries.save(
         {
           kind: 'repayment', path: `/api/v1/retail/advances/${draft.advanceId}/repayments`, body, key, branchId,
-          detail: advance ? advanceLabel(advance) : undefined, amountMinor: body.amount_minor, fix: { to: REPAY_ADVANCE, ...(advanceId ? { search: { advance: advanceId } } : {}), draftName: name, draft: filled(draft) },
+          detail: advance ? advanceLabel(advance) : undefined, amountMinor: body.amount_minor, fix: { to: REPAY_ADVANCE, ...(advanceId ? { search: { advance: advanceId } } : {}), draftName: name, ...forFix(draft) },
         },
         () => retail.createRepayment(draft.advanceId, body, key),
       );
@@ -289,7 +291,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onSaved?.(saved, advance ?? { id: draft.advanceId });
     },
-  }), { blocked: () => blocked });
+  }), { blocked: () => blocked, dayNow, what });
   const blocked: boolean = problem !== null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
   const update = (patch: Partial<RepaymentDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // Another advance chosen here is that advance's page: what is typed goes there with its key.

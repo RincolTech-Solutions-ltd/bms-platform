@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { PAYMENT_METHODS, lending, type Loan, type LoanTransaction, type PaymentMethod, type RepaymentResult } from '../../../api/lending';
 import { useStaff } from '../context';
 import { ClearForm, SentEarlier, UnsureEntry } from '../retail/clear-form';
-import { usePersistedDraft } from '../retail/idempotency';
+import { useOpeningDay, usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { allocationSummary, isIsoDate, money, onToday, parseAmount, words } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -216,10 +216,10 @@ export function DisburseForm({ loan }: { loan: Loan }) {
 
 export function PayoffQuotePanel({ loan }: { loan: Loan }) {
   const loanId = loan.id ?? '';
-  // A day nobody chose is today, also once the server's time is heard or midnight passes (issue #1842).
+  // A day nobody chose is the one this was opened on, by the time of the server (issue #1842).
   const [chosen, setChosen] = useState('');
-  const today = useBusinessToday();
-  const date = chosen || today;
+  const opened = useOpeningDay();
+  const date = chosen || opened;
   const quote = useQuery({
     queryKey: ['lending', 'loan', loanId, 'payoff', date],
     queryFn: () => lending.payoffQuote(loanId, date),

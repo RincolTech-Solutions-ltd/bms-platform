@@ -4,6 +4,7 @@ import { APP_UPDATING } from '../api/retail-errors';
 import { forgetKey, keyMayBeRecorded, refusedStatus, SENT_EARLIER, SENT_EARLIER_WORDS, sentTooLongAgo } from '../api/sent-keys';
 import { businessNow, phoneClockWrong, serverTimeNow } from '../api/server-time';
 import { useByClock } from '../app/ui/useBusinessToday';
+import { LookAgain } from '../app/ui/useOnTime';
 import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
 import { DATE_FIELDS, DAY_FIELDS, changedEntry, formDay, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
@@ -72,7 +73,7 @@ export class NotSaved extends Error {
  * a lost answer, a key still being worked on or a key sent with another body may hide a request that went through.
  */
 export function refusedForCertain(error: unknown): boolean {
-  if (error instanceof NotSaved || error instanceof NamesDiscarded) return true;
+  if (error instanceof NotSaved || error instanceof NamesDiscarded || error instanceof LookAgain) return true;
   // Every API error of the app carries the status and the code: a loan's and a savings account's as much as a sale's.
   const { status, code } = (error ?? {}) as { status?: unknown; code?: string };
   return error instanceof Error && typeof status === 'number' && refusedStatus(status, code);

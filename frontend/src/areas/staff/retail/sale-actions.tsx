@@ -114,6 +114,7 @@ export function PayPanel({ sale, full, bar = false, page, onDone, onPaid, onFirs
   const sending = useRef(false);
   useKeptShown(entries.kept !== null, onKept);
   const whileHere = useWhileHere();
+  const what = `The payment on ${sale.sale_no ? `sale ${sale.sale_no}` : 'the sale'}`;
   const send = useOnTime(useMutation({
     // Until the server refuses for certain, a second try sends the same day, also one nobody chose.
     onMutate: () => {
@@ -153,9 +154,10 @@ export function PayPanel({ sale, full, bar = false, page, onDone, onPaid, onFirs
         isKept(result) ? keptWords(result.kept) : (result.sale_balance_minor ?? 0) <= 0
           ? `${sale.sale_no ? `Sale ${sale.sale_no}` : 'Sale'} paid in full`
           : `${result.payment?.amount_minor !== undefined ? `Payment of ${money(result.payment.amount_minor)}` : 'Payment'} recorded${sale.sale_no ? ` on sale ${sale.sale_no}` : ''}`,
-      what: `The payment on ${sale.sale_no ? `sale ${sale.sale_no}` : 'the sale'}`, key
+      what, key
     },
   }), {
+    what,
     go: (pay) => {
       if (sending.current) return;
       sending.current = true;

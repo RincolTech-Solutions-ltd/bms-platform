@@ -34,7 +34,7 @@ interface WithdrawalDraft { date: string; dateReason?: string; amount: string; p
 export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Withdrawal) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, finish, discard, sending, name, day, filled, chooseDay } = useDayDraft<'date', WithdrawalDraft>(`withdrawal:${me.user_id ?? ''}:${branchId}`, 'date', { date: '', amount: '', purpose: '' });
+  const { key, draft, setDraft, finish, discard, sending, name, day, chooseDay, dayNow, forFix, askDay } = useDayDraft<'date', WithdrawalDraft>(`withdrawal:${me.user_id ?? ''}:${branchId}`, 'date', { date: '', amount: '', purpose: '' });
   const today = useBusinessToday();
   const minor = amountOrNull(draft.amount);
   const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
@@ -48,6 +48,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
   // Sent again while it may be recorded, it goes as it first went: after midnight the day would be in it too (issue #1576).
   const again = sentAs<typeof built>(key, draft);
   const body = again ?? built;
+  const what = `The withdrawal of ${minor != null ? money(minor) : 'the day'}`;
   // success-screen: the Saved panel replaces the form
   const save = useOnTime(useMutation({
     onMutate: () => {
@@ -55,13 +56,13 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
       keepSent(key, draft, body);
     },
     mutationFn: () => entries.save(
-      { kind: 'withdrawal', body, key, branchId, detail: draft.purpose.trim() || undefined, amountMinor: body.amount_minor, fix: { to: ADD_WITHDRAWAL, draftName: name, draft: filled(draft) } },
+      { kind: 'withdrawal', body, key, branchId, detail: draft.purpose.trim() || undefined, amountMinor: body.amount_minor, fix: { to: ADD_WITHDRAWAL, draftName: name, ...forFix(draft) } },
       () => retail.createWithdrawal(body, key),
     ),
     meta: { success: (saved: Withdrawal) => {
       const amount = saved?.amount_minor ?? minor;
       return amount != null ? `Withdrawal of ${money(amount)} saved` : 'Withdrawal for the day saved';
-    }, what: `The withdrawal of ${minor != null ? money(minor) : 'the day'}`, key },
+    }, what, key },
     onSuccess: (saved) => {
       if (entries.replaced()) return void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (isKept(saved)) {
@@ -72,7 +73,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onSaved?.(saved);
     },
-  }), { blocked: () => blocked });
+  }), { blocked: () => blocked, dayNow, what });
   // Offline the date is the phone's (issue #812), so the owner's earlier day and its reason are not asked.
   const blocked: boolean = minor === null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
@@ -81,7 +82,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="withdrawal" />}
-      {!entries.offlineMode && <DateField id="withdrawal-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={chooseDay} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
+      {!entries.offlineMode && <DateField id="withdrawal-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} ask={askDay} onChange={chooseDay} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
       <label htmlFor="withdrawal-amount">Amount withdrawn</label>
       <MoneyAmountInput id="withdrawal-amount" value={draft.amount} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} {...box} aria-invalid={wrong} data-needed={bad || undefined} />
       {wrong && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}

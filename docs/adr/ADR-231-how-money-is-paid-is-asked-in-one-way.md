@@ -33,8 +33,9 @@ How it was paid. A person who learned Sell had to learn it again on every other 
    person chose it. Left alone they are today and the shop in use at the moment of save, also past midnight and when the form was
    only looked at the day before. After an error that may have been recorded, the next try sends the same day and shop under the same
    key; after a refusal they follow again. The other forms are issue #1552.
-   *Amended (issue #1842, ADR-257 decision 6):* every other dated form of the shop keeps a day only when it was chosen too, so one left
-   open past midnight is for today, not for the day it was opened on. The shop in use is still issue #1552.
+   *Settled (issue #1842, ADR-257 decision 6):* every other dated form of the shop keeps a day in its draft only when it was chosen too, and is
+   otherwise for the day it was opened on, by the server's time: left open past midnight it stays on that day, and one only looked at opens on
+   today the next time. The shop in use is still issue #1552.
 
 ## Consequences
 

@@ -173,7 +173,7 @@ export function SupplierCreditNewPage() {
   // "Credit note" from an invoice arrives with the invoice chosen. Each has a draft of its own (issue #1563).
   const wanted = typeof params.bill === 'string' ? params.bill : '';
   const draftOf = (invoice: string) => `supplier-credit:${me.user_id ?? ''}${invoice && `:${invoice}`}`;
-  const { key, draft, setDraft, finish, discard, sending, handTo, filled, keep } = useDayDraft<'creditDate', CreditForm>(draftOf(wanted), 'creditDate', { ...blankCredit(''), billId: wanted });
+  const { key, draft, setDraft, finish, discard, sending, handTo, filled, keep, dayNow } = useDayDraft<'creditDate', CreditForm>(draftOf(wanted), 'creditDate', { ...blankCredit(''), billId: wanted });
   // An invoice picked here is that invoice's page: the draft goes there with its key, and the address names it.
   const goTo = useRecordAddress('/staff/retail/supplier-credits/new', 'bill');
   const pick = (id: string) => {
@@ -195,6 +195,7 @@ export function SupplierCreditNewPage() {
   });
   // Until the person types, the lines are the invoice's own; the first change keeps the whole form.
   const form = filled(draft.lines.length === 0 && bill.data && earlier.data && billId !== '' ? { ...draft, lines: creditLinesFrom(bill.data, earlier.data) } : draft);
+  const what = `The credit note${bill.data?.bill_no ? ` against invoice ${bill.data.bill_no}` : ''}`;
   const save = useOnTime(useMutation({
     mutationFn: () => {
       sending();
@@ -205,8 +206,8 @@ export function SupplierCreditNewPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/supplier-credits/$creditId', params: { creditId: made.id ?? '' } });
     },
-    meta: { success: (made: { credit_no?: string }) => (made?.credit_no ? `Supplier credit note ${made.credit_no} saved` : 'Supplier credit note saved'), what: `The credit note${bill.data?.bill_no ? ` against invoice ${bill.data.bill_no}` : ''}`, key },
-  }));
+    meta: { success: (made: { credit_no?: string }) => (made?.credit_no ? `Supplier credit note ${made.credit_no} saved` : 'Supplier credit note saved'), what, key },
+  }), { dayNow, what });
   // Back to the search for an invoice, with nothing typed.
   const startOver = () => {
     discard();

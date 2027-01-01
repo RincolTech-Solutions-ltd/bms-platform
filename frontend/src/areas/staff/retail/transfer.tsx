@@ -74,7 +74,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
   const { me, branch } = useStaff();
   const phone = useIsPhone();
   const label = useBranchLabel();
-  const { key, draft, setDraft, finish, discard, sending, name, day, filled, chooseDay } = useDayDraft<'transferDate', TransferDraft>(
+  const { key, draft, setDraft, finish, discard, sending, name, day, chooseDay, dayNow, forFix, askDay } = useDayDraft<'transferDate', TransferDraft>(
     `transfer:${me.user_id ?? ''}:${fromBranchId}`, 'transferDate',
     { toBranchId: '', transferDate: '', note: '', lines: [] },
   );
@@ -94,6 +94,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
   // Sent again while it may be recorded, it goes as it first went: after midnight the day would be in it too (issue #1576).
   const again = sentAs<typeof built>(key, draft);
   const body = again ?? built;
+  const what = `The move of stock to ${label(draft.toBranchId)}`;
   // success-screen: Move stock shows the summary of the move in place of the form, and the toast says it too (#824)
   const save = useOnTime(useMutation({
     onMutate: () => {
@@ -104,11 +105,11 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
       {
         kind: 'transfer', body, key, branchId: fromBranchId,
         detail: `to ${label(draft.toBranchId)}, ${draft.lines.length} ${draft.lines.length === 1 ? 'item' : 'items'}`,
-        fix: { to: '/staff/retail/transfer', draftName: name, draft: filled(draft) },
+        fix: { to: '/staff/retail/transfer', draftName: name, ...forFix(draft) },
       },
       () => retail.createTransfer(body, key),
     ),
-    meta: { success: (t: Transfer) => (t?.status === 'in_transit' ? `Stock sent to ${label(t.to_branch_id)}` : `Stock moved to ${label(t?.to_branch_id)}`), what: `The move of stock to ${label(draft.toBranchId)}`, key },
+    meta: { success: (t: Transfer) => (t?.status === 'in_transit' ? `Stock sent to ${label(t.to_branch_id)}` : `Stock moved to ${label(t?.to_branch_id)}`), what, key },
     onSuccess: (t) => {
       entry.saved();
       if (entries.replaced()) return void queryClient.invalidateQueries({ queryKey: ['retail'] });
@@ -120,7 +121,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onSaved?.(t);
     },
-  }), { blocked: () => problem !== null });
+  }), { blocked: () => problem !== null, dayNow, what });
   const update = (patch: Partial<TransferDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // Every add says so (issue #498): a short toast with the quantity to move, and the line flashes once. The lines as of the
   // last add are kept, as on the sale, so a scan answered after a render, or two before one, sees the latest.
@@ -248,7 +249,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
       {/* Issue #1048: the next item is added right here; an item in packs takes its packs first. */}
       <AddItemBelow picker="transfer-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => (document.getElementById(`tq-${i}-packs`) ? `tq-${i}-packs` : `tq-${i}`)} />
 
-      {!entries.offlineMode && <DateField id="transfer-date" label="Date" entry={dated} value={dated.day} reason={draft.dateReason} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />}
+      {!entries.offlineMode && <DateField id="transfer-date" label="Date" entry={dated} value={dated.day} reason={draft.dateReason} ask={askDay} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />}
       {/* Issue #1508: what a move may need is one row each, as on Sell. */}
       <FoldedRows label="More about this move">
         <FoldedRow label="Note" value={draft.note.trim() || 'None'}>

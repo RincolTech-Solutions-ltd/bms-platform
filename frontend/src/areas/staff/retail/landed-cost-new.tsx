@@ -241,7 +241,7 @@ export function LandedCostNewPage() {
   const navigate = useNavigateHere();
   const [reviewing, setReviewing] = useState(false);
   useFromTheTop(reviewing);
-  const { key, draft, setDraft, finish, discard, sending, filled, keep } = useDayDraft<'costDate', LandedForm>(`landed-cost:${me.user_id ?? ''}`, 'costDate', blankLanded(''));
+  const { key, draft, setDraft, finish, discard, sending, filled, keep, dayNow } = useDayDraft<'costDate', LandedForm>(`landed-cost:${me.user_id ?? ''}`, 'costDate', blankLanded(''));
   const form = filled(draft);
   // "Add landed cost" on a delivery arrives with that delivery already chosen.
   const params = useSearch({ strict: false }) as { receipt?: string };
@@ -260,6 +260,7 @@ export function LandedCostNewPage() {
     enabled: reviewing && landedProblem(form) === null,
     retry: false,
   });
+  const what = 'The landed cost';
   const save = useOnTime(useMutation({
     onMutate: sending,
     mutationFn: () => retail.createLandedCost(buildLandedRequest(form), key),
@@ -268,8 +269,8 @@ export function LandedCostNewPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/landed-costs/$landedCostId', params: { landedCostId: made.id ?? '' } });
     },
-    meta: { success: (made: { landed_no?: string }) => (made?.landed_no ? `Landed cost ${made.landed_no} saved` : 'Landed cost saved'), what: 'The landed cost', key },
-  }));
+    meta: { success: (made: { landed_no?: string }) => (made?.landed_no ? `Landed cost ${made.landed_no} saved` : 'Landed cost saved'), what, key },
+  }), { dayNow, what });
   const picker = <GoodsPicker chosen={draft.receipts.map((r) => r.id)} onAdd={(receipt) => setDraft((d) => addReceipt(d, receipt))} />;
   return (
     <Gate screen="landedCosts" title="New landed cost">

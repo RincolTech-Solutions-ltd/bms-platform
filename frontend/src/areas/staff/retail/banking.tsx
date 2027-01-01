@@ -8,7 +8,7 @@ import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
-import { ANOTHER_DAY, useOnTime } from '../../../app/ui/useOnTime';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
@@ -111,7 +111,7 @@ function clearedAt(shop: string, now?: number): number {
 export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: string; /** From Close the day: the last day whose cash is not all banked. */ earlier?: string; onSaved?: (saved: Banking) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, finish, discard, sending, putBack, name, day, filled: withDay } = useDayDraft<'date', BankingDraft>(`banking:${me.user_id ?? ''}:${branchId}`, 'date', { date: '', amount: null, reference: '' });
+  const { key, draft, setDraft, finish, discard, sending, putBack, name, day, dayNow, forFix, askDay } = useDayDraft<'date', BankingDraft>(`banking:${me.user_id ?? ''}:${branchId}`, 'date', { date: '', amount: null, reference: '' });
   const entry = useEntryDate(branchId, day, draft.dateReason, false, useOwnDay(key));
   const today = useBusinessToday();
   const expected = useQuery({ queryKey: ['retail', 'banking-expected', branchId, entry.day], queryFn: () => retail.bankingExpected({ branchId, date: entry.day }) });
@@ -146,6 +146,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
   const built = { branch_id: branchId, ...dateFields(entry), amount_minor: minor ?? 0, ...(draft.reference.trim() ? { reference: draft.reference.trim() } : {}) };
   const again = sentAs<typeof built>(key, filled);
   const body = again ?? built;
+  const what = `The banking of ${minor != null ? money(minor) : 'the day'}`;
   // success-screen: the Saved panel replaces the form
   const save = useOnTime(useMutation({
     // The amount the form filled in by itself is kept as it was sent: the figures may be others by the next try, and one key is one entry.
@@ -161,13 +162,13 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
     mutationFn: () => entries.save(
       { kind: 'banking', body, key, branchId, detail: draft.reference.trim() || undefined, amountMinor: body.amount_minor,
         // With the amount that the form filled in: the cash to bank may be another one when it is put right.
-        fix: { to: ADD_BANKING, draftName: name, draft: withDay(filled) } },
+        fix: { to: ADD_BANKING, draftName: name, ...forFix(filled) } },
       () => retail.createBanking(body, key),
     ),
     meta: { success: (saved: Banking) => {
       const amount = saved?.amount_minor ?? minor;
       return amount != null ? `Banking of ${money(amount)} saved` : 'Banking for the day saved';
-    }, what: `The banking of ${minor != null ? money(minor) : 'the day'}`, key },
+    }, what, key },
     onSuccess: (saved) => {
       if (entries.replaced()) return void queryClient.invalidateQueries({ queryKey: ['retail'] });
       if (isKept(saved)) {
@@ -178,7 +179,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onSaved?.(saved);
     },
-  }), { blocked: () => blocked, seen: shown });
+  }), { blocked: () => blocked, dayNow, what, seen: shown });
   // Issue #1575: what was sent may be recorded, and the figures here may be from before it. Filled in from those the same cash would be banked
   // twice, so they are thrown away, any read under way with them, and nothing is filled in until a read that starts now is in.
   const startNew = () => {
@@ -210,7 +211,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="banking" />}
-      {!entries.offlineMode && <DateField id="banking-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => setDraft((d) => ({ ...d, date, amount: null }))} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
+      {!entries.offlineMode && <DateField id="banking-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} ask={askDay} onChange={(date) => setDraft((d) => ({ ...d, date, amount: null }))} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
       {(notCounted.length > 0 || !!others) && <BankingsNotCounted items={notCounted} others={others ?? 0} />}
       {!phone && figures}
       <label htmlFor="banking-amount">Amount banked</label>
@@ -220,7 +221,6 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       {phone && figures}
       <label htmlFor="banking-reference">Bank reference (optional)</label>
       <input id="banking-reference" maxLength={100} value={draft.reference} onChange={(e) => setDraft((d) => ({ ...d, reference: e.target.value }))} />
-      {save.moved && <p role="alert" className="rt-flag">{ANOTHER_DAY}</p>}
       <Problem error={save.error} />
       <UnsureEntry {...thisEntry} note={dayNote(body, day, today, entries.offlineMode)} />
       <ActionBar>
