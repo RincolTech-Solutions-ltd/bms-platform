@@ -41,7 +41,7 @@ import { useLinkedShop } from './cash-ui';
 import { keep, readKept } from './remembered';
 import { METHODS, methodLabel, saleState } from './sale-words';
 import { More, useSales } from './sales-data';
-import { SalesDays } from './sales-days';
+import { CASH_SALES_NOTE, SalesDays } from './sales-days';
 import { usualDays } from './sales-days-state';
 import { GroupBy } from './sales-group-by';
 import { AmountGroups } from './sales-amount-groups';
@@ -915,6 +915,7 @@ export function AllSales() {
             <option value="">Any way</option>
             {METHODS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
           </select>
+          {method === 'cash' && <Hint>{CASH_SALES_NOTE}</Hint>}
         </>
       )}
       {!allItems && <SearchBox id="sales-item-search" label="Item (start of a word in its name, or its code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />}

@@ -8,7 +8,7 @@ words: approval, my requests, waiting, cancel, sent for approval, refused, pendi
 ---
 Some actions wait for a second person, such as a large expense or deleting a sale. What you sent waits on My requests.
 
-1. Open **My requests** under Today in the menu. It is there once you can send something for approval.
+1. Open **My requests** under Today in the menu. It is there once you can send something for approval, or as soon as you send the first one.
    ![My requests under More on a phone](see-or-cancel-what-i-sent-for-approval-1.webp)
 2. Each request says what you asked, the amount and when. It is carried out once it is approved.
    ![What waits, with the amount and the day](see-or-cancel-what-i-sent-for-approval-2.webp)
