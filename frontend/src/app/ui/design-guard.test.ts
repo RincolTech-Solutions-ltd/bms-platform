@@ -1736,8 +1736,11 @@ describe('a control that says its word', () => {
     expect(exporting).toContain('<span className="report-tool-word">Export</span>');
     expect(text('app/ui/ListHeader.tsx')).toContain('<span className="lh-filter-word">Filter</span>');
   });
-  it('never hides the word with display or visibility, so no other rule can take it away by accident', () => {
-    const all = ['app/ui/list-header.css', 'app/ui/kit.css'].map(text).join('\n');
+  it('hides a word with display or visibility in one place only: Filter on a phone, beside the days and By shop', () => {
+    const third = /\.page-title:has\(\[data-tour='days-or-steps'\]\) \.lh-filter-word \{[^}]*\}/g;
+    const styles = ['app/ui/list-header.css', 'app/ui/kit.css'].map(text).join('\n');
+    expect(styles.match(third)).toHaveLength(1);
+    const all = styles.replace(third, '');
     for (const word of ['lh-filter-word', 'report-tool-word']) {
       for (const m of all.matchAll(new RegExp(`\\.${word}(?:\\s*,[^{}]*)?\\s*\\{([^}]*)\\}`, 'g'))) expect(m[1], word).not.toMatch(/display:\s*none|visibility:\s*hidden/);
     }

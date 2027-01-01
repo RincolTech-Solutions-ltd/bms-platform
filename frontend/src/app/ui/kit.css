@@ -1244,6 +1244,7 @@ form > .date-field-day:first-child {
 .staff-bar-list .report-tool-word {
   max-width: clamp(0px, (100vw - 23.5rem) * 100, 8rem);
   overflow: hidden;
+  font-size: clamp(0px, (100vw - 23.5rem) * 100, var(--text-sm)); /* no letters are left behind the edge */
   white-space: nowrap;
 }
 
