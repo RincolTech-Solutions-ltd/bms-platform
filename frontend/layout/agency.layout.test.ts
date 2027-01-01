@@ -72,12 +72,12 @@ describe.each([
     const answer = await page.locator('.agency-answer').evaluate((e) => {
       const value = e.closest('.key-figure-value');
       const sign = e.querySelector('.agency-answer-icon svg')?.getBoundingClientRect();
-      return { inFigure: !!value, size: parseFloat(getComputedStyle(value ?? e).fontSize), sign: sign ? sign.width : 0, right: e.getBoundingClientRect().right };
+      return { inFigure: !!value, size: parseFloat(getComputedStyle(value ?? e).fontSize), sign: sign ? sign.width : 0, right: e.getBoundingClientRect().left + e.scrollWidth, edge: value?.getBoundingClientRect().right ?? 0 };
     });
     expect(answer.inFigure).toBe(true);
     expect(answer.size, 'the answer at a display size').toBeGreaterThanOrEqual(24);
     expect(answer.sign, 'the sign beside the words').toBeGreaterThan(12);
-    expect(answer.right).toBeLessThanOrEqual(width);
+    expect(answer.right, 'the words inside the page margin').toBeLessThanOrEqual(answer.edge + 1);
     const apart = await page.evaluate(() => {
       const line = document.querySelector('.agency-apart')?.getBoundingClientRect();
       const buttons = [...document.querySelectorAll('main .agency-actions button')].map((b) => b.getBoundingClientRect().bottom);

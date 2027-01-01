@@ -570,6 +570,11 @@
   color: var(--color-warning);
 }
 
+/* The sign, the amount and its word in one piece at 360 wide, nine digits too. */
+.key-figure .key-figure-value:has(> .agency-answer-short, > .agency-answer-over) {
+  font-size: min(var(--text-display), 7.4cqi);
+}
+
 /* The second action (money put in or taken out) and the quiet corrections under it, one column of equal buttons on a phone. */
 .agency-actions {
   display: flex;
@@ -616,4 +621,9 @@
 
 .agency-line-actions .btn {
   white-space: nowrap;
+}
+
+/* The words of the quiet button start where the field and the title start. */
+.agency-line-actions > .btn-ghost:first-child {
+  padding-left: 0;
 }
