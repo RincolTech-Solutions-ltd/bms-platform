@@ -79,6 +79,23 @@ class RestocksExport implements ScreenExport {
         return "/staff/retail/restocks";
     }
 
+    // JUSTIFICATION-A3: issue #1886, one purchase sent to staff has its own title and head line.
+    /** Issue #1886: one purchase sent to staff is {@code Stock that came in}; every other file is {@code Past purchases}. */
+    @Override
+    public String title(Map<String, Object> params) {
+        return params != null && params.get(PURCHASE) != null ? "Stock that came in" : fileReport();
+    }
+
+    /** One purchase says its number and day, {@code Purchase RP00000041, 31 Dec 2026}, after its shop when one was chosen. */
+    @Override
+    public String headLine(Map<String, Object> params, String shops) {
+        Object period = params.get(ScreenExports.PERIOD);
+        if (params.get(PURCHASE) == null || period == null || shops == null || !shops.equals("All shops")) {
+            return ScreenExports.headLine(shops, params);
+        }
+        return String.valueOf(period);
+    }
+
     @Override
     public String module() {
         return "retail";
@@ -130,7 +147,7 @@ class RestocksExport implements ScreenExport {
             normal.put(PURCHASE, purchaseId.toString());
             normal.put(
                     ScreenExports.PERIOD,
-                    ("Purchase " + PurchaseExports.nonNull(one.purchaseNo())).strip() + " "
+                    ("Purchase " + PurchaseExports.nonNull(one.purchaseNo())).strip() + ", "
                             + ScreenExports.day(one.purchasedOn()));
         }
         if (staff) {
@@ -176,7 +193,6 @@ class RestocksExport implements ScreenExport {
         String status = (String) p.get(STATUS);
         UUID own = PurchaseExports.own(run);
         if (Boolean.TRUE.equals(run.scope().get(ScreenExports.FOR_STAFF))) {
-            out.note(ScreenExports.STAFF_NOTE);
             UUID one = purchaseOf(p);
             if (one != null) {
                 List<Purchase> only = repo.find(one, filter)

@@ -185,7 +185,7 @@ class ScreenExportsSlice3e2IT extends ScreenExportsItSupport {
                 .isEqualTo(1);
         assertThat(text(found, false)).doesNotContain(BETA);
         // The invoice row holds its own number; the Parameters sheet holds the search only masked.
-        assertThat(ScreenExportsSlice3gIT.text(ScreenExportsSlice2IT.sheet(found, "Parameters")))
+        assertThat(ScreenExportsSlice3gIT.text(ScreenExportsSlice2IT.sheet(found, XlsxWriter.ABOUT)))
                 .contains("1041")
                 .doesNotContain(INVOICE);
         assertThat(stored(b.t(), file)).contains("1041").doesNotContain(INVOICE);

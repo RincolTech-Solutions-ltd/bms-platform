@@ -2,6 +2,8 @@ package com.rincoltech.bms.core.reporting.internal;
 
 import com.rincoltech.bms.core.reporting.ReportDefinition;
 import com.rincoltech.bms.core.reporting.ReportDefinition.Param;
+import com.rincoltech.bms.core.reporting.ScreenExport;
+import com.rincoltech.bms.core.reporting.ScreenExports;
 import com.rincoltech.bms.core.tenancy.Letterheads;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -29,6 +31,8 @@ import java.util.Map;
  * @param scope the branches in words, for the letterhead's second line ("All branches you may see")
  * @param parameters the run's parameters in words, in the order the report declares them
  * @param blankMissing the PDF prints a missing figure blank, not as a dash ({@link ReportDefinition#blankMissingFigures})
+ * @param head the short head of a screen export (issue #1886), or null for a report, a register or a pack, which keep the box
+ *     of parameters
  */
 record Presentation(
         String by,
@@ -41,9 +45,44 @@ record Presentation(
         String logo,
         String scope,
         List<Line> parameters,
-        boolean blankMissing) {
+        boolean blankMissing,
+        Head head) {
 
     // JUSTIFICATION-A3: new file of this slice (issue #217); no existing code builds the presentation of a report.
+
+    /**
+     * The head of a screen export (issue #1886): one line of the shops and the days, the filters the person chose that the line
+     * does not say (none on a file for staff), in words.
+     */
+    record Head(String line, List<Line> filters) {
+
+        /** The filters on one line, {@code Payment method: Cash, Query: ****1234}; null when there are none. */
+        String filterLine() {
+            return filters.isEmpty()
+                    ? null
+                    : String.join(
+                            ", ",
+                            filters.stream()
+                                    .map(l -> l.label() + ": " + l.value())
+                                    .toList());
+        }
+    }
+
+    /** A presentation with the box of parameters. */
+    Presentation(
+            String by,
+            ZoneId zone,
+            String businessName,
+            String brand,
+            String onBrand,
+            String tint,
+            String footer,
+            String logo,
+            String scope,
+            List<Line> parameters,
+            boolean blankMissing) {
+        this(by, zone, businessName, brand, onBrand, tint, footer, logo, scope, parameters, blankMissing, null);
+    }
 
     /** A presentation that prints a missing figure as a dash. */
     Presentation(
@@ -72,6 +111,9 @@ record Presentation(
         List<Line> lines = new ArrayList<>();
         lines.add(new Line("Scope", scope));
         lines.addAll(describe(def, params));
+        Head head = def instanceof ScreenExport export
+                ? new Head(export.headLine(params, frozenScope), filters(def.params(), params))
+                : null;
         return new Presentation(
                 by,
                 zone,
@@ -86,12 +128,62 @@ record Presentation(
                         .orElse(null),
                 scope,
                 lines,
-                def.blankMissingFigures());
+                def.blankMissingFigures(),
+                head);
+    }
+
+    // JUSTIFICATION-A3: describe() keeps every parameter by label; the head needs them by name, without the ones it
+    // says.
+    /**
+     * The filters of a screen export the person chose that its head line does not already say, in words: not the level, the
+     * shops or the days. One whose value is an id is named for what it is ("Only: one salesperson"), as the app's Export sheet says it,
+     * so a file of a part never passes for the whole, a file for staff included (issue #1886 review).
+     */
+    static List<Line> filters(List<Param> given, Map<String, Object> params) {
+        List<Line> out = new ArrayList<>();
+        for (Param p : given) {
+            Object value = params.get(p.name());
+            if (value == null
+                    || ScreenExports.HEAD_PARAMS.contains(p.name())
+                    || p.name().equals("purchase_id")) {
+                // One purchase is what the head line itself names.
+                continue;
+            }
+            if (anId(value)) {
+                out.add(new Line("Only", ONE.getOrDefault(p.name(), "one " + plain(p.name()))));
+                continue;
+            }
+            out.add(new Line(ReportFormats.label(p.name(), p.type()), text(p, value)));
+        }
+        return out;
+    }
+
+    /** What an id filters on, where its parameter's own name does not say it plainly. */
+    private static final Map<String, String> ONE = Map.of(
+            "seller_id", "one salesperson",
+            "product_id", "one item",
+            "unit_id", "one single unit",
+            "sold_as", "one price list",
+            "from_branch_id", "from one shop",
+            "to_branch_id", "to one shop");
+
+    private static String plain(String name) {
+        return name.replaceAll("_id$", "").replace('_', ' ');
+    }
+
+    private static boolean anId(Object value) {
+        try {
+            java.util.UUID.fromString(String.valueOf(value));
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     /** The same presentation printing a missing figure blank: every report of a pack does (issue #229). */
     Presentation blankingMissing() {
-        return new Presentation(by, zone, businessName, brand, onBrand, tint, footer, logo, scope, parameters, true);
+        return new Presentation(
+                by, zone, businessName, brand, onBrand, tint, footer, logo, scope, parameters, true, head);
     }
 
     /** A pale tint of the brand colour for alternate table rows: 88% white over it (as the other documents do). */

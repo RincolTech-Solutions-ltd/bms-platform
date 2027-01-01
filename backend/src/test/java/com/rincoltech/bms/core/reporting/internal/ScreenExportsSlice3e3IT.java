@@ -94,7 +94,7 @@ class ScreenExportsSlice3e3IT extends ScreenExportsItSupport {
         assertThat(file.toString()).doesNotContain("SX3E3-02");
         XlsxReader searched = workbook(t, owner, full, file);
         assertThat(text(searched, false)).contains("SX3E3-02").doesNotContain("SX3E3-01", "SX3E3-03");
-        assertThat(ScreenExportsSlice3gIT.text(ScreenExportsSlice2IT.sheet(searched, "Parameters")))
+        assertThat(ScreenExportsSlice3gIT.text(ScreenExportsSlice2IT.sheet(searched, XlsxWriter.ABOUT)))
                 .contains("****3-02")
                 .doesNotContain("SX3E3-02");
         assertThat(ScreenExportsSlice3e2IT.stored(t, file)).contains("****3-02").doesNotContain("SX3E3-02");
@@ -178,7 +178,7 @@ class ScreenExportsSlice3e3IT extends ScreenExportsItSupport {
         assertThat(file.toString()).doesNotContain(PHONE);
         XlsxReader searched = workbook(t, owner, reader, file);
         assertThat(text(searched, false)).contains("SV300001").doesNotContain("SV300002", "SV300003");
-        assertThat(ScreenExportsSlice3gIT.text(ScreenExportsSlice2IT.sheet(searched, "Parameters")))
+        assertThat(ScreenExportsSlice3gIT.text(ScreenExportsSlice2IT.sheet(searched, XlsxWriter.ABOUT)))
                 .contains("3456")
                 .doesNotContain(PHONE);
         assertThat(ScreenExportsSlice3e2IT.stored(t, file)).contains("3456").doesNotContain(PHONE);
@@ -253,7 +253,7 @@ class ScreenExportsSlice3e3IT extends ScreenExportsItSupport {
         assertThat(file.toString()).doesNotContain(PHONE);
         XlsxReader searched = workbook(t, owner, reader, file);
         assertThat(text(searched, false)).contains("IV300001").doesNotContain("IV300002", "IV300003");
-        assertThat(ScreenExportsSlice3gIT.text(ScreenExportsSlice2IT.sheet(searched, "Parameters")))
+        assertThat(ScreenExportsSlice3gIT.text(ScreenExportsSlice2IT.sheet(searched, XlsxWriter.ABOUT)))
                 .contains("3456")
                 .doesNotContain(PHONE);
         assertThat(ScreenExportsSlice3e2IT.stored(t, file)).contains("3456").doesNotContain(PHONE);

@@ -91,8 +91,22 @@ class ScreenExportsTest {
     }
 
     @Test
-    void aFileForStaffSaysSoAfterItsReportName() {
-        // Issue #1881: the title and the file name of a file made for staff.
+    void theHeadIsOneLineOfTheShopsAndTheDaysAndASmallMadeLine() {
+        // Issue #1886: one line under the title, no box of settings, no time zone after the time.
+        assertThat(ScreenExports.headLine("Head Office", java.util.Map.of("period", "3 Dec 2026 to 1 Jan 2027")))
+                .isEqualTo("Head Office, 3 Dec 2026 to 1 Jan 2027");
+        assertThat(ScreenExports.headLine(null, java.util.Map.of("period", "Dec 2026")))
+                .isEqualTo("All shops, Dec 2026");
+        assertThat(ScreenExports.headLine("2 shops", java.util.Map.of())).isEqualTo("2 shops");
+        assertThat(ScreenExports.madeWords(
+                        java.time.Instant.parse("2027-01-01T20:19:00Z"), java.time.ZoneId.of("Africa/Kampala")))
+                .isEqualTo("Made 1 Jan 2027, 23:19");
+        assertThat(ScreenExports.HEAD_PARAMS).contains("level", "branch_id", "from", "to", "for_staff");
+    }
+
+    @Test
+    void aFileForStaffSaysSoInItsFileNameOnly() {
+        // Issue #1881, #1886: the file name of a file made for staff says so; its title does not (ScreenExport#title).
         assertThat(ScreenExports.reportWords("Sales", java.util.Map.of("for_staff", "true")))
                 .isEqualTo("Sales for staff");
         assertThat(ScreenExports.reportWords("Sales", java.util.Map.of())).isEqualTo("Sales");

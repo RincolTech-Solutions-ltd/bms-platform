@@ -154,7 +154,7 @@ class ScreenExportsSlice2IT extends ReportsItSupport {
     /** As {@link #text}; without {@code parameters} the Parameters sheet, which names the shop asked for, is left out. */
     String text(TestDatabase.Fixture t, UUID user, String permissions, JsonNode export, boolean parameters) {
         return workbook(t, user, permissions, export).sheets.stream()
-                .filter(s -> parameters || !s.name().equals("Parameters"))
+                .filter(s -> parameters || !s.name().equals(XlsxWriter.ABOUT))
                 .flatMap(s -> Stream.concat(
                         Stream.of(s.name()),
                         s.rows().stream().flatMap(r -> r.values().stream()).map(c -> String.valueOf(c.value()))))

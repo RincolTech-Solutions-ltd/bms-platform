@@ -2,13 +2,16 @@ package com.rincoltech.bms.core.reporting;
 
 import com.rincoltech.bms.core.reporting.ReportDefinition.Param;
 import java.text.Normalizer;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * What every {@link ScreenExport} shares (issue #1243, ADR-196): its common parameters, the words for its shop and period, and
@@ -49,9 +52,6 @@ public final class ScreenExports {
     /** Issue #1881: "true" makes the file as for a person who may see no buying price, cost or profit. */
     public static final String FOR_STAFF = "for_staff";
 
-    /** The line a file for staff prints first with its parameters. */
-    public static final String STAFF_NOTE = "For staff: this file leaves out buying prices, costs and profit.";
-
     public static Param forStaffParam() {
         return new Param(FOR_STAFF, "enum", false, "true for a file to send to staff.", List.of("true", "false"));
     }
@@ -61,9 +61,38 @@ public final class ScreenExports {
         return "true".equals(ReportParams.choice(params, FOR_STAFF, List.of("true", "false"), "false"));
     }
 
-    /** The report's name as the title and the file name say it: {@code Sales for staff} for a file for staff. */
+    /**
+     * The report's name as the file name says it: {@code Sales for staff} for a file for staff, so the owner does not mix the
+     * two files up. The page itself never says it (issue #1886): the owner sends it to the staff.
+     */
     public static String reportWords(String report, Map<String, Object> params) {
         return params != null && forStaff(params) ? report + " for staff" : report;
+    }
+
+    // JUSTIFICATION-A3: issue #1886's one head of every screen export (line, filters left, made); this class is its
+    // home.
+    /**
+     * The one line under the title of a screen export (issue #1886): the shops, then the days, {@code Head Office, 3 Dec 2026
+     * to 1 Jan 2027}; only the shops for a screen without days.
+     */
+    public static String headLine(String shops, Map<String, Object> params) {
+        String shop = shops == null || shops.isBlank() || shops.equals("null") ? "All shops" : shops;
+        Object period = params.get(PERIOD);
+        return period == null || String.valueOf(period).isBlank() ? shop : shop + ", " + period;
+    }
+
+    /**
+     * The parameters a screen export already says in its head line or its file name, or that only the server sets: never a
+     * filter line of their own (issue #1886).
+     */
+    public static final Set<String> HEAD_PARAMS =
+            Set.of(LEVEL, BRANCHES, FROM, TO, SHOP, PERIOD, EXPORTED_ON, FOR_STAFF);
+
+    private static final DateTimeFormatter MADE = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH);
+
+    /** The small line of when a screen export was made, in the business's own time: {@code Made 1 Jan 2027, 23:19}. */
+    public static String madeWords(Instant made, ZoneId zone) {
+        return "Made " + made.atZone(zone).format(MADE);
     }
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);

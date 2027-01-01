@@ -339,6 +339,63 @@ class XlsxWriterTest {
         }
     }
 
+    // JUSTIFICATION-A3: issue #1886's screen export workbook opens on its table and ends with About this file.
+    @Test
+    void aScreenExportOpensOnItsFirstTableAndEndsWithAShortAboutThisFileSheet() {
+        Spool s = newSpool();
+        try (Spool.Writer out = s.writer(100, 1_000_000, () -> {})) {
+            out.table("items", "Items sold", List.of(new Column("item", "Item", Kind.TEXT)))
+                    .row("Test Product 01");
+            out.table("more", "More", List.of(new Column("c", "C", Kind.COUNT))).row(1);
+            Presentation screen = new Presentation(
+                    "Test User",
+                    ZoneId.of("Africa/Kampala"),
+                    "Test Business Ltd",
+                    "#0D5C75",
+                    "#FFFFFF",
+                    "#E3EFF3",
+                    "Footer",
+                    null,
+                    "Head Office",
+                    List.of(new Presentation.Line("Scope", "Head Office")),
+                    false,
+                    new Presentation.Head(
+                            "Head Office, 3 Dec 2026 to 1 Jan 2027",
+                            List.of(new Presentation.Line("Payment method", "Cash"))));
+            Path file = dir.resolve("screen.xlsx");
+            XlsxWriter.write(file, 10_000_000, header("UGX"), screen, out.finish(), s, () -> {});
+            XlsxReader x = XlsxReader.read(file);
+            assertThat(x.sheets).extracting(Sheet::name).containsExactly("Items sold", "More", XlsxWriter.ABOUT);
+            String book = new String(x.parts.get("xl/workbook.xml"), java.nio.charset.StandardCharsets.UTF_8);
+            assertThat(book)
+                    .contains("activeTab=\"0\"")
+                    .contains("localSheetId=\"0\">'Items sold'!$1:$1")
+                    .contains("localSheetId=\"1\">'More'!$1:$1")
+                    .doesNotContain("localSheetId=\"2\"");
+            Sheet about = x.sheet(XlsxWriter.ABOUT);
+            assertThat(List.of(
+                            about.text("A1"),
+                            about.text("A2"),
+                            about.text("A3"),
+                            about.text("A4"),
+                            about.text("A5"),
+                            about.text("A6")))
+                    .containsExactly(
+                            "Test Business Ltd",
+                            "Test report",
+                            "Head Office, 3 Dec 2026 to 1 Jan 2027",
+                            "Payment method: Cash",
+                            "Made 8 Oct 2026, 13:05",
+                            "Only active loans are counted.");
+            String all = about.rows().stream()
+                    .flatMap(r -> r.values().stream())
+                    .map(Cell::value)
+                    .toList()
+                    .toString();
+            assertThat(all).doesNotContain("Report key", "As at", "Scope", "Africa/Kampala", "Test User", "Data read");
+        }
+    }
+
     @Test
     void columnLettersRunPastZ() {
         assertThat(XlsxWriter.ref(0)).isEqualTo("A");

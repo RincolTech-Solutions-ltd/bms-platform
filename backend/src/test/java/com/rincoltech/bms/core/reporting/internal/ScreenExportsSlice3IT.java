@@ -150,7 +150,7 @@ class ScreenExportsSlice3IT extends LendingBookSupport {
 
     static String text(XlsxReader book, boolean parameters) {
         return book.sheets.stream()
-                .filter(s -> parameters || !s.name().equals("Parameters"))
+                .filter(s -> parameters || !s.name().equals(XlsxWriter.ABOUT))
                 .flatMap(s -> Stream.concat(
                         Stream.of(s.name()),
                         s.rows().stream().flatMap(r -> r.values().stream()).map(c -> String.valueOf(c.value()))))
