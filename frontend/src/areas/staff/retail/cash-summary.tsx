@@ -126,8 +126,8 @@ const daysWord = (n: number) => (n === 1 ? '1 day' : `${n} days`);
  * shortfall); cash in, cash out and the cash expected of the day are in its card, one tap away.
  * Issue #1406: a day has three figures at most, in, out and in the shop, and a day below zero says so in words; the cash expected and
  * the ledger's other changes of a day are in the day itself.
- * `brief`: only its days and its closing cash, with no in, out and expected; a day on a phone, and the All row over the days of a month
- * there, whose own row one step up has just said them.
+ * `brief`: only its days and its closing cash, with no in, out and expected; a day on a phone, and the All row over days there, so that five
+ * days stand on the first screen (issue #1406). Few days with one shop have no row above them that says the rest (issue #1837).
  */
 export function levelFigures(rows: CashDailyRow[], day: boolean, phone = false, brief = day && phone): RowFigures {
   const t = cashPeriodTotals(rows);
@@ -226,7 +226,7 @@ function CashTree({ rows, links, levels, within, oneDay, covers }: { rows: CashD
     nothing: 'No cash recorded in this period.',
     // Every day of the period is in hand (one request), so the All row's totals are always complete.
     // The shops of one day are added up nowhere else, so their All row says in, out, other changes and expected at every size.
-    allFigures: (items, sel, _more, above) => levelFigures(rowsIn(rows, sel), false, phone, phone && above !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(items[0]?.key ?? '')),
+    allFigures: (items, sel) => levelFigures(rowsIn(rows, sel), false, phone, phone && /^\d{4}-\d{2}-\d{2}$/.test(items[0]?.key ?? '')),
     oneEach: true,
   };
   const exporting: ListExport<CashLevel> = {

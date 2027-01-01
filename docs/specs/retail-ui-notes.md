@@ -3038,6 +3038,8 @@ records. Longer days keep the levels below.
   come under each. With every shop shown the shop stays first.
 - A day's row is "Wed 30 Dec" (`dayTitle`), one line at 360 beside any amount; its year is said only where the list is longer than a month
   and of several years. A level's search still finds "december 2026".
+- On a phone the Cash book's All row over days says only the days and the closing cash, with one shop too, so five days stand on the first
+  screen (issue #1406).
 
 ## Every report opens by year, month and day (issue #1139, ADR-168)
 

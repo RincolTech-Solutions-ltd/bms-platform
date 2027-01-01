@@ -361,6 +361,19 @@ describe('the cash lists', () => {
 });
 
 describe('the Cash book over some days', () => {
+  // One shop has no row above its days, so a tall All row (in, out and expected) pushed the days off the first screen of a phone (issue #1406).
+  it('on a phone keeps the All row over the days short, with one shop too', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    try {
+      const rows = DAYS.slice(0, 7).map((business_date) => ({ branch_id: shop, business_date, ledger_basis: true, cash_takings_minor: 1000, cash_expected_minor: 1000, opening_minor: 0, closing_minor: 1000, other_movements_minor: 0 }));
+      render(inApp(<CashDays rows={rows} range={{ from: '2026-12-26', to: '2027-01-01' }} />));
+      await shows('All', ...SEVEN);
+      expect(row('All').textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^All ?7 days ?In the shop UGX \S+$/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('is those days, newest first, on 1 January', async () => {
     const rows = DAYS.slice(0, 7).map((business_date) => ({ branch_id: shop, business_date, ledger_basis: true, cash_takings_minor: 1000, cash_expected_minor: 1000, opening_minor: 0, closing_minor: 1000, other_movements_minor: 0 }));
     render(inApp(<CashDays rows={rows} range={{ from: '2026-12-26', to: '2027-01-01' }} />));

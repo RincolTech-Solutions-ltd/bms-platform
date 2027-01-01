@@ -116,7 +116,7 @@ describe('the header back arrow (issue #1075)', () => {
     fireEvent.click(await row(/^Test Branch Gayaza /));
     fireEvent.click(await row(/^2026 /));
     fireEvent.click(await row(/^October 2026 /));
-    fireEvent.click(await row(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await row(/^Mon 19 Oct /));
     fireEvent.click(await row(/^Test Category Cables /));
     fireEvent.click(await row(/^Test Product Cable 2m /));
     await waitFor(() => expect(drillParam().map(([part]) => part)).toEqual(['branch:b1', 'year:2026', 'month:2026-10', 'day:2026-10-19', 'category:c1', 'item:p1']));
@@ -124,7 +124,7 @@ describe('the header back arrow (issue #1075)', () => {
     const steps: [RegExp, number][] = [
       [/^Test Product Cable 2m /, 6], // the items of the category
       [/^Test Category Cables /, 5], // the categories of the day
-      [/^[A-Z][a-z]+ 19 October 2026 /, 4], // the days of the month
+      [/^Mon 19 Oct /, 4], // the days of the month
       [/^October 2026 /, 3], // the months of the year
       [/^2026 /, 2], // the years of the shop
     ];
@@ -146,7 +146,7 @@ describe('the header back arrow (issue #1075)', () => {
   it('opens on the deep level a reload lands on, and Back from there goes up one level in place with no earlier step', async () => {
     const drill = JSON.stringify([['branch:b1', 'Test Branch Gayaza'], ['year:2026', '2026'], ['month:2026-10', 'October 2026']]);
     const router = app(`/staff/retail/sales?drill=${encodeURIComponent(drill)}`);
-    expect(await row(/^[A-Z][a-z]+ 19 October 2026 /)).toBeTruthy();
+    expect(await row(/^Mon 19 Oct /)).toBeTruthy();
     expect(await trail()).toEqual(['All', 'Test Branch Gayaza', '2026', 'October 2026']);
     fireEvent.click(await arrow());
     expect(await row(/^October 2026 /)).toBeTruthy();
@@ -511,7 +511,7 @@ describe('a literal Back to All sales whose step still names its views (issue #1
     await waitFor(() => expect(views()).toEqual([true, 'yes', 'cash']));
     fireEvent.click(await row(/^2026 /));
     fireEvent.click(await row(/^October 2026 /));
-    fireEvent.click(await row(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await row(/^Mon 19 Oct /));
     fireEvent.click(await screen.findByRole('button', { name: /^Open the sale of .* to Test Buyer One$/ }));
     await at(router, `/staff/retail/sales/${sale.id}`);
 
@@ -522,7 +522,7 @@ describe('a literal Back to All sales whose step still names its views (issue #1
     await waitFor(async () => expect((await (await rail()).findByRole('button', { name: /^Test Branch Gayaza/ })).getAttribute('aria-pressed')).toBe('true'));
     // Read from the line over the list: the Filter sheet is a step of its own, and opening it would drop the step forward.
     expect(await screen.findByText(/^Showing: .*Paid by Cash.*Grouped by amount/)).toBeTruthy();
-    expect(await trail()).toEqual(['All', '2026', 'October 2026', expect.stringMatching(/19 October 2026/)]);
+    expect(await trail()).toEqual(['All', '2026', 'October 2026', 'Mon 19 Oct']);
 
     // Review of 18b8eea: the sale page's handback held the same views, and the list took it on that first Back. Forward to
     // the sale and Back again (no handback now, the sale was not opened anew): only the address can bring them back.

@@ -109,6 +109,8 @@ Business evaluation (ADR-194) and the lending income (ADR-199) have no chosen da
 month among its levels. Frontend only: no migration, no API change, no permission.
 
 - Better: the 1st of a month is a day like any other. Most visits are three taps shorter, as Last 30 days is what these lists start with.
+- Worse: on a phone with one shop the Cash book no longer says the cash in, cash out and cash expected of these days together, which stood on the
+  month's row: the All row over days is kept short there, so that five days stand on the first screen (issue #1406). A wider screen says them.
 - Worse: an order of levels draws differently for short and long days; the sheet of Group by still names the year and the month.
 - Watch for: a new list with levels of time passes its whole order to `ListChain` or `SalesChain` and never shortens it itself.
 - Reversible: make `spanOf` (`few-days.ts`) answer `long`.
