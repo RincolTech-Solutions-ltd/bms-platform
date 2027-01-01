@@ -88,6 +88,14 @@ knows: whether anything ever left it. Three things make that hard to say:
    history (`leaveOverlayStep`), and then opens the address of the form, unless a form of that name is on the screen already (`formOpen`). A payment of one sale remembers the page it was taken on: the Record payment page with its
    sale (`?sale=`), which also opens with no internet, and not the page of the sale, which often does not. One that was kept by an older version still opens the page of its sale. That page, and the Record payment page while its
    figures cannot be read or customer accounts were switched on since, names the payment, as in 15.
+17. **An app that closes in the middle of Fix (issue #1824).** The draft of a refused entry that is being taken off the phone says which entry it is of (`fixes`), in the draft itself, so it goes along to the tab that takes the work over. As long as
+   it says so no form reads the draft, also after a restart. The next start finishes it (`useFinishFix`): the entry leaves the list, its form has it, and the app says "An expense of UGX 400 that you were fixing is in its form. It is not saved yet."
+   When the entry had left the phone already, the draft is all there is of it, and the form gets it. When another tab discarded it, the draft goes. When the phone cannot take it off, its form is that of a shop that is not in use, or it may be
+   recorded by now (another tab sent it again and had no answer), the draft goes and the entry stays in the list, as it is offered there. When it is gone and the phone has no sign of why, its form has it and says "The app closed while you were fixing
+   this. Check the list before you save it: it may be recorded already." (`lookFirst`), until it is saved or cleared. So it stands in one place, whichever step the app closed at.
+18. **After Send as it was, a payment shows Saved on this phone again (issue #1824)**, with Fix, Discard and Done, and so does a refused one after Leave as it was. Before this a fresh form for the rest of the debt stood there, which looks like a last
+   step and takes a second payment. It holds for a payment of a sale, a payment on account and a repayment, also when it was left in the list (`useWhenLeft`). Other forms are empty after it, as before.
+19. **Savings opened with Fix for a day that has savings already (issue #1827)** cannot be saved. The form says so with the amount, and **Clear this form** empties it. A waiting one that is being changed has Send as it was in its own note.
 
 ## Consequences
 

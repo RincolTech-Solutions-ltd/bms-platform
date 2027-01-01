@@ -47,6 +47,8 @@ export interface EntrySave {
   /** The entry this form last kept on the phone, shown in the form's place until `another` is pressed. */
   kept: OutboxItem | null;
   another(): void;
+  /** Shows an entry of this form that is on the phone in the form's place, as after Save (issue #1824). */
+  showKept(item: OutboxItem): void;
   /**
    * Fix put another entry in the form while the last `save` had no answer yet (fourth review of #1818): the draft kept under the form's name now has
    * another key than the one that was sent. The end of that save is about what was sent alone, so the form neither drops its draft nor says that it is saved.
@@ -327,7 +329,11 @@ export function useEntrySave(): EntrySave {
     return name === undefined ? send(spec, online) : whileSaved(name, send(spec, online));
   }, [send]);
   const another = useCallback(() => setKept(null), []);
-  return { offlineMode: offline !== null && !online, save, kept, another, replaced };
+  const showKept = useCallback((item: OutboxItem) => {
+    last.current = { name: item.entry?.fix?.draftName, key: item.key };
+    setKept(item);
+  }, []);
+  return { offlineMode: offline !== null && !online, save, kept, another, showKept, replaced };
 }
 
 /** A record added in the shared add sheet: the server's answer, or the record kept on the phone under its temporary id. */

@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { businessToday, retail, type Savings } from '../../../api/retail';
+import { RETAIL_CURRENCY, businessToday, retail, type Savings } from '../../../api/retail';
+import { parseMinor } from '../../../components/money';
 import { Figures } from '../../../app/ui/Figures';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
@@ -15,7 +16,7 @@ import { monthLabel, voidOffered } from './cash-state';
 import { cashExport, DateField, Saved, VoidRow, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { CashRecords, useCashDays } from './cash-records';
 import { keepSent, sentAs, sentForms } from '../../../api/sent-keys';
-import { SaveButton, SentEarlier, UnsureEntry } from './clear-form';
+import { ClearForm, SaveButton, SentEarlier, UnsureEntry } from './clear-form';
 import { useDayDraft } from './idempotency';
 import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, canSeeProfit, holds, savesAsSalesStaff } from './permissions';
 import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts, type SavingsPlan } from './savings-state';
@@ -110,7 +111,8 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   // overwrite permission); an older server without the flag leaves it to the permission.
   const canOverwrite = s?.may_change_amount ?? holds(me, SAVINGS_OVERWRITE);
   // The suggestion of the day may be another one by now, and the server takes no older one, so the form says both (issue #1815).
-  const first = (useChanging(key)?.entry?.fix?.draft as Partial<SavingsDraft> | undefined)?.suggested;
+  const changing = useChanging(key);
+  const first = (changing?.entry?.fix?.draft as Partial<SavingsDraft> | undefined)?.suggested;
   const suggestedNow = s?.suggested_minor ?? 0;
   const suggestionMoved = first !== undefined && draft.amount.trim() === '' && first !== suggestedNow;
   const reason = reasonText(draft.reason, draft.other ?? '');
@@ -199,6 +201,9 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
 
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   const thisEntry = { save, formKey: key, onClear: () => { discard(); save.reset(); } };
+  // What is in the form of a day that has savings already: one that Fix opened, or one typed before the other was saved (issue #1827). Its box is not shown then.
+  const typed = draft.amount.trim() !== '' ? parseMinor(draft.amount, RETAIL_CURRENCY) : draft.suggested;
+  const cannot = s?.existing_id != null && sentFor.length === 0 && typed != null;
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       <SentEarlier {...thisEntry} />
@@ -225,6 +230,12 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
                 {salesStaff ? 'ask an administrator to void it.' : 'void it in the records below, then save again.'}
               </Note>
               {s.existing_amount_minor !== undefined && <KeyFigure label="Saved" covers={<Covers place={shopName(branchId)} days={showDate(entry.day)} />} value={money(s.existing_amount_minor)} />}
+              {cannot && (
+                <div className="alert alert-info stack entry-note" data-testid="savings-cannot">
+                  <p role="status"><Amounts>{`The savings of ${money(typed)} in this form cannot be saved, because this day has savings already.`}</Amounts></p>
+                  {!changing && <ClearForm {...thisEntry} />}
+                </div>
+              )}
               {nowAboveWords(s) && <Note><Amounts>{nowAboveWords(s)}</Amounts></Note>}
             </>
           ) : profitView ? (

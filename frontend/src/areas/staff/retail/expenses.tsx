@@ -44,7 +44,7 @@ import { BranchLink, addOn } from './screen-link';
 import type { Kept } from '../../../offline/entries';
 import { useOwnDay } from '../../../offline/being-changed';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
-import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, RECEIPT_LATER_NOTE, ReceiptPhoto, ReceiptPhotoChoice, bounded, withPhotoNote } from './receipt-photo';
+import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, RECEIPT_LATER_NOTE, ReceiptPhoto, ReceiptPhotoChoice, bounded, useFormPhoto, withPhotoNote } from './receipt-photo';
 import { Amounts } from '../../../components/Amounts';
 import { useFromTheTop } from '../../../app/ui/kept-place';
 
@@ -100,7 +100,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   // Issue #819: the photo is sent once per file chosen, so a retry under the same key names the same document; an edit keeps
   // the photo the expense had unless another is chosen. A photo that fails, or takes longer than RECEIPT_SEND_MS, is left out,
   // the expense is saved without it and the saved message says so. Every save, kept on the phone or sent, clears the photo.
-  const [receipt, setReceipt] = useState<File | null>(null);
+  const { photo: receipt, setPhoto: setReceipt, sending: photoGoes, sent: photoWent } = useFormPhoto(name);
   const sentReceipt = useRef<{ file: File; id?: string } | null>(null);
   const photoNote = useRef<string | null>(null);
   const keptPhoto = useRef(false);
@@ -123,6 +123,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
     // refusal (an amount that would wait for an administrator, an item switched off) leaves the old expense as it was.
     onMutate: () => {
       sending();
+      photoGoes();
       keepSent(key, draft, plan.request);
     },
     mutationFn: async (): Promise<Expense | ApprovalWaiting | Kept> => {
@@ -139,7 +140,8 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
     meta: { success: (saved: Expense) => (isWaiting(saved) ? null : withPhotoNote(`Expense${saved.amount_minor != null ? ` of ${money(saved.amount_minor)}` : ''} ${replaces ? 'updated' : 'saved'}`, photoNote.current)), what, key },
     onSuccess: (saved) => {
       const replaced = entries.replaced();
-      setReceipt(null);
+      // A photo chosen since for the entry that Fix opened is that entry's (issue #1827).
+      photoWent();
       sentReceipt.current = null;
       if (isKept(saved)) {
         // After the kept words of the app's toast: the photo stayed behind and is added from the record.
@@ -149,7 +151,11 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       }
       if (!replaced) finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      if (replaced) return;
+      if (replaced) {
+        // Its panel would cover the form of the entry that came in, so the app says it (issue #1827).
+        if (isWaiting(saved)) sayDone(`The expense${saved.amount_minor ? ` of ${money(saved.amount_minor)}` : ''} is sent for approval. It is not in the cash book until an administrator approves it.`, undefined, 'info');
+        return;
+      }
       // ADR-091: an expense worth the business's amount waits for an administrator and is not in the cash book until then.
       if (isWaiting(saved)) onWaiting?.(saved.amount_minor ?? 0);
       else onSaved?.(saved);

@@ -2096,6 +2096,16 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   answer: "A payment of UGX 300 (cash) was sent and may already be recorded. Check the payments before you enter it again."
   **Repay an advance**: after **Record another repayment** the form is empty; an advance chosen in it, or a waiting repayment opened by Fix, shows in it as
   on that advance's own page (issue #1829). When that advance is repaid by now, the form says "The advance it is for is not one that still owes."
+  **After Send as it was**, a payment or a repayment shows **Saved on this phone** again, with **Fix**, **Discard** and **Done**, never a fresh form (issue #1824).
+  A refused one after **Leave as it was** too, with **Send again**.
+  **When the app closed in the middle of Fix** of a refused entry, the next start finishes it: the entry leaves the list and is in its form, and the app says "An
+  expense of UGX 400 that you were fixing is in its form. It is not saved yet." When that cannot be done, or the entry may be
+  recorded by then, it stays in the list and the form is empty. When nobody knows what became of the entry, the form has it and says "The app closed while you were
+  fixing this. Check the list before you save it: it may be recorded already."
+  **Savings for a day that has savings already**: "The savings of UGX 270 in this form cannot be saved, because this day has savings already.", with **Clear this
+  form** (issue #1827). A day chosen anew in the date box is another way on, as before.
+  **When the form holds another entry by the time an answer comes**, an expense that waits for an administrator is said by the app: "The expense of UGX 400 is sent for
+  approval. It is not in the cash book until an administrator approves it." The receipt photo goes with the entry it was chosen for, and one chosen since stays.
 - **What a change cannot keep is said first** (issue #1815). A payment of an earlier day on a sale counted when the buyer pays: "The money was taken on
   30 Dec. If you save the change, the payment is dated today. To keep the first day, tap Send as it was.", in the note at the top. Someone who may not
   enter earlier days reads after it "It must be sent today: tomorrow that day is too far back.", and for a day further back, in the place of both, "Send
@@ -3349,7 +3359,7 @@ ADR-242, FR-RET-149.
   the date box stays (`useDayDraft`, never `businessToday()` in the draft of a form). An advance or an invoice chosen after midnight does not move it either.
 - **The lending forms, a new order and a quotation** follow the same rule (issue #1846): `useDayDraft` with `daily` (a lending draft opened again on a later day starts on today and says so), `from` (a quotation ends 30 days
   after the day it was opened on) and `none` (an order may go without a delivery day).
-- **Fix of an entry that was refused for its time** opens on today when nobody chose the day. An entry or a draft left by an older version of the app does not say who chose: one that was today on the phone as it was kept nobody chose,
+- **Fix of an entry that was refused for its time** opens on today when nobody chose the day. On a phone that was only minutes behind (the entry was made on the day the phone was last online, less than an hour before that by its own clock) it keeps the day it was made, with the same line to check the date. An entry or a draft left by an older version of the app does not say who chose: one that was today on the phone as it was kept nobody chose,
   and any other keeps its day and says "It will be dated 24 Dec. Check the date before you save it."
 - **Save after the phone slept** waits up to 4 seconds for the server's time, with the button busy, and then saves without a second tap (`useOnTime`). When the answer changed the amount filled in, or the form
   asks for more, nothing is sent and the form says why in its error box: "It is another day now. Check the amount, then tap Save again.", "It is another day now. Check the form, then tap Save again.", or, on the same day, "The
