@@ -27,20 +27,21 @@ const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
 
-/** Each switch over the list: its row, where the words end and where the switch stands. */
+/** Each switch over the list: its group, its row, where the words end and where the switch stands. */
 const switchRows = (page: Page) => page.locator('.list-switches .set-row').evaluateAll((all) => all.map((row) => {
   const box = row.getBoundingClientRect(), control = row.querySelector('.switch')?.getBoundingClientRect(), words = row.querySelector('.set-words')?.getBoundingClientRect();
-  return { words: row.textContent ?? '', top: box.top, bottom: box.bottom, right: box.right, height: box.height, end: control?.right ?? 0, apart: (control?.left ?? 0) - (words?.right ?? 0), line: getComputedStyle(row).borderTopWidth };
+  return { group: [...document.querySelectorAll('.list-switches')].indexOf(row.closest('.list-switches') as Element), words: row.textContent ?? '', top: box.top, bottom: box.bottom, right: box.right, height: box.height, end: control?.right ?? 0, apart: (control?.left ?? 0) - (words?.right ?? 0), line: getComputedStyle(row).borderTopWidth };
 }));
 
 it('has the switches side by side on a laptop, each beside its words (issue #1810)', async () => {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   await openLayout(page, 'layout/stock-list.html', page.locator('.list-switches .switch').first());
   await settle(page.locator('.list-switches').first());
+  // Group by category stands over the list itself, apart from what the filters show.
   const rows = await switchRows(page);
-  expect(rows.length).toBeGreaterThanOrEqual(2);
+  expect(rows.filter((r) => r.group === rows[0]?.group).length).toBeGreaterThanOrEqual(2);
   for (const r of rows) {
-    expect(r.top, r.words).toBe(rows[0]?.top);
+    expect(r.top, r.words).toBe(rows.find((x) => x.group === r.group)?.top);
     expect(r.apart, r.words).toBeLessThanOrEqual(16.5);
     expect(r.line, r.words).toBe('0px');
   }

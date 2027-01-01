@@ -1171,9 +1171,11 @@ img.menu-shop-logo {
 }
 
 /* A sale that a manager discarded, and nothing that waits (issue #1770): its own mark in place of the dot. */
+/* It is drawn larger than the dot, to be read, and takes the dot's room, so the shop's name beside it keeps its own. */
 .sync-gone {
   flex: none;
   display: inline-flex;
+  margin: -4px;
   color: var(--color-text-muted);
 }
 
