@@ -6,6 +6,7 @@ import { registerSW } from 'virtual:pwa-register';
 import { AutoUpdateLayer, setWorkerRegistration, startAutoUpdate, workerTookOver } from './app/auto-update';
 import { startWithoutWorker } from './app/without-worker';
 import { router } from './app/router';
+import { followApprovalAsks } from './api/client';
 import { DoneToast, doneToasts } from './areas/staff/retail/toast';
 import { startSweepingCustomers } from './areas/staff/retail/unanswered-customers';
 import { refusedForReason } from './areas/staff/retail/change-reasons';
@@ -33,6 +34,9 @@ const queryClient: QueryClient = new QueryClient({
 
 // A save that went through ends the hold of what was typed for it (#1519).
 followSaves(queryClient.getMutationCache());
+
+// A first request sent for approval brings My requests into the menu at once (#1877).
+followApprovalAsks(queryClient);
 
 // So does another address, at once.
 followPages(router.history);

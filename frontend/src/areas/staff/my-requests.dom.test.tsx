@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationObserver, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Outlet, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -149,6 +149,16 @@ describe('the ways to My requests', () => {
     expect(entry({ ...seller, asks_approval: false })).toEqual([]);
     expect(entry({ ...seller, permissions: [...permissions, 'core.approvals.read'] })).toEqual(['Approvals']);
     expect(featuresFor(seller, { sells: true }).some((f) => f.to === '/staff/my-requests')).toBe(true);
+  });
+  it('comes into the menu as soon as a first request is sent, not at the next start (issue #1877)', async () => {
+    const { followApprovalAsks } = await import('../../api/client');
+    const client = new QueryClient();
+    client.setQueryData(['me', 'k'], { ...seller, asks_approval: false });
+    followApprovalAsks(client);
+    await new MutationObserver(client, { mutationFn: async () => ({ id: 'e1' }) }).mutate();
+    expect(client.getQueryState(['me', 'k'])?.isInvalidated).toBe(false);
+    await new MutationObserver(client, { mutationFn: async () => ({ executed: false, approval_id: 'w9' }) }).mutate();
+    expect(client.getQueryState(['me', 'k'])?.isInvalidated).toBe(true);
   });
   it('is what the sentence after sending opens, at that request', async () => {
     open('/staff/approvals', <WaitingForApproval what="The expense is not in the cash book yet." see="w1" />);
