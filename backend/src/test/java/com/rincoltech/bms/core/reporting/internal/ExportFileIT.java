@@ -60,7 +60,8 @@ class ExportFileIT extends ReportsItSupport {
 
     private static List<String> audits(String action, String documentId) {
         return TestDatabase.owner()
-                .sql("SELECT actor_user_id::text FROM audit_log WHERE action = ? AND entity_id = ?::uuid ORDER BY created_at")
+                .sql(
+                        "SELECT actor_user_id::text FROM audit_log WHERE action = ? AND entity_id = ?::uuid ORDER BY created_at")
                 .params(action, documentId)
                 .query(String.class)
                 .list();

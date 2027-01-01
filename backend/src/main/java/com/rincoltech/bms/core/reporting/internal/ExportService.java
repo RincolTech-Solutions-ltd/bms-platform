@@ -115,7 +115,9 @@ class ExportService {
         Principal principal = CurrentPrincipal.require();
         Run run = reading.execute(s -> store.find(id))
                 .filter(r -> r.requestedBy().equals(principal.userId()))
-                .filter(r -> registry.find(r.reportKey()).filter(ScreenExport.class::isInstance).isPresent())
+                .filter(r -> registry.find(r.reportKey())
+                        .filter(ScreenExport.class::isInstance)
+                        .isPresent())
                 .orElseThrow(ApiException::notFound);
         if (!"ready".equals(run.status()) || run.documentId() == null) {
             throw new ApiException(

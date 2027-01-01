@@ -646,12 +646,14 @@ class DocumentService implements Documents {
     @Transactional
     DownloadUrl downloadUrl(UUID documentId, boolean ended) {
         Downloadable c = downloadable(documentId, ended);
-        String url = storage.signedGetUrl(c.key(), URL_TTL, c.name(), c.document().contentType());
+        String url =
+                storage.signedGetUrl(c.key(), URL_TTL, c.name(), c.document().contentType());
         issued(c.document());
         return new DownloadUrl(url, clock.now().plus(URL_TTL));
     }
 
-    // JUSTIFICATION-A3: the download's checks split out of downloadUrl so the app-served file runs exactly the same ones.
+    // JUSTIFICATION-A3: the download's checks split out of downloadUrl so the app-served file runs exactly the same
+    // ones.
     /** Issue #1881: the checks and the audit of {@link #downloadUrl} in their own transaction, then the bytes. */
     @Override
     public ServedFile serveReportFile(UUID documentId, boolean ended, long maxBytes) {
