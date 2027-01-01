@@ -151,11 +151,14 @@ class RetailStockMinimumsIT extends IntegrationTest {
         assertThat(done.getStatusCode()).as("%s", done.getBody()).isEqualTo(HttpStatus.OK);
         assertThat(done.getBody().get("low_stock_level").asInt()).isEqualTo(7);
         assertThat(done.getBody().get("low_stock_own_levels").asInt()).isZero();
-        assertThat(api.get("/products/" + one + "/stock-minimum", ADMIN).getBody().has("min_qty"))
+        assertThat(api.get("/products/" + one + "/stock-minimum", ADMIN)
+                        .getBody()
+                        .has("min_qty"))
                 .isFalse();
         // The audit row keeps what each item had, so it can be put back.
         String kept = TestDatabase.owner()
-                .sql("SELECT before_data::text FROM audit_log WHERE tenant_id = ? AND action = 'retail.stock_minimum.cleared'")
+                .sql(
+                        "SELECT (data -> 'before')::text FROM audit_log WHERE tenant_id = ? AND action = 'retail.stock_minimum.cleared'")
                 .param(t.tenantId())
                 .query(String.class)
                 .single();
@@ -166,7 +169,8 @@ class RetailStockMinimumsIT extends IntegrationTest {
         String etag = api.get("/settings/capabilities", "core.settings.manage")
                 .getHeaders()
                 .getETag();
-        return api.call(HttpMethod.PUT, "/settings/capabilities", body, permissions, branches, Map.of("If-Match", etag));
+        return api.call(
+                HttpMethod.PUT, "/settings/capabilities", body, permissions, branches, Map.of("If-Match", etag));
     }
 
     long auditRows() {
