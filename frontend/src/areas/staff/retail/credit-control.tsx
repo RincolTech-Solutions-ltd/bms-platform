@@ -23,6 +23,8 @@ import { Amounts } from '../../../components/Amounts';
 import { WideTable } from '../../../app/ui/PhoneRows';
 import { AccountLink, BUCKETS, ageParts, lateState } from './ageing-rows';
 import { salesWord } from './sales-grouped-state';
+import { LATE_STEPS, OWE_VIEWS, StepRows, ViewPick } from './page-views';
+import { WORDS } from '../../../app/glossary';
 
 // Credit control (issue #149, step 4): what credit buyers owe, how late it is, and what was paid in a
 // range. The owing and overdue tests are those of the credit sales list (a completed credit sale whose
@@ -204,7 +206,8 @@ export function CreditControlPage() {
   const daysButton = usePeriodButton({ from, to, onChange: days.set, named: days.name, maxDays: MAX_RANGE_DAYS, tour: 'credit-range' });
   const head = !phone ? <ReportToolsSlot /> : <ListFilter tour="credit-sort" on={Number(sort !== 'amount') + Number(top !== 20)} done="Show who owes" onClear={() => { setSort('amount'); setTop(20); }}>{choices}</ListFilter>;
   return (
-    <Gate screen="creditControl" title="Credit control" head={head}>
+    // Issue #1889: the By how late view of Customers who owe.
+    <Gate screen="creditControl" title={WORDS.customersWhoOwe} head={<><ViewPick views={OWE_VIEWS} now="late" />{head}</>}>
       {!phone && (
         <>
           <Hint>The dates choose which payments are listed. What is owed is always as of today.</Hint>
@@ -222,8 +225,9 @@ export function CreditControlPage() {
       </div>
       {daysButton.sheets}
       <ToCreditCollector />
+      <StepRows steps={LATE_STEPS} />
     </Gate>
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/credit-control')({ component: CreditControlPage });
+export const Route = createLazyRoute('/staff/retail/credit-sales/late')({ component: CreditControlPage });

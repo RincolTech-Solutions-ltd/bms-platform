@@ -506,7 +506,7 @@ describe('the shop summary cards (issue #485)', () => {
     expect(await within(credit).findByText('3 customers')).toBeTruthy();
     expect(credit.textContent).toContain('450,000');
     expect(credit.textContent).toContain('2 Oct 2026');
-    expect(within(credit).getByRole('link').getAttribute('href')).toBe('/staff/retail/credit-control');
+    expect(within(credit).getByRole('link').getAttribute('href')).toBe('/staff/retail/credit-sales/late');
   });
 
   it('lists the top items of today and switches to this week', async () => {

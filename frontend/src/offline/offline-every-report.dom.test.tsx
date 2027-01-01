@@ -32,7 +32,7 @@ const ASKS = [
   '/staff/retail/evening-report',
   '/staff/retail/margins',
   '/staff/retail/sales-analysis',
-  '/staff/retail/credit-control',
+  '/staff/retail/credit-sales/late',
   '/staff/retail/customer-ageing',
   '/staff/retail/returns',
   '/staff/retail/orders-report',

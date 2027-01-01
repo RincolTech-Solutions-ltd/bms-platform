@@ -36,7 +36,7 @@ describe('the shop AI brief card', () => {
     expect(pageOf('sales.yesterday')).toBe('/staff/retail/sales-analysis');
     expect(pageOf('item.sales_week')).toBe('/staff/retail/sales-analysis');
     expect(pageOf('own.sales_yesterday')).toBe('/staff/retail/sales');
-    expect(pageOf('credit.overdue')).toBe('/staff/retail/credit-control');
+    expect(pageOf('credit.overdue')).toBe('/staff/retail/credit-sales/late');
     expect(pageOf('stock.low')).toBe('/staff/retail/stock');
     expect(pageOf('stock.slow_items')).toBe('/staff/retail/stock-health');
     expect(pageOf('controls.voided_sales')).toBe('/staff/retail/controls');

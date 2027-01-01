@@ -111,8 +111,7 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false, agency = fa
       links: [
         shopRow(me, 'cashSummary', ['cashSummary', 'banking', 'withdrawals']),
         shopRow(me, 'expenses', ['expenses', 'expensesReport']),
-        // Issue #1412: the people who owe and the sales made on credit are two pages, so they are two rows.
-        shopRow(me, 'customerAccounts', ['buyers']),
+        // Issue #1889: one row for who owes; the sales on credit, how late and the customers' own list are inside it.
         shopRow(me, 'creditSales', ['creditSales']),
         shopRow(me, 'supplierPayables', ['supplierPayables']),
         shopRow(me, 'savings', ['savings']),
@@ -139,7 +138,7 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false, agency = fa
       label: 'Wholesale',
       tour: 'nav-wholesale',
       links: [
-        shopRow(me, 'customerAccounts', ['customerAccounts', 'customerAgeing']),
+        // Issue #1889: Customer accounts and Customer ageing are reached from Customers who owe, the one row of who owes.
         shopRow(me, 'quotations', ['quotations']),
         shopRow(me, 'documents', ['documents']),
         shopRow(me, 'purchaseOrders', ['purchaseOrders', 'goodsReceived', 'supplierBills']),

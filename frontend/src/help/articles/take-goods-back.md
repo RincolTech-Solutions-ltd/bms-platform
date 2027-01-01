@@ -10,7 +10,7 @@ words: return, return goods, returns, take back, take goods back, refund, give m
 ---
 Goods come back against the sale they were sold on. Each return is a numbered credit note, and the goods can go back into stock or be written off as damaged.
 
-1. Tap **Retail**, then **All sales**. Choose the days beside the title. **Filter** finds the sales of one buyer or with one item. A credit sale is also under **Credit sales**.
+1. Tap **Retail**, then **All sales**. Choose the days beside the title. **Filter** finds the sales of one buyer or with one item. A credit sale is also under **Customers who owe**, **By sale**.
 2. Tap the sale, then **Return goods** at the end of it.
 3. Type how many come back of each item, why, and whether they go back into stock.
 4. Choose how the customer is repaid, then tap **Record the return**.

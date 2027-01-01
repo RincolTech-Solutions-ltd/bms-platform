@@ -13,7 +13,7 @@ import { agencyLink } from './agency/state';
 import { showReceivePayments } from './payments/state';
 import { pathIn, withHomes } from './page-home';
 import { useSells } from './retail/nav';
-import { MONEY_SCREENS, SCREENS, canUse, screensFor, showRetail, type RetailScreen } from './retail/permissions';
+import { INSIDE_A_PAGE, MONEY_SCREENS, SCREENS, canUse, screensFor, showRetail, type RetailScreen } from './retail/permissions';
 
 // The bottom tabs on a phone (issue #539, decisions D29 and D31; the Retail tab replaces Buy, issue #1026): the five daily jobs,
 // Sell, My stock, Retail, Money and More, each an icon above its label. Below 720px they replace the side menu's drawer; from
@@ -53,7 +53,7 @@ export interface MoneyLink {
  * Money tab. The savings of members are a lending page, so their home is Lending.
  */
 export function moneyLinks(me: Me, agencyOn = false): MoneyLink[] {
-  const retail = showRetail(me) ? SCREENS.filter((s) => MONEY_SCREENS.includes(s.screen) && canUse(me, s.screen)) : [];
+  const retail = showRetail(me) ? SCREENS.filter((s) => MONEY_SCREENS.includes(s.screen) && !INSIDE_A_PAGE.has(s.screen) && canUse(me, s.screen)) : [];
   const links: MoneyLink[] = retail
     .sort((a, b) => MONEY_SCREENS.indexOf(a.screen) - MONEY_SCREENS.indexOf(b.screen))
     .map((s) => ({ to: s.path, label: s.label, hint: s.hint }));

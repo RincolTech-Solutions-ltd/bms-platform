@@ -133,7 +133,7 @@ const PAGES: Record<string, { path: string; page: ReactElement }> = {
   analysis: { path: '/staff/retail/sales-analysis', page: <SalesAnalysisPage /> },
   margins: { path: '/staff/retail/margins', page: <MarginsPage /> },
   health: { path: '/staff/retail/stock-health', page: <StockHealthPage /> },
-  credit: { path: '/staff/retail/credit-control', page: <CreditControlPage /> },
+  credit: { path: '/staff/retail/credit-sales/late', page: <CreditControlPage /> },
   controls: { path: '/staff/retail/controls', page: <ControlsPage /> },
   orders: { path: '/staff/retail/orders-report', page: <OrdersReportPage /> },
   insights: { path: '/staff/insights', page: <Insights /> },

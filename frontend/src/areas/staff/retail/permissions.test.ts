@@ -4,7 +4,7 @@ import { staffMenu } from '../menu';
 import { moneyLinks } from '../tabs';
 import {
   HOME_GROUPS, INSIDE_A_PAGE, MONEY_SCREENS, SCREENS, WHOLESALE_SCREENS, canOpenAccount, pageOpens, canSeeProfit, canUse, holdsAt, homeGroupOf, savesAsSalesStaff, screensFor, showRetail,
-  VIEWS_OF, type RetailScreen,
+  STEP_OF, VIEWS_OF, type RetailScreen,
 } from './permissions';
 
 describe('retail permission gating', () => {
@@ -85,8 +85,8 @@ describe('retail permission gating', () => {
     // features on. The tile of a capability (Branch roles) is absent while the capability is off.
     expect(screensFor(admin).map((s) => s.screen)).toEqual(
       [
-        'sale', 'buyers', 'creditSales', 'salesHistory', 'orders', 'ordersReport', 'restock', 'usage', 'stock', 'pricesAndStock', 'stocktake', 'quickAdd', 'transfer', 'transfers', 'evaluation', 'profit',
-        'salesAnalysis', 'margins', 'stockHealth', 'creditControl', 'controls', 'catalogue',
+        'sale', 'creditSales', 'salesHistory', 'orders', 'ordersReport', 'restock', 'usage', 'stock', 'pricesAndStock', 'stocktake', 'quickAdd', 'transfer', 'transfers', 'evaluation', 'profit',
+        'salesAnalysis', 'margins', 'stockHealth', 'controls', 'catalogue',
         'banking', 'savings', 'expenses', 'withdrawals', 'advances', 'closeDay', 'cashSummary', 'momoMatch', 'bankingReport', 'expensesReport', 'expenseSetup',
         // Paying suppliers and what is owed need no capability (issue #557): they pay what Buy stock bought on credit.
         'supplierPayments', 'supplierPayables',
@@ -210,7 +210,7 @@ describe('the shop rows of the staff menu', () => {
     const homeRows = screensFor(me, { sells: true }).map((s) => s.path);
     const allowed = SCREENS.filter((s) => canUse(me, s.screen));
     // Issue #1889: a view is reached through the row of its page.
-    const pageOf = (screen: RetailScreen) => SCREENS.find((p) => p.screen === (Object.entries(VIEWS_OF).find(([, views]) => views?.includes(screen))?.[0] ?? screen))?.path ?? '';
+    const pageOf = (screen: RetailScreen) => SCREENS.find((p) => p.screen === (STEP_OF[screen] ?? Object.entries(VIEWS_OF).find(([, views]) => views?.includes(screen))?.[0] ?? screen))?.path ?? '';
     for (const s of allowed) expect(rows.includes(pageOf(s.screen)) || homeRows.includes(pageOf(s.screen)), s.screen).toBe(true);
     for (const screen of ['usage', 'banking', 'withdrawals', 'advances', 'customerAccounts'] as const) {
       if (canUse(me, screen)) expect(homeRows, screen).toContain(SCREENS.find((s) => s.screen === screen)?.path);

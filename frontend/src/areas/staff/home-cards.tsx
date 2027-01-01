@@ -165,7 +165,7 @@ function TakingsCard({ home }: { home: Summary }) {
 function CreditCard({ home }: { home: Summary }) {
   const owed = home.data?.credit_owed;
   return (
-    <SummaryCard id="home-credit" title="Credit owed" covers={<Covers of={home.data?.covers} days={asOf(home.data?.date)} />} home={home} link={<Link className="link-row" to="/staff/retail/credit-control">Open credit control<RowChevron /></Link>}>
+    <SummaryCard id="home-credit" title="Credit owed" covers={<Covers of={home.data?.covers} days={asOf(home.data?.date)} />} home={home} link={<Link className="link-row" to="/staff/retail/credit-sales/late">See how late<RowChevron /></Link>}>
       {() =>
         !owed?.owed_minor ? (
           <p className="hint">No customer owes you money.</p>

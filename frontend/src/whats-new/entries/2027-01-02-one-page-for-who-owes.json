@@ -1,0 +1,6 @@
+{
+  "text": "Who owes you is one page, Customers who owe: by customer, by sale or by how late.",
+  "to": "/staff/retail/credit-sales",
+  "module": "retail",
+  "needs": ["retail.sale.read"]
+}

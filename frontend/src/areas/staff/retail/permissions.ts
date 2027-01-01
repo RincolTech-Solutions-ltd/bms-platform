@@ -480,6 +480,9 @@ export function sellingBranches<B extends { id?: string; stocks_goods?: boolean;
   return branches.filter((b) => b.stocks_goods !== false && b.sells_goods !== false && sellsAt(roles, b.id));
 }
 
+/** The name of the list of every customer, a step of Customers who owe (issue #1889). */
+export const ALL_CUSTOMERS = 'All customers';
+
 /** The money pages under the phone's Money tab (areas/staff/tabs.tsx): the cash book, then who owes and what is owed. */
 export const MONEY_SCREENS: RetailScreen[] = [
   // Issue #1511: closing the day is one page, first.
@@ -513,8 +516,10 @@ export function mayAddPacks(me: Pick<Me, 'permissions' | 'module_capabilities'>)
 
 export const SCREENS: { screen: RetailScreen; path: string; label: string; hint: string }[] = [
   { screen: 'sale', path: '/staff/retail/sale', label: 'Sell', hint: 'Sell items and take payment' },
-  { screen: 'buyers', path: '/staff/retail/catalogue/buyers', label: WORDS.customersWhoOwe, hint: 'Each customer who buys on credit, and what they owe' },
-  { screen: 'creditSales', path: '/staff/retail/credit-sales', label: 'Credit sales', hint: 'Every sale on credit: still owing, overdue or paid' },
+  // Issue #1889: a step of Customers who owe (STEP_OF), the customers' own list.
+  { screen: 'buyers', path: '/staff/retail/catalogue/buyers', label: ALL_CUSTOMERS, hint: 'Add a customer, change a phone or a price list' },
+  // Issue #1889: the one page of who owes, By customer and By sale here, By how late under it.
+  { screen: 'creditSales', path: '/staff/retail/credit-sales', label: WORDS.customersWhoOwe, hint: 'Who owes you, how much and how late' },
   { screen: 'salesHistory', path: '/staff/retail/sales', label: 'All sales', hint: 'Every sale, with filters' },
   { screen: 'orders', path: '/staff/retail/orders', label: 'Orders', hint: 'Orders by WhatsApp, Instagram, Facebook or phone, packed, delivered and paid' },
   { screen: 'ordersReport', path: '/staff/retail/orders-report', label: 'Delivery fees and cancellations', hint: 'Delivery fees taken, and orders cancelled and why' },
@@ -537,7 +542,8 @@ export const SCREENS: { screen: RetailScreen; path: string; label: string; hint:
   { screen: 'salesAnalysis', path: '/staff/retail/sales-analysis', label: 'Sales analysis', hint: 'Sales by day, shop, item and seller' },
   { screen: 'margins', path: '/staff/retail/margins', label: 'Margins', hint: 'Profit by item, low margins, price changes' },
   { screen: 'stockHealth', path: '/staff/retail/stock-health', label: 'Stock health', hint: 'Days of cover, reorder, dead stock, lost or damaged stock' },
-  { screen: 'creditControl', path: '/staff/retail/credit-control', label: 'Credit control', hint: 'Who owes, how late, payments received' },
+  // Issue #1889: the By how late view of Customers who owe.
+  { screen: 'creditControl', path: '/staff/retail/credit-sales/late', label: 'Credit control', hint: 'Who owes, how late, payments received' },
   { screen: 'controls', path: '/staff/retail/controls', label: 'Controls', hint: 'Sales cancelled, goods taken back, credit written off and prices changed, by shop and person' },
   { screen: 'catalogue', path: '/staff/retail/catalogue', label: 'Items and categories', hint: 'Items, categories, units, suppliers and barcode labels' },
   { screen: 'banking', path: '/staff/retail/banking', label: 'Banking', hint: 'Cash banked, and what to expect' },
@@ -605,12 +611,23 @@ export function screensFor(me: Pick<Me, 'permissions' | 'module_capabilities'>, 
  */
 export const VIEWS_OF: Partial<Record<RetailScreen, readonly RetailScreen[]>> = {
   evaluation: ['evaluation', 'valuation'],
+  creditSales: ['creditSales', 'creditControl'],
 };
 
-/** The screens that are a view of another page, so never a row of their own. */
-export const INSIDE_A_PAGE: ReadonlySet<RetailScreen> = new Set<RetailScreen>(
-  Object.entries(VIEWS_OF).flatMap(([page, views]) => (views ?? []).filter((v) => v !== page)),
-);
+/**
+ * Pages of who owes whose work could not move into a view without loss (issue #1889): the list of every customer (add one, change a phone
+ * or a price list), the accounts with their limits and terms, and the ageing of every customer with its search and file. Each keeps its
+ * address and rights and is a link row on a view of Customers who owe, and a feature search entry, never a menu row.
+ */
+export const STEP_OF: Partial<Record<RetailScreen, RetailScreen>> = {
+  buyers: 'creditSales', customerAccounts: 'creditSales', customerAgeing: 'creditSales',
+};
+
+/** The screens that are a view or a step of another page, so never a row of their own. */
+export const INSIDE_A_PAGE: ReadonlySet<RetailScreen> = new Set<RetailScreen>([
+  ...Object.entries(VIEWS_OF).flatMap(([page, views]) => (views ?? []).filter((v) => v !== page)),
+  ...(Object.keys(STEP_OF) as RetailScreen[]),
+]);
 
 /** The person may open the page of `screen`: one of its views, or the screen itself. */
 export function pageOpens(me: Pick<Me, 'permissions' | 'module_capabilities'>, screen: RetailScreen): boolean {

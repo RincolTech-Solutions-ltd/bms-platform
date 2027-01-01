@@ -46,4 +46,4 @@ Each list says how many prices it has, and for how many items when that is not t
 
 A list you switch off moves to **Switched off** at the bottom of the screen. Tap it to see those lists, and tap **Switch on** to use one again.
 
-A customer gets a list through its customer group, or its own list on Customers who owe. A sale to that customer then takes the list's prices.
+A customer gets a list through its customer group, or its own list on All customers. A sale to that customer then takes the list's prices.

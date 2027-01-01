@@ -54,7 +54,7 @@ function screen(path: string): ReactElement {
     case '/staff/retail/sales-analysis': return <SalesAnalysisPage />;
     case '/staff/retail/margins': return <MarginsPage />;
     case '/staff/retail/stock-health': return <StockHealthPage />;
-    case '/staff/retail/credit-control': return <CreditControlPage />;
+    case '/staff/retail/credit-sales/late': return <CreditControlPage />;
     case '/staff/retail/evaluation': return <EvaluationPage />;
     case '/staff/retail/prices-to-check': return <PricesToCheckPage />;
     case '/staff/retail/credit-collector': return <CreditCollectorPage />;

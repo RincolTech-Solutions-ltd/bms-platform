@@ -71,8 +71,12 @@ describe('feature search: what it lists (issue #551)', () => {
       '/staff/retail/prices-to-check': '/staff/retail/margins',
       // Issue #1150: Running out, opened from its link row on Purchase orders.
       '/staff/retail/reorder': '/staff/retail/purchase-orders',
-      // Issue #1151: Collect credit, opened from its link row on Credit control.
-      '/staff/retail/credit-collector': '/staff/retail/credit-control',
+      // Issue #1151: Collect credit, opened from its link row on Credit control, since issue #1889 By how late of Customers who owe.
+      '/staff/retail/credit-collector': '/staff/retail/credit-sales',
+      // Issue #1889: the pages kept whole beside the views of Customers who owe, opened from its link rows.
+      '/staff/retail/catalogue/buyers': '/staff/retail/credit-sales',
+      '/staff/retail/accounts': '/staff/retail/credit-sales',
+      '/staff/retail/customer-ageing': '/staff/retail/credit-sales',
       // Issue #1207: Tidy my names, opened from its link row on Categories.
       '/staff/retail/catalogue/tidy-names': '/staff/retail/catalogue/categories',
       // Issue #1256: How my lending is doing, opened from Home's Lending card and the Reports tile.

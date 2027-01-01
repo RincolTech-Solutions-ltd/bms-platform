@@ -105,7 +105,7 @@ export function CustomerAgeingPage() {
   return (
     <Gate screen="customerAgeing" title="Customer ageing">
       <p className="hint" data-tour="ageing-help">What each customer who owes has to pay, as of today, by how late it is.</p>
-      <p><ScreenLink screen="creditSales" to="/staff/retail/credit-sales">Credit sales</ScreenLink></p>
+      <p><ScreenLink screen="creditSales" to="/staff/retail/credit-sales">Customers who owe</ScreenLink></p>
       <div className="rt-row" data-tour="ageing-top">
         <Choice id="ca-top" label="Rows to show" value={top} options={TOPS} onChange={setTop} />
       </div>

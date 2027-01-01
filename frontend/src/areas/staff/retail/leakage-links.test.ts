@@ -32,7 +32,8 @@ describe('the links of Where money is leaking and Explain this', () => {
     const router = read(ROUTER);
     const missing = serverLinks().filter((l) => {
       const path = l.replace(/^\/staff\/retail/, '');
-      return !router.includes(`retailScreen('${path}'`);
+      // Issue #1889: an old address that leads to a view of another page still opens it.
+      return !router.includes(`retailScreen('${path}'`) && !router.includes(`movedTo('${path}'`);
     });
     expect(missing).toEqual([]);
   });

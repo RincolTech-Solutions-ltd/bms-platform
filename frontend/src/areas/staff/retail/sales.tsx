@@ -21,6 +21,8 @@ import { CREDIT_WRITE_OFF, DOCUMENT_ISSUE, ENTRY_LOCATION, SALE_CREATE, SALE_RET
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
+import { CUSTOMER_STEPS, OWE_VIEWS, StepRows, ViewPick } from './page-views';
+import { WORDS } from '../../../app/glossary';
 import { canWriteOff } from './sale-actions-state';
 import { ReceiptPhoto } from './receipt-photo';
 import { useEntryDistances, whereWords } from './entry-location';
@@ -544,7 +546,6 @@ const OWING: { value: Owing; label: string; hint?: string }[] = [
   { value: 'paid', label: 'Paid' },
   { value: 'all', label: 'All credit sales' },
 ];
-
 export function CreditSales() {
   const top = useBranchView();
   const nameOf = useBranchName();
@@ -559,6 +560,13 @@ export function CreditSales() {
   const setOwing = (next: Owing) => {
     if (next === 'all' || next === 'buyers') keepSteps(me, 'credit', next === 'all');
     setShown(next);
+  };
+  // Issue #1889: By customer and By sale are this page's two ways of listing; By how late opens its own address.
+  const pickView = (view: string) => {
+    if (view === 'customer') setOwing('buyers');
+    else if (view === 'sale') setOwing(steps ? 'all' : 'owing');
+    else return false;
+    return true;
   };
   // Issue #1861: on the levels the shops are the first step, whichever is chosen at the top.
   const shops = useReportShops('retail.sale.read', owing === 'all');
@@ -599,7 +607,7 @@ export function CreditSales() {
   const buyerSearch = <SearchBox id="credit-buyer" label="Buyer, phone or sale number" search={search} {...figures} />;
   const groupBy = !nothing && <GroupBy chain={shown} levels={levels} onChange={view.setChain} />;
   return (
-    <Gate screen="creditSales" title={title ?? 'Credit sales'} tag={open ? saleTitle.tag : undefined} head={!open && <><PickMenu title="Show" tour="credit-owing" picks={OWING} value={owing} now={plain ? 'All' : undefined} onPick={setOwing} />{plain && <ListFilter on={Number(search.term !== '')} done="Show the sales" onClear={search.clear}>{groupBy}{buyerSearch}</ListFilter>}{(!phone || plain) && <ReportToolsSlot />}</>}>
+    <Gate screen="creditSales" title={title ?? WORDS.customersWhoOwe} tag={open ? saleTitle.tag : undefined} head={!open && <>{!who && <ViewPick views={OWE_VIEWS} now={owing === 'buyers' ? 'customer' : 'sale'} onPick={pickView} />}<PickMenu title="Show" tour="credit-owing" picks={OWING} value={owing} now={plain ? 'All' : undefined} onPick={setOwing} />{plain && <ListFilter on={Number(search.term !== '')} done="Show the sales" onClear={search.clear}>{groupBy}{buyerSearch}</ListFilter>}{(!phone || plain) && <ReportToolsSlot />}</>}>
       {open ? (
         <OpenSale key={open} id={open} onClose={() => setOpen(null)} titled leave={tapped.current === open ? undefined : 'See all credit sales'} />
       ) : owing === 'buyers' ? (
@@ -609,6 +617,7 @@ export function CreditSales() {
             branchId={filter.branchId} enabled={all || branchId !== null} search={search} due={due} onDue={setDue} who={who} onWho={setWho}
             onOpen={openHere} onEverySale={() => setOwing('owing')} branchOf={all ? nameOf : undefined}
           />
+          {!who && <StepRows steps={CUSTOMER_STEPS} />}
         </>
       ) : (
         <>

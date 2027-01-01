@@ -19,7 +19,7 @@ import { ListRow, RowList } from '../../../app/ui/ListRow';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { Sheet } from '../../../app/ui/Sheet';
 import { ListPending, ShopNow, useTopOnSearch } from './phone-list';
-import { WORDS } from '../../../app/glossary';
+import { ALL_CUSTOMERS } from './permissions';
 import { useStaff } from '../context';
 import { allPlaces, placesInText } from '../page-scope';
 import { useComeBack } from '../../../app/ui/EmptyChoice';
@@ -337,7 +337,8 @@ function PeopleList({ noun, plural, queryKey, list, create, update, canAdd, canS
 
 export function BuyersPage() {
   return (
-    <Gate screen="buyers" title={WORDS.customersWhoOwe}>
+    // Issue #1889: the customers' own list, a step of Customers who owe.
+    <Gate screen="buyers" title={ALL_CUSTOMERS}>
       <PeopleList
         note="What each buyer owes is counted over all the branches you may read, whichever branch is chosen."
         noun="customer" plural="customers who owe" queryKey="buyers"

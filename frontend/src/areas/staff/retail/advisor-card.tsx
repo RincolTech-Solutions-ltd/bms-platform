@@ -34,7 +34,7 @@ export function pageOf(metric: string): string | null {
     case 'own':
       return '/staff/retail/sales';
     case 'credit':
-      return '/staff/retail/credit-control';
+      return '/staff/retail/credit-sales/late';
     case 'stock':
       return metric === 'stock.slow_items' ? '/staff/retail/stock-health' : '/staff/retail/stock';
     case 'controls':

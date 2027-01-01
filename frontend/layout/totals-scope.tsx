@@ -59,7 +59,7 @@ const change = { product_id: 'p1', description: 'Test extension cable 5 metres, 
 const PAGES: Record<string, [string, ReactElement]> = {
   evening: ['/staff/retail/evening-report', <EveningReportView r={{ ...EVENING_SAMPLE, covers: { ...every, count: 2, every: false } }} />],
   collect: ['/staff/retail/credit-collector', <CreditCollectorView today={day} data={{ as_of: day, covers: every, currency: 'UGX', buyer_count: 1, owed_minor: BIG, owed_without_record_minor: 0, buyers: [{ customer_id: 'c1', name: 'Test Buyer 01', owed_minor: BIG, days_owing: 3, consent: 'not_asked', remind: 'not_agreed' }] }} />],
-  control: ['/staff/retail/credit-control', <CreditControlView sort="amount" nameOf={nameOf} data={{ as_of: day, covers: town, from: '2026-12-01', to: day, currency: 'UGX', totals: { owed_minor: BIG }, buyers: [], payments_minor: BIG, payments: [{ date: day, method: 'cash', count: 1, amount_minor: BIG }] }} />],
+  control: ['/staff/retail/credit-sales/late',<CreditControlView sort="amount" nameOf={nameOf} data={{ as_of: day, covers: town, from: '2026-12-01', to: day, currency: 'UGX', totals: { owed_minor: BIG }, buyers: [], payments_minor: BIG, payments: [{ date: day, method: 'cash', count: 1, amount_minor: BIG }] }} />],
   evaluation: ['/staff/retail/evaluation', <EvaluationCards scoped={false} nameOf={nameOf} data={{ from: '2026-12-01', to: day, branches: [place(branch), place(me.branches?.[1]?.id ?? '')], total: place('') }} />],
   owe: ['/staff/retail/supplier-payables', <OwedList report={owed} />],
   oweLate: ['/staff/retail/supplier-payables', <PayablesReport phone report={owed} />],

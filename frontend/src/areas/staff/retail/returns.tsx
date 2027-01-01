@@ -51,7 +51,7 @@ function ReturnsPage() {
   return (
     <Gate screen="returns" title="Customer returns">
       <p className="hint" data-tour="returns-help">
-        To take goods back, open the sale in <Link to="/staff/retail/sales">All sales</Link> or <Link to="/staff/retail/credit-sales">Credit sales</Link> and choose Return goods. Each return is a numbered credit note.
+        To take goods back, open the sale in <Link to="/staff/retail/sales">All sales</Link> or <Link to="/staff/retail/credit-sales">Customers who owe</Link> and choose Return goods. Each return is a numbered credit note.
       </p>
       {rows.isPending && <Loading />}
       <Problem error={rows.error} />

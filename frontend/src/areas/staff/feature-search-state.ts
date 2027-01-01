@@ -3,7 +3,7 @@ import { foldText } from '../../app/ui/fold';
 import { mayCreateMember } from './lending/member-permissions';
 import { mayApply, showPerformance } from './lending/permissions';
 import { staffAreas } from './menu';
-import { CATALOGUE_LINKS, LOW_STOCK, MINIMUM_PROFIT, canUse, maySetMinimumProfit, screensFor, showRetail } from './retail/permissions';
+import { ALL_CUSTOMERS, CATALOGUE_LINKS, LOW_STOCK, MINIMUM_PROFIT, canUse, maySetMinimumProfit, screensFor, showRetail } from './retail/permissions';
 import { moneyLinks } from './tabs';
 import { canManageUsers } from './users/state';
 
@@ -57,7 +57,8 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   // Issue #1241: Download all my data, the Your data section of Business set-up.
   '/staff/setup#your-data': ['export', 'excel', 'backup', 'back up', 'download data', 'download my data', 'sheets', 'spreadsheet', 'copy of my data', 'workbook'],
   '/staff/retail/sale': ['sell', 'sale', 'record a sale', 'till', 'checkout', 'receipt', 'tunda', 'okutunda'],
-  '/staff/retail/credit-sales': ['credit', 'owe', 'debt', 'debtor', 'unpaid', 'pay later', 'bbanja', 'ebbanja'],
+  // Issue #1889: Customers who owe holds Credit sales and Credit control as views; their names and words still find it.
+  '/staff/retail/credit-sales': ['credit', 'owe', 'debt', 'debtor', 'unpaid', 'pay later', 'bbanja', 'ebbanja', 'credit sales', 'credit control', 'late', 'overdue', 'collect', 'customer', 'customers who owe'],
   '/staff/retail/sales': ['sales', 'history', 'sold', 'receipts', 'void', 'cancel a sale'],
   '/staff/retail/orders': ['order', 'whatsapp', 'instagram', 'facebook', 'delivery', 'deliver', 'phone order'],
   '/staff/retail/orders-report': ['delivery', 'fee', 'cancelled', 'cancellation'],
@@ -79,7 +80,6 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/sales-analysis': ['analysis', 'best sellers', 'report', 'seller'],
   '/staff/retail/margins': ['margin', 'markup', 'price change', 'profit'],
   '/staff/retail/stock-health': ['reorder', 'dead stock', 'slow', 'running out', 'low stock'],
-  '/staff/retail/credit-control': ['credit', 'owe', 'late', 'overdue', 'debt', 'collect', 'bbanja'],
   // Issue #1889: Stock value is a view of this page now; its name and words still find it.
   '/staff/retail/evaluation': ['evaluation', 'business evaluation', 'worth', 'profit', 'net worth', 'stock value', 'value', 'cost'],
   '/staff/retail/controls': ['controls', 'void', 'fraud', 'theft', 'cancelled', 'price changed', 'written off'],
@@ -98,8 +98,6 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/expense-lists': ['expense', 'category', 'setup'],
   '/staff/retail/price-lists': ['price', 'wholesale', 'discount'],
   '/staff/retail/customer-groups': ['group', 'wholesale', 'customer type'],
-  '/staff/retail/accounts': ['account', 'credit limit', 'statement', 'terms', 'owe', 'credit to shops', 'wholesale'],
-  '/staff/retail/customer-ageing': ['ageing', 'aging', 'late', 'overdue', 'owe', 'debt'],
   '/staff/retail/documents': ['document', 'invoice', 'delivery note', 'print', 'pdf'],
   '/staff/retail/quotations': ['quote', 'quotation', 'estimate', 'proforma'],
   '/staff/retail/returns': ['return', 'refund', 'take back', 'credit note', 'exchange'],
@@ -118,7 +116,6 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/catalogue/categories': ['category', 'group'],
   '/staff/retail/catalogue/units': ['unit', 'piece', 'kg', 'kilogram', 'measure'],
   '/staff/retail/catalogue/suppliers': ['supplier', 'vendor', 'wholesaler'],
-  '/staff/retail/catalogue/buyers': ['customer', 'credit', 'owe', 'debt', 'debtor', 'bbanja'],
   '/staff/retail/catalogue/labels': ['barcode', 'label', 'sticker', 'print'],
 };
 
@@ -150,6 +147,10 @@ export const ACTIONS: { to: string; hash?: string; label: string; hint: string; 
   // Issue #1150 (ADR-177): no menu row; a link row on Purchase orders, whose permission and switch it shares.
   { to: '/staff/retail/reorder', label: 'Running out', hint: 'Items that run out before the next delivery, and the orders to send', may: (me) => showRetail(me) && canUse(me, 'reorder'), synonyms: ['reorder', 'running out', 'order more', 'supplier order', 'whatsapp order'] },
   // Issue #1151 (ADR-179): no menu row; a step of Credit control (its link row), which the owner always opens.
+  // Issue #1889: no menu row; pages kept whole beside the views of Customers who owe (its link rows), each under its own screen's check.
+  { to: '/staff/retail/catalogue/buyers', label: ALL_CUSTOMERS, hint: 'Add a customer, change a phone or a price list', may: (me) => showRetail(me) && canUse(me, 'buyers'), synonyms: ['customer', 'add customer', 'new customer', 'buyer', 'phone', 'customer list'] },
+  { to: '/staff/retail/accounts', label: 'Customer accounts', hint: 'Credit limits, statements and payments from customers', may: (me) => showRetail(me) && canUse(me, 'customerAccounts'), synonyms: ['account', 'credit limit', 'statement', 'terms', 'owe', 'credit to shops', 'wholesale'] },
+  { to: '/staff/retail/customer-ageing', label: 'Customer ageing', hint: 'What each customer who owes has to pay, by how late it is', may: (me) => showRetail(me) && canUse(me, 'customerAgeing'), synonyms: ['ageing', 'aging', 'late', 'overdue', 'owe', 'debt'] },
   { to: '/staff/retail/credit-collector', label: 'Collect credit', hint: 'Remind buyers who owe and track their promises', may: (me) => showRetail(me) && canUse(me, 'creditCollector'), synonyms: ['remind', 'reminder', 'chase', 'promise to pay', 'debtors', 'collect debt'] },
   // Issue #1207 (ADR-186): no menu row; a link row on Categories, whose permissions the owner always holds.
   { to: '/staff/retail/catalogue/tidy-names', label: 'Tidy my names', hint: 'Merge duplicate categories and tidy item names', may: (me) => showRetail(me) && canUse(me, 'tidyNames'), synonyms: ['tidy names', 'duplicate category', 'merge categories', 'spelling', 'rename items', 'clean up names'] },

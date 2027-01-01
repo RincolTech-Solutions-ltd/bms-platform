@@ -447,7 +447,7 @@ describe('the tabs and their pages, read from /me (issue #539)', () => {
     const on = (me: Me) => ({ ...me, module_capabilities: { retail: ['customer_accounts'] } }) as Me;
     for (const me of [admin, seller, on(admin), on(seller)]) {
       const tabs = staffTabs(me, { sells: true });
-      const pages = ['credit-sales', 'credit-sales/pay/c1', 'catalogue/buyers', 'credit-control', 'credit-collector', 'accounts', 'accounts/c1', 'customer-ageing'];
+      const pages = ['credit-sales', 'credit-sales/pay/c1', 'catalogue/buyers', 'credit-sales/late', 'credit-collector', 'accounts', 'accounts/c1', 'customer-ageing'];
       expect(pages.map((p) => [p, currentTab(tabs, `/staff/retail/${p}`)])).toEqual(pages.map((p) => [p, 'money']));
     }
   });

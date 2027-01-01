@@ -121,7 +121,7 @@ function NeedsYou({ parts, home }: { parts: Parts; home: Summary }) {
         <RowList label="Needs your attention">
           {late && (
             <ListRow
-              to="/staff/retail/credit-control" title="Some customers are late to pay" tag="Late" tone="warning"
+              to="/staff/retail/credit-sales/late" title="Some customers are late to pay" tag="Late" tone="warning"
               meta={`${plural(late.customers ?? 0, 'customer owes', 'customers owe')} ${money(late.owed_minor ?? 0)}. The oldest was due ${shortDate(late.oldest_due_date ?? '')}.`}
             />
           )}

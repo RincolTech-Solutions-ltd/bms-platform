@@ -1581,6 +1581,10 @@ and absent (the key left out, never `null` or 0) when the base is not above zero
 `retail.profit.read` covers every branch the figure sums (per branch rows: that branch); a report that reads no profit
 writes no audit row, and a refused call carries no figure.
 
+Issue #1889 (FR-UXN-46) changed no endpoint: `business-evaluation` and `valuation` are read by the two views of What my stock
+is worth, `credit-buyers`, the credit sales list and `credit-control` by the three views of Customers who owe, each view reading
+what its page read before, under the same permission.
+
 Built (#84, stock transfers between branches; FR-RET-16):
 
 | Method | Path | Permission | Notes |

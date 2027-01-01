@@ -22,7 +22,6 @@ export const PAGE_HOME: Readonly<Record<string, string>> = {
   [`${RETAIL}/evening-report`]: CASH_BOOK,
   [`${RETAIL}/expenses-report`]: EXPENSES,
   [`${RETAIL}/expense-lists`]: EXPENSES,
-  [`${RETAIL}/credit-control`]: CREDIT,
   [`${RETAIL}/credit-collector`]: CREDIT,
   // Issue #1510: every page of what customers owe lights the same tab, whichever name it has in the menu.
   [`${RETAIL}/catalogue/buyers`]: CREDIT,

@@ -281,11 +281,13 @@ export const creditControlPage: Tour = {
   id: 'page-credit-control',
   // Version 2 follows the glossary: Buy stock, Count stock, Customers who owe and the other plain words (issue #547).
   // Version 3: the days are one button, beside the part they are for (issue #1507).
-  version: 3,
+  // Version 4: the By how late view of Customers who owe, at its address, with the control of the views (issue #1889).
+  version: 4,
   audience: (me) => held(me, SALES_READ),
   autoStart: false,
-  page: '/staff/retail/credit-control',
+  page: '/staff/retail/credit-sales/late',
   steps: [
+    retail({ id: 'views', target: 'page-views', optional: true, title: 'Choose a view', body: 'See who owes by customer, by sale or by how late.' }),
     rangeStep('credit-range', 'It chooses which payments are listed. What is owed is always as of today.'),
     retail({ id: 'sort', target: 'credit-sort', title: 'Order the overdue list', body: 'Show the biggest amounts first, or the oldest first.' }),
     retail({ id: 'results', target: 'credit-results', title: 'Who owes you', body: 'See what customers who owe have to pay and how late it is. Tap a buyer to open their account, or the link under the total to see the credit sales.' }),

@@ -1,0 +1,6 @@
+{
+  "text": "See every item at buying and selling price on What my stock is worth, by item.",
+  "to": "/staff/retail/evaluation",
+  "module": "retail",
+  "needs": ["retail.stock.read"]
+}
