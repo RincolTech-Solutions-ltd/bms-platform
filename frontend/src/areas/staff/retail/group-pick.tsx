@@ -22,7 +22,7 @@ export function orderFrom<L extends string>(usual: readonly L[], first: L): L[] 
   return [first, ...usual.filter((l) => l !== first && !coarser(l, first))];
 }
 
-export function GroupPick<L extends string>({ chain, levels, usual, names, onPick, first, also, children }: {
+export function GroupPick<L extends string>({ chain, levels, usual, names, onPick, first, also, taken, children }: {
   chain: readonly L[];
   /** The levels offered, and those the usual order has. */
   levels: readonly L[];
@@ -33,6 +33,9 @@ export function GroupPick<L extends string>({ chain, levels, usual, names, onPic
   first?: { label: string; on: boolean; onPick: () => void };
   /** A second way of listing of the page's own, right under the first (All sales' All items, issue #1616). */
   also?: { label: string; on: boolean; onPick: () => void };
+  /** Words already offered higher in the same sheet (issue #1873: the view's By shop or By day): the level of those words is not offered
+      again as a pick, only under More choices, so no choice is shown twice. */
+  taken?: string;
   /** The full grouping, behind More choices. */
   children: ReactNode;
 }) {
@@ -42,7 +45,7 @@ export function GroupPick<L extends string>({ chain, levels, usual, names, onPic
   return (
     <>
       <PickRows<string>
-        picks={[...(first ? [{ value: FIRST, label: first.label }] : []), ...(also ? [{ value: ALSO, label: also.label }] : []), ...levels.map((l) => ({ value: l, label: byWords(names[l] ?? l) }))]}
+        picks={[...(first ? [{ value: FIRST, label: first.label }] : []), ...(also ? [{ value: ALSO, label: also.label }] : []), ...levels.map((l) => ({ value: l, label: byWords(names[l] ?? l) })).filter((p) => p.label !== taken)]}
         value={first?.on ? FIRST : also?.on ? ALSO : chain[0]}
         onPick={(l) => {
           if (l === FIRST) return first?.onPick();

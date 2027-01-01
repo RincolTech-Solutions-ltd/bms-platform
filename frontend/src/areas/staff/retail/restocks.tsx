@@ -235,6 +235,8 @@ export function RestocksPage() {
   const [status, setStatus] = useAddressText<'all' | 'posted' | 'voided'>('show', 'all', (raw) => raw === 'posted' || raw === 'voided');
   const list = useListView(listUser(me), 'restocks', PURCHASE_ORDER, PURCHASE_ALL, undefined, undefined, undefined, steps);
   const firstStep = useFirstStep(PURCHASE_CREATE, PURCHASE_ORDER, PURCHASE_NAMES);
+  // The switch's words; Grouped on a phone does not offer the level of the same words again in the one sheet.
+  const switchWords = steps ? 'By day' : `By ${firstStep}`;
   // Issue #384: the Size and colour level is offered once the business has an item with sizes and colours.
   const variants = useRestockVariantLevel(list.view === 'grouped');
   const order = variants ? PURCHASE_ALL : PURCHASE_ORDER;
@@ -288,10 +290,10 @@ export function RestocksPage() {
           #1873: By shop (By year with one shop) on the days and By day on the steps are the first choice of its view, no control added; on
           the steps it stays, so the way back is there with nothing in the days chosen. */}
       {(!(none && status === 'all') || steps) && <ListGroupBy
-        key={by} label="Show and group" chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} levels={grouped}
+        key={by} label="Show and group" chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} levels={grouped} taken={switchWords}
         before={(
           <>
-            <ViewSwitch view={list.view} onChange={list.setView} first={{ label: steps ? 'By day' : `By ${firstStep}`, onPick: () => choose(!steps) }} />
+            <ViewSwitch view={list.view} onChange={list.setView} first={{ label: switchWords, onPick: () => choose(!steps) }} />
             <label htmlFor="restocks-status">Show</label>
             <select id="restocks-status" value={status} onChange={(e) => setStatus(e.target.value as 'all' | 'posted' | 'voided')}>
               <option value="all">All purchases</option>

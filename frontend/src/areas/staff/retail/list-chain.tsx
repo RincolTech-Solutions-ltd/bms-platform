@@ -135,9 +135,11 @@ export function ViewSwitch({ view, onChange, first }: { view: ListView; onChange
  * (the flat list has none). `label` names the button and the sheet for what they hold (review of #1162: Past purchases' holds
  * the view and which purchases too, so it is Show and group).
  */
-export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [], before, levels = true, label = 'Group by', first }: {
+export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [], before, levels = true, label = 'Group by', first, taken }: {
   chain: L[]; order: readonly L[]; usual?: readonly L[]; names: Record<L, string>; onChange: (next: L[]) => void; hidden?: readonly L[];
   before?: ReactNode; levels?: boolean; label?: string;
+  /** Words `before` already offers (GroupPick): that level is not a pick of its own too. */
+  taken?: string;
   /** The list's own way of listing, the first choice (Day by day, issue #1513; By day on the steps, issue #1873): one tap chooses, on a laptop too. */
   first?: { label: string; on: boolean; onPick: () => void };
 }) {
@@ -190,7 +192,7 @@ export function ListGroupBy<L extends string>({ chain: whole, order, usual: usua
       <Sheet open={open} onClose={() => setOpen(false)} title={label} actions={oneTap ? undefined : <button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button>}>
         {before}
         {levels && oneTap && (
-          <GroupPick chain={chain} levels={order.filter((l) => !hidden.includes(l))} usual={usualOrder.filter((l) => !hidden.includes(l))} names={names} onPick={(next) => { setOpen(false); onChange(next); }} first={first && { ...first, onPick: () => { setOpen(false); first.onPick(); } }}>{full}</GroupPick>
+          <GroupPick chain={chain} levels={order.filter((l) => !hidden.includes(l))} usual={usualOrder.filter((l) => !hidden.includes(l))} names={names} onPick={(next) => { setOpen(false); onChange(next); }} first={first && { ...first, onPick: () => { setOpen(false); first.onPick(); } }} taken={taken}>{full}</GroupPick>
         )}
         {levels && !oneTap && (
           <div className="rt-groupby">{full}</div>
