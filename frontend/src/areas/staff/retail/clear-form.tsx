@@ -4,7 +4,7 @@ import { showDate } from '../../../app/ui/PeriodPicker';
 import { ListRow } from '../../../app/ui/ListRow';
 import { SENT_EARLIER, sentOn, sentTooLongAgo } from '../../../api/sent-keys';
 import { KEY_REUSED_CODE, SETTLED_WORDS, entryStateWords, mayBeRecorded, serverHasWords } from '../../../offline/entry-state';
-import { BeingChanged } from '../../../offline/being-changed';
+import { BeingChanged, LookFirst } from '../../../offline/being-changed';
 import { mayForget } from '../../../offline/keep-entry';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { beingChanged, type OutboxItem } from '../../../offline/outbox';
@@ -154,7 +154,7 @@ function Note({ note, onForget }: { note: Earlier; onForget: () => void }) {
 
 /**
  * At the top of every form that keeps its draft and key (issue #1734), so nobody enters again what went already: the notes of what went more than 6 days
- * ago, that it changes an entry which waits on the phone (issue #1741), and, with `onClear`, how the entry of this form stands in the outbox. Send again of one that was given up: {@link SaveButton}.
+ * ago, that its entry may be recorded already ({@link LookFirst}), that it changes an entry which waits on the phone (issue #1741), and, with `onClear`, how the entry of this form stands in the outbox. Send again of one that was given up: {@link SaveButton}.
  */
 export function SentEarlier({ formKey, heldKey = formKey, save, onClear, changeNote, children = 'Start again' }: Partial<EntryOf> & { formKey: string; /** What else a change of an entry that waits does. */ changeNote?: ReactNode }) {
   const { notes, forget } = useSentEarlier(formKey);
@@ -163,6 +163,7 @@ export function SentEarlier({ formKey, heldKey = formKey, save, onClear, changeN
   return (
     <>
       {notes.map((n) => <Note key={n.key} note={n} onForget={() => forget(n)} />)}
+      <LookFirst formKey={formKey} />
       {!save?.isPending && <BeingChanged formKey={heldKey} note={changeNote} />}
       {held && onClear && !save?.isPending && (
         <NoteBox held={held}>

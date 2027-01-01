@@ -6,6 +6,7 @@ import { BusyButton } from '../app/ui/BusyButton';
 import { useBackCloses } from '../app/back';
 import { money } from '../areas/staff/retail/ui';
 import { EntryState, KEY_REUSED_CODE, LATE_WORDS, MAY_BE_RECORDED_WORDS, NO_CUSTOMER_WORDS, SEND_AGAIN_WORDS, SETTLED_WORDS, entryStateWords, makerName, mayBeRecorded } from './entry-state';
+import { useFinishFix } from './finish-fix';
 import { GAVE_UP_CODE, attentionShort, attentionWords, beingChanged, discarded, heldWords, needsSomebody, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
 import { Reach } from './not-the-internet';
 import { useOffline, useOnline, useOutbox } from './offline-context';
@@ -83,6 +84,7 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
   const offline = useOffline();
   const online = useOnline();
   const outbox = useOutbox();
+  useFinishFix();
   const sheet = useRef<HTMLDialogElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   // Open or not, for the phone's Back (issue #1075): the sheet closes first. Its own Escape closes it too (the close event).
@@ -148,7 +150,11 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
             </>
           ) : (
             <>
-              <span className={`sync-dot sync-dot-${state}`} data-testid="sync-dot" data-state={state} aria-hidden="true" />
+              {/* Nothing waits and a manager discarded something: a mark of its own, since a narrow bar has only the mark and the number (issue #1770).
+                  Offline, the banner under the bar says so. */}
+              {list.length === 0 && gone > 0
+                ? <span className="sync-gone" data-testid="sync-dot" data-state="discarded" aria-hidden="true">{icons.discarded}</span>
+                : <span className={`sync-dot sync-dot-${state}`} data-testid="sync-dot" data-state={state} aria-hidden="true" />}
               {/* The state in words beside the dot, so it never rests on colour alone (WCAG 1.4.1); the button's name says it all. */}
               <span className="sync-word" data-testid="sync-word" aria-hidden="true">
                 {DOT_WORDS[state]}

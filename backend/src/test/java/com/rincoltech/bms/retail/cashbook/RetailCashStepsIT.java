@@ -276,6 +276,65 @@ class RetailCashStepsIT extends IntegrationTest {
         assertThat(hidden.has("total_minor")).isFalse();
     }
 
+    // JUSTIFICATION-A3: the test the second review of #1869 asks for: the line and its list agree on a day with both
+    // kinds.
+    /**
+     * Issue #1870 (ADR-259 item 6): a line of a Cash book day opens its list on that day and shop, and the list comes to the amount
+     * tapped. The line counts only the expenses paid from the drawer and the repayments in cash, so on a day with every way of paying
+     * the list narrowed by cash_only says the same as the line, in its records and on its steps.
+     */
+    @Test
+    void aCashBookLineAndTheListItOpensComeToTheSameOnADayWithEveryWayOfPaying() {
+        LocalDate day = daysAgo(1);
+        Map<String, Object> bank = new LinkedHashMap<>();
+        bank.put("branch_id", hq);
+        bank.put("category_id", transport);
+        bank.put("item_id", fuel);
+        bank.put("amount_minor", 5_000);
+        bank.put("business_date", day.toString());
+        bank.put("paid_from", "bank");
+        created(cb.post("/expenses", bank, ALL));
+        Map<String, Object> phone = new LinkedHashMap<>();
+        phone.put("branch_id", hq);
+        phone.put("amount_minor", 2_000);
+        phone.put("method", "mobile_money");
+        phone.put("paid_on", day.toString());
+        created(cb.post("/advances/" + advanceToOwner + "/repayments", phone, ALL));
+
+        String on = "branch_id=" + hq + "&from=" + day + "&to=" + day;
+        JsonNode line =
+                cb.get("/reports/cash/daily?" + on, ALL).getBody().get("items").get(0);
+        long spent = line.get("expenses_minor").asLong();
+        long repaid = line.get("repayments_in_minor").asLong();
+        assertThat(spent).isEqualTo(1_000);
+        assertThat(repaid).isEqualTo(1_000);
+
+        assertThat(listed("/expenses?" + on + "&cash_only=true")).isEqualTo(spent);
+        assertThat(listed("/repayments?" + on + "&cash_only=true")).isEqualTo(repaid);
+        assertThat(sum(steps("list=expenses&level=day&" + on + "&cash_only=true")))
+                .isEqualTo(spent);
+        assertThat(sum(steps("list=repayments&level=day&" + on + "&cash_only=true")))
+                .isEqualTo(repaid);
+        // Without it the lists hold every way of paying, as before.
+        assertThat(listed("/expenses?" + on)).isEqualTo(6_000);
+        assertThat(listed("/repayments?" + on)).isEqualTo(3_000);
+        // A list with no way of paying has no such filter.
+        assertThat(cb.get(STEPS + "?list=bankings&level=day&cash_only=true", ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    }
+
+    /** What the records of a list come to, voided ones left out. */
+    long listed(String path) {
+        ResponseEntity<JsonNode> r = cb.get(path, ALL);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        long total = 0;
+        for (JsonNode e : r.getBody().get("items")) {
+            total += e.get("voided").asBoolean() ? 0 : e.get("amount_minor").asLong();
+        }
+        return total;
+    }
+
     @Test
     void aListOrAStepItDoesNotHaveIsAFieldProblem() {
         assertThat(cb.get(STEPS + "?list=sales&level=branch", ALL).getStatusCode())

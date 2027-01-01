@@ -25,6 +25,7 @@ import { ItemByShopReport } from './item-by-shop';
 import { salesWord } from './sales-grouped-state';
 import { BothKinds } from './sold-as';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable } from '../../../app/ui/PhoneRows';
 
 // Sales analysis (issue #149, step 1): totals over time and by branch, category, item and seller for a
 // date range, the top ten as bars, and the stock that does not move. Profit columns exist only when the
@@ -37,63 +38,43 @@ const VIEWS: { value: ReportView }[] = [{ value: 'cash' }, { value: 'profit' }];
 const SLOW = [7, 14, 30, 60, 90, 180].map((n) => ({ value: n, label: `${n} days` }));
 
 /**
- * Rows of one dimension as a compact table; qty and code go under the name on a phone. `profit`: the profit view (issue #975),
- * where Profit and Margin are columns and, on a phone, Profit is the one figure column with the sales under it.
+ * Rows of one dimension. `profit`: the profit view (issue #975), where Profit and Margin are columns and, on a phone, Profit is
+ * the amount of the row with the sales under it.
  */
 function RowsTable({ title, rows, profit }: { title: string; rows: AnalysisRow[]; profit: boolean }) {
-  const phone = useIsPhone();
   if (rows.length === 0) return <Empty />;
-  if (profit && phone) {
-    return (
-      <div className="table-wrap" tabIndex={0}><table>
-        <thead><tr><th>{title}</th><th className="num">Profit</th></tr></thead>
+  const named = (r: AnalysisRow) => (title === 'Item' || title === 'Branch' ? <ToStock {...(title === 'Item' ? { item: r.id } : { branch: r.id })}>{r.label ?? 'Unknown'}</ToStock> : (r.label ?? 'Unknown'));
+  return (
+    <WideTable label={title} heads={[title, profit ? 'Profit' : 'Sales']} rows={rows.map((r) => ({
+      key: r.id ?? r.label ?? '',
+      title: named(r),
+      note: [r.code, `${qtyWords(r.qty ?? '0', r.unit)} sold`, profit && percentOrNone(r.margin_bp) && `margin ${percentOrNone(r.margin_bp)}`].filter(Boolean).join(', '),
+      amount: profit ? moneyOrNone(r.gross_profit_minor) : money(r.sales_minor ?? 0),
+      state: profit ? `Sales ${money(r.sales_minor ?? 0)}` : undefined,
+    }))}>
+      <table>
+        <thead>
+          <tr>
+            <th>{title}</th>
+            <th className="num">Sold</th>
+            <th className="num">Sales</th>
+            {profit && <th className="num">Profit</th>}
+            {profit && <th className="num">Margin</th>}
+          </tr>
+        </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.id ?? r.label}>
-              <td>
-                {title === 'Item' || title === 'Branch' ? <ToStock {...(title === 'Item' ? { item: r.id } : { branch: r.id })}>{r.label ?? 'Unknown'}</ToStock> : (r.label ?? 'Unknown')}
-                <br /><span className="hint">{qtyWords(r.qty ?? '0', r.unit)} sold{r.margin_bp !== undefined && r.margin_bp !== null ? `, margin ${percentOrNone(r.margin_bp)}` : ''}</span>
-              </td>
-              <td className="num">
-                <Amounts>{moneyOrNone(r.gross_profit_minor)}</Amounts>
-                <br /><span className="hint">sales <Amounts>{money(r.sales_minor ?? 0)}</Amounts></span>
-              </td>
+              <td>{named(r)}{r.code && <><br /><span className="hint">{r.code}</span></>}</td>
+              <td className="num">{qtyWords(r.qty ?? '0', r.unit)}</td>
+              <td className="num"><Amounts>{money(r.sales_minor ?? 0)}</Amounts></td>
+              {profit && <td className="num">{moneyOrNone(r.gross_profit_minor)}</td>}
+              {profit && <td className="num">{percentOrNone(r.margin_bp)}</td>}
             </tr>
           ))}
         </tbody>
-      </table></div>
-    );
-  }
-  return (
-    <div className="table-wrap" tabIndex={0}><table>
-      <thead>
-        <tr>
-          <th>{title}</th>
-          {!phone && <th className="num">Sold</th>}
-          <th className="num">Sales</th>
-          {profit && !phone && <th className="num">Profit</th>}
-          {profit && !phone && <th className="num">Margin</th>}
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.id ?? r.label}>
-            <td>
-              {title === 'Item' || title === 'Branch' ? <ToStock {...(title === 'Item' ? { item: r.id } : { branch: r.id })}>{r.label ?? 'Unknown'}</ToStock> : (r.label ?? 'Unknown')}
-              {r.code && <><br /><span className="hint">{r.code}</span></>}
-              {phone && <><br /><span className="hint">{qtyWords(r.qty ?? '0', r.unit)} sold{profit && r.margin_bp !== undefined && r.margin_bp !== null ? `, margin ${percentOrNone(r.margin_bp)}` : ''}</span></>}
-            </td>
-            {!phone && <td className="num">{qtyWords(r.qty ?? '0', r.unit)}</td>}
-            <td className="num">
-              <Amounts>{money(r.sales_minor ?? 0)}</Amounts>
-              {phone && profit && r.gross_profit_minor !== undefined && <><br /><span className="hint">profit <Amounts>{money(r.gross_profit_minor)}</Amounts></span></>}
-            </td>
-            {profit && !phone && <td className="num">{moneyOrNone(r.gross_profit_minor)}</td>}
-            {profit && !phone && <td className="num">{percentOrNone(r.margin_bp)}</td>}
-          </tr>
-        ))}
-      </tbody>
-    </table></div>
+      </table>
+    </WideTable>
   );
 }
 
@@ -101,7 +82,12 @@ function Stocked({ items, total, empty }: { items: StockedItem[]; total: number;
   if (items.length === 0) return <Empty>{empty}</Empty>;
   return (
     <>
-      <div className="table-wrap" tabIndex={0}><table>
+      <WideTable label="Items" heads={['Item', 'At selling price']} rows={items.map((i) => ({
+        key: i.product_id ?? '',
+        title: <ToStock item={i.product_id}>{i.description}</ToStock>,
+        note: `${i.code}, ${qtyWords(i.qty_on_hand ?? '0', i.unit)} in stock`,
+        amount: i.stock_at_price_minor !== undefined ? money(i.stock_at_price_minor) : undefined,
+      }))}><table>
         <thead><tr><th>Item</th><th className="num">In stock</th><th className="num">At selling price</th></tr></thead>
         <tbody>
           {items.map((i) => (
@@ -112,7 +98,7 @@ function Stocked({ items, total, empty }: { items: StockedItem[]; total: number;
             </tr>
           ))}
         </tbody>
-      </table></div>
+      </table></WideTable>
       {total > items.length && <p className="hint">Showing {items.length} of {total}. Raise the Top number to see more.</p>}
     </>
   );
@@ -194,19 +180,25 @@ export function SalesAnalysisView({ data, view = 'profit', itemsByShop }: {
         {series.length === 0 ? <Empty /> : (
           <>
             <Sparkline points={series.map((p) => p.sales_minor ?? 0)} label={`Sales by ${data.group ?? 'day'}, ${money(totals.sales_minor ?? 0)} in all`} />
-            <div className="table-wrap" tabIndex={0}><table>
-              <thead><tr><th>{periodName}</th>{!phone && <th className="num">Number</th>}<th className="num">Sales</th>{profit && <th className="num">Profit</th>}</tr></thead>
+            <WideTable label="Over time" heads={[periodName, 'Sales']} rows={series.map((p) => ({
+              key: p.period_start ?? '',
+              title: showDate(p.period_start),
+              note: salesWord(p.sale_count ?? 0),
+              amount: money(p.sales_minor ?? 0),
+              state: profit ? `Profit ${moneyOrNone(p.gross_profit_minor)}` : undefined,
+            }))}><table>
+              <thead><tr><th>{periodName}</th><th className="num">Number</th><th className="num">Sales</th>{profit && <th className="num">Profit</th>}</tr></thead>
               <tbody>
                 {series.map((p) => (
                   <tr key={p.period_start}>
-                    <td>{showDate(p.period_start)}{phone && <><br /><span className="hint">{p.sale_count} {p.sale_count === 1 ? 'sale' : 'sales'}</span></>}</td>
-                    {!phone && <td className="num">{p.sale_count}</td>}
+                    <td>{showDate(p.period_start)}</td>
+                    <td className="num">{p.sale_count}</td>
                     <td className="num">{money(p.sales_minor ?? 0)}</td>
                     {profit && <td className="num">{moneyOrNone(p.gross_profit_minor)}</td>}
                   </tr>
                 ))}
               </tbody>
-            </table></div>
+            </table></WideTable>
           </>
         )}
       </Section>}

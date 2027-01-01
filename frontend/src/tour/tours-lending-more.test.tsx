@@ -8,6 +8,7 @@ import type { SmsSettings, SmsTemplate } from '../api/sms';
 import type { SavingsAccount } from '../api/savings';
 import { StaffHome } from '../areas/staff/home';
 import { Approvals } from '../areas/staff/approvals';
+import { MyRequests } from '../areas/staff/my-requests';
 import { Insights } from '../areas/staff/insights/page';
 import { CollateralForm } from '../areas/staff/lending/collateral-form';
 import { ExistingLoansPage } from '../areas/staff/lending/existing-loans';
@@ -72,6 +73,8 @@ const PAYMENTS_READER = person('Test Reader 03', ['core.payments.read', 'core.pa
 const PAYMENTS_MANAGER = { ...person('Test Accountant 01', ['core.payments.read', 'core.payments.manage']), all_branches: true } as Me;
 const LOAN_READER = person('Test Reader 04', ['lending.loans.read']);
 const ASKER = person('Test Asker 01', ['core.approvals.read', 'core.settings.read', 'core.notifications.read']);
+// Sends write-offs for approval and cannot open the approvals (issue #1850).
+const SENDER = { ...person('Test Sender 01', ['lending.loans.read', 'lending.loans.write_off_request']), asks_approval: true } as Me;
 // The owner of a shop (issue #485): Home shows the shop's summary cards.
 const SHOP_OWNER = { ...mockMe('admin'), full_name: 'Test Shop Owner 01', modules: ['retail'], permission_scopes: undefined, branches } as Me;
 
@@ -119,6 +122,8 @@ function seed(client: QueryClient, me: Me): void {
   client.setQueryData(['approvals', branch], {
     items: [{ id: 'ap1', action_type: 'refund', amount_minor: 50000, currency: 'UGX', requested_by: 'u9', requested_by_name: 'Test Clerk 09', requested_at: '2026-10-01T08:00:00Z', can_decide: true, can_cancel: false }],
   });
+  client.setQueryData(['approvals', 'mine'], { items: [] });
+  client.setQueryData(['approvals', 'closed'], { items: [] });
   client.setQueryData(['payments', 'unallocated', 'open'], { pages: [{ items: [] }], pageParams: [''] });
   // Issue #940: typed as the report before the first run, which has no `run` (the contract has it optional, not null).
   client.setQueryData(['payments', 'reconciliation'], as<PaymentReconciliation>({ counts_by_kind: {}, findings: [], findings_truncated: false }));
@@ -182,6 +187,8 @@ function screen(path: string): ReactElement {
       return <InvestmentsGate title="Certificate"><CertificateBody investmentId="i1" /></InvestmentsGate>;
     case '/staff':
       return <StaffHome />;
+    case '/staff/my-requests':
+      return <MyRequests />;
     case '/staff/approvals':
       return <Approvals />;
     case '/staff/insights':
@@ -235,6 +242,7 @@ const AUDIENCE: Record<string, Me[]> = {
   'page-investment-certificate': [OWNER, INVESTMENT_READER],
   'page-staff-home': [OWNER, ASKER, SHOP_OWNER],
   'page-approvals': [OWNER, ASKER],
+  'page-my-requests': [SENDER],
   'page-insights': [OWNER],
   'page-payments': [OWNER, ASKER],
   'page-unallocated': [PAYMENTS_READER],

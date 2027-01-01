@@ -83,8 +83,11 @@ class CashStepsService {
         }
     }
 
-    /** What was opened above the step. */
-    record Opened(UUID categoryId, UUID itemId, UUID personId) {}
+    /**
+     * What was opened above the step; {@code cashOnly} keeps the expenses paid from the drawer or the repayments in cash, as a line of a
+     * Cash book day counts them (issue #1870).
+     */
+    record Opened(UUID categoryId, UUID itemId, UUID personId, boolean cashOnly) {}
 
     /** A row of one branch, before the branches are put together. */
     private record Part(
@@ -175,6 +178,15 @@ class CashStepsService {
             opened(where, params, "t.item_id", "item", opened.itemId());
         }
         opened(where, params, source.person, "person", opened.personId());
+        if (opened.cashOnly()) {
+            where.append(
+                    switch (source) {
+                        case EXPENSES -> " AND t.paid_from = 'cash'";
+                        case REPAYMENTS -> " AND t.method = 'cash'";
+                        default ->
+                            throw invalid("cash_only", "Only expenses and repayments are paid in more than one way.");
+                    });
+        }
         String live = " FILTER (WHERE t.voided_at IS NULL)";
         String sql = "SELECT " + key + " AS k, min(" + label + ") AS label, t.branch_id AS branch, count(*)" + live
                 + " AS n, count(*) FILTER (WHERE t.voided_at IS NOT NULL) AS voided,"

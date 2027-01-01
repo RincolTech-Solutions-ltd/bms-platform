@@ -418,8 +418,9 @@ back to what opened it.
     business, so "not asked" is the usual screen). Asked, the box shows with its
     question and the screen's own rule decides when the action is ready (rule 6). Not asked, the box is not drawn: one small
     "Add a note" button opens it as "Note (optional)", nothing typed never holds the action, and the server keeps its fixed
-    reason. A box that is a rule rather than a reason (the bad-debt write-off, the second reason for discarding one's own
-    offline sale, the duplicate item name, an expense item's explanation) stays as it is and does not use `ReasonField`.
+    reason. Where the words also said "I mean it" (a second item with the same name, issue #1865) the tap says that. A box that is a
+    rule rather than a reason (the second reason for discarding one's own offline sale, an expense item's explanation) stays as it is
+    and does not use `ReasonField`.
 
 ## Add an item under the lines (issue #1048)
 
@@ -634,7 +635,15 @@ back to what opened it.
     rule 52 with the name, or the first card, within 100px of the top, and a loan has one main
     action with the rarer ones under More (issue #1432).
     `loan-top.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.
-    The lines of one saved record (a sale, a receipt, a purchase order, a delivery, a supplier's invoice, credit note or payment, landed costs) are a
+    Every report, statement and count that is a wide table does the same through `WideTable` in that file (issue #1810), which draws the table and, on
+    a phone, its rows: what the row is at the left, the figure a person looks for first at the right (what a buyer owes, the profit of a day, how
+    many to buy), and the figure that explains it under that. `heads` names the two sides where the title does not. **No figure and no link of the table may
+    be missing from the rows.** Up to about five columns all of it stands in the line, and the name is itself the link; with more, the rest opens in
+    place, and there the line has no link in it, since a tap would do two things: the way there is a part or a button under it. What a person must
+    answer (a big drop in a count, a payment that is not ours) is `below`, always in sight, and drawn once. A group heading stays a heading
+    (`GroupedRows`). A new wide report is added to `wide-reports-test-data.tsx`; `wide-reports.dom.test.tsx` holds its rows to its table and
+    `layout/wide-reports.layout.test.ts` measures 412 and 360.
+    The lines of one saved record (a sale, a receipt, a quotation, a customer order, a purchase order, a delivery, a supplier's invoice, credit note or payment, landed costs) are a
     `LineTable` (`frontend/src/app/ui/LineTable.tsx`, issue #1795). Under 720px on a screen each line has the shape it has on Sell: the item with its
     total at the right, "2 x UGX 1,000" under it, then what else is said of it, each on a line behind its name. With very large text the price
     stands on its own line right under its quantity (issue #1811). Only a total that the
@@ -780,7 +789,9 @@ back to what opened it.
 
 64. A settings page is plain rows (issue #1412). Each setting is one `SettingRow` (`frontend/src/app/ui/SettingRow.tsx`): its name on the
     first line, one short line about it under the name, its control at the end, and the whole row is its label, at least 48px high. A setting that
-    counts the moment it is tapped is the rounded switch (`type="switch"`, issue #1795); one that waits for a Save, one of a list, and words a
+    counts the moment it is tapped is the rounded switch (`type="switch"`, issue #1795), and so is what shows, hides or groups a list at once, on any page
+    (Show closed shops, Show ended prices, Group by category; issue #1810): those stand in `ListSwitches`, a row each on a phone and side by side on a wide
+    screen, and the words stay the same on and off. `app/ui/design-guard.test.ts` refuses a tick that says Show, Hide, Include, Only or Group by. One that waits for a Save, one of a list, and words a
     person agrees to are a tick. While it could not be read whether it is on, or not yet, no switch is drawn (`unknown`): an empty one says Off. A
     choice of one is the same row with a round mark, and a number or a time stands in a small box at the end (`SettingBox`). What needs
     more words than one line keeps them behind the info button (`Hint`). Related rows are one card (`rt-card`) under one heading, a

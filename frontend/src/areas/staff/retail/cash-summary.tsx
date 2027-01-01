@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import type { Me } from '../../../api/client';
 import { businessToday, daysBefore, lastDays, retail, type CashDailyRow } from '../../../api/retail';
 import { showRange } from '../../../app/ui/PeriodPicker';
 import { ExportButton } from '../../../app/ui/ExportButton';
@@ -90,9 +91,9 @@ export function DayCard({ row, shop, links = {}, children }: { row: CashDailyRow
       {voided('Withdrawals voided', row.withdrawal_voids_minor)}
       <Line label="Stock bought with cash, at buying price" minor={row.cash_purchases_minor} />
       <Line label="Savings set aside" minor={row.savings_minor} to={at(links.savings)} />
-      <Line label="Expenses" minor={row.expenses_minor} to={at(links.expenses)} />
+      <Line label="Expenses" minor={row.expenses_minor} to={at(links.expenses, { paid: 'cash' })} />
       <Line label="Advances paid out" minor={row.advances_out_minor} to={at(links.advances, { tab: 'all' })} />
-      <Line label="Advance repayments received" minor={row.repayments_in_minor} to={at(links.advances, { tab: 'repayments' })} />
+      <Line label="Advance repayments received" minor={row.repayments_in_minor} to={at(links.advances, { tab: 'repayments', paid: 'cash' })} />
       <Line label="Withdrawals from the bank" minor={row.withdrawals_in_minor} to={at(links.withdrawals)} />
       <Line label="Banked" minor={row.banked_minor} to={at(links.banked)} />
       <Line label="Other changes" minor={row.other_movements_minor} />
@@ -317,6 +318,21 @@ function QuietDay({ day, onDays }: { day: string; onDays: (range: { from: string
   );
 }
 
+/** Where each line of a day goes, for the screens this person may open. */
+export function cashDayLinks(me: Me): DayLinks {
+  const reach = (screen: RetailScreen, to: string) => (canUse(me, screen) ? to : undefined);
+  return {
+    sales: reach('salesHistory', '/staff/retail/sales'),
+    expenses: reach('expensesReport', '/staff/retail/expenses-report'),
+    advances: reach('advances', '/staff/retail/advances'),
+    withdrawals: reach('withdrawals', '/staff/retail/withdrawals'),
+    // Issue #1870: the banking records, whose total for a day is what was banked; a person who may not record the banking (the Banking
+    // screen is the till's) keeps the Banking report, which says the same day's banking.
+    banked: reach('banking', '/staff/retail/banking') ?? reach('bankingReport', '/staff/retail/banking-report'),
+    savings: reach('savings', '/staff/retail/savings'),
+  };
+}
+
 export function CashSummary() {
   const { me } = useStaff();
   const chosen = useReadScope();
@@ -362,16 +378,7 @@ export function CashSummary() {
   });
   const offline = useReportOffline();
   const rows = report.data?.items ?? [];
-  const reach = (screen: RetailScreen, to: string) => (canUse(me, screen) ? to : undefined);
-  const links: DayLinks = {
-    sales: reach('salesHistory', '/staff/retail/sales'),
-    expenses: reach('expensesReport', '/staff/retail/expenses-report'),
-    advances: reach('advances', '/staff/retail/advances'),
-    withdrawals: reach('withdrawals', '/staff/retail/withdrawals'),
-    // Issue #1870: the banking records, whose total for a day is what was banked; the Banking report says what is still to bank.
-    banked: reach('banking', '/staff/retail/banking'),
-    savings: reach('savings', '/staff/retail/savings'),
-  };
+  const links = cashDayLinks(me);
   return (
     <Gate screen="cashSummary" title="Cash book">
       <PageDays from={days.from} to={days.to} named={picked === 'year' ? LAST_YEAR : undefined} tour="cash-window" extra={byLevels ? [{ label: LAST_YEAR, ...year }] : undefined} onChange={setDays} />

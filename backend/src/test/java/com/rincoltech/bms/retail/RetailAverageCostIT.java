@@ -255,6 +255,32 @@ class RetailAverageCostIT extends IntegrationTest {
         assertThat(average(hq, ribbon)).isEqualTo(702);
     }
 
+    /**
+     * ADR-079 decision 6, pinned for issue #1865, which puts the buying price in Change: what is typed is the last price paid. It is
+     * in the price history with the old and the new one, and neither the average nor what the stock is worth moves.
+     */
+    @Test
+    void aBuyingPriceTypedByHandIsTheLastPaidAndMovesNoAverage() {
+        UUID lamp = api.product("AVG-LAMP", 1_000, 3_000);
+        restocked(hq, lamp, null, "10", 1_000);
+        long worth = valuation(hq);
+        ResponseEntity<JsonNode> changed = api.editPrices(lamp, Map.of("cost_minor", 1_400), ADMIN);
+        assertThat(changed.getStatusCode()).as("%s", changed.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(lastPaid(lamp)).isEqualTo(1_400);
+        assertThat(average(hq, lamp)).isEqualTo(1_000);
+        assertThat(valuation(hq)).isEqualTo(worth);
+        JsonNode history =
+                api.get("/products/" + lamp + "/price-history", ADMIN).getBody().get("items");
+        JsonNode last = history.get(history.size() - 1);
+        assertThat(last.get("source").asString()).isEqualTo("manual");
+        assertThat(last.get("old_cost_minor").asLong()).isEqualTo(1_000);
+        assertThat(last.get("new_cost_minor").asLong()).isEqualTo(1_400);
+        assertThat(last.get("new_sell_minor").asLong()).isEqualTo(3_000);
+        assertThat(lineCost(sell(hq, lamp, null, "1", 3_000)))
+                .as("a sale is still costed at the average")
+                .isEqualTo(1_000);
+    }
+
     /** ADR-079 decision 4: a transfer leaves the source at its average and that cost re-averages the destination. */
     @Test
     void aTransferCarriesItsCostToTheDestinationsAverage() {

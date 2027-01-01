@@ -28,7 +28,7 @@ const getSale = vi.fn();
 
 vi.mock('@tanstack/react-router', async (original) => {
   const real = await original<typeof import('@tanstack/react-router')>();
-  return { ...real, Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
+  return { ...real, Link: ({ children, to, hash }: { children: unknown; to: string; hash?: string }) => <a href={hash ? `${to}#${hash}` : to}>{children as never}</a> };
 });
 
 vi.mock('../../../api/retail', async (original) => {
@@ -509,7 +509,7 @@ describe('voiding a sale', () => {
     const waiting = await screen.findByTestId('approval-waiting');
     expect(waiting.getAttribute('role')).toBe('status');
     expect(waiting.textContent).toContain('Deleting this sale waits for an administrator.');
-    expect(waiting.querySelector('a')?.getAttribute('href')).toBe('/staff/approvals');
+    expect(waiting.querySelector('a')?.getAttribute('href')).toBe('/staff/my-requests#approval-a1');
     expect(screen.queryByRole('button', { name: 'Delete this sale' })).toBeNull();
   });
 

@@ -525,7 +525,7 @@ describe('All branches (#144)', () => {
   });
 
   it('says once that an item is below zero in one of the shops (review of #1559)', () => {
-    const total = /<strong>.*?<\/td>/.exec(renderToString(<AllBranchesTable data={data} showCost={false} />))?.[0] ?? '';
+    const total = /<td[^>]*><strong>.*?<\/td>/.exec(renderToString(<AllBranchesTable data={data} showCost={false} />))?.[0] ?? '';
     expect(total).toContain('Below zero in a shop');
     expect(total).not.toContain('Negative');
   });

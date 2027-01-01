@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { businessToday, lastDays, retail, type DailyProfit, type DailyProfitRow, type Valuation } from '../../../api/retail';
+import { ListSwitches, SettingRow } from '../../../app/ui/SettingRow';
 import { showDate, showPercent, showQty } from './maths';
 import { SkeletonList } from '../../../components/states';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
@@ -13,10 +14,11 @@ import { needsOf } from './permissions';
 import { ReportToolsSlot, showRange } from '../../../app/ui/PeriodPicker';
 import { Hint } from '../../../app/ui/Hint';
 import { PeriodButton } from '../../../app/ui/ReportHead';
-import { GroupControls, GroupedBodies, useCategoryGroups } from './category-groups';
+import { GroupControls, GroupedBodies, GroupedRows, useCategoryGroups } from './category-groups';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable, type PhoneRow } from '../../../app/ui/PhoneRows';
 
 // Stock value (FR-RET-09) is a stock read; the value at buying price arrives with the buying prices (ADR-247), the value at
 // selling price and the expected profit only with retail.profit.read.
@@ -115,7 +117,6 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
   const categories = valuation.categories ?? [];
   const { withCost, withSales } = columnsOf([valuation, ...categories, ...(valuation.rows ?? [])]);
   const withProfit = withCost && withSales;
-  const phone = useIsPhone();
   const rows = valuation.rows ?? [];
   const hidden = rows.length > 0 && ![valuation, ...(valuation.branches ?? []), ...rows].some((x) => hasCost(x) || hasSales(x));
   // By item sits under one header per category with its count and stock at selling price (rule 1, issue #798): only the
@@ -126,8 +127,7 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
       ? `${money(items.reduce((sum, r) => sum + (r.expected_sales_minor ?? 0), 0))} at selling price`
       : `${money(items.reduce((sum, r) => sum + (r.value_at_cost_minor ?? 0), 0))} at buying price`),
   });
-  const costColumn = withCost && (!phone || !withSales);
-  const columns = 1 + (phone ? 0 : 1) + Number(costColumn) + Number(withSales) + (withProfit ? (phone ? 1 : 2) : 0);
+  const columns = 2 + Number(withCost) + Number(withSales) + (withProfit ? 2 : 0);
   // One stock row of By item, drawn the same in the grouped and the flat body.
   const row = (r: (typeof rows)[number]) => (
     <tr key={`${r.branch_id}-${r.product_id}`}>
@@ -135,20 +135,30 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
         <ToStock item={r.product_id} branch={r.branch_id}>{r.description}</ToStock>
         {!g.active && <><br /><CategoryLabel category={r.category} /></>}
         {nameOf && <><br /><span className="hint"><ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock></span></>}
-        {phone && <><br /><span className="hint">{showQty(r.qty ?? '0')} in stock<Amounts>{withProfit && r.value_at_cost_minor !== undefined ? `. At buying price ${money(r.value_at_cost_minor)}` : ''}</Amounts></span></>}
       </td>
-      {!phone && <td className="num">{showQty(r.qty ?? '0')}</td>}
-      {costColumn && <td className="num">{r.value_at_cost_minor !== undefined ? money(r.value_at_cost_minor) : ''}</td>}
+      <td className="num">{showQty(r.qty ?? '0')}</td>
+      {withCost && <td className="num">{r.value_at_cost_minor !== undefined ? money(r.value_at_cost_minor) : ''}</td>}
       {withSales && <td className="num">{r.expected_sales_minor !== undefined ? money(r.expected_sales_minor) : ''}</td>}
-      {withProfit && (
-        <td className="num">
-          <Amounts>{r.expected_profit_minor !== undefined ? money(r.expected_profit_minor) : ''}</Amounts>
-          {phone && r.expected_profit_minor !== undefined && <><br /><span className="hint">{showPercent(r.expected_profit_bp)}</span></>}
-        </td>
-      )}
-      {withProfit && !phone && <td className="num">{r.expected_profit_minor !== undefined ? showPercent(r.expected_profit_bp) : ''}</td>}
+      {withProfit && <td className="num">{r.expected_profit_minor !== undefined ? money(r.expected_profit_minor) : ''}</td>}
+      {withProfit && <td className="num">{r.expected_profit_minor !== undefined ? showPercent(r.expected_profit_bp) : ''}</td>}
     </tr>
   );
+  // The same row on a phone: what the stock sells for, or what it was bought for where only that was sent, and the profit under it.
+  const line = (r: (typeof rows)[number]): PhoneRow => ({
+    key: `${r.branch_id}-${r.product_id}`,
+    title: <ToStock item={r.product_id} branch={r.branch_id}>{r.description}</ToStock>,
+    note: (
+      <>
+        {!g.active && r.category && <span className="rt-line">{r.category}</span>}
+        {nameOf && <span className="rt-line"><ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock></span>}
+        <span className="rt-line">{showQty(r.qty ?? '0')} in stock{withProfit && r.expected_profit_minor !== undefined ? `, profit ${showPercent(r.expected_profit_bp)}` : ''}</span>
+        {withSales && r.value_at_cost_minor !== undefined && <span className="rt-line">Cost <Amounts>{money(r.value_at_cost_minor)}</Amounts></span>}
+      </>
+    ),
+    amount: withSales ? (r.expected_sales_minor !== undefined ? money(r.expected_sales_minor) : undefined) : r.value_at_cost_minor !== undefined ? money(r.value_at_cost_minor) : undefined,
+    state: withProfit && r.expected_profit_minor !== undefined ? `Profit ${money(r.expected_profit_minor)}` : undefined,
+  });
+  const heads: [string, string] = ['Item', withSales ? 'At selling price' : 'At buying price'];
   if (hidden) return <div role="note" className="alert alert-info" data-tour="valuation-total"><p>You do not see the stock value at this shop.</p></div>;
   return (
     <>
@@ -161,19 +171,19 @@ export function ValuationTable({ valuation, nameOf }: { valuation: Valuation; na
       )}
       <h2>By item</h2>
       <GroupControls state={g} />
-      <div className="table-wrap" tabIndex={0}><table>
+      <WideTable label="By item" heads={withCost || withSales ? heads : undefined} rows={rows.map(line)} drawn={g.active ? <GroupedRows state={g} rowOf={line} /> : undefined}><table>
         <thead>
           <tr>
             <th>Item</th>
-            {!phone && <th className="num">Qty</th>}
-            {costColumn && <th className="num">At buying price</th>}
+            <th className="num">Qty</th>
+            {withCost && <th className="num">At buying price</th>}
             {withSales && <th className="num">At selling price</th>}
-            {withProfit && <th className="num">{phone ? 'Profit' : 'Expected profit'}</th>}
-            {withProfit && !phone && <th className="num">Profit %</th>}
+            {withProfit && <th className="num">Expected profit</th>}
+            {withProfit && <th className="num">Profit %</th>}
           </tr>
         </thead>
         {g.active ? <GroupedBodies state={g} colSpan={columns} renderRow={row} /> : <tbody>{rows.map(row)}</tbody>}
-      </table></div>
+      </table></WideTable>
     </>
   );
 }
@@ -194,7 +204,7 @@ export function BranchTotals({ valuation, nameOf }: { valuation: Valuation; name
 
 export function ValuationPage() {
   const { all, branchId } = useBranchView();
-  // ADR-041 amendment (issue #1582): a closed shop is left out of the stock totals unless Show closed shops is ticked.
+  // ADR-041 amendment (issue #1582): a closed shop is left out of the stock totals unless Show closed shops is on.
   const [showClosed, setShowClosed] = useState(false);
   const includeClosed = all && showClosed;
   const valuation = useQuery({
@@ -214,11 +224,9 @@ export function ValuationPage() {
           {/* Issue #1311 (ADR-196): Export takes the shop on screen, and closed shops only while they are shown (issue #1582); cost only where this person may see it. */}
           <ExportButton exportKey="retail.export.valuation" what={`the stock value on screen, every item${all && !showClosed && hidden > 0 ? ', without closed shops' : ''}`} params={{ branch_id: !all && branchId ? [branchId] : undefined, include_closed: includeClosed ? 'yes' : undefined }} />
           {all && (showClosed || hidden > 0) && (
-            <label style={{ fontWeight: 400 }}>
-              <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
-              Show closed shops
-              {!showClosed && <span className="hint"> ({hidden} closed {hidden === 1 ? 'shop' : 'shops'} with stock left out)</span>}
-            </label>
+            <ListSwitches>
+              <SettingRow type="switch" title="Show closed shops" hint={showClosed ? undefined : `${hidden} closed ${hidden === 1 ? 'shop' : 'shops'} with stock left out`} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+            </ListSwitches>
           )}
           <div data-tour="valuation-figures">
           <Problem error={valuation.error} />
@@ -246,49 +254,59 @@ const none = (): Figures => ({ sold: 0, received: 0, sales: 0, cost: 0, usage: 0
 function FiguresTable({ label, rows, onPayment }: { label: string; rows: { key: string; name: string; f: Figures }[]; onPayment?: boolean }) {
   // Debts written off (ADR-043) get a column only once there is one, so a shop that never writes a debt off sees no new column.
   const withBad = rows.some((r) => r.f.bad !== 0);
-  // On a phone the cost and usage go under the name, so Sales and Profit stay in view.
+  // On a phone a row is its profit with the sales under it, and what the profit is made of opens in place (issue #1810).
   const phone = useIsPhone();
   // Issue #1410: on a phone a figure of UGX 0 is left out of the lines under the name, and so is a row with nothing in it.
   const empty = (f: Figures) => Object.values(f).every((minor) => minor === 0);
   const shown = phone ? rows.filter((r) => !empty(r.f)) : rows;
   const left = rows.length - shown.length;
   const lines = (f: Figures) => [
-    onPayment && { word: 'Sold', minor: f.sold }, { word: 'Cost', minor: f.cost }, { word: 'Usage', minor: f.usage }, { word: 'Debts written off', minor: f.bad }, { word: 'Stock count difference', minor: f.difference },
+    onPayment && { word: 'Sold', minor: f.sold }, onPayment && { word: 'Counted for profit', minor: f.sales }, { word: 'Cost', minor: f.cost }, { word: 'Usage', minor: f.usage }, { word: 'Debts written off', minor: f.bad }, { word: 'Stock count difference', minor: f.difference },
   ].filter((l): l is { word: string; minor: number } => l !== false && l !== undefined && l.minor !== 0);
   const quiet = left > 0 && <p className="hint">Nothing sold or spent {label === 'Day' ? `on ${left === 1 ? '1 of these days' : `${left} of these days`}` : `at ${left === 1 ? '1 branch' : `${left} branches`}`}.</p>;
   if (shown.length === 0) return quiet || null;
   return (
     <>
-    <div className="table-wrap" tabIndex={0}><table>
+    <WideTable label={label} heads={[label, 'Profit']} rows={shown.map(({ key, name, f }) => {
+      const made = lines(f);
+      return {
+        key,
+        title: name,
+        note: f.profit < 0 ? 'Loss' : undefined,
+        amount: money(f.profit),
+        state: onPayment ? `Received ${money(f.received)}` : `Sales ${money(f.sales)}`,
+        parts: made.length > 0 ? made.map((l): [string, string] => [l.word, money(l.minor)]) : undefined,
+      };
+    })}><table>
       <thead>
         <tr>
           <th>{label}</th>
-          {onPayment && !phone && <th className="num">Sold</th>}
+          {onPayment && <th className="num">Sold</th>}
           {onPayment && <th className="num">Received</th>}
           <th className="num">{onPayment ? 'Counted for profit' : 'Sales'}</th>
-          {!phone && <th className="num">Cost of goods sold</th>}
-          {!phone && <th className="num">Usage</th>}
-          {withBad && !phone && <th className="num">Debts<br />written off</th>}
-          {!phone && <th className="num">Stock count<br />difference</th>}
+          <th className="num">Cost of goods sold</th>
+          <th className="num">Usage</th>
+          {withBad && <th className="num">Debts<br />written off</th>}
+          <th className="num">Stock count<br />difference</th>
           <th className="num">Profit</th>
         </tr>
       </thead>
       <tbody>
         {shown.map(({ key, name, f }) => (
           <tr key={key}>
-            <td>{name}{phone && lines(f).map((l) => <span key={l.word} className="hint rt-line">{l.word} <Amounts>{money(l.minor)}</Amounts></span>)}</td>
-            {onPayment && !phone && <td className="num">{money(f.sold)}</td>}
+            <td>{name}</td>
+            {onPayment && <td className="num">{money(f.sold)}</td>}
             {onPayment && <td className="num">{money(f.received)}</td>}
             <td className="num">{money(f.sales)}</td>
-            {!phone && <td className="num">{money(f.cost)}</td>}
-            {!phone && <td className="num">{money(f.usage)}</td>}
-            {withBad && !phone && <td className="num">{money(f.bad)}</td>}
-            {!phone && <td className="num">{money(f.difference)}</td>}
+            <td className="num">{money(f.cost)}</td>
+            <td className="num">{money(f.usage)}</td>
+            {withBad && <td className="num">{money(f.bad)}</td>}
+            <td className="num">{money(f.difference)}</td>
             <td className="num"><Amounts>{money(f.profit)}</Amounts>{f.profit < 0 ? ' (loss)' : ''}</td>
           </tr>
         ))}
       </tbody>
-    </table></div>
+    </table></WideTable>
     {quiet}
     </>
   );

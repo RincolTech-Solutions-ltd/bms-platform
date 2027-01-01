@@ -28,6 +28,12 @@ export function SettingRow({ title, hint, type = 'checkbox', group, unknown = fa
   );
 }
 
+/**
+ * Switches over a list, that show, hide or group it at once (issue #1810): on a phone a row each, as on a settings page; on a wide screen side by
+ * side, each switch beside its words.
+ */
+export const ListSwitches = ({ children }: { children: ReactNode }) => <div className="list-switches">{children}</div>;
+
 /** A number or another short value, typed in a small box at the end of its row; what is wrong with it stands under the row. */
 export function SettingBox({ id, title, hint, problem, ...input }: Input & { id: string; title: string; hint?: ReactNode; problem?: string | null }) {
   const about = [hint && `${id}-hint`, problem && `${id}-problem`].filter(Boolean).join(' ');

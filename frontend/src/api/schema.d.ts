@@ -28,8 +28,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's own requests, of any branch, that ended stale in the last 7 days because of somebody else and were not asked for again by them, with the reason in decision_note */
+        /** The caller's own requests, of any branch, that ended stale in the last 7 days, not by their own change of the record, and were not asked for again by them, with the reason in decision_note */
         get: operations["listClosedApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own requests that wait now, newest first, in the branches they work at */
+        get: operations["listMyApprovals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6592,7 +6609,7 @@ export interface paths {
         };
         /**
          * Expenses, newest first
-         * @description ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         * @description cash_only keeps the expenses paid from the drawer, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["listRetailExpenses"];
         put?: never;
@@ -8384,7 +8401,7 @@ export interface paths {
         };
         /**
          * Every repayment of the advances, newest entered first, with the advance and who repaid (issue #1277)
-         * @description Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         * @description Dated by paid_on (from and to); voided repayments are listed and marked. cash_only keeps the repayments in cash, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["listRetailRepayments"];
         put?: never;
@@ -8555,7 +8572,7 @@ export interface paths {
         };
         /**
          * One step of a cash list opened by its levels, each row with what it comes to (issue #1868, FR-RET-158)
-         * @description list is expenses, savings, bankings, withdrawals, advances or repayments (dated by paid_on, under the person who repaid); level is branch, person (who entered the record), year, month or day, and category or item for expenses. branch_id, from, to, category_id, item_id and person_id are what was opened above; the nil id opens the records that name none. Voided records are counted apart and in no total; a savings row has no total where the caller may not see one of its amounts (ADR-115). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         * @description list is expenses, savings, bankings, withdrawals, advances or repayments (dated by paid_on, under the person who repaid); level is branch, person (who entered the record), year, month or day, and category or item for expenses. branch_id, from, to, category_id, item_id and person_id are what was opened above; the nil id opens the records that name none. cash_only keeps the expenses paid from the drawer or the repayments in cash, as the Cash book counts them (issue #1870); another list with it is a field problem. Voided records are counted apart and in no total; a savings row has no total where the caller may not see one of its amounts (ADR-115). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["getRetailCashSteps"];
         put?: never;
@@ -12058,7 +12075,7 @@ export interface components {
              * @description Each variant's cost unless it has its own. A variant left with none or 0 is refused with 422 cost_required (issue #1161, ADR-174)
              */
             cost_minor?: number;
-            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name */
+            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name */
             duplicate_reason?: string;
             /** @description The item's name, as Baby romper */
             name: string;
@@ -12097,7 +12114,7 @@ export interface components {
              */
             cost_minor?: number;
             description: string;
-            /** @description Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason of at least 5 characters, stored on the product. Without it that is refused with 422 duplicate_product_name. */
+            /** @description Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason, stored on the product: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name. */
             duplicate_reason?: string;
             /** @description Issue #689 (ADR-106): packages made with the item in its transaction, checked as POST /products/{id}/units checks them; all are saved with the item or none is */
             packs?: components["schemas"]["RetailPackRequest"][];
@@ -15385,6 +15402,8 @@ export interface components {
         };
         Me: {
             all_branches?: boolean;
+            /** @description True when the user may send something that the approval rules put to a second person, or a request of theirs still waits (issue #1850): the PWA offers My requests only then */
+            asks_approval?: boolean;
             branches?: components["schemas"]["MeBranch"][];
             /**
              * Format: int32
@@ -20438,7 +20457,7 @@ export interface components {
              * @description The item's category; by default the first item's
              */
             category_id?: string;
-            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name */
+            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name */
             duplicate_reason?: string;
             items: components["schemas"]["RetailJoinItem"][];
             /** @description The item's name; required for a new item */
@@ -20812,7 +20831,7 @@ export interface components {
             /** @description The colour or print of the stock the item holds now */
             colour?: string;
             colours?: string[];
-            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name */
+            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name */
             duplicate_reason?: string;
             /** @description The size of the stock the item holds now */
             size?: string;
@@ -23707,6 +23726,8 @@ export interface components {
             voided_at?: string;
             /** Format: uuid */
             voided_by?: string;
+            /** @description Issue #1850: what was asked for on this sale and waits for approval now (its deletion, a return, writing it off); on the read of one sale only, absent when nothing waits */
+            waiting?: components["schemas"]["RetailSaleWaiting"][];
             write_off?: components["schemas"]["RetailSaleWriteOffInfo"];
         };
         /** @description Something that changed while a sale was offline (ADR-067) */
@@ -24042,6 +24063,14 @@ export interface components {
             voided_by?: string;
             /** Format: date */
             voided_on?: string;
+        };
+        /** @description Issue #1850: what was asked for on this sale and waits for approval now (its deletion, a return, writing it off); on the read of one sale only, absent when nothing waits */
+        RetailSaleWaiting: {
+            /** @description retail_sale_void, retail_sale_return or retail_sale_write_off */
+            action_type?: string;
+            /** Format: uuid */
+            approval_id?: string;
+            may_cancel?: boolean;
         };
         /** @description A credit sale whose unpaid part was written off as a loss */
         RetailSaleWriteOffInfo: {
@@ -26683,8 +26712,8 @@ export interface components {
             write_off?: components["schemas"]["RetailWriteOff"];
         };
         RetailWriteOffRequest: {
-            /** @description Why the debt is written off; at least 5 characters, kept with the write-off and in the audit */
-            reason: string;
+            /** @description Why the debt is written off, kept with the write-off and in the audit. At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Written off' is kept (ADR-148) */
+            reason?: string;
         };
         ReversalRequestOutcome: {
             /** Format: uuid */
@@ -28017,7 +28046,7 @@ export interface components {
         UpdateRetailFamilyRequest: {
             /** Format: uuid */
             category_id?: string;
-            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name */
+            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name */
             duplicate_reason?: string;
             name?: string;
         };
@@ -28034,7 +28063,7 @@ export interface components {
              */
             code?: string;
             description?: string;
-            /** @description Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason of at least 5 characters, stored on the product. Without it that is refused with 422 duplicate_product_name. */
+            /** @description Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason, stored on the product: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name. */
             duplicate_reason?: string;
             /** Format: uuid */
             unit_id?: string;
@@ -28203,6 +28232,26 @@ export interface operations {
         };
     };
     listClosedApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPage"];
+                };
+            };
+        };
+    };
+    listMyApprovals: {
         parameters: {
             query?: never;
             header?: never;
@@ -39177,6 +39226,7 @@ export interface operations {
                 category_id?: string;
                 item_id?: string;
                 include_voided?: boolean;
+                cash_only?: boolean;
                 limit?: number;
                 cursor?: string;
             };
@@ -42477,6 +42527,7 @@ export interface operations {
                 party_id?: string;
                 from?: string;
                 to?: string;
+                cash_only?: boolean;
                 limit?: number;
                 cursor?: string;
             };
@@ -42704,6 +42755,7 @@ export interface operations {
                 category_id?: string;
                 item_id?: string;
                 person_id?: string;
+                cash_only?: boolean;
             };
             header?: never;
             path?: never;

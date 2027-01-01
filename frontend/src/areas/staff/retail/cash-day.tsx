@@ -29,7 +29,7 @@ export interface DayLine { label: string; minor: number; to?: DayLink }
 
 /**
  * Issue #1870: each line of a day opens its list on that day, in that shop, so the total there is the amount tapped, and Back returns to
- * the day. `more` narrows it further: cash only for the cash sales, the repayments among the advances.
+ * the day. `more` narrows it further: cash only for the cash sales, the expenses and the repayments, the repayments among the advances.
  */
 export function onTheDay(to: string | undefined, row: CashDailyRow, more: Record<string, string> = {}): DayLink | undefined {
   if (!to || !row.business_date) return undefined;
@@ -49,7 +49,8 @@ export function dayLines(row: CashDailyRow, links: DayLinks = {}): { inside: Day
     inside: [
       // All sales has no filter for the payments on credit sales and the delivery fees taken in cash: cash only is the nearest it has.
       ...line('Cash sales and payments', row.cash_takings_minor, at(links.sales, { paid: 'cash' })),
-      ...line('Advance repayments received', row.repayments_in_minor, at(links.advances, { tab: 'repayments' })),
+      // The line counts the repayments in cash only, and the expenses paid from the drawer only: their lists are narrowed the same way.
+      ...line('Advance repayments received', row.repayments_in_minor, at(links.advances, { tab: 'repayments', paid: 'cash' })),
       ...line('Withdrawals from the bank', row.withdrawals_in_minor, at(links.withdrawals)),
       ...voided('Expenses voided', row.expense_voids_minor),
       ...voided('Advances voided', row.advance_voids_minor),
@@ -58,7 +59,7 @@ export function dayLines(row: CashDailyRow, links: DayLinks = {}): { inside: Day
     ],
     outside: [
       ...line('Banked', row.banked_minor, at(links.banked)),
-      ...line('Expenses', row.expenses_minor, at(links.expenses)),
+      ...line('Expenses', row.expenses_minor, at(links.expenses, { paid: 'cash' })),
       ...line('Savings set aside', row.savings_minor, at(links.savings)),
       ...line('Stock bought with cash, at buying price', row.cash_purchases_minor),
       ...line('Advances paid out', row.advances_out_minor, at(links.advances, { tab: 'all' })),

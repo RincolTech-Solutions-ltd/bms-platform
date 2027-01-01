@@ -3,7 +3,7 @@ import { foldText } from '../../app/ui/fold';
 import { mayCreateMember } from './lending/member-permissions';
 import { mayApply, showPerformance } from './lending/permissions';
 import { staffAreas } from './menu';
-import { CATALOGUE_LINKS, canUse, screensFor, showRetail } from './retail/permissions';
+import { CATALOGUE_LINKS, MINIMUM_PROFIT, canUse, maySetMinimumProfit, screensFor, showRetail } from './retail/permissions';
 import { moneyLinks } from './tabs';
 import { canManageUsers } from './users/state';
 
@@ -31,6 +31,7 @@ export interface Feature {
 /** The everyday words of each screen, by its path. A screen with none is still found by its name and hint. */
 export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff': ['home', 'dashboard', 'start', 'today'],
+  '/staff/my-requests': ['approval', 'waiting', 'sent for approval', 'cancel my request', 'pending', 'refused'],
   '/staff/approvals': ['approve', 'approval', 'inbox', 'pending', 'second person'],
   '/staff/setup/approvals': ['approval rules', 'approval limit', 'second person', 'maker checker', 'threshold'],
   '/staff/lending': ['loan', 'borrow', 'borrower', 'application', 'repayment', 'disburse'],
@@ -124,7 +125,7 @@ export const SYNONYMS: Record<string, readonly string[]> = {
  * The main actions that are a step inside a screen, each opened by the check its screen already makes. Add an item needs the
  * categories screen, whose check includes retail.catalogue.manage, the permission the Add an item button in a category asks for.
  */
-export const ACTIONS: { to: string; label: string; hint: string; may: (me: Me) => boolean; synonyms: readonly string[] }[] = [
+export const ACTIONS: { to: string; hash?: string; label: string; hint: string; may: (me: Me) => boolean; synonyms: readonly string[] }[] = [
   {
     to: '/staff/retail/catalogue/categories',
     label: 'Add an item',
@@ -139,6 +140,8 @@ export const ACTIONS: { to: string; label: string; hint: string; may: (me: Me) =
   { to: '/staff/retail/withdrawals/new', label: 'Add withdrawal', hint: 'Record cash taken out of the bank', may: (me) => showRetail(me) && canUse(me, 'recordWithdrawal'), synonyms: ['add withdrawal', 'record withdrawal', 'cash out'] },
   { to: '/staff/retail/advances/new', label: 'New advance', hint: 'Pay out an advance', may: (me) => showRetail(me) && canUse(me, 'recordAdvance'), synonyms: ['new advance', 'add advance', 'record advance', 'salary advance'] },
   { to: '/staff/retail/advances/repay', label: 'Repay an advance', hint: 'Take money back on an advance', may: (me) => showRetail(me) && canUse(me, 'repayAdvance'), synonyms: ['repay', 'repayment', 'pay back'] },
+  // Issue #1865: no menu row; a part of Retail settings, which asks for its own permission on top, and a link on Prices and stock.
+  { ...MINIMUM_PROFIT, hint: 'The least a sale may bring, by what the item cost', may: (me) => showRetail(me) && maySetMinimumProfit(me), synonyms: ['minimum price', 'lowest price', 'least price', 'least profit', 'smallest profit', 'price floor', 'too low'] },
   // Issue #1145 (ADR-171): no menu row; a step of Margins (its link row), which its two permissions always open, and of a delivery's note.
   { to: '/staff/retail/prices-to-check', label: 'Prices to check', hint: 'Items selling below cost or the minimum profit', may: (me) => showRetail(me) && canUse(me, 'pricesToCheck'), synonyms: ['below cost', 'loss', 'cost went up', 'new price', 'minimum profit'] },
   // Issue #1150 (ADR-177): no menu row; a link row on Purchase orders, whose permission and switch it shares.
@@ -178,7 +181,7 @@ export function featuresFor(me: Me, { sells, ask = false }: { sells: boolean; as
     seen.add(key);
     features.push({ ...f, synonyms: SYNONYMS[key] ?? [] });
   }
-  for (const a of ACTIONS) if (a.may(me)) features.push({ to: a.to, label: a.label, hint: a.hint, synonyms: a.synonyms });
+  for (const a of ACTIONS) if (a.may(me)) features.push({ to: a.to, ...(a.hash ? { hash: a.hash } : {}), label: a.label, hint: a.hint, synonyms: a.synonyms });
   return features;
 }
 

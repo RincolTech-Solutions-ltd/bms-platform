@@ -88,8 +88,10 @@ describe('a report on a phone', () => {
   it('Daily profit leaves out lines of UGX 0 and the days with nothing in them', () => {
     const day = (date: string, sales: number) => ({ date, branch_id: shop, sales_minor: sales, cost_of_sales_minor: sales / 2, usage_cost_minor: 0, stocktake_difference_minor: 0, profit_minor: sales / 2 });
     const { container } = show(<ProfitTable report={{ from: daysBefore(today, 1), to: today, profit_minor: 500, rows: [day(today, 1000), day(daysBefore(today, 1), 0)] } as never} />);
-    expect(container.textContent).not.toContain('UGX 0');
-    expect(container.textContent).toContain('Cost UGX 500');
+    // The full table, which a phone draws on paper only, has every column.
+    const rows = container.querySelector('.phone-rows')?.textContent ?? '';
+    expect(rows).not.toMatch(/UGX 0(?!\d)/);
+    expect(rows).toContain('CostUGX 500');
     expect(container.textContent).toContain('Nothing sold or spent on 1 of these days.');
   });
 

@@ -88,7 +88,7 @@ describe('Group by amount on All sales (issue #983)', () => {
   it('groups by the sale amount, smallest first, with count and total, and the cards under each header', async () => {
     show(<AllSales />);
     await openFilters();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Group by amount' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Group by amount' }));
     await shutFilters();
     await openFilters();
     expect(screen.getByText('The sales under each group are grouped by their sale amount, smallest first.')).toBeTruthy();
@@ -111,7 +111,7 @@ describe('Group by amount on All sales (issue #983)', () => {
     fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
     await shutFilters();
     await openFilters();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Group by amount' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Group by amount' }));
     await shutFilters();
     await openFilters();
     expect(screen.getByText('The sales under each group are grouped by their profit, smallest first.')).toBeTruthy();
@@ -124,7 +124,7 @@ describe('Group by amount on All sales (issue #983)', () => {
   it('closes and opens one group, and all of them', async () => {
     show(<AllSales />);
     await openFilters();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Group by amount' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Group by amount' }));
     await shutFilters();
     fireEvent.click(await screen.findByRole('button', { name: /^October 2026 / }));
     await screen.findByText('Test Buyer Alpha');

@@ -3,7 +3,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { helpCorpus } from '../vite.config';
-import { heldDelivery, keptControls, keptOnShop, keptPlace, largeTextLines, profitRows, savedPurchase, savedSale, sentMessage, waitingOrder, wholeLines } from './phone-faults-checks';
+import { heldDelivery, keptControls, keptOnShop, keptPlace, largeTextLines, ownRequests, profitRows, savedPurchase, savedSale, sentMessage, waitingOrder, wholeLines } from './phone-faults-checks';
 import { SHOP_CAPS } from './shop-caps';
 
 // Issues #1783 and #1795 (docs/ui-rules.md rules 15, 53 and 67), in the whole shop on the retail mock, on a phone of 320, 360 and 412: a long message stays
@@ -49,6 +49,7 @@ const CHECKS: [string, (page: Page, base: string, theme: string) => Promise<stri
   ['the lines of a sale and of an order are whole, the total beside the name', wholeLines],
   ['with larger text the price of a line stays with its quantity, and the arrow with the name', largeTextLines],
   ['a period of Made so far gives each figure a line of its own', profitRows],
+  ['what somebody sent for approval is whole, one tap from the record', ownRequests],
 ];
 
 describe.each([[320, 568], [360, 640], [412, 915]])('on a phone %i by %i', (width, height) => {

@@ -1535,6 +1535,28 @@
       "capabilities": []
     },
     {
+      "path": "/staff/retail/settings#minimum-profit",
+      "label": "Minimum profit by cost",
+      "hint": "The least a sale may bring, by what the item cost",
+      "words": [
+        "minimum price",
+        "lowest price",
+        "least price",
+        "least profit",
+        "smallest profit",
+        "price floor",
+        "too low"
+      ],
+      "needs": [
+        "core.settings.manage",
+        "retail.price.edit"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
       "path": "/staff/retail/stock",
       "label": "My stock",
       "hint": "What is on the shelf",

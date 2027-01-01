@@ -64,7 +64,8 @@ describe('record links at 412px (#336)', () => {
         expect((await el.boundingBox())!.height, `${id}: ${await el.textContent()}`).toBeGreaterThanOrEqual(48);
       }
     }
-    const health = page.getByTestId('health').locator(ALONE);
+    // Its tables are rows on a phone (issue #1810): the names in sight, and not those of the tables kept for paper.
+    const health = page.getByTestId('health').locator(`:is(${ALONE}, .phone-row-title > a.figure-link)`).filter({ visible: true });
     expect(await health.count(), 'health').toBeGreaterThanOrEqual(3);
     for (const el of await health.all()) expect((await el.boundingBox())!.height, `health: ${await el.textContent()}`).toBeGreaterThanOrEqual(48);
     // This page stacks the sections of many pages, so the item page's one bar, fixed at the foot of the screen, stands over a section

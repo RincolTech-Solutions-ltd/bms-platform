@@ -216,7 +216,7 @@ describe('what the grouped stock is worth (issue #1397, FR-RET-143)', () => {
 
   it('says the totals are of the items shown once a filter is on', async () => {
     await grouped();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Show only negative stock' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Show only negative stock' }));
     await heading('All shops: what the items shown are worth');
     expect(document.body.textContent).toContain('Totals for the items shown, not the price of one item.');
     expect(document.body.textContent).not.toContain('Totals for the stock on the shelf');

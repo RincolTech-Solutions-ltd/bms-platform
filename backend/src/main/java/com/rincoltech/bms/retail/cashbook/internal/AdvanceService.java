@@ -222,7 +222,13 @@ class AdvanceService {
     /** Issue #1277: every repayment of the branches in scope, dated by the day it was paid, newest entered first. */
     @Transactional(readOnly = true)
     RepaymentPage listRepayments(
-            List<UUID> branchIds, UUID partyId, LocalDate from, LocalDate to, Integer limit, String cursor) {
+            List<UUID> branchIds,
+            UUID partyId,
+            LocalDate from,
+            LocalDate to,
+            boolean cashOnly,
+            Integer limit,
+            String cursor) {
         List<UUID> filter = CurrentPrincipal.require().branchFilter(CashbookSupport.READ, branchIds);
         int size = support.limit(limit);
         Cursor.Key after = Cursor.decodeKey(cursor).orElse(null);
@@ -231,6 +237,7 @@ class AdvanceService {
                 partyId,
                 from,
                 to,
+                cashOnly,
                 after == null ? null : after.at(),
                 after == null ? null : after.id(),
                 size + 1);

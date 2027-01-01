@@ -34,6 +34,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable } from '../../../app/ui/PhoneRows';
 import { RetailRefused } from '../switched-off';
 import { Reach } from '../../../offline/not-the-internet';
 
@@ -205,9 +206,18 @@ export function StatementView({ statement }: { statement: Statement }) {
   const imported = statement.before_system_start;
   return (
     <div data-testid="statement">
-      <div className="table-wrap" tabIndex={0}>
-        <table>
-          <caption className="hint">From {showDate(statement.from)} to {showDate(statement.to)}</caption>
+      <p className="hint">From {showDate(statement.from)} to {showDate(statement.to)}</p>
+      <WideTable label="Statement" rows={[
+        { key: 'opening', title: 'Opening balance', amount: money(statement.opening_minor ?? 0) },
+        ...lines.map((l, i) => ({
+          key: `${l.kind}-${l.reference}-${i}`,
+          title: kindWords(l.kind),
+          note: <>{showDate(l.date)}{l.reference && <>, <span className="nowrap">{l.reference}</span></>}{l.method ? `, ${methodWords(l.method)}` : ''}</>,
+          amount: l.debit_minor ? `${money(l.debit_minor)} owed` : l.credit_minor ? `${money(l.credit_minor)} paid` : undefined,
+          state: `Balance ${money(l.balance_minor ?? 0)}`,
+        })),
+      ]} total={{ key: 'closing', title: 'Closing balance', amount: money(statement.closing_minor ?? 0) }}>
+        <table aria-label="Statement">
           <thead>
             <tr><th>Date</th><th>What</th><th className="num">Owed</th><th className="num">Paid</th><th className="num">Balance</th></tr>
           </thead>
@@ -225,7 +235,7 @@ export function StatementView({ statement }: { statement: Statement }) {
             <tr className="row-total"><td colSpan={4}><strong>Closing balance</strong></td><td className="num"><strong><Amounts>{money(statement.closing_minor ?? 0)}</Amounts></strong></td></tr>
           </tbody>
         </table>
-      </div>
+      </WideTable>
       {lines.length === 0 && <p className="empty-state">Nothing happened on this account in these dates.</p>}
       {imported && (imported.sales ?? []).length > 0 && (
         <section aria-label="Before system start" data-testid="before-system-start">

@@ -43,7 +43,7 @@ beforeEach(() => {
   api.listPurchases.mockResolvedValue({ items: [bought('b1', '2026-12-03', 3000)] });
   api.correctStock.mockImplementation((b: { new_qty: string }) => Promise.resolve({ id: 'k1', new_qty: b.new_qty }));
   api.updateProduct.mockImplementation((_id: string, version: number, b: object) => Promise.resolve({ ...item, ...b, version: version + 1 }));
-  api.editPrices.mockImplementation((_id: string, version: number, b: { sell_minor: number }) => Promise.resolve({ ...item, sell_minor: b.sell_minor, version: version + 1 }));
+  api.editPrices.mockImplementation((_id: string, version: number, { reason: _reason, ...b }: { sell_minor?: number; cost_minor?: number; reason: string }) => Promise.resolve({ ...item, ...b, version: version + 1 }));
 });
 afterEach(() => {
   cleanup();
@@ -73,6 +73,7 @@ type Sheet = Awaited<ReturnType<typeof open>>;
 const qty = (s: Sheet) => s.getByLabelText(/^In stock at/) as HTMLInputElement;
 const name = (s: Sheet) => s.getByLabelText('Name') as HTMLInputElement;
 const price = (s: Sheet) => s.getByLabelText(/^Selling price/) as HTMLInputElement;
+const cost = (s: Sheet) => s.getByLabelText(/^Buying price/) as HTMLInputElement;
 const type = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const save = (s: Sheet) => fireEvent.submit(s.getByRole('button', { name: 'Save' }).closest('form') as HTMLFormElement);
 const parts = async (s: Sheet) => (await s.findByTestId('change-parts')).textContent ?? '';
@@ -83,9 +84,10 @@ describe('changing an item in one sheet', () => {
   it('opens on what is there now, and shows the buying price with where it comes from', async () => {
     const s = await open();
     expect([qty(s).value, name(s).value, price(s).value]).toEqual(['10', 'Test Cable', '5,000']);
-    const cost = await s.findByText(/The average of what you paid/);
-    expect(s.getByTestId('change-cost').textContent).toContain('UGX 2,900');
-    await waitFor(() => expect(cost.parentElement?.textContent).toMatch(/Last bought 3 Dec 2026 at UGX 3,000/));
+    // Issue #1865: the last price paid can be typed; the average is said, and only purchases move it (ADR-079).
+    expect(cost(s).value).toBe('3,000');
+    expect(s.getByTestId('change-cost').textContent).toMatch(/Profit uses the average at .+, UGX 2,900/);
+    await waitFor(() => expect(s.getByTestId('change-cost').textContent).toMatch(/Last bought 3 Dec 2026 at UGX 3,000/));
     expect(s.getByRole('link', { name: 'Past purchases' }).getAttribute('href')).toBe('/staff/retail/restocks');
   });
 
@@ -103,6 +105,63 @@ describe('changing an item in one sheet', () => {
     const keys = [api.correctStock.mock.calls[0]?.[1], api.editPrices.mock.calls[0]?.[3]];
     expect(new Set(keys).size).toBe(2);
     expect(await screen.findByText(/^Saved\. Quantity at .*, 6 rolls\. Name, Test Cable 2\.5mm\. Selling price, UGX 5,500\.$/)).toBeTruthy();
+  });
+
+  // Issue #1865: the buying price beside the selling price, in the one price change of the server.
+  it('changes the buying price in the same tap: alone, or with the selling price in one request', async () => {
+    const s = await open();
+    type(cost(s), '3200');
+    save(s);
+    await waitFor(() => expect(api.editPrices).toHaveBeenCalledWith('p1', 4, { cost_minor: 3200, reason: '' }, expect.any(String)));
+    expect(await screen.findByText('Saved. Buying price, UGX 3,200.')).toBeTruthy();
+    cleanup();
+    const t = await open();
+    type(cost(t), '3200');
+    type(price(t), '5500');
+    save(t);
+    await waitFor(() => expect(api.editPrices).toHaveBeenCalledTimes(2));
+    expect(api.editPrices).toHaveBeenLastCalledWith('p1', 4, { sell_minor: 5500, cost_minor: 3200, reason: '' }, expect.any(String));
+    expect(await screen.findByText('Saved. Selling price, UGX 5,500, and buying price, UGX 3,200.')).toBeTruthy();
+  });
+
+  it('warns by the buying price typed, and refuses an empty one', async () => {
+    const s = await open();
+    type(cost(s), '5000');
+    expect(s.getByRole('note').textContent).toMatch(/not above the buying price, UGX 5,000/);
+    type(cost(s), '');
+    save(s);
+    expect(s.getByText('Type the buying price.')).toBeTruthy();
+    expect(api.editPrices).not.toHaveBeenCalled();
+  });
+
+  it('never undoes a buying price a purchase set meanwhile, and a colleague\'s selling price does not stand in its way', async () => {
+    api.editPrices.mockRejectedValueOnce(refused('version_conflict', 'Changed'));
+    const s = await open();
+    type(cost(s), '3200');
+    api.getProduct.mockResolvedValue({ ...item, cost_minor: 3400, version: 9 });
+    save(s);
+    expect(await parts(s)).toMatch(/Buying price, UGX 3,200: someone else changed it to UGX 3,400/);
+    expect(cost(s).value).toBe('3,400');
+    cleanup();
+    api.getProduct.mockResolvedValue(item);
+    api.editPrices.mockRejectedValueOnce(refused('version_conflict', 'Changed'));
+    const t = await open();
+    type(cost(t), '3200');
+    api.getProduct.mockResolvedValue({ ...item, sell_minor: 7000, version: 9 });
+    save(t);
+    await waitFor(() => expect(api.editPrices).toHaveBeenLastCalledWith('p1', 9, { cost_minor: 3200, reason: '' }, expect.any(String)));
+  });
+
+  it('shows the buying price, and no box for it, to a person who may not change prices', async () => {
+    const s = await open(without('retail.price.edit'));
+    expect(s.queryByLabelText(/^Buying price/)).toBeNull();
+    expect(s.getByTestId('change-cost').textContent).toMatch(/UGX 2,900.*The average of what you paid/);
+    cleanup();
+    // Someone who may change prices and does not see profit is told nothing of a cost (ADR-247).
+    const t = await open(without('retail.profit.read'));
+    expect(price(t)).toBeTruthy();
+    expect(t.queryByLabelText(/^Buying price/)).toBeNull();
+    expect(t.queryByTestId('change-cost')).toBeNull();
   });
 
   it('sends only what was changed, and nothing when nothing was', async () => {
@@ -258,7 +317,7 @@ describe('changing an item in one sheet', () => {
 
   it('offline changes the price alone, on the copy this phone has, and says so; with no copy it says that', async () => {
     const s = await open(owner, one, offlineWith({ [one]: [item] }));
-    expect(s.getByTestId('change-offline').textContent).toMatch(/new selling price is kept on this phone.*The quantity and the name need the internet/);
+    expect(s.getByTestId('change-offline').textContent).toMatch(/new selling or buying price is kept on this phone.*The quantity and the name need the internet/);
     expect(price(s).value).toBe('5,000');
     expect(s.queryByLabelText(/^In stock at/)).toBeNull();
     expect(s.queryByLabelText('Name')).toBeNull();

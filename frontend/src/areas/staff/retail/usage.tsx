@@ -26,7 +26,7 @@ import { chosenPack } from './units-state';
 import { KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
 import { newItemsOf } from '../../../offline/catalogue';
 import { useOutbox } from '../../../offline/offline-context';
-import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, ReceiptPhotoChoice, receiptRowValue, sendReceiptPhotoAfter } from './receipt-photo';
+import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, ReceiptPhotoChoice, receiptRowValue, sendReceiptPhotoAfter, useFormPhoto } from './receipt-photo';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
 import { useFromTheTop } from '../../../app/ui/kept-place';
 import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
@@ -130,12 +130,13 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
   useFromTheTop(entries.kept);
   // Issue #819: the optional receipt photo goes after the entry is saved and said, never holding the form; it is cleared on every
   // save, also one kept on the phone, so it never goes with the next entry.
-  const [receipt, setReceipt] = useState<File | null>(null);
+  const { photo: receipt, setPhoto: setReceipt, sending: photoGoes, sent: photoWent } = useFormPhoto(name);
   const [photoRefused, setPhotoRefused] = useState(false);
   const sayPhoto = useSayDone();
   // Issue #1739: said on the panel of the entry kept on the phone too, which stays when the toast has gone.
   const [photoLeft, setPhotoLeft] = useState(false);
   const save = useMutation({
+    onMutate: photoGoes,
     mutationFn: async () => {
       // ADR-122: where the phone was, read as it saves; kept with the entry when it waits on the phone.
       const body = { ...buildUsage({ branchId, kind, reason, lines }), ...where.now() };
@@ -150,11 +151,11 @@ export function UsageForm({ branchId, onSaved }: { branchId: string; onSaved?: (
     },
     onSuccess: (u) => {
       const replaced = entries.replaced();
-      setReceipt(null);
-      if (!isKept(u)) sendReceiptPhotoAfter('usage', u.id, receipt, sayPhoto);
+      const went = photoWent();
+      if (!isKept(u)) sendReceiptPhotoAfter('usage', u.id, went, sayPhoto);
       if (isKept(u)) {
-        setPhotoLeft(receipt !== null);
-        if (receipt) sayPhoto(RECEIPT_KEPT);
+        setPhotoLeft(went !== null);
+        if (went) sayPhoto(RECEIPT_KEPT);
         if (!replaced) discard();
         return;
       }

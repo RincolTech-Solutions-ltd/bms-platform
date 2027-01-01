@@ -236,6 +236,15 @@ describe('the Banking report', () => {
     await waitFor(() => expect(figure()).toBe('UGX 100,000'));
     expect(note() ?? '').not.toContain(admin.branches?.[1]?.name);
   });
+
+  it('reads the day and the shop a line of a Cash book day names, not the 30 days of the shop chosen at the top (issue #1870)', async () => {
+    const read = report([banked(b, 40_000)]);
+    window.history.replaceState(null, '', `/staff/retail/banking-report?day=2026-03-04&branch=${b}`);
+    show('banking', { me: without('retail.banking.record'), branch: a });
+    await waitFor(() => expect(figure()).toBe('UGX 40,000'));
+    expect(read).toHaveBeenLastCalledWith({ branchIds: [b], from: '2026-03-04', to: '2026-03-04' });
+    expect(document.querySelector('.key-figure')?.textContent).toContain('Unbanked by then');
+  });
 });
 
 describe('the cash book opens on today', () => {

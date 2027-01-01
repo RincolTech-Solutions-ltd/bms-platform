@@ -5,9 +5,8 @@ import com.rincoltech.bms.core.approvals.Approvals.ActionRequest;
 import com.rincoltech.bms.core.notifications.Outbox;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.operations.Idempotency.Outcome;
+import com.rincoltech.bms.core.tenancy.ChangeReasons;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
-import com.rincoltech.bms.kernel.ApiException;
-import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.PushNotice;
@@ -48,6 +47,7 @@ class WriteOffsService {
     private final CurrentTenant tenant;
     private final BusinessClock clock;
     private final ApplicationEventPublisher events;
+    private final ChangeReasons reasons;
 
     WriteOffsService(
             WriteOffsServicer servicer,
@@ -57,7 +57,9 @@ class WriteOffsService {
             Outbox outbox,
             CurrentTenant tenant,
             BusinessClock clock,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            ChangeReasons reasons) {
+        this.reasons = reasons;
         this.events = events;
         this.outbox = outbox;
         this.tenant = tenant;
@@ -75,12 +77,10 @@ class WriteOffsService {
     }
 
     private WriteOffOutcome writeOffOrAsk(UUID saleId, WriteOffRequest r) {
-        if (r.reason().trim().length() < WriteOffsServicer.MIN_REASON) {
-            throw ApiException.validation(List.of(new FieldProblem(
-                    "reason",
-                    "invalid",
-                    "Give a reason of at least " + WriteOffsServicer.MIN_REASON + " characters.")));
-        }
+        // ADR-148 as amended (issue #1865): the words only say why. The permission, the second administrator and the
+        // notice to the others guard a write-off, and they stay.
+        String reason =
+                reasons.need(r.reason(), WriteOffsServicer.MIN_REASON, ChangeReasons.Fixed.WRITTEN_OFF, "reason");
         Plan plan = servicer.plan(saleId);
         Approvals.Rule rule = approvals.rule(SaleWriteOffAction.TYPE);
         long threshold = rule.thresholdMinor();
@@ -105,11 +105,7 @@ class WriteOffsService {
                             plan.sale().version(),
                             plan.unpaidMinor(),
                             plan.sale().currency(),
-                            Map.of(
-                                    SaleWriteOffAction.REASON,
-                                    r.reason().trim(),
-                                    SaleWriteOffAction.UNPAID,
-                                    plan.unpaidMinor())),
+                            Map.of(SaleWriteOffAction.REASON, reason, SaleWriteOffAction.UNPAID, plan.unpaidMinor())),
                     rule);
             if (o.executed()) {
                 // Run at once by the approvals module (the switch was off): the action wrote it alone, flagged and
@@ -123,9 +119,7 @@ class WriteOffsService {
                 ? "approval_switched_off"
                 : threshold > 0 && admins.size() >= 2 ? "below_threshold" : "only_one_active_administrator";
         return new WriteOffOutcome(
-                true,
-                null,
-                writeAlone(plan, r.reason(), CurrentPrincipal.require().userId(), admins, why));
+                true, null, writeAlone(plan, reason, CurrentPrincipal.require().userId(), admins, why));
     }
 
     /**

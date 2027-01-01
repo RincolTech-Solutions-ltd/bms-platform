@@ -39,7 +39,8 @@ class OfflineSalesService {
     static final String CLASH = "retail.sale_clash";
     static final String FAILURE = "retail.offline_failure";
 
-    /** The code of a sale the phone gave up on: it had no certain answer, so it may already be recorded. */
+    /** The code of a sale the phone gave up on: it had no certain answer, so it may already be recorded.
+     * The phone sends the same text: {@code GAVE_UP_CODE} in {@code frontend/src/offline/outbox.ts}. Change both or neither. */
     static final String GAVE_UP = "not_taken_after_retries";
 
     /** The largest sale request a device may report with a refusal, as JSON (ADR-067 decision 8). */

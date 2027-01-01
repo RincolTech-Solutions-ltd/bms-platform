@@ -7,6 +7,7 @@ import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { icons } from '../../../components/icons';
 import { Segmented } from '../../../app/ui/Segmented';
+import { listMyApprovals } from '../../../api/client';
 import { businessToday, isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem, type PaidFrom } from '../../../api/retail';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
@@ -17,7 +18,8 @@ import { Covers } from '../covers';
 import { type FiguresCover } from '../covers-words';
 import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
-import { CashRecords, useCashDays, useCashScope } from './cash-records';
+import { CashRecords, useCashDays, useCashOnly, useCashScope } from './cash-records';
+import { Hint } from '../../../app/ui/Hint';
 import { reportPage } from './report-page';
 import { DateField, Saved, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { amountOrNull, recordsWord, voidLandsOn, voidOffered, type CashFigures } from './cash-state';
@@ -45,7 +47,7 @@ import { BranchLink, addOn } from './screen-link';
 import type { Kept } from '../../../offline/entries';
 import { useOwnDay } from '../../../offline/being-changed';
 import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave } from '../../../offline/keep-entry';
-import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, RECEIPT_LATER_NOTE, ReceiptPhoto, ReceiptPhotoChoice, bounded, withPhotoNote } from './receipt-photo';
+import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, RECEIPT_LATER_NOTE, ReceiptPhoto, ReceiptPhotoChoice, bounded, useFormPhoto, withPhotoNote } from './receipt-photo';
 import { Amounts } from '../../../components/Amounts';
 import { useFromTheTop } from '../../../app/ui/kept-place';
 
@@ -58,7 +60,7 @@ interface ExpenseDraft { date: string; dateReason?: string; categoryId: string; 
 export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, onDone }: {
   branchId: string;
   onSaved?: (saved: Expense) => void;
-  onWaiting?: (amountMinor: number) => void;
+  onWaiting?: (amountMinor: number, approvalId: string | undefined) => void;
   /** Edit (issue #830): the form opens filled in with this expense; saving voids it and saves the form as a new one naming it. */
   replaces?: Expense;
   onCancel?: () => void;
@@ -101,7 +103,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   // Issue #819: the photo is sent once per file chosen, so a retry under the same key names the same document; an edit keeps
   // the photo the expense had unless another is chosen. A photo that fails, or takes longer than RECEIPT_SEND_MS, is left out,
   // the expense is saved without it and the saved message says so. Every save, kept on the phone or sent, clears the photo.
-  const [receipt, setReceipt] = useState<File | null>(null);
+  const { photo: receipt, setPhoto: setReceipt, sending: photoGoes, sent: photoWent } = useFormPhoto(name);
   const sentReceipt = useRef<{ file: File; id?: string } | null>(null);
   const photoNote = useRef<string | null>(null);
   const keptPhoto = useRef(false);
@@ -124,6 +126,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
     // refusal (an amount that would wait for an administrator, an item switched off) leaves the old expense as it was.
     onMutate: () => {
       sending();
+      photoGoes();
       keepSent(key, draft, plan.request);
     },
     mutationFn: async (): Promise<Expense | ApprovalWaiting | Kept> => {
@@ -140,7 +143,8 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
     meta: { success: (saved: Expense) => (isWaiting(saved) ? null : withPhotoNote(`Expense${saved.amount_minor != null ? ` of ${money(saved.amount_minor)}` : ''} ${replaces ? 'updated' : 'saved'}`, photoNote.current)), what, key },
     onSuccess: (saved) => {
       const replaced = entries.replaced();
-      setReceipt(null);
+      // A photo chosen since for the entry that Fix opened is that entry's (issue #1827).
+      photoWent();
       sentReceipt.current = null;
       if (isKept(saved)) {
         // After the kept words of the app's toast: the photo stayed behind and is added from the record.
@@ -150,9 +154,13 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       }
       if (!replaced) finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      if (replaced) return;
+      if (replaced) {
+        // Its panel would cover the form of the entry that came in, so the app says it (issue #1827).
+        if (isWaiting(saved)) sayDone(`The expense${saved.amount_minor ? ` of ${money(saved.amount_minor)}` : ''} is sent for approval. It is not in the cash book until an administrator approves it.`, undefined, 'info');
+        return;
+      }
       // ADR-091: an expense worth the business's amount waits for an administrator and is not in the cash book until then.
-      if (isWaiting(saved)) onWaiting?.(saved.amount_minor ?? 0);
+      if (isWaiting(saved)) onWaiting?.(saved.amount_minor ?? 0, saved.approval_id);
       else onSaved?.(saved);
     },
   }), { blocked: () => blocked, dayNow, what });
@@ -350,15 +358,17 @@ const EXPENSE_FIGURES: CashFigures<Expense> = {
 function ExpenseTree({ days, scope, steps, list, report, onVoided }: { days: ReportDays; scope: string[] | undefined; /** On the steps the server adds up (issue #1868): the records of the last one only. */ steps: boolean; list: 'expenses' | 'expensesReport'; report?: boolean; onVoided?: (message: string) => void }) {
   const { me } = useStaff();
   const mayVoid = useMayVoid();
+  const [cashOnly, everyWay] = useCashOnly();
   const query = useQuery({
-    queryKey: ['retail', 'expenses', scope, days.from, days.to],
-    queryFn: () => retail.listExpenses({ branchIds: scope, from: days.from, to: days.to, includeVoided: true }),
+    queryKey: ['retail', 'expenses', scope, days.from, days.to, ...(cashOnly ? ['cash'] : [])],
+    queryFn: () => retail.listExpenses({ branchIds: scope, from: days.from, to: days.to, includeVoided: true, ...(cashOnly ? { cashOnly } : {}) }),
     enabled: !steps,
   });
   return (
     <CashRecords
       query={query}
-      read={(at) => retail.listExpenses({ branchIds: at.branchIds, from: at.from, to: at.to, categoryId: at.categoryId, itemId: at.itemId, includeVoided: true })}
+      read={(at) => retail.listExpenses({ branchIds: at.branchIds, from: at.from, to: at.to, categoryId: at.categoryId, itemId: at.itemId, includeVoided: true, ...(at.cashOnly ? { cashOnly: true } : {}) })}
+      cashOnly={cashOnly ? { words: 'Showing only the expenses paid from the cash drawer.', every: 'Show every expense', onEvery: everyWay } : undefined}
       days={days}
       ownDays={report}
       report={report}
@@ -377,6 +387,8 @@ function ExpenseTree({ days, scope, steps, list, report, onVoided }: { days: Rep
         what: 'the expenses on screen',
         params: (level, sel) => ({
           level, branch_id: sel.branchId ? [sel.branchId] : scope, from: sel.from, to: sel.to, category_id: sel.categoryId, item_id: sel.itemId,
+          // Issue #1870: a list narrowed to the cash drawer exports only that.
+          ...(cashOnly ? { cash_only: 'true' } : {}),
         }),
       }}
       words={(row) => ({
@@ -412,6 +424,24 @@ export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => v
   );
 }
 
+/** The person's own expenses of the shop in use that wait for approval (issue #1850): they are in no record below until then. */
+function ExpensesWaiting() {
+  const { me } = useStaff();
+  const scope = useReadScope();
+  const mine = useQuery({ queryKey: ['approvals', 'mine'], queryFn: listMyApprovals, enabled: me.asks_approval === true });
+  const waiting = (mine.data?.items ?? []).filter((i) => i.action_type === 'retail_expense' && (!scope || scope.includes(i.branch_id ?? '')));
+  if (waiting.length === 0) return null;
+  const one = waiting.length === 1;
+  const sum = money(waiting.reduce((n, i) => n + (i.amount_minor ?? 0), 0));
+  return (
+    <WaitingForApproval
+      title={one ? 'An expense of yours waits for approval.' : `${waiting.length} expenses of yours wait for approval.`}
+      what={one ? `${sum} is not in the cash book yet.` : `${sum} together is not in the cash book yet.`}
+      who={null} see={one ? waiting[0]?.id : true}
+    />
+  );
+}
+
 /**
  * Expenses (issue #1142, ADR-169): the records, with no form on it. The main button (Add expense) opens the form on its own page, so
  * the records are never under a form the owner has to scroll past; Expenses report and Expense lists are rows under the list.
@@ -422,6 +452,7 @@ export function ExpensesScreen() {
   return (
     <Gate screen="expenses" title="Expenses">
       {toast}
+      <ExpensesWaiting />
       {holds(me, CASHBOOK_READ) && <ExpenseRecords onVoided={(text) => show(text, 'success')} />}
       {/* The related pages under the list, so the page starts with the period and the records (issue #1142). */}
       <ScreenLink screen="expensesReport" to="/staff/retail/expenses-report" tour="expenses-report-link">Expenses report</ScreenLink>
@@ -497,7 +528,7 @@ function NewExpense() {
   const { branchId, branchName } = useSingleBranch();
   const [saved, setSaved] = useSavedFor<Expense>(branchId, 'expense');
   const [round, setRound] = useState(0);
-  const [waiting, setWaiting] = useState<number | null>(null);
+  const [waiting, setWaiting] = useState<{ amount: number; id?: string } | null>(null);
   const { show, toast } = useToast();
   useWhenRestored((name) => name.startsWith('expense:'), () => setWaiting(null));
   const leave = useLeave('/staff/retail/expenses');
@@ -507,7 +538,7 @@ function NewExpense() {
         <BranchRequired permissions={needsOf('recordExpense')} />
       ) : waiting !== null ? (
         <section aria-label="Expense sent for approval" className="stack">
-          <WaitingForApproval what={`The expense of ${money(waiting)} is not in the cash book yet.`} />
+          <WaitingForApproval what={`The expense of ${money(waiting.amount)} is not in the cash book yet.`} see={waiting.id ?? true} />
           <button type="button" className="rt-primary" onClick={leave}>Done</button>
           <button type="button" onClick={() => { setWaiting(null); setRound((n) => n + 1); }}>Record another expense</button>
         </section>
@@ -523,7 +554,7 @@ function NewExpense() {
           <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash book for {showDate(saved.business_date)}</ScreenLink></p>
         </Saved>
       ) : (
-        <ExpenseForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} onWaiting={(amount) => { setWaiting(amount); show('Sent for approval.', 'info'); }} />
+        <ExpenseForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} onWaiting={(amount, id) => { setWaiting({ amount, id }); show('Sent for approval.', 'info'); }} />
       )}
       {toast}
     </div>
@@ -571,6 +602,7 @@ export function ExpensesReportScreen() {
   // Issue #1868: the steps start at the shops; the totals are of the shop chosen at the top, as before.
   const scope = view === 'days' ? cash.scope : chosen;
   const [by, setBy] = useState<ReportGroup>('category');
+  const [cashOnly] = useCashOnly();
   const { show, toast } = useToast();
   const report = useQuery({
     queryKey: ['retail', 'expenses-report', scope, days.from, days.to, by],
@@ -596,6 +628,8 @@ export function ExpensesReportScreen() {
         ) : (
           <>
             <Segmented label="Group the expenses" tour="expenses-report-group" options={GROUPS} value={by} onChange={setBy} />
+            {/* Issue #1870: the totals are not narrowed to the cash drawer, so they say so; the list keeps the narrowing. */}
+            {cashOnly && <Hint full>The totals count every expense, whatever it was paid from.</Hint>}
             {report.isError && <Problem error={report.error} />}
             {report.isPending && <p className="loading">Loading</p>}
             {report.data && <ExpenseGroups groups={report.data.items ?? []} total={report.data.total_minor ?? 0} count={report.data.count ?? 0} by={by} days={showRange(report.data.from ?? '', report.data.to ?? '')} covers={report.data.covers} />}

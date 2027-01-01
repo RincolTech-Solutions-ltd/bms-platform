@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { formHas, newDayWords, newTimeWords, useChanging } from '../../../offline/being-changed';
+import { formHas, newDayWords, newTimeWords, useChanging, useWhenLeft } from '../../../offline/being-changed';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { useEffect, useRef, useState } from 'react';
 import { RETAIL_CURRENCY, RetailError, isWaiting, retail, type Sale } from '../../../api/retail';
@@ -16,15 +16,16 @@ import { BACKDATE, CREDIT_WRITE_OFF, SALE_VOID, holdsAt } from './permissions';
 import {
   IMPORTED_FULL, IMPORTED_SHORT, MIN_REASON, BLANK_PAY, buildPayRequest, fullPay, importedAndOwing, keyReused, owedMinor, payFailureWords, payFormOf, payProblem,
   saleMovedOn, settledDate, takesPayment, voidBlocked, deleteReasonOf, type PayDraft, type PayForm,
-  WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffReasonOf, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
+  WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
 import { Problem, Success, WaitingForApproval, buttonAmount, money } from './ui';
-import { useChangeReasons } from './change-reasons';
+import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
 import { FORM_NOT_HERE, PaymentNotSaved, useNotSaved, withoutChanged } from '../../../offline/not-saved';
 import { beingChanged, type OutboxItem } from '../../../offline/outbox';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
+import { useReachWords } from '../../../offline/not-the-internet';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
@@ -108,6 +109,7 @@ export function PayPanel({ sale, full, bar = false, page, onDone, onPaid, onFirs
   const form = payFormOf(draft, sale, today);
   // Issue #1055 (ADR-152): offline, or when the network drops, the payment is kept on the phone and keeps the day it was taken.
   const entries = useEntrySave();
+  useWhenLeft(draftOf, entries.showKept);
   const changing = useChanging(key);
   const newDay = newDayWords(changing, todayOnly, today, holdsAt(me, BACKDATE, changing?.branchId)) ?? newTimeWords(changing, todayOnly ? today : form.paidOn, today);
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
@@ -203,7 +205,8 @@ export function PayPanel({ sale, full, bar = false, page, onDone, onPaid, onFirs
 export function PaymentsNotSaved({ saleId }: { saleId: string | undefined }) {
   const { me } = useStaff();
   const names = [payDraftOf(me.user_id, saleId, 'part'), payDraftOf(me.user_id, saleId, 'full')];
-  return <PaymentNotSaved items={useNotSaved((name) => names.includes(name))} because="It can be put right here once the phone is online and the sale is read again." />;
+  const reach = useReachWords();
+  return <PaymentNotSaved items={useNotSaved((name) => names.includes(name))} because={reach('It can be put right here once the phone is online and the sale is read again.')} />;
 }
 
 /**
@@ -306,6 +309,24 @@ export function VoidFormView({ branchName, busy, error, onVoid, onCancel }: {
   );
 }
 
+const ASKED_ON_SALE: Record<string, [you: string, somebody: string]> = {
+  retail_sale_void: ['You asked to delete this sale.', 'Somebody asked to delete this sale.'],
+  retail_sale_return: ['You asked to take goods back on this sale.', 'Somebody asked to take goods back on this sale.'],
+  retail_sale_write_off: ['You asked to write off what is owed on this sale.', 'Somebody asked to write off what is owed on this sale.'],
+};
+
+/** What was asked for on a sale and waits for approval (issue #1850), for everybody who reads it; whoever asked may open their request. */
+export function SaleWaits({ sale }: { sale: Sale }) {
+  return (
+    <>
+      {(sale.waiting ?? []).map((w) => {
+        const asked = ASKED_ON_SALE[w.action_type ?? ''];
+        return asked && <WaitingForApproval key={w.approval_id} title="Waits for approval." what={asked[w.may_cancel ? 0 : 1]} see={w.may_cancel === true && (w.approval_id ?? false)} />;
+      })}
+    </>
+  );
+}
+
 /**
  * Delete a completed sale, the old app's words for a void (retail.sale.void at the sale's branch, issue #830). A credit sale that has had a payment says why it cannot be deleted;
  * returns made against a sale are only known to the server, which refuses with sale_has_returns. Nothing shows for anyone else.
@@ -317,12 +338,12 @@ export function VoidSaleAction({ sale, branchName }: { sale: Sale; branchName?: 
   // Voided, or found already voided: the button stays away until the reloaded sale says Voided.
   const [voided, setVoided] = useState(false);
   // ADR-091: the void waits for an administrator; the sale stays as it is until then, and the button stays away.
-  const [waiting, setWaiting] = useState(false);
+  const [waiting, setWaiting] = useState<string | null>(null);
   const sending = useRef(false);
   const send = useMutation({
     mutationFn: (reason: string) => retail.voidSale(sale.id ?? '', reason),
     onSuccess: (outcome) => {
-      if (isWaiting(outcome)) setWaiting(true);
+      if (isWaiting(outcome)) setWaiting(outcome.approval_id ?? '');
       else setVoided(true);
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
@@ -338,7 +359,9 @@ export function VoidSaleAction({ sale, branchName }: { sale: Sale; branchName?: 
     onSettled: () => { sending.current = false; },
     meta: { success: (outcome: object) => (isWaiting(outcome) ? null : `${sale.sale_no ? `Sale ${sale.sale_no}` : 'Sale'} deleted, stock put back`), what: `The deletion of ${sale.sale_no ? `sale ${sale.sale_no}` : 'the sale'}`, doneCode: 'sale_voided' },
   });
-  if (waiting) return <WaitingForApproval what="Deleting this sale waits for an administrator." />;
+  if (waiting !== null) return <WaitingForApproval what="Deleting this sale waits for an administrator." see={waiting || true} />;
+  // Asked for before this page was opened: its top says so (SaleWaits), and the button stays away as long (issue #1850).
+  if ((sale.waiting ?? []).some((w) => w.action_type === 'retail_sale_void')) return <p className="hint">Deleting this sale waits for approval.</p>;
   if (sale.status !== 'completed' || voided || !holdsAt(me, SALE_VOID, sale.branch_id)) return null;
   const blocked = voidBlocked(sale);
   if (blocked) return <p className="hint" data-testid="void-blocked">{blocked}</p>;
@@ -350,7 +373,7 @@ export function VoidSaleAction({ sale, branchName }: { sale: Sale; branchName?: 
   }} onCancel={() => setOpen(false)} />;
 }
 
-/** The write-off form: a reason of at least five characters, what will happen in plain words, and one clear button. */
+/** The write-off form: why (a note while the business asks for no reasons, issue #1865, ADR-148), what will happen in plain words, and one clear button. */
 export function WriteOffFormView({ owed, fee, reason, busy, error, onReason, onWriteOff, onCancel }: {
   owed: number;
   /** The part of owed that is a delivery fee left on the account (issue #385). */
@@ -362,18 +385,18 @@ export function WriteOffFormView({ owed, fee, reason, busy, error, onReason, onW
   onWriteOff: (reason: string) => void;
   onCancel: () => void;
 }) {
-  const ready = writeOffReasonOf(reason);
+  const asked = useChangeReasons();
+  const ready = reasonToSend(asked, reason, MIN_REASON);
   return (
     <form
       className="stack"
       aria-label="Write off this debt"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready && !busy) onWriteOff(ready);
+        if (ready !== null && !busy) onWriteOff(ready);
       }}
     >
-      <label htmlFor="write-off-reason">Why will this buyer not pay? (at least {MIN_REASON} characters)</label>
-      <input id="write-off-reason" value={reason} maxLength={300} onChange={(e) => onReason(e.target.value)} />
+      <ReasonField id="write-off-reason" label={`Why will this buyer not pay? (at least ${MIN_REASON} characters)`} value={reason} onChange={onReason} asked={asked} />
       <p className="hint" data-testid="write-off-warning"><Amounts>{writeOffWarning(owed, fee)}</Amounts></p>
       <p className="hint" data-testid="write-off-checker">{WRITE_OFF_CHECKER}</p>
       <Problem error={error} />

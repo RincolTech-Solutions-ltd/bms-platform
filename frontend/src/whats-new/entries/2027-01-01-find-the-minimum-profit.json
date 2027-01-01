@@ -1,0 +1,6 @@
+{
+  "text": "Set the minimum profit from Prices and stock, or find it with the search.",
+  "to": "/staff/retail/prices-and-stock",
+  "module": "retail",
+  "needs": ["retail.price.edit", "core.settings.manage"]
+}

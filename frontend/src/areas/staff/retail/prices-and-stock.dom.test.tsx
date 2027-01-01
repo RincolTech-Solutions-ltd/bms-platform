@@ -17,8 +17,8 @@ vi.mock('@tanstack/react-router', async (original) => {
   return {
     ...real,
     useRouter: () => ({}),
-    Link: ({ children, to, params, search: _search, ...rest }: { children: unknown; to: string; params?: Record<string, string>; search?: unknown }) => (
-      <a href={to.replace(/\$(\w+)/g, (_, n: string) => params?.[n] ?? '')} {...rest}>{children as never}</a>
+    Link: ({ children, to, params, search: _search, hash, ...rest }: { children: unknown; to: string; params?: Record<string, string>; search?: unknown; hash?: string }) => (
+      <a href={to.replace(/\$(\w+)/g, (_, n: string) => params?.[n] ?? '') + (hash ? `#${hash}` : '')} {...rest}>{children as never}</a>
     ),
   };
 });
@@ -168,6 +168,18 @@ describe('one shop', () => {
     show({ ...owner, module_capabilities: { retail: ['price_lists'] } } as Me);
     await items();
     expect(screen.getByText('Price list customers may pay another price.')).toBeTruthy();
+  });
+});
+
+describe('the minimum profit (issue #1865)', () => {
+  it('is one tap away for whoever may set it, and not shown to anyone else', async () => {
+    show();
+    await line('Test Lamp A');
+    expect(screen.getByRole('link', { name: 'Set the minimum profit' }).getAttribute('href')).toBe('/staff/retail/settings#minimum-profit');
+    cleanup();
+    show(seller);
+    await line('Test Lamp A');
+    expect(screen.queryByRole('link', { name: 'Set the minimum profit' })).toBeNull();
   });
 });
 
