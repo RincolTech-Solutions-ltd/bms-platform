@@ -294,15 +294,16 @@
   font-size: var(--text-xs);
 }
 
+/* With little room the word stays and the sign goes: never a sign alone (issue #1876). */
 @container (max-width: 18rem) {
-  .lh-filter-word {
+  .lh-filter > svg {
     display: none;
   }
 }
 
 /* While words are typed they take the room. */
 @container (max-width: 26rem) {
-  .sb-clear + .lh-filter .lh-filter-word {
+  .sb-clear + .lh-filter > svg {
     display: none;
   }
 }
@@ -561,11 +562,6 @@
 .page-title:has([data-tour='sales-group-by'].report-tool) .lh-filter {
   border-color: transparent;
   background: transparent;
-}
-
-/* Beside the days only the sign and how many are on; its name is said to a screen reader. */
-.page-title .lh-filter-word {
-  display: none;
 }
 
 /* A line of its own under a row's name. */

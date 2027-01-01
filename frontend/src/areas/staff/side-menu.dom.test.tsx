@@ -452,7 +452,7 @@ describe('the drawer on a phone (issues #455, #564)', () => {
       </QueryClientProvider>,
     );
     // From 720px Sign out is at the foot of the sidebar, and in the top bar's one menu (issue #526).
-    await screen.findByRole('button', { name: /^Menu for / }, { timeout: 5000 });
+    await screen.findByRole('button', { name: /^Me, menu for / }, { timeout: 5000 });
     const button = within(sidebar()).getByRole('button', { name: 'Sign out' });
     fireEvent.click(button);
     await waitFor(() => expect(logout).toHaveBeenCalledWith('/api/v1/auth/logout'));
@@ -464,7 +464,7 @@ describe('the drawer on a phone (issues #455, #564)', () => {
     widthIs(false);
     let finish = () => undefined as void;
     show(officer, { signingOut: new Promise<void>((resolve) => (finish = resolve)) });
-    fireEvent.click(screen.getByRole('button', { name: /^Menu for / }));
+    fireEvent.click(screen.getByRole('button', { name: /^Me, menu for / }));
     const button = within(document.querySelector('.top-menu') as HTMLElement).getByRole('button', { name: 'Sign out' });
     fireEvent.click(button);
     expect(button.getAttribute('aria-busy')).toBe('true');

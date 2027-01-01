@@ -1224,6 +1224,19 @@ form > .date-field-day:first-child {
   height: 22px;
 }
 
+/* A tool that says its word beside its sign (Export, issue #1876): the room of the word, as Filter has it. */
+.report-tool:has(> .report-tool-word) {
+  gap: var(--space-1);
+  padding-inline: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* Where a phone's one-row bar has no room for both, the word stays and the sign goes. */
+.staff-bar-list .report-tool:has(> .report-tool-word) > svg {
+  display: none;
+}
+
 /* Export's two choices (issue #1243): the file's icon, the format and what it is for, the whole row a tap target. */
 .export-about {
   margin-top: 0;

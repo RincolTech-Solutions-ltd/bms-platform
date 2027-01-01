@@ -15,7 +15,7 @@ BMS can tell this phone or computer when something needs you, such as an approva
 
 > A phone you remove from another phone or computer stays off, also when someone opens BMS on it or signs in there. It is on again only when someone turns notifications on there.
 
-> Lost a phone? Tap your menu at the top right, then **Sign out everywhere**. Notifications stop on every phone and computer you used. A new password from **Forgot password?** stops them too. After you sign in again, a card on **Home** says **Notifications stopped on this device**: tap **Turn on** where you want them.
+> Lost a phone? Tap **Me** at the top right, then **Sign out everywhere**. Notifications stop on every phone and computer you used. A new password from **Forgot password?** stops them too. After you sign in again, a card on **Home** says **Notifications stopped on this device**: tap **Turn on** where you want them.
 
 > If the internet drops while you turn notifications off, this device still stops. It may stay under **Your devices** until you open BMS with internet again.
 

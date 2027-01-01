@@ -257,7 +257,7 @@ describe('the real StaffLayout gate gets past opening too, not only profileNow a
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    expect(await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10_000 })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Me, menu for / }, { timeout: 10_000 })).toBeTruthy();
     expect(screen.queryByText('Could not load your profile.')).toBeNull();
   }, 15_000);
 
@@ -314,7 +314,7 @@ describe('a slow line that does answer opens the live profile, never the saved o
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    const menu = await screen.findByRole('button', { name: /^Menu for / }, { timeout: 12_000 });
+    const menu = await screen.findByRole('button', { name: /^Me, menu for / }, { timeout: 12_000 });
     expect(menu.getAttribute('aria-label')).toContain('Test Seller Live');
     expect(tried).toBeGreaterThan(0);
   }, 20_000);
@@ -348,7 +348,7 @@ describe('a renewed sign-in keeps the page (issue #1537)', () => {
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    const menu = await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10_000 });
+    const menu = await screen.findByRole('button', { name: /^Me, menu for / }, { timeout: 10_000 });
     return { menu, asked: () => asked, settings: () => settings, answer: (me: Me) => waiting.splice(0).forEach((w) => w(me)) };
   }
 
@@ -371,7 +371,7 @@ describe('a renewed sign-in keeps the page (issue #1537)', () => {
     expect(document.body.textContent).not.toContain('Test Seller 02');
     await waitFor(() => expect(shop.asked()).toBe(2));
     await act(async () => shop.answer(person(B, 'Test Seller 04')));
-    expect((await screen.findByRole('button', { name: /^Menu for / })).getAttribute('aria-label') ?? '').toContain('Test Seller 04');
+    expect((await screen.findByRole('button', { name: /^Me, menu for / })).getAttribute('aria-label') ?? '').toContain('Test Seller 04');
   }, 15_000);
 
   it('with a right taken away meanwhile: what is on screen is read again, and with the same rights it is not', async () => {
@@ -415,7 +415,7 @@ describe('opened on what is saved, and the internet comes back (issue #1622)', (
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    const menu = await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10_000 });
+    const menu = await screen.findByRole('button', { name: /^Me, menu for / }, { timeout: 10_000 });
     // The first check of the connection says there is none.
     await screen.findByText(/^You are offline/, {}, { timeout: 5_000 });
     up = true;
@@ -467,7 +467,7 @@ describe('the profile refused although the sign-in is renewed (issue #1539)', ()
 
   it('stops after a few renewals, keeps the page and the person signed in, and Try again asks once more', async () => {
     const { shop, path } = open('taken');
-    const menu = await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10_000 });
+    const menu = await screen.findByRole('button', { name: /^Me, menu for / }, { timeout: 10_000 });
     shop.takes = false;
     act(() => setAccessToken(tokenFor(A).replace(/sig$/, 'later')));
     await act(() => new Promise<void>((done) => setTimeout(done, 1_000)));
@@ -499,6 +499,6 @@ describe('the profile refused although the sign-in is renewed (issue #1539)', ()
     expect(path()).toBe('/staff/more');
     shop.takes = true;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('button', { name: /^Menu for / }, { timeout: 5_000 })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Me, menu for / }, { timeout: 5_000 })).toBeTruthy();
   }, 20_000);
 });

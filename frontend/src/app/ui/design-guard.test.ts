@@ -1726,3 +1726,19 @@ describe('a tick that acts at once', () => {
     expect(components.flatMap((path) => ticks(readFileSync(path, 'utf8')).filter(acts).map((words) => `${relative(SRC, path)}: ${words}`))).toEqual([]);
   });
 });
+
+// Issue #1876 (ui-rules rule 59): Filter, Export and the account menu say their word; with no room the sign goes, never the word.
+describe('a control that says its word', () => {
+  const text = (file: string) => readFileSync(join(SRC, file), 'utf8');
+  it('never hides the word of Filter, Export or Me', () => {
+    const all = ['app/ui/list-header.css', 'app/ui/kit.css', 'app/ui/navigation.css'].map(text).join('\n');
+    for (const word of ['lh-filter-word', 'report-tool-word', 'top-menu-word']) {
+      for (const m of all.matchAll(new RegExp(`\\.${word}(?:\\s*,[^{}]*)?\\s*\\{([^}]*)\\}`, 'g'))) expect(m[1], word).not.toMatch(/display:\s*none|visibility:\s*hidden/);
+    }
+  });
+  it('draws the words in the buttons', () => {
+    expect(text('app/ui/ExportButton.tsx')).toContain('<span className="report-tool-word">Export</span>');
+    expect(text('app/ui/ListHeader.tsx')).toContain('<span className="lh-filter-word">Filter</span>');
+    expect(text('areas/staff/top-bar.tsx')).toContain('<span className="top-menu-word">Me</span>');
+  });
+});

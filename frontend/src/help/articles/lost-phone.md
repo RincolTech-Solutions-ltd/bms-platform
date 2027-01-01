@@ -7,7 +7,7 @@ words: lost phone, phone lost, stolen phone, phone stolen, lost, stolen, sign ou
 A lost or stolen phone that was signed in to BMS can be signed out at once, from any other phone or computer. Its notifications stop too.
 
 1. Sign in to BMS on another phone or a computer.
-2. Tap your menu at the top right, then **Sign out everywhere**.
+2. Tap **Me** at the top right, then **Sign out everywhere**.
 3. Tap **Sign out everywhere** again to say yes. Every phone and computer you were signed in on is signed out, this one too. The lost phone is refused the next time it opens BMS, and gets no more notifications.
 4. Sign in again here with your password.
 

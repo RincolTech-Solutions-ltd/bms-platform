@@ -67,7 +67,7 @@ it('is asked about at sign-out, stays for this person, and what was only typed g
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
-  fireEvent.click(await screen.findByRole('button', { name: /^Menu for / }, { timeout: 5000 }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Me, menu for / }, { timeout: 5000 }));
   expect(sessionStorage.getItem('retail-draft:withdrawal:x')).toContain('k-lost');
   expect(sessionStorage.getItem('retail-draft:expense:x')).toContain('k-typed');
   fireEvent.click(within(document.querySelector('.top-menu') as HTMLElement).getByRole('button', { name: 'Sign out' }));

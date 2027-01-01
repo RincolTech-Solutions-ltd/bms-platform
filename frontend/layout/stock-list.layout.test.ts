@@ -225,7 +225,7 @@ it.each([[360, 1], [412, 1], [360, 2]])('says it over the groups too, on the lin
 
 it('holds what the bar no longer shows in the account menu, inside the screen', async () => {
   const page = await open(browser, { width: 360, height: 640 });
-  await page.getByRole('button', { name: /^Menu for/ }).click();
+  await page.getByRole('button', { name: /^Me, menu for/ }).click();
   const panel = page.locator('.top-menu-panel');
   await panel.waitFor();
   await shot(page, 'account-menu-360');

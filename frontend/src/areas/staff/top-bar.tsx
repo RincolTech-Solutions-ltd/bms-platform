@@ -125,13 +125,15 @@ export function TopMenu({ me, onSignOut, onSignOutEverywhere, onMyDetails, busy,
         ref={button}
         type="button"
         className="btn-ghost btn-icon top-menu-button"
-        aria-label={`Menu for ${me.full_name ?? 'you'}`}
+        aria-label={`Me, menu for ${me.full_name ?? 'you'}`}
         aria-expanded={shown}
         aria-controls={panelId}
         data-tour="top-menu"
         onClick={() => setOpen(!open)}
       >
         <span className="avatar">{icons.user}</span>
+        {/* Issue #1876: a word beside the round picture, the shortest a person says for their own things. */}
+        <span className="top-menu-word">Me</span>
       </button>
       <div id={panelId} className="top-menu-panel" hidden={!shown}>
         <p className="top-menu-user">{me.full_name}</p>

@@ -93,7 +93,9 @@ describe('the menu of the top bar', () => {
   it('opens from one button and holds who is signed in, the theme and Sign out, and neither Refresh nor Help, which a laptop has in the bar (issues #631, #1505)', () => {
     const onSignOut = vi.fn();
     menu(true, onSignOut);
-    const button = screen.getByRole('button', { name: 'Menu for Test Person One' });
+    const button = screen.getByRole('button', { name: 'Me, menu for Test Person One' });
+    // Issue #1876: the round picture has its word.
+    expect(button.textContent).toBe('Me');
     expect(button.getAttribute('aria-expanded')).toBe('false');
     const panel = document.getElementById(button.getAttribute('aria-controls') ?? '') as HTMLElement;
     expect(panel.hidden).toBe(true);
@@ -110,7 +112,7 @@ describe('the menu of the top bar', () => {
 
   it('closes on Escape and gives focus back to its button', () => {
     menu();
-    const button = screen.getByRole('button', { name: 'Menu for Test Person One' });
+    const button = screen.getByRole('button', { name: 'Me, menu for Test Person One' });
     fireEvent.click(button);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(button.getAttribute('aria-expanded')).toBe('false');
