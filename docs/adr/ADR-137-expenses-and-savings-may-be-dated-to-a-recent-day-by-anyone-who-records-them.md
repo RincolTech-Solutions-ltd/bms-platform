@@ -63,7 +63,7 @@ older than 7 days need the owner (ADR-067 decision 13); a future day is 422 `fut
    offline copy kept the phone's day, not the day its maker chose: ADR-067 decision 13 dated every entry kept offline by when
    it was made and did not use a date sent with it, and the forms hid the Date box offline and left `business_date` out of
    the body kept on the phone, so a manager who chose 30 Nov on 6 Dec had the expense saved on 6 Dec. Now, on Expenses and
-   Savings only: (a) the Date box shows offline too, with the same limits and line, the phone's day being today; (b) the body
+   Savings only: (a) the Date box shows offline too, with the same limits and line, the phone's day being today (since issue #1842 the server's day where it is known, ADR-257); (b) the body
    kept on the phone keeps `business_date` (sent only for a day before today, as online) and `date_reason` when one was
    typed, beside its `offline` block; (c) the server, given an `offline` block and a `business_date` earlier than the business
    day the entry was made (`occurred_at`, judged first for a phone clock behind and for an age over 7 days, as ADR-067

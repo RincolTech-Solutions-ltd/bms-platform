@@ -81,7 +81,7 @@ knows: whether anything ever left it. Three things make that hard to say:
    key. Whether its form shows is worked out from the entry as it is now and from what is owed now, never kept from the tap on Fix. With no form, the page names the payment and offers Discard. Other refused entries leave the list with Fix as before: their form is always there.
    **Its time.** The changed payment keeps the time of the first one (11), so money taken yesterday is not moved to today without a word. The exception is a payment refused for that time: the phone's clock was behind
    (`offline_clock_behind`), it was kept for too long (`offline_entry_too_old`), or the phone had never been online before (no `online_as_of`). With the same time it would be refused for ever, so its change is an entry of now, with a
-   fresh `online_as_of` (`refusedForItsTime`, from the codes of the server). Online, "now" is not before the time of the server, because the clock of the phone may still be behind. The form says "It will be saved as an entry of today.", or, when it gives an
+   fresh `online_as_of` (`refusedForItsTime`, from the codes of the server). "Now" is the time of the server where it is known (ADR-257), because the clock of the phone may still be wrong. The form says "It will be saved as an entry of today.", or, when it gives an
    earlier day, "It will be dated 7 Dec. Check the date before you save it."; for a repayment that day asks its reason again. A day whose till is closed (`offline_day_closed`) is not such a refusal: that time is right, and stays.
 
 ## Consequences
