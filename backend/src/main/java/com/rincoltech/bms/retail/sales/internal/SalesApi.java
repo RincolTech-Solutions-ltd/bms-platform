@@ -834,6 +834,10 @@ final class SalesApi {
     @Schema(name = "RetailCustomerBalance", description = "Credit sales in the caller's branch scope")
     record CustomerBalance(
             UUID customerId,
+
+            @Schema(description = "Issue #1844: a sale to a customer on the list does not carry their name")
+            String customerName,
+
             String currency,
 
             @Schema(description = "Owed on the open credit sales: what a payment on account can settle")

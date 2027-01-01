@@ -2062,6 +2062,9 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   entry cannot be changed here. If it was closed, reopen it in Branches, then tap Fix again." When no form opens, the shop in use stays as it was.
   **When the page of the form is open already**, the form takes the place of what stood there: the line that the last one is saved, Saved on this
   phone, or the two buttons of a sale. Count stock and the price of an item open again with what the entry holds.
+  **Under Saved on this phone** Fix opens the entry in that same form, on the same page, with and without internet; only **Done** leaves the page. **In the
+  list behind the dot** Fix closes the list, and opens the page of the form when it is not on the screen: one Back from there is the page the person was on.
+  A payment taken on Record payment opens there again, with its sale (issue #1844).
   When something was typed in the price form, it says "You now see the price change that you are fixing, in place of what you had typed."
   **While a save of that form has no answer yet**, Fix does not open it. The entry says "The last entry from that form is still being saved. Wait a moment,
   then tap Fix again." (a count: "Your count is still being saved. ..."), and the line goes when that save has ended. When the save began just after the
@@ -2077,7 +2080,8 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   `offline/not-saved.tsx`): "A payment of UGX 300 (cash) is not saved. This sale owes nothing more." The page works it out each time from what is on the phone
   and what is owed now, so it is the same in every tab and after the app was closed. A payment that is being changed does not count against what is owed. Other reasons:
   "Another payment that waits on this phone covers what this sale owes."; on account, "This customer owes nothing more."; with customer accounts switched off,
-  "Payments are taken on one sale at a time now. Enter it again on its sale."; when the figures cannot be read, "It can be put right here once ... is read
+  "Payments are taken on one sale at a time now. Enter it again on its sale."; with them switched on, for a payment of one sale,
+  "Payments are taken on the customer's account now. Enter it again here."; when the figures cannot be read, "It can be put right here once ... is read
   again."; and for one whose form was closed, or is in another tab, "It is being changed, and its form is not open here. Tap Fix in the list of what waits to go on."
   For what was only typed when the form closed: "The payment of UGX 300 (cash) you typed is not saved. This sale owes nothing more." One that was sent and has no
   answer: "A payment of UGX 300 (cash) was sent and may already be recorded. Check the payments before you enter it again."

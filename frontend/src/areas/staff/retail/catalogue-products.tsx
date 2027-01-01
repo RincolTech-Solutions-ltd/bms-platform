@@ -761,7 +761,7 @@ function PriceFields({ product, edit, onSaved, onCancel, typed, fixKey, replaced
       onSaved(`The price of "${saved.description}" is now ${money(saved.sell_minor ?? 0)}.`);
     },
   });
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={onCancel} newLabel="Back to the items" />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={onCancel} onFix={entries.another} newLabel="Back to the items" />;
   return (
     <>
       <form onChange={onTyped} onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>

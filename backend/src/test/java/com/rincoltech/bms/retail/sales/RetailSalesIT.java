@@ -259,6 +259,8 @@ class RetailSalesIT extends IntegrationTest {
 
         JsonNode balance = api.get("/customers/" + buyer + "/balance", SALES).getBody();
         assertThat(balance.get("balance_minor").asLong()).isEqualTo(8_000);
+        // Issue #1844: the page that takes the payment names the customer.
+        assertThat(balance.get("customer_name").asString()).isEqualTo("Test Buyer 02");
         assertThat(balance.get("open_sales")).hasSize(1);
 
         Map<String, Object> cash = new LinkedHashMap<>(body);
