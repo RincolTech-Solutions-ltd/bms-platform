@@ -53,6 +53,7 @@ import com.rincoltech.bms.retail.sales.internal.SalesApi.SaleLine;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.SaleLineRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.SalePage;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.SaleRequest;
+import com.rincoltech.bms.retail.sales.internal.SalesApi.SaleWaiting;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.UpdateCustomerRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesApi.VoidRequest;
 import com.rincoltech.bms.retail.sales.internal.SalesPricing.Chosen;
@@ -710,6 +711,7 @@ class SalesService {
                 r.clientSaleId() == null ? null : new Device(r.clientSaleId(), occurredAt, offline, List.of()),
                 false,
                 replaces == null ? null : new Edit(replaces.id(), null, null, null, today),
+                null,
                 null);
         try {
             repo.insert(header, r.clientSaleId() == null ? null : requestHash(r));
@@ -1895,7 +1897,21 @@ class SalesService {
                 .map(this::visible)
                 .map(s -> withSellers(withReceiptPhotos(List.of(s))).getFirst())
                 .map(s -> withLeftAfter(s, principal))
+                .map(this::withWaiting)
                 .orElseThrow(ApiException::notFound);
+    }
+
+    /** Issue #1850: on the read of one sale, what was asked for on it and waits for approval, so nobody asks for it twice. */
+    private Sale withWaiting(Sale s) {
+        List<SaleWaiting> asked = new ArrayList<>();
+        for (String type : List.of(SaleVoidAction.TYPE, ReturnAction.TYPE, SaleWriteOffAction.TYPE)) {
+            UUID request = approvals.waiting(type, List.of(s.id())).get(s.id());
+            if (request != null) {
+                asked.add(
+                        new SaleWaiting(request, type, approvals.reader(request).canCancel()));
+            }
+        }
+        return asked.isEmpty() ? s : s.withWaiting(asked);
     }
 
     /**
@@ -2618,7 +2634,8 @@ class SalesService {
                 s.device(),
                 s.hasReceiptPhoto(),
                 s.edit(),
-                s.sellerName());
+                s.sellerName(),
+                s.waiting());
     }
 
     /** 409 {@code sale_written_off}: what a sale whose unpaid part was written off refuses (ADR-043). */

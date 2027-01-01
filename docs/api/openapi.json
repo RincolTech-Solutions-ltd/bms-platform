@@ -10111,6 +10111,10 @@
           "all_branches" : {
             "type" : "boolean"
           },
+          "asks_approval" : {
+            "description" : "True when the user may send something that the approval rules put to a second person, or a request of theirs still waits (issue #1850): the PWA offers My requests only then",
+            "type" : "boolean"
+          },
           "branches" : {
             "items" : {
               "$ref" : "#/components/schemas/MeBranch"
@@ -25902,6 +25906,13 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "waiting" : {
+            "description" : "Issue #1850: what was asked for on this sale and waits for approval now (its deletion, a return, writing it off); on the read of one sale only, absent when nothing waits",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailSaleWaiting"
+            },
+            "type" : "array"
+          },
           "write_off" : {
             "$ref" : "#/components/schemas/RetailSaleWriteOffInfo"
           }
@@ -26494,6 +26505,22 @@
           "voided_on" : {
             "format" : "date",
             "type" : "string"
+          }
+        }
+      },
+      "RetailSaleWaiting" : {
+        "description" : "Issue #1850: what was asked for on this sale and waits for approval now (its deletion, a return, writing it off); on the read of one sale only, absent when nothing waits",
+        "properties" : {
+          "action_type" : {
+            "description" : "retail_sale_void, retail_sale_return or retail_sale_write_off",
+            "type" : "string"
+          },
+          "approval_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "may_cancel" : {
+            "type" : "boolean"
           }
         }
       },
@@ -34872,7 +34899,26 @@
             "description" : "OK"
           }
         },
-        "summary" : "The caller's own requests, of any branch, that ended stale in the last 7 days because of somebody else and were not asked for again by them, with the reason in decision_note",
+        "summary" : "The caller's own requests, of any branch, that ended stale in the last 7 days, not by their own change of the record, and were not asked for again by them, with the reason in decision_note",
+        "tags" : [ "approvals" ]
+      }
+    },
+    "/api/v1/approvals/mine" : {
+      "get" : {
+        "operationId" : "listMyApprovals",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApprovalPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The caller's own requests that wait now, newest first, in the branches they work at",
         "tags" : [ "approvals" ]
       }
     },

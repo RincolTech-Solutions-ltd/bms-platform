@@ -56,7 +56,7 @@ describe('an expense that waits for approval', () => {
   it('hands the screen the amount that waits, and never reports it as recorded', async () => {
     createExpense.mockResolvedValueOnce({ approval_id: 'a1', action_type: 'retail_expense', amount_minor: 80000, currency: 'UGX' });
     await form();
-    await waitFor(() => expect(onWaiting).toHaveBeenCalledWith(80000));
+    await waitFor(() => expect(onWaiting).toHaveBeenCalledWith(80000, 'a1'));
     expect(onSaved).not.toHaveBeenCalled();
   });
 

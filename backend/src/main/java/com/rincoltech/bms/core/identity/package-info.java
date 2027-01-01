@@ -14,7 +14,7 @@
 @ApplicationModule(
         id = "core.identity",
         displayName = "Core: Identity and Access",
-        allowedDependencies = {"kernel", "core.tenancy", "core.audit", "core.notifications"})
+        allowedDependencies = {"kernel", "core.tenancy", "core.audit", "core.notifications", "core.approvals"})
 package com.rincoltech.bms.core.identity;
 
 import org.springframework.modulith.ApplicationModule;

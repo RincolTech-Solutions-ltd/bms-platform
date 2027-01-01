@@ -1,6 +1,7 @@
 package com.rincoltech.bms.kernel;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -14,6 +15,11 @@ public record Money(long minor, String currency) {
 
     /** Currency exponents, as the currencies table seeds them (chapter 6 section 6.4). */
     private static final Map<String, Integer> EXPONENTS = Map.of("UGX", 0, "KES", 2, "TZS", 2, "USD", 2);
+
+    /** The codes of the currencies an amount can be in. */
+    public static Set<String> currencies() {
+        return EXPONENTS.keySet();
+    }
 
     public Money {
         if (currency == null || !CURRENCY.matcher(currency).matches()) {

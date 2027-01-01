@@ -762,7 +762,7 @@ need `core.settings.manage`. Each page has a breadcrumb and a live search where 
   read earlier is refused right above the bar. On Approvals the row of an order has **Open the order**.
   A refused order says "This order was not approved.", who refused it, on which day and why, above Send, until it is sent again or changed (issue
   #1835). When somebody else's change closed the request, whoever asked reads "This order was not sent." and why in that place. Somebody who may not open
-  the approvals finds on Approvals only why their own requests were closed; the page never says to ask again. The list has a chip **Waits for approval** beside Draft, which leaves those orders out. "Add a second administrator" leads whoever may manage staff to Staff.
+  the approvals finds on My requests what they sent and why one was closed (issue #1850); the page never says to ask again. The list has a chip **Waits for approval** beside Draft, which leaves those orders out. "Add a second administrator" leads whoever may manage staff to Staff.
   On Goods received "Held, not costed" and the number go under the supplier's name where a phone has no room for a readable part of it.
   On the list of orders the number of items and the expected day are each whole or left out (`parts` of `RecordLine`), never cut.
 - **Receive goods** (`/purchase-orders/$orderId/receive`) and **Receive without an order** (`/goods-received/new`) are one form: the branch or store
@@ -2291,7 +2291,7 @@ Since issue #1511 (ADR-236) the Shop card is gone: its figures are the first fig
 - **While an action waits** (void a sale, correct a quantity, record an expense): a neutral note, not a success: "Sent for
   approval. <what> Nothing changes until an administrator approves it." and the row "See it, or cancel it, on Approvals". The void
   button stays away; the expense form offers Record another expense.
-- **Approvals** names every action in words ("Void a sale", "Correct a stock quantity", "Record an expense"); an unknown type keeps
+- **Approvals** names every action in words ("Delete a sale", "Correct a stock quantity", "Record an expense"); an unknown type keeps
   its identifier.
 - **Retail settings** returns Hint (#575) now links to the returns row of the approval rules ("Set a returns limit in Approval
   rules").
@@ -3347,6 +3347,21 @@ ADR-242, FR-RET-149.
 - **Levels that open by themselves** are written to the address together, and the list does not read them back while it writes. It did, and a list whose
   rows came while a sheet was open stood one level above its address: the month instead of its days (`cash-summary-drill.dom.test.tsx`).
 - Tests: `sales-days.dom.test.tsx`, `layout/cash-lists.layout.test.ts` (rows with days of last year), `layout/compact-header.layout.test.ts` (the 1st of a month).
+
+## My requests (issue #1850, ADR-015)
+
+- **Who**: somebody who may send a thing for approval (`asks_approval` of `/me`) and may not open Approvals has **My requests** under Today in the
+  menu, on More on a phone, and in the search. Whoever opens Approvals finds their own there, as before, and has no second entry. An older notice
+  that leads to Approvals goes on to My requests at the same request.
+- **What**: Waiting for approval, each request with what was asked, its amount, when it was sent and **Cancel my request**; under it the requests that
+  were closed, with the reason. Nothing to approve or refuse. Cancelled at the moment it was approved, the row says "This request was approved before
+  you cancelled it, so it was not cancelled." and the button goes. An answer that got lost is read back from the list. Offline the button is left out
+  and the note at the top says why.
+- **The sentence after sending** ("See it, or cancel it, on My requests") leads to that request, for a sale, an expense, a quantity and a purchase
+  order.
+- **The record says that it waits**: a sale at its top, to everybody who may read it, for deleting it, a return and writing off its debt, and it is not
+  offered to be deleted a second time; Expenses above the list, the person's own expenses of the shop in use, since an expense is in no record before
+  it is approved.
 
 ## Today on a phone with the wrong date (issue #1842, ADR-257)
 

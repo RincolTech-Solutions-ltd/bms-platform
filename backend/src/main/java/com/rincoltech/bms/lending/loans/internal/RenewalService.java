@@ -447,7 +447,7 @@ class RenewalService {
             throw new RequestSupersededException(
                     "renewal_changed",
                     "Renewal changed",
-                    "The principal to move is now " + Money.display(principal, old.currency())
+                    "The principal to move had become " + Money.display(principal, old.currency())
                             + ", not what the request showed. The loan was not renewed."
                             + moneyThatStays(oldId, payload),
                     Map.of());
@@ -623,8 +623,9 @@ class RenewalService {
             return "";
         }
         return repayment && fee
-                ? " The repayment and the renewal fee already taken stay recorded on the loan."
-                : " The " + (repayment ? "repayment" : "renewal fee") + " already taken stays recorded on the loan.";
+                ? " The repayment and the renewal fee already taken stayed recorded on the loan when the request was closed."
+                : " The " + (repayment ? "repayment" : "renewal fee")
+                        + " already taken stayed recorded on the loan when the request was closed.";
     }
 
     private static Txn txn(

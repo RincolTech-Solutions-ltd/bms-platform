@@ -106,3 +106,17 @@ money when it is asked for: bringing in a loan records the loan, outside the boo
 payment as under review; the rest only store the request.
 When whoever asked made the change, no reason is kept on the request, only in the audit entry. Reading one's own closed
 requests needs no permission (`GET /approvals/closed`), because most who ask do not hold `core.approvals.read`.
+
+## Addendum of 2027-01-01 (issue #1850): one's own requests need no permission
+
+`core.approvals.read` opens the queue of what others asked. Somebody who may only ask was told to cancel a request on a page
+they could not open. So three routes ask for a signed-in member of staff and nothing else, and give only what that person asked
+for: `/approvals/mine` (what waits), `/approvals/closed` and the cancel. The person is the principal, never a parameter; the
+business is kept apart by row level security, and a branch they no longer work at by the server, in the list and in the cancel.
+The queue, one request with its payload, approve and reject keep the permission.
+
+The cancel and the decision lock the request before they read its status, so one waits for the other and finds what it did; the
+second is told in words (`invalid_status_transition`).
+
+`/me` says in `asks_approval` whether the menu lists the page. It asks the registry (`Approvals.callerAsks`), so a new action
+needs nothing more, and `core.identity` now depends on `core.approvals`, which depends on no module that depends on identity.

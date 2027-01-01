@@ -7,6 +7,7 @@ import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { icons } from '../../../components/icons';
 import { Segmented } from '../../../app/ui/Segmented';
+import { listMyApprovals } from '../../../api/client';
 import { isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem, type PaidFrom } from '../../../api/retail';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
@@ -57,7 +58,7 @@ interface ExpenseDraft { date: string; dateReason?: string; categoryId: string; 
 export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, onDone }: {
   branchId: string;
   onSaved?: (saved: Expense) => void;
-  onWaiting?: (amountMinor: number) => void;
+  onWaiting?: (amountMinor: number, approvalId: string | undefined) => void;
   /** Edit (issue #830): the form opens filled in with this expense; saving voids it and saves the form as a new one naming it. */
   replaces?: Expense;
   onCancel?: () => void;
@@ -157,7 +158,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
         return;
       }
       // ADR-091: an expense worth the business's amount waits for an administrator and is not in the cash book until then.
-      if (isWaiting(saved)) onWaiting?.(saved.amount_minor ?? 0);
+      if (isWaiting(saved)) onWaiting?.(saved.amount_minor ?? 0, saved.approval_id);
       else onSaved?.(saved);
     },
   }), { blocked: () => blocked, dayNow, what });
@@ -423,6 +424,24 @@ export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => v
   );
 }
 
+/** The person's own expenses of the shop in use that wait for approval (issue #1850): they are in no record below until then. */
+function ExpensesWaiting() {
+  const { me } = useStaff();
+  const scope = useReadScope();
+  const mine = useQuery({ queryKey: ['approvals', 'mine'], queryFn: listMyApprovals, enabled: me.asks_approval === true });
+  const waiting = (mine.data?.items ?? []).filter((i) => i.action_type === 'retail_expense' && (!scope || scope.includes(i.branch_id ?? '')));
+  if (waiting.length === 0) return null;
+  const one = waiting.length === 1;
+  const sum = money(waiting.reduce((n, i) => n + (i.amount_minor ?? 0), 0));
+  return (
+    <WaitingForApproval
+      title={one ? 'An expense of yours waits for approval.' : `${waiting.length} expenses of yours wait for approval.`}
+      what={one ? `${sum} is not in the cash book yet.` : `${sum} together is not in the cash book yet.`}
+      who={null} see={one ? waiting[0]?.id : true}
+    />
+  );
+}
+
 /**
  * Expenses (issue #1142, ADR-169): the records, with no form on it. The main button (Add expense) opens the form on its own page, so
  * the records are never under a form the owner has to scroll past; Expenses report and Expense lists are rows under the list.
@@ -433,6 +452,7 @@ export function ExpensesScreen() {
   return (
     <Gate screen="expenses" title="Expenses">
       {toast}
+      <ExpensesWaiting />
       {holds(me, CASHBOOK_READ) && <ExpenseRecords onVoided={(text) => show(text, 'success')} />}
       {/* The related pages under the list, so the page starts with the period and the records (issue #1142). */}
       <ScreenLink screen="expensesReport" to="/staff/retail/expenses-report" tour="expenses-report-link">Expenses report</ScreenLink>
@@ -508,7 +528,7 @@ function NewExpense() {
   const { branchId, branchName } = useSingleBranch();
   const [saved, setSaved] = useSavedFor<Expense>(branchId, 'expense');
   const [round, setRound] = useState(0);
-  const [waiting, setWaiting] = useState<number | null>(null);
+  const [waiting, setWaiting] = useState<{ amount: number; id?: string } | null>(null);
   const { show, toast } = useToast();
   useWhenRestored((name) => name.startsWith('expense:'), () => setWaiting(null));
   const leave = useLeave('/staff/retail/expenses');
@@ -518,7 +538,7 @@ function NewExpense() {
         <BranchRequired permissions={needsOf('recordExpense')} />
       ) : waiting !== null ? (
         <section aria-label="Expense sent for approval" className="stack">
-          <WaitingForApproval what={`The expense of ${money(waiting)} is not in the cash book yet.`} />
+          <WaitingForApproval what={`The expense of ${money(waiting.amount)} is not in the cash book yet.`} see={waiting.id ?? true} />
           <button type="button" className="rt-primary" onClick={leave}>Done</button>
           <button type="button" onClick={() => { setWaiting(null); setRound((n) => n + 1); }}>Record another expense</button>
         </section>
@@ -534,7 +554,7 @@ function NewExpense() {
           <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: saved.business_date ?? '' }}>Cash book for {showDate(saved.business_date)}</ScreenLink></p>
         </Saved>
       ) : (
-        <ExpenseForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} onWaiting={(amount) => { setWaiting(amount); show('Sent for approval.', 'info'); }} />
+        <ExpenseForm key={`${branchId}-${round}`} branchId={branchId} onSaved={setSaved} onDone={leave} onWaiting={(amount, id) => { setWaiting({ amount, id }); show('Sent for approval.', 'info'); }} />
       )}
       {toast}
     </div>

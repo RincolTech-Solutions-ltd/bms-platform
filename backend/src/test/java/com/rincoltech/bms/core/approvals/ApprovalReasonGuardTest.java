@@ -52,14 +52,15 @@ class ApprovalReasonGuardTest {
     /** Third review of #1840: a renewal takes money when it is asked for, so no sentence about a closed request denies that. */
     @Test
     void noSentenceOfAClosedRequestSaysThatNothingWasDone() throws IOException {
-        List<Path> spoken = new ArrayList<>(
-                List.of(MAIN.resolve("com/rincoltech/bms/core/notifications/internal/OutboxTemplates.java")));
-        try (Stream<Path> files = Files.walk(MAIN.resolve("com/rincoltech/bms/core/approvals"))) {
-            files.filter(f -> f.toString().endsWith(".java")).forEach(spoken::add);
-        }
-        assertThat(spoken).hasSizeGreaterThan(5);
-        for (Path file : spoken) {
-            assertThat(Files.readString(file)).as("%s", file).doesNotContain("nothing was done");
+        try (Stream<Path> files = Files.walk(MAIN)) {
+            List<Path> spoken = files.filter(f -> f.toString().endsWith(".java"))
+                    // An application to join, not a request for approval.
+                    .filter(f -> !f.endsWith("ApplicationsController.java"))
+                    .toList();
+            assertThat(spoken).hasSizeGreaterThan(100);
+            for (Path file : spoken) {
+                assertThat(Files.readString(file)).as("%s", file).doesNotContain("nothing was done");
+            }
         }
     }
 
@@ -107,6 +108,10 @@ class ApprovalReasonGuardTest {
         // An amount nobody declared a fact may be a balance: the sentence is left out.
         assertThat(reason(ApiException.rule("x", "The savings hold UGX 40,000. That is less than this expense.")))
                 .isEqualTo("That is less than this expense.");
+        assertThat(reason(ApiException.rule("x", "The savings hold KES 1,250.50.")))
+                .isEqualTo(RequestSupersededException.NO_LONGER);
+        // A name that looks like one is no amount.
+        assertThat(reason(ApiException.rule("x", "ABC 5 is switched off."))).isEqualTo("ABC 5 is switched off.");
         assertThat(reason(ApiException.rule("x", "The bank holds UGX -5,000.")))
                 .isEqualTo(RequestSupersededException.NO_LONGER);
     }
