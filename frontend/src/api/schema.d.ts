@@ -21421,7 +21421,7 @@ export interface components {
             ai_status?: string;
             checks?: components["schemas"]["RetailNamingSuggestion"][];
         };
-        /** @description Sent only by an entry kept on the phone while offline (ADR-067 decision 13): it is dated by when it was made, and a date field sent with it is not used, except an earlier business_date the person chose on an expense or savings (ADR-137, issue #1041), judged by the recent day rules counted back from the day it was made. Made more than 2 minutes before online_as_of is refused (offline_clock_behind); made more than 7 days ago needs retail.entry.backdate at every branch it touches, else it is refused (offline_entry_too_old) */
+        /** @description Sent only by an entry kept on the phone while offline (ADR-067 decision 13): it is dated by when it was made, and a date field sent with it is not used, except an earlier business_date the person chose on an expense or savings (ADR-137, issue #1041), judged by the recent day rules counted back from the day it was made, and an earlier date sent with a non-blank date_reason, which is judged as sent online (ADR-120, issue #1864). Made more than 2 minutes before online_as_of is refused (offline_clock_behind); made more than 7 days ago needs retail.entry.backdate at every branch it touches, else it is refused (offline_entry_too_old) */
         RetailOfflineEntry: {
             /**
              * Format: date-time

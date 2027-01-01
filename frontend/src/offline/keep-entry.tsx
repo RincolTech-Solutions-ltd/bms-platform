@@ -389,9 +389,12 @@ export function needsInternetWords(what: string): string {
 
 /** The note at the top of a screen that only works online, shown while offline (ADR-154). */
 export function NeedsInternet({ what }: { what: string }) {
-  const online = useOnline();
+  return useOnline() ? null : <NeedsInternetNote what={what} />;
+}
+
+/** Drawn only offline, so its opening words count as a note of the page only while they are seen (ADR-261 decision 8). */
+function NeedsInternetNote({ what }: { what: string }) {
   const words = useCutOffWords();
-  if (online) return null;
   return (
     <p role="status" className="alert alert-warning" data-testid="needs-internet">
       <strong>{words}</strong> <Reach>{needsInternetWords(what)}</Reach>

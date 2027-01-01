@@ -130,7 +130,7 @@ describe('offline, opened with no network: only the time of the last contact is 
     const phone = phoneOf(false);
     await typeIn(phone, what);
     expect(clockWords()).toBe(CLOCK_WRONG_WORDS);
-    if (what.kind !== 'repayment') expect(shown()).toBe(YESTERDAY);
+    expect(shown()).toBe(YESTERDAY);
     await save();
     expect(savedOn(what.kind, await goes(phone))).toBe('clock behind');
   });
@@ -154,7 +154,7 @@ describe('offline, opened with no network: only the time of the last contact is 
     await typeIn(phone, what);
     expect(clockWords()).toBeUndefined();
     await save();
-    // The form of a repayment shows no day offline; a payment dated tomorrow is refused.
+    // A repayment of the day the phone says it is names no day; a payment dated tomorrow is refused.
     expect(savedOn(what.kind, await goes(phone))).toBe(what.kind === 'repayment' ? TODAY : 'in the future');
   });
 
@@ -205,8 +205,8 @@ describe.each(CLOCKS)('phone $phone, and the server was heard', ({ hours }) => {
     const phone = phoneOf(net);
     await typeIn(phone, what as What);
     const day = shown();
-    expect(day).toBe(what.kind === 'repayment' && !net ? undefined : TODAY);
-    if (day) expect(page().getByLabelText(/^Date/).closest('.date-face')?.textContent).toContain('Today');
+    expect(day).toBe(TODAY);
+    expect(page().getByLabelText(/^Date/).closest('.date-face')?.textContent).toContain('Today');
     expect(clockWords()).toBe(net || hours === 0 ? undefined : CLOCK_WRONG_WORDS);
     await save();
     const body = await goes(phone);

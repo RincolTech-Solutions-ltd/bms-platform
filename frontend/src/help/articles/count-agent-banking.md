@@ -20,3 +20,5 @@ If your counter takes deposits and pays withdrawals for banks or mobile money ne
 > The owner sees every day under **Days**, short or over and who closed it, with the month's short, over and commission. Tap the month at the top to choose another. This count is kept apart from the books, the cash book, savings and loans.
 >
 > A bank or network you stopped is left out from the next morning. The morning form says so, so its float does not count as money missing.
+>
+> Counting and the days need the internet. They are not saved on this phone, so with no internet the page says so: count again when you are back online.

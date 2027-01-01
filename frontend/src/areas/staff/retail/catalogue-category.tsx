@@ -5,6 +5,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { Field } from '../../../app/ui/Field';
 import { retail, type Category, type Product } from '../../../api/retail';
 import { useCrumbLabel, useCrumbTail } from '../../../components/breadcrumbs';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { Editing, ProductCard, ProductForm, useCloseSaved, useItemView } from './catalogue-products';
 import { ItemAddedNext } from './next-steps';
@@ -134,7 +135,7 @@ export function CategoryPage({ categoryId }: { categoryId: string }) {
             : <button type="button" className="btn-sm" data-tour="category-prefix" disabled>Change the code start</button>)}
           <h2>Items in {category?.name ?? 'this category'}</h2>
           <div data-tour="category-items">
-            {items.isPending && <p className="loading">Loading</p>}
+            {items.isPending && <Loading />}
             <Problem error={items.error} />
             {category && items.data && list.length === 0 && <p className="empty-state">No items in {category.name} yet.{mayAdd ? ' Tap Add an item to add the first one.' : ''}</p>}
             <ul style={{ listStyle: 'none', padding: 0 }}>{list.map(card)}</ul>

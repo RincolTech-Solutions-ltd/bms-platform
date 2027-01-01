@@ -229,7 +229,7 @@ it.each([true, false])('an advance put back by Fix, saved for another day as one
 it.each([true, false])('a usage entry saved again from a few steps away stays one entry (offline: %s)', async (offline) => {
   localStorage.setItem('bms.entry-location', 'yes');
   let steps = 0;
-  vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as Navigator, {
+  vi.stubGlobal('navigator', Object.assign(Object.create(navigator, { onLine: { value: true } }) as Navigator, {
     geolocation: { getCurrentPosition: (ok: (p: unknown) => void) => ok({ coords: { latitude: 0.3 + (steps += 1) / 10_000, longitude: 32.5, accuracy: 10 } }) },
   }));
   const usage = { form: 'usage', name: `usage:${uid}:${branch}`, draft: { kind: 'used', reason: 'Test fitting', lines: [line] }, node: () => <UsageForm branchId={branch} /> };

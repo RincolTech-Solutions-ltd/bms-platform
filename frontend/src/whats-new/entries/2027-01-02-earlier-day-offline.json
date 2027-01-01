@@ -1,0 +1,6 @@
+{
+  "text": "With no internet, an earlier day chosen on Banking or Buy stock is kept, with its reason.",
+  "to": "/staff/retail/banking",
+  "module": "retail",
+  "needs": ["retail.entry.backdate"]
+}

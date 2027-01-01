@@ -8,7 +8,7 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { retail, type GoodsReceipt } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
-import { SkeletonList } from '../../../components/states';
+import { Loading, SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { qtyWords } from './units-state';
 import { PAYABLE_MANAGE, PURCHASE_CREATE, canUse, holdsAt } from './permissions';
@@ -94,7 +94,7 @@ export function GoodsReceivedPage() {
       <p className="cluster">
         <Link className="btn-sm" to="/staff/retail/purchase-orders">Purchase orders</Link>
       </p>
-      {list.query.isPending && <p className="loading">Loading</p>}
+      {list.query.isPending && <Loading />}
       <Problem error={list.query.error} />
       <div data-tour="receipts-search">
         <SearchBox id="search-receipts" label="Search by receipt, order, delivery note or supplier" search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage} />

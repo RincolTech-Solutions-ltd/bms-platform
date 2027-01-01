@@ -5,6 +5,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChangedMeanwhile, inWords, isStale, useEditForm } from '../../../app/ui/edit-form';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { retail, type CustomerGroup, type PriceList } from '../../../api/retail';
+import { Loading } from '../../../components/states';
 import { AddPanel } from './catalogue';
 import { ScreenLink, addOn } from './screen-link';
 import { Gate, Problem, changeFailureText, requireVersion } from './ui';
@@ -163,7 +164,7 @@ export function CustomerGroups() {
         </form>
       </AddPanel></div>
       <Problem error={failure && new Error(failure)} />
-      {groups.isPending && <p className="loading">Loading</p>}
+      {groups.isPending && <Loading />}
       <Problem error={groups.error} />
       {groups.data && groups.data.length === 0 && <p className="empty-state">No customer groups yet. Make one with Add group.</p>}
       <ul style={{ listStyle: 'none', padding: 0 }} data-tour="customer-groups-list">

@@ -9,6 +9,7 @@ import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useOnTime } from '../../../app/ui/useOnTime';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
@@ -32,6 +33,7 @@ import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useOwnDay, withoutOwn } from '../../../offline/being-changed';
+import { bookedDay } from '../../../offline/entries';
 import { KeptOnPhone, OfflineFormNote, isKept, mayForget, useEntrySave } from '../../../offline/keep-entry';
 import { notInRead } from '../../../offline/kept-money';
 import { useOthersWaiting, useOutbox } from '../../../offline/offline-context';
@@ -85,7 +87,7 @@ function BankingsNotCounted({ items, others }: { items: readonly OutboxItem[]; o
     <div role="status" className="alert alert-warning" data-testid="banking-waits">
       <div className="stack">
         {items.map((i) => (
-          <p key={i.id}>A banking of <strong><Amounts>{money(i.totalMinor)}</Amounts></strong> for {showDate(String(i.entry?.body.business_date ?? businessToday(new Date(i.occurredAt))))} {waitsWords(i)}</p>
+          <p key={i.id}>A banking of <strong><Amounts>{money(i.totalMinor)}</Amounts></strong> for {showDate(bookedDay(i))} {waitsWords(i)}</p>
         ))}
         {others > 0 && <p>Someone else&apos;s banking of this shop waits on this phone until they sign in here.</p>}
         <p>It is not in the figures here, so no amount is filled in. Type one only for other cash you banked.</p>
@@ -192,13 +194,13 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
     void queryClient.resetQueries({ queryKey: ['retail', 'banking-expected', branchId] });
     void queryClient.resetQueries({ queryKey: ['retail', 'cash-daily', [branchId]] });
   };
-  // Offline the date is the phone's (issue #812): the figures and the owner's earlier day wait for the network.
-  const blocked: boolean = minor === null || ((expected.isPending || (reading && draft.amount === null) || entry.reasonMissing) && !again && !entries.offlineMode) || save.isPending;
+  // Offline the figures wait for the network (issue #812), and an earlier day asks for its reason as it does online (issue #1864).
+  const blocked: boolean = minor === null || (!again && (entry.reasonMissing || (!entries.offlineMode && (expected.isPending || (reading && draft.amount === null))))) || save.isPending;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   const figures = (
     <>
       {expected.isError && <Problem error={expected.error} />}
-      {(expected.isPending || reading) && !entries.offlineMode && <p className="loading">Loading</p>}
+      {(expected.isPending || reading) && !entries.offlineMode && <Loading />}
       {ofEarlier && book.isError && <Problem error={book.error} />}
       {ofBefore && (
         <div className="rt-card" aria-label="Cash of earlier days">
@@ -213,7 +215,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="banking" />}
-      {!entries.offlineMode && <DateField id="banking-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} ask={askDay} onChange={(date) => setDraft((d) => ({ ...d, date, amount: null }))} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
+      <DateField id="banking-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} ask={askDay} onChange={(date) => setDraft((d) => ({ ...d, date, amount: null }))} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />
       {(notCounted.length > 0 || !!others) && <BankingsNotCounted items={notCounted} others={others ?? 0} />}
       {!phone && figures}
       <label htmlFor="banking-amount">Amount banked</label>
@@ -483,7 +485,7 @@ export function BankingReportScreen() {
     <Gate screen="bankingReport" title="Banking report">
       <WindowFields window={window} tour="banking-report-window" />
       {report.isError && <Problem error={report.error} />}
-      {report.isPending && <p className="loading">Loading</p>}
+      {report.isPending && <Loading />}
       {waits !== undefined && (
         <KeyFigure
           label={current ? 'Still to bank' : 'Unbanked by then'} covers={<Covers place={shops.map((id) => shopName(id)).join(', ')} days={asOf(window.to)} />} value={money(waits)}

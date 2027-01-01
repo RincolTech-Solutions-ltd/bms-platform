@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { businessToday, daysBefore, lastDays } from '../../api/retail';
 import { icons } from '../../components/icons';
+import { useOlderPeriod } from '../../offline/older-period';
 import { DateField, dayWords, showDate } from './DateField';
 import { DaysSheet, type QuickChoice } from './DaysSheet';
 import { BesideTitle, ReportToolsSlot, customProblem, presetRange, showRange } from './PeriodPicker';
@@ -91,9 +92,13 @@ export function usePeriodButton({ from, to, onChange, maxDays, openStart = false
   // Back can bring other days than the ones taken last: then the page's own name for them is said (Last 12 months on Insights).
   const covers = (name: string | undefined) => choices.find((c) => c.label === name && c.from === from && c.to === to)?.label;
   const now = covers(taken) ?? covers(named) ?? periodName(from, to, today);
+  // Offline, a choice not kept on the phone shows the older days kept instead, and says so (issue #1864, ADR-261 decision 7).
+  const choice = choices.some((c) => c.label === now && c.from !== '') ? now : undefined;
+  const picked = useOlderPeriod(from, to, choice, onChange, (name) => choices.find((c) => c.label === name));
   const show = (range: { from: string; to: string }, name?: string) => {
     setOpen(null);
     setTaken(name);
+    picked();
     onChange({ from: range.from, to: range.to }, name);
   };
   const button = <Chosen words={now} label={label} tour={tour} onClick={() => setOpen('choices')} />;

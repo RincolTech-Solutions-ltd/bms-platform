@@ -15,3 +15,5 @@ One page, **Close the day**, says what is left to do before you lock up. Open it
    ![Record the cash you banked](close-the-day-3.webp)
 
 > Only people given "Can close the till and do the banking" see these pages. Ask your administrator if you need it.
+
+> No internet? Banking is still saved on the phone and sent when it is back online. The owner may choose an earlier day there too, and say why: it goes on that day, as it would online. With no day chosen it goes on the day you saved it. If that day cannot take it, it waits in the list of entries with the reason, so nothing is lost.

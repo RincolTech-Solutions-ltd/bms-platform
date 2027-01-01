@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { retailControls, type ControlsCard, type ControlsGroup, type ControlsNarrowedRange, type ControlsRecord, type ControlsSummary, type Metric } from '../../../api/retail-controls';
-import { SkeletonList } from '../../../components/states';
+import { Loading, SkeletonList } from '../../../components/states';
 import { Covers } from '../covers';
 import { useStaff } from '../context';
 import { Choice, Empty, MAX_RANGE_DAYS, Section, rangeProblem } from './analytics-ui';
@@ -266,7 +266,7 @@ function Patterns({ base }: { base: Base }) {
   return (
     <Section title="Repeat patterns" hint={`Someone whose sales, or an item, come up more than 2 times as often as in their own shop. A person is whose sales they were, not who cancelled them. Only from ${query.data?.min_events ?? 3} cases over at least ${query.data?.min_out_of ?? 10} sales, so a small number never shouts. A pattern is a reason to look, not a finding. The list is by shop and name, not a ranking.`}>
       <div data-tour="controls-patterns">
-        {query.isPending && <p className="loading">Loading</p>}
+        {query.isPending && <Loading />}
         <Problem error={query.error} retry={() => void query.refetch()} />
         {items.length > 0 && (
           <ul className="ctl-patterns">

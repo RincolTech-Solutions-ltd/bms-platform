@@ -7,7 +7,7 @@ import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type SupplierCredit } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
-import { SkeletonList } from '../../../components/states';
+import { Loading, SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { CREDIT_STATUS, creditKindWords } from './credits-state';
 import { costEffectWords } from './landed-state';
@@ -55,7 +55,7 @@ export function SupplierCreditsPage() {
       <p className="cluster">
         <Link className="btn-sm" to="/staff/retail/supplier-bills">Supplier invoices</Link>
       </p>
-      {list.query.isPending && <p className="loading">Loading</p>}
+      {list.query.isPending && <Loading />}
       <Problem error={list.query.error} />
       <div data-tour="credits-search">
         <SearchBox id="search-credits" label="Search by our number, the credit note number or the supplier" search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage} />

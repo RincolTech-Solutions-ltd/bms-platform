@@ -6,6 +6,7 @@ import { ReportTool, showRange } from '../../../app/ui/PeriodPicker';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Sheet } from '../../../app/ui/Sheet';
 import { useIsPhone } from '../../../components/side-menu';
+import { Loading } from '../../../components/states';
 import { GroupPick } from './group-pick';
 import { icons } from '../../../components/icons';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -415,7 +416,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
     if (!group && !isTime(level)) {
       // A level that failed with nothing in hand says so with Try again, never Loading for ever (review of 3b52dde).
       if (!local && query.error) return <Problem error={query.error} retry={() => void query.refetch()} />;
-      return !local && query.isPending && query.fetchStatus === 'paused' ? <ReadWaiting read={query} what="list" /> : <p className="loading">Loading</p>;
+      return !local && query.isPending && query.fetchStatus === 'paused' ? <ReadWaiting read={query} what="list" /> : <Loading />;
     }
     const here = selectIn(sel, level, group ?? periodOf(chosenKey));
     if (last) return <><Here<L> onHere={shared.onHere} level={undefined} sel={here} />{renderRows(here)}</>;

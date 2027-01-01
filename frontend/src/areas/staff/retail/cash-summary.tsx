@@ -8,6 +8,7 @@ import { ExportButton } from '../../../app/ui/ExportButton';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { PageDays, shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { Loading } from '../../../components/states';
 import { useAddressText, useAddressValue } from '../../../app/back';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
@@ -388,7 +389,7 @@ export function CashSummary() {
       {nothingSaved(report, offline) ? <NothingSaved /> : (
         <>
           {report.isError && <Problem error={shownError(report)} />}
-          {report.isPending && <p className="loading">Loading</p>}
+          {report.isPending && <Loading />}
         </>
       )}
       <div data-tour="cash-days">

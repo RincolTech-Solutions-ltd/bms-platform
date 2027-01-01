@@ -1,4 +1,5 @@
 import { createElement, Fragment, useEffect, useRef, useSyncExternalStore } from 'react';
+import { useOneNotice, useOneOpener } from './one-notice';
 import { lookAtWorker, onWorkerSilent, workerIsSilent } from './readiness';
 
 // Which words a person gets when the server is not reached (issue #1760). With a dead worker (issue #1747) every request waits for it, so the
@@ -19,7 +20,7 @@ function subscribe(changed: () => void): () => void {
 }
 
 /** The first words of a note on a form or on Sell while the server is not reached. */
-export const useCutOffWords = (): string => (useNotTheInternet() ? 'BMS cannot be reached.' : 'You are offline.');
+export const useCutOffWords = (): string => useOneOpener(useNotTheInternet() ? 'BMS cannot be reached.' : 'You are offline.');
 
 /** The end of such a note: when what is kept on the phone goes. */
 export const useSentWhenWords = (): string => (useNotTheInternet() ? 'sent when BMS answers again.' : 'sent when the phone is back online.');
@@ -34,7 +35,7 @@ export function useNotTheInternet(): boolean {
 const INSTEAD: readonly [RegExp, string][] = [
   [/\byou are offline\b/gi, 'BMS cannot be reached'],
   [/\bWith no internet\b/g, 'While BMS cannot be reached'],
-  [/\b(No network|There is no connection)\b/g, 'BMS cannot be reached'],
+  [/\b(No network|There is no connection|There is no internet)\b/g, 'BMS cannot be reached'],
   [/\b(the phone is|it is|you are) back online\b/g, 'BMS answers again'],
   [/\b(when|once) (?:you are (?:online|connected)|the internet is back|there is internet)\b/g, '$1 BMS answers again'],
   [/\bonce the phone is online\b/g, 'once BMS answers again'],
@@ -57,8 +58,9 @@ export function useReachWords(): (words: string) => string {
   return (words) => reachWords(words, cut);
 }
 
-/** A sentence through {@link reachWords}. */
-export const Reach = ({ children }: { children: string }) => createElement(Fragment, null, useReachWords()(children));
+/** A sentence through {@link reachWords}, as the one note of the page about the internet or a later one (useOneNotice). */
+export const Reach = ({ children, lead = false }: { children: string; /** The note stands first on its page (the Saved at line). */ lead?: boolean }) =>
+  createElement(Fragment, null, useReachWords()(useOneNotice(children, lead)));
 
 /** What a note says once the server answers again (`back`), in the words it had before: a worker that is back speaks before that is known. */
 export function useBackWords(back: boolean): string {

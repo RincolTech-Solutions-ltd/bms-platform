@@ -426,6 +426,10 @@ export const VERSION_CONFLICT = 'version_conflict';
 export const STALE_PRICE_WORDS =
   'The price of this item was changed after this change was made on the phone, so it was not saved. Tap Fix to see the price now and change it again.';
 
+/** The ledger's refusal of a day in a month whose books are closed (JdbcLedgerPosting), and what the queue says of it. */
+export const PERIOD_CLOSED = 'period_closed';
+export const PERIOD_CLOSED_WORDS = 'The books of that month are closed, so nothing more goes on that day. Tap Fix to choose a later day.';
+
 /** The answer to one try, as the engine reads it. */
 export type SendOutcome =
   | { kind: 'sent'; sale?: { id: string; saleNo: string }; noCustomer?: boolean; recorded?: OutboxItem['recorded']; made?: Partial<Product> }
@@ -532,6 +536,8 @@ export function classifyEntry(status: number, body: unknown, kind?: EntryKind): 
   const fields = errors.map((e) => e.message).filter(Boolean).join(' ');
   const time = errors.some((e) => TIME_CODES.includes(e.code ?? '') || e.field === 'offline.online_as_of') ? { time: true } : {};
   if (read.kind === 'refused' && read.code === 'validation_failed' && fields) return { ...read, message: fields, ...time };
+  // Issue #1864: an earlier day chosen with no internet may fall in a month whose books were closed since.
+  if (read.kind === 'refused' && read.code === PERIOD_CLOSED) return { ...read, message: PERIOD_CLOSED_WORDS };
   return read;
 }
 

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useSearch } from '@tanstack/react-router';
 import { retail, type SupplierOpenItem } from '../../../api/retail';
 import { useOnTime } from '../../../app/ui/useOnTime';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { ClearForm, SentEarlier } from './clear-form';
 import { usePersistedDraft } from './idempotency';
@@ -100,7 +101,7 @@ export function PaymentFormView({ form, suppliers, branches, items, owed, loadin
       <FieldsNeededNote />
       <div className="stack" data-tour="payment-supplier">
         <SupplierField id="pay-supplier" required value={form.supplierId} suppliers={suppliers} disabled={busy === true} onChange={(supplierId) => onChange({ ...form, supplierId, amounts: {} })} />
-        {form.supplierId !== '' && loadingItems && <p className="loading">Loading</p>}
+        {form.supplierId !== '' && loadingItems && <Loading />}
         {form.supplierId !== '' && items && (
           <section aria-label="What is owed">
             {items.length === 0 ? <p className="empty-state">This supplier is owed nothing.</p> : <p data-testid="owed-total">This supplier is owed <strong><Money minor={owed ?? 0} /></strong>.</p>}

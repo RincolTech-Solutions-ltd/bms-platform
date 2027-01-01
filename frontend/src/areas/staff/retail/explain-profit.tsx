@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { retailLeakage } from '../../../api/retail-leakage';
+import { Loading } from '../../../components/states';
 import { useOptionalStaff } from '../context';
 import { LEAKAGE_READ, Row } from './leakage-card';
 import { holds } from './permissions';
@@ -37,7 +38,7 @@ export function ExplainProfit({ from, to, branchId }: { from: string; to: string
   return (
     <div data-tour="evaluation-explain">
       <h3>Why profit moved</h3>
-      {explained.isPending && <p className="loading">Loading</p>}
+      {explained.isPending && <Loading />}
       <Problem error={explained.error} />
       {data && (
         <ul className="why-causes" aria-label="Why profit moved">

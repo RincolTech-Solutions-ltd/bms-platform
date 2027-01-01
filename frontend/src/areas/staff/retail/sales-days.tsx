@@ -5,6 +5,7 @@ import { EmptyState } from '../../../app/ui/EmptyState';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { PageColumns } from '../../../app/ui/PageFrame';
+import { Loading } from '../../../components/states';
 import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { Covers } from '../covers';
 import { DrillTrail } from './drill-ui';
@@ -39,7 +40,7 @@ export function waiting({ query }: Level, offline: boolean, from: string | undef
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={from} />;
   if (query.data && !query.isPlaceholderData) return null;
   const error = shownError({ data: undefined, error: query.error });
-  if (!error) return <p className="loading">Loading</p>;
+  if (!error) return <Loading />;
   return <Problem what="The sales could not be loaded." error={error} retry={() => void query.refetch()} />;
 }
 
@@ -70,7 +71,7 @@ function DayOfSales({ day, group, whole, opened, onDay, filter, view, byAmount, 
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) body = <NothingSaved from={day} />;
   else if (!query.data || query.isPlaceholderData) {
     const error = shownError({ data: undefined, error: query.error });
-    body = error ? <div><Problem what="The sales of this day could not be loaded." error={error} retry={() => void query.refetch()} /></div> : <p className="loading">Loading</p>;
+    body = error ? <div><Problem what="The sales of this day could not be loaded." error={error} retry={() => void query.refetch()} /></div> : <Loading />;
   } else if (items.length === 0) body = <p>No sales on this day.</p>;
   else if (byAmount) body = <div><AmountGroups key={view} items={items} view={view} more={query.hasNextPage} renderSales={rows} /></div>;
   else body = rows(cut ? items.slice(0, FIRST_SALES) : items, cut);

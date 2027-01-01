@@ -5,6 +5,7 @@ import { retail, type CapabilitiesRead, type CapabilityChange } from '../../../a
 import { useStaff } from '../context';
 import { canUse, holds } from './permissions';
 import { Problem, changeFailureText, reloadIfStale } from './ui';
+import { Loading } from '../../../components/states';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HelpTip } from '../../../app/ui/HelpTip';
 
@@ -34,7 +35,7 @@ export function StockMinimumEditor({ productId, item = 'the item', unit }: { pro
     },
     meta: { success: levelWords, what: `The minimum of ${item}` },
   });
-  if (level.isPending) return <p className="loading">Loading</p>;
+  if (level.isPending) return <Loading />;
   if (!level.data) return <Problem error={level.error} />;
   const data = level.data;
   const typed = every ?? showLevel(data.min_qty);
@@ -122,7 +123,7 @@ export function LowStockLine() {
   const [typed, setTyped] = useState<string | null>(null);
   const [forAll, setForAll] = useState(false);
   // toast-exempt: said elsewhere: the hook's meta.success says Low stock number saved in the app's toast
-  const save = useCapabilityChange({ success:'Low stock number saved', onSaved: () => { setTyped(null); setForAll(false); } });
+  const save = useCapabilityChange({ success: 'Low stock number saved', onSaved: () => { setTyped(null); setForAll(false); } });
   if (!may || !read.data) return null;
   const level = read.data.capabilities.low_stock_level ?? 10;
   const own = read.data.capabilities.low_stock_own_levels ?? 0;

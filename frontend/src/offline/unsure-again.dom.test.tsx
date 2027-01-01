@@ -226,16 +226,16 @@ describe('an unsure entry of an earlier day, sent again with no internet', () =>
     expect(loadDraft<Record<string, unknown> | null>(sessionStorage, form.name, null).draft?.[day]).toBe(today);
   });
 
-  it('a delivery changed since goes without its day, and the form says it is then recorded for today', async () => {
+  it('a delivery changed since goes with the day chosen for it and its reason, and the form says so (issue #1864)', async () => {
     firstSaved = false;
     const form = FORMS.find((f) => f.form === 'a delivery')!;
     const phone = await unsureThenOffline(form, 'key-delivery-changed');
     fireEvent.change(screen.getByDisplayValue('5'), { target: { value: '6' } });
-    await waitFor(() => expect(screen.getByTestId('maybe-saved').textContent).toContain('If it was not saved before, it is recorded for today.'));
+    await waitFor(() => expect(screen.getByTestId('maybe-saved').textContent).not.toContain('it is recorded for today'));
     press(form.save);
     await screen.findByTestId('kept-on-phone');
     expect((await backOnline(phone))?.state).toBe('sent');
-    expect(rows.map((r) => r.day)).toEqual([today]);
+    expect(rows.map((r) => r.day)).toEqual([form.draft.purchasedOn]);
   });
 
   // Issue #1604: no photo is kept on the phone (ADR-124), so it is never dropped without a word.

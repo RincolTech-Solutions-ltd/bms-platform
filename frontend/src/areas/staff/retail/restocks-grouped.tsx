@@ -1,5 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { retail, type Purchase, type PurchaseLevel, type PurchasesSummaryGroup } from '../../../api/retail';
+import { Loading } from '../../../components/states';
 import { ListChain, timeTitle, type ListViewState, type TreeKind } from './list-chain';
 import { PURCHASE_PLURALS, restocksWord, wholeRestocksNote, type ListSelection } from './list-chain-state';
 import { qtyWords } from './units-state';
@@ -69,7 +70,7 @@ function RestockRows({ sel, status, render }: { sel: ListSelection; status: 'all
   return (
     <>
       {note && <p className="rt-group-note">{note}</p>}
-      {page.isPending && <p className="loading">Loading</p>}
+      {page.isPending && <Loading />}
       <Problem error={page.error} />
       {page.data && items.length === 0 && <p className="empty-state">No purchases here.</p>}
       {items.length > 0 && <Card><RowList label={WORDS.pastPurchases}>{items.map(render)}</RowList></Card>}

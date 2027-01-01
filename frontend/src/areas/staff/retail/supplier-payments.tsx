@@ -8,7 +8,7 @@ import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type SupplierPayment } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
-import { SkeletonList } from '../../../components/states';
+import { Loading, SkeletonList } from '../../../components/states';
 import { useOptionalStaff, useStaff } from '../context';
 import { PAYABLE_MANAGE, canUse, holdsAt } from './permissions';
 import { methodWords } from './payables-state';
@@ -93,7 +93,7 @@ export function SupplierPaymentsPage() {
       <p className="cluster">
         <Link className="btn-sm" to="/staff/retail/supplier-payables">{WORDS.whatIOweSuppliers}</Link>
       </p>
-      {list.query.isPending && <p className="loading">Loading</p>}
+      {list.query.isPending && <Loading />}
       <Problem error={list.query.error} />
       <div data-tour="payments-search">
         <SearchBox id="search-payments" label="Search by payment number, reference or supplier" search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage} />

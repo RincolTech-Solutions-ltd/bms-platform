@@ -4,6 +4,7 @@ import { retail, type Product } from '../../../api/retail';
 import { useAddressText } from '../../../app/back';
 import { Segmented } from '../../../app/ui/Segmented';
 import { Sheet } from '../../../app/ui/Sheet';
+import { Loading } from '../../../components/states';
 import { useCopyFollows } from '../../../offline/copy-follows';
 import { itemsScope, useReadingAgain, useStockKnown } from '../../../offline/item-figures';
 import { useOffline } from '../../../offline/offline-context';
@@ -191,7 +192,7 @@ export function PictureGrid({ branchId, onAdd }: { branchId: string; onAdd: (p: 
   const [choosing, setChoosing] = useState<PictureCard | null>(null);
   if (items === undefined) {
     if (whole.isError) return <p role="alert" className="rt-flag">The items could not be read. Use Search, or try again when the connection is better.</p>;
-    return <p className="loading">Loading the items</p>;
+    return <Loading>Loading the items</Loading>;
   }
   if (cards.length === 0) return <p className="empty-state">No items on sale here yet.</p>;
   const tap = (card: PictureCard) => {

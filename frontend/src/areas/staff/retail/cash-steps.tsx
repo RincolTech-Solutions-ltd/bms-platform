@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useAddressRecord } from '../../../app/back';
 import { Card, RowList } from '../../../app/ui/ListRow';
 import { retail, type CashStep, type CashStepsQuery } from '../../../api/retail';
+import { Loading } from '../../../components/states';
 import { ReadWaiting } from '../../../offline/saved-report';
 import { useStaff } from '../context';
 import { rowsIn, type CashFigures, type CashGroup } from './cash-state';
@@ -123,7 +124,7 @@ function StepRecords<T extends RecordLike>({ list, sel, scope, cashOnly, figures
   const opened = id === null ? undefined : rows.find((r) => r.id === id);
   useMissingChoice(id !== null && !opened, { settled: query.data !== undefined && !query.isFetching, fetchNextPage: () => undefined }, closeRecord);
   if (query.data === undefined) return query.error ? <Problem error={query.error} retry={() => void query.refetch()} /> : <ReadWaiting read={query} what="list" />;
-  if (id !== null) return opened ? <>{record(opened)}</> : <p className="loading">Loading</p>;
+  if (id !== null) return opened ? <>{record(opened)}</> : <Loading />;
   if (rows.length === 0) return <p className="empty-state">{empty}</p>;
   // The shop's step taken out of Group by: one day's records may be of several shops.
   const several = new Set(rows.map((r) => r.branch_id)).size > 1;

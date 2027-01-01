@@ -12,6 +12,7 @@ import { shortRange } from '../../../app/ui/ReportHead';
 import { NoResults, SearchBox } from '../../../app/ui/SearchBox';
 import type { LiveSearch } from '../../../app/ui/useLiveSearch';
 import { Amounts } from '../../../components/Amounts';
+import { Loading } from '../../../components/states';
 import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
@@ -79,7 +80,7 @@ function OneBuyer({ buyer, covers, branchId, own, onOpen, branchOf }: { buyer: C
         <Problem error={error} retry={() => void query.refetch()} />
       ) : isFetchNextPageError ? (
         <Problem error={query.error} retry={() => void fetchNextPage()} />
-      ) : !query.data || query.isPlaceholderData || hasNextPage ? <p className="loading">Loading</p> : (
+      ) : !query.data || query.isPlaceholderData || hasNextPage ? <Loading /> : (
         <Card title="Sales still owing">
           <RowList label="Sales still owing">
             {salesOf(buyer, items).map((s) => (
@@ -139,14 +140,14 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline, enabled)) waiting = <NothingSaved />;
   else if (!answer) {
     const error = shownError(query);
-    waiting = error ? <Problem error={error} retry={() => void query.refetch()} /> : <p className="loading">Loading</p>;
+    waiting = error ? <Problem error={error} retry={() => void query.refetch()} /> : <Loading />;
   }
   if (waiting) return <>{searchBox}{waiting}</>;
   if (who) {
     return (
       <>
         <DrillTrail crumbs={[{ key: who, label: chosen?.name || 'Buyer' }]} onRoot={() => onWho('')} onJump={() => undefined} backButton={false} />
-        {chosen ? <OneBuyer buyer={chosen} covers={answer?.covers} branchId={branchId} own={own} onOpen={onOpen} branchOf={branchOf} /> : <p className="loading">Loading</p>}
+        {chosen ? <OneBuyer buyer={chosen} covers={answer?.covers} branchId={branchId} own={own} onOpen={onOpen} branchOf={branchOf} /> : <Loading />}
       </>
     );
   }
@@ -192,7 +193,7 @@ export function CreditBuyers({ branchId, enabled, search, due, onDue, who, onWho
       {(!nobody || due !== 'all') && <CountChips label="When it is due" tour="credit-due" value={due} onChange={onDue} chips={[{ value: 'all', label: 'All', count: searching ? undefined : (all?.buyers ?? 0) }, ...PARTS.map((p) => ({ value: p.value, label: p.label, count: searching ? undefined : (answer?.[p.value]?.buyers ?? 0) }))]} />}
       <PageColumns label="What is owed in short" facts={facts || <></>}>
         <div data-tour="credit-buyers" className="sales-list">
-          {query.isPlaceholderData ? <p className="loading">Loading</p> : rows.length === 0 ? (
+          {query.isPlaceholderData ? <Loading /> : rows.length === 0 ? (
             search.term ? <NoResults term={search.term} onClear={search.clear} noun="credit sales" />
               : <EmptyState text={due === 'all' && own ? 'No customer owes on your own sales now. Sales other people made are under Every sale still owing.' : due === 'all' ? 'No customer owes you now. A sale paid by Credit shows here until it is paid.' : due === 'late' ? 'Nothing is late.' : 'Nothing is due then.'} />
           ) : (

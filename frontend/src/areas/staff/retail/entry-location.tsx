@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { retail, type DeviceLocation, type EntryDistance } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Hint } from '../../../app/ui/Hint';
+import { Loading } from '../../../components/states';
 import { showDate } from './maths';
 
 // Where each sale and usage or damage entry is made (issue #826, ADR-122), as the owner's old app kept it. The phone asks once,
@@ -151,7 +152,7 @@ export function ShopLocationsCard() {
         Stand inside the shop and tap Use where I am now. Each sale and each used or damaged entry then shows you how far from the shop
         it was made. Only you and the business administrators see it.
       </Hint>
-      {shops.isPending && <p className="loading">Loading</p>}
+      {shops.isPending && <Loading />}
       <ul className="set-list">
         {(shops.data ?? []).map((s) => (
           <li key={s.branch_id} className="set-line">

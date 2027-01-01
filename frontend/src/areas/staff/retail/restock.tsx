@@ -34,7 +34,7 @@ import { NewItemHere, type AddedItem } from './new-item-here';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { Segmented } from '../../../app/ui/Segmented';
-import { EmptyState } from '../../../components/states';
+import { EmptyState, Loading } from '../../../components/states';
 import { LineHead, LinesTitle } from './entry-lines';
 import { Stepper } from '../../../app/ui/Stepper';
 import { entryWarnings, type EntryWarning } from './entry-checks-state';
@@ -367,13 +367,13 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const addSupplier = useRecordAdd('supplier');
   // ADR-120: only the owner, at every branch the goods go into, sees the date and may choose an earlier one.
   const into = [...new Set(lines.flatMap((l) => Object.keys(l.qtyByBranch)))];
-  // Issue #812: offline, or when the network drops, a new delivery is kept on the phone; an edit stays online only. Offline the
-  // phone dates it and no date box shows, so a draft's earlier day never holds the save (second review of #839).
+  // Issue #812: offline, or when the network drops, a new delivery is kept on the phone, dated when it was made or on
+  // the earlier day chosen here (issue #1864); an edit stays online only.
   const entries = useEntrySave();
   useFromTheTop(entries.kept);
   const reasonsRequired = useChangeReasons();
   const today = useBusinessToday();
-  const dated = entryDate(into.every((b) => holdsAt(me, BACKDATE, b)) && holdsAt(me, BACKDATE, undefined), entries.offlineMode ? today : purchasedOn, draft.dateReason, today, false, reasonsRequired, useOwnDay(key));
+  const dated = entryDate(into.every((b) => holdsAt(me, BACKDATE, b)) && holdsAt(me, BACKDATE, undefined), purchasedOn, draft.dateReason, today, false, reasonsRequired, useOwnDay(key));
   // Edit (issue #830): one call voids the old delivery and saves this one naming it, in one transaction on the server, so any refusal (its
   // stock moved, an item switched off) leaves the old delivery as it was. The draft's key covers a retry.
   // Issue #1613 (ADR-243): the wholesale prices of each item as they are now, sent with the delivery only where they were changed.
@@ -565,8 +565,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
 
   // Issue #1045 (review of #1046): a delivery kept on the phone, or the next one after it, starts with no message about the supplier.
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { setTried(false); setLeftLines(new Set()); entries.another(); }} newLabel="Record another delivery" note={photoLeft ? RECEIPT_KEPT_NOTE : null} />;
-  // Issue #812: a delivery kept on the phone is dated when it was made, so no date is asked offline.
-  const boughtOn = !entries.offlineMode && <DateField id="bought-on" label="Bought on" entry={dated} value={dated.day} reason={draft.dateReason} ask={askDay} onChange={chooseDay} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />;
+  const boughtOn = <DateField id="bought-on" label="Bought on" entry={dated} value={dated.day} reason={draft.dateReason} ask={askDay} onChange={chooseDay} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />;
   // Issue #1407: on a phone the first box is the first item, and the day, today already, stands with how it was paid. A purchase
   // edited or entered again keeps its own day at the top, over the warning about it, and so does a draft of an earlier day.
   const dateLater = phone && !again && !oldDay;
@@ -950,7 +949,7 @@ export function Again({ purchaseId, onSaved, edit = false, onEdited }: {
     },
     gcTime: 0,
   });
-  if (loaded.isPending) return <p className="loading">Loading</p>;
+  if (loaded.isPending) return <Loading />;
   if (!loaded.data) return <Problem error={loaded.error} />;
   const { purchase } = loaded.data;
   // One name for the whole visit (review of #1567): a delivery opened to edit and then found voided, by a colleague or by the edit itself when

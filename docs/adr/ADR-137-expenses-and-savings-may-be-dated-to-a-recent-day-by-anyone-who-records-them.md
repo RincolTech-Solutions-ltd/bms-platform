@@ -82,7 +82,8 @@ older than 7 days need the owner (ADR-067 decision 13); a future day is 422 `fut
    below), so a draft of yesterday is sent as a chosen yesterday and said so on the form. An expense dated so
    that waits for an administrator (ADR-091) carries the chosen day and the recent-day reason in its approval, as one sent
    online does, and is audited on approval as a recent day only. Banking, withdrawals, Buy stock, Move stock and usage are unchanged: no Date box offline, and any date sent
-   with an entry kept offline is not used.
+   with an entry kept offline is not used. *Since #1864 (ADR-261 decision 6):* Banking, withdrawals, advances, repayments, Buy stock and Move stock
+   show the owner's Date box offline too, and a day chosen with its reason is used.
 
 The beneficiary picker of the expense form stays a plain list: the issue names the category and the item.
 

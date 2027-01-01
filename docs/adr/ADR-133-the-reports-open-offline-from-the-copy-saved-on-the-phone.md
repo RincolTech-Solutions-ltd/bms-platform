@@ -3,7 +3,7 @@
 ## Status
 
 Accepted (issue #976, asked by a pilot shop on 28 Nov 2026: "You can't see the reports when you are offline", which AppSheet
-did). Amends ADR-116 (decisions 1, 4 and 7) and NFR-OFF-09. No migration, no endpoint, no permission.
+did). Amends ADR-116 (decisions 1, 4 and 7) and NFR-OFF-09. Amended by ADR-261 (issue #1864: every other report too). No migration, no endpoint, no permission.
 
 ## Context
 

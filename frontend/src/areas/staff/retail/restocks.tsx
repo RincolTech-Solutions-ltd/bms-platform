@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Loading } from '../../../components/states';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
 import { LineTable } from '../../../app/ui/LineTable';
@@ -316,7 +317,7 @@ export function RestocksPage() {
           note={status === 'voided' ? when : note}
         />
       )}
-      {!figures.whole && !plain && figures.years.isPending && <p className="loading">Loading</p>}
+      {!figures.whole && !plain && figures.years.isPending && <Loading />}
       <Problem error={figures.years.error} retry={page.error ? readAgain : undefined} />
       {showing && <p className="hint">Only: {showing}</p>}
       <PageColumns label="These purchases in short" facts={facts || <></>}>
@@ -328,7 +329,7 @@ export function RestocksPage() {
             />
           ) : grouped ? <GroupedRestocks view={chained} range={range} status={status} render={row} /> : (
             <>
-              {page.isPending && !figures.years.isPending && <p className="loading">Loading</p>}
+              {page.isPending && !figures.years.isPending && <Loading />}
               {!figures.years.error && <Problem error={page.error} retry={readAgain} />}
               {page.data && items.length === 0 && <EmptyState text="No purchases in these days." />}
               {items.length > 0 && <Card><RowList label={WORDS.pastPurchases}>{items.map(row)}</RowList></Card>}
@@ -357,7 +358,7 @@ export function PurchasePage({ purchaseId }: { purchaseId: string }) {
   return (
     <Gate screen="restock" title={p?.purchase_no ? `Purchase ${p.purchase_no}` : 'Purchase'} tag={p ? <span className={p.status === 'voided' ? 'badge badge-warning' : 'badge badge-info'}>{stateOf(p)}</span> : null}>
       {message && <Success>{message}</Success>}
-      {purchase.isPending && <p className="loading">Loading</p>}
+      {purchase.isPending && <Loading />}
       <Problem error={purchase.error} />
       <div data-tour="purchase-card">
         {p && <RestockCard purchase={p} supplier={supplier?.name} onDone={setMessage} />}

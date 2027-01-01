@@ -6,6 +6,7 @@ import { ChangedMeanwhile, inWords, isStale, useEditForm } from '../../../app/ui
 import { retail, type Family, type Product } from '../../../api/retail';
 import { planVariants, splitOptions, variantKey, variantLabel } from '../../../api/retail-variants';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { PriceForm } from './catalogue-products';
 import { OptionBoxes, VariantPreview, linesOf, previewProblem, usePreview } from './catalogue-variants';
@@ -62,7 +63,7 @@ export function FamilyScreen({ familyId }: { familyId: string }) {
         <ScreenLink screen="salesHistory" to="/staff/retail/sales">All sales</ScreenLink>
       </p>
       <p className="hint">Each size and colour is an item of its own when you sell, buy, move or count stock: look for its name with the size and colour, such as {f?.variants?.[0]?.description ?? 'Baby romper (0-3m, Blue)'}.</p>
-      {family.isPending && <p className="loading">Loading</p>}
+      {family.isPending && <Loading />}
       <Problem error={family.error} />
       {f && <p>{f.category}. Single unit: {f.unit}. {f.variants?.length ?? 0} sizes and colours.</p>}
       {editing?.kind === 'price' && <PriceForm product={editing.product} onSaved={done} onCancel={() => setEditing(null)} />}
