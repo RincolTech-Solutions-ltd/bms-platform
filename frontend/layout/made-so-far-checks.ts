@@ -16,9 +16,13 @@ export function readMadeSoFar(): string[] {
   for (const row of rows) {
     const name = row.querySelector('.list-row-title')?.textContent ?? '?';
     const box = row.getBoundingClientRect();
-    const [meta, amount, arrow] = [words(row.querySelector('.list-row-meta')), words(row.querySelector('.list-row-amount')), (row.querySelector('.list-row-chevron') as Element).getBoundingClientRect()];
-    if (over(meta, amount)) wrong.push(`${name}: the amount is over the words`);
-    if (over(arrow, amount) || over(arrow, meta)) wrong.push(`${name}: the arrow is over the words`);
+    // What the amount is made of stands on lines of its own, each a name and an amount (issue #1810).
+    const made = [...row.querySelectorAll('.list-row-figures > span > span')].map(words);
+    if (made.length < 4) wrong.push(`${name}: no interest and fees to read`);
+    const [amount, arrow] = [words(row.querySelector('.list-row-amount')), (row.querySelector('.list-row-chevron') as Element).getBoundingClientRect()];
+    const parts = [words(row.querySelector('.list-row-title')), ...made];
+    if (parts.some((p, i) => over(p, amount) || parts.slice(i + 1).some((q) => over(p, q)))) wrong.push(`${name}: the amount is over the words`);
+    if (over(arrow, amount) || parts.some((p) => over(arrow, p))) wrong.push(`${name}: the arrow is over the words`);
     if (Math.abs((arrow.top + arrow.bottom) / 2 - (box.top + box.bottom) / 2) > 2) wrong.push(`${name}: the arrow is not in the middle of the row`);
     if (box.right - arrow.right > 24) wrong.push(`${name}: the arrow is not at the right`);
   }

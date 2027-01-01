@@ -42,6 +42,14 @@ const small = () =>
     .filter((e) => e.checkVisibility() && e.getBoundingClientRect().height < 47.5)
     .map((e) => `${e.getBoundingClientRect().height}px: ${e.textContent}`);
 
+/** In the page: two things a finger taps in the rows that stand over each other. */
+const met = () => {
+  const taps = [...document.querySelectorAll<HTMLElement>('.phone-rows-box :is(a, button, summary)')].filter((e) => e.checkVisibility()).map((e) => ({ words: e.textContent?.slice(0, 40), box: e.getBoundingClientRect() }));
+  return taps.flatMap((p, i) => taps.slice(i + 1)
+    .filter((q) => p.box.left < q.box.right - 0.5 && q.box.left < p.box.right - 0.5 && p.box.top < q.box.bottom - 0.5 && q.box.top < p.box.bottom - 0.5)
+    .map((q) => `${p.words} and ${q.words}`));
+};
+
 describe.each([[412, 915], [360, 760]])('a wide report at %i by %i', (width, height) => {
   it.each([...REPORTS, ...RECORDS])('%s has nothing to push sideways', async (report) => {
     const page = await open(width, height, report);
@@ -51,6 +59,7 @@ describe.each([[412, 915], [360, 760]])('a wide report at %i by %i', (width, hei
       expect(await page.evaluate(sideways), opened ? 'opened' : 'closed').toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), 'page width').toBeLessThanOrEqual(width);
       expect(await page.evaluate(small), 'targets under 48px').toEqual([]);
+      expect(await page.evaluate(met), 'targets over each other').toEqual([]);
     }
     expect([...(await offenders(page)).bad, ...(width === 360 ? await largeTextOffenders(page) : [])]).toEqual([]);
     await page.close();

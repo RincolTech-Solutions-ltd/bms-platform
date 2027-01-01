@@ -50,8 +50,8 @@ describe.each(Object.keys(reports))('%s', (key) => {
     for (const table of page.querySelectorAll('table')) {
       const wrap = table.closest('.table-wrap');
       expect(wrap?.className, said(table).slice(0, 80)).toContain('has-phone-rows');
-      const rows = wrap?.nextElementSibling;
-      expect(rows?.matches('.phone-rows-box'), 'the rows stand straight after the table').toBe(true);
+      const rows = wrap?.previousElementSibling;
+      expect(rows?.matches('.phone-rows-box'), 'the rows stand straight before the table').toBe(true);
       const words = said(rows);
       // A figure of UGX 0 is left out of the lines of Daily profit on a phone (issue #1410).
       const amounts = [...table.querySelectorAll('td, th')].flatMap((c) => [...said(c).matchAll(/UGX \d[\d,]*/g)].map((m) => m[0])).filter((a) => a !== 'UGX 0');

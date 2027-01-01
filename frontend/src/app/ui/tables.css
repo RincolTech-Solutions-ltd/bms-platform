@@ -355,6 +355,16 @@ tfoot td {
   display: inline;
 }
 
+/* A link under the name stands clear of the name's own room, so a finger never meets two at once. */
+.phone-row-line:has(> .phone-row-note .figure-link) > :is(.phone-row-note, .phone-row-state) {
+  margin-top: var(--space-2);
+}
+
+/* And the first name of a group stands clear of the heading that opens it. */
+.cat-group .phone-rows > li:first-child {
+  padding-top: var(--space-2);
+}
+
 /* The chevron is drawn over spaces that hold on to the last word, so it never goes to a line alone. */
 .phone-row-title > .figure-link::after,
 .phone-row-note .figure-link::after {
@@ -388,6 +398,22 @@ tfoot td {
   overflow-wrap: anywhere;
 }
 
+/* With very large text the amount goes under the name, still at the right, so the name keeps whole words (issue #1810). */
+@container (max-width: 15rem) {
+  .phone-row-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .phone-row-amount,
+  .phone-row-state {
+    grid-column: 1;
+  }
+
+  .phone-row-state {
+    white-space: normal;
+  }
+}
+
 .phone-row-parts {
   margin: 0 0 var(--space-3);
   padding-left: var(--space-5);
@@ -395,9 +421,11 @@ tfoot td {
 
 .phone-row-parts > div {
   display: flex;
+  /* With very large text an amount goes under its name, still at the right. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: 0 var(--space-3);
   padding: var(--space-1) 0;
 }
 
@@ -407,7 +435,7 @@ tfoot td {
 }
 
 .phone-row-parts dd {
-  margin: 0;
+  margin: 0 0 0 auto;
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

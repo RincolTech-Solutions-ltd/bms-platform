@@ -4,7 +4,7 @@ import { useIsPhone } from '../../components/side-menu';
 
 // The rows a wide table becomes on a phone (issue #1405, docs/ui-rules.md rule 53): one line per row, what it is on the left and
 // its amount on the right, so nothing has to be pushed sideways. A row with more to say (what a payment is made of, an action on
-// it) opens in place: a native details, so it works by keyboard and is announced as open or closed. Put it straight after the
+// it) opens in place: a native details, so it works by keyboard and is announced as open or closed. Put it beside the
 // table's own .table-wrap with the class has-phone-rows: tables.css shows the rows under 720px on a screen, and the full table on
 // a wider screen and on paper, printed from a phone too.
 
@@ -68,7 +68,8 @@ export function PhoneRows({ label, rows, total }: { label: string; rows: PhoneRo
 }
 
 /**
- * A wide table that is rows on a phone (issue #1810): the table as it is, and on a phone its rows straight after it. Give every figure of
+ * A wide table that is rows on a phone (issue #1810): the table as it is, and on a phone its rows straight before it, so what is looked up by
+ * its words (a help video, a search in the page) finds the rows in sight first and not the table kept for paper. Give every figure of
  * the table to the rows, in the line or among the parts; wide-reports.dom.test.tsx holds each report to that. `heads` says what
  * the name at the left and the amount at the right are, where the title over the table does not.
  */
@@ -87,7 +88,6 @@ export function WideTable({ label, heads, rows, total, drawn, named = false, chi
   const phone = useIsPhone();
   return (
     <>
-      <div className="table-wrap has-phone-rows" tabIndex={0} role={named ? 'region' : undefined} aria-label={named ? label : undefined}>{children}</div>
       {phone && (
         <div className="phone-rows-box">
           {drawn ?? (
@@ -98,6 +98,7 @@ export function WideTable({ label, heads, rows, total, drawn, named = false, chi
           )}
         </div>
       )}
+      <div className="table-wrap has-phone-rows" tabIndex={0} role={named ? 'region' : undefined} aria-label={named ? label : undefined}>{children}</div>
     </>
   );
 }
