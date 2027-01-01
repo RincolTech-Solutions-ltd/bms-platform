@@ -62,9 +62,18 @@ class RetailCashStepsIT extends IntegrationTest {
         created(cb.expense(br2, transport, fuel, 4_000, daysAgo(2)));
         created(cb.expense(hq, transport, fuel, 8_000, daysAgo(40)));
         for (UUID b : List.of(hq, br2)) {
-            created(cb.post("/bankings", Map.of("branch_id", b, "business_date", daysAgo(1).toString(), "amount_minor", 3_000), ALL));
-            created(cb.post("/bankings", Map.of("branch_id", b, "business_date", daysAgo(35).toString(), "amount_minor", 500), ALL));
-            created(cb.post("/withdrawals", Map.of("branch_id", b, "business_date", daysAgo(3).toString(), "amount_minor", 700), ALL));
+            created(cb.post(
+                    "/bankings",
+                    Map.of("branch_id", b, "business_date", daysAgo(1).toString(), "amount_minor", 3_000),
+                    ALL));
+            created(cb.post(
+                    "/bankings",
+                    Map.of("branch_id", b, "business_date", daysAgo(35).toString(), "amount_minor", 500),
+                    ALL));
+            created(cb.post(
+                    "/withdrawals",
+                    Map.of("branch_id", b, "business_date", daysAgo(3).toString(), "amount_minor", 700),
+                    ALL));
         }
         advanceToOwner = advance(hq, 50_000, owner, daysAgo(5));
         UUID toStaff = advance(br2, 30_000, staff, daysAgo(38));
@@ -164,19 +173,23 @@ class RetailCashStepsIT extends IntegrationTest {
         JsonNode newest = months.get("items").get(0);
         assertThat(newest.get("key").asString()).isEqualTo(daysAgo(1).toString().substring(0, 7));
         assertThat(newest.get("from").asString()).endsWith("-01");
-        assertThat(LocalDate.parse(newest.get("to").asString()).plusDays(1).getDayOfMonth()).isEqualTo(1);
+        assertThat(LocalDate.parse(newest.get("to").asString()).plusDays(1).getDayOfMonth())
+                .isEqualTo(1);
         assertThat(sum(months)).isEqualTo(11_000);
 
         JsonNode categories = steps("list=expenses&level=category&branch_id=" + hq + "&item_id=" + fuel);
-        assertThat(row(categories, transport.toString()).get("label").asString()).isEqualTo("Test Transport");
+        assertThat(row(categories, transport.toString()).get("label").asString())
+                .isEqualTo("Test Transport");
     }
 
     @Test
     void aVoidedRecordIsCountedApartAndInNoTotal() {
         JsonNode one = cb.expense(hq, transport, fuel, 600, daysAgo(1)).getBody();
-        assertThat(cb.voidIt("/expenses/" + one.get("id").asString(), "Typed twice", ALL).getStatusCode())
+        assertThat(cb.voidIt("/expenses/" + one.get("id").asString(), "Typed twice", ALL)
+                        .getStatusCode())
                 .isEqualTo(HttpStatus.OK);
-        JsonNode day = row(steps("list=expenses&level=day&branch_id=" + hq), daysAgo(1).toString());
+        JsonNode day =
+                row(steps("list=expenses&level=day&branch_id=" + hq), daysAgo(1).toString());
         assertThat(day.get("total_minor").asLong()).isEqualTo(1_000);
         assertThat(day.get("count").asLong()).isEqualTo(1);
         assertThat(day.get("voided_count").asLong()).isEqualTo(1);
@@ -197,13 +210,17 @@ class RetailCashStepsIT extends IntegrationTest {
         JsonNode head = row(steps("list=advances&level=branch"), hq.toString());
         assertThat(head.get("total_minor").asLong()).isEqualTo(50_000);
         assertThat(head.get("owed_minor").asLong()).isEqualTo(45_000);
-        assertThat(row(steps("list=expenses&level=branch"), hq.toString()).has("owed_minor")).isFalse();
+        assertThat(row(steps("list=expenses&level=branch"), hq.toString()).has("owed_minor"))
+                .isFalse();
     }
 
     @Test
     void aPersonWithOneShopReadsThatShopAloneWhateverTheyAskFor() {
-        assertThat(keys(steps("list=expenses&level=branch", ALL, hq.toString()))).containsExactly(hq.toString());
-        assertThat(steps("list=expenses&level=year&branch_id=" + br2, ALL, hq.toString()).get("items")).isEmpty();
+        assertThat(keys(steps("list=expenses&level=branch", ALL, hq.toString())))
+                .containsExactly(hq.toString());
+        assertThat(steps("list=expenses&level=year&branch_id=" + br2, ALL, hq.toString())
+                        .get("items"))
+                .isEmpty();
         assertThat(keys(steps("list=bankings&level=branch", CASHBOOK_SALES, br2.toString())))
                 .containsExactly(br2.toString());
     }
@@ -216,9 +233,11 @@ class RetailCashStepsIT extends IntegrationTest {
         created(theirs.expense(other.headOffice(), ids[0], ids[1], 90_000, daysAgo(1)));
 
         assertThat(sum(steps("list=expenses&level=branch"))).isEqualTo(15_000);
-        assertThat(keys(steps("list=expenses&level=branch"))).doesNotContain(other.headOffice().toString());
+        assertThat(keys(steps("list=expenses&level=branch")))
+                .doesNotContain(other.headOffice().toString());
         // Their shop named in the address is no way in.
-        assertThat(steps("list=expenses&level=year&branch_id=" + other.headOffice()).get("items"))
+        assertThat(steps("list=expenses&level=year&branch_id=" + other.headOffice())
+                        .get("items"))
                 .isEmpty();
         JsonNode mine = theirs.get(STEPS + "?list=expenses&level=branch", ALL).getBody();
         assertThat(keys(mine)).containsExactly(other.headOffice().toString());
@@ -226,9 +245,11 @@ class RetailCashStepsIT extends IntegrationTest {
 
     @Test
     void needsTheCashBookAndTheTillAsTheListsDo() {
-        assertThat(cb.get(STEPS + "?list=expenses&level=branch", "retail.sale.read").getStatusCode())
+        assertThat(cb.get(STEPS + "?list=expenses&level=branch", "retail.sale.read")
+                        .getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(cb.get(STEPS + "?list=expenses&level=branch", "retail.cashbook.read").getStatusCode())
+        assertThat(cb.get(STEPS + "?list=expenses&level=branch", "retail.cashbook.read")
+                        .getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(cb.get(STEPS + "?list=expenses&level=branch", CASHBOOK_SALES).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
@@ -248,7 +269,9 @@ class RetailCashStepsIT extends IntegrationTest {
         assertThat(full.get("count").asLong()).isEqualTo(1);
         assertThat(full.has("total_minor")).isTrue();
         // The till's reader without profit read, and the owner's setting off: the count, never the amount.
-        JsonNode hidden = row(steps("list=savings&level=branch", CASHBOOK_SALES.replace("retail.savings.record,", ""), "*"), hq.toString());
+        JsonNode hidden = row(
+                steps("list=savings&level=branch", CASHBOOK_SALES.replace("retail.savings.record,", ""), "*"),
+                hq.toString());
         assertThat(hidden.get("count").asLong()).isEqualTo(1);
         assertThat(hidden.has("total_minor")).isFalse();
     }
@@ -261,6 +284,7 @@ class RetailCashStepsIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         ResponseEntity<JsonNode> category = cb.get(STEPS + "?list=bankings&level=category", ALL);
         assertThat(category.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-        assertThat(category.getBody().get("errors").get(0).get("field").asString()).isEqualTo("level");
+        assertThat(category.getBody().get("errors").get(0).get("field").asString())
+                .isEqualTo("level");
     }
 }

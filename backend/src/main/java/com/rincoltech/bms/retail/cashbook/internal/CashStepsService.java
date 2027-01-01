@@ -51,7 +51,8 @@ class CashStepsService {
                 "t.principal_minor - t.repaid_minor",
                 "t.recorded_by",
                 "u.full_name"),
-        // A repayment is dated by the day it was paid and is under the person who repaid, as the list of them (issue #1277).
+        // A repayment is dated by the day it was paid and is under the person who repaid, as the list of them (issue
+        // #1277).
         REPAYMENTS(
                 "retail_advance_repayments t JOIN retail_advances a ON a.id = t.advance_id"
                         + " JOIN retail_cash_parties p ON p.id = a.party_id",
@@ -110,7 +111,11 @@ class CashStepsService {
             shown = b -> SavingsService.amountShown(b, setting);
         }
         return new CashSteps(
-                source.word(), level, support.currency(), together(source, level, parts, shown), places.cover(branches));
+                source.word(),
+                level,
+                support.currency(),
+                together(source, level, parts, shown),
+                places.cover(branches));
     }
 
     private static Source source(String list) {
@@ -141,7 +146,8 @@ class CashStepsService {
                 }
                 yield new String[] {"coalesce(t." + level + "_id, " + nil + ")::text", "t." + level + "_name"};
             }
-            default -> throw invalid("level", "Give branch, person, year, month or day, and category or item for expenses.");
+            default ->
+                throw invalid("level", "Give branch, person, year, month or day, and category or item for expenses.");
         };
     }
 
@@ -208,7 +214,8 @@ class CashStepsService {
     /** The rows over every branch: times newest first, the rest by name. */
     private static List<CashStep> together(Source source, String level, List<Part> parts, Predicate<UUID> shown) {
         Map<String, List<Part>> byKey = new LinkedHashMap<>();
-        parts.forEach(p -> byKey.computeIfAbsent(p.key(), k -> new ArrayList<>()).add(p));
+        parts.forEach(
+                p -> byKey.computeIfAbsent(p.key(), k -> new ArrayList<>()).add(p));
         List<CashStep> steps = new ArrayList<>();
         byKey.forEach((key, in) -> {
             boolean whole = in.stream().allMatch(p -> p.count() == 0 || shown.test(p.branchId()));
@@ -227,7 +234,9 @@ class CashStepsService {
                     in.stream().mapToLong(Part::voided).sum(),
                     in.stream().mapToLong(Part::imported).sum(),
                     whole ? in.stream().mapToLong(Part::total).sum() : null,
-                    source.owed == null ? null : in.stream().mapToLong(Part::owed).sum()));
+                    source.owed == null
+                            ? null
+                            : in.stream().mapToLong(Part::owed).sum()));
         });
         boolean time = level.equals("year") || level.equals("month") || level.equals("day");
         steps.sort(
@@ -242,7 +251,10 @@ class CashStepsService {
     private static LocalDate[] daysOf(String level, String key) {
         return switch (level) {
             case "year" -> new LocalDate[] {LocalDate.parse(key + "-01-01"), LocalDate.parse(key + "-12-31")};
-            case "month" -> new LocalDate[] {YearMonth.parse(key).atDay(1), YearMonth.parse(key).atEndOfMonth()};
+            case "month" ->
+                new LocalDate[] {
+                    YearMonth.parse(key).atDay(1), YearMonth.parse(key).atEndOfMonth()
+                };
             case "day" -> new LocalDate[] {LocalDate.parse(key), LocalDate.parse(key)};
             default -> null;
         };
