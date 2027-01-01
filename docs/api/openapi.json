@@ -37137,6 +37137,81 @@
         "tags" : [ "reports" ]
       }
     },
+    "/api/v1/exports/{run_id}/file" : {
+      "get" : {
+        "operationId" : "getExportFile",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "run_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/pdf" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The file, as an attachment under its own name"
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "No such export of the caller"
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "export_not_ready: the file is not made yet"
+          },
+          "410" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "report_expired: the file is gone"
+          },
+          "413" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "file_too_large: larger than the app serves itself; take it from the Export sheet"
+          }
+        },
+        "summary" : "The file of one ready export of the caller, from the app's own address so a phone can share it; the same checks and audit entry as its signed download address (issue #1881)",
+        "tags" : [ "reports" ]
+      }
+    },
     "/api/v1/feedback" : {
       "get" : {
         "operationId" : "listMyFeedback",

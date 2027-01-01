@@ -94,6 +94,13 @@ class SecurityArchitectureTest {
                 .should()
                 .callMethod(
                         com.rincoltech.bms.core.documents.Documents.class, "readReportObject", UUID.class, long.class)
+                .orShould()
+                .callMethod(
+                        com.rincoltech.bms.core.documents.Documents.class,
+                        "serveReportFile",
+                        UUID.class,
+                        boolean.class,
+                        long.class)
                 .check(CLASSES);
     }
 }

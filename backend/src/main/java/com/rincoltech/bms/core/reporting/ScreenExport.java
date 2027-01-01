@@ -42,6 +42,12 @@ public interface ScreenExport extends ReportDefinition {
         return fileReport();
     }
 
+    /** The title of one run: {@code Sales for staff} for a file made for staff (issue #1881). */
+    @Override
+    default String title(java.util.Map<String, Object> params) {
+        return ScreenExports.reportWords(fileReport(), params);
+    }
+
     @Override
     default String description() {
         return "The " + fileReport().toLowerCase(Locale.ENGLISH)

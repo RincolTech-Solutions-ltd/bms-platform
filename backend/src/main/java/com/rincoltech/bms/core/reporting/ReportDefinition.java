@@ -33,6 +33,11 @@ public interface ReportDefinition {
 
     String title();
 
+    /** The title of one run with these normalised parameters; the same for every run unless a report says otherwise. */
+    default String title(java.util.Map<String, Object> params) {
+        return title();
+    }
+
     /** One sentence for the catalogue. */
     String description();
 

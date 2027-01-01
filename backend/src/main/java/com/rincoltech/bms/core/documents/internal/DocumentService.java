@@ -645,6 +645,49 @@ class DocumentService implements Documents {
      */
     @Transactional
     DownloadUrl downloadUrl(UUID documentId, boolean ended) {
+        Downloadable c = downloadable(documentId, ended);
+        String url =
+                storage.signedGetUrl(c.key(), URL_TTL, c.name(), c.document().contentType());
+        issued(c.document());
+        return new DownloadUrl(url, clock.now().plus(URL_TTL));
+    }
+
+    // JUSTIFICATION-A3: the download's checks split out of downloadUrl so the app-served file runs exactly the same
+    // ones.
+    /** Issue #1881: the checks and the audit of {@link #downloadUrl} in their own transaction, then the bytes. */
+    @Override
+    public ServedFile serveReportFile(UUID documentId, boolean ended, long maxBytes) {
+        Downloadable c = ownTransaction.execute(s -> {
+            Downloadable checked = downloadable(documentId, ended);
+            if (!"report".equals(checked.document().docType())) {
+                throw ApiException.notFound();
+            }
+            if (checked.document().sizeBytes() > maxBytes) {
+                throw new ApiException(
+                        HttpStatus.CONTENT_TOO_LARGE,
+                        "file_too_large",
+                        "File too large",
+                        "This file is too big to open here. Download it from Export instead.");
+            }
+            issued(checked.document());
+            return checked;
+        });
+        byte[] bytes = storage.get(c.key())
+                .orElseThrow(() -> new ApiException(
+                        HttpStatus.GONE,
+                        "report_expired",
+                        "The report has expired",
+                        "Report files are kept for 30 days. Run the report again."));
+        return new ServedFile(bytes, c.document().contentType(), c.name());
+    }
+
+    private record Downloadable(StoredDocument document, String key, String name) {}
+
+    /**
+     * What a download needs, after its checks: the ended-business rule of {@link #downloadUrl} first, then the permission
+     * check of {@link #readable}, then the object's key and the name the file is saved under.
+     */
+    private Downloadable downloadable(UUID documentId, boolean ended) {
         if (ended) {
             StoredDocument found = find(documentId).orElseThrow(ApiException::notFound);
             if (access.stream()
@@ -672,14 +715,17 @@ class DocumentService implements Documents {
                 .filter(n -> !n.isBlank())
                 .findFirst()
                 .orElseGet(() -> downloadName(d));
-        String url = storage.signedGetUrl(key, URL_TTL, name, d.contentType());
+        return new Downloadable(d, key, name);
+    }
+
+    /** FR-DOC-03: every download a person is given is audited, by a signed address or from the app's own address (#1881). */
+    private void issued(StoredDocument d) {
         audit.record(AuditLog.Entry.created(
                 "core.document.download_url_issued",
                 "core.document",
-                documentId,
+                d.id(),
                 d.branchId(),
                 Map.of("subject_type", d.subjectType(), "subject_id", d.subjectId())));
-        return new DownloadUrl(url, clock.now().plus(URL_TTL));
     }
 
     /**

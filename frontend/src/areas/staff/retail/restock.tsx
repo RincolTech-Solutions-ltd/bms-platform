@@ -16,7 +16,7 @@ import { Gate, Money, Note, Problem, ProductPicker, money, useProfitAccess, butt
 import { ScanBar } from './scan';
 import { PACK_UNUSABLE, plusOne, scanInto, touchedLine } from './barcode-state';
 import { ScreenToast, useSayDone, useSayLate, useItemAdded } from './toast';
-import { BACKDATE, PROFIT, TRANSFER, UNITS, canUse, capabilityOn, forForm, holdsAt } from './permissions';
+import { BACKDATE, PROFIT, PURCHASE_CREATE, TRANSFER, UNITS, canUse, capabilityOn, forForm, holdsAt } from './permissions';
 import { entryDate } from './cash-state';
 import { DateField } from './cash-ui';
 import { NextSteps } from './next-steps';
@@ -42,13 +42,14 @@ import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { AddByName } from '../../../app/ui/EmptyChoice';
 import { DataPickerWithAdd, nowOnPhone, lateWords, nowIn } from '../../../app/ui/PickerWithAdd';
 import { useOwnDay } from '../../../offline/being-changed';
-import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave, useRecordAdd } from '../../../offline/keep-entry';
+import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, OnlineOnly, isKept, useEntrySave, useRecordAdd } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { asOfWords, useSavedStock, type SavedStock } from '../../../offline/saved-stock';
 import { useKeptRecords } from '../../../offline/offline-context';
 import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, RECEIPT_LATER, ReceiptPhotoChoice, bounded, receiptRowValue, sendReceiptPhotoAfter, useFormPhoto } from './receipt-photo';
 import { useChangeReasons } from './change-reasons';
 import { PricesToCheckNote } from './prices-to-check';
+import { SendToStaff } from './send-to-staff';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useNavigateHere } from '../../../app/ui/still-here';
@@ -913,6 +914,8 @@ export function RestockSaved({ purchase, context, onNew }: { purchase: Purchase;
         <p>No price changed.</p>
       )}
       <WholesaleSavedNote saved={purchase.wholesale} />
+      {/* Issue #1881: the staff are told what came in and which prices changed while it is fresh: the whole purchase, every shop in it. */}
+      {purchase.id && holdsAt(me, PURCHASE_CREATE, undefined) && <OnlineOnly what="Sending a purchase to staff"><SendToStaff purchase={purchase} everyShop /></OnlineOnly>}
       {/* Issue #700: the next jobs. Goods bought into a store are moved to a shop from that store, so the store is chosen first. */}
       {/* Buy more stock stays the primary: a clear form here, or Buy stock where the purchase is only shown. */}
       <NextSteps at="buyDone" lead steps={[

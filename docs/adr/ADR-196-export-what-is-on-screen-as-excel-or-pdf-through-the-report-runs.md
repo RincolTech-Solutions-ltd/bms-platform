@@ -468,3 +468,33 @@ that chip shows: a customer stands in one part, by their oldest debt, as on the 
 the file holds all they owe (ADR-228); the sales it finds are frozen at the request as before. It has one more column, the delivery fee owed, because the amount on screen counts it. As on that
 screen, a person who sees only their own sales gets only their own debts (ADR-055). `due` with `owing` or with a level is refused with 422.
 No migration, no new permission, no new route. **Verified:** `ScreenExportsSlice3fIT` compares the file with the screen for each chip.
+
+## Addendum: For staff, a file that holds no buying price or profit (issue #1881, 2 Jan 2027)
+
+**Status:** Accepted. **Context:** An owner sends reports to the staff on WhatsApp. All sales has a Profit column for whoever may read
+profit and Past purchases always has the buying price, so an owner could make no file that is safe to send. **Decision:** (1)
+`retail.export.sales` and `retail.export.restocks` take `for_staff` (`true`). On, the file is made as for a person who may see no buying
+price, cost or profit, whatever the person asking may see: `profit` is frozen false in the scope, and Past purchases writes none of its
+own sheets (supplier, amount paid, buying price, totals). `for_staff` is in the parameters, the scope and the dedupe scope, so a file for
+staff and the owner's file of the same days are two files. The title and the file name say `<Report> for staff` (`ScreenExport.title(params)`,
+`ScreenExports.reportWords`), and the file's first note says what it leaves out. It adds no check at download: a file without profit is
+refused to nobody it was not refused to before. The right to ask is the owner's file's: the salesperson level still needs profit read in
+every shop shown, and is then made without the profit. Credit sales does not take it. (2) A sales file for staff opens on each item sold
+with its quantity and amount in each shop, whatever level is on screen; amounts add up down the columns, quantities only across a row
+(items are in their own units). (3) A purchases file for staff has each item that came in with its quantity in each shop, unit, selling
+price and, where a purchase changed the selling price, the old and the new one, changed prices first. **The old price is read from
+`retail_price_history`**, where the purchase writes it (`source = purchase`, its id, no reason; a void, a landed cost or a supplier credit
+carries a reason): the purchase line keeps only the new price. An item the purchase left alone shows the last price set before the
+purchase, or the price it was made with when it was made with the purchase. Nothing is guessed: no price in the history prints blank, and
+the file says so. (4) `purchase_id`, with `for_staff` only (422 otherwise), makes the file of one purchase the caller may open (404
+otherwise), the shop on screen only when one is chosen: **Send to staff** on the opened purchase, and on the page after Buy stock is
+saved (every shop of it), asks for it as a PDF and hands it to the phone's share options, else downloads it. (5) The page reads that PDF from the app's own address, `GET /exports/{run_id}/file`,
+not from the signed storage address: the Content-Security-Policy lets the page read only its own host and the bucket has no CORS rule,
+and neither is loosened. The route runs the documents module's own checks and audit entry of a signed address
+(`Documents.serveReportFile`, the one reader of the bytes, no second storage client), and serves at most 10 MB; a larger file answers
+413 and is still taken from the Export sheet. A share the phone refuses because the PDF took a few seconds (iPhone asks for a tap)
+turns the button into **Share the PDF**, which shares the held file inside its own tap. **Better:** an owner can send the staff a report
+without the margins, and the share options really open. **Worse:** the file passes through the app server once (a small file, at most
+10 MB, held in memory for the answer). **Watch for:** a new cost or profit column in either file must stay behind `profit` and out of the
+staff branch. No migration, no new permission; one new read route. **Verified:** `ScreenExportsForStaffIT`, `ExportFileIT`,
+`ScreenExportsTest`, `SuspendedTenantInterceptorTest`, `for-staff.dom.test.tsx`.

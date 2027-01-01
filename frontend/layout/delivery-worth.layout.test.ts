@@ -58,6 +58,8 @@ describe('delivery worth at 412px (#821)', () => {
       page.getByRole('button', { name: 'Save the purchase' }),
       page.getByRole('button', { name: /^Edit this purchase/ }),
       page.getByRole('button', { name: 'Correct this purchase' }),
+      // Issue #1881: the purchase's PDF for the staff.
+      page.getByRole('button', { name: 'Send to staff' }),
     ];
     for (const target of targets) {
       const box = await target.boundingBox();

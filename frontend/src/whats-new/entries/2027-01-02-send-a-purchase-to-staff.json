@@ -1,0 +1,6 @@
+{
+  "text": "Open a purchase and send it to staff on WhatsApp, without the buying price.",
+  "to": "/staff/retail/restocks",
+  "module": "retail",
+  "needs": ["retail.purchase.create"]
+}

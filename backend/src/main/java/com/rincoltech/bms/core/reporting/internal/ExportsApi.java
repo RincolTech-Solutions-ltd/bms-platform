@@ -76,7 +76,7 @@ final class ExportsApi {
         }
         return ScreenExports.fileName(
                 business,
-                def.fileReport(),
+                ScreenExports.reportWords(def.fileReport(), params),
                 text(params.get(ScreenExports.SHOP)),
                 text(params.get(ScreenExports.PERIOD)),
                 on,

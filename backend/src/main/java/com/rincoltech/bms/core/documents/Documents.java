@@ -217,6 +217,21 @@ public interface Documents {
      */
     Optional<byte[]> readReportObject(UUID documentId, long maxBytes);
 
+    /**
+     * Issue #1881: a generated report file served by the app from its own address (the Content-Security-Policy lets the page
+     * read only its own host, so a phone can hand the file to its share options). Exactly the checks and the audit entry of a
+     * signed download address ({@code core.document.download_url_issued}): the ended-business rule when {@code ended}, the
+     * owning module's {@link DocumentAccess} read again (404 when it hides the refusal, 410 for an expired report), then the
+     * audit. Refuses any document that is not of type {@code report} (404), and answers 413 {@code file_too_large} for one
+     * larger than {@code maxBytes}, after the access check, so a stranger learns nothing of its size. The checks and the audit
+     * run in their own short transaction; the bytes are read after it, and a file gone from storage answers 410. Only
+     * {@code core.reporting} calls it (an architecture test enforces that).
+     */
+    ServedFile serveReportFile(UUID documentId, boolean ended, long maxBytes);
+
+    /** A file to answer with: its bytes, its type and the name it is saved under (already safe for the header). */
+    record ServedFile(byte[] bytes, String contentType, String name) {}
+
     /** Removes an object that {@link #putGenerated} wrote and nothing recorded. Never throws. */
     void discardGenerated(GeneratedObject object);
 

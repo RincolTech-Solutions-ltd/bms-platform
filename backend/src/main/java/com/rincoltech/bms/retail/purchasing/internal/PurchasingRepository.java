@@ -256,6 +256,62 @@ class PurchasingRepository {
         return out;
     }
 
+    // JUSTIFICATION-A3: issue #1881 reads the selling prices around a purchase; no existing read carries them.
+    /** An item's selling price around one purchase, from the price history (issue #1881). */
+    record SellAround(UUID purchaseId, UUID productId, Long before, Long changedFrom, Long changedTo) {
+
+        /** The purchase changed the selling price. */
+        boolean changed() {
+            return changedFrom != null && changedTo != null && !changedFrom.equals(changedTo);
+        }
+
+        /** The selling price once the purchase was saved; null when the history holds none. */
+        Long after() {
+            return changedTo != null ? changedTo : before;
+        }
+    }
+
+    /**
+     * The selling price of each item of these purchases, read from the append-only price history (the purchase keeps no old
+     * price): {@code before} is the last price set before the purchase, or the item's first price when it was made with the
+     * purchase; {@code changedFrom} and {@code changedTo} are the first old and the last new price of the history rows the
+     * purchase itself wrote ({@code source = 'purchase'}, its id, no reason: a void or a landed cost gives one).
+     */
+    List<SellAround> sellAround(java.util.Collection<UUID> purchaseIds) {
+        if (purchaseIds.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        SELECT l.purchase_id, l.product_id,
+                               coalesce(
+                                 (SELECT h.new_sell_minor FROM retail_price_history h
+                                   WHERE h.product_id = l.product_id AND h.created_at <= p.created_at
+                                   ORDER BY h.created_at DESC, h.id DESC LIMIT 1),
+                                 (SELECT h.new_sell_minor FROM retail_price_history h
+                                   WHERE h.product_id = l.product_id AND h.source = 'initial'
+                                   ORDER BY h.created_at, h.id LIMIT 1)) AS before_sell,
+                               (SELECT h.old_sell_minor FROM retail_price_history h
+                                 WHERE h.product_id = l.product_id AND h.source = 'purchase'
+                                   AND h.source_id = l.purchase_id AND h.reason IS NULL
+                                 ORDER BY h.created_at, h.id LIMIT 1) AS changed_from,
+                               (SELECT h.new_sell_minor FROM retail_price_history h
+                                 WHERE h.product_id = l.product_id AND h.source = 'purchase'
+                                   AND h.source_id = l.purchase_id AND h.reason IS NULL
+                                 ORDER BY h.created_at DESC, h.id DESC LIMIT 1) AS changed_to
+                          FROM (SELECT DISTINCT purchase_id, product_id FROM retail_purchase_lines
+                                 WHERE purchase_id = ANY(:ids)) l
+                          JOIN retail_purchases p ON p.id = l.purchase_id
+                        """)
+                .param("ids", purchaseIds.toArray(UUID[]::new))
+                .query((rs, n) -> new SellAround(
+                        rs.getObject("purchase_id", UUID.class),
+                        rs.getObject("product_id", UUID.class),
+                        rs.getObject("before_sell", Long.class),
+                        rs.getObject("changed_from", Long.class),
+                        rs.getObject("changed_to", Long.class)))
+                .list();
+    }
+
     /**
      * {@code branchIds} null means every branch; otherwise purchases that moved stock into one of them. {@code status} is
      * posted or voided, or null for both; {@code newestFirst} reverses the order and the cursor (issue #351).

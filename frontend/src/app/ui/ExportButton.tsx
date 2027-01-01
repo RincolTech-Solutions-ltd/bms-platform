@@ -7,6 +7,7 @@ import { PickRows } from './PickMenu';
 import { showDate } from './DateField';
 import { ReportTool, showRange } from './PeriodPicker';
 import { Sheet } from './Sheet';
+import { SettingRow } from './SettingRow';
 
 // Export on every report and list (issue #1243, ADR-196): one small icon button on the report's days line (rule 50) opens a
 // sheet with two choices, Excel and PDF. The file is exactly the level and the filters on screen: the screen passes them as
@@ -95,6 +96,10 @@ export const exportsClient = {
     const result = await api.POST('/api/v1/documents/{document_id}/download-url', { params: { path: { document_id: documentId } } });
     return (unwrapExport(result, 'Could not prepare the download.') as { url?: string }).url ?? '';
   },
+  /** The file of a ready export, from the app's own address (issue #1881), so the page may read it and share it. */
+  async file(runId: string): Promise<Blob> {
+    return unwrapExport(await api.GET('/api/v1/exports/{run_id}/file', { params: { path: { run_id: runId } }, parseAs: 'blob' }), 'Could not read the file.');
+  },
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -176,7 +181,11 @@ export function aboutExport(what: string, params: Record<string, unknown>, place
   return [nameOf(what), ...filtersOf(params), places, days].filter(Boolean).join(', ');
 }
 
-export function ExportButton({ exportKey, params, what, about }: {
+/** Issue #1881: the switch of a file to send to staff, and the one line under it. */
+export const FOR_STAFF = 'For staff';
+export const FOR_STAFF_HINT = 'Leaves out buying prices and profit';
+
+export function ExportButton({ exportKey, params, what, about, staff = false }: {
   /** The screen's export on the server, for example retail.export.sales. */
   exportKey: string;
   /** The level and filters on screen now: level, branch_id, from, to and the screen's own. */
@@ -185,7 +194,10 @@ export function ExportButton({ exportKey, params, what, about }: {
   what: string;
   /** The whole line under the title, where the screen knows more than `what` and `params` say (its filters and grouping). */
   about?: string;
+  /** Offer For staff (issue #1881): only where the person would otherwise get the buying price or the profit in the file. */
+  staff?: boolean;
 }) {
+  const [forStaff, setForStaff] = useState(false);
   const bar = useBarTools();
   const places = useContext(ExportPlaces);
   const [noticeId] = useState(exportInAddress);
@@ -268,7 +280,7 @@ export function ExportButton({ exportKey, params, what, about }: {
     setStarted(Date.now());
     setNow(Date.now());
     try {
-      setRun(await exportsClient.create(exportKey, format, params));
+      setRun(await exportsClient.create(exportKey, format, staff && forStaff ? { ...params, for_staff: 'true' } : params));
     } catch (e) {
       setProblem(e instanceof Error ? e.message : 'Could not start the export.');
     }
@@ -279,6 +291,7 @@ export function ExportButton({ exportKey, params, what, about }: {
     // The choices again next time; a file still being made goes on, and its notice brings it back.
     if (step !== 'making' && step !== 'later') setRun(null);
     setProblem(null);
+    setForStaff(false);
   };
 
   const opener = (
@@ -299,6 +312,7 @@ export function ExportButton({ exportKey, params, what, about }: {
         {step === 'choose' && (
           <>
             <p className="hint export-about">{line}</p>
+            {staff && <SettingRow type="switch" title={FOR_STAFF} hint={FOR_STAFF_HINT} checked={forStaff} onChange={(e) => setForStaff(e.target.checked)} />}
             <ul className="export-choices">
               {EXPORT_CHOICES.map((c) => (
                 <li key={c.format}>
