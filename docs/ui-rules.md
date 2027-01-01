@@ -727,7 +727,7 @@ back to what opened it.
     The days open as the one-tap choices of rule 52, with More choices for any other days. A laptop has the same days button beside the title (ADR-230). Then the main figure with what it covers
     (rule 54), at most 260px down with at most two controls over it; Export is in the bar, one button however
     many lists the page can export: it asks which. **Filter and Export say their word where there is room, and
-    never at the cost of the shop's name** (issue #1876): in a phone's one-row bar Export is its word on a screen wider than 22rem (352px at
+    never at the cost of the shop's name** (issue #1876): in a phone's one-row bar Export is its word on a screen wider than 23.5rem (376px at
     normal text; in rem so large text counts) and its sign below that, decided in CSS; elsewhere it is the sign and the word. Filter says
     its word beside a report's title and in the search field, where a narrow field keeps the word and drops the sign. Both keep their
     names for a screen reader. The account menu stays the round picture at the top right ("Menu for" the person), as other apps have it. On All sales Filter, Cash or Profit and Group

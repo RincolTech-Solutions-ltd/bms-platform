@@ -1232,23 +1232,23 @@ form > .date-field-day:first-child {
   font-weight: var(--weight-semibold);
 }
 
-/* In a phone's one-row bar the word only where it leaves the shop's name its room: a screen wider than 22rem (352px at normal
-   text, 704px at twice the size, so large text counts), else the sign as before. One of the two is drawn, never both. A
+/* In a phone's one-row bar the word only where it leaves the shop's name its room: a screen wider than 23.5rem (376px at normal
+   text, 752px at twice the size, so large text counts), else the sign as before. One of the two is drawn, never both. A
    container query on the bar would make it hold its fixed sheets (the sync sign's), so the switch is the screen's width in rem:
-   each clamp below is its largest value on one side of 22rem and 0 on the other. */
+   each clamp below is its largest value on one side of 23.5rem and 0 on the other. */
 .staff-bar-list .report-tool:has(> .report-tool-word) {
   gap: 0;
-  padding-inline: clamp(0px, (100vw - 22rem) * 100, var(--space-3));
+  padding-inline: clamp(0px, (100vw - 23.5rem) * 100, var(--space-3));
 }
 
 .staff-bar-list .report-tool-word {
-  max-width: clamp(0px, (100vw - 22rem) * 100, 8rem);
+  max-width: clamp(0px, (100vw - 23.5rem) * 100, 8rem);
   overflow: hidden;
   white-space: nowrap;
 }
 
 .staff-bar-list .report-tool:has(> .report-tool-word) > svg {
-  width: clamp(0px, (22rem - 100vw) * 100 + 22px, 22px);
+  width: clamp(0px, (23.5rem - 100vw) * 100 + 22px, 22px);
 }
 
 /* Export's two choices (issue #1243): the file's icon, the format and what it is for, the whole row a tap target. */
