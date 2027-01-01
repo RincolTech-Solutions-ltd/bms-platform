@@ -47,6 +47,7 @@ const SUMS = /\.totals\b|<DrillTrail\b|<ListChain\b/;
 const NO_COVERS: Record<string, string> = {
   'lending/loan.tsx': 'the schedule of the one loan on screen',
   'referrals/page.tsx': 'the commission of a referrer, of no shop',
+  'retail/cash-steps.tsx': 'list-chain.tsx draws the scope of each step from its answer',
   'retail/cash-ui.tsx': 'the cash book lists add up the rows on screen; their levels are the shop and the days',
   'retail/profit-drill.tsx': 'its heading names the shop and its path the days',
   'retail/restocks-grouped.tsx': 'list-chain.tsx draws the scope of each level from its answer',

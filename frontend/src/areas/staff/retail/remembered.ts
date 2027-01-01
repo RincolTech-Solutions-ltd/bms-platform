@@ -90,9 +90,10 @@ const EVERY = { from: '', to: '' };
 
 /**
  * As {@link useReportDays}, with days picked by hand kept in the address (issue #1509): a list whose rows open a page of their own finds
- * the same days on Back. `visit`: a named choice is in the address too, since nothing else keeps it (issue #1861).
+ * the same days on Back. `visit`: a named choice is in the address too, since nothing else keeps it (issue #1861). `bare` (issue #1868): an
+ * address that names no days is every day, as the steps open, whatever days were taken in another step of this visit.
  */
-export function useAddressReportDays(name: string, usual: string, wide = false, visit = false): ReportDays {
+export function useAddressReportDays(name: string, usual: string, wide = false, visit = false, bare = false): ReportDays {
   const kept = useReportDays(name, usual, wide, visit);
   const [picked, setPicked] = useAddressValue<{ from: string; to: string } | null>('days', null, (d) => d && `${d.from}~${d.to}`, (raw) => {
     if (raw === '~') return EVERY;
@@ -100,9 +101,13 @@ export function useAddressReportDays(name: string, usual: string, wide = false, 
     // A typed address may name no real day, or the days the wrong way round: the usual days then.
     return to && from <= to && (from === '' || !Number.isNaN(Date.parse(from))) && !Number.isNaN(Date.parse(to)) ? { from, to } : undefined;
   });
+  // Issue #1868: in a visit every choice is in the address, so a step that names none (Back to where the page opened) has the days it
+  // opened on, never the last ones chosen in another step.
+  const [arrival] = useState(() => ({ from: kept.from, to: kept.to, name: kept.name }));
+  const none = bare ? { from: '', to: businessToday(), name: undefined } : visit ? arrival : kept;
   return {
-    ...(picked ? { from: picked.from, to: picked.to || businessToday() } : kept),
-    name: !picked || (visit && picked.from === kept.from && picked.to === kept.to) ? kept.name : undefined,
+    ...(picked ? { from: picked.from, to: picked.to || businessToday() } : none),
+    name: !picked ? none.name : visit && picked.from === kept.from && picked.to === kept.to ? kept.name : undefined,
     set: (next, taken, options) => {
       const named = reportChoices(businessToday()).some((c) => c.label === taken);
       if (named) kept.set(next, taken);

@@ -235,6 +235,7 @@ class RetailRoleMatrixIT extends IntegrationTest {
                         get("/reports/cash/expenses", Expect.FORBIDDEN),
                         get("/reports/cash/savings", Expect.FORBIDDEN),
                         get("/reports/cash/advances", Expect.FORBIDDEN),
+                        get("/reports/cash/steps?list=expenses&level=branch", Expect.FORBIDDEN),
                         // Buyers, debts, orders, returns, documents and prices.
                         get("/reports/credit-control", Expect.FORBIDDEN),
                         get("/reports/customer-ageing", Expect.FORBIDDEN),

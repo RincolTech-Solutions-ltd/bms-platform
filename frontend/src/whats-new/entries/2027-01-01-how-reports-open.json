@@ -1,5 +1,5 @@
 {
-  "text": "Sales, purchases, usage and the Cash book can open by shop and year; money lists follow.",
+  "text": "Sales, purchases, usage, the Cash book and the money lists can open by shop and year.",
   "to": "/staff/retail/settings",
   "module": "retail",
   "needs": ["core.settings.manage"]

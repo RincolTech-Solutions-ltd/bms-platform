@@ -20,7 +20,8 @@ public final class LevelsAddUp {
             "seller", "seller_id",
             "supplier", "supplier_id",
             "category", "category_id",
-            "item", "item_id");
+            "item", "item_id",
+            "person", "person_id");
 
     private LevelsAddUp() {}
 

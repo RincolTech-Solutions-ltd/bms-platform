@@ -5,8 +5,9 @@ import { retail, type Withdrawal } from '../../../api/retail';
 import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, voidOffered, warningWords } from './cash-state';
-import { cashExport, DateField, Saved, VoidRow, Warnings, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
-import { CashRecords, useCashDays } from './cash-records';
+import { cashExport, DateField, Saved, VoidRow, Warnings, useEntryDate, useLeftBox, useLeave, useMayVoid, useSavedFor } from './cash-ui';
+import { CashRecords, useCashDays, useCashScope } from './cash-records';
+import { reportPage } from './report-page';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
@@ -104,17 +105,19 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
 }
 
 export function WithdrawalRecords({ onVoided }: { onVoided?: (message: string) => void }) {
-  const scope = useReadScope();
+  const { scope, steps } = useCashScope('withdrawals');
   const days = useCashDays('withdrawals');
   const mayVoid = useMayVoid();
   const query = useQuery({
     queryKey: ['retail', 'withdrawals', scope, days.from, days.to],
     queryFn: () => retail.listWithdrawals({ branchIds: scope, from: days.from, to: days.to, includeVoided: true }),
+    enabled: !steps,
   });
   return (
     <section aria-label="Withdrawal records" data-tour="withdrawal-records">
       <CashRecords
         query={query}
+        read={(at) => retail.listWithdrawals({ branchIds: at.branchIds, from: at.from, to: at.to, includeVoided: true })}
         days={days}
         list="withdrawals"
         scope={scope}
@@ -150,7 +153,7 @@ export function WithdrawalsScreen() {
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/withdrawals')({ component: WithdrawalsScreen });
+export const Route = createLazyRoute('/staff/retail/withdrawals')({ component: reportPage(WithdrawalsScreen) });
 
 /** Add withdrawal (issue #1142, ADR-169): the form alone, then the done screen with Record another withdrawal and Done. */
 export function AddWithdrawalScreen() {

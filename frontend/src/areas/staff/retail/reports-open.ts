@@ -9,8 +9,8 @@ import { branchesWhere, capabilityOn } from './permissions';
 
 // How a business's dated reports open (issue #1861, ADR-259): its own choice, kept with its settings and told to every phone in /me, so it
 // is in hand with no internet too. By the levels, All sales, Credit sales, Past purchases, Past usage and the Cash book open at their first
-// level over every day, for everyone, whatever a phone kept from before; the cash lists follow once the server adds up their steps. What a
-// person changes then is for that visit only, so it lives in the address and nowhere else.
+// level over every day, for everyone, whatever a phone kept from before, and so do the cash lists, whose steps the server adds up (issue
+// #1868, cash-steps.tsx). What a person changes then is for that visit only, so it lives in the address and nowhere else.
 
 /** The name /me lists while the business's reports open by shop, year, month and day. */
 export const REPORTS_BY_LEVELS = 'reports_by_levels';
@@ -56,21 +56,25 @@ function levelsIn<L extends string>(text: string | null, known: readonly L[]): L
 /** The order of the levels chosen in this visit, read once from the address; the usual order when none was. */
 export const orderInAddress = <L extends string>(known: readonly L[], usual: readonly L[]): L[] => levelsIn(readParam(ORDER), known) ?? [...usual];
 
-/** As {@link orderInAddress}, kept in step with the address. A change takes the place of the current step, as the drill-down's own reset does. */
-export function useVisitOrder<L extends string>(known: readonly L[], usual: readonly L[]): [L[], (next: readonly L[]) => void] {
+/**
+ * As {@link orderInAddress}, kept in step with the address. A change is a step of its own (issue #1868), so Back finds the order and the place
+ * the person left; chosen in the sheet of Group by, it takes the place of the sheet's own step. `push: false` where the same tap already took
+ * one (Day by day back to the levels).
+ */
+export function useVisitOrder<L extends string>(known: readonly L[], usual: readonly L[]): [L[], (next: readonly L[], options?: { push?: boolean }) => void] {
   const all = known.join('.');
   const start = usual.join('.');
-  const [text, setText] = useAddressValue<string>(ORDER, '', (v) => v || null, (raw) => (levelsIn(raw, known) ? raw : undefined), false);
+  const [text, setText] = useAddressValue<string>(ORDER, '', (v) => v || null, (raw) => (levelsIn(raw, known) ? raw : undefined));
   const order = useMemo(() => levelsIn(text, all.split('.')) ?? start.split('.'), [text, all, start]) as L[];
-  const set = useCallback((next: readonly L[]) => {
+  const set = useCallback((next: readonly L[], options?: { push?: boolean }) => {
     const words = next.join('.');
-    setText(words === start ? '' : words);
+    setText(words === start ? '' : words, options);
   }, [setText, start]);
   return [order, set];
 }
 
-/** Flat list or Grouped for this visit (Past purchases, Past usage): grouped unless the person took the flat list. */
+/** Flat list or Grouped for this visit (Past purchases, Past usage): grouped unless the person took the flat list; a step of its own, as the order. */
 export function useVisitView(): ['flat' | 'grouped', (next: 'flat' | 'grouped') => void] {
-  const [view, setView] = useAddressValue<'flat' | 'grouped'>('as', 'grouped', (v) => (v === 'flat' ? 'flat' : null), (raw) => (raw === 'flat' ? 'flat' : undefined), false);
+  const [view, setView] = useAddressValue<'flat' | 'grouped'>('as', 'grouped', (v) => (v === 'flat' ? 'flat' : null), (raw) => (raw === 'flat' ? 'flat' : undefined));
   return [view, setView];
 }

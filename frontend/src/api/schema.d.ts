@@ -6609,7 +6609,7 @@ export interface paths {
         };
         /**
          * Expenses, newest first
-         * @description ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         * @description cash_only keeps the expenses paid from the drawer, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["listRetailExpenses"];
         put?: never;
@@ -8401,7 +8401,7 @@ export interface paths {
         };
         /**
          * Every repayment of the advances, newest entered first, with the advance and who repaid (issue #1277)
-         * @description Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         * @description Dated by paid_on (from and to); voided repayments are listed and marked. cash_only keeps the repayments in cash, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["listRetailRepayments"];
         put?: never;
@@ -8555,6 +8555,26 @@ export interface paths {
          * @description ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["getRetailCashSavingsReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/reports/cash/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One step of a cash list opened by its levels, each row with what it comes to (issue #1868, FR-RET-158)
+         * @description list is expenses, savings, bankings, withdrawals, advances or repayments (dated by paid_on, under the person who repaid); level is branch, person (who entered the record), year, month or day, and category or item for expenses. branch_id, from, to, category_id, item_id and person_id are what was opened above; the nil id opens the records that name none. cash_only keeps the expenses paid from the drawer or the repayments in cash, as the Cash book counts them (issue #1870); another list with it is a field problem. Voided records are counted apart and in no total; a savings row has no total where the caller may not see one of its amounts (ADR-115). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         */
+        get: operations["getRetailCashSteps"];
         put?: never;
         post?: never;
         delete?: never;
@@ -17800,6 +17820,50 @@ export interface components {
             name: string;
             /** @description Issue #1039, ADR-147: when a party of this kind and name (case blind, trimmed) is switched off, true switches that same party back on and answers it (200) instead of 409 party_switched_off; it needs retail.expense.manage. Ignored when no switched-off party has the name. */
             switch_on?: boolean;
+        };
+        RetailCashStep: {
+            /**
+             * Format: int64
+             * @description The records counted, voided ones left out
+             */
+            count?: number;
+            /**
+             * Format: date
+             * @description A year, a month or a day: its first day
+             */
+            from?: string;
+            /**
+             * Format: int64
+             * @description Of the records counted, those brought in from the old app
+             */
+            imported_count?: number;
+            /** @description The shop, person, category or item id, or the year (2026), month (2026-10) or day; the nil id for records that name no person, category or item */
+            key?: string;
+            label?: string;
+            /**
+             * Format: int64
+             * @description Advances only: what is still owed of the advances counted
+             */
+            owed_minor?: number;
+            /**
+             * Format: date
+             * @description A year, a month or a day: its last day
+             */
+            to?: string;
+            /**
+             * Format: int64
+             * @description What the records counted come to; absent when the caller may not see the amount of one of them (savings, ADR-115)
+             */
+            total_minor?: number;
+            /** Format: int64 */
+            voided_count?: number;
+        };
+        RetailCashSteps: {
+            covers?: components["schemas"]["FiguresCover"];
+            currency?: string;
+            items?: components["schemas"]["RetailCashStep"][];
+            level?: string;
+            list?: string;
         };
         RetailCashVoidRequest: {
             /** @description Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
@@ -39172,6 +39236,7 @@ export interface operations {
                 category_id?: string;
                 item_id?: string;
                 include_voided?: boolean;
+                cash_only?: boolean;
                 limit?: number;
                 cursor?: string;
             };
@@ -42472,6 +42537,7 @@ export interface operations {
                 party_id?: string;
                 from?: string;
                 to?: string;
+                cash_only?: boolean;
                 limit?: number;
                 cursor?: string;
             };
@@ -42684,6 +42750,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailSavingsReport"];
+                };
+            };
+        };
+    };
+    getRetailCashSteps: {
+        parameters: {
+            query: {
+                list: string;
+                level: string;
+                branch_id?: string[];
+                from?: string;
+                to?: string;
+                category_id?: string;
+                item_id?: string;
+                person_id?: string;
+                cash_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailCashSteps"];
                 };
             };
         };

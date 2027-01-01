@@ -987,6 +987,53 @@ final class CashbookApi {
 
             @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
 
+    // JUSTIFICATION-A3: the new route's answer (issue #1868); no existing record carries one step of a cash list.
+    /**
+     * One row of a step of a cash list (issue #1868, FR-RET-158): a shop, a person, a year, a month, a day, a category or an item,
+     * with what its records come to.
+     */
+    @Schema(name = "RetailCashStep")
+    record CashStep(
+            @Schema(
+                    description = "The shop, person, category or item id, or the year (2026), month (2026-10) or day;"
+                            + " the nil id for records that name no person, category or item")
+            String key,
+
+            String label,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = "A year, a month or a day: its first day")
+            LocalDate from,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Schema(description = "A year, a month or a day: its last day")
+            LocalDate to,
+
+            @Schema(description = "The records counted, voided ones left out")
+            long count,
+
+            long voidedCount,
+
+            @Schema(description = "Of the records counted, those brought in from the old app")
+            long importedCount,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(
+                    description = "What the records counted come to; absent when the caller may not see the amount"
+                            + " of one of them (savings, ADR-115)")
+            Long totalMinor,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL)
+            @Schema(description = "Advances only: what is still owed of the advances counted")
+            Long owedMinor) {}
+
+    @Schema(name = "RetailCashSteps")
+    record CashSteps(
+            String list,
+            String level,
+            String currency,
+            List<CashStep> items,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) FiguresCover covers) {}
+
     @Schema(name = "RetailSavingsDay")
     record SavingsDay(
             UUID branchId,
