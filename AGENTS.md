@@ -3197,6 +3197,8 @@ Accepted (this list is the ADR index):
   every list of before, on for a new Wholesale; a list that is not open is in no answer to a seller; a sale made offline before it was closed is recorded and marked.
 - ADR-256 A customer's loan request is not an application (Accepted, #1823): its own table and module, one open request per number, no look at the
   members on the public route, the same answer for every number, and staff turn it into a normal application or refuse it.
+- ADR-258 A count is saved once, and leaves the sheet whoever is looking (Accepted, #1828; builds on ADR-154 and ADR-158): the device notes which numbers each
+  save took (`count-saves.ts`); a save without an answer is discarded on the server, or judged by `since`, before its numbers go again.
 - ADR-255 Retail and wholesale are counted by line, by the price list that gave the price (Accepted, #1817; builds on ADR-033 and ADR-243): a price changed by hand
   stays with its list, an item with no price in the list is Retail; the rows add up to the total of the page they are on.
 - ADR-252 A help video never covers the app it shows, and the recorder refuses one that is not right (Accepted, #1773; amends ADR-183

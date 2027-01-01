@@ -1855,6 +1855,11 @@ the items show only while you search, and go away once one is picked. Every item
   change from another tab writes the merge back when it holds more than that tab stored, so a reload anywhere keeps it. After Commit the count a success screen (the kit's
   `SuccessScreen`) says **Stock updated for N items** with how many went up, went down and matched and the first five
   changes in words ("Test Lamp: 2 pieces more"), with **Start another count** and **Back to My stock**, and a success toast.
+- **Count stock: a count is saved once, whoever is looking (issue #1828, ADR-258).** A person who leaves the page during a save and comes back
+  while it runs sees "Your last count is still being saved." above the button, which waits (the Review link at the top is away). When the
+  save ends, the numbers it took leave the sheet, which says "The count you saved has left this page"; on another page the app's own message says
+  "Stock updated for N items". A number typed during the save stays. When no answer came, the page finds out by itself when it opens and before the
+  next review; the person does nothing. Items that moved since a save nobody could ask about come back empty, with the line that asks to count them again.
 - **Count stock: the server checks big drops too (issue #636).** **Commit the count** sends the product ids of the ticked lines,
   and the server refuses a commit that leaves out a big drop with 409 `big_drop_not_acknowledged`, naming the lines, so a draft
   committed from another tab or the API never writes one unasked. The screen shows the server's words under the button.
