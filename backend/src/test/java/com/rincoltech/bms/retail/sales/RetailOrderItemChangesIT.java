@@ -1539,4 +1539,146 @@ class RetailOrderItemChangesIT extends IntegrationTest {
         assertThat(kept(romper)).isEqualByComparingTo("3");
         assertKeptMatchesOpenOrders();
     }
+
+    // ---- issue #1820: a sale from an order keeps the price list its price was agreed at ------------------------
+
+    /** The list the sale line of {@code product} names, or null for none. */
+    String listOnSale(JsonNode sale, UUID product) {
+        for (JsonNode l : sale.get("lines")) {
+            if (l.get("product_id").asString().equals(product.toString())) {
+                JsonNode list = l.get("price").get("price_list_id");
+                return list == null || list.isNull() ? null : list.asString();
+            }
+        }
+        throw new AssertionError("The sale has no line of " + product);
+    }
+
+    String listOf(UUID buyer) {
+        return TestDatabase.owner()
+                .sql("SELECT price_list_id FROM retail_customers WHERE id = ?")
+                .params(buyer)
+                .query(UUID.class)
+                .single()
+                .toString();
+    }
+
+    /** Puts an item on a list after an order was taken. */
+    void addPrice(String list, UUID product, long price) {
+        ResponseEntity<JsonNode> added = api.post(
+                "/price-lists/" + list + "/items",
+                Map.of(
+                        "product_id",
+                        product,
+                        "unit_id",
+                        api.get("/products/" + product, ADMIN)
+                                .getBody()
+                                .get("unit_id")
+                                .asString(),
+                        "price_minor",
+                        price),
+                PRICES);
+        assertThat(added.getStatusCode()).as("%s", added.getBody()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    /** Agreed at the list, which has no price for the item on the day of delivery: the sale still names that list. */
+    @Test
+    void aSaleOfAnOrderKeepsTheListItsPriceWasAgreedAtWhenTheItemLeftIt() {
+        api.stockUp(hq, romper, "20");
+        api.stockUp(hq, cap, "20");
+        UUID buyer = buyerOnList(
+                "Test Customer 51", List.of(new Object[] {romper, "2", 9_000}, new Object[] {cap, "0", 3_500}));
+        String list = listOf(buyer);
+        UUID id = placedAs(ORDERS, buyer, List.of(line(romper, "3"), line(cap, "1")));
+        losePrices(romper);
+        JsonNode sale = saleOf(id);
+        JsonNode price = sale.get("lines").get(0).get("price");
+        assertThat(price.get("source").asString()).isEqualTo("order_agreed");
+        assertThat(listOnSale(sale, romper)).isEqualTo(list);
+        // The break it was agreed at goes with the list.
+        assertThat(price.get("break_min_qty").asString()).isEqualTo("2.000");
+        assertThat(sale.get("lines").get(0).get("unit_price_minor").asLong()).isEqualTo(9_000);
+        // One that the list still prices the same is an ordinary line of it.
+        assertThat(sale.get("lines").get(1).get("price").get("source").asString())
+                .isEqualTo("list");
+        assertThat(listOnSale(sale, cap)).isEqualTo(list);
+    }
+
+    /** As above, when it is the customer who left the list. */
+    @Test
+    void aSaleOfAnOrderKeepsTheListWhenTheCustomerLeftIt() {
+        api.stockUp(hq, romper, "20");
+        UUID buyer = buyerOnList("Test Customer 52", List.of(new Object[][] {{romper, "0", 9_000}}));
+        String list = listOf(buyer);
+        UUID id = placedAs(ORDERS, buyer, List.of(line(romper, "1")));
+        TestDatabase.owner()
+                .sql("UPDATE retail_customers SET price_list_id = NULL WHERE id = ?")
+                .params(buyer)
+                .update();
+        assertThat(listOnSale(saleOf(id), romper)).isEqualTo(list);
+    }
+
+    /** Agreed at the normal price, and on the customer's list since, at another price or the very same: no list is named. */
+    @Test
+    void aSaleOfAnOrderAgreedAtTheNormalPriceNamesNoListWhenTheItemJoinedOneSince() {
+        api.stockUp(hq, romper, "20");
+        api.stockUp(hq, cap, "20");
+        api.stockUp(hq, bib, "20");
+        UUID buyer = buyerOnList("Test Customer 53", List.of(new Object[][] {{bib, "0", 2_200}}));
+        String list = listOf(buyer);
+        UUID id = placedAs(ORDERS, buyer, List.of(line(romper, "1"), line(cap, "1"), line(bib, "1")));
+        assertThat(storedLine(id, romper).get("price_source")).isEqualTo("retail");
+        long normal = ((Number) storedLine(id, cap).get("unit_price_minor")).longValue();
+        addPrice(list, romper, 9_000);
+        addPrice(list, cap, normal);
+        JsonNode sale = saleOf(id);
+        assertThat(listOnSale(sale, romper)).isNull();
+        assertThat(listOnSale(sale, cap)).isNull();
+        assertThat(listOnSale(sale, bib)).isEqualTo(list);
+        assertThat(sale.get("lines").get(0).get("unit_price_minor").asLong()).isEqualTo(10_000);
+        assertThat(sale.get("lines").get(1).get("unit_price_minor").asLong()).isEqualTo(normal);
+    }
+
+    /** A price changed by hand on the order keeps its list, and a line whose order changed since keeps the list it was agreed at. */
+    @Test
+    void aPriceChangedByHandAndALineLeftInAChangedOrderKeepTheirList() {
+        api.stockUp(hq, romper, "20");
+        api.stockUp(hq, cap, "20");
+        api.stockUp(hq, bib, "20");
+        UUID buyer = buyerOnList(
+                "Test Customer 54", List.of(new Object[] {romper, "0", 9_000}, new Object[] {cap, "0", 3_500}));
+        String list = listOf(buyer);
+        UUID id = placedAs(
+                ORDERS + ",retail.price.override",
+                buyer,
+                List.of(priced(romper, "1", 8_500, "Test regular customer price"), line(cap, "1")));
+        losePrices(romper);
+        losePrices(cap);
+        ResponseEntity<JsonNode> changed = change(
+                id, List.of(numbered(1, line(romper, "1")), numbered(2, line(cap, "1")), numbered(0, line(bib, "1"))));
+        assertThat(changed.getStatusCode()).as("%s", changed.getBody()).isEqualTo(HttpStatus.OK);
+        JsonNode sale = saleOf(id);
+        assertThat(sale.get("lines").get(0).get("price").get("source").asString())
+                .isEqualTo("override");
+        assertThat(listOnSale(sale, romper)).isEqualTo(list);
+        assertThat(listOnSale(sale, cap)).isEqualTo(list);
+    }
+
+    /** With price lists switched off since, the sale still says which list the price was agreed at. */
+    @Test
+    void aSaleOfAnOrderKeepsItsListWhenPriceListsWereSwitchedOffSince() {
+        api.stockUp(hq, romper, "20");
+        api.stockUp(hq, cap, "20");
+        UUID buyer = buyerOnList("Test Customer 55", List.of(new Object[][] {{romper, "0", 9_000}}));
+        String list = listOf(buyer);
+        UUID id = placedAs(ORDERS, buyer, List.of(line(romper, "1"), line(cap, "1")));
+        capability("price_lists", false);
+        UUID sale = UUID.fromString(saleOf(id).get("id").asString());
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT coalesce(price_list_id::text, 'none') FROM retail_sale_lines WHERE sale_id = ?"
+                                + " ORDER BY line_no")
+                        .params(sale)
+                        .query(String.class)
+                        .list())
+                .containsExactly(list, "none");
+    }
 }
