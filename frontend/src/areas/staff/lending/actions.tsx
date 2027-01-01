@@ -173,8 +173,8 @@ export function DisburseForm({ loan }: { loan: Loan }) {
     reference: '',
   }, undefined, { daily: onToday });
   const update = (patch: Partial<DisburseDraft>) => setDraft((d) => ({ ...d, ...patch }));
-  // success-screen: the Disbursed screen replaces the form; one sent for approval says so there and raises no toast
   const what = `The disbursement of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`;
+  // success-screen: the Disbursed screen replaces the form; one sent for approval says so there and raises no toast
   const save = useOnTime(useMutation({
     meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${loan.loan_no ? `Loan ${loan.loan_no}` : 'Loan'} disbursed` : null), what, key },
     mutationFn: () => {
