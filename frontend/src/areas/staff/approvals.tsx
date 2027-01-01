@@ -18,6 +18,9 @@ import { custodyWords, typeWords } from './lending/collateral-state';
 import { money as lendingMoney } from './lending/loan-state';
 import { Hint } from '../../app/ui/Hint';
 import { Amounts } from '../../components/Amounts';
+import { hashId, useHashSection } from '../../app/ui/useHashSection';
+import { canUse } from './retail/permissions';
+import { requestAnchor } from './retail/ui';
 
 // The approvals inbox (FR-APR-05, FR-APR-06): pending requests the user may decide or made, in
 // the active branch. Approve executes the action at once; reject needs a note. The maker sees
@@ -113,32 +116,41 @@ export function Row({ item, id }: { item: Approval; id: string }) {
   });
 
   return (
-    <tr>
+    <tr id={requestAnchor(id)}>
       <td data-label="Action">
-        <What item={item} />
-        {item.checker_notice && <p className="hint" role="note"><strong>{item.checker_notice}</strong></p>}
-        {['loan_bring_in', 'loan_bring_in_reversal', 'charge_waiver', 'loan_renewal'].includes(item.action_type ?? '') && item.subject_id && (!me || showLending(me)) && (
-          <>
-            {' '}
-            <Link to="/staff/lending/loans/$loanId" params={{ loanId: item.subject_id }}>Open the loan</Link>
-          </>
-        )}
-        {item.action_type === 'loan_bring_in' && (
-          <Hint full>
-            Approving puts this loan from the paper register in the books. No arrears SMS goes to the borrower in the 7 days after it comes in, so the business can speak to them first.
-          </Hint>
-        )}
-        {item.action_type === 'loan_renewal' && (
-          <Hint full>
-            Approving moves the amount shown, what the borrower still owes on the loan, to a new loan for a new period. No money is paid out.
-          </Hint>
-        )}
-        {item.action_type === 'collateral_release' && item.subject_id && (!me || showCollateral(me)) && (
-          <>
-            {' '}
-            <Link to="/staff/lending/collateral/$collateralId" params={{ collateralId: item.subject_id }}>Open the item</Link>
-          </>
-        )}
+        {/* One block, so on a phone a link stands under the words and not in a column beside them. */}
+        <div>
+          <What item={item} />
+          {item.checker_notice && <p className="hint" role="note"><strong>{item.checker_notice}</strong></p>}
+          {['loan_bring_in', 'loan_bring_in_reversal', 'charge_waiver', 'loan_renewal'].includes(item.action_type ?? '') && item.subject_id && (!me || showLending(me)) && (
+            <>
+              {' '}
+              <Link to="/staff/lending/loans/$loanId" params={{ loanId: item.subject_id }}>Open the loan</Link>
+            </>
+          )}
+          {item.action_type === 'loan_bring_in' && (
+            <Hint full>
+              Approving puts this loan from the paper register in the books. No arrears SMS goes to the borrower in the 7 days after it comes in, so the business can speak to them first.
+            </Hint>
+          )}
+          {item.action_type === 'loan_renewal' && (
+            <Hint full>
+              Approving moves the amount shown, what the borrower still owes on the loan, to a new loan for a new period. No money is paid out.
+            </Hint>
+          )}
+          {item.action_type === 'retail_purchase_order' && item.subject_id && me && canUse(me, 'purchaseOrders') && (
+            <>
+              {' '}
+              <Link className="nowrap" to="/staff/retail/purchase-orders/$orderId" params={{ orderId: item.subject_id }}>Open the order</Link>
+            </>
+          )}
+          {item.action_type === 'collateral_release' && item.subject_id && (!me || showCollateral(me)) && (
+            <>
+              {' '}
+              <Link to="/staff/lending/collateral/$collateralId" params={{ collateralId: item.subject_id }}>Open the item</Link>
+            </>
+          )}
+        </div>
       </td>
       <td data-label="Amount" className="num">{item.amount_minor != null && item.currency ? formatMinor(item.amount_minor, item.currency) : ''}</td>
       <td data-label="Requested by">{item.requested_by_name ?? item.requested_by}</td>
@@ -177,7 +189,15 @@ export function Approvals() {
     queryFn: () => listPendingApprovals(branchFilter(branch)),
     enabled: branch !== null,
   });
-  const items = pending.data?.items ?? [];
+  const listed = pending.data?.items ?? [];
+  // A record that waits links to its own request (issue #1811). It may be of another branch than the one in use, or past the first page of the
+  // list, so it is then read by itself and stands on top while it waits.
+  const hash = typeof window === 'undefined' ? '' : window.location.hash;
+  const asked = hash.startsWith(`#${requestAnchor('')}`) ? hashId(hash).slice(requestAnchor('').length) : '';
+  const apart = asked !== '' && pending.data !== undefined && !listed.some((i) => i.id === asked);
+  const own = useQuery({ queryKey: ['approvals', 'one', asked], queryFn: () => getApproval(asked), enabled: apart, retry: false });
+  const items = apart && own.data?.status === 'pending' ? [own.data, ...listed] : listed;
+  useHashSection(pending.data !== undefined, 'section');
 
   return (
     <main>

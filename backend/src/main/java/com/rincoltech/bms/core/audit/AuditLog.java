@@ -23,6 +23,12 @@ public interface AuditLog {
     void record(Entry entry, UUID actorUserId, String actorKind);
 
     /**
+     * What a person who is not signed in did on a public page: no actor, and the client address is left out, for a page that promises to
+     * delete what it was sent (ADR-256).
+     */
+    void recordWithoutAddress(Entry entry);
+
+    /**
      * @param action {@code <module>.<entity>.<verb>}, for example {@code lending.member.created}
      */
     record Entry(

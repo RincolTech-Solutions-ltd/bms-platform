@@ -176,8 +176,10 @@ it.each([[412, 915, 'a wheel'], [360, 760, 'a wheel'], [360, 760, 'focus elsewhe
   // Safari has no scroll anchoring; without it here, only the page itself can hold the place.
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.overflowAnchor = 'none'; }));
   await openLayout(page, 'layout/shop-lists.html?page=setup#plan', page.locator('#plan'));
+  await settle(page.locator('#plan'));
   const before = await page.evaluate(() => document.documentElement.scrollHeight);
-  await page.locator('html[data-late]').waitFor();
+  // Only now do the cards above come (issue #1812).
+  await page.evaluate(() => dispatchEvent(new Event('late-cards')));
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(before + 100);
   await settle(page.locator('#plan'));
   const plan = await page.locator('#plan').boundingBox();

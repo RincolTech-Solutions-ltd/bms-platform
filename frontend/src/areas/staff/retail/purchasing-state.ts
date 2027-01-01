@@ -1,6 +1,6 @@
 import {
   RETAIL_CURRENCY, businessToday,
-  type GoodsReceipt, type GoodsReceiptRequest, type Pack, type Product, type PurchaseOrder, type PurchaseOrderLine, type PurchaseOrderOutcome, type PurchaseOrderRequest,
+  type GoodsReceipt, type GoodsReceiptRequest, type Pack, type Product, type PurchaseOrder, type PurchaseOrderLine, type PurchaseOrderRequest,
 } from '../../../api/retail';
 import { parseMinor } from '../../../components/money';
 import { plural } from '../../../app/glossary';
@@ -161,20 +161,22 @@ export const ORDER_STATUS_WORDS: Record<OrderStatus, string> = {
 
 export const orderStatusWords = (status: string | undefined): string => ORDER_STATUS_WORDS[status as OrderStatus] ?? (status ?? '');
 
+/** A draft that was sent and waits for a second person (issue #1811): the server says so, so everybody who opens it reads the same. */
+export const orderWaits = (o: PurchaseOrder): boolean => o.status === 'draft' && o.pending_approval_id !== undefined;
+
+/** Where the order stands, in words: its status, or that it waits. */
+export const orderStateWords = (o: PurchaseOrder): string => (orderWaits(o) ? 'Waits for approval' : orderStatusWords(o.status));
+
 /** What may be done to an order in its status; the server decides again. */
 export const canEditOrder = (o: PurchaseOrder): boolean => o.status === 'draft';
-export const canSendOrder = (o: PurchaseOrder): boolean => o.status === 'draft';
+export const canSendOrder = (o: PurchaseOrder): boolean => o.status === 'draft' && !orderWaits(o);
 export const canReceiveOrder = (o: PurchaseOrder): boolean => o.status === 'sent' || o.status === 'partly_received';
 // Issue #1150 (ADR-177): only an approved order goes to the supplier, so a draft that still needs a second person is never shared.
 export const canShareOrder = (o: PurchaseOrder): boolean => o.status === 'sent' || o.status === 'partly_received';
 export const canCancelOrder = (o: PurchaseOrder): boolean => o.status === 'draft' || o.status === 'sent' || o.status === 'partly_received';
 
-/** What sending an order came to, in words: sent, or waiting for a second person (202) who can approve purchase orders in Approvals. */
-export function sendOutcomeWords(outcome: PurchaseOrderOutcome): string {
-  return outcome.executed === false
-    ? 'This order is large enough to need a second person. It stays a draft until someone who can approve purchase orders does so in Approvals, and then it is sent.'
-    : `Sent ${outcome.order?.order_no ?? 'the order'}. You can now receive goods against it.`;
-}
+/** What is said once an order is sent. */
+export const sentWords = (order: PurchaseOrder | undefined): string => `Sent ${order?.order_no ?? 'the order'}. You can now receive goods against it.`;
 
 /**
  * The quantity on an order line still to come, in base thousandths (never below zero). A line ordered in a pack counts the packs

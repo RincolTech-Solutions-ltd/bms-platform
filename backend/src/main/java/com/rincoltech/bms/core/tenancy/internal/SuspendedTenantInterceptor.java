@@ -25,6 +25,9 @@ import org.springframework.web.servlet.HandlerInterceptor;
  * <p>A business whose Owner asked to close it is read only the same way from the moment of the request, with 423
  * {@code business_closing} (issue #571, ADR-090): the sign-in routes and the exports still work, every file of the business
  * may still be fetched (a read), and the Owner may still cancel the request. An ended business may also ask to close.
+ *
+ * <p>What a stranger sends from a lender's public page is passed on in every one of these states: that route writes only for an active
+ * business and answers 404 {@code not_open} for any other, so that nobody outside learns why (ADR-256).
  */
 class SuspendedTenantInterceptor implements HandlerInterceptor {
 
@@ -35,7 +38,8 @@ class SuspendedTenantInterceptor implements HandlerInterceptor {
         Object status = request.getAttribute(TenantResolutionFilter.STATUS_ATTRIBUTE);
         if (!"suspended".equals(status) && !"ended".equals(status) && !"closing".equals(status)
                 || SAFE_METHODS.contains(request.getMethod())
-                || staffSessionPath(request.getRequestURI())) {
+                || staffSessionPath(request.getRequestURI())
+                || LOAN_REQUEST.equals(request.getRequestURI())) {
             return true;
         }
         if ("closing".equals(status)) {
@@ -82,6 +86,9 @@ class SuspendedTenantInterceptor implements HandlerInterceptor {
                 "Tenant suspended",
                 "This tenant is suspended and read only. Contact the platform operator.");
     }
+
+    /** Passed on only to be refused there, in the words of a link that is switched off (ADR-256). */
+    static final String LOAN_REQUEST = "/api/v1/lending/public/loan-requests";
 
     static boolean exportPath(String path) {
         return path.equals("/api/v1/audit-events/export") || path.equals("/api/v1/report-runs");

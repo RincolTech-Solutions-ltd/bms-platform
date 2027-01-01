@@ -410,7 +410,9 @@ logged by id and class only and retried the next night; `bms.imports.retention-e
 Platform jobs (no tenant bound): `core.notifications.outbox-sender` every 30 seconds (at most 50
 rows a run), `core.notifications.outbox-purge` nightly at 03:15 (sent rows after 30 days) and
 `core.onboarding.application-housekeeping` nightly at 02:45 (expiry after 14 days unconfirmed,
-deletion 90 days after closing), all Africa/Kampala (ADR-024).
+deletion 90 days after closing), all Africa/Kampala (ADR-024). `lending.loan-request-retention` nightly at 02:20 deletes
+the loan requests of every business that are 90 days past their answer or their last sending (at most 180 days after the last
+sending), and earlier versions 90 days after they were sent (ADR-256).
 
 ## 9.10 Backups and restore
 
@@ -653,7 +655,12 @@ Staging runs on an ARM64 host that already exists at a Rincol home site: a Raspb
   removes release images other than the live and previous ones; PostgreSQL checkpoints every 15
   minutes. The nightly backup to R2 (section 9.10) is the recovery path if the card fails.
 - **Deploy.** Pull-based (chapter 10 section 10.5): `bms-pull.timer` runs `pull-staging.sh` every
-  two minutes as the `bms` user (a member of the `docker` group, no password or SSH key).
+  two minutes as the `bms` user (a member of the `docker` group, no password or SSH key). Before the pointer moves, the Deploy run
+  waits up to 25 minutes for the three images and their signatures, and asks a late registry again (ADR-206 decision 6). The
+  host posts to the operator chat when a release fails, when it cannot deploy, and when a Deploy run on `main` stopped at
+  "Point staging", so the release never reached it (ADR-206 decision 7). For the last one it asks GitHub's public API
+  (`api.github.com`, outbound HTTPS, no token; the answer is read with `python3`) in 3 minutes of every 10, and only when it has nothing
+  new to deploy; the answer never decides what is deployed.
 - **It restarts itself when its site does not answer** (ADR-225, issue #1483). `pi-net-watchdog.service` runs on the host as root,
   outside Docker and `bms.slice`. Every 30 seconds it opens the public `/version` page; after 5 minutes without a 200 it restarts the
   host. Not in the first 10 minutes of uptime, not before an hour of uptime after its own restart, and it waits up to 15 minutes

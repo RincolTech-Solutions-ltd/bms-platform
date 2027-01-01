@@ -403,8 +403,11 @@ const applicationNewRoute = createRoute({
   getParentRoute: () => staffLendingRoute,
   path: '/applications/new',
   staticData: { crumb: 'New loan application' },
-  // The member to start from, as an id (never a phone or an ID number).
-  validateSearch: (s: Record<string, unknown>): { memberId?: string } => ({ memberId: typeof s.memberId === 'string' ? s.memberId : undefined }),
+  // The member to start from and the customer's request it answers (issue #1823), as ids (never a phone or an ID number).
+  validateSearch: (s: Record<string, unknown>): { memberId?: string; requestId?: string } => ({
+    memberId: typeof s.memberId === 'string' ? s.memberId : undefined,
+    requestId: typeof s.requestId === 'string' ? s.requestId : undefined,
+  }),
 }).lazy(() => screenFile(() => import('../areas/staff/lending/application-form')).then((m) => m.NewRoute));
 const applicationEditRoute = lendingScreen('/loans/$loanId/edit', 'Change the application').lazy(() => screenFile(() => import('../areas/staff/lending/application-form')).then((m) => m.EditRoute));
 const appraiseRoute = lendingScreen('/loans/$loanId/appraise', 'Appraise').lazy(() => screenFile(() => import('../areas/staff/lending/appraise')).then((m) => m.Route));
@@ -427,8 +430,17 @@ const existingLoansRoute = lendingScreen('/existing-loans', 'Existing loans').la
 const existingLoansImportRoute = lendingScreen('/existing-loans/import', 'Import existing loans').lazy(() =>
   screenFile(() => import('../areas/staff/lending/existing-loans-import')).then((m) => m.Route),
 );
+// What customers asked for on the page the business shares (issue #1823, ADR-256).
+const loanRequestsRoute = lendingScreen('/requests', 'Loan requests').lazy(() => screenFile(() => import('../areas/staff/lending/loan-requests')).then((m) => m.Route));
+const loanRequestRoute = lendingScreen('/requests/$requestId', 'Loan request').lazy(() => screenFile(() => import('../areas/staff/lending/loan-request')).then((m) => m.Route));
 const membersRoute = lendingScreen('/members', 'Members').lazy(() => screenFile(() => import('../areas/staff/lending/members')).then((m) => m.Route));
-const memberNewRoute = lendingScreen('/members/new', 'Add a member').lazy(() => screenFile(() => import('../areas/staff/lending/member-form')).then((m) => m.NewRoute));
+const memberNewRoute = createRoute({
+  getParentRoute: () => staffLendingRoute,
+  path: '/members/new',
+  staticData: { crumb: 'Add a member' },
+  // The customer's request the person comes from, as an id (issue #1823).
+  validateSearch: (s: Record<string, unknown>): { requestId?: string } => ({ requestId: typeof s.requestId === 'string' ? s.requestId : undefined }),
+}).lazy(() => screenFile(() => import('../areas/staff/lending/member-form')).then((m) => m.NewRoute));
 const lendingMemberRoute = lendingScreen('/members/$memberId', 'Member').lazy(() => screenFile(() => import('../areas/staff/lending/member-page')).then((m) => m.Route));
 const memberEditRoute = lendingScreen('/members/$memberId/edit', 'Change member details').lazy(() => screenFile(() => import('../areas/staff/lending/member-form')).then((m) => m.EditRoute));
 const collateralRoute = lendingScreen('/collateral', 'Collateral').lazy(() => screenFile(() => import('../areas/staff/lending/collateral')).then((m) => m.Route));
@@ -458,6 +470,10 @@ const signUpRoute = createRoute({ getParentRoute: () => rootRoute, path: '/sign-
 // Staff of a business find their own sign-in page from the platform home (issue #383).
 const findSignInRoute = createRoute({ getParentRoute: () => rootRoute, path: '/find-sign-in' }).lazy(() =>
   screenFile(() => import('../areas/onboarding/find-sign-in')).then((m) => m.Route),
+);
+// A customer of a lender asks for a loan from the link the business shares (issue #1823, ADR-256).
+const askForALoanRoute = createRoute({ getParentRoute: () => rootRoute, path: '/ask-for-a-loan' }).lazy(() =>
+  screenFile(() => import('../areas/public/ask-for-a-loan')).then((m) => m.Route),
 );
 // Where a short link lands when no shop uses it (issue #708, ADR-108).
 const linkNotFoundRoute = createRoute({ getParentRoute: () => rootRoute, path: '/link-not-found' }).lazy(() =>
@@ -660,6 +676,8 @@ export const router = createRouter({
         savingsStatementRoute,
         existingLoansRoute,
         existingLoansImportRoute,
+        loanRequestsRoute,
+        loanRequestRoute,
         membersRoute,
         memberNewRoute,
         lendingMemberRoute,
@@ -682,6 +700,7 @@ export const router = createRouter({
     styleRoute,
     signUpRoute,
     findSignInRoute,
+    askForALoanRoute,
     linkNotFoundRoute,
     signUpVerifyRoute,
     applicationStatusRoute,

@@ -1040,6 +1040,11 @@ class ImportPurgeIT extends IntegrationTest {
                 }
                 audit.record(entry, actorUserId, actorKind);
             }
+
+            @Override
+            public void recordWithoutAddress(Entry entry) {
+                audit.recordWithoutAddress(entry);
+            }
         };
         PurgeService failing =
                 new PurgeService(jdbc, transactions, quarantine, refusingPurge, clock, tenant, mapper, outbox);

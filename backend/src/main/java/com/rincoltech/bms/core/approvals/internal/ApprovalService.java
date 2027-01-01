@@ -21,6 +21,9 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -184,6 +187,66 @@ class ApprovalService implements Approvals {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public Map<UUID, UUID> waiting(String actionType, Collection<UUID> subjectIds) {
+        Map<UUID, UUID> out = new HashMap<>();
+        if (subjectIds.isEmpty()) {
+            return out;
+        }
+        jdbc.sql("""
+                        SELECT subject_id, id FROM approval_requests
+                         WHERE action_type = :type AND subject_id IN (:subjects) AND status = 'pending' AND expires_at > :now
+                        """)
+                .param("type", actionType)
+                .param("subjects", subjectIds)
+                .param("now", Timestamp.from(clock.now()))
+                .query(rs -> {
+                    out.put(rs.getObject("subject_id", UUID.class), rs.getObject("id", UUID.class));
+                });
+        return out;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Reader reader(UUID approvalId) {
+        Principal principal = CurrentPrincipal.require();
+        return find(approvalId)
+                .map(r -> {
+                    boolean mine = canDecide(principal, r);
+                    return new Reader(mine, canCancel(principal, r), mine || waits(r) && somebodyMayDecide(r));
+                })
+                .orElse(new Reader(false, false, false));
+    }
+
+    /** Whether an active member of staff, neither the maker nor in conflict, holds what a checker needs in the request's branch. */
+    private boolean somebodyMayDecide(Row r) {
+        ApprovalAction action = actions.get(r.actionType());
+        if (action == null) {
+            return false;
+        }
+        Set<String> needed = new HashSet<>(action.extraCheckerPermissions(r.payload()));
+        needed.add(action.checkerPermission());
+        Set<UUID> excluded = new HashSet<>(action.conflictedDeciders(r.subjectId(), r.payload()));
+        excluded.add(r.requestedBy());
+        return jdbc.sql("""
+                        SELECT EXISTS (
+                          SELECT 1 FROM users u
+                           WHERE u.kind = 'staff' AND u.status = 'active' AND u.id NOT IN (:excluded)
+                             AND (SELECT count(DISTINCT rp.permission_key)
+                                    FROM user_role_assignments a
+                                    JOIN role_permissions rp ON rp.role_key = a.role_key AND rp.permission_key IN (:needed)
+                                   WHERE a.tenant_id = u.tenant_id AND a.user_id = u.id AND a.revoked_at IS NULL
+                                     AND (a.branch_id IS NULL OR a.branch_id = CAST(:branch AS uuid))) = :count)
+                        """)
+                .param("excluded", excluded)
+                .param("needed", needed)
+                .param("branch", r.branchId())
+                .param("count", needed.size())
+                .query(Boolean.class)
+                .single();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Asked> asked(UUID approvalId) {
         return jdbc.sql("""
                         SELECT subject_id, action_type, amount_minor, currency, nullif(status, 'pending') AS ended
@@ -204,6 +267,16 @@ class ApprovalService implements Approvals {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean markStale(String actionType, UUID subjectId, String note) {
+        return endStale(actionType, subjectId, note, false);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean endAsChanged(String actionType, UUID subjectId, String note) {
+        return endStale(actionType, subjectId, note, true);
+    }
+
+    private boolean endStale(String actionType, UUID subjectId, String note, boolean byCaller) {
         List<Row> pending = jdbc.sql(
                         "SELECT " + COLUMNS
                                 + " FROM approval_requests r LEFT JOIN users u ON u.id = r.requested_by"
@@ -218,16 +291,18 @@ class ApprovalService implements Approvals {
             after.put("action_type", row.actionType());
             after.put("subject_id", row.subjectId());
             after.put("note", note);
-            audit.record(
-                    new AuditLog.Entry(
-                            "core.approval.stale",
-                            "core.approval_request",
-                            row.id(),
-                            row.branchId(),
-                            Map.of("status", row.status()),
-                            after),
-                    row.requestedBy(),
-                    "system");
+            AuditLog.Entry entry = new AuditLog.Entry(
+                    "core.approval.stale",
+                    "core.approval_request",
+                    row.id(),
+                    row.branchId(),
+                    Map.of("status", row.status()),
+                    after);
+            if (byCaller) {
+                audit.record(entry);
+            } else {
+                audit.record(entry, row.requestedBy(), "system");
+            }
         }
         return !pending.isEmpty();
     }
@@ -409,6 +484,14 @@ class ApprovalService implements Approvals {
                 after));
     }
 
+    private static ApiException tryAgain() {
+        return new ApiException(
+                HttpStatus.CONFLICT,
+                "try_again",
+                "Try again",
+                "Another change to the same record was in progress. Nothing was changed; try again.");
+    }
+
     private Decided decide(Principal checker, UUID approvalId, String note) {
         Row row = lockVisible(checker, approvalId);
         ApprovalAction action = action(row.actionType());
@@ -425,7 +508,13 @@ class ApprovalService implements Approvals {
             return Decided.EXPIRED;
         }
         refuseMakerAndConflicts(checker, row, action);
-        Optional<Integer> current = action.subjectVersion(row.subjectId());
+        Optional<Integer> current;
+        try {
+            // An action may lock its subject here, so what is compared is what is executed (issue #1811).
+            current = action.subjectVersion(row.subjectId());
+        } catch (org.springframework.dao.PessimisticLockingFailureException e) {
+            throw tryAgain();
+        }
         if (current.isEmpty() || (row.subjectVersion() != null && !current.get().equals(row.subjectVersion()))) {
             setStatus(row, "stale", null, null, now);
             audit.record(transition(row, "core.approval.stale", "stale"));
@@ -450,11 +539,7 @@ class ApprovalService implements Approvals {
             // Another transaction held what this one needed (a status check of the same payment): nothing was changed
             // and
             // nothing is recorded against the request; the checker simply tries again.
-            throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "try_again",
-                    "Try again",
-                    "Another change to the same record was in progress. Nothing was changed; try again.");
+            throw tryAgain();
         } catch (RuntimeException e) {
             log.error("approval {} execution failed", approvalId, e);
             throw new ExecutionFailed("internal_error", e);
@@ -624,16 +709,9 @@ class ApprovalService implements Approvals {
             String executionError) {}
 
     private ApprovalResponse response(Principal principal, Row r, boolean withPayload) {
-        Instant now = clock.now();
-        boolean pending = "pending".equals(r.status()) && now.isBefore(r.expiresAt());
+        boolean pending = waits(r);
         String status = "pending".equals(r.status()) && !pending ? "expired" : r.status();
         ApprovalAction action = actions.get(r.actionType());
-        boolean canDecide = pending
-                && action != null
-                && !r.requestedBy().equals(principal.userId())
-                && action.mayDecide(principal, r.branchId(), r.payload())
-                && !action.conflictedDeciders(r.subjectId(), r.payload()).contains(principal.userId());
-        boolean canCancel = pending && r.requestedBy().equals(principal.userId());
         // The notice and the action's decider-only keys can name what the checker decides on (a loan of another branch
         // and its payoff), so only one who may decide reads them; the notice is worked out again (a quote) only on the
         // detail of a pending request, never per row.
@@ -671,8 +749,25 @@ class ApprovalService implements Approvals {
                 r.executionError(),
                 withPayload ? payload : null,
                 notice,
-                canDecide,
-                canCancel);
+                canDecide(principal, r),
+                canCancel(principal, r));
+    }
+
+    private boolean waits(Row r) {
+        return "pending".equals(r.status()) && clock.now().isBefore(r.expiresAt());
+    }
+
+    private boolean canDecide(Principal principal, Row r) {
+        ApprovalAction action = actions.get(r.actionType());
+        return waits(r)
+                && action != null
+                && !r.requestedBy().equals(principal.userId())
+                && action.mayDecide(principal, r.branchId(), r.payload())
+                && !action.conflictedDeciders(r.subjectId(), r.payload()).contains(principal.userId());
+    }
+
+    private boolean canCancel(Principal principal, Row r) {
+        return waits(r) && r.requestedBy().equals(principal.userId());
     }
 
     private boolean visible(Principal principal, Row r) {

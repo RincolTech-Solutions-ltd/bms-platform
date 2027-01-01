@@ -525,6 +525,13 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `SettingRow type="switch"` is the one rounded switch, for a setting that counts at once; `unknown` draws none. `useSavePress` holds late words during
   a press anywhere on the page. Rules 10, 15, 53, 58, 64 and 67 of `docs/ui-rules.md`. Tests: `LineTable.dom.test.tsx`, `SettingRow.dom.test.tsx`,
   `phone-leftovers.dom.test.tsx`, `layout/phone-faults.layout.test.ts`.
+- **Built (an order that waits for approval says so, issue #1811, FR-RET-157):** no migration, no permission. `Approvals.waiting` (the requests that
+  wait now, by subject) and `Approvals.reader` (`can_decide` and `can_cancel` as the queue has them, and whether anybody may decide it) are for any module whose record should say that
+  it waits; the purchase order answers `pending_approval_id`, `may_approve`, `may_withdraw` and `approver_available`, 409 `order_waits_for_approval` for a second send, and a
+  change or a cancel ends the request (`Approvals.endAsChanged`, audited as whoever did it). The version an approval compares is read with the order
+  locked, so a change being saved is never sent on the old approval. `/staff/approvals#approval-<id>` stands on that request, of any branch (`requestAnchor`, `retail/ui.tsx`).
+  With very large text a `LineTable` keeps the price under its quantity. Tests: `RetailTradePurchasingIT`, `purchasing-pages.dom.test.tsx`,
+  `approvals.dom.test.tsx`, `layout/phone-faults.layout.test.ts`.
 - **Built (slow movers on Stock health, issue #414, FR-RET-64):** reports only, no migration, no permission: `slow_movers` in
   `GET /retail/reports/stock-health` (items that sold in the branch in the last 90 days but would take more than the business's
   `slow_mover_months`, default 4, to sell at that pace, or sold under `slow_mover_min_sold`, default 0 meaning off; apart from dead
@@ -2439,6 +2446,9 @@ and delete it later: a commit is permanent.
   before, on for a new one named Wholesale). `RetailPricing.PriceListRef.openTo` is the one rule for a seller who reads a list or sells from it, and `listsFor` and `takesAnyList` in
   `offline/price-lists.ts` on the phone. **Never grant the sales role `retail.pricelist.*`**: `role_permissions` is for every business. A new reader of list prices asks `openTo`; a list that is not open is left out
   or 404. `staff-prices.tsx` draws them on My stock and Prices and stock. Tests: `RetailListsForSellersIT`, `staff-lists.dom.test.tsx`, `staff-prices.dom.test.tsx`.
+- **Built (loan requests from a public link, issue #1823, ADR-256, FR-ORG-10 to FR-ORG-13):** migration V209, no permission. `lending.requests`: `/ask-for-a-loan` on the business's
+  own address (off until `core.settings.manage` switches it on under Loan requests), `POST /lending/public/loan-requests` answers the same for every number, a request is no
+  member and no loan; staff (`lending.loans.create`) start the usual application with it (`loan_request_id`), or refuse and block, and see what a changed one said before; refuse whatever PostgreSQL would refuse before the number is looked at; 90 days' retention; `docs/specs/loan-request-link.md`.
 - **Built (retail and wholesale apart in the sales reports, issue #1817, ADR-255, FR-RET-156):** no migration, no permission, no setting. `retail_sale_lines.price_list_id` decides, line by
   line; no list is Retail. `sold_as` on `GET /retail/reports/sales-analysis` (net of returns, with the items) and as a level and a filter of `GET /retail/sales/summary` (as its total
   counts). **Never split by the sale's own list**: an item the list has no price for is Retail. Nothing is sent or drawn when nothing was sold at a list. Tests: `RetailSoldAsIT`,
@@ -3176,6 +3186,8 @@ Accepted (this list is the ADR index):
   until `addItem` puts the changed one in its place with the first one's time (`changedEntry`); `addItem` also refuses what names a discarded record; a sale and what others use stay; two copies of one sale at the same moment are both answered with it.
 - ADR-254 The owner opens a price list to everyone who sells (Accepted, #1808; amends ADR-033 and ADR-243): a switch on the list, not a permission; off for
   every list of before, on for a new Wholesale; a list that is not open is in no answer to a seller; a sale made offline before it was closed is recorded and marked.
+- ADR-256 A customer's loan request is not an application (Accepted, #1823): its own table and module, one open request per number, no look at the
+  members on the public route, the same answer for every number, and staff turn it into a normal application or refuse it.
 - ADR-255 Retail and wholesale are counted by line, by the price list that gave the price (Accepted, #1817; builds on ADR-033 and ADR-243): a price changed by hand
   stays with its list, an item with no price in the list is Retail; the rows add up to the total of the page they are on.
 - ADR-252 A help video never covers the app it shows, and the recorder refuses one that is not right (Accepted, #1773; amends ADR-183

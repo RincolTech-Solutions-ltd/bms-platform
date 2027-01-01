@@ -1,10 +1,15 @@
+import type { QueryClient } from '@tanstack/react-query';
 import type { ReactElement } from 'react';
 import type { Me } from '../api/client';
 import type { Loan } from '../api/lending';
+import type { LoanRequest } from '../api/loan-requests';
 import { mockMe } from '../api/retail-mock';
 import { ApplicationForm } from '../areas/staff/lending/application-form';
 import { AppraiseForm } from '../areas/staff/lending/appraise';
 import { DecisionForm } from '../areas/staff/lending/decide';
+import { LoanRequestBody, requestKey } from '../areas/staff/lending/loan-request';
+import { SUMMARY_KEY } from '../areas/staff/lending/loan-request-link';
+import { LoanRequests } from '../areas/staff/lending/loan-requests';
 import { LendingGate } from '../areas/staff/lending/loans';
 import { describeTours } from './test-kit';
 import { APPLICATION_TOURS } from './tours-applications';
@@ -28,8 +33,23 @@ const loan = (status: string): Loan => ({
   purpose_category: 'business', guarantors: [], collateral: [], provisional_schedule: [], version: 3,
 });
 
+const asked: LoanRequest = {
+  id: 'r1', status: 'new', full_name: 'Test Borrower 01', phone: '+256700000001', amount_minor: 500_000, currency: 'UGX', purpose_category: 'business', term_count: 3, term_unit: 'month',
+  times_sent: 1, first_sent_at: '2027-01-01T08:00:00Z', last_sent_at: '2027-01-01T08:00:00Z', blocked: false, members: [], member_elsewhere: false,
+};
+
+function seed(client: QueryClient): void {
+  client.setQueryData(SUMMARY_KEY, { open: true, link: 'https://test-lender.example/ask-for-a-loan', waiting: 1 });
+  client.setQueryData(['lending', 'loan-requests', 'list', 'new'], { pages: [{ items: [asked] }], pageParams: [undefined] });
+  client.setQueryData(requestKey('r1'), asked);
+}
+
 function screen(path: string): ReactElement {
   switch (path) {
+    case '/staff/lending/requests':
+      return <LoanRequests />;
+    case '/staff/lending/requests/$requestId':
+      return <LoanRequestBody requestId="r1" />;
     case '/staff/lending/applications/new':
       return <LendingGate title="New loan application"><ApplicationForm /></LendingGate>;
     case '/staff/lending/loans/$loanId/edit':
@@ -45,7 +65,9 @@ function screen(path: string): ReactElement {
 
 describeTours('loan application tours', APPLICATION_TOURS, {
   'page-application-new': [OFFICER],
+  'page-loan-requests': [OFFICER],
+  'page-loan-request': [OFFICER],
   'page-application-edit': [OFFICER],
   'page-loan-appraise': [APPRAISER],
   'page-loan-decide': [MANAGER],
-}, screen);
+}, screen, seed);

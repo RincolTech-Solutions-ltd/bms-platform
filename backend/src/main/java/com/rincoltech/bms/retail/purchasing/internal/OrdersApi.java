@@ -159,6 +159,31 @@ final class OrdersApi {
             UUID cancelledBy,
             String cancelReason,
 
+            @Schema(
+                    description =
+                            "The request to send this draft that waits for a checker (issue #1811); absent when none waits, also once it was"
+                                    + " refused, cancelled or expired")
+            UUID pendingApprovalId,
+
+            @Schema(
+                    description =
+                            "Whether the caller may decide that request, as can_decide of the approvals queue: a holder of"
+                                    + " retail.purchase.approve who neither wrote, last changed nor sent the order. Only on one order while a"
+                                    + " request waits")
+            Boolean mayApprove,
+
+            @Schema(
+                    description =
+                            "Whether the caller asked for that approval, so may cancel the request. Only on one order while a request waits")
+            Boolean mayWithdraw,
+
+            @Schema(
+                    description =
+                            "Whether anybody active in the business may decide that request now: false when everybody who holds"
+                                    + " retail.purchase.approve there wrote, last changed or sent the order. Only on one order while a"
+                                    + " request waits")
+            Boolean approverAvailable,
+
             @Schema(description = "Send as If-Match when editing")
             int version) {}
 

@@ -107,7 +107,8 @@ side.
    written once) before it is served; if that cannot be written the request fails (issue #1489, ADR-014).
 5. User status is `active`.
 6. Tenant not `suspended` for state-changing methods, else 423 `tenant_suspended`. Staff sign-in,
-   MFA, refresh and sign-out stay open so staff can still read and export (FR-TEN-06).
+   MFA, refresh and sign-out stay open so staff can still read and export (FR-TEN-06). The public loan request is
+   passed on and answers 404 `not_open` itself, so a stranger learns no reason (ADR-256).
 7. Route's declared permission is held (chapter 8), else 403 `permission_denied`.
 8. Branch scope: the target record's branch is within the principal's scope, else 404
    `not_found` (a record outside scope is indistinguishable from a missing one).
@@ -1226,6 +1227,26 @@ On approval of `loan_bring_in` the loan becomes `active` (or `closed` when repai
 (`GET .../transactions` shows them with `historic` true, no `journal_entry_id` and no receipt number) and one opening entry at go-live.
 `POST .../transactions/{txn_id}/reverse` of a historic repayment is 422 `historic_not_reversible`.
 
+### 7.11.13a Lending: loan requests (`/lending/loan-requests`, `/lending/public/loan-requests`)
+
+Built (#1823, ADR-256, `docs/specs/loan-request-link.md`). The two public routes need no token; the business is the one of the address, as for
+`GET /branding`. With the lending module off every route is 404.
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/lending/public/loan-requests` | public | `PublicLoanRequestPage` `{open, business_name, currency}` |
+| POST | `/lending/public/loan-requests` | public | `{request_key, full_name, phone, amount_minor, purpose_category, purpose_text?, term_count, term_unit}`. 202 `{message}`, the same words and about the same time (at least 400 ms) whether the number is a member's, has an open request, is blocked or sends too often. The same `request_key` again changes nothing; another request of the same number replaces the open one. 422 field codes `invalid_phone`, `invalid_text` (`full_name` or `purpose_text` holds a control character or half a surrogate pair), `required` (`purpose_text` when the purpose is `other`), all before the number is looked at; 404 `not_open` when the link is off and when the business is suspended, has ended or is closing (never 423); 429 `rate_limited` (30 an hour from one address) or `too_many_today` (40 in 24 hours from one address, or 200 new requests in 24 hours for the business) |
+| GET | `/lending/loan-requests` | `lending.loans.create` | `status` (`new` by default, `taken`, `refused`; else 422 `invalid_status`), `limit`, `cursor`; the last sent first, without the phone number |
+| GET | `/lending/loan-requests/summary` | `lending.loans.create` | `{open, link, waiting}` |
+| PUT | `/lending/loan-requests/settings` | `core.settings.manage` | `{open}`; audited; the summary |
+| GET | `/lending/loan-requests/{request_id}` | `lending.loans.create` | `LoanRequest`: the details, `earlier` (what it said before it was changed, the oldest first: the first version and the last four), `members` with this number the caller may read, `member_elsewhere` when one is at a branch they may not read, `blocked`, and once answered `decided_at`, `decided_by_name`, `loan_id`, `loan_no` |
+| POST | `/lending/loan-requests/{request_id}/refuse` | `lending.loans.create` | `{block_phone?}`; 409 `loan_request_answered` when it is answered already |
+| GET | `/lending/loan-requests/blocked` | `lending.loans.create` | The blocked numbers |
+| DELETE | `/lending/loan-requests/blocked/{block_id}` | `lending.loans.create` | Takes a block away |
+
+`POST /lending/loans` takes an optional `loan_request_id`: the request is marked `taken` with the loan's id in the same transaction. 409
+`loan_request_answered` when it is not `new`, 422 `unknown_loan_request` when it is not the business's.
+
 ### 7.11.14 Lending: collateral (`/lending/collateral`)
 
 Built (#13): every route below, and `GET, POST .../{collateral_id}/documents` (photos and scans,
@@ -1840,8 +1861,8 @@ Built (issue #198, optional purchasing, migration V47): the routes below. Every 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | POST (M), GET | `/retail/purchase-orders` | `retail.purchase.create` | `{supplier_id, branch_id?, ordered_on?, expected_on?, note?, lines: [{product_id, unit_id?, qty, cost_minor}]}` (cost per unit as entered; a pack line converts exactly, 422 `quantity_not_representable`); 201 draft numbered `PO` + branch code + six digits, with its `ETag`. GET `supplier_id`, `status` |
-| GET, PUT | `/retail/purchase-orders/{order_id}` | `retail.purchase.create` | The order carries `created_by` and `updated_by` (the last editor of the draft). GET adds the lines with `base_unit` (the unit the item is counted in), `received_qty` (base units), `received_unit_qty` (issue #554: for a line ordered in a pack, the packs received whatever each held, others in packs of the size ordered; the order is received in full when it reaches `unit_qty`), `received_minor` and, with `retail.payable.manage`, `billed_qty` and `billed_minor`, and the order's receipts. PUT replaces a draft under `If-Match` (428, 409 `version_conflict`, 409 `order_not_draft`); the branch is fixed (422) |
-| POST (M) | `/retail/purchase-orders/{order_id}/send` | `retail.purchase.create` | 200 `{executed: true, order}`, or 202 `{executed: false, approval_id}` when the total reaches the tenant's threshold for `retail_purchase_order` (decided with `retail.purchase.approve`); 409 `order_not_draft`; 422 `product_inactive` when an item on the draft has been switched off since; checked again when the approval sends it, where the approve call answers 409 `product_inactive` and the request ends `stale` (ADR-091, ADR-094, #376) |
+| GET, PUT | `/retail/purchase-orders/{order_id}` | `retail.purchase.create` | The order carries `created_by` and `updated_by` (the last editor of the draft). GET adds the lines with `base_unit` (the unit the item is counted in), `received_qty` (base units), `received_unit_qty` (issue #554: for a line ordered in a pack, the packs received whatever each held, others in packs of the size ordered; the order is received in full when it reaches `unit_qty`), `received_minor` and, with `retail.payable.manage`, `billed_qty` and `billed_minor`, and the order's receipts. PUT replaces a draft under `If-Match` (428, 409 `version_conflict`, 409 `order_not_draft`); the branch is fixed (422). While a request to send the draft waits (issue #1811, FR-RET-157) the order and its row on the list carry `pending_approval_id`; one order also says `may_approve` (the caller may decide it, as `can_decide` of `/approvals`), `may_withdraw` (the caller asked for it) and `approver_available` (somebody active may decide it: false when everybody who could wrote, last changed or sent the order). All four are absent once the request is approved, refused, cancelled or past its expiry. A PUT or a cancel of the order ends the request `stale`, audited as the caller; an approval that meets a PUT being saved waits for it and answers 422 `subject_changed` |
+| POST (M) | `/retail/purchase-orders/{order_id}/send` | `retail.purchase.create` | 200 `{executed: true, order}`, or 202 `{executed: false, approval_id}` when the total reaches the tenant's threshold for `retail_purchase_order` (decided with `retail.purchase.approve`); 409 `order_not_draft`; 409 `order_waits_for_approval` while a request already waits (issue #1811); 422 `product_inactive` when an item on the draft has been switched off since; checked again when the approval sends it, where the approve call answers 409 `product_inactive` and the request ends `stale` (ADR-091, ADR-094, #376) |
 | GET | `/retail/purchase-orders/{order_id}/pdf` | `retail.purchase.create` | The order as a one-page PDF (template `purchase_order`) to share on WhatsApp; nothing stored; only a sent or partly received order, 409 `order_not_shareable` otherwise, so a draft waiting for approval never reaches a supplier (issue #1150, ADR-177) |
 | GET | `/retail/reorder?branch_id=` | `retail.purchase.create` | Purchasing capability. The items that run out before the next delivery, by the supplier that shop last bought the item from (else the business's last), each with `left`, `on_order`, `sold_per_week`, `days_left`, `runs_out_on`, the suggested `qty` in the buying unit (`unit_id`, `pack_factor`), `cost_minor` and `line_total_minor`; an item out of stock for the whole 56 days (sold there in the last year) stays listed as out now, `days_left` 0 and `sold_per_week` 0, one pack suggested; `truncated` when any read reached its limit (issue #1150, ADR-177) |
 | POST (M) | `/retail/reorder/orders` | `retail.purchase.create` | `{lines: [{supplier_id, branch_id, product_id, unit_id?, qty, cost_minor}]}`; one draft purchase order per supplier and shop, split into orders of at most 200 lines, all or none; at most 4,000 lines and 20 orders a request (422 `too_many_orders`, whose message points to each supplier's Make this order); a supplier that is not the business's is 422 `unknown_supplier` on `lines`, one no longer in use 422 `supplier_inactive` on `lines`; 201 `{orders}`. A supplier group of `GET /retail/reorder` has `active` false for a supplier no longer in use, whose items stay under it with nothing to order: no `qty`, `base_qty`, `cost_minor`, `line_total_minor` or group `total_minor` (review of #1173) |

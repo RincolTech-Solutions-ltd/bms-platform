@@ -332,14 +332,15 @@ describe('the savings screen for sales staff', () => {
 
   // JUSTIFICATION-A3: the review of PR #800 (item 7) checks the request through the real client; issue #827 moves it to /groups.
   it('asks the sales staff groups route for every month of the branch the seller works in', async () => {
-    const get = vi.spyOn(api, 'GET').mockImplementation((async () => ({ data: { total_minor: 0, shops: [] }, response: new Response(null, { status: 200 }) })) as never);
+    // Typed by hand: the client's own type, one overload per path, is too deep for the compiler to read a mock's calls through.
+    const get = vi.spyOn(api as unknown as { GET: (path: string, init?: unknown) => Promise<unknown> }, 'GET').mockImplementation(async () => ({ data: { total_minor: 0, shops: [] }, response: new Response(null, { status: 200 }) }));
     savingsSuggestion.mockResolvedValue(shown);
     savingsGroups.mockImplementation((q: Parameters<typeof realRetail.savingsGroups>[0]) => realRetail.savingsGroups(q));
     try {
       open({ ...sales, salespeople_see_savings_amount: true });
       await screen.findByText('No savings recorded yet.');
-      expect(get.mock.calls.map((c) => c[0] as string)).toEqual(['/api/v1/retail/savings/sales-staff/groups']);
-      const { query } = (get.mock.calls[0]?.[1] as unknown as { params: { query: Record<string, unknown> } }).params;
+      expect(get.mock.calls.map((c) => c[0])).toEqual(['/api/v1/retail/savings/sales-staff/groups']);
+      const { query } = (get.mock.calls[0]?.[1] as { params: { query: Record<string, unknown> } }).params;
       expect(query).toEqual({ branch_id: [branch] });
     } finally {
       get.mockRestore();

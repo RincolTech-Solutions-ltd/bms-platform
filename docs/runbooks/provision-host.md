@@ -148,7 +148,8 @@ as root unless it says otherwise.
 ### 8.1 Docker and the `bms` user
 
 ```bash
-apt-get update && apt-get -y install ca-certificates curl
+# python3 reads GitHub's answer when pull-staging.sh asks how the last Deploy runs ended (ADR-206 decision 7)
+apt-get update && apt-get -y install ca-certificates curl python3
 # Docker Engine and the Compose plugin from Docker's apt repository for Debian
 # (docs.docker.com/engine/install/debian); the Debian 13 default is cgroup v2 with the systemd
 # cgroup driver, which bms.slice needs:

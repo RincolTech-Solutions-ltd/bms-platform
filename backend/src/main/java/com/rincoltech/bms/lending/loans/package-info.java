@@ -26,6 +26,7 @@
             "core.payments",
             "core.identity",
             "lending.members",
+            "lending.requests",
             "core.help",
             "lending.products",
             "lending.collateral",

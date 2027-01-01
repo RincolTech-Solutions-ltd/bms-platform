@@ -744,6 +744,14 @@ class DataExportIT extends LendingBookSupport {
                 .startsWith("Loan no", "Member no", "Member", "Branch")
                 .doesNotContain("Phone");
         assertThat(emailed.sheet("Arrears").text("A2")).isEqualTo("LN0003");
+        // The requests from the public link and the blocked numbers (ADR-256): people who may not even be members.
+        assertThat(header(emailed.sheet("Loan requests")))
+                .contains("Name", "Amount asked for (UGX)")
+                .doesNotContain("Phone");
+        assertThat(header(emailed.sheet("Earlier loan requests")))
+                .contains("Name", "Amount asked for (UGX)")
+                .doesNotContain("Phone");
+        assertThat(header(emailed.sheet("Blocked numbers"))).doesNotContain("Phone");
         String all = emailed.parts.values().stream().map(String::new).reduce("", String::concat);
         assertThat(all).contains("contact details and ID numbers are only in the copy you download after signing in");
 
@@ -752,6 +760,9 @@ class DataExportIT extends LendingBookSupport {
         assertThat(header(full.sheet("Members")))
                 .contains("Phone", "Other phone", "ID number", "Date of birth", "Village");
         assertThat(header(full.sheet("Arrears"))).contains("Phone");
+        assertThat(header(full.sheet("Loan requests"))).contains("Phone");
+        assertThat(header(full.sheet("Earlier loan requests"))).contains("Phone");
+        assertThat(header(full.sheet("Blocked numbers"))).contains("Phone");
         String phone = full.sheet("Members").text("C2");
         assertThat(phone).isNotBlank();
         assertThat(all).doesNotContain(phone);

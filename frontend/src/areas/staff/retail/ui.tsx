@@ -71,18 +71,22 @@ export function Success({ children }: { children: ReactNode }) {
   return <p role="status" className="alert alert-success">{children}</p>;
 }
 
+/** Where one request stands on Approvals (issue #1811): the id of its row, and the hash of a link to it. */
+export const requestAnchor = (approvalId: string): string => `approval-${approvalId}`;
+
 /**
  * What the person who asked sees while a void, a stock correction or an expense waits for an administrator (issue #343, ADR-091
  * decision 9): nothing changed yet, an administrator was told, and the request is on Approvals, where they can see or cancel it.
- * A neutral note, not a success: the action has not happened.
+ * A neutral note, not a success: the action has not happened. On a record everybody opens (a purchase order, issue #1811) `title`
+ * says that it waits, `who` who may approve it, and `see` is the request to open: false for somebody who may not see it.
  */
-export function WaitingForApproval({ what }: { what: string }) {
+export function WaitingForApproval({ what, title = 'Sent for approval.', who = 'Nothing changes until an administrator approves it.', see = true }: { what: string; title?: string; who?: ReactNode; see?: boolean | string }) {
   return (
     <div role="status" className="alert alert-info stack" data-testid="approval-waiting">
       <p>
-        <strong>Sent for approval.</strong> {what} Nothing changes until an administrator approves it.
+        <strong>{title}</strong> {what} {who}
       </p>
-      <Link to="/staff/approvals" className="link-row">See it, or cancel it, on Approvals</Link>
+      {see !== false && <Link to="/staff/approvals" hash={typeof see === 'string' ? requestAnchor(see) : undefined} className="link-row">See it, or cancel it, on Approvals</Link>}
     </div>
   );
 }

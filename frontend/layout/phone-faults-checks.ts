@@ -61,7 +61,7 @@ export async function sentMessage(page: Page, base: string, theme: string): Prom
   })];
 }
 
-/** An order that waits for a second person: Send says so where the person looks, and the words that stay go once the order is cancelled. */
+/** An order that waits for approval (issue #1811): the message where the person looks, the note, no Send, also once it is opened again; gone once cancelled. */
 export async function waitingOrder(page: Page, base: string, theme: string): Promise<string[]> {
   await openShop(page, base, '/staff/retail/purchase-orders', theme);
   await openOrder(page, true);
@@ -77,9 +77,38 @@ export async function waitingOrder(page: Page, base: string, theme: string): Pro
     const met = document.elementFromPoint(at.left + at.width / 2, at.top + at.height / 2);
     return at.top >= 0 && at.bottom <= window.innerHeight && at.left >= 8 && at.right <= window.innerWidth - 8 && t.contains(met) ? [] : [`the message is at ${Math.round(at.top)} to ${Math.round(at.bottom)}, not seen`];
   });
-  const stays = page.getByText('It stays a draft');
+  const stays = page.getByTestId('approval-waiting');
   wrong.push(...await page.evaluate(readLines));
   if (await stays.count() !== 1) wrong.push('the page does not say that it waits');
+  if (await send.count() > 0) wrong.push('Send still stands there');
+  // Opened again from the list, where it says so too.
+  const order = await page.evaluate(() => window.location.pathname);
+  await page.evaluate(() => (window as unknown as Shop).appRouter.navigate({ to: '/staff/retail/purchase-orders' }));
+  await page.locator('[data-tour=purchase-orders-list]').getByText('Waits for approval').waitFor();
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  if (wide > 0) wrong.push(`the list is ${wide}px too wide`);
+  // A long name gives way to the number, which it never touches.
+  wrong.push(...await page.evaluate(() => {
+    const line = document.querySelector('.record-title') as Element;
+    const [name, number] = [line.querySelector('.record-name') as Element, line.querySelector('.record-note > span:last-child') as Element];
+    const was = name.textContent;
+    name.textContent = 'Test Supplier of Cables and Lights and Pipes 02';
+    const [a, b] = [name.getBoundingClientRect(), number.getBoundingClientRect()];
+    name.textContent = was;
+    return a.right > b.left && a.bottom > b.top + 1 ? [`a long name runs ${Math.round(a.right - b.left)}px into the number`] : [];
+  }));
+  // The count of items is whole or not there: never "2 it...", and never a part of a line under it.
+  wrong.push(...await page.evaluate(() => [...document.querySelectorAll('.record-parts')].flatMap((box) => {
+    const room = box.getBoundingClientRect();
+    return [...box.children].flatMap((piece) => {
+      const at = piece.getBoundingClientRect();
+      const out = at.top >= room.bottom - 1 || at.bottom <= room.top + 1;
+      return out || (at.left >= room.left - 1 && at.right <= room.right + 1 && at.top >= room.top - 1 && at.bottom <= room.bottom + 1) ? [] : [`"${piece.textContent}" is cut`];
+    });
+  })));
+  await page.evaluate((to) => (window as unknown as Shop).appRouter.navigate({ to }), order);
+  await stays.waitFor();
+  if (await send.count() > 0) wrong.push('Send is back though it still waits');
   await page.getByRole('button', { name: 'Cancel this order' }).click();
   await page.getByLabel(/Why is it cancelled/).fill('Test reason');
   await page.getByRole('button', { name: 'Cancel the order' }).click();
@@ -247,6 +276,42 @@ export async function wholeLines(page: Page, base: string, theme: string): Promi
   await page.locator('.line-table').waitFor();
   const ordered = await page.evaluate(readLines);
   return [...sold, ...saved.map((w) => `Sale saved: ${w}`), ...ordered.map((w) => `Purchase order: ${w}`)];
+}
+
+/** The lines of an order with larger text (issue #1811): the price stays with its quantity, and an arrow with the last word of its name. */
+export async function largeTextLines(page: Page, base: string, theme: string): Promise<string[]> {
+  await openShop(page, base, '/staff/retail/purchase-orders', theme);
+  await openOrder(page, true);
+  await page.locator('.line-table').waitFor();
+  const cdp = await page.context().newCDPSession(page);
+  const wrong: string[] = [];
+  for (const text of [100, 130, 160]) {
+    await page.evaluate((size) => { document.documentElement.style.fontSize = `${size}%`; }, text);
+    const rows = await page.evaluate(() => [...document.querySelectorAll('main .line-table > tbody > tr')].map((row) => {
+      const lines = (s: string) => {
+        const words = document.createRange();
+        words.selectNodeContents(row.querySelector(s) as Element);
+        return [...words.getClientRects()].filter((r) => r.width > 0);
+      };
+      const [name, qty, price, total] = [lines('.figure-link'), lines('.lt-qty'), lines('.lt-price'), lines('.lt-total')].map((l) => l.at(-1) as DOMRect) as [DOMRect, DOMRect, DOMRect, DOMRect];
+      const more = Math.min(...[...row.querySelectorAll('.lt-more')].map((m) => m.getBoundingClientRect().top));
+      const edge = row.getBoundingClientRect().right;
+      return { name: row.querySelector('.lt-item')?.textContent ?? '?', apart: price.top - qty.bottom > 8 || price.bottom > more + 4, out: Math.max(price.right, total.right) > edge - 8, words: { top: name.top, bottom: name.bottom, right: name.right } };
+    }));
+    // The arrow is drawn by the style sheet, so only the browser itself knows where it stands.
+    const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
+    const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector: 'main .line-table .lt-item > .figure-link' });
+    for (const [i, row] of rows.entries()) {
+      if (row.apart) wrong.push(`${text}%: ${row.name}: the price is away from its quantity`);
+      if (row.out) wrong.push(`${text}%: ${row.name}: a figure runs out of the row`);
+      const { node } = await cdp.send('DOM.describeNode', { nodeId: nodeIds[i] });
+      const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: node.pseudoElements?.[0]?.backendNodeId });
+      const [left = 0, top = 0] = model.content;
+      const middle = top + model.height / 2;
+      if (middle < row.words.top || middle > row.words.bottom || left < row.words.right - 3 || left > row.words.right + 8) wrong.push(`${text}%: ${row.name}: the arrow is not after the last word`);
+    }
+  }
+  return wrong;
 }
 
 /** The rows of Made so far (issue #1795): the period and its profit on the first line, then one figure on each line, its amount at the right. */

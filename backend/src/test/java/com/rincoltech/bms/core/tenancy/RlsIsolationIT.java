@@ -837,6 +837,27 @@ public class RlsIsolationIT {
                                                           business_date)
                         VALUES (?, ?, ?, ?, 'loan.overdue_1', DATE '2026-02-17')
                         """).params(UUID.randomUUID(), t.tenantId(), loan, item).update();
+        // The public link and what came from it (migration V209, #1823).
+        owner.sql("""
+                        INSERT INTO lending_loan_request_settings (tenant_id, is_open, changed_by, changed_at)
+                        VALUES (?, true, ?, now())
+                        """).params(t.tenantId(), user).update();
+        UUID loanRequest = UUID.randomUUID();
+        owner.sql("""
+                        INSERT INTO lending_loan_requests (id, tenant_id, full_name, phone_e164, amount_minor, currency,
+                                                           purpose_category, term_count, term_unit, last_key, first_sent_at,
+                                                           last_sent_at)
+                        VALUES (?, ?, 'Test Borrower 09', '+256700000009', 50000, 'UGX', 'business', 3, 'month', ?, now(), now())
+                        """).params(loanRequest, t.tenantId(), UUID.randomUUID()).update();
+        owner.sql("""
+                        INSERT INTO lending_loan_request_versions (tenant_id, request_id, version_no, request_key, sent_at, full_name,
+                                                                   amount_minor, currency, purpose_category, term_count, term_unit)
+                        VALUES (?, ?, 1, ?, now(), 'Test Borrower 08', 40000, 'UGX', 'business', 2, 'month')
+                        """).params(t.tenantId(), loanRequest, UUID.randomUUID()).update();
+        owner.sql("""
+                        INSERT INTO lending_loan_request_blocks (id, tenant_id, phone_e164, blocked_by, blocked_at)
+                        VALUES (?, ?, '+256700000008', ?, now())
+                        """).params(UUID.randomUUID(), t.tenantId(), user).update();
         // A repayment brought in from a paper register (ADR-071, #466).
         owner.sql("""
                         INSERT INTO lending_brought_in_repayments (id, tenant_id, loan_id, line_no, value_date,

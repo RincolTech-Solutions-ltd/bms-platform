@@ -6,12 +6,12 @@ import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { qtyWords } from './units-state';
-import { PURCHASE_CREATE, canUse, holdsAt } from './permissions';
-import { canCancelOrder, canEditOrder, canReceiveOrder, canSendOrder, canShareOrder, inLineUnit, orderStatusWords, sendOutcomeWords } from './purchasing-state';
+import { PURCHASE_APPROVE, PURCHASE_CREATE, canUse, holdsAt } from './permissions';
+import { canCancelOrder, canEditOrder, canReceiveOrder, canSendOrder, canShareOrder, inLineUnit, orderStateWords, orderWaits, sentWords } from './purchasing-state';
 import { Facts, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys } from './purchasing-ui';
 import { showDate } from './transfers';
 import { useToast as useToastOf } from './toast';
-import { Problem, money, useBranchName } from './ui';
+import { Problem, WaitingForApproval, errorWords, money, requestAnchor, useBranchName } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -23,10 +23,15 @@ import { shareOrDownload } from './receipt-share';
 import { Amounts } from '../../../components/Amounts';
 import { RetailRefused } from '../switched-off';
 import { ActionBar } from '../../../app/ui/ActionBar';
+import { BesideSave } from '../../../app/ui/edit-form';
 
 // One purchase order (the purchasing capability, ADR-033, issue #198): its lines with ordered, received and (for whoever manages
 // supplier invoices) billed, its status and its receipts, and what may be done next: change a draft, send it, cancel it, or
-// receive goods against it. Large orders wait for a second person: the order stays a draft until they approve it in Approvals.
+// receive goods against it. Large orders wait for a second person: the order stays a draft until they approve it in Approvals. The server
+// says on the order that it waits, so everybody who opens it reads the same, also after a reload (issue #1811).
+
+/** Why a Send is refused when somebody else sent or answered the order since this page read it. */
+const ELSEWHERE = ['order_waits_for_approval', 'order_not_draft'];
 
 /** The order: facts, lines and the receipts made against it. Billed columns show only when the server sent them. */
 export function PurchaseOrderView({ order, nameOf, payable }: { order: PurchaseOrder; nameOf: (branchId: string | undefined) => string; payable?: boolean }) {
@@ -34,7 +39,7 @@ export function PurchaseOrderView({ order, nameOf, payable }: { order: PurchaseO
   const showBilled = lines.some((l) => l.billed_qty !== undefined);
   return (
     <section aria-label="Purchase order" data-testid="purchase-order" data-tour="order-summary">
-      <h2>{order.order_no} <StatusBadge words={orderStatusWords(order.status)} warn={order.status === 'cancelled'} /></h2>
+      <h2>{order.order_no} <StatusBadge words={orderStateWords(order)} warn={order.status === 'cancelled' || orderWaits(order)} /></h2>
       <Facts
         rows={[
           ['Supplier', <SupplierOwed key="s" id={order.supplier_id} name={order.supplier_name} payable={payable} />],
@@ -87,10 +92,9 @@ export function PurchaseOrderPage() {
   const { show, toast } = useToastOf();
   const nameOf = useBranchName();
   const keys = useActionKeys();
-  // The order just sent that needs a second person. The order itself only says it is a draft, so the page says it while that is so.
-  const [waits, setWaits] = useState<{ id: string; words: string } | null>(null);
   const allowed = canUse(me, 'purchaseOrders');
-  const order = useQuery({ queryKey: ['retail', 'purchase-order', orderId], queryFn: () => retail.getPurchaseOrder(orderId), enabled: allowed });
+  const orderKey = ['retail', 'purchase-order', orderId];
+  const order = useQuery({ queryKey: orderKey, queryFn: () => retail.getPurchaseOrder(orderId), enabled: allowed });
   useCrumbLabel(order.data?.order_no);
   const done = (text: string) => {
     show(text, 'success');
@@ -104,10 +108,15 @@ export function PurchaseOrderPage() {
       keys.done(orderId);
       // Those words stand under the title and the button at the bottom of the screen, so a short message says that the press worked.
       if (r.executed === false) {
-        setWaits({ id: orderId, words: sendOutcomeWords(r) });
+        // Known at once, before the order is read again, so Send never stands there a second time.
+        queryClient.setQueryData<PurchaseOrder>(orderKey, (o) => o && { ...o, pending_approval_id: r.approval_id, may_approve: false, may_withdraw: true });
         show('Sent for approval', 'info');
-      } else done(sendOutcomeWords(r));
+      } else done(sentWords(r.order));
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
+    },
+    // Somebody else sent it, or changed it, since this page read it: the order is read again, so the page says where it stands.
+    onError: (e) => {
+      if (e instanceof RetailError && ELSEWHERE.includes(e.code ?? '')) void queryClient.invalidateQueries({ queryKey: ['retail'] });
     },
   });
   // toast-exempt: said elsewhere: done above shows the success toast
@@ -116,30 +125,51 @@ export function PurchaseOrderPage() {
     mutationFn: (reason: string) => retail.cancelPurchaseOrder(orderId, reason, keys.keyFor(orderId, reason)),
     onSuccess: (o) => {
       keys.done(orderId);
-      setWaits(null);
       done(`Cancelled ${o.order_no ?? 'the order'}.`);
     },
   });
   if (!allowed) return <RetailRefused title="Purchase order" screen="purchaseOrders" />;
   const o = order.data;
   const mayAct = o !== undefined && holdsAt(me, PURCHASE_CREATE, o.branch_id);
+  const request = o && orderWaits(o) ? o.pending_approval_id : undefined;
+  const opensApprovals = (me.permissions ?? []).includes('core.approvals.read');
+  const approves = request !== undefined && o?.may_approve === true && opensApprovals;
+  // "It waits already" is true until the request is answered: once the order was read again and waits no longer, those words go.
+  // Everybody who could approve it wrote, changed or sent it (the only administrator, most often), so no approval is promised.
+  const nobody = o?.approver_available === false && !approves;
+  const after = o?.may_withdraw === true ? ', cancel this request and send the order again' : '; whoever sent the order then cancels the request and sends it again';
+  const howOn = (me.permissions ?? []).includes('core.settings.manage')
+    ? <>Nobody else can approve it now. Add a second administrator. Or switch this approval off in <Link to="/staff/setup/approvals">Approval rules</Link>{after}.</>
+    : 'Nobody else can approve it now. Ask an administrator to add a second one, or to switch this approval off in Approval rules.';
+  const decide = request && <ActionBar><Link className="btn rt-primary" to="/staff/approvals" hash={requestAnchor(request)}>Approve or reject</Link></ActionBar>;
+  const refusal = send.error instanceof RetailError && send.error.code === 'order_waits_for_approval' && !request && order.dataUpdatedAt > send.submittedAt ? null : send.error;
   return (
     <main className="rt">
       <PageTitle title={o?.order_no ?? 'Purchase order'} />
       {order.isPending && <SkeletonList label="Loading the order" />}
       <Problem error={order.error} />
-      {waits?.id === orderId && o?.status === 'draft' && <p role="status" className="alert alert-info">{waits.words}</p>}
+      {request && (
+        <WaitingForApproval
+          title="Waits for approval."
+          what="The order is not sent yet."
+          who={approves ? 'You can approve it.' : nobody ? howOn : `Nothing changes until ${holdsAt(me, PURCHASE_APPROVE, o?.branch_id) ? 'another' : 'an'} administrator approves it.`}
+          see={o?.may_withdraw === true && opensApprovals && request}
+        />
+      )}
       {o && <PurchaseOrderView order={o} nameOf={nameOf} payable={canUse(me, 'supplierPayments')} />}
+      {approves && !mayAct && decide}
       {o && mayAct && (
         <div className="stack" data-tour="order-actions">
           <p className="cluster">
             {canEditOrder(o) && <Link className="btn-sm" to="/staff/retail/purchase-orders/$orderId/edit" params={{ orderId }}>Change this order</Link>}
           </p>
+          {refusal && <BesideSave key={send.submittedAt}>{errorWords(refusal)}</BesideSave>}
+          {approves && decide}
           {canSendOrder(o) && <ActionBar><BusyButton type="button" className="rt-primary" busy={send.isPending} onClick={() => send.mutate()}>Send to the supplier</BusyButton></ActionBar>}
           {canReceiveOrder(o) && <ActionBar><Link className="btn rt-primary" to="/staff/retail/purchase-orders/$orderId/receive" params={{ orderId }}>Receive goods</Link></ActionBar>}
           {canShareOrder(o) && <ShareOrder order={o} />}
           {canSendOrder(o) && <Hint full>Sending locks the order. A large order needs a second person to approve it first.</Hint>}
-          <Problem error={send.error} />
+          {request && <Hint full>If this order is changed, its request for approval ends. Send it again after that.</Hint>}
           {canCancelOrder(o) && (
             <ReasonPanel openLabel="Cancel this order" question="Why is it cancelled?" hint="What was already received stays received. Nothing more can be received against a cancelled order." confirmLabel="Cancel the order" busy={cancel.isPending} error={cancel.error} onSubmit={(reason) => cancel.mutate(reason)} />
           )}

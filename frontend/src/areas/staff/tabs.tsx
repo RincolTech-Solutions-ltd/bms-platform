@@ -78,7 +78,7 @@ const COLLATERAL = '/staff/lending/collateral';
 /** What each of a lender's tabs opens and stands for; which ones there are is lenderTabs' word (lender.ts, issue #1404). */
 const LENDER_TABS: Record<LenderTabId, Omit<Tab, 'id' | 'label'>> = {
   home: { to: '/staff', icon: icons.home, paths: [], at: ['/staff'], exact: true },
-  loans: { to: '/staff/lending', icon: icons.lending, at: ['/staff/lending'], exact: true, also: 'nav-lending', paths: ['/staff/lending/loans', '/staff/lending/applications', '/staff/lending/existing-loans'] },
+  loans: { to: '/staff/lending', icon: icons.lending, at: ['/staff/lending'], exact: true, also: 'nav-lending', paths: ['/staff/lending/loans', '/staff/lending/applications', '/staff/lending/requests', '/staff/lending/existing-loans'] },
   // Collateral is under Members, as in the menu, unless it has the fourth tab itself.
   members: { to: '/staff/lending/members', icon: icons.people, also: 'nav-members', paths: ['/staff/lending/members', COLLATERAL] },
   savings: { to: '/staff/lending/savings', icon: icons.savings, paths: ['/staff/lending/savings'] },

@@ -613,17 +613,24 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
 /* The number and what needs a look are always whole; the rest is cut where the line has no room, so a long shop name adds no line. */
 .record-note {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   justify-content: flex-end;
   column-gap: var(--space-2);
 }
 
-.record-note > :not(.record-more) {
+.record-note > :not(.record-more, .record-parts) {
   flex: none;
 }
 
 .record-flag {
   color: var(--color-warning);
+}
+
+/* A state that asks something of somebody ("Waits for approval") is never cut: it takes a second line where one is too narrow. */
+.record-state {
+  display: block;
+  color: var(--color-warning);
+  white-space: normal;
 }
 
 .record-more {
@@ -633,6 +640,25 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Each piece whole, or on the line below, which the box does not show: "2 items" where there is room, and never "2 it...". */
+.record-parts {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  width: 0;
+  height: 1.5em;
+  height: 1lh;
+  overflow: hidden;
+  white-space: pre;
+}
+
+/* Holds the first line, so that a piece with no room in it goes below. */
+.record-parts::before {
+  content: '\200b';
+  width: 0;
 }
 
 /* Large text: the number goes under the name, which then has the line to itself. */
