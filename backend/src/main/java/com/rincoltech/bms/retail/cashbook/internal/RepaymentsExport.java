@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.cashbook.internal;
 
+import com.rincoltech.bms.core.reporting.ReportDefinition.Param;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookRepository.ListedRepaymentRow;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Component;
 class RepaymentsExport extends CashRecordsExport<ListedRepaymentRow> {
 
     static final String KEY = "retail.export.repayments";
+    static final String CASH_ONLY = "cash_only";
     static final Map<String, String> METHODS = Map.of("cash", "Cash", "mobile_money", "Mobile money", "bank", "Bank");
 
     private final CashbookRepository repo;
@@ -55,9 +57,22 @@ class RepaymentsExport extends CashRecordsExport<ListedRepaymentRow> {
     }
 
     @Override
+    List<Param> ownParams() {
+        return List.of(new Param(CASH_ONLY, "text", false, "true for the repayments in cash only (issue #1870)."));
+    }
+
+    @Override
+    void normaliseOwn(Map<String, Object> params, Map<String, Object> normal) {
+        if ("true".equalsIgnoreCase(String.valueOf(params.get(CASH_ONLY)))) {
+            normal.put(CASH_ONLY, "true");
+        }
+    }
+
+    @Override
     List<ListedRepaymentRow> page(
             Prepared run, List<UUID> branches, LocalDate from, LocalDate to, Instant after, UUID afterId) {
-        return repo.repaymentPage(branches, null, from, to, false, after, afterId, PAGE);
+        return repo.repaymentPage(
+                branches, null, from, to, "true".equals(run.params().get(CASH_ONLY)), after, afterId, PAGE);
     }
 
     @Override

@@ -402,7 +402,7 @@ export function RepaymentList({ onOpen }: { onOpen: (id: string) => void }) {
       // Issue #1868: by the levels the shops come first here too, then the days, as on every other list.
       levels={byLevels ? REPAYMENT_BY_SHOP : REPAYMENT_ORDER}
       // Issue #1317 (ADR-196): the repayments of the shop, days and person on screen.
-      exporting={cashExport('retail.export.repayments', 'the repayments on screen', scope)}
+      exporting={cashExport('retail.export.repayments', 'the repayments on screen', scope, cashOnly ? { cash_only: 'true' } : {})}
       figures={{ amount: (r) => r.amount_minor, person: (r) => ({ id: r.party_id, name: r.party_name }) }}
       words={(r) => ({ title: r.party_name ?? 'Repayment', about: [r.advance_no], tag: methodWords(r.method) })}
       onOpen={(r) => onOpen(r.advance_id ?? '')}

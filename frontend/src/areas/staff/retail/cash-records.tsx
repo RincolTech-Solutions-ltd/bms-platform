@@ -96,7 +96,7 @@ export function useCashOnly(): [boolean, () => void] {
   return [cash, () => setCash(false)];
 }
 
-const ONE_DAY = /^\d{4}-\d{2}-\d{2}$/;
+export const ONE_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A link names one day (`?day=`, Savings to that day's expenses): the list opens on it, day by day, like a drill-down place opens the levels. */
 const linkedDay = (): boolean => typeof window !== 'undefined' && ONE_DAY.test(new URLSearchParams(window.location.search).get('day') ?? '');

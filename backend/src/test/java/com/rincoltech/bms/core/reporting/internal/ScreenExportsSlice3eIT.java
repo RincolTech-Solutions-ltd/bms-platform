@@ -234,6 +234,63 @@ class ScreenExportsSlice3eIT extends ScreenExportsItSupport {
         refusedOnceNarrowed(t, till, REPAYMENTS, Map.of());
     }
 
+    /**
+     * Issue #1870: a list a Cash book line opened is narrowed to the cash (cash_only), and its export holds what is on the screen:
+     * only the expenses paid from the drawer and the repayments in cash. Without it, every way of paying, as before.
+     */
+    // JUSTIFICATION-A3: a new test of its own fixture; the existing repayments test counts every record and must stay
+    // as it is.
+    @Test
+    void aListNarrowedToTheCashExportsOnlyTheCash() throws Exception {
+        TestDatabase.Fixture t = TestDatabase.tenant("sx3ec", false, true);
+        RetailTestSupport api = new RetailTestSupport(http, t);
+        CashbookTestSupport cb = new CashbookTestSupport(http, t);
+        UUID item = api.product("SX3EC-01", 600, 1000);
+        api.stockUp(t.headOffice(), item, "10");
+        assertThat(api.sell(t.headOffice(), "cash", item, "2").getStatusCode().is2xxSuccessful())
+                .isTrue();
+        UUID[] drawer = cb.categoryWithItem("Test Transport", "Test Drawer Fuel", false);
+        UUID bankItem = RetailTestSupport.id(cb.post(
+                "/expense-categories/" + drawer[0] + "/items",
+                Map.of("name", "Test Bank Fuel", "requires_explanation", false),
+                CashbookTestSupport.CASHBOOK_ADMIN));
+        assertThat(cb.expense(t.headOffice(), drawer[0], drawer[1], 300, null)
+                        .getStatusCode()
+                        .is2xxSuccessful())
+                .isTrue();
+        Map<String, Object> bank = new LinkedHashMap<>();
+        bank.put("branch_id", t.headOffice());
+        bank.put("category_id", drawer[0]);
+        bank.put("item_id", bankItem);
+        bank.put("amount_minor", 500);
+        bank.put("paid_from", "bank");
+        ResponseEntity<JsonNode> banked = cb.post("/expenses", bank, CashbookTestSupport.ALL);
+        assertThat(banked.getStatusCode()).as("%s", banked.getBody()).isEqualTo(HttpStatus.CREATED);
+        UUID cashPayer = cb.party("Test Staff 03", "staff");
+        UUID phonePayer = cb.party("Test Staff 04", "staff");
+        repay(cb, advance(cb, t.headOffice(), cashPayer, 900), t.headOffice(), 400);
+        JsonNode other = advance(cb, t.headOffice(), phonePayer, 700);
+        Map<String, Object> phone = new LinkedHashMap<>();
+        phone.put("branch_id", t.headOffice());
+        phone.put("amount_minor", 200);
+        phone.put("method", "mobile_money");
+        ResponseEntity<JsonNode> paid =
+                cb.post("/advances/" + other.get("id").asString() + "/repayments", phone, CashbookTestSupport.ALL);
+        assertThat(paid.getStatusCode()).as("%s", paid.getBody()).isEqualTo(HttpStatus.CREATED);
+
+        String till = perms(CASH_READ, TILL);
+        UUID clerk = UUID.randomUUID();
+        String expenses = "retail.export.expenses";
+        assertThat(data(t, clerk, till, expenses, params("cash_only", "true")))
+                .contains("Test Drawer Fuel")
+                .doesNotContain("Test Bank Fuel");
+        assertThat(data(t, clerk, till, expenses, Map.of())).contains("Test Drawer Fuel", "Test Bank Fuel");
+        assertThat(data(t, clerk, till, REPAYMENTS, params("cash_only", "true")))
+                .contains("Test Staff 03")
+                .doesNotContain("Test Staff 04");
+        assertThat(data(t, clerk, till, REPAYMENTS, Map.of())).contains("Test Staff 03", "Test Staff 04");
+    }
+
     /** The sheet of exactly this name. */
     static XlsxReader.Sheet named(XlsxReader book, String name) {
         return book.sheets.stream()

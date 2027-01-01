@@ -18,6 +18,7 @@ import { type FiguresCover } from '../covers-words';
 import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { CashRecords, useCashDays, useCashOnly, useCashScope } from './cash-records';
+import { Hint } from '../../../app/ui/Hint';
 import { reportPage } from './report-page';
 import { DateField, Saved, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { amountOrNull, recordsWord, voidLandsOn, voidOffered, type CashFigures } from './cash-state';
@@ -379,6 +380,8 @@ function ExpenseTree({ days, scope, steps, list, report, onVoided }: { days: Rep
         what: 'the expenses on screen',
         params: (level, sel) => ({
           level, branch_id: sel.branchId ? [sel.branchId] : scope, from: sel.from, to: sel.to, category_id: sel.categoryId, item_id: sel.itemId,
+          // Issue #1870: a list narrowed to the cash drawer exports only that.
+          ...(cashOnly ? { cash_only: 'true' } : {}),
         }),
       }}
       words={(row) => ({
@@ -573,6 +576,7 @@ export function ExpensesReportScreen() {
   // Issue #1868: the steps start at the shops; the totals are of the shop chosen at the top, as before.
   const scope = view === 'days' ? cash.scope : chosen;
   const [by, setBy] = useState<ReportGroup>('category');
+  const [cashOnly] = useCashOnly();
   const { show, toast } = useToast();
   const report = useQuery({
     queryKey: ['retail', 'expenses-report', scope, days.from, days.to, by],
@@ -598,6 +602,8 @@ export function ExpensesReportScreen() {
         ) : (
           <>
             <Segmented label="Group the expenses" tour="expenses-report-group" options={GROUPS} value={by} onChange={setBy} />
+            {/* Issue #1870: the totals are not narrowed to the cash drawer, so they say so; the list keeps the narrowing. */}
+            {cashOnly && <Hint full>The totals count every expense, whatever it was paid from.</Hint>}
             {report.isError && <Problem error={report.error} />}
             {report.isPending && <p className="loading">Loading</p>}
             {report.data && <ExpenseGroups groups={report.data.items ?? []} total={report.data.total_minor ?? 0} count={report.data.count ?? 0} by={by} days={showRange(report.data.from ?? '', report.data.to ?? '')} covers={report.data.covers} />}

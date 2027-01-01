@@ -685,6 +685,31 @@ describe('a line of a Cash book day opens its list on that day, in that shop (is
     expect(screen.getByRole('status').textContent).toContain(words);
   });
 
+  // Review 3 of #1869: Totals does not narrow to the cash, so it says it counts every expense; Back to the steps keeps the cash.
+  it('says the Totals of the Expenses report count every expense when the list was narrowed to the cash', async () => {
+    show(<ExpensesReportScreen />, '/staff/retail/expenses-report?paid=cash');
+    await rows();
+    fireEvent.click(screen.getByRole('button', { name: 'Totals' }));
+    expect(await screen.findByText('The totals count every expense, whatever it was paid from.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Totals' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Showing only the expenses paid from the cash drawer.'));
+    expect(screen.queryByText('The totals count every expense, whatever it was paid from.')).toBeNull();
+  });
+
+  // Review 3 of #1869: the file of a list narrowed to the cash holds what is on the screen.
+  it.each(CASH_ONLY)('exports only the cash of %s when the list is narrowed to it', async (_, node, path) => {
+    const { exportsClient } = await import('../../../app/ui/ExportButton');
+    const run = { id: 'run-1', export_key: 'k', format: 'xlsx', status: 'queued', file_name: 'File.xlsx' };
+    const create = vi.spyOn(exportsClient, 'create').mockClear().mockResolvedValue(run);
+    vi.spyOn(exportsClient, 'get').mockResolvedValue(run);
+    show(node, `${path}${path.includes('?') ? '&' : '?'}paid=cash`);
+    await rows();
+    fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[2]).toMatchObject({ cash_only: 'true' });
+  });
+
   it('takes the last year in the flat list of Past usage on the steps, over the days taken before (review 2 of #1869)', async () => {
     const reader = { ...me, permissions: (me.permissions ?? []).filter((p) => p !== 'retail.usage.report') } as Me;
     show(<UsageHistoryPage />, `/staff/retail/usage-history?as=flat&days=${day}~${day}`, reader);
