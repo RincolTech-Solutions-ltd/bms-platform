@@ -3351,7 +3351,7 @@ ADR-242, FR-RET-149.
 
 ## Reports that open by shop, year, month and day (issue #1861, ADR-259)
 
-- **No setting any more (issue #1873).** By day and By shop (By year with one shop) side by side, first under the title on the days and on the steps, in the look of Sales and Profit; the last tap is kept per report on the phone. On a phone Sales or Profit is under Filter on both views; Group by is under Filter on All sales and Credit sales, and says its name on the other lists.
+- **No setting any more (issue #1873).** The day view is as it was. One button with words, in the pick-menu look without the arrow: **By shop** (**By year** with one shop) on the days, **By day** on the steps, the last tap kept per report on the phone. On All sales it takes the place of "Day by day" and its list (beside the amount on a phone, beside the days on a laptop, where the icon stood on the steps); on the other reports it stands with their tools. The order of the steps and All items are under Filter on All sales and Credit sales; Group by or Show and group stay on the other lists.
 - **Which reports:** All sales, Credit sales, Past purchases, Past usage and damage, and the Cash book (the last 12 months; a row shows the
   last closing, each shop's own added together, or Not counted). Issue #1868: the seven cash lists too (Expenses, the Expenses report,
   Shop savings, Banking, Cash withdrawals, Advances on All advances, Repayments), each step added up on the server

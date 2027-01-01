@@ -16,8 +16,9 @@ export function pickShow(now: string, next: string) {
   fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${next}`) }));
 }
 
-/** The full order of the levels: Group by, then More choices. */
+/** The full order of the levels: Group by (behind Filter, issue #1873), then More choices. */
 export async function openGroupOrder() {
+  if (!screen.queryByRole('button', { name: /^Group by: / })) await openFilters();
   fireEvent.click(await screen.findByRole('button', { name: /^Group by: / }));
   fireEvent.click(await screen.findByRole('button', { name: /^More choices/ }));
 }

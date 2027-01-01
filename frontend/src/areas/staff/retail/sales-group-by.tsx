@@ -56,7 +56,10 @@ export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: u
   // One tap chooses, and the full order is behind More choices (issue #1444): on a phone, and everywhere on a page with a way of its own.
   if (phone || first || also || icon) {
     const by = chain.map((l) => (names[l] ?? l).toLowerCase());
-    const now = first ? (first.on ? first.label : also?.on ? also.label : byWords(names[chain[0] ?? ''] ?? '')) : also?.on ? also.label : `Group by ${by.slice(0, 2).join(', then ')}`;
+    const order = by.slice(0, 2).join(', then ');
+    const now = first ? (first.on ? first.label : also?.on ? also.label : byWords(names[chain[0] ?? ''] ?? '')) : also?.on ? also.label : `Group by ${order}`;
+    // Issue #1873: behind Filter the button names what it holds, as the one with a way of the page's own did.
+    const said = `Group by: ${first || also?.on ? now : order}`;
     return (
       <>
         {icon ? (
@@ -64,7 +67,7 @@ export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: u
             {icons.groupBy}
           </button>
         ) : (
-          <button type="button" className="btn-ghost pick-menu" aria-haspopup="dialog" aria-label={first ? `Group by: ${now}` : undefined} data-tour={tour} onClick={() => setOpen(true)}>
+          <button type="button" className="btn-ghost pick-menu" aria-haspopup="dialog" aria-label={said} data-tour={tour} onClick={() => setOpen(true)}>
             <span>{now}</span>
             {icons.chevron}
           </button>
