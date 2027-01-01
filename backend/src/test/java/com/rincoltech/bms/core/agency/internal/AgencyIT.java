@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.testsupport.Api;
+import com.rincoltech.bms.testsupport.KeyOwnership;
 import com.rincoltech.bms.testsupport.MovableClock;
 import com.rincoltech.bms.testsupport.MovableClockConfig;
 import java.time.Duration;
@@ -402,6 +403,24 @@ class AgencyIT extends IntegrationTest {
                 boss, BOTH, shop.headOffice(), "morning", today(), 0, 10_000, Map.of(line, 20_000L), shop, null);
         assertThat(morning.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(morning.getBody().get("sums").get("start_minor").asLong()).isEqualTo(30_000);
+    }
+
+    @Test
+    void fr_agb_02_anotherPersonsKeyIsRefusedAndMovesNothing() {
+        count(counter, "morning", 100_000, Map.of(bank, 0L, network, 0L), 0);
+        String k = key();
+        Map<String, Object> body = movementBody("in", 10_000, "from_bank");
+        String path = BASE + "/movements";
+        String branch = t.headOffice().toString();
+        ResponseEntity<JsonNode> first = call(t, HttpMethod.POST, path, counter, COUNT, branch, k, body);
+        assertThat(first.getStatusCode()).as("%s", first.getBody()).isEqualTo(HttpStatus.OK);
+
+        KeyOwnership.refused(call(t, HttpMethod.POST, path, other, COUNT, branch, k, body), first, path, body);
+
+        assertThat(KeyOwnership.holders(t.tenantId(), k)).containsExactly(counter);
+        ResponseEntity<JsonNode> again = call(t, HttpMethod.POST, path, counter, COUNT, branch, k, body);
+        KeyOwnership.replayed(again, first);
+        assertThat(again.getBody().get("movements").size()).isEqualTo(1);
     }
 
     @Test

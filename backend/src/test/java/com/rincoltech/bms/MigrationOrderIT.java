@@ -4387,17 +4387,17 @@ class MigrationOrderIT {
                     .isTrue();
 
             // V152 (loan renewal, #918) adds its own two, V164 (the count sheet, #1069) and V202 (buying prices, #1652)
-            // their one, which are not V149's to answer for.
+            // their one, V210 (agent banking, #1878) its two, which are not V149's to answer for.
             assertThat(owner.sql("SELECT count(*) FROM permissions WHERE key NOT LIKE 'lending.loans.renew\\_%'"
                                     + " AND key NOT IN ('retail.stocktake.see_expected', 'retail.stocktake.count',"
-                                    + " 'retail.cost.read')")
+                                    + " 'retail.cost.read', 'core.agency.count', 'core.agency.read_all')")
                             .query(Long.class)
                             .single())
                     .isEqualTo(permissions + 1);
             assertThat(owner.sql(
                                     "SELECT count(*) FROM role_permissions WHERE permission_key NOT LIKE 'lending.loans.renew\\_%'"
                                             + " AND permission_key NOT IN ('retail.stocktake.see_expected',"
-                                            + " 'retail.stocktake.count', 'retail.cost.read')"
+                                            + " 'retail.stocktake.count', 'retail.cost.read', 'core.agency.count', 'core.agency.read_all')"
                                             // V165 also lets a branch manager open Count stock.
                                             + " AND NOT (role_key = 'branch_manager' AND permission_key = 'retail.stock.read')"
                                             // V168's demo role (issue #1106) is DemoTenantIT's and
