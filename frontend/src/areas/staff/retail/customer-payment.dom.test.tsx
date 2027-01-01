@@ -389,6 +389,26 @@ describe('without customer accounts, where the server pays one sale at a time', 
     expect(paySale).toHaveBeenCalledTimes(1);
   });
 
+  // Issue #1829: the form of a sale that somebody else paid meanwhile closes, and what was typed in it went without a word.
+  it.each([1, 2])('says so when the sale that is being paid owes nothing more (%i sales owed on), and Discard clears it', async (count) => {
+    owed = [sale('old', '2026-01-05', 1000), sale('new', '2026-02-05', 800)].slice(0, count);
+    paySale.mockImplementationOnce(async () => {
+      owed = owed.filter((s) => s.id !== 'old');
+      throw new RetailError('Test refusal.', 422, 'payment_exceeds_balance', { code: 'payment_exceeds_balance' });
+    });
+    mount(admin);
+    if (count > 1) fireEvent.click((await screen.findAllByRole('button', { name: /Test item old/ }))[0] as HTMLElement);
+    await type('400');
+    await later(650);
+    tapBar();
+    const line = await screen.findByTestId('payment-not-saved');
+    expect(line.querySelector('p')?.textContent).toBe('The payment of UGX 400 (cash) you typed is not saved. That sale owes nothing more.');
+    expect(screen.queryByLabelText('Amount received')).toBeNull();
+    fireEvent.click(within(line).getByRole('button', { name: 'Discard' }));
+    fireEvent.click(within(line).getByRole('button', { name: 'Discard it' }));
+    await waitFor(() => expect(screen.queryByTestId('payment-not-saved')).toBeNull());
+  });
+
   it('never opens the last sale left by itself after a payment', async () => {
     mount(admin);
     fireEvent.click((await screen.findAllByRole('button', { name: /Test item old/ }))[0] as HTMLElement);

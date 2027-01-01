@@ -53,7 +53,7 @@ class SavingsReversalAction implements ApprovalAction {
 
     @Override
     public Optional<Integer> subjectVersion(UUID subjectId) {
-        return repo.accountOfTxn(subjectId).flatMap(repo::account).map(AccountRow::version);
+        return repo.accountOfTxn(subjectId).flatMap(repo::lock).map(AccountRow::version);
     }
 
     @Override

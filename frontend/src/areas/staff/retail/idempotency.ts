@@ -222,7 +222,11 @@ export function dropDraft(store: DraftStore | null, name: string): void {
   } catch {
     // Nothing to do.
   }
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DRAFT_GONE, { detail: name }));
 }
+
+/** The event after a draft was dropped, for what stands in the place of a form that closed. */
+export const DRAFT_GONE = 'retail-draft-gone';
 
 /**
  * A money-moving form's draft and its one `Idempotency-Key`, kept together in this tab's

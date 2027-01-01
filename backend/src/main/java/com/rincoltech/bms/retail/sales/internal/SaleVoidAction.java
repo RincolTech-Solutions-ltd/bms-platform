@@ -68,7 +68,7 @@ class SaleVoidAction implements ApprovalAction {
 
     @Override
     public Optional<Integer> subjectVersion(UUID subjectId) {
-        return repo.find(subjectId, false).map(h -> h.sale().version());
+        return repo.find(subjectId, true).map(h -> h.sale().version());
     }
 
     @Override

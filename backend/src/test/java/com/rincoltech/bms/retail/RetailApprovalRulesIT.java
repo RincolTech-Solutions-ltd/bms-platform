@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
+import com.rincoltech.bms.testsupport.HeldLocks;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -412,5 +413,21 @@ class RetailApprovalRulesIT extends IntegrationTest {
         assertThat(cb.expense(hq, ci[0], ci[1], 5_000, null).getStatusCode()).isEqualTo(HttpStatus.CREATED);
         assertThat(voidSale(sale("1")).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(correct("3").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    /** Issue #1838: the sale changes while its void is approved, and could still be voided: it is not, on that approval. */
+    @Test
+    void aSaleIsNotVoidedOnTheApprovalOfTheSaleAsItWas() throws Exception {
+        rule("retail_sale_void", true, 0);
+        UUID s = sale("1");
+        String id = voidSale(s).getBody().get("approval_id").asString();
+        RetailTestSupport checker = new RetailTestSupport(http, t);
+        ResponseEntity<JsonNode> decided = HeldLocks.answeredAfter(
+                "UPDATE retail_sales SET updated_at = now(), version = version + 1 WHERE id = ?",
+                s,
+                () -> approve(id, checker, CHECKER));
+        assertThat(decided.getStatusCode()).as("%s", decided.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(decided.getBody().get("code").asString()).isEqualTo("subject_changed");
+        assertThat(status(s)).isEqualTo("completed");
     }
 }

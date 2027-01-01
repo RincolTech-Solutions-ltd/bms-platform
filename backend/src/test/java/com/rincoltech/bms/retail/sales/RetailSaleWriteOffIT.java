@@ -7,6 +7,7 @@ import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import com.rincoltech.bms.testsupport.HeldLocks;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -929,5 +930,24 @@ class RetailSaleWriteOffIT extends IntegrationTest {
                         .query(Boolean.class)
                         .single())
                 .isTrue();
+    }
+
+    /** Issue #1838: the sale changes while its write-off is approved, with the same amount owed: not written off on that approval. */
+    @Test
+    void aSaleIsNotWrittenOffOnTheApprovalOfTheSaleAsItWas() throws Exception {
+        threshold(1_500);
+        UUID big = creditSale(2, 2);
+        String approval = writeOff(big, "Buyer left town", MANAGER)
+                .getBody()
+                .get("approval_id")
+                .asString();
+        RetailTestSupport checker = new RetailTestSupport(http, t);
+        ResponseEntity<JsonNode> decided = HeldLocks.answeredAfter(
+                "UPDATE retail_sales SET updated_at = now(), version = version + 1 WHERE id = ?",
+                big,
+                () -> decide(approval, checker));
+        assertThat(decided.getStatusCode()).as("%s", decided.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(decided.getBody().get("code").asString()).isEqualTo("subject_changed");
+        assertThat(sale(big).has("write_off")).isFalse();
     }
 }

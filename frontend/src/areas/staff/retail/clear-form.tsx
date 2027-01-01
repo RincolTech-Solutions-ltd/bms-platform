@@ -7,7 +7,7 @@ import { KEY_REUSED_CODE, SETTLED_WORDS, entryStateWords, mayBeRecorded, serverH
 import { BeingChanged } from '../../../offline/being-changed';
 import { mayForget } from '../../../offline/keep-entry';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
-import type { OutboxItem } from '../../../offline/outbox';
+import { beingChanged, type OutboxItem } from '../../../offline/outbox';
 import { Amounts } from '../../../components/Amounts';
 import { icons } from '../../../components/icons';
 import { sentEarlierWords, whatItIs } from './entry-nouns';
@@ -38,7 +38,7 @@ function useCheckWords(key: string, form: string | undefined): { words: string; 
   return { words: how ? SETTLED_WORDS[how] : sentEarlierWords(form, sentOn(key)), settled: how !== undefined };
 }
 
-const maySendAgain = (held: OutboxItem | undefined): held is OutboxItem & { state: 'failed' } => held?.state === 'failed' && held.error?.code !== KEY_REUSED_CODE;
+const maySendAgain = (held: OutboxItem | undefined): held is OutboxItem & { state: 'failed' } => held?.state === 'failed' && held.error?.code !== KEY_REUSED_CODE && !beingChanged(held);
 
 function SendAgain({ held, main = false }: { held: OutboxItem; main?: boolean }) {
   const offline = useOffline();

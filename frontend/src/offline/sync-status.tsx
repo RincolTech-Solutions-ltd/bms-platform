@@ -6,7 +6,7 @@ import { BusyButton } from '../app/ui/BusyButton';
 import { useBackCloses } from '../app/back';
 import { money } from '../areas/staff/retail/ui';
 import { EntryState, KEY_REUSED_CODE, LATE_WORDS, MAY_BE_RECORDED_WORDS, NO_CUSTOMER_WORDS, SEND_AGAIN_WORDS, SETTLED_WORDS, entryStateWords, makerName, mayBeRecorded } from './entry-state';
-import { GAVE_UP_CODE, attentionShort, attentionWords, discarded, heldWords, needsSomebody, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
+import { GAVE_UP_CODE, attentionShort, attentionWords, beingChanged, discarded, heldWords, needsSomebody, sentEntries, waiting, waitingWords, waitsOnWords, type OutboxItem } from './outbox';
 import { Reach } from './not-the-internet';
 import { useOffline, useOnline, useOutbox } from './offline-context';
 import { SALE_CREATE, SALE_VOID } from '../areas/staff/retail/permissions';
@@ -322,7 +322,7 @@ function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
   const late = outbox.notSent && outbox.notSentId === item.id && <p role="status">{outbox.notSent === 'late' ? LATE_WORDS : SETTLED_WORDS[outbox.notSent]}</p>;
   if (item.entry) {
     return (
-      <Row failed={failed}>
+      <Row failed={failed && !beingChanged(item)}>
         <div>
           <strong>{item.entry.words}</strong> {showWhen(item.occurredAt)}, {item.branchName}<Amounts>{item.totalMinor > 0 ? `, ${money(item.totalMinor)}` : ''}</Amounts>
         </div>
