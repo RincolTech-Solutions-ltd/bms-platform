@@ -7,6 +7,7 @@ import { ListChain, ListGroupBy, ViewSwitch, timeTitle, useListView, type TreeKi
 import { reportPage } from './report-page';
 import { keepSteps, useFirstStep, useOpensOnSteps, useReportShops } from './reports-open';
 import { DaysOrSteps } from './shop-rail';
+import { ReportTool } from '../../../app/ui/PeriodPicker';
 import { USAGE_NAMES, USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
 import { PageDays } from '../../../app/ui/ReportHead';
 import { DRILL_PARAM, useAddressText, useAddressValue, writeParams } from '../../../app/back';
@@ -262,8 +263,8 @@ export function UsageHistoryPage() {
   );
   return (
     <Gate screen="stock" title="Past usage and damage">
-      {/* Issue #1873: By day and By shop in one row, first under the title on both views. */}
-      {kind === undefined && <div className="figure-choices report-by"><DaysOrSteps steps={steps} first={firstStep} onChange={choose} /></div>}
+      {/* Issue #1873: By shop (By year with one shop) on the days, By day on the steps, beside the days. */}
+      {kind === undefined && <ReportTool><DaysOrSteps days={!steps} first={firstStep} onChange={choose} /></ReportTool>}
       {!plain && <Hint>Every item taken out of stock as used in the shop or damaged. Choose the days, the branch at the top, or one item. An entry undone stays here marked Undone and counts in no total.</Hint>}
       <PageDays from={from} to={to} named="Last 30 days" openStart={steps} bare={plain && from === '' && to === today} tour="usage-history-days" onChange={(range) => {
         if (steps) return setStepped(range.from === '' && range.to === today ? null : { from: range.from, to: range.to });

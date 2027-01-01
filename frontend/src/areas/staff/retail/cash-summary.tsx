@@ -19,6 +19,7 @@ import { ListChain, timeTitle, useListView, type ListExport, type RowFigures, ty
 import { reportPage } from './report-page';
 import { keepSteps, useFirstStep, useOpensOnSteps, useReportShops } from './reports-open';
 import { DaysOrSteps } from './shop-rail';
+import { ReportTool } from '../../../app/ui/PeriodPicker';
 import { CASH_NAMES, CASH_ORDER, CASH_PLURALS, listUser, selectIn, withoutShop, type CashLevel, type ListSelection, type OpenGroups } from './list-chain-state';
 import { WhyLink } from './cash-why';
 import { CASHBOOK_READ, canUse, type RetailScreen } from './permissions';
@@ -374,8 +375,8 @@ export function CashSummary() {
   return (
     <Gate screen="cashSummary" title="Cash book">
       <PageDays from={days.from} to={days.to} named={picked === 'year' ? LAST_YEAR : undefined} tour="cash-window" extra={byLevels ? [{ label: LAST_YEAR, ...year }] : undefined} onChange={setDays} />
-      {/* Issue #1873: By day and By shop in one row, first under the title on both views. */}
-      <div className="figure-choices report-by"><DaysOrSteps steps={byLevels} first={firstStep} onChange={choose} /></div>
+      {/* Issue #1873: By shop (By year with one shop) on the days, By day on the steps, beside the days. */}
+      <ReportTool><DaysOrSteps days={!byLevels} first={firstStep} onChange={choose} /></ReportTool>
       <SavedReportNotice report="cash" />
       {nothingSaved(report, offline) ? <NothingSaved /> : (
         <>

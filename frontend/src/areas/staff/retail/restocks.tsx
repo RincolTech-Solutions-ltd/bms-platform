@@ -14,6 +14,7 @@ import { useAddressReportDays } from './remembered';
 import { reportPage } from './report-page';
 import { keepSteps, useFirstStep, useOpensOnSteps, useReportShops } from './reports-open';
 import { DaysOrSteps } from './shop-rail';
+import { ReportTool } from '../../../app/ui/PeriodPicker';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useEffect, useRef, useState } from 'react';
 import { businessToday, retail, type Purchase, type PurchasesSummary } from '../../../api/retail';
@@ -283,11 +284,12 @@ export function RestocksPage() {
     <Gate screen="restock" title={WORDS.pastPurchases} head={<>{!(plain && everyDay) && <PeriodButton from={from} to={to} named={name} openStart tour="restocks-filters" onChange={set} />}<ReportToolsSlot /></>}>
       {/* Issue #1321 (ADR-196): the days, shop and status on screen, every purchase and line. */}
       <ExportButton exportKey="retail.export.restocks" what="the purchases on screen" params={{ branch_id: branchId ? [branchId] : undefined, from, to, status: only }} />
-      {/* Issue #1873: By day and By shop in one row, first under the title on both views. */}
-      <div className="figure-choices report-by"><DaysOrSteps steps={steps} first={firstStep} onChange={choose} /></div>
-      {/* The list or its groups, which purchases, and the Group by order are in the one sheet of Show and group, in words. */}
+      {/* Issue #1873: By shop (By year with one shop) on the days, By day on the steps, beside Show and group in the tools. */}
+      <ReportTool><DaysOrSteps days={!steps} first={firstStep} onChange={choose} /></ReportTool>
+      {/* The list or its groups, which purchases, and the Group by order are in the one sheet of the small Show and group icon; in words on
+          the steps, where the icon alone goes (issue #1873). */}
       {!(none && status === 'all') && <ListGroupBy
-        words label="Show and group" chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} levels={grouped}
+        words={steps} label="Show and group" chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} levels={grouped}
         before={(
           <>
             <ViewSwitch view={list.view} onChange={list.setView} />

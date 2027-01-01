@@ -7,6 +7,7 @@ import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { PageColumns } from '../../../app/ui/PageFrame';
 import { PageDays, reportChoices, shortRange } from '../../../app/ui/ReportHead';
+import { ReportTool } from '../../../app/ui/PeriodPicker';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
@@ -336,12 +337,12 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
     <>
       {daysButton}
       {failed}
-      {byLevels && byDays ? (
-        // Issue #1873: By day and By shop in one row, first under the title, as on the steps; the other orders are on the steps.
-        <div className="figure-choices report-by"><DaysOrSteps steps={false} first={firstStep} onChange={(on) => { if (on) toSteps(chain); }} /></div>
-      ) : (rows.length > 0 || days === undefined) && (
-        <ListGroupBy words chain={chain} order={known} usual={levels} names={CASH_NAMES} hidden={branchId ? ['branch'] : []} first={first} onChange={toSteps} />
-      )}
+      {(rows.length > 0 || days === undefined) && (byLevels && byDays ? (
+        // Issue #1873: where Group by and its Day by day stood, one button that opens the steps; their order is chosen on them.
+        <ReportTool><DaysOrSteps days first={firstStep} onChange={() => toSteps(chain)} /></ReportTool>
+      ) : (
+        <ListGroupBy chain={chain} order={known} usual={levels} names={CASH_NAMES} hidden={branchId ? ['branch'] : []} first={first} onChange={toSteps} />
+      ))}
       {exporting && rows.length > 0 && <ExportButton exportKey={exporting.key} what={exporting.what} params={exporting.params(on || owing ? undefined : 'day', on ? { from: on, to: on } : range)} />}
       {on && <DrillTrail crumbs={[{ key: on, label: dayName(on, today) }]} onRoot={closeDay} onJump={() => undefined} backButton={false} />}
       <KeyFigure

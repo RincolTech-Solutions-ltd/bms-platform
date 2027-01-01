@@ -883,17 +883,17 @@ export function AllSales() {
   const filtersOn = [shopName, sellerName && `Sold by ${sellerName}`, filterWords({ from: '', to: today, today, buyer: search.term, method: method && !daily ? methodLabel(method) : '', item: allItems ? '' : productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount })].filter(Boolean).join(', ');
   // Issue #1861: only the level on screen. The years and the months are the choice of days, and Sales or Profit is in the filter sheet.
   const plain = groups.plain && by === 'levels';
-  // Issue #1873: By day and By shop are the switch at the top; the other ways to group are behind Filter, with words.
-  const grouping = <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={setLevels} also={{ label: 'All items', on: allItems, onPick: showItems }} />;
-  // The first step, whichever view is on screen: the shops for whoever may see more than one, else the years.
+  // Issue #1873: the other ways to group (the order of the steps, All items) are behind Filter.
+  const groupBy = <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={setLevels} also={{ label: 'All items', on: allItems, onPick: showItems }} />;
+  // The first step: the shops for whoever may see more than one, else the years.
   const firstStep = effectiveChain(shown, linkedShop !== '' || branchesWhere(me, 'retail.sale.read').length < 2)[0] ?? 'year';
-  const daysOrSteps = (
-    <DaysOrSteps steps={allItems ? null : by === 'levels'} first={LEVEL_NAMES[firstStep].toLowerCase()} onChange={(steps) => (steps ? setLevels(groups.chain) : showDays())} />
-  );
+  // Issue #1873: where Day by day and its list stood, one button: By shop on the days, By day anywhere else.
+  const daysOrSteps = <DaysOrSteps days={daily} first={LEVEL_NAMES[firstStep].toLowerCase()} onChange={(steps) => (steps ? setLevels(groups.chain) : showDays())} />;
   const cashOrProfit = offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />;
-  // With nothing sold there is no profit to see, so the words that say so stand near the top. A way of paying keeps it, for the other
-  // ways may have sales.
+  // With nothing sold there is nothing to group and no profit to see, so the words that say so stand near the top. A way of paying keeps
+  // both, for the other ways may have sales, and the steps keep their button: it is the way back to the days.
   const bare = nothing && method === '';
+  const grouping = !(bare && daily) && daysOrSteps;
   const sorting = view === 'profit' && by === 'levels' && <MarginSortSwitch sort={marginSort} onChange={setMarginSort} />;
   const filters = (
     <>
@@ -939,15 +939,12 @@ export function AllSales() {
   const head = !(open && !router) && (
     <>
       {!(plain && from === '' && days.to === '') && <PeriodButton from={from} to={to} named={picked} openStart tour="sales-range" onChange={(range, name) => { setPicked(name); setRange(range, name); }} />}
-      <ListFilter tour="sales-filters" on={on} done="Show the sales" onClear={clear}>{(plain || phone) && !bare && cashOrProfit}{sorting}{grouping}{filters}</ListFilter>
+      {(!phone || plain) && grouping}
+      <ListFilter tour="sales-filters" on={on} done="Show the sales" onClear={clear}>{plain && !bare && cashOrProfit}{sorting}{!bare && groupBy}{filters}</ListFilter>
       {(!phone || plain) && <ReportToolsSlot />}
     </>
   );
-  // Issue #1873: By day and By shop in one row, first under the title on every view, so the way back is where the way in was. On a phone
-  // Sales or Profit is in the Filter sheet, as on the steps (two switches side by side do not fit 360px with large text); on a laptop it
-  // stays beside the amount of the days.
-  const switches = <div className="figure-choices report-by">{daysOrSteps}</div>;
-  const besideAmount = !phone && !bare && cashOrProfit;
+  const switches = <>{!bare && !plain && cashOrProfit}{phone && !plain && grouping}</>;
   // What emptied the list has its way out in the list's place: the search, else the item or the shop.
   const none = search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" />
     : itemFilter || shopName || sellerId ? <EmptyState text="No sales with this filter in these days." action={{ label: 'Clear the filter', onClick: clear }} /> : undefined;
@@ -957,7 +954,6 @@ export function AllSales() {
         <OpenSale key={open} id={open} onClose={() => setOpen(null)} />
       ) : (
         <>
-          {switches}
           <SavedReportNotice report="sales" />
           {filtersOn && <p className="hint">{daily ? 'Only' : 'Showing'}: {filtersOn}</p>}
           {daily ? (
@@ -966,7 +962,7 @@ export function AllSales() {
                 filter={{ branchId: filter.branchId, buyer: filter.buyer, productId: filter.productId, sellerId: filter.sellerId }} from={from} to={to} picked={picked} day={opened} onDay={setOpened} method={method} onMethod={setMethod}
                 view={view} byAmount={byAmount} sellers={canRankSellers(me, scope)} branchOf={all && shop === null ? nameOf : undefined} onOpen={openSale}
                 shops={all && shop === null && !opened && !method && shopsState === 'ready' ? shops : []} onShop={(id) => setShopPick({ key, id })}
-                switches={besideAmount} empty={none} onSoldAs={showSoldAs} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
+                switches={switches} empty={none} onSoldAs={showSoldAs} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
                 exporting={<ExportButton exportKey="retail.export.sales" what="the sales on screen" params={{
                   level: opened ? undefined : 'day', branch_id: filter.branchId ? [filter.branchId] : undefined, from: opened || from || undefined, to: opened || to,
                   buyer: filter.buyer || undefined, payment_method: filter.paymentMethod, product_id: filter.productId || undefined, seller_id: filter.sellerId,
@@ -976,7 +972,7 @@ export function AllSales() {
           ) : allItems ? (
             (all || branchId !== null) && (
               <SalesItems
-                filter={filter} from={from} to={to} picked={picked} view={view} switches={besideAmount} empty={none} onSoldAs={showSoldAs} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
+                filter={filter} from={from} to={to} picked={picked} view={view} switches={switches} empty={none} onSoldAs={showSoldAs} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
                 shops={all && shop === null && shopsState === 'ready' ? shops : []} onShop={(id) => setShopPick({ key, id })}
                 exporting={<ExportButton exportKey="retail.export.sales" what="the items on screen" params={{
                   level: 'item', sold_as: filter.soldAs, branch_id: filter.branchId ? [filter.branchId] : undefined, from: from || undefined, to,

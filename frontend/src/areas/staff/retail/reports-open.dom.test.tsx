@@ -76,7 +76,7 @@ const STEP_KEYS = ['sales', 'credit', 'restocks', 'usage', 'cashSummary', 'expen
 /** This person tapped By shop on every report, on this phone, before. */
 const onSteps = () => STEP_KEYS.forEach((name) => keep(user, `${name}.by`, 'levels'));
 /** The switch at the top, and one of its two words. */
-const tapSwitch = async (name: RegExp | string) => fireEvent.click(await screen.findByRole('radio', { name }));
+const tapSwitch = async (name: RegExp | string) => fireEvent.click(await screen.findByRole('button', { name }));
 const shop = me.branches?.[0]?.id ?? '';
 /** A person who may see one shop: there is no shop to choose. */
 const solo = { ...me, all_branches: false, branches: me.branches?.slice(0, 1) } as Me;
@@ -412,7 +412,7 @@ describe('the menu opens the report that is already open (issue #1861)', () => {
   const daysNow = () => screen.queryByRole('button', { name: /^Days: / })?.getAttribute('aria-label') ?? null;
   /** The sheet of Group by (or Show and group, or All sales' behind Filter), and one choice in it; By day is the switch (issue #1873). */
   const choose = async (name: string | RegExp) => {
-    if (name === flatOrDays && screen.queryByRole('radio', { name: 'By day' }) && !document.querySelector('[data-tour="list-group-by"]')?.textContent?.startsWith('Show')) return tapSwitch('By day');
+    if (name === flatOrDays && screen.queryByRole('button', { name: 'By day' }) && !document.querySelector('[data-tour="list-group-by"]')?.textContent?.startsWith('Show')) return tapSwitch('By day');
     const button = document.querySelector<HTMLElement>('[data-tour="list-group-by"]');
     if (!button) return groupBy(name as string);
     fireEvent.click(button);
@@ -655,13 +655,13 @@ describe('By day and By shop, one tap each way (issue #1873)', () => {
   it('opens All sales on the days, is on the shops after one tap, and on the days again after one more', async () => {
     show(<AllSales />, '/staff/retail/sales');
     await dayView();
-    expect(screen.getByRole<HTMLElement>('radio', { name: 'By day' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'By shop' })).toBeTruthy();
     await tapSwitch('By shop');
     const shown = await rows();
     expect(shown).toHaveLength(3);
     expect(shown[0]).toMatch(/^All\b/);
     // The way back is in the same place, in words.
-    expect(screen.getByRole<HTMLElement>('radio', { name: 'By shop' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'By day' })).toBeTruthy();
     await tapSwitch('By day');
     await dayView();
     expect(document.querySelector('.rt-level-head')).toBeNull();
@@ -678,7 +678,7 @@ describe('By day and By shop, one tap each way (issue #1873)', () => {
     await waitFor(() => expect(document.querySelector('.rt-level-head')).toBeNull());
     again.unmount();
     show(node, path);
-    await waitFor(() => expect(screen.getByRole<HTMLElement>('radio', { name: 'By day' }).getAttribute('aria-checked')).toBe('true'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'By shop' })).toBeTruthy());
     expect(document.querySelector('.rt-level-head')).toBeNull();
   });
 
@@ -686,7 +686,7 @@ describe('By day and By shop, one tap each way (issue #1873)', () => {
     show(node, path);
     await tapSwitch('By shop');
     expect(await rows()).toHaveLength(3);
-    expect(screen.getByRole<HTMLElement>('radio', { name: 'By shop' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'By day' })).toBeTruthy();
     const list = { Expenses: 'expenses', 'the Expenses report': 'expensesReport', Savings: 'savings', Banking: 'bankings', Withdrawals: 'withdrawals', Repayments: 'repayments' }[name];
     expect(kept(`${list}.by`)).toBe('levels');
     await tapSwitch('By day');
@@ -708,7 +708,7 @@ describe('By day and By shop, one tap each way (issue #1873)', () => {
   it('says By year where the person may see one shop, and starts the steps on the years', async () => {
     show(<AllSales />, '/staff/retail/sales', solo);
     await dayView();
-    expect(screen.queryByRole('radio', { name: 'By shop' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'By shop' })).toBeNull();
     await tapSwitch('By year');
     expect((await rows()).slice(1).map((r) => r.slice(0, 4))).toEqual(['2026', '2025']);
   });
@@ -734,7 +734,7 @@ describe('By day and By shop, one tap each way (issue #1873)', () => {
     show(<AllSales />, '/staff/retail/sales', me, shop, client);
     expect(await rows()).toHaveLength(3);
     await tapSwitch('By day');
-    expect(screen.getByRole<HTMLElement>('radio', { name: 'By day' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'By shop' })).toBeTruthy();
   });
 
   it('goes back to the days with Back, one step for the tap', async () => {
@@ -748,21 +748,37 @@ describe('By day and By shop, one tap each way (issue #1873)', () => {
     await dayView();
   });
 
-  it('has no more controls at the top than before: no Group by and no icon without words beside the title', async () => {
+  it('has no more controls at the top than before: By shop in the place of Day by day, By day in the place of the icon', async () => {
     show(<AllSales />, '/staff/retail/sales');
     await dayView();
-    // Before: Days, Day by day, Filter, and Sales or Profit. Now: Days, Filter, By day or By shop, and Sales or Profit.
     const outside = (el: Element) => !el.closest('[role="dialog"]');
     const top = () => [
       ...[...document.querySelectorAll('.segmented')].filter(outside),
-      ...[...document.querySelectorAll<HTMLElement>('button')].filter(outside).filter((b) => /^(Days: |Filter|Group by)/.test(b.getAttribute('aria-label') ?? b.textContent ?? '')),
+      ...[...document.querySelectorAll<HTMLElement>('button')].filter(outside).filter((b) => /^(Days: |Filter|Group by|By (day|shop|year)$)/.test(b.getAttribute('aria-label') ?? b.textContent ?? '')),
     ];
-    expect(top().filter((el) => /^Group by/.test(el.textContent ?? ''))).toEqual([]);
-    expect(top().length).toBeLessThanOrEqual(4);
+    // Before: Days, Day by day, Filter, and Sales or Profit. Now: Days, By shop, Filter, and Sales or Profit; no two-word switch.
+    expect(top().filter((el) => /Group by|Day by day/.test(el.textContent ?? ''))).toEqual([]);
+    expect(screen.queryByRole('radio', { name: 'By day' })).toBeNull();
+    expect(top().length).toBe(4);
+    const button = screen.getByRole('button', { name: 'By shop' });
+    // The look of the button it replaces, without the small arrow.
+    expect(button.className).toContain('pick-menu');
+    expect(button.querySelector('svg')).toBeNull();
     await tapSwitch('By shop');
     await rows();
-    // Before, on the steps: the icon of Group by and Filter. Now: Filter and the switch.
+    // Before, on the steps: the icon of Group by and Filter. Now: By day and Filter.
     expect(top().length).toBeLessThanOrEqual(2);
     expect(document.querySelector('button.report-tool[data-tour="sales-group-by"]')).toBeNull();
+  });
+
+  it('keeps the other ways to group behind Filter, with All items', async () => {
+    show(<AllSales />, '/staff/retail/sales');
+    await dayView();
+    fireEvent.click(screen.getByRole('button', { name: /^Filter/ }));
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Group by/ }));
+    const groups = (await screen.findAllByRole('dialog')).at(-1)!;
+    expect(within(groups).getByRole('button', { name: /All items/ })).toBeTruthy();
+    expect(within(groups).queryByRole('button', { name: /Day by day/ })).toBeNull();
   });
 });

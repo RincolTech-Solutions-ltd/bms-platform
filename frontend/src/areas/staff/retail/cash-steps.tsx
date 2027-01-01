@@ -10,8 +10,7 @@ import { cashFigures, cashTitle, type RecordLike } from './cash-ui';
 import { useMissingChoice } from './drill-ui';
 import { ListChain, ListGroupBy, useListView, type ListExport, type TreeKind } from './list-chain';
 import { CASH_NAMES, CASH_PLURALS, isTime, listUser, withoutShop, type CashLevel, type CashList, type ListSelection } from './list-chain-state';
-import { CASHBOOK_READ } from './permissions';
-import { useFirstStep } from './reports-open';
+import { ReportTool } from '../../../app/ui/PeriodPicker';
 import { periodOf } from './sales-chain-state';
 import { DaysOrSteps } from './shop-rail';
 import { Problem, useBranchName } from './ui';
@@ -82,7 +81,6 @@ export function CashSteps<T extends RecordLike>({ list, scope, oneShop, levels, 
   const shopName = useBranchName();
   // The order of the visit, in the address; a phone's kept order and place are neither read nor written (useListView, issue #1861).
   const view = useListView<CashLevel>(listUser(me), list, levels, known, undefined, undefined, undefined, true);
-  const firstStep = useFirstStep(CASHBOOK_READ, levels, CASH_NAMES);
   const kind: TreeKind<CashLevel, CashGroup> = {
     name: `cash-${list}`,
     plurals: CASH_PLURALS,
@@ -99,8 +97,8 @@ export function CashSteps<T extends RecordLike>({ list, scope, oneShop, levels, 
   };
   return (
     <>
-      {/* Issue #1873: the way back to the days where the way in was, in words; the other orders behind Group by, in words too. */}
-      <div className="figure-choices report-by"><DaysOrSteps steps first={firstStep} onChange={(steps) => { if (!steps) first.onPick(); }} /></div>
+      {/* Issue #1873: By day where By shop was, one tap back to the days; the order of the steps behind Group by, in words. */}
+      <ReportTool><DaysOrSteps days={false} onChange={() => first.onPick()} /></ReportTool>
       <ListGroupBy words chain={view.chain} order={known} usual={levels} names={CASH_NAMES} hidden={oneShop ? ['branch'] : []} onChange={view.setChain} />
       <ListChain<CashLevel, CashGroup>
         exporting={exporting} kind={kind} filterKey={[list, scope ?? null]} chain={withoutShop(view.chain, oneShop)} enabled view={view} rootLabel="All records" range={range}
