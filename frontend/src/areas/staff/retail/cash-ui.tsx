@@ -61,7 +61,7 @@ function dayWord(day: string, today: string): string {
 }
 
 /** The day in a form came back from the phone, and nobody knows whether it was chosen (`askDay` of `useDayDraft`). */
-export const CheckDay = ({ day }: { day: string }) => <p role="status" className="rt-flag">It will be dated {showDayMonth(day)}. Check the date before you save it.</p>;
+export const CheckDay = ({ day, words = 'It will be dated' }: { day: string; words?: string }) => <p role="status" className="rt-flag">{words} {showDayMonth(day)}. Check the date before you save it.</p>;
 
 /**
  * The date of a new entry, never after today. The owner chooses any earlier day with a reason (ADR-120); for an expense or savings
