@@ -603,6 +603,27 @@ describe('an entry that the server refused for its time, opened with Fix', () =>
     });
   });
 
+  // Review of #1858: a phone that is a day behind and was online the evening before also makes its entry on the day it was last online. Hours lie between the
+  // two times, so its clock is hours behind at the least.
+  describe('made on the day the phone was last online, and long before that by its clock', () => {
+    const ONLINE = -16;
+    it.each(FORMS.flatMap((form) => [{ ...form, older: false }, { ...form, older: true }]))('$on, today at noon on a phone that is a day behind and was online yesterday at 20:00 (kept by an older version: $older): it is for today, with nothing to check', async ({ older, ...form }) => {
+      rememberOnline(new Date(realNow() + ONLINE * HOUR).toUTCString());
+      const at = await fixed(form, {}, older ? byOlder : undefined, { made: -24 });
+      expect(box(form.id)?.value).toBe(TODAY);
+      expect(screen.queryByText(/Check the date/)).toBeNull();
+      expect(await dayOfSave(at, form)).toBe(TODAY);
+    });
+
+    it.each([{ minutes: 59, day: dayBack(1) }, { minutes: 61, day: TODAY }])('an expense $minutes minutes before it: it is for $day', async ({ minutes, day }) => {
+      const form = FORMS[0]!;
+      rememberOnline(new Date(realNow() + ONLINE * HOUR).toUTCString());
+      await fixed(form, {}, undefined, { made: ONLINE - minutes / 60 });
+      expect(box(form.id)?.value).toBe(day);
+      expect(screen.queryAllByText(/Check the date before you save it/)).toHaveLength(day === TODAY ? 0 : 1);
+    });
+  });
+
   it('an expense refused for another reason keeps the day it was made, and a later refusal for its time still finds that nobody chose it', async () => {
     const form = FORMS[0]!;
     phoneIs(-24, -24);

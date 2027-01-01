@@ -77,6 +77,7 @@ const row = () => screen.queryByTestId(`row-${ID}`);
 const fix = () => act(async () => void fireEvent.click(within(row()!).getByRole('button', { name: 'Fix' })));
 const inTab = (name: string) => sessionStorage.getItem(`retail-draft-busy:${name}`) === '1';
 const toasts = () => [...document.querySelectorAll('.toast-words')].map((t) => t.textContent).join(' ');
+const LOOK_FIRST = 'The app closed while you were fixing this. Check the list before you save it: it may be recorded already.';
 const NEVER = new Promise<never>(() => undefined);
 
 describe('an app that closes in the middle of Fix of a refused entry', () => {
@@ -103,6 +104,52 @@ describe('an app that closes in the middle of Fix of a refused entry', () => {
     if (!open) await next.openPage();
     await k.shows(true);
     expect(row()).toBeNull();
+    // This tab took it off itself, so there is nothing to look for.
+    expect(screen.queryByText(LOOK_FIRST)).toBeNull();
+  });
+
+  // Review of #1858: another tab sent it again meanwhile and had no answer, so it may be recorded. Under a new key it would be recorded twice.
+  it.each(KINDS)('$what that may be recorded by the next start: it stays in the list and its form is empty', async (k) => {
+    const first = await start(k);
+    vi.spyOn(first.phone.engine, 'takeBack').mockReturnValue(NEVER);
+    await fix();
+    const [item] = await first.phone.store.allOutbox();
+    await first.phone.store.putItem({ ...item!, attempts: 9, error: { code: 'not_taken_after_retries', message: 'Test no answer.' } });
+    const next = await start(k, { store: first.phone.store });
+    expect(row()).toBeTruthy();
+    expect(await first.phone.store.allOutbox()).toHaveLength(1);
+    expect(inTab(next.draftName)).toBe(false);
+    await k.shows(false);
+  });
+
+  it.each(ALL)('$what that is off the phone with no sign of why: its form has it and says to check the list first (its page is open: $open)', async ({ open, ...k }) => {
+    const first = await start(k);
+    vi.spyOn(first.phone.engine, 'takeBack').mockReturnValue(NEVER);
+    await fix();
+    await first.phone.store.deleteItem(ID);
+    const next = await start(k, { store: first.phone.store, open });
+    if (!open) await next.openPage();
+    await k.shows(true);
+    expect(screen.getAllByText(LOOK_FIRST)).toHaveLength(1);
+  });
+
+  it('an expense that is off the phone with no sign of why: the line stays at a later start, and goes with what was typed', async () => {
+    const k = KINDS[0]!;
+    const first = await start(k);
+    vi.spyOn(first.phone.engine, 'takeBack').mockReturnValue(NEVER);
+    await fix();
+    await first.phone.store.deleteItem(ID);
+    await start(k, { store: first.phone.store });
+    const next = await start(k, { store: first.phone.store });
+    await k.shows(true);
+    expect(screen.getByText(LOOK_FIRST)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Amount/), { target: { value: '500' } });
+    expect(screen.getByText(LOOK_FIRST)).toBeTruthy();
+    cleanup();
+    await act(async () => { const { forgetDraft } = await import('../areas/staff/retail/idempotency'); forgetDraft(next.draftName); });
+    await start(k, { store: first.phone.store });
+    await k.shows(false);
+    expect(screen.queryByText(LOOK_FIRST)).toBeNull();
   });
 
   it.each(KINDS)('$what, and the phone cannot write at the next start: it stays in the list and its form is empty, and Fix opens it later', async (k) => {
