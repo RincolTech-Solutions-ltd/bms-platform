@@ -8,7 +8,7 @@ import { mockMe } from '../../../api/retail-mock';
 import { summariseUsage } from '../../../api/retail-grouping-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
-import { takeDays } from '../../../app/ui/days-kit';
+import { otherDays, takeDays } from '../../../app/ui/days-kit';
 import { writeDrillPath } from './drill-ui';
 
 // Past usage and damage grouped by shop, year, month, day, category and item with totals (issue #816, as the owner's old app
@@ -88,9 +88,9 @@ const head = async (title: RegExp) => {
 };
 
 beforeAll(() => {
-  // Only the date: the last 30 days then reach back to 21 September, so both months are in the list.
+  // Only the date. The days each test chooses are over 31, so the list opens by its levels (issue #1837; few days: few-days.dom.test.tsx).
   vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-10-20T09:00:00Z'));
+  vi.setSystemTime(new Date('2026-11-10T09:00:00Z'));
 });
 
 afterAll(() => {
@@ -104,6 +104,14 @@ afterEach(() => {
   history.mockReset();
 });
 
+/** Chooses the days from `from` to today, 10 November, in the sheet, as a person does, and waits until the sheet is off the history. */
+async function daysFrom(from: string) {
+  const sheet = otherDays();
+  fireEvent.change(within(sheet).getByLabelText('From'), { target: { value: from } });
+  fireEvent.click(within(sheet).getByRole('button', { name: 'Show these days' }));
+  await waitFor(() => expect((window.history.state as { overlay?: number } | null)?.overlay).toBeUndefined());
+}
+
 /** Waits until the address holds this many levels and no sheet's step is over it. */
 const stepsOff = (levels: number) => waitFor(() => {
   expect((JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]') as unknown[]).length).toBe(levels);
@@ -114,12 +122,13 @@ describe('Past usage and damage grouped (issue #816)', () => {
   it('totals each shop, year, month, day, category and item of a fabricated set across two shops and two months', async () => {
     arrange(true);
     render(show(admin));
+    await daysFrom('2026-09-01');
     fireEvent.click(screen.getByRole('radio', { name: 'Grouped' }));
     const shopA = await head(/^Test Branch A/);
     expect(shopA.textContent).toContain('UGX 5,250');
     expect(shopA.textContent).toContain('3 records: 2 used, 1 damaged, at buying price');
     expect((await head(/^Test Branch B/)).textContent).toContain('UGX 9,000');
-    expect(summary.mock.calls[0]?.[0]).toMatchObject({ level: 'branch', chain: ['branch', 'year', 'month', 'day', 'category', 'item'], from: '2026-09-21', to: '2026-10-20' });
+    expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'branch', chain: ['branch', 'year', 'month', 'day', 'category', 'item'], from: '2026-09-01', to: '2026-11-10' }));
 
     fireEvent.click(shopA);
     const year = await head(/^2026/);
@@ -129,9 +138,9 @@ describe('Past usage and damage grouped (issue #816)', () => {
     expect(october.textContent).toContain('UGX 3,750');
     expect((await head(/^September 2026/)).textContent).toContain('UGX 1,500');
     fireEvent.click(october);
-    const tenth = await head(/^Saturday 10 October 2026/);
+    const tenth = await head(/^Sat 10 Oct/);
     expect(tenth.textContent).toContain('UGX 3,000');
-    expect((await head(/^Monday 12 October 2026/)).textContent).toContain('UGX 750');
+    expect((await head(/^Mon 12 Oct/)).textContent).toContain('UGX 750');
     fireEvent.click(tenth);
     const lights = await head(/^Test lights/);
     expect(lights.textContent).toContain('UGX 3,000');
@@ -150,10 +159,11 @@ describe('Past usage and damage grouped (issue #816)', () => {
   it('leaves the shop out with one shop chosen at the top, starting at the years of that shop', async () => {
     arrange(true);
     render(show(admin, a));
+    await daysFrom('2026-09-01');
     const year = await head(/^2026/);
     expect(year.textContent).toContain('UGX 5,250');
     expect(screen.queryAllByRole('button', { name: /^Test Branch/ })).toHaveLength(0);
-    expect(summary.mock.calls[0]?.[0]).toMatchObject({ level: 'year', chain: ['year', 'month', 'day', 'category', 'item'], branchId: a });
+    expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'year', chain: ['year', 'month', 'day', 'category', 'item'], branchId: a }));
   });
 
   it('takes the groups of the last days away while others load, and with no internet says so (issue #1731)', async () => {
@@ -180,12 +190,13 @@ describe('Past usage and damage grouped (issue #816)', () => {
   it('closes an opened month with none of the days chosen, and what was opened above it stays (issue #1814)', async () => {
     arrange(true);
     render(show(admin));
+    await daysFrom('2026-09-01');
     fireEvent.click(await head(/^Test Branch A/));
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/^September 2026/));
-    await head(/^Friday 25 September 2026/);
+    await head(/^Fri 25 Sep/);
     const crumbs = () => screen.getByRole('navigation', { name: 'Where you are' }).textContent;
-    takeDays('This month');
+    await daysFrom('2026-10-01');
     expect((await head(/^October 2026/)).textContent).toContain('UGX 3,750');
     const trail = crumbs();
     expect(trail).toContain('Test Branch A');
@@ -202,13 +213,14 @@ describe('Past usage and damage grouped (issue #816)', () => {
   it('closes several levels at once, and Back is still one step (issue #1814)', async () => {
     arrange(true);
     render(show(admin));
+    await daysFrom('2026-09-01');
     fireEvent.click(await head(/^Test Branch A/));
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/^September 2026/));
-    fireEvent.click(await head(/^Friday 25 September 2026/));
+    fireEvent.click(await head(/^Fri 25 Sep/));
     fireEvent.click(await head(/^Test lights/));
     await head(/^Test bulb/);
-    takeDays('This month');
+    await daysFrom('2026-10-01');
     await head(/^October 2026/);
     await stepsOff(2);
     window.history.back();
@@ -225,30 +237,33 @@ describe('Past usage and damage grouped (issue #816)', () => {
 
   it('opened again with a remembered place outside its days: the first Back is a level up (issue #1816)', async () => {
     arrange(true);
-    writeDrillPath(admin.user_id ?? 'staff', 'usage', new Map([[`/branch:${a}`, 'Test Branch A'], [`/branch:${a}/year:2026`, '2026'], [`/branch:${a}/year:2026/month:2026-07`, 'July 2026'], [`/branch:${a}/year:2026/month:2026-07/day:2026-07-04`, 'Saturday 4 July 2026']]));
+    writeDrillPath(admin.user_id ?? 'staff', 'usage', new Map([[`/branch:${a}`, 'Test Branch A'], [`/branch:${a}/year:2026`, '2026'], [`/branch:${a}/year:2026/month:2026-07`, 'July 2026'], [`/branch:${a}/year:2026/month:2026-07/day:2026-07-04`, 'Sat 4 Jul']]));
     window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/usage-history');
     render(show(admin));
-    await head(/^October 2026/);
-    expect(crumbs()).toBe('AllTest Branch A2026');
-    await stepsOff(2);
-    window.history.back();
-    await head(/^2026/);
+    // The page opens on the last 30 days: July closes with its year, and the shop stays open on its days (issue #1837).
+    await waitFor(() => expect(crumbs()).toBe('AllTest Branch A'));
+    await stepsOff(1);
+    await still();
     expect(crumbs()).toBe('AllTest Branch A');
+    window.history.back();
+    await head(/^Test Branch A/);
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
   });
 
   it('a crumb tapped from deeper, then days without that month: one Back shows another screen (issue #1816)', async () => {
     arrange(true);
     window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/usage-history?drill=%5B%5D');
     render(show(admin));
+    await daysFrom('2026-09-01');
     fireEvent.click(await head(/^Test Branch A/));
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/^September 2026/));
-    fireEvent.click(await head(/^Friday 25 September 2026/));
+    fireEvent.click(await head(/^Fri 25 Sep/));
     await head(/^Test lights/);
     // To a crumb inside the month that closes.
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Where you are' })).getByRole('button', { name: 'September 2026' }));
-    await head(/^Friday 25 September 2026/);
-    takeDays('This month');
+    await head(/^Fri 25 Sep/);
+    await daysFrom('2026-10-01');
     await head(/^October 2026/);
     await stepsOff(2);
     await still();
@@ -261,13 +276,14 @@ describe('Past usage and damage grouped (issue #816)', () => {
     arrange(true);
     window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/usage-history?drill=%5B%5D');
     render(show(admin));
+    await daysFrom('2026-09-01');
     fireEvent.click(await head(/^Test Branch A/));
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/^September 2026/));
-    await head(/^Friday 25 September 2026/);
+    await head(/^Fri 25 Sep/);
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Where you are' })).getByRole('button', { name: '2026' }));
     await head(/^September 2026/);
-    takeDays('This month');
+    await daysFrom('2026-10-01');
     await waitFor(() => expect(screen.queryAllByRole('button', { name: /^September 2026/ })).toHaveLength(0));
     await stepsOff(2);
     await still();
@@ -280,11 +296,12 @@ describe('Past usage and damage grouped (issue #816)', () => {
     arrange(true);
     window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/usage-history?drill=%5B%5D');
     render(show(admin));
+    await daysFrom('2026-09-01');
     fireEvent.click(await head(/^Test Branch A/));
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/^September 2026/));
-    await head(/^Friday 25 September 2026/);
-    takeDays('This month');
+    await head(/^Fri 25 Sep/);
+    await daysFrom('2026-10-01');
     await head(/^October 2026/);
     await stepsOff(2);
     const at = step();
@@ -299,18 +316,17 @@ describe('Past usage and damage grouped (issue #816)', () => {
   it('shows only the months and days of the period chosen at the top', async () => {
     arrange(true);
     render(show(admin));
+    await daysFrom('2026-09-01');
     fireEvent.click(screen.getByRole('radio', { name: 'Grouped' }));
     await head(/^Test Branch A/);
-    takeDays('This month');
-    // The sheet's own step is off the history before the next tap, as it is for a person.
-    await waitFor(() => expect((window.history.state as { overlay?: number } | null)?.overlay).toBeUndefined());
+    await daysFrom('2026-10-01');
     const shopA = await head(/^Test Branch A/);
     await waitFor(() => expect(shopA.textContent).toContain('UGX 3,750'));
     fireEvent.click(shopA);
     fireEvent.click(await head(/^2026/));
     await head(/^October 2026/);
     expect(screen.queryAllByRole('button', { name: /^September 2026/ })).toHaveLength(0);
-    expect(summary.mock.calls.at(-1)?.[0]).toMatchObject({ level: 'month', branchId: a, from: '2026-10-01', to: '2026-10-20' });
+    expect(summary.mock.calls.at(-1)?.[0]).toMatchObject({ level: 'month', branchId: a, from: '2026-10-01', to: '2026-11-10' });
   });
 
   // JUSTIFICATION-A3: the lead's note on the review of 178bacf asked for this DOM test (chain ending at category, flat search).
@@ -320,6 +336,8 @@ describe('Past usage and damage grouped (issue #816)', () => {
     arrange(true);
     localStorage.setItem(`bms.listChain.usage.${admin.user_id}`, JSON.stringify(['branch', 'month', 'category']));
     render(show(admin));
+    await daysFrom('2026-09-01');
+    summary.mockClear();
     fireEvent.change(screen.getByLabelText('Item (start of a word in its name, or its code)'), { target: { value: 'bulb' } });
     // The select is there before the items found are, and choosing one it does not hold yet chooses nothing (issue #1682).
     await screen.findByRole('option', { name: 'Test bulb (BU-01)' });
@@ -333,8 +351,8 @@ describe('Past usage and damage grouped (issue #816)', () => {
     const october = await head(/^October 2026/);
     fireEvent.click(october);
     // The paint's day (12 October) is gone once the search chose the bulb.
-    expect(screen.queryAllByRole('button', { name: /^Monday 12 October 2026/ })).toHaveLength(0);
-    fireEvent.click(await head(/^Saturday 10 October 2026/));
+    expect(screen.queryAllByRole('button', { name: /^Mon 12 Oct/ })).toHaveLength(0);
+    fireEvent.click(await head(/^Sat 10 Oct/));
     const lights = await head(/^Test lights/);
     expect(document.body.textContent).not.toContain('Test paints');
     fireEvent.click(lights);
@@ -351,6 +369,7 @@ describe('Past usage and damage grouped (issue #816)', () => {
   it('shows a seller without the profit permission the counts and quantities but no cost total', async () => {
     arrange(false);
     render(show(seller));
+    await daysFrom('2026-09-01');
     fireEvent.click(screen.getByRole('radio', { name: 'Grouped' }));
     const shopB = await head(/^Test Branch B/);
     expect(shopB.textContent).toContain('2 records: 1 used, 1 damaged');
@@ -358,7 +377,7 @@ describe('Past usage and damage grouped (issue #816)', () => {
     fireEvent.click(shopB);
     fireEvent.click(await head(/^2026/));
     fireEvent.click(await head(/^October 2026/));
-    fireEvent.click(await head(/^Saturday 3 October 2026/));
+    fireEvent.click(await head(/^Sat 3 Oct/));
     const lights = await head(/^Test lights/);
     fireEvent.click(lights);
     expect((await head(/^Test bulb/)).textContent).toContain('4 pieces taken out');

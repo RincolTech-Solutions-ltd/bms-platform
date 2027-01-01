@@ -362,14 +362,15 @@ export const expensesReportPage: Tour = {
   // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   // Version 7: the button says its name in the bar at the bottom, no round + any more (issue #1506).
   // Version 8: the days are one button beside the title (issue #1507).
-  version: 8,
+  // Version 9: up to 31 days are listed themselves, with no year and month first (issue #1837).
+  version: 9,
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
   page: '/staff/retail/expenses-report',
   steps: [
-    step({ id: 'window', target: 'expenses-report-window', title: 'Choose the days', body: 'Tap here to choose the days. Only the years, months and days in them show below.' }),
+    step({ id: 'window', target: 'expenses-report-window', title: 'Choose the days', body: 'Tap here to choose the days. Only the expenses of those days show below.' }),
     step({ id: 'view', target: 'expenses-report-view', title: 'Totals', body: 'Tap the Totals icon (the sum sign) for the totals by category, item, shop or month. Tap it again to come back to the records.' }),
-    step({ id: 'rows', target: 'expenses-report-rows', title: 'The expenses', body: 'Tap a year, then a month, a category and a day to see those expenses. All shows everything at that level. Tap a name in the line at the top, or All, to go back up. Tap the Group by icon beside Totals to choose what comes first. On a laptop, or under More choices, move a level up or down, take one out or put it back.' }),
+    step({ id: 'rows', target: 'expenses-report-rows', title: 'The expenses', body: 'Tap a day, then a category, to see those expenses. With more than 31 days you choose the year and the month first. All shows everything at that level. Tap a name in the line at the top, or All, to go back up. Tap the Group by icon beside Totals to choose what comes first. On a laptop, or under More choices, move a level up or down, take one out or put it back.' }),
     step({ id: 'record', target: 'expenses-report-add', needs: [EXPENSE_RECORD], optional: true, title: 'Add expense', body: 'Tap Add expense at the bottom to record a new expense.' }),
   ],
 };

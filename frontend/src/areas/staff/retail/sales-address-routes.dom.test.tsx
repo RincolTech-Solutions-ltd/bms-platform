@@ -75,7 +75,7 @@ const at = (router: ReturnType<typeof app>, path: string) => waitFor(() => expec
 async function openFromTheList(router: ReturnType<typeof app>) {
   fireEvent.click(await head(/^2026 /));
   fireEvent.click(await head(/^October 2026 /));
-  fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+  fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct /));
   const more = screen.queryByRole('button', { name: 'Show the sales of this day' });
   if (more) fireEvent.click(more);
   const before = await trail();

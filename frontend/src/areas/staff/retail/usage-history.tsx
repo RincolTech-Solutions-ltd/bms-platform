@@ -3,9 +3,8 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { businessToday, lastDays, retail, type EntryDistance, type StockMovement, type UsageLevel, type UsageSummaryGroup } from '../../../api/retail';
-import { ListChain, ViewSwitch, useListView, type TreeKind } from './list-chain';
+import { ListChain, ViewSwitch, timeTitle, useListView, type TreeKind } from './list-chain';
 import { USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
-import { periodTitle } from './sales-grouped-state';
 import { PageDays } from '../../../app/ui/ReportHead';
 import { SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -124,7 +123,7 @@ const usageKind = (filter: { productId: string }): TreeKind<UsageLevel, UsageSum
   plurals: USAGE_PLURALS,
   fetch: (level, chain, sel, page, signal) =>
     retail.usageSummary({ level, chain, signal, branchId: sel.branchId, from: sel.from, to: page.to ?? sel.to, categoryId: sel.categoryId, itemId: sel.itemId ?? (filter.productId || undefined), offset: page.offset }),
-  title: (level, g) => (level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, g.key ?? '') : g.label ?? g.key ?? ''),
+  title: (level, g, sel) => timeTitle(level, g.key ?? '', sel) ?? g.label ?? g.key ?? '',
   // The cost is the server's, present only with retail.profit.read; the count and the quantity are for everyone who reads the list.
   figures: (_level, g) => ({
     amount: g.cost_minor !== undefined ? <Money minor={g.cost_minor} /> : undefined,

@@ -78,6 +78,16 @@ export async function largeTextOffenders(page: Page): Promise<string[]> {
   return bad.map((b) => `large text: ${b}`);
 }
 
+/** In the page: the amounts that do not end where the others of their list end, whatever lines a row has (issue #1837). It stands alone. */
+export function checkEnds(): string[] {
+  return [...document.querySelectorAll('.row-list')].flatMap((list) => {
+    const ends = [...list.querySelectorAll<HTMLElement>('.list-row-amount')].filter((a) => a.getBoundingClientRect().width > 0)
+      .map((a) => ({ right: a.getBoundingClientRect().right, row: a.closest('.list-row')?.textContent ?? '' }));
+    const line = Math.max(...ends.map((e) => e.right));
+    return ends.filter((e) => line - e.right > 0.5).map((e) => `${(line - e.right).toFixed(1)}px before the others: ${e.row}`);
+  });
+}
+
 /**
  * In the page: the buttons whose words run out of them or are cut (issue #1774, docs/ui-rules.md rule 12). It stands alone, since a test
  * sends it to the browser.

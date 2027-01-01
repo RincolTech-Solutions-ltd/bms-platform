@@ -9,9 +9,11 @@ import { useIsPhone } from '../../../components/side-menu';
 import { GroupPick } from './group-pick';
 import { icons } from '../../../components/icons';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { outsideDays, periodOf, shutGroup, toggleGroup, trailOf, type OpenGroups } from './sales-chain-state';
+import { periodOf, shutGroup, toggleGroup, trailOf, type OpenGroups, type Picked } from './sales-chain-state';
+import { dayTitle, fitPath, levelsFor, spanOf } from './few-days';
+import { periodTitle } from './sales-grouped-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, LevelSearch, clearDrillPath, filterByTitle, openChildKey, pathFollowsChain, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath,
+  ALL_KEY, DayShortcuts, DrillTrail, LevelSearch, clearDrillPath, filterByTitle, fittedView, openChildKey, pathFollowsChain, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath, type Fit,
 } from './drill-ui';
 import {
   addTo, dropFrom, isTime, moveIn, pathOf, readChainOf, readView, selectIn, writeChainOf, writeView,
@@ -32,6 +34,8 @@ import { Problem } from './ui';
 // #1019), so coming back from a restock opened for correction, or reopening the page, finds the same place (a list that
 // already restores its own place, the cash book's "open the newest", keeps that instead). Issue #1062: every row is
 // the catalogue's ListRow, the name in full on its own line, so all the dated lists look alike.
+
+const whole: Fit = (open) => open;
 
 /** The view the person chose and the chain, remembered per user and list; changing either closes everything. */
 export function useListView<L extends string>(
@@ -57,7 +61,8 @@ export function useListView<L extends string>(
       const kept = readDrillPath(user, list, drawn ?? chain);
       return holds && !holds(kept) ? new Map<string, string>() : kept;
     },
-    (open) => pathUsesLevels(open, drawn ?? known) && (holds?.(open) ?? true),
+    // Few days draw the day, also in an order that stops at the month (issue #1837).
+    (open) => pathUsesLevels(open, [...new Set<string>([...(drawn ?? known), 'day'])]) && (holds?.(open) ?? true),
   );
   const { open } = drill;
   const persists = start === undefined;
@@ -73,11 +78,11 @@ export function useListView<L extends string>(
       if (persists) clearDrillPath(user, list);
     },
     open,
-    toggle: (key: string, label: string) => drill.go((o) => toggleGroup(o, key, label)),
-    shut: (key: string) => drill.go((o) => shutGroup(o, key)),
+    toggle: (key: string, label: string, fit: Fit = whole) => drill.go((o) => toggleGroup(fit(o), key, label)),
+    shut: (key: string, fit: Fit = whole) => drill.go((o) => shutGroup(fit(o), key)),
     shutAll: () => drill.go(() => new Map()),
     /** Cuts the open path back above `key` in place: a choice the list no longer has (useMissingChoice). */
-    trim: (key: string) => drill.swap((o) => shutGroup(o, key)),
+    trim: (key: string, fit: Fit = whole) => drill.swap((o) => shutGroup(fit(o), key)),
     /** Keeps the address and Back to what the days chosen leave open (issues #1814, #1816). */
     within: drill.within,
   };
@@ -310,18 +315,17 @@ function useLevel<L extends string, G extends TreeGroup>({ kind, filterKey, chai
   return { query, items, local: local !== undefined };
 }
 
+/** `chain` is the whole order of the levels; what is drawn of it follows the days of `range` (few-days.ts, issue #1837). */
 export function ListChain<L extends string, G extends TreeGroup>({ range, rootLabel, empty, exporting, ...given }: Shared<L, G> & { range: ListSelection; rootLabel: string; empty?: ReactNode; exporting?: ListExport<L> }) {
-  const { chain } = given;
-  // Issue #1814, as Sales by levels (#1758): other days were chosen and the opened year, month or day has none of them. It is closed at
-  // once, so nothing is asked for days that end before they start. The address follows, once the sheet of the days is off the history.
-  const outside = outsideDays(given.view.open, { from: range.from, to: range.to });
-  const view = outside === undefined ? given.view : { ...given.view, open: shutGroup(given.view.open, outside) };
-  const shared = { ...given, view };
+  const chain = levelsFor(given.chain, spanOf(range));
+  // Other days were chosen: an opened year, month or day with none of them is closed at once (issues #1758, #1814), and few days have no year
+  // and no month, so nothing is asked for a place these days do not draw. The address follows, once the sheet of the days is off the history.
+  const order = given.chain.join();
+  const fit: Fit = (open) => fitPath(open, given.chain, { from: range.from, to: range.to });
+  const view = fittedView(given.view, fit);
+  const shared = { ...given, chain, view };
   const { within } = given.view;
-  useEffect(() => within((open) => {
-    const at = outsideDays(open, { from: range.from, to: range.to });
-    return at === undefined ? open : shutGroup(open, at);
-  }), [within, range.from, range.to]);
+  useEffect(() => within((open) => fitPath(open, order.split(','), { from: range.from, to: range.to })), [within, order, range.from, range.to]);
   const [here, setHere] = useState<{ level?: L; sel: ListSelection }>({ level: chain[0], sel: range });
   // Review of #1162: a path that does not follow the levels drawn now, in their order (Back onto a step written under an older
   // Group by order: the year first, the supplier now), opens nowhere; it is cut back to the top in place, so the screen never
@@ -336,7 +340,10 @@ export function ListChain<L extends string, G extends TreeGroup>({ range, rootLa
     <div data-tour="list-groups" className="rt-groups">
       {exporting && <ExportButton exportKey={exporting.key} what={exporting.what} about={exporting.about?.(here.level, here.sel)} params={exporting.params(here.level, here.sel)} />}
       <DrillTrail crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} />
-      <LevelList<L, G> index={0} sel={range} parent="" empty={empty} onHere={exporting ? (level, sel) => setHere({ level, sel }) : undefined} {...shared} />
+      {chain.length === 0
+        // One day of an order of time alone: its records are all there is to open.
+        ? <><Here<L> onHere={(level, sel) => setHere({ level, sel })} level={undefined} sel={range} />{shared.renderRows(range)}</>
+        : <LevelList<L, G> index={0} sel={range} parent="" empty={empty} onHere={exporting ? (level, sel) => setHere({ level, sel }) : undefined} {...shared} />}
     </div>
   );
 }
@@ -407,7 +414,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
       <Covers of={query.data?.pages[0]?.covers} days={query.data?.pages[0]?.covers && showRange(sel.from ?? '', sel.to ?? '')} />
       <Here<L> onHere={shared.onHere} level={level} sel={sel} />
       <LevelPicker<L, G>
-        level={level} items={items} sel={sel} parent={parent} query={query} held={query.isPlaceholderData} first={query.data?.pages[0]} kind={kind} view={view} hideAll={!offersAll}
+        level={level} items={items} sel={sel} parent={parent} query={query} held={query.isPlaceholderData} first={query.data?.pages[0]} kind={kind} view={view} hideAll={!offersAll} few={!chain.some((l) => (l as string) === 'year' || (l as string) === 'month')}
         allFigures={query.isPlaceholderData ? null : above?.rootItems
           ? kind.allFigures?.(above.rootItems, sel, above.rootHasMore ?? false)
           : kind.allFigures?.(items, sel, query.hasNextPage ?? false, above?.group, aboveMissing)}
@@ -416,9 +423,15 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   );
 }
 
+/** A level row's name among the days of `sel`: a day short enough for one line on a phone (issue #1837). */
+export const timeTitle = (level: string, key: string, sel: Picked): string | null => (level === 'day' ? dayTitle(key, sel) : level === 'year' || level === 'month' ? periodTitle(level, key) : null);
+
+/** What a level's search looks in: a day also by its whole name, "december 2026". */
+export const searchTitle = (level: string, key: string | undefined, title: string): string => (level === 'day' && key ? `${title} ${periodTitle('day', key)}` : title);
+
 /** The picker of one level: an All row first (issue #1019), Today and Yesterday on a day level, a search box, then the
  * groups, each tapped to drill into its own full screen. */
-function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel, parent, query, held, first, kind, view, allFigures, hideAll }: {
+function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel, parent, query, held, first, kind, view, allFigures, hideAll, few }: {
   level: L;
   /** The All row's figures, as the kind draws them (ADR-140 decision 2): the group chosen above, the first screen's own
    * groups under an All chosen there, or this level's own first screen; nothing where a parent is not in hand yet. */
@@ -436,12 +449,15 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
   /** The last level below a category or an item filter: every figure here is only that share, while All would open
    * onto whole restocks or records that include it, so none is offered (ADR-139/rule 28). */
   hideAll?: boolean;
+  /** No year and no month is drawn: the days are the first level of time. */
+  few: boolean;
 }) {
   const search = useLiveSearch();
   const title = (g: G) => kind.title(level, g, sel);
-  const shown = filterByTitle(items, title, search.term);
-  // Issue #1410: the only year there is says the same as All, so it is said once. Every level under either is the same.
-  const all = !hideAll && !(level === 'year' && items.length === 1 && !query.hasNextPage);
+  const shown = filterByTitle(items, (g) => searchTitle(level, g.key, title(g)), search.term);
+  // Issue #1410: the only year there is says the same as All, so it is said once. Every level under either is the same. So is the only day
+  // of a few (issue #1837).
+  const all = !hideAll && !((level === 'year' || (level === 'day' && few)) && items.length === 1 && !query.hasNextPage);
   const openAll = (name: string) => view.toggle(pathOf(parent, level, ALL_KEY), name);
   const openGroup = (g: G) => view.toggle(pathOf(parent, level, g.key ?? ''), title(g));
   return (

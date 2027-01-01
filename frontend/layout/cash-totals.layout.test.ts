@@ -72,7 +72,7 @@ describe('cash book totals at 412px (#816)', () => {
       await page.waitForTimeout(300);
     };
 
-    // The newest month opens on arrival (issue #1139's startOpen): its days are the headers to check.
+    // The first shop opens on arrival (startOpen): its days, with no year and no month over them (issue #1837), are the headers to check.
     await visit();
 
     // Back to the top: both shops, with the voided record left out of the total and counted apart.
@@ -90,19 +90,15 @@ describe('cash book totals at 412px (#816)', () => {
     expect(shopB).toContain('UGX 4,000');
     expect(shopB).toContain('Spent in 1 expense');
 
-    // Shop A, down through its year and month to its days (issue #1139; the first real row reaches each), then the newest
-    // day, which opens straight onto its records: the large total is on the rows on the way, the long category name on the
+    // Shop A, its days (issue #1837; the first real row is the newest), then the categories of that day, which
+    // open straight onto their records: the large total is on the rows on the way, the long category name on the
     // record's row at the end. The first row that is not All, which a single year has none of (issue #1410).
     await open(page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }));
     await visit();
     await open(page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
     await visit();
-    await open(page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
-    await visit();
-    // Issue #1142: expenses put the category between the month and the day, as the owner's old app did; the long name is a row.
+    // Issue #1142: expenses have the category in their order; the long name is a row.
     await open(page.locator('.rt-drill-list .list-row', { hasText: 'Test transport, fuel and delivery costs' }));
-    await visit();
-    await open(page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
     await visit();
     const record = page.locator('main .list-row', { hasText: 'Test item 01' });
     expect(await record.count(), 'the day\'s record is one row').toBe(1);

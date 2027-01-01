@@ -1,6 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { offenders } from './amount-checks';
+import { checkEnds, offenders } from './amount-checks';
 import { openLayout, settle } from './open';
 
 // Home, the Cash book, Close the day and the Banking report (issues #1511 and #1406, ADR-236): each opens on today with one answer
@@ -142,6 +142,11 @@ describe.each([[412, 915], [360, 760]])('the days at %i by %i (issue #1406)', (w
     // Issue #1832: the list could stand one level up, on the month, which hung on whether the days came before the sheet was gone.
     expect(await page.locator(DAYS).count(), 'the seven days themselves, not their month').toBe(7);
     expect(await whole(page, DAYS), 'whole days on the first screen').toBeGreaterThanOrEqual(5);
+    // Issue #1837: rows with a line under the day and rows with none end their amounts on one line, and All says what came in and went out.
+    expect(await page.evaluate(checkEnds), 'amounts that do not end on one line').toEqual([]);
+    const moved = page.locator('.rt-drill-list .rt-cash-moved');
+    expect((await moved.innerText()).replace(/\s+/g, ' ')).toBe('In UGX 87,500,000, out UGX 10,500,000');
+    expect(await moved.evaluate((e) => e.getBoundingClientRect().height < parseFloat(getComputedStyle(e).lineHeight) * 1.5), 'in and out on one line').toBe(true);
     const minus = await page.locator(DAYS).evaluateAll((all) => all.filter((r) => /-\s?UGX|UGX -/.test(r.textContent ?? '')).map((r) => r.textContent ?? ''));
     expect(minus.length, 'a day below zero').toBeGreaterThan(0);
     for (const words of minus) expect(words).toContain('Below zero: something was entered wrongly.');

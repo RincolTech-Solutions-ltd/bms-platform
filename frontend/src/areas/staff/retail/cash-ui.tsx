@@ -13,11 +13,11 @@ import { showDate } from './maths';
 import { MIN_DATE_REASON, RECENT_DAYS, allCashGroup, cashGroups, entryDate, recordsWord, rowsIn, savedFor, voidLandsOn, type CashFigures, type CashGroup, type EntryDate } from './cash-state';
 import { newIdempotencyKey, useWhenRestored } from './idempotency';
 import { ReasonField, reasonGiven, useChangeReasons } from './change-reasons';
-import { ListChain, ListGroupBy, useListView, type ListExport, type RowFigures, type TreeKind } from './list-chain';
+import { ListChain, ListGroupBy, timeTitle, useListView, type ListExport, type RowFigures, type TreeKind } from './list-chain';
+import { levelsFor, spanOf } from './few-days';
 import { CASH_NAMES, CASH_ORDER, CASH_PLURALS, cashLevelsFor, listUser, pathOf, readChainOf, selectIn, withoutShop, type CashLevel, type CashList, type ListSelection, type OpenGroups } from './list-chain-state';
 import { ALL_KEY } from './drill-ui';
 import { BACKDATE, CASHBOOK_VOID, branchesWhere, holds, holdsAt } from './permissions';
-import { periodTitle } from './sales-grouped-state';
 import { Money, Problem, useBranchName, useBranchView } from './ui';
 import { FoldedRow } from '../../../app/ui/FoldedRow';
 import { Card, RowList } from '../../../app/ui/ListRow';
@@ -269,7 +269,7 @@ export function useMayVoid(): (branchId: string | undefined) => boolean {
 export interface RecordLike { id?: string; branch_id?: string; business_date?: string; void_lands_on?: string; voided?: boolean; void_reason?: string; historical?: boolean; by_name?: string; at?: string }
 
 /** A group's name: the period in words for a year, month or day, the shop, category or item name otherwise. */
-const cashTitle = (level: CashLevel, g: CashGroup) => (level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, g.key) : g.label);
+const cashTitle = (level: CashLevel, g: CashGroup, sel: ListSelection) => timeTitle(level, g.key, sel) ?? g.label;
 
 /**
  * The newest records open on arrival: the first group at every level down to the newest month (issue #1139), so the list starts
@@ -277,20 +277,24 @@ const cashTitle = (level: CashLevel, g: CashGroup) => (level === 'year' || level
  * on its own only when it holds a single group (the month had one day): nothing is hidden, and no one-row screen is left to tap.
  * Issue #1142: a category or item level (the owner may put one above the month) is the same: it opens on its own only when it
  * holds a single group, so the list never picks one category out of several for the person.
+ * Issue #1837: few days stop at the list of the days, also when one of them has records: the person chose seven days, and one row says that
+ * the other six have none. One day chosen has no step for it, so it opens on its records.
  */
 export function startOpen<T extends RecordLike>(rows: T[], chain: CashLevel[], figures: CashFigures<T>, shopName: (id: string | undefined) => string, range: ListSelection = {}): Map<string, string> {
   const open = new Map<string, string>();
   let sel: ListSelection = range;
   let parent = '';
   const month = chain.indexOf('month');
-  for (const [i, level] of chain.entries()) {
+  const span = spanOf(range);
+  for (const level of levelsFor(chain, span)) {
+    if (span === 'few' && level === 'day') break;
     const groups = cashGroups(rows, level, sel, figures, shopName);
     const g = groups[0];
     // Issue #1277: a person level is the same, so the list never picks one person out of several for the owner.
-    const opensOnlyIfOne = (month >= 0 && i > month) || level === 'category' || level === 'item' || level === 'person';
+    const opensOnlyIfOne = (month >= 0 && chain.indexOf(level) > month) || level === 'category' || level === 'item' || level === 'person';
     if (!g || (opensOnlyIfOne && groups.length > 1)) break;
     const path = pathOf(parent, level, g.key);
-    open.set(path, cashTitle(level, g));
+    open.set(path, cashTitle(level, g, sel));
     sel = selectIn(sel, level, g);
     parent = path;
   }

@@ -94,7 +94,7 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
   });
 
   // JUSTIFICATION-A3: the 412px case of the Grouped view issue #816 asks for, beside the flat list's cases.
-  it.each([false, true])('Grouped by shop, year, month, day, category and item (#816, #1139), seller %s: every header a 48px target inside the phone', async (seller) => {
+  it.each([false, true])('Grouped by day, category and item (#816, #1837), seller %s: every header a 48px target inside the phone', async (seller) => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
     await openLayout(page, `layout/usage-history.html?font=${font}&grouped=1${seller ? '&seller=1' : ''}`, page.locator('.rt-drill-list .list-row').first());
 
@@ -117,22 +117,22 @@ describe.each([1, 2])('Past usage and damage at 412px, font scale %i', (font) =>
     let heads: Awaited<ReturnType<typeof readHeads>> = [];
     let totals: string[] = [];
     let words: string[] = [];
-    // One screen at a time (issue #1019): the year, month and day, the category and the item, each level's own
+    // One screen at a time (issue #1019): the day, the category and the item, each level's own
     // headers checked where they are actually drawn, not all stacked on one screen as the old grouped view once kept.
     // The cables category (not paint) is picked by name, so the walk always reaches the extension cable the later
-    // assertions are about; its one year, month, day and item need no such choice.
-    // The first row that is not All (issue #1062: every row a ListRow in the level's list); a single year has no All (issue #1410).
-    // Issue #1139: year, month, day, then category and item; one shop is chosen at the top of the page, so the shop level is
-    // left out, and the one year, month and day need no choice.
+    // assertions are about; its one day and item need no such choice.
+    // The first row that is not All (issue #1062: every row a ListRow in the level's list); a single day has no All (issue #1837).
+    // The last 30 days have no year and no month (issue #1837); one shop is chosen at the top of the page, so the shop level is
+    // left out.
     const rowAt = (level: number) =>
-      level === 3 ? page.locator('.rt-drill-list .list-row', { hasText: /cable/i })
+      level === 1 ? page.locator('.rt-drill-list .list-row', { hasText: /cable/i })
         : page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first();
-    for (let level = 0; level < 5; level++) {
+    for (let level = 0; level < 3; level++) {
       expect(await pageWidth(page), 'page width').toBeLessThanOrEqual(WIDTH);
       heads = heads.concat(await readHeads());
       totals = totals.concat(await readTotals());
       words = words.concat(await page.locator('.rt-drill-list .list-row').allTextContents());
-      if (level === 4) break;
+      if (level === 2) break;
       // Waiting for the row's own words to go stays unreliable here (a sibling row, or the level just chosen's own
       // header, can read close enough to still match): the breadcrumb names exactly the group just chosen, by this
       // same title alone, so waiting for that crumb to appear is the one direct sign the choice actually landed.

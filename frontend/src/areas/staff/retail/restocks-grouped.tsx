@@ -1,9 +1,8 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { retail, type Purchase, type PurchaseLevel, type PurchasesSummaryGroup } from '../../../api/retail';
-import { ListChain, type ListViewState, type TreeKind } from './list-chain';
+import { ListChain, timeTitle, type ListViewState, type TreeKind } from './list-chain';
 import { PURCHASE_PLURALS, restocksWord, wholeRestocksNote, type ListSelection } from './list-chain-state';
 import { qtyWords } from './units-state';
-import { periodTitle } from './sales-grouped-state';
 import { Card, RowList } from '../../../app/ui/ListRow';
 import { Problem, money } from './ui';
 import { WORDS } from '../../../app/glossary';
@@ -12,8 +11,6 @@ import { WORDS } from '../../../app/glossary';
 // level. The groups are the server's figures (GET /retail/purchases/summary); the restocks of an opened group are the same
 // rows as the flat list's (RestockRow); Correct this purchase and its void are on the purchase a row opens.
 
-const timeTitle = (level: PurchaseLevel, key: string) => (level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, key) : null);
-
 const kindFor = (status: 'all' | 'posted' | 'voided'): TreeKind<PurchaseLevel, PurchasesSummaryGroup> => ({
   name: 'restocks',
   plurals: PURCHASE_PLURALS,
@@ -21,7 +18,7 @@ const kindFor = (status: 'all' | 'posted' | 'voided'): TreeKind<PurchaseLevel, P
     retail.purchasesSummary({
       level, chain, signal, branchId: sel.branchId, from: sel.from, to: page.to ?? sel.to, supplierId: sel.supplierId, categoryId: sel.categoryId, itemId: sel.itemId, status: status === 'all' ? undefined : status, offset: page.offset,
     }),
-  title: (level, g) => timeTitle(level, g.key ?? '') ?? g.label ?? g.key ?? '',
+  title: (level, g, sel) => timeTitle(level, g.key ?? '', sel) ?? g.label ?? g.key ?? '',
   figures: (level, g, sel) => ({
     amount: g.total_minor !== undefined ? money(g.total_minor) : undefined,
     meta: (

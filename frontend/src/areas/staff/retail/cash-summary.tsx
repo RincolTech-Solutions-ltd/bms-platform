@@ -14,13 +14,12 @@ import { BELOW_ZERO, CashDay, type DayLinks } from './cash-day';
 import { ImportedBadge, startOpen, useReadScope } from './cash-ui';
 import { cashGroups, cashPeriodTotals, dayClosing, dayFlagWords, dayInOut, rowsIn, type CashGroup } from './cash-state';
 import { ALL_KEY } from './drill-ui';
-import { ListChain, useListView, type ListExport, type RowFigures, type TreeKind } from './list-chain';
+import { ListChain, timeTitle, useListView, type ListExport, type RowFigures, type TreeKind } from './list-chain';
 import { CASH_ORDER, CASH_PLURALS, listUser, selectIn, withoutShop, type CashLevel, type ListSelection, type OpenGroups } from './list-chain-state';
 import { WhyLink } from './cash-why';
 import { canUse, type RetailScreen } from './permissions';
 import { AddButton } from './screen-link';
 import { CLOSE_DAY } from './close-day-state';
-import { periodTitle } from './sales-grouped-state';
 import { Gate, Money, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
 import { showDate } from './transfers';
 import { NothingSaved, SavedReportNotice, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
@@ -127,8 +126,8 @@ const daysWord = (n: number) => (n === 1 ? '1 day' : `${n} days`);
  * shortfall); cash in, cash out and the cash expected of the day are in its card, one tap away.
  * Issue #1406: a day has three figures at most, in, out and in the shop, and a day below zero says so in words; the cash expected and
  * the ledger's other changes of a day are in the day itself.
- * `brief`: only its days and its closing cash, with no in, out and expected; a day on a phone, and the All row over the days of a month
- * there, whose own row one step up has just said them.
+ * `brief`: a day on a phone, only its closing cash, and the All row over days there, its closing cash with the cash in and out on one line
+ * under it, so that five days stand on the first screen (issues #1406 and #1837).
  */
 export function levelFigures(rows: CashDailyRow[], day: boolean, phone = false, brief = day && phone): RowFigures {
   const t = cashPeriodTotals(rows);
@@ -136,7 +135,9 @@ export function levelFigures(rows: CashDailyRow[], day: boolean, phone = false, 
   const flag = day && only ? dayFlagWords(only, money) : '';
   const closing = t.closingMinor;
   const parts: ReactNode[] = [];
-  if (!day) parts.push(<span key="days">{daysWord(t.days)}</span>);
+  // Issue #1837: the chosen days stand above the list, so their line says what came in and went out of them, over the whole width.
+  if (!day && brief && t.inMinor !== undefined && t.outMinor !== undefined) parts.push(<span key="moved" className="rt-cash-moved rt-cash-wide"><span>In <Money minor={t.inMinor} />,</span> <span>out <Money minor={t.outMinor} /></span></span>);
+  else if (!day) parts.push(<span key="days">{daysWord(t.days)}</span>);
   if (!brief && t.inMinor !== undefined) parts.push(<span key="in">In <Money minor={t.inMinor} /></span>);
   if (!brief && t.outMinor !== undefined) parts.push(<span key="out">Out <Money minor={t.outMinor} /></span>);
   // The ledger's other changes (a manual journal), only when there are some, so opening + in - out + other is the closing.
@@ -152,15 +153,7 @@ export function levelFigures(rows: CashDailyRow[], day: boolean, phone = false, 
   };
 }
 
-/** "Wed 23 Dec" for a day on a phone, with its year only where the days beside it are of several (issue #1410). */
-export function shortDay(key: string, sel: ListSelection): string {
-  const oneYear = sel.from !== undefined && sel.from.slice(0, 4) === sel.to?.slice(0, 4);
-  const [weekday = '', day = '', month = '', year = ''] = periodTitle('day', key).split(' ');
-  return `${weekday.slice(0, 3)} ${day} ${month.slice(0, 3)}${oneYear ? '' : ` ${year}`}`;
-}
-
-const cashTitle = (level: CashLevel, g: CashGroup, sel: ListSelection, phone: boolean) =>
-  level === 'day' && phone ? shortDay(g.key, sel) : level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, g.key) : g.label;
+const cashTitle = (level: CashLevel, g: CashGroup, sel: ListSelection) => timeTitle(level, g.key, sel) ?? g.label;
 
 /**
  * The days of the period as the drill-down of the other reports (issue #1164): shop, year, month and day, the shop left out with
@@ -230,12 +223,12 @@ function CashTree({ rows, links, levels, within, oneDay, covers }: { rows: CashD
     plurals: CASH_PLURALS,
     fetch: () => Promise.resolve({ items: [] }),
     local: (level, sel) => cashGroups(rows, level, sel, {}, shopName),
-    title: (level, g, sel) => cashTitle(level, g, sel, phone),
+    title: cashTitle,
     figures: (level, g, sel) => levelFigures(rowsIn(rows, selectIn(sel, level, g)), oneDay || level === 'day', phone),
     nothing: 'No cash recorded in this period.',
     // Every day of the period is in hand (one request), so the All row's totals are always complete.
     // The shops of one day are added up nowhere else, so their All row says in, out, other changes and expected at every size.
-    allFigures: (items, sel, _more, above) => levelFigures(rowsIn(rows, sel), false, phone, phone && above !== undefined && /^\d{4}-\d{2}-\d{2}$/.test(items[0]?.key ?? '')),
+    allFigures: (items, sel) => levelFigures(rowsIn(rows, sel), false, phone, phone && /^\d{4}-\d{2}-\d{2}$/.test(items[0]?.key ?? '')),
     oneEach: true,
   };
   const exporting: ListExport<CashLevel> = {
