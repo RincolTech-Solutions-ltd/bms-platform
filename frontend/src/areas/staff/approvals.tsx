@@ -136,7 +136,7 @@ export function Row({ item, id }: { item: Approval; id: string }) {
       void getApproval(id).then((r) => {
         setOver(r.status !== 'pending');
         setEnded(ANSWERED[r.status ?? ''] ?? null);
-        if (!problem.detail) setMessage(r.status === 'pending' ? 'This request still waits, so the answer did not go through. Try again.' : r.decision_note ?? 'This request is closed.');
+        if (!problem.detail) setMessage(r.status === 'pending' ? 'No answer came back and this request still waits, so it is not known yet whether it went through. Wait a moment, then try again.' : r.decision_note ?? 'This request is closed.');
       }, () => { if (!problem.detail) setMessage('No answer came back, so it is not known whether this went through. Open Approvals again to see it.'); });
     },
     meta: {
@@ -223,7 +223,7 @@ function Closed({ alone }: { alone?: boolean }) {
   return (
     <section aria-label="Your requests that were closed">
       <h2>Your requests that were closed</h2>
-      <p className="hint">Nothing was done on these requests.</p>
+      <p className="hint">These requests were not carried out.</p>
       <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
         {items.map((item) => (
           <li key={item.id} className="alert alert-info">

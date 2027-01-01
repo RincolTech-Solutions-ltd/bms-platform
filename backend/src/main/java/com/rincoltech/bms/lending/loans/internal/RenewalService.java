@@ -53,6 +53,8 @@ import org.springframework.transaction.annotation.Transactional;
 class RenewalService {
 
     static final String REQUEST_PERMISSION = "lending.loans.renew_request";
+    /** The payload key of the repayment taken with the request. */
+    private static final String RECEIPT_TXN = "receipt_txn_id";
 
     private final LoanRepository loans;
     private final ServicingRepository repo;
@@ -400,7 +402,7 @@ class RenewalService {
             payload.put(RenewalAction.PRINCIPAL, q.principalMovedMinor());
             payload.put(RenewalAction.REASON, blankToNull(r.reason()));
             payload.put("collected_minor", collect);
-            payload.put("receipt_txn_id", receiptTxn == null ? null : receiptTxn.toString());
+            payload.put(RECEIPT_TXN, receiptTxn == null ? null : receiptTxn.toString());
             payload.put("carried_minor", q.carriedMinor());
             payload.put(RenewalAction.FEE, fee);
             payload.put("fee_receipt_txn_id", feeTxn == null ? null : feeTxn.toString());
@@ -446,7 +448,8 @@ class RenewalService {
                     "renewal_changed",
                     "Renewal changed",
                     "The principal to move is now " + Money.display(principal, old.currency())
-                            + ", not what the request showed.",
+                            + ", not what the request showed. The loan was not renewed."
+                            + moneyThatStays(oldId, payload),
                     Map.of());
         }
         LocalDate today = servicer.today();
@@ -607,6 +610,21 @@ class RenewalService {
         created.put("approval_request_id", approvalId);
         audit.record(AuditLog.Entry.created(
                 "lending.loan.renewal_opened", LoanServicer.SUBJECT, fresh.id(), fresh.branchId(), created));
+    }
+
+    /**
+     * The sentence about the money a renewal that is not carried out leaves on the loan, or nothing: the repayment taken with the
+     * request unless it was reversed since, and the fee the loan holds, whichever request took it.
+     */
+    String moneyThatStays(UUID loanId, Map<String, Object> payload) {
+        boolean repayment = payload.get(RECEIPT_TXN) instanceof String txn && fees.stands(loanId, UUID.fromString(txn));
+        boolean fee = fees.held(loanId) > 0;
+        if (!repayment && !fee) {
+            return "";
+        }
+        return repayment && fee
+                ? " The repayment and the renewal fee already taken stay recorded on the loan."
+                : " The " + (repayment ? "repayment" : "renewal fee") + " already taken stays recorded on the loan.";
     }
 
     private static Txn txn(

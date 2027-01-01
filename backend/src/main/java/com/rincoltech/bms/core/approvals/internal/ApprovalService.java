@@ -634,7 +634,8 @@ class ApprovalService implements Approvals {
                     "stale",
                     null,
                     SUBJECT_WORDS.getOrDefault(row.subjectType(), "The record")
-                            + " changed after approval was asked for, so nothing was done.",
+                            + " changed after approval was asked for, so "
+                            + action.notCarriedOut(row.subjectId(), row.payload()),
                     now);
             audit.record(transition(row, "core.approval.stale", "stale"));
             tellAsker(row);
