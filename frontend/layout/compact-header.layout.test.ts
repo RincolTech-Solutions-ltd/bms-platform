@@ -93,7 +93,9 @@ describe.each([['2026-12-01', 'Yesterday, 30 Nov'], ['2027-01-01', 'Yesterday, 3
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-of-${day}-${width}.png` });
     await page.locator('main .list-row').filter({ hasText: before }).click();
-    expect(await page.locator('main .rt-group-trail').innerText()).toContain(before);
+    // The one record of that day opens, under the way back to the list, with its date in full.
+    expect(await page.locator('main .rt-group-trail').innerText()).toContain('Cash banked');
+    expect(await page.locator('main').innerText()).toContain(`${before.replace('Yesterday, ', '')} ${Number(day.slice(0, 4)) - (day.endsWith('01-01') ? 1 : 0)}`);
     await page.close();
   });
 });

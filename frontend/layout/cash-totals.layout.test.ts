@@ -78,9 +78,9 @@ describe('cash book totals at 412px (#816)', () => {
     const shopA = (await page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }).textContent()) ?? '';
     const shopB = (await page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch B' }).textContent()) ?? '';
     expect(shopA, 'the first shop totals what was spent, the voided record left out').toContain('UGX 987,656,321');
-    expect(shopA).toContain('Spent in 2 expenses, 1 voided (not counted)');
     expect(shopB).toContain('UGX 4,000');
-    expect(shopB).toContain('Spent in 1 expense');
+    // A step names the shop and its amount, nothing more (issues #1861, #1873): how many there were is on the days and in the records.
+    for (const said of [shopA, shopB]) expect(said).not.toContain('expense');
 
     // Shop A, then its year, month and day, one step a screen (the first real row is the newest), down to the categories of that day,
     // which open onto their records: the large total is on the rows on the way, the long category name on the record's row at the end.
@@ -93,6 +93,9 @@ describe('cash book totals at 412px (#816)', () => {
     }
     // Issue #1142: expenses have the category in their order; the long name is a row.
     await open(long);
+    await visit();
+    // Its one day, then the records of that day.
+    await open(page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
     await visit();
     const record = page.locator('main .list-row', { hasText: 'Test item 01' });
     expect(await record.count(), 'the day\'s record is one row').toBe(1);
