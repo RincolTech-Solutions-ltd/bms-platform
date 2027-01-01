@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { PAYMENT_METHODS, lending, type Loan, type LoanTransaction, type PaymentMethod, type RepaymentResult } from '../../../api/lending';
 import { useStaff } from '../context';
 import { ClearForm, SentEarlier, UnsureEntry } from '../retail/clear-form';
-import { useOpeningDay, usePersistedDraft } from '../retail/idempotency';
+import { useDayDraft, useOpeningDay, usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { allocationSummary, isIsoDate, money, onToday, parseAmount, words } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
@@ -13,6 +13,7 @@ import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useOnTime } from '../../../app/ui/useOnTime';
 
 // The money-moving forms of the loan page: repayment, disbursement, reversal and write-off, plus
 // the payoff quote. Each write keeps its draft and one Idempotency-Key in this tab until the
@@ -46,7 +47,7 @@ export function DateReset() {
  * The latest date a money form's date field takes: today, but the draft's own date on a draft whose key was sent with a date after
  * today (#672, #674). That draft keeps the body it went with, so its date (a business in a zone ahead) must not stop the retry that
  * posts it once, yet it cannot be moved to a later future date. `sentDate` is the date of a draft restored with its key already
- * sent (`sentDraft` of `usePersistedDraft`), gone after Clear this form or a finished record; a key sent from this form went with
+ * sent (`sentDay` of `useDayDraft`), gone after Clear this form or a finished record; a key sent from this form went with
  * a date no later than today, so its latest is today.
  */
 export const sentMax = (today: string, sentDate: string | undefined): string => (sentDate !== undefined && sentDate > today ? sentDate : today);
@@ -56,7 +57,7 @@ export function SentBefore({ kind, on }: { kind: string; on: string | null }) {
   return on ? <p className="alert alert-info" role="status">This {kind} was sent on {showDate(on)} and may already be saved. Send it again to check.</p> : null;
 }
 
-interface RepayDraft { amount: string; valueDate: string; method: PaymentMethod; reference: string; startedOn: string }
+interface RepayDraft { amount: string; valueDate: string; method: PaymentMethod; reference: string }
 
 /** What the server answered for a repayment: the receipt and where the money went. */
 export function RepaymentReceipt({ result, currency, onNew }: { result: RepaymentResult; currency: string | undefined; onNew?: () => void }) {
@@ -104,24 +105,24 @@ export function RepaymentForm({ loan, onDone }: { loan: Pick<Loan, 'id' | 'loan_
   const loanId = loan.id ?? '';
   const refresh = useRefreshLoan(loanId);
   const today = useBusinessToday();
-  const { key, draft, setDraft, finish, discard, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<RepayDraft>(`lending-repay:${me.user_id ?? ''}:${loanId}`, {
+  const { key, draft, setDraft, finish, discard, sending, mended, sentBefore, sentDay, day, chooseDay, dayNow } = useDayDraft<'valueDate', RepayDraft>(`lending-repay:${me.user_id ?? ''}:${loanId}`, 'valueDate', {
     amount: '',
-    valueDate: today,
+    valueDate: '',
     method: 'cash',
     reference: '',
-    startedOn: today,
-  }, (d) => onToday(d, 'valueDate', today));
+  }, undefined, { daily: onToday });
   const update = (patch: Partial<RepayDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const amountMinor = parseAmount(draft.amount, loan.currency);
-  const valid = amountMinor !== null && isIsoDate(draft.valueDate);
+  const valid = amountMinor !== null && isIsoDate(day);
   // success-screen: the loan page shows the repayment receipt card instead of the form through onDone
-  const save = useMutation({
-    meta: { success: () => `Repayment${amountMinor != null ? ` of ${money(amountMinor, loan.currency)}` : ''} recorded on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, what: `The repayment on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
+  const what = `The repayment on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`;
+  const save = useOnTime(useMutation({
+    meta: { success: () => `Repayment${amountMinor != null ? ` of ${money(amountMinor, loan.currency)}` : ''} recorded on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, what, key },
     mutationFn: () => {
       sending();
       return lending.repay(
         loanId,
-        { amount_minor: amountMinor ?? 0, value_date: draft.valueDate, payment_method_key: draft.method, external_reference: draft.reference.trim() || undefined },
+        { amount_minor: amountMinor ?? 0, value_date: day, payment_method_key: draft.method, external_reference: draft.reference.trim() || undefined },
         key,
       );
     },
@@ -130,7 +131,7 @@ export function RepaymentForm({ loan, onDone }: { loan: Pick<Loan, 'id' | 'loan_
       refresh();
       onDone(r);
     },
-  });
+  }), { dayNow, what, button: 'Record repayment' });
   return (
     <form aria-label="Record a repayment" onSubmit={(e) => { e.preventDefault(); if (valid && !save.isPending) save.mutate(); }}>
       <SentEarlier formKey={key} />
@@ -142,7 +143,7 @@ export function RepaymentForm({ loan, onDone }: { loan: Pick<Loan, 'id' | 'loan_
       <p id="repay-amount-hint" className="field-hint">
         <Amounts>{amountMinor !== null ? `Will record ${money(amountMinor, loan.currency)}` : 'Enter an amount above zero.'}</Amounts>
       </p>
-      <DateField id="repay-date" label="Date paid" max={sentMax(today, sentDraft?.valueDate)} value={draft.valueDate} onChange={(valueDate) => { update({ valueDate }); unmend(); }} />
+      <DateField id="repay-date" label="Date paid" max={sentMax(today, sentDay)} value={day} onChange={chooseDay} />
       {mended && <DateReset />}
       <HowPaid id="repay-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="repay-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
@@ -159,32 +160,32 @@ export function RepaymentForm({ loan, onDone }: { loan: Pick<Loan, 'id' | 'loan_
   );
 }
 
-interface DisburseDraft { date: string; method: PaymentMethod; reference: string; startedOn: string }
+interface DisburseDraft { date: string; method: PaymentMethod; reference: string }
 
 export function DisburseForm({ loan }: { loan: Loan }) {
   const { me } = useStaff();
   const loanId = loan.id ?? '';
   const refresh = useRefreshLoan(loanId);
   const today = useBusinessToday();
-  const { key, draft, setDraft, finish, discard, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<DisburseDraft>(`lending-disburse:${me.user_id ?? ''}:${loanId}`, {
-    date: today,
+  const { key, draft, setDraft, finish, discard, sending, mended, sentBefore, sentDay, day, chooseDay, dayNow } = useDayDraft<'date', DisburseDraft>(`lending-disburse:${me.user_id ?? ''}:${loanId}`, 'date', {
+    date: '',
     method: 'cash',
     reference: '',
-    startedOn: today,
-  }, (d) => onToday(d, 'date', today));
+  }, undefined, { daily: onToday });
   const update = (patch: Partial<DisburseDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // success-screen: the Disbursed screen replaces the form; one sent for approval says so there and raises no toast
-  const save = useMutation({
-    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${loan.loan_no ? `Loan ${loan.loan_no}` : 'Loan'} disbursed` : null), what: `The disbursement of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
+  const what = `The disbursement of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`;
+  const save = useOnTime(useMutation({
+    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${loan.loan_no ? `Loan ${loan.loan_no}` : 'Loan'} disbursed` : null), what, key },
     mutationFn: () => {
       sending();
-      return lending.disburse(loanId, { disbursement_date: draft.date, payment_method_key: draft.method, external_reference: draft.reference.trim() || undefined }, key);
+      return lending.disburse(loanId, { disbursement_date: day, payment_method_key: draft.method, external_reference: draft.reference.trim() || undefined }, key);
     },
     onSuccess: () => {
       finish();
       refresh();
     },
-  });
+  }), { dayNow, what, button: 'Disburse' });
   if (save.data) {
     return save.data.executed ? (
       <p role="status" className="alert alert-success">Disbursed. The loan is now active and its schedule is below.</p>
@@ -193,20 +194,20 @@ export function DisburseForm({ loan }: { loan: Loan }) {
     );
   }
   return (
-    <form aria-label="Disburse the loan" onSubmit={(e) => { e.preventDefault(); if (isIsoDate(draft.date) && !save.isPending) save.mutate(); }}>
+    <form aria-label="Disburse the loan" onSubmit={(e) => { e.preventDefault(); if (isIsoDate(day) && !save.isPending) save.mutate(); }}>
       <SentEarlier formKey={key} />
       <SentBefore kind="disbursement" on={sentBefore} />
       <p>
         Pays out <Amounts>{money(loan.approved_principal_minor, loan.currency)}</Amounts> to the member.
       </p>
-      <DateField id="disburse-date" label="Disbursement date" max={sentMax(today, sentDraft?.date)} value={draft.date} onChange={(date) => { update({ date }); unmend(); }} />
+      <DateField id="disburse-date" label="Disbursement date" max={sentMax(today, sentDay)} value={day} onChange={chooseDay} />
       {mended && <DateReset />}
       <HowPaid id="disburse-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <ReferenceInput id="disburse-ref" value={draft.reference} onChange={(v) => update({ reference: v })} />
       <Problem error={save.error} />
       <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
       <ActionBar>
-        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!isIsoDate(draft.date)}>
+        <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!isIsoDate(day)}>
           <ActionWords amount={loan.approved_principal_minor ? money(loan.approved_principal_minor, loan.currency) : undefined}>Disburse</ActionWords>
         </BusyButton>
       </ActionBar>

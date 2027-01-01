@@ -14,7 +14,8 @@ export interface RenewDraft {
   /** The new rate as a percent typed by a person ("10" or "7.5"); empty keeps the loan's rate. */
   rate: string;
   reason: string;
-  startedOn: string;
+  /** In a draft of an older version: the day it was started on. */
+  startedOn?: string;
 }
 
 export interface RenewStep {
