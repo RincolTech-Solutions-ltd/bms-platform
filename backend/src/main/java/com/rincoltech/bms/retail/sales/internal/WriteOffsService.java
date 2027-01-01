@@ -77,8 +77,8 @@ class WriteOffsService {
     }
 
     private WriteOffOutcome writeOffOrAsk(UUID saleId, WriteOffRequest r) {
-        // ADR-148 as amended (issue #1865): the words only say why. The permission, the second administrator and the notice to
-        // the others guard a write-off, and they stay.
+        // ADR-148 as amended (issue #1865): the words only say why. The permission, the second administrator and the
+        // notice to the others guard a write-off, and they stay.
         String reason =
                 reasons.need(r.reason(), WriteOffsServicer.MIN_REASON, ChangeReasons.Fixed.WRITTEN_OFF, "reason");
         Plan plan = servicer.plan(saleId);
@@ -105,11 +105,7 @@ class WriteOffsService {
                             plan.sale().version(),
                             plan.unpaidMinor(),
                             plan.sale().currency(),
-                            Map.of(
-                                    SaleWriteOffAction.REASON,
-                                    reason,
-                                    SaleWriteOffAction.UNPAID,
-                                    plan.unpaidMinor())),
+                            Map.of(SaleWriteOffAction.REASON, reason, SaleWriteOffAction.UNPAID, plan.unpaidMinor())),
                     rule);
             if (o.executed()) {
                 // Run at once by the approvals module (the switch was off): the action wrote it alone, flagged and
@@ -123,9 +119,7 @@ class WriteOffsService {
                 ? "approval_switched_off"
                 : threshold > 0 && admins.size() >= 2 ? "below_threshold" : "only_one_active_administrator";
         return new WriteOffOutcome(
-                true,
-                null,
-                writeAlone(plan, reason, CurrentPrincipal.require().userId(), admins, why));
+                true, null, writeAlone(plan, reason, CurrentPrincipal.require().userId(), admins, why));
     }
 
     /**

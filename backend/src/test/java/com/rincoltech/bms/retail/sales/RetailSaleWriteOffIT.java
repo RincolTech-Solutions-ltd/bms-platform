@@ -498,7 +498,11 @@ class RetailSaleWriteOffIT extends IntegrationTest {
     /** The write-off of a sale with exactly this body: no reason at all when it is empty. */
     ResponseEntity<JsonNode> writeOffAs(UUID sale, Map<String, Object> body) {
         return api.postKeyed(
-                "/sales/" + sale + "/write-off", body, MANAGER, "*", UUID.randomUUID().toString());
+                "/sales/" + sale + "/write-off",
+                body,
+                MANAGER,
+                "*",
+                UUID.randomUUID().toString());
     }
 
     /** The audit row of a sale's write-off: who, and what it holds. */

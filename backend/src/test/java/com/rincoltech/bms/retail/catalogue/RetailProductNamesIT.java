@@ -222,8 +222,8 @@ class RetailProductNamesIT extends IntegrationTest {
                 .as("an administrator only")
                 .isEqualTo(HttpStatus.FORBIDDEN);
 
-        UUID second = RetailTestSupport.id(
-                create("NM-2", "Test Bulb", metres, "Same name, different item", ADMINISTRATOR));
+        UUID second =
+                RetailTestSupport.id(create("NM-2", "Test Bulb", metres, "Same name, different item", ADMINISTRATOR));
         UUID third = RetailTestSupport.id(create("NM-3", "Test Bulb", metres, " red ", ADMINISTRATOR));
         assertThat(reasonOf(second)).isEqualTo("Same name, different item");
         assertThat(reasonOf(third)).as("a short note as typed").isEqualTo("red");
