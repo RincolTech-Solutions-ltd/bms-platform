@@ -1480,7 +1480,7 @@ branch when the permission's scope has exactly one; otherwise 422 `branch_requir
 | GET | `/retail/customers` | `retail.sale.read` | `query`, `limit`, `cursor` (ordered by lower-cased name then id; `next_cursor` when more); each item carries `version` and `balance_minor`, what the buyer owes on credit sales in every branch the caller may read, whichever branch is chosen (#146) |
 | POST | `/retail/customers` | `retail.customer.manage` | `{name, contact?}` **Issue #1055 (ADR-153, FR-RET-113):** optional `client_ref`, the temporary id a phone gave the record it kept with no network; the record is made once under it (`retail_new_record_refs`), the same `client_ref` again answers 200 with the record already made and `Idempotent-Replayed: true`, and one that is a record's own id or another kind's temporary id is 422 `client_ref_taken`. |
 | PATCH | `/retail/customers/{customer_id}` | `retail.customer.manage` | `{name?, contact?}` (an empty contact clears it) under `If-Match` (428 without it, 409 `version_conflict` when stale); audited as `retail.customer.updated` without the contact (#146) |
-| GET | `/retail/customers/{customer_id}/balance` | `retail.sale.read` | `{customer_id, currency, balance_minor, open_sales: [...]}` over credit sales in the caller's scope. FR-RET-05 |
+| GET | `/retail/customers/{customer_id}/balance` | `retail.sale.read` | `{customer_id, customer_name, currency, balance_minor, open_sales: [...]}` over credit sales in the caller's scope. FR-RET-05 |
 
 Built (#53, purchasing, usage and payments):
 

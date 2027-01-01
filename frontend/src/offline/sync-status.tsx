@@ -270,7 +270,7 @@ function SyncSheet({ open, online, onClose, checked, setChecked }: { open: boole
       {rows.length > 0 && (
         <ul className="sync-list" aria-label="Waiting to sync">
           {rows.map((item) => (
-            <SyncRow key={item.id} item={item} onAgain={() => void offline.engine.sendAgain(item.id)} />
+            <SyncRow key={item.id} item={item} onAgain={() => void offline.engine.sendAgain(item.id)} onFixed={onClose} />
           ))}
         </ul>
       )}
@@ -289,7 +289,7 @@ function SyncSheet({ open, online, onClose, checked, setChecked }: { open: boole
       {sent.length > 0 && (
         <ul className="sync-list" aria-label="Sent in the last day">
           {sent.map((item) => (
-            <SyncRow key={item.id} item={item} onAgain={() => undefined} />
+            <SyncRow key={item.id} item={item} onAgain={() => undefined} onFixed={onClose} />
           ))}
         </ul>
       )}
@@ -313,7 +313,7 @@ function SyncSheet({ open, online, onClose, checked, setChecked }: { open: boole
   );
 }
 
-function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
+function SyncRow({ item, onAgain, onFixed }: { item: OutboxItem; onAgain: () => void; /** Its form opens: the sheet over it goes. */ onFixed: () => void }) {
   const offline = useOffline();
   const outbox = useOutbox();
   const failed = item.state === 'failed';
@@ -326,7 +326,7 @@ function SyncRow({ item, onAgain }: { item: OutboxItem; onAgain: () => void }) {
         <div>
           <strong>{item.entry.words}</strong> {showWhen(item.occurredAt)}, {item.branchName}<Amounts>{item.totalMinor > 0 ? `, ${money(item.totalMinor)}` : ''}</Amounts>
         </div>
-        <EntryState item={item} />
+        <EntryState item={item} onFixed={onFixed} />
         {late}
       </Row>
     );

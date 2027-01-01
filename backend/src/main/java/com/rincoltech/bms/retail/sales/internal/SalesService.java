@@ -2453,7 +2453,7 @@ class SalesService {
     /** FR-RET-05: what the customer owes on credit sales in the caller's branch scope. */
     @Transactional(readOnly = true)
     CustomerBalance balance(UUID customerId) {
-        repo.customer(customerId).orElseThrow(ApiException::notFound);
+        Customer customer = repo.customer(customerId).orElseThrow(ApiException::notFound);
         List<UUID> filter = CurrentPrincipal.require().branchFilter("retail.sale.read", null);
         List<SalesRepository.OpenRow> rows = repo.openSaleRows(customerId, filter);
         long owed = rows.stream().mapToLong(r -> r.sale().balanceMinor()).reduce(0, Math::addExact);
@@ -2485,6 +2485,7 @@ class SalesService {
         long feesOwed = fees.stream().mapToLong(SalesApi.FeeOwed::feeMinor).reduce(0, Math::addExact);
         return new CustomerBalance(
                 customerId,
+                customer.name(),
                 tenant.profile().currency(),
                 owed,
                 open,
