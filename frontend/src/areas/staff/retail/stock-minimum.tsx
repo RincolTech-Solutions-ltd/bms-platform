@@ -143,17 +143,18 @@ export function LowStockLine() {
     else save.mutate({ low_stock_level: value, ...(forAll ? { low_stock_level_for_all: true } : {}) });
   };
   return (
-    <form className="stack" data-testid="low-at" onSubmit={(e) => { e.preventDefault(); done(); }}>
+    <form className="stack low-at" data-testid="low-at" onSubmit={(e) => { e.preventDefault(); done(); }}>
       <p className="cluster">
         <label htmlFor="low-at-number">Low at</label>
         <input
-          id="low-at-number" inputMode="numeric" pattern="[0-9]*" enterKeyHint="done" autoComplete="off" autoFocus value={typed}
+          id="low-at-number" className="low-at-number" inputMode="numeric" pattern="[0-9]*" enterKeyHint="done" autoComplete="off" autoFocus value={typed}
           onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setTyped(null); }} aria-invalid={value === null}
         />
         <span>or fewer</span>
         <BusyButton type="submit" className="btn-sm" busy={save.isPending} disabled={value === null}>Done</BusyButton>
       </p>
       {value === null && <p className="field-error" role="alert">Use a whole number from 0 to 100000.</p>}
+      {(me.branches?.length ?? 0) > 1 && <p className="hint">It counts in every shop.</p>}
       {own > 0 && (everywhere
         ? <label><input type="checkbox" checked={forAll} onChange={(e) => setForAll(e.target.checked)} /> Also for {items(own)} with their own level</label>
         : <p className="hint">{own === 1 ? 'The 1 item with its own level keeps it.' : `The ${own} items with their own level keep it.`}</p>)}
