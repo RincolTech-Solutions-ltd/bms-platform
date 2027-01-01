@@ -661,7 +661,8 @@ describe('a line of a Cash book day opens its list on that day, in that shop (is
   ] as const;
   const CASH_ONLY_BOTH = CASH_ONLY.flatMap(([name, ...c]) => [[name, 'on the steps', ...c, me], [name, 'day by day', ...c, usual]] as const);
 
-  it.each(CASH_ONLY_BOTH)('narrows %s %s to the cash a line counts, says so at the top, and takes it away in one tap', async (name, _, node, path, words, every, who) => {
+  it.each(CASH_ONLY_BOTH)('narrows %s %s to the cash a line counts, says so at the top, and takes it away in one tap', async (name, how, node, path, words, every, who) => {
+    if (how === 'on the steps') onSteps();
     show(node, `${at(path)}&paid=cash`, who);
     await waitFor(() => expect(calls.list.some((c) => c.route === RECORDS[name])).toBe(true));
     expect(calls.list.filter((c) => c.route === RECORDS[name]).every((c) => c.q.cashOnly === true)).toBe(true);
@@ -675,6 +676,7 @@ describe('a line of a Cash book day opens its list on that day, in that shop (is
   });
 
   it.each(CASH_ONLY)('keeps %s to the cash on the steps the server adds up', async (name, node, path, words) => {
+    onSteps();
     show(node, `${path}${path.includes('?') ? '&' : '?'}paid=cash`);
     await rows();
     const asked = calls.list.filter((c) => c.route === 'steps');
@@ -685,6 +687,7 @@ describe('a line of a Cash book day opens its list on that day, in that shop (is
 
   // Review 3 of #1869: Totals does not narrow to the cash, so it says it counts every expense; Back to the steps keeps the cash.
   it('says the Totals of the Expenses report count every expense when the list was narrowed to the cash', async () => {
+    onSteps();
     show(<ExpensesReportScreen />, '/staff/retail/expenses-report?paid=cash');
     await rows();
     fireEvent.click(screen.getByRole('button', { name: 'Totals' }));
@@ -700,6 +703,7 @@ describe('a line of a Cash book day opens its list on that day, in that shop (is
     const run = { id: 'run-1', export_key: 'k', format: 'xlsx', status: 'queued', file_name: 'File.xlsx' };
     const create = vi.spyOn(exportsClient, 'create').mockClear().mockResolvedValue(run);
     vi.spyOn(exportsClient, 'get').mockResolvedValue(run);
+    onSteps();
     show(node, `${path}${path.includes('?') ? '&' : '?'}paid=cash`);
     await rows();
     fireEvent.click(await screen.findByRole('button', { name: 'Export' }));
@@ -710,23 +714,26 @@ describe('a line of a Cash book day opens its list on that day, in that shop (is
 
   it('takes the last year in the flat list of Past usage on the steps, over the days taken before (review 2 of #1869)', async () => {
     const reader = { ...me, permissions: (me.permissions ?? []).filter((p) => p !== 'retail.usage.report') } as Me;
+    onSteps();
     show(<UsageHistoryPage />, `/staff/retail/usage-history?as=flat&days=${day}~${day}`, reader);
     await waitFor(() => expect(askedFrom('usageList')).toContain(day));
     fireEvent.click(await screen.findByRole('button', { name: 'Show the last year' }));
     await waitFor(() => expect(String(askedFrom('usageList').at(-1)) < '2025-11-01').toBe(true));
   });
 
-  it.each([['on the steps', me], ['day by day', usual]] as [string, Me][])('forgets the day and shop of the line when Show takes another list of Advances, %s', async (_, who) => {
+  it.each([['on the steps', me], ['day by day', usual]] as [string, Me][])('forgets the day and shop of the line when Show takes another list of Advances, %s', async (how, who) => {
+    const steps = how === 'on the steps';
+    if (steps) onSteps();
     show(<AdvanceList onOpen={nothing} />, at('/staff/retail/advances'), who);
     await waitFor(() => expect(calls.list.some((c) => c.route === 'advances')).toBe(true));
     calls.list.length = 0;
-    if (who === me) {
+    if (steps) {
       fireEvent.click(await screen.findByRole('button', { name: /^Show: / }));
       fireEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /^Repayments/ }));
     } else fireEvent.click(await screen.findByRole('radio', { name: /^Repayments/ }));
-    await waitFor(() => expect(calls.list.some((c) => c.route === (who === me ? 'steps' : 'repayments'))).toBe(true));
+    await waitFor(() => expect(calls.list.some((c) => c.route === (steps ? 'steps' : 'repayments'))).toBe(true));
     expect(window.location.search).not.toMatch(/(^|[?&])(day|branch)=/);
-    const read = calls.list.filter((c) => c.route === (who === me ? 'steps' : 'repayments')).map((c) => c.q);
+    const read = calls.list.filter((c) => c.route === (steps ? 'steps' : 'repayments')).map((c) => c.q);
     expect(read.some((q) => q.from === day || JSON.stringify(q.branchIds) === JSON.stringify([other]))).toBe(false);
   });
 
@@ -785,6 +792,25 @@ describe('By day and By shop, one tap each way (issue #1873)', () => {
     show(<ExpensesReportScreen />, '/staff/retail/expenses-report');
     await waitFor(() => expect(screen.getByRole('button', { name: /^Days: / })).toBeTruthy());
     expect(screen.queryByRole('button', { name: 'By shop' })).toBeNull();
+  });
+
+  it.each([['on the days', 'By shop'], ['on the steps', 'By day']])('says %s %s once in the one sheet of Past purchases on a phone, Grouped chosen', async (how, words) => {
+    vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: nothing, removeEventListener: nothing }));
+    try {
+      if (how === 'on the steps') onSteps();
+      writeView(user, 'restocks', 'grouped');
+      show(<RestocksPage />, '/staff/retail/restocks');
+      fireEvent.click(await waitFor(() => {
+        const icon = document.querySelector<HTMLElement>('[data-tour="list-group-by"]');
+        if (!icon) throw new Error('no sheet yet');
+        return icon;
+      }));
+      const sheet = await screen.findByRole('dialog');
+      await waitFor(() => expect(within(sheet).getByText('More choices')).toBeTruthy());
+      expect(within(sheet).getAllByText(words)).toHaveLength(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it.each(CASH.filter((r) => r[0] !== 'Advances' && r[0] !== 'the Expenses report'))('has the same switch on %s, kept on the phone', async (name, node, path) => {
