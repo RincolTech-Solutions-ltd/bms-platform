@@ -770,8 +770,8 @@ export const restocksPage: Tour = {
   autoStart: false,
   page: '/staff/retail/restocks',
   steps: [
-    { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', title: 'Choose the days', body: 'Tap here to choose the days. The big amount is what you bought in them. Every purchase is kept, even a voided one.' },
-    { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Open a purchase', body: 'Tap a shop, a year, a month or a day to see what is in it. Tap a purchase to see its items. There you can tap Edit, or Correct this purchase if it was entered wrongly.' },
+    { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', optional: true, title: 'Choose the days', body: 'Tap here to choose the days. The big amount is what you bought in them. Every purchase is kept, even a voided one.' },
+    { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Open a purchase', body: 'Tap a line to open it. A purchase shows its items. There you can tap Edit, or Correct this purchase if it was entered wrongly.' },
     { id: 'grouped-view', target: 'list-group-by', module: 'retail', optional: true, title: 'Show and group', body: 'Tap the Show and group icon. Choose Flat list or Grouped, or show only the voided ones. Choose the order of shop, year, month, day, supplier, category and item. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out.' },
   ],
 };
@@ -805,7 +805,7 @@ export const salesPage: Tour = {
   autoStart: false,
   page: '/staff/retail/sales',
   steps: [
-    { id: 'days', target: 'sales-range', module: 'retail', title: 'Choose the days', body: 'Tap here for today, this week, this month or any other days.' },
+    { id: 'days', target: 'sales-range', module: 'retail', optional: true, title: 'Choose the days', body: 'Tap here for today, this week, this month or any other days.' },
     { id: 'paid', target: 'sales-paid', module: 'retail', optional: true, title: 'How it was paid', body: 'Tap Cash, MoMo, Bank or Credit to see only those sales. The big amount follows.' },
     { id: 'group-by', target: 'sales-group-by', module: 'retail', optional: true, title: 'Day by day, or another way', body: 'Tap here to go by shop, year, month, salesperson, category or item instead. More choices has the full order. Choose Day by day to come back.' },
     { id: 'filters', target: 'sales-filters', module: 'retail', title: 'Filter', body: 'Tap Filter to find the sales of one buyer or with one item, or to group them by amount.' },
