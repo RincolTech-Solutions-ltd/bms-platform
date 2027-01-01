@@ -16,7 +16,7 @@ import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { SkeletonList } from '../../../components/states';
-import { formHas, newDayWords, useChanging } from '../../../offline/being-changed';
+import { formHas, newDayWords, newTimeWords, useChanging } from '../../../offline/being-changed';
 import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
@@ -201,7 +201,8 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   const formStands = payableSales(mine).length > 0;
   const ours = useNotSaved((of) => of === draftOf);
   const changing = useChanging(key);
-  const newDay = newDayWords(changing, splitCountsWhenPaid(form, mine), today, holdsAt(me, BACKDATE, changing?.branchId));
+  const todayOnly = splitCountsWhenPaid(form, mine);
+  const newDay = newDayWords(changing, todayOnly, today, holdsAt(me, BACKDATE, changing?.branchId)) ?? newTimeWords(changing, todayOnly ? today : form.paidOn, today);
   const [otherwise, setOtherwise] = useState<readonly AccountAllocation[] | null>(null);
   useFromTheTop(otherwise ?? entries.kept);
   useWhenRestored(draftOf, () => setOtherwise(null));

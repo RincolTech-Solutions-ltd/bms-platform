@@ -129,7 +129,8 @@ export interface OutboxItem {
   /** How many times the server refused this item under its key since a try without an answer (issue #812: a lost entry is Fixed only after two). */
   refusals?: number;
   /** The server's refusal of a failed item, or the last reason a try did not go through. */
-  error?: { code?: string; message: string };
+  /** `time`: refused for when it was made, not for what it says (issue #1829). */
+  error?: { code?: string; message: string; time?: boolean };
   /** A failed item reported to the server (POST /retail/offline-failures), and what a manager decided there. */
   failureId?: string;
   decision?: 'open' | 'retry' | 'discarded' | 'recorded';
@@ -297,6 +298,11 @@ const PAYMENT_KINDS: readonly EntryKind[] = ['sale-payment', 'account-payment', 
 /** A payment that the server refused for certain. Fix leaves it where it is, marked, as one that waits (issue #1829); it goes only as its change is saved or it is discarded. */
 export const refusedPayment = (item: OutboxItem): boolean =>
   item.state === 'failed' && item.entry !== undefined && PAYMENT_KINDS.includes(item.entry.kind) && !mayBeRecorded(item);
+/** How the server's words for such a refusal end, for one that was refused before the phone kept `time`. */
+const AS_TODAY = 'to save it as an entry of today.';
+/** A payment refused for when it was made: with the same time it is refused for ever, so the changed one is an entry of now (issue #1829). */
+export const refusedForItsTime = (item: OutboxItem): boolean =>
+  refusedPayment(item) && (item.error?.time === true || item.error?.message.includes(AS_TODAY) === true);
 /** Its maker may change it where it stands: the server has not got it, for certain. */
 export const mayChange = (item: OutboxItem): boolean => neverSent(item) || refusedPayment(item);
 
@@ -424,7 +430,7 @@ export type SendOutcome =
   | { kind: 'retry'; code?: string; message: string; answered?: boolean; unanswered?: boolean; stayed?: boolean }
   | { kind: 'auth' }
   | { kind: 'held' }
-  | { kind: 'refused'; code?: string; message: string; fix?: OutboxEntry['fix'] };
+  | { kind: 'refused'; code?: string; message: string; time?: boolean; fix?: OutboxEntry['fix'] };
 
 /**
  * A status and body from POST /retail/sales. 2xx sent; 401 the session; 408, 409, 425, 429 and 5xx are tried again later
@@ -519,10 +525,18 @@ export function classifyEntry(status: number, body: unknown, kind?: EntryKind): 
   }
   // A field problem's own words say what is wrong ("That day's till is closed. Ask the owner to enter it."), not the
   // general line above them.
-  const fields = ((body ?? {}) as { errors?: { message?: string }[] }).errors?.map((e) => e.message).filter(Boolean).join(' ');
-  if (read.kind === 'refused' && read.code === 'validation_failed' && fields) return { ...read, message: fields };
+  const errors = ((body ?? {}) as { errors?: { field?: string; code?: string; message?: string }[] }).errors ?? [];
+  const fields = errors.map((e) => e.message).filter(Boolean).join(' ');
+  const time = errors.some((e) => TIME_CODES.includes(e.code ?? '') || e.field === 'offline.online_as_of') ? { time: true } : {};
+  if (read.kind === 'refused' && read.code === 'validation_failed' && fields) return { ...read, message: fields, ...time };
   return read;
 }
+
+/**
+ * The server's codes for an entry whose time it does not take (OfflineEntry.java): the phone's clock was behind, or it was kept for too long. One made before the phone
+ * was ever online has no code of its own, only the field. A day whose till is closed (`offline_day_closed`) is none of these: that time is right, and is not changed.
+ */
+const TIME_CODES = ['offline_clock_behind', 'offline_entry_too_old'];
 
 /** The first entry under the key is saved and this one is not (issue #1576): the server's own words for it say nothing to a shopkeeper. */
 export const KEY_REUSED_CODE = 'idempotency_key_reused';
@@ -575,7 +589,7 @@ export function applyOutcome(item: OutboxItem, outcome: SendOutcome, now: number
     case 'refused':
       if (outcome.code === DISCARDED_CODE) return markDiscarded(item, now, outcome.message);
       return {
-        ...item, state: 'failed', attempts: item.attempts + 1, refusals: (item.refusals ?? 0) + 1, error: { code: outcome.code, message: outcome.message }, decision: undefined, failureId: undefined,
+        ...item, state: 'failed', attempts: item.attempts + 1, refusals: (item.refusals ?? 0) + 1, error: { code: outcome.code, message: outcome.message, ...(outcome.time ? { time: true } : {}) }, decision: undefined, failureId: undefined,
         // Issue #870: what Fix opens may be narrowed by the answer, as a list's rows the server skipped.
         ...(outcome.fix && item.entry ? { entry: { ...item.entry, fix: outcome.fix } } : {}),
       };

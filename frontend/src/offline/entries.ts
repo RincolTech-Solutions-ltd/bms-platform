@@ -1,6 +1,6 @@
 import type { WholesaleSaved } from '../api/retail';
 import { formatMinor } from '../components/money';
-import { provisionalNumber, sinceWords, type EntryKind, type OutboxEntry, type OutboxItem } from './outbox';
+import { provisionalNumber, refusedForItsTime, sinceWords, type EntryKind, type OutboxEntry, type OutboxItem } from './outbox';
 import { reachWords } from './not-the-internet';
 
 // The other daily forms kept on the phone while offline (issue #812, ADR-067 decision 13): what route each goes to, its name
@@ -242,13 +242,16 @@ export function formDay(draft: unknown): string | undefined {
 /**
  * The outbox item of an entry that was changed in its form while it waited on the phone (issue #1741). It was made when `old` was: it keeps that time, the
  * server's time when the phone was last online then, and the day fields, so it is recorded on that day and before what came after it. Another day chosen
- * in the form is a new choice: then it is dated now, with that day in it. A count says itself when it was made (`madeAt`).
+ * in the form is a new choice: then it is dated now, with that day in it. So is a payment that the server refused for its time (issue #1829): the same time
+ * would be refused again. A count says itself when it was made (`madeAt`). `now`: see `savedNow`.
  */
-export function changedEntry(old: OutboxItem, spec: EntrySpec & { scope: string }, nowOnlineAsOf?: string): OutboxItem {
-  const same = formDay(spec.fix?.draft) === formDay(old.entry?.fix?.draft);
+export function changedEntry(old: OutboxItem, spec: EntrySpec & { scope: string }, nowOnlineAsOf?: string, now = new Date()): OutboxItem {
+  const same = !refusedForItsTime(old) && formDay(spec.fix?.draft) === formDay(old.entry?.fix?.draft);
   const was = old.entry?.body ?? {};
   const first = (was.offline as { online_as_of?: string } | undefined)?.online_as_of;
-  const item = offlineEntry({ ...spec, now: spec.madeAt ?? (same ? new Date(old.occurredAt) : new Date()), onlineAsOf: spec.onlineAsOf ?? (same ? first : nowOnlineAsOf) });
+  const made = offlineEntry({ ...spec, now: spec.madeAt ?? (same ? new Date(old.occurredAt) : now), onlineAsOf: spec.onlineAsOf ?? (same ? first : nowOnlineAsOf) });
+  // It may go at once by the clock of this phone, which may be behind the time it is given.
+  const item = { ...made, nextAttemptAt: Math.min(made.nextAttemptAt, Date.now()) };
   if (!item.entry || UNDATED_KINDS.includes(spec.kind)) return item;
   const dates = [...new Set([...DATE_FIELDS, ...DAY_FIELDS])];
   const from = same ? was : spec.body;

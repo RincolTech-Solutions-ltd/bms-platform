@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from '
 import { droppedConnection } from '../api/client';
 import { APP_UPDATING } from '../api/retail-errors';
 import { forgetKey, keyMayBeRecorded, refusedStatus, SENT_EARLIER, SENT_EARLIER_WORDS, sentTooLongAgo } from '../api/sent-keys';
+import { serverTimeNow } from '../app/tab-work';
 import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
 import { DATE_FIELDS, DAY_FIELDS, changedEntry, formDay, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
@@ -17,6 +18,17 @@ import { Amounts } from '../components/Amounts';
 // The daily forms with no network (issue #812, ADR-067 decision 13): a form saves through `useEntrySave`, which sends it as
 // always while online and keeps it on the phone when the phone is offline or the network drops with no answer. The form
 // then shows `KeptOnPhone` in its place: what was kept and its state, plainly, until it is sent.
+
+/**
+ * Now, for a payment that is changed and saved as a new one (issue #1829). It goes from the outbox, so with a time, also online. Online the server was heard just now, so by its
+ * time too: with a phone clock that is still behind, the time of the phone would be refused again. Offline it is the phone's, as for any new entry.
+ */
+function savedNow(offline: Offline): Date {
+  const phone = Date.now();
+  if (!offline.connectivity.online()) return new Date(phone);
+  const heard = Date.parse(lastOnline(offline.catalogue?.pricesAsOf) ?? '');
+  return new Date(Math.max(phone, Number.isNaN(heard) ? 0 : heard, serverTimeNow() ?? 0));
+}
 
 /** `formKey`: the key of the form's draft, for a form that sends its entry under another one. */
 type FormEntry = Omit<EntrySpec, 'branchName'> & { formKey?: string };
@@ -220,7 +232,7 @@ export function useEntrySave(): EntrySave {
       });
       let item: OutboxItem;
       try {
-        item = old ? changedEntry(old, { ...spec, branchName: branchName(spec.branchId), scope: offline.scope }, lastOnline(offline.catalogue?.pricesAsOf)) : make();
+        item = old ? changedEntry(old, { ...spec, branchName: branchName(spec.branchId), scope: offline.scope }, lastOnline(offline.catalogue?.pricesAsOf), savedNow(offline)) : make();
       } catch (e) {
         // Online, an entry that cannot be made for the phone is still sent as it always was; offline there is nothing to send.
         if (old || !offline.connectivity.online()) throw e;

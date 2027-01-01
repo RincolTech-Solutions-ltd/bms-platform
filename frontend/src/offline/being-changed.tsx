@@ -5,7 +5,7 @@ import { whatItIs } from '../areas/staff/retail/entry-nouns';
 import { Amounts } from '../components/Amounts';
 import { formDay } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
-import { beingChanged, changedBy, type OutboxItem } from './outbox';
+import { beingChanged, changedBy, refusedForItsTime, type OutboxItem } from './outbox';
 import type { SyncSnapshot } from './sync-engine';
 
 // Issue #1741: an entry that waits on the phone and is being changed in its form. It stays in the outbox as it was, so it is as safe as while it waited,
@@ -14,8 +14,8 @@ import type { SyncSnapshot } from './sync-engine';
 /** The entry that the form with `key` is changing; undefined for a form that makes a new one. */
 export const useChanging = (key: string): OutboxItem | undefined => ((i) => (i && beingChanged(i) ? i : undefined))(changedBy(useOutbox().items, key));
 
-/** The day of that entry, which its form keeps without asking why; undefined for a new entry. */
-export const useOwnDay = (key: string): string | undefined => formDay(useChanging(key)?.entry?.fix?.draft);
+/** The day of that entry, which its form keeps without asking why; undefined for a new entry, and for one refused for its time, which is saved as a new one (issue #1829). */
+export const useOwnDay = (key: string): string | undefined => ((i) => (i && !refusedForItsTime(i) ? formDay(i.entry?.fix?.draft) : undefined))(useChanging(key));
 
 /** The outbox without what the forms with `keys` are changing: an amount being put right does not count against itself. */
 export const withoutOwn = (outbox: SyncSnapshot, ...keys: (string | null | undefined)[]): SyncSnapshot =>
@@ -64,6 +64,15 @@ export function newDayWords(changing: OutboxItem | undefined, todayOnly: boolean
   return `The money was taken on ${showDayMonth(first)}. If you save the change, the payment is dated today. ${
     !stays ? `${LEAVE_IT} would be refused, because that day cannot be kept.`
       : `To keep the first day, tap ${LEAVE_IT}.${mayBackdate ? '' : ' It must be sent today: tomorrow that day is too far back.'}`}`;
+}
+
+/**
+ * For a payment that the server refused for when it was made (issue #1829): the changed one is an entry of now. `day`: the day its form gives it, also where the form shows
+ * none. Undefined for any other change, which keeps the time of the first one.
+ */
+export function newTimeWords(changing: OutboxItem | undefined, day: string, today: string): string | undefined {
+  if (!changing || !refusedForItsTime(changing)) return undefined;
+  return day === today ? 'It will be saved as an entry of today.' : `It will be dated ${showDayMonth(day)}. Check the date before you save it.`;
 }
 
 /** At the top of a form that changes a waiting entry: which one, that it waits for Save, and the way to leave it. `onLeft`: for a form that keeps no draft; `note`: what else the change does. */

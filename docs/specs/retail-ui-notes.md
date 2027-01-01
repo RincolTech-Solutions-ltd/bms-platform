@@ -2070,6 +2070,9 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   as one that waits does. The list says "Not recorded: ... You are changing this entry. It is not sent until you save the change.", with **Fix**, **Leave as it
   was** and **Discard**. The note in its form says "You are changing a payment of UGX 300 that was not recorded. It is not sent until you save the change.",
   with **Leave as it was**: it is then refused as before, and only **Send again** sends it. Saving puts the changed one in its place in one step.
+  A payment refused for when it was made (the phone's clock was behind, it was kept for too long, or the phone was never online before) is saved as an entry of
+  now, or it would be refused again. The note says "It will be saved as an entry of today.", or, when the form gives an earlier day, "It will be dated 7 Dec. Check
+  the date before you save it." After any other refusal the change keeps the time of the first one, with no such line.
   **A payment that has no form** is named in the place of the form, with **Discard** ("Discard this payment?", **Discard it**, **Keep it**;
   `offline/not-saved.tsx`): "A payment of UGX 300 (cash) is not saved. This sale owes nothing more." The page works it out each time from what is on the phone
   and what is owed now, so it is the same in every tab and after the app was closed. A payment that is being changed does not count against what is owed. Other reasons:

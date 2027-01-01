@@ -27,6 +27,7 @@ import { UsagePage } from '../areas/staff/retail/usage';
 import { AddWithdrawalScreen } from '../areas/staff/retail/withdrawals';
 import { ENTRY_ANSWER_MS, NoAnswer, rememberOnline } from './connectivity';
 import { offlineEntry, type EntrySpec } from './entries';
+import { applyOutcome, classifyEntry } from './outbox';
 import { EntryState } from './entry-state';
 import { OfflineProvider, useOutbox } from './offline-context';
 import { testOffline } from './test-kit';
@@ -582,6 +583,127 @@ describe('Fix while the page of the form is open and something else stands in th
       await act(async () => void fireEvent.click(page().getByRole('button', { name: 'Discard it' })));
       await waitFor(() => expect(phone.items()).toEqual([]));
       expect(lines()).toEqual([]);
+    });
+
+    // Third review of #1830: with the time of the first one the change was refused again, for ever.
+    describe('a payment refused for its time', () => {
+      const HOUR = 3_600_000;
+      const AS_TODAY = 'It will be saved as an entry of today.';
+      const before = (hours: number) => new Date(Date.now() - hours * HOUR);
+      const problem = (field: string, code: string, message: string) => ({ code: 'validation_failed', detail: 'Test refusal.', errors: [{ field, code, message }] });
+      const BEHIND = { why: 'the clock of the phone was behind', made: 5, asOf: 2, body: problem('offline.occurred_at', 'offline_clock_behind', 'Test clock.') };
+      const OLD = { why: 'it was kept for 9 days', made: 9 * 24, asOf: 9 * 24 + 1, body: problem('offline.occurred_at', 'offline_entry_too_old', 'Test age.') };
+      const NEVER = { why: 'the phone was never online before it', made: 5, asOf: undefined, body: problem('offline.online_as_of', 'invalid', 'Test never online.') };
+      const CLOSED = { why: 'the till of its day is closed', made: 20, asOf: 21, body: problem('offline.occurred_at', 'offline_day_closed', 'Test closed.') };
+      const OTHER = { why: 'the amount is too much', made: 20, asOf: 21, body: problem('amount_minor', 'payment_exceeds_balance', 'Test amount.') };
+      type Why = typeof BEHIND | typeof NEVER;
+      const dayOf = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(at);
+      const seller = { ...me, permissions: me.permissions?.filter((p) => p !== 'retail.entry.backdate') } as Me;
+      /** Kept offline at that time, sent, and refused by the server with that answer. */
+      const refusedFor = async (phone: Phone, what: (typeof EACH)[number]['what'], { made, asOf, body }: Why, old = false) => {
+        const { draft } = drafted(what);
+        const day = dayOf(before(made));
+        const dated = what.kind === 'repayment' ? { ...draft, date: day } : { ...draft, paidOn: day };
+        const path = what.kind === 'sale-payment' ? '/api/v1/retail/sales/sale-1/payments' : what.kind === 'account-payment' ? '/api/v1/retail/customers/c1/payments' : '/api/v1/retail/advances/a1/repayments';
+        const entry = offlineEntry({
+          kind: what.kind, path, key: 'k-wait', scope: phone.scope, branchId: branch, branchName: 'Test Shop A', amountMinor: 300, now: before(made), onlineAsOf: asOf === undefined ? undefined : before(asOf).toISOString(),
+          body: { amount_minor: 300, method: 'cash', ...(what.kind === 'repayment' ? { branch_id: branch } : { paid_on: day }) }, fix: { to: what.to, draftName: what.name, draft: dated },
+        });
+        const failed = applyOutcome(entry, classifyEntry(422, body, what.kind), Date.now());
+        expect(failed.state).toBe('failed');
+        // As the version before kept it: with the words of the server and nothing else.
+        await phone.store.putItem(old ? { ...failed, error: { code: 'validation_failed', message: 'Test. Fix it on the phone to save it as an entry of today.' } } : failed);
+        await act(() => phone.engine.load());
+        return entry;
+      };
+      const pageAs = (who: Me, page: ReactElement) => <StaffContext.Provider value={{ me: who, branch, chooseBranch: () => true }}>{page}</StaffContext.Provider>;
+      const note = async () => (await page().findByTestId('being-changed')).textContent;
+      const saveIt = async (phone: Phone) => {
+        await submit(/^Save (payment|repayment)/);
+        await waitFor(() => expect(ids(phone)).not.toContain('k-wait'));
+        expect(phone.items()).toHaveLength(1);
+        const [item] = phone.items();
+        return { item: item!, offline: item!.entry?.body.offline as { occurred_at: string; online_as_of?: string } };
+      };
+      /** As the server judges the two times (OfflineEntry.java). */
+      const taken = ({ occurred_at, online_as_of }: { occurred_at: string; online_as_of?: string }) =>
+        online_as_of !== undefined && Date.parse(occurred_at) >= Date.parse(online_as_of) - 120_000 && Date.parse(occurred_at) > Date.now() - 7 * 24 * HOUR;
+      const olderSale = { ...sale, sale_date: daysBefore(today, 20) };
+      const pageOf = (what: (typeof EACH)[number]['what'], at: () => ReactElement) => (what.kind === 'sale-payment' ? <PaySaleAction sale={olderSale} read={{ dataUpdatedAt: Date.now() } as never} /> : at());
+      beforeEach(() => {
+        const open = [{ sale_id: 'sale-1', sale_no: 'T-1', branch_id: branch, sale_date: olderSale.sale_date, total_minor: 900, balance_minor: 900 }];
+        Object.assign(retail, { customerBalance: async () => ({ customer_id: 'c1', balance_minor: 900, open_sales: open }) });
+      });
+
+      const CASES = EACH.flatMap((e) => [BEHIND, OLD, NEVER].flatMap((w) => [true, false].map((net) => ({ ...e, w, why: w.why, net }))));
+      it.each(CASES)('$on, $why, online: $net: the change is an entry of now', async ({ what, at, w, net }) => {
+        const phone = phoneOf(net);
+        const first = await refusedFor(phone, what, w);
+        const heard = new Date(Date.now() - 60_000);
+        rememberOnline(heard.toUTCString());
+        open(phone, pageAs(seller, pageOf(what, at)), branch, undefined, what.to);
+        await fixOf('k-wait');
+        // Nobody sees a date in the form of a repayment, so the form says the day. A payment shows its date, and says so when it is an earlier one.
+        const earlier = what.kind !== 'repayment' && w === OLD;
+        expect(await note()).toContain(earlier ? 'It will be dated 7 Dec. Check the date before you save it.' : AS_TODAY);
+        if (what.kind === 'repayment') expect(page().queryByText('Date')).toBeNull();
+        const from = Date.now();
+        const { item, offline } = await saveIt(phone);
+        expect(Date.parse(offline.occurred_at)).toBeGreaterThanOrEqual(from);
+        expect(item.occurredAt).toBe(offline.occurred_at);
+        expect(offline.online_as_of).toBe(new Date(Math.floor(heard.getTime() / 1000) * 1000).toISOString());
+        expect(taken(offline)).toBe(true);
+        expect(taken(first.entry?.body.offline as never)).toBe(false);
+        expect(item.entry?.body.paid_on).toBe(what.kind === 'repayment' ? undefined : dayOf(before(w.made)));
+        expect(item.nextAttemptAt).toBeLessThanOrEqual(Date.now());
+      });
+
+      it.each(EACH)('$on, with a phone clock that is still behind: online it is saved by the time of the server, and may go at once', async ({ what, at }) => {
+        const phone = phoneOf(true);
+        await refusedFor(phone, what, BEHIND);
+        const server = Math.floor(Date.now() / 1000) * 1000 + 3 * HOUR;
+        rememberOnline(new Date(server).toUTCString());
+        open(phone, pageAs(seller, pageOf(what, at)), branch, undefined, what.to);
+        await fixOf('k-wait');
+        const { item, offline } = await saveIt(phone);
+        expect([offline.occurred_at, offline.online_as_of]).toEqual([new Date(server).toISOString(), new Date(server).toISOString()]);
+        expect(item.nextAttemptAt).toBeLessThanOrEqual(Date.now());
+      });
+
+      it.each(EACH)('$on, refused by the version before: its words are enough', async ({ what, at }) => {
+        const phone = phoneOf();
+        await refusedFor(phone, what, BEHIND, true);
+        open(phone, pageAs(seller, pageOf(what, at)), branch, undefined, what.to);
+        await fixOf('k-wait');
+        expect(await note()).toContain(AS_TODAY);
+        expect(taken((await saveIt(phone)).offline)).toBe(true);
+      });
+
+      it.each(EACH.flatMap((e) => [CLOSED, OTHER].flatMap((w) => [true, false].map((net) => ({ ...e, w, why: w.why, net })))))('$on, $why, online: $net: the change keeps its own time', async ({ what, at, w, net }) => {
+        const phone = phoneOf(net);
+        const first = await refusedFor(phone, what, w);
+        open(phone, pageAs(seller, pageOf(what, at)), branch, undefined, what.to);
+        await fixOf('k-wait');
+        expect(await note()).not.toMatch(/entry of today|Check the date/);
+        const { item, offline } = await saveIt(phone);
+        expect(offline).toEqual(first.entry?.body.offline);
+        expect(item.occurredAt).toBe(first.occurredAt);
+        expect(item.entry?.body.paid_on).toBe(first.entry?.body.paid_on);
+      });
+
+      it('a repayment, by someone who may enter earlier days: the old day is asked a reason, as for a new one, and today needs none', async () => {
+        const phone = phoneOf(true);
+        const { what, at } = EACH[2]!;
+        await refusedFor(phone, what, OLD);
+        open(phone, at(), branch, undefined, what.to);
+        await fixOf('k-wait');
+        expect(await note()).toContain('It will be dated 7 Dec. Check the date before you save it.');
+        const why = page().getByLabelText(/^Why an earlier date/);
+        fireEvent.change(why, { target: { value: 'Test reason' } });
+        const { item } = await saveIt(phone);
+        expect(item.entry?.body).toMatchObject({ paid_on: dayOf(before(OLD.made)), date_reason: 'Test reason' });
+        expect(taken(item.entry?.body.offline as never)).toBe(true);
+      });
     });
 
     it('on an account whose figures cannot be read: the payment is named all the same', async () => {

@@ -36,7 +36,7 @@ import { showDate } from './transfers';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
-import { useOwnDay } from '../../../offline/being-changed';
+import { newTimeWords, useChanging, useOwnDay } from '../../../offline/being-changed';
 import { KeptOnPhone, NotSaved, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave } from '../../../offline/keep-entry';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { keptWords, type Kept } from '../../../offline/entries';
@@ -253,6 +253,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const bad = draft.amount.trim() !== '' && problem !== null;
   const wrong = left && bad;
   const entry = useEntryDate(branchId, draft.date, draft.dateReason, false, useOwnDay(key));
+  const newTime = newTimeWords(useChanging(key), entries.offlineMode ? today : entry.day, today);
   const built = { branch_id: branchId, amount_minor: amountOrNull(draft.amount) ?? 0, method: draft.method, ...(entries.offlineMode ? {} : dateFields(entry, 'paid_on')) };
   const again = sentAs<typeof built>(key, draft);
   // success-screen: the Saved panel replaces the form
@@ -297,7 +298,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const thisEntry = { save, formKey: key, onClear: () => { discard(); save.reset(); }, children: 'This is a new repayment' };
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
-      <SentEarlier {...thisEntry} />
+      <SentEarlier {...thisEntry} changeNote={newTime} />
       {entries.offlineMode && <OfflineFormNote what="repayment" />}
       {entries.offlineMode && <p className="hint" data-testid="repay-offline-list">Offline you repay an advance this phone last loaded, or one saved on this phone: that repayment is sent after the advance.</p>}
       <PaymentNotSaved items={notSaved} because={(i) => (owes(isFor(i)) ? FORM_NOT_HERE : REPAID)} />

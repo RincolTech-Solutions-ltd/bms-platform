@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { formHas, newDayWords, useChanging } from '../../../offline/being-changed';
+import { formHas, newDayWords, newTimeWords, useChanging } from '../../../offline/being-changed';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { useEffect, useRef, useState } from 'react';
 import { RETAIL_CURRENCY, RetailError, isWaiting, retail, type Sale } from '../../../api/retail';
@@ -108,7 +108,7 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
   // Issue #1055 (ADR-152): offline, or when the network drops, the payment is kept on the phone and keeps the day it was taken.
   const entries = useEntrySave();
   const changing = useChanging(key);
-  const newDay = newDayWords(changing, todayOnly, today, holdsAt(me, BACKDATE, changing?.branchId));
+  const newDay = newDayWords(changing, todayOnly, today, holdsAt(me, BACKDATE, changing?.branchId)) ?? newTimeWords(changing, todayOnly ? today : form.paidOn, today);
   // A second press before the first request has started must not send a second one: the ref answers at once, the mutation state a render later.
   const sending = useRef(false);
   useKeptShown(entries.kept !== null, onKept);
