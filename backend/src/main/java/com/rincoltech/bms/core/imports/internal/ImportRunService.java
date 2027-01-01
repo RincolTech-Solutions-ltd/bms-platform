@@ -601,9 +601,9 @@ class ImportRunService implements ImportRuns {
         });
     }
 
-    /** The run's version, for the subject of its import_commit request; empty when the business holds no such run. */
+    /** The run's version under its lock, for the approval of its import_commit request; empty when the business holds no such run. */
     Optional<Integer> version(UUID runId) {
-        return jdbc.sql("SELECT version FROM import_runs WHERE id = ?")
+        return jdbc.sql("SELECT version FROM import_runs WHERE id = ? FOR UPDATE")
                 .param(runId)
                 .query(Integer.class)
                 .optional();

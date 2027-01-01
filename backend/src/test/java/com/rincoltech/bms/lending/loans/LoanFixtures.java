@@ -2,6 +2,7 @@ package com.rincoltech.bms.lending.loans;
 
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.testsupport.HeldLocks;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -206,5 +207,38 @@ public abstract class LoanFixtures extends IntegrationTest {
                 .getBody()
                 .get("id")
                 .asString();
+    }
+
+    /** Any change of the loan saved by another transaction: what it is does not matter to an approval, only that it moved. */
+    protected static final String LOAN_CHANGED = "UPDATE lending_loans SET version = version + 1 WHERE id = ?";
+
+    /**
+     * Issue #1838: the approval arrives while {@code change} of the subject is being saved. It waits for it, and then ends stale
+     * without doing what was asked of the subject as it was.
+     */
+    protected void staleBehind(String change, String id, String approval, UUID checker, String perms) throws Exception {
+        ResponseEntity<JsonNode> decided = HeldLocks.answeredAfter(
+                change,
+                UUID.fromString(id),
+                () -> send(
+                        HttpMethod.POST,
+                        "/api/v1/approvals/" + approval + "/approve",
+                        as(checker, perms, "*", null),
+                        Map.of("note", "Checked")));
+        assertStale(decided, approval);
+    }
+
+    protected static void assertStale(ResponseEntity<JsonNode> decided, String approval) {
+        org.assertj.core.api.Assertions.assertThat(decided.getStatusCode().value())
+                .as("%s", decided.getBody())
+                .isEqualTo(422);
+        org.assertj.core.api.Assertions.assertThat(decided.getBody().get("code").asString())
+                .isEqualTo("subject_changed");
+        org.assertj.core.api.Assertions.assertThat(TestDatabase.owner()
+                        .sql("SELECT status FROM approval_requests WHERE id = ?::uuid")
+                        .param(approval)
+                        .query(String.class)
+                        .single())
+                .isEqualTo("stale");
     }
 }

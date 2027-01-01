@@ -91,9 +91,10 @@ class GatewayReversalAction implements ApprovalAction {
         return false;
     }
 
+    /** The order first and then what holds its money, the order {@link #execute} takes them in. */
     @Override
     public Optional<Integer> subjectVersion(UUID subjectId) {
-        return intents.find(subjectId).flatMap(targets::version);
+        return intents.lock(subjectId).flatMap(i -> targets.version(i, true));
     }
 
     /**

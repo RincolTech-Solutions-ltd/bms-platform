@@ -9,7 +9,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 /** A test that holds a database lock in a connection of its own while a request waits for it (issues #1637, #1698, #1704). */
@@ -41,6 +43,20 @@ public final class HeldLocks {
                 request,
                 "SELECT count(*) FROM pg_stat_activity a, unnest(pg_blocking_pids(a.pid)) AS ahead(pid)"
                         + " WHERE ? = ANY (pg_blocking_pids(ahead.pid))");
+    }
+
+    /**
+     * The answer to a request that arrives while another transaction has made {@code change} and not saved it yet. The change is
+     * saved once the request waits for it, so what the request read before is what the change replaced (issue #1838).
+     */
+    public static <T> T answeredAfter(String change, UUID id, Supplier<T> request) throws Exception {
+        try (Connection other = TestDatabase.ownerDataSource().getConnection()) {
+            other.setAutoCommit(false);
+            run(other, change, id);
+            CompletableFuture<T> waiting = sentAndWaitingFor(other, request);
+            other.commit();
+            return waiting.get(20, TimeUnit.SECONDS);
+        }
     }
 
     private static <T> CompletableFuture<T> sentAndWaiting(Connection holder, Supplier<T> request, String waiting)

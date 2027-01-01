@@ -532,6 +532,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   locked, so a change being saved is never sent on the old approval. `/staff/approvals#approval-<id>` stands on that request, of any branch (`requestAnchor`, `retail/ui.tsx`).
   With very large text a `LineTable` keeps the price under its quantity. Tests: `RetailTradePurchasingIT`, `purchasing-pages.dom.test.tsx`,
   `approvals.dom.test.tsx`, `layout/phone-faults.layout.test.ts`.
+- **Built (an approval is never carried out on something that changed at that moment, issue #1838, FR-APR-08, ADR-015 addendum):** no migration, no API
+  change. `ApprovalAction.subjectVersion` reads the version under the row's lock, in the order `execute` takes its locks: a new action with a version does
+  the same. Without a lock only where `execute` refuses every such change itself (return void, held payments, actions without a version). Tests: one race
+  of two transactions per kind, `HeldLocks.answeredAfter`.
 - **Built (slow movers on Stock health, issue #414, FR-RET-64):** reports only, no migration, no permission: `slow_movers` in
   `GET /retail/reports/stock-health` (items that sold in the branch in the last 90 days but would take more than the business's
   `slow_mover_months`, default 4, to sell at that pace, or sold under `slow_mover_min_sold`, default 0 meaning off; apart from dead

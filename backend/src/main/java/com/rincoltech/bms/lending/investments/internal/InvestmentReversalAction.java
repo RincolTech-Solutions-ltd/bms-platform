@@ -53,7 +53,7 @@ class InvestmentReversalAction implements ApprovalAction {
 
     @Override
     public Optional<Integer> subjectVersion(UUID subjectId) {
-        return repo.txn(subjectId).flatMap(t -> repo.find(t.investmentId())).map(Inv::version);
+        return repo.txn(subjectId).flatMap(t -> repo.lock(t.investmentId())).map(Inv::version);
     }
 
     @Override

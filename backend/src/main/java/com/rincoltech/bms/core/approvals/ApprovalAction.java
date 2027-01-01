@@ -95,6 +95,11 @@ public interface ApprovalAction {
     /**
      * The subject's current version, or empty when it no longer exists. Compared with the version
      * stored at request time: a difference marks the request {@code stale} (FR-APR-08).
+     *
+     * <p>Called in the approval's transaction, right before {@link #execute}. An action that reads a version reads it under the
+     * row's lock ({@code FOR UPDATE}), and takes the locks in the order {@link #execute} takes them: read without it, a change
+     * that commits before {@link #execute} gets the lock would be carried out on the approval of what it replaced (issue #1838).
+     * Only an action whose {@link #execute} refuses every such change by itself, under its own locks, reads it without one.
      */
     Optional<Integer> subjectVersion(UUID subjectId);
 

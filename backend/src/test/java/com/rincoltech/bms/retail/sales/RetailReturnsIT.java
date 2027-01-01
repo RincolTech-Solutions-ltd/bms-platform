@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.retail.RetailTestSupport;
+import com.rincoltech.bms.testsupport.HeldLocks;
 import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.Statement;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -1666,5 +1668,37 @@ class RetailReturnsIT extends IntegrationTest {
         switchOff(product);
         ResponseEntity<JsonNode> r = ret(s, List.of(line(l, "1", "restock")), "cash");
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    /** Issue #1838: another return of the sale is being saved while a large one is approved: the large one is not made. */
+    @Test
+    void aReturnWaitsForAnotherBeingSavedAndFindsTheSaleChanged() throws Exception {
+        UUID s = cashSale(hq, "20", null);
+        UUID l = lineOf(s, 0);
+        threshold(500);
+        ResponseEntity<JsonNode> big = ret(s, List.of(line(l, "6", "restock")), "cash");
+        assertThat(big.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        String approval = big.getBody().get("approval_id").asString();
+        RetailTestSupport checker = new RetailTestSupport(http, t);
+        try (Connection holder = TestDatabase.ownerDataSource().getConnection()) {
+            holder.setAutoCommit(false);
+            // The small return has locked the sale and stands still at the stock of the item.
+            HeldLocks.run(
+                    holder,
+                    "SELECT 1 FROM retail_stock_balances WHERE branch_id = ? AND product_id = ? FOR UPDATE",
+                    hq,
+                    product);
+            CompletableFuture<ResponseEntity<JsonNode>> small =
+                    HeldLocks.sentAndWaitingFor(holder, () -> ret(s, List.of(line(l, "1", "restock")), "cash"));
+            CompletableFuture<ResponseEntity<JsonNode>> approving = HeldLocks.sentAndWaitingBehind(
+                    holder, () -> decide(approval, checker, RETURNER + ",core.approvals.read"));
+            holder.rollback();
+            ResponseEntity<JsonNode> made = small.get(20, TimeUnit.SECONDS);
+            assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
+            ResponseEntity<JsonNode> decided = approving.get(20, TimeUnit.SECONDS);
+            assertThat(decided.getStatusCode()).as("%s", decided.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+            assertThat(decided.getBody().get("code").asString()).isEqualTo("subject_changed");
+        }
+        assertThat(api.get("/sales/" + s + "/returns", RETURNER).getBody()).hasSize(1);
     }
 }
