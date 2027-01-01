@@ -226,7 +226,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
       // Every day was the levels' start, not a choice: the days go back to the usual 30, so the unpaged list never sums all of history.
       if (days && days.from === '' && (days.name === undefined || byLevels)) {
         const usual = reportChoices(today).find((c) => c.label === 'Last 30 days');
-        if (usual) days.set({ from: usual.from, to: usual.to }, usual.label, { push: false });
+        if (usual) days.set({ from: usual.from, to: usual.to }, usual.label, byLevels ? { push: false } : undefined);
       }
     },
   };
