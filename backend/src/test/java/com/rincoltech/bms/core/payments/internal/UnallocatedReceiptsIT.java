@@ -998,6 +998,9 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         ResponseEntity<JsonNode> late = decide(approval, "approve");
         assertThat(late.getStatusCode().value()).as("%s", late.getBody()).isEqualTo(409);
         assertThat(late.getBody().get("code").asString()).isEqualTo("payment_not_held");
+        assertThat(late.getBody().get("detail").asString())
+                .isEqualTo(
+                        "The payment changed after approval was asked for, so its money can no longer be used or refunded here.");
         assertThat(receiptRow(receipt).get("status")).isEqualTo("open");
         assertThat(repayments(target)).isEmpty();
     }
@@ -1664,6 +1667,8 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         ResponseEntity<JsonNode> r = decide(approval, "approve");
         assertThat(r.getStatusCode().value()).as("%s", r.getBody()).isEqualTo(409);
         assertThat(r.getBody().get("code").asString()).isEqualTo("receipt_changed");
+        assertThat(r.getBody().get("detail").asString())
+                .isEqualTo("The amount or currency is not the one this request was made for.");
         assertThat(receiptRow(receipt).get("status")).isEqualTo("open");
         assertThat(unallocatedLiability()).isEqualTo(520_000);
     }

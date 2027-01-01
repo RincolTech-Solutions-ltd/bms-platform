@@ -234,6 +234,7 @@ class RetailApprovalRulesIT extends IntegrationTest {
         ResponseEntity<JsonNode> late = approve(id, checker, CHECKER);
         assertThat(late.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(late.getBody().get("code").asString()).isEqualTo("stock_moved");
+        assertReason(id, late, "The quantity of Test Product AR-1 is 16 u-ar-1 now, not 17.");
         assertThat(approval(id, api, MAKER).getBody().get("status").asString()).isEqualTo("stale");
         assertThat(stock()).isEqualByComparingTo("16");
     }
@@ -290,7 +291,102 @@ class RetailApprovalRulesIT extends IntegrationTest {
                 .isEqualTo("stale");
         assertThat(count("SELECT count(*) FROM retail_expenses WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
-        assertThat(late.getBody().get("detail").asString()).doesNotContainIgnoringCase("again");
+        assertReason(id, late, "This category or item is switched off.");
+    }
+
+    /** Whoever asked keeps exactly this, and the approver reads the same. */
+    void assertReason(String approval, ResponseEntity<JsonNode> refused, String whole) {
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(refused.getBody().get("detail").asString()).isEqualTo(whole);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT decision_note FROM approval_requests WHERE id = ?::uuid AND status = 'stale'")
+                        .param(approval)
+                        .query(String.class)
+                        .single())
+                .isEqualTo(whole);
+    }
+
+    /**
+     * Second review of #1840: an expense is a new record each time, so the reason kept says what happened and never what to do,
+     * whatever refused it. The form keeps its own sentence, with the advice.
+     */
+    @Test
+    void theReasonKeptForAnExpenseSaysTheFactAndNeverWhatToDo() {
+        rule("retail_expense", true, 0);
+        RetailTestSupport checker = new RetailTestSupport(http, t);
+        UUID[] ci = cb.categoryWithItem("Repairs", "Door lock", false);
+        UUID[] other = cb.categoryWithItem("Transport", "Boda fare", false);
+        UUID party = cb.party("Test Beneficiary 01", "other");
+
+        String needsWords = ask(ci, null);
+        change("UPDATE retail_expense_items SET requires_explanation = true WHERE id = ?", ci[1]);
+        assertReason(
+                needsWords,
+                approve(needsWords, checker, CHECKER),
+                "This item needs a few words on what the money was for, and the request has none.");
+        change("UPDATE retail_expense_items SET requires_explanation = false WHERE id = ?", ci[1]);
+
+        // A field error says its own words, not that one or more fields are invalid.
+        String gone = ask(ci, party);
+        change("UPDATE retail_cash_parties SET active = false WHERE id = ?", party);
+        assertReason(gone, approve(gone, checker, CHECKER), "No such active beneficiary.");
+
+        String moved = ask(ci, null);
+        TestDatabase.owner()
+                .sql("UPDATE approval_requests SET payload = jsonb_set(payload, '{category_id}', to_jsonb(?::text))"
+                        + " WHERE id = ?::uuid")
+                .params(other[0].toString(), moved)
+                .update();
+        assertReason(moved, approve(moved, checker, CHECKER), "This item is not in that category.");
+
+        String off = ask(ci, null);
+        active(ci[0], false);
+        assertReason(off, approve(off, checker, CHECKER), "This category or item is switched off.");
+        assertThat(cb.expense(hq, ci[0], ci[1], 20_000, null)
+                        .getBody()
+                        .get("detail")
+                        .asString())
+                .as("the form")
+                .isEqualTo("This category or item is switched off. Pick another one.");
+    }
+
+    String ask(UUID[] item, UUID party) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", hq);
+        body.put("category_id", item[0]);
+        body.put("item_id", item[1]);
+        body.put("amount_minor", 20_000);
+        if (party != null) {
+            body.put("party_id", party);
+        }
+        ResponseEntity<JsonNode> r = cb.post("/expenses", body, CashbookTestSupport.CASHBOOK_ADMIN);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        return r.getBody().get("approval_id").asString();
+    }
+
+    void change(String sql, UUID id) {
+        assertThat(TestDatabase.owner().sql(sql).param(id).update()).isEqualTo(1);
+    }
+
+    /** The same rule for a stock correction: what stands in the way, and not how to correct it. */
+    @Test
+    void theReasonKeptForACorrectionSaysTheFactOnly() {
+        rule("retail_stock_correction", true, 0);
+        String id = correct("15").getBody().get("approval_id").asString();
+        assertThat(api.post(
+                                "/stocktakes",
+                                Map.of(
+                                        "branch_id",
+                                        hq,
+                                        "lines",
+                                        List.of(Map.of("product_id", product, "counted_qty", "19"))),
+                                ADMIN)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        assertReason(
+                id,
+                approve(id, new RetailTestSupport(http, t), CHECKER),
+                "A stock count of this branch that counts Test Product AR-1 is not committed yet.");
     }
 
     /** What somebody reads on a route of the approvals, with these permissions. */
@@ -332,7 +428,7 @@ class RetailApprovalRulesIT extends IntegrationTest {
         JsonNode closed = approvals("/closed", cb.api, seller).getBody().get("items");
         assertThat(closed).hasSize(1);
         assertThat(closed.get(0).get("id").asString()).isEqualTo(mine);
-        assertThat(closed.get(0).get("decision_note").asString()).isNotBlank().doesNotContainIgnoringCase("again");
+        assertThat(closed.get(0).get("decision_note").asString()).isEqualTo("This category or item is switched off.");
         assertThat(closed.get(0).hasNonNull("payload")).isFalse();
         // Recorded again and approved: still one line, which says what happened to that request and no more.
         String again = cb.expense(hq, ci[0], ci[1], 20_000, null)

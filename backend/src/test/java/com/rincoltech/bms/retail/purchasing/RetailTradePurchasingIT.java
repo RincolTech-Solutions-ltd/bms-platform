@@ -2681,6 +2681,9 @@ class RetailTradePurchasingIT extends IntegrationTest {
         ResponseEntity<JsonNode> decided = decide(approval, checker, BUYER + ",core.approvals.read");
         assertThat(decided.getStatusCode()).as("%s", decided.getBody()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(code(decided)).isEqualTo("product_inactive");
+        // Second review of #1840: the fact, without how to switch it on, which the sender reads when they send.
+        assertThat(decided.getBody().get("detail").asString())
+                .matches("Item \\S+ is inactive, so this order cannot be sent\\.");
         assertThat(order(big).get("status").asString()).isEqualTo("draft");
         // ADR-091: a refusal ends the request as stale with the reason, so it is never approved later as it stood; once
         // the item is switched on again the maker sends the order again and a new request is asked.

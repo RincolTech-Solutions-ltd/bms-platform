@@ -970,8 +970,7 @@ class PaymentReconciliationIT extends LoanFixtures {
                 .get("items");
         assertThat(closed).hasSize(1);
         assertThat(closed.get(0).get("decision_note").asString())
-                .contains("already posted")
-                .doesNotContainIgnoringCase("again");
+                .isEqualTo("The fee of this payment was already posted from a different statement line.");
         assertThat(TestDatabase.owner()
                         .sql("SELECT status FROM approval_requests WHERE id = ?")
                         .param(UUID.fromString(approval))

@@ -154,10 +154,10 @@ describe('the person\'s own requests that were closed (issue #1835)', () => {
 
   // Each may be done already, so the page never says to ask for it again.
   it.each([
-    ['an expense', 'retail_expense', 'Record an expense', 'This category is switched off.'],
+    ['an expense', 'retail_expense', 'Record an expense', 'This category or item is switched off.'],
     ['a cancelled order', 'retail_purchase_order', 'Send a purchase order', 'The order was cancelled.'],
-    ['a receipt refunded already', 'unallocated_allocation', 'Use a held payment', 'This receipt was refunded by another request. This request is closed.'],
-    ['a fee posted already', 'statement_fee', 'Record a provider fee', 'The fee of this payment was already posted from another statement line, so this request was closed.'],
+    ['a receipt refunded already', 'unallocated_allocation', 'Use a held payment', 'This held payment was refunded already.'],
+    ['a fee posted already', 'statement_fee', 'Record a provider fee', 'The fee of this payment was already posted from a different statement line.'],
   ])('says of %s what happened and nothing else', async (_, action_type, words, decision_note) => {
     closed = [one({ action_type, decision_note })];
     page();
@@ -167,7 +167,7 @@ describe('the person\'s own requests that were closed (issue #1835)', () => {
     expect(said.textContent).not.toMatch(/again/i);
   });
   it('is all that somebody without the approvals sees, and the queue is not asked for', async () => {
-    closed = [one({ action_type: 'retail_expense', decision_note: 'This category is switched off.' })];
+    closed = [one({ action_type: 'retail_expense', decision_note: 'This category or item is switched off.' })];
     page({ permissions: [] });
     await region();
     expect(pendingAsked).not.toHaveBeenCalled();
@@ -223,6 +223,39 @@ describe('a decision that finds the request over (issue #1835)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
     await screen.findByRole('alert');
     await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy();
+  });
+
+  // Second review of #1840: the answer was lost on the way, or somebody else was faster. What the request says now is what is said.
+  it.each([
+    ['approved', 'This request is approved.'],
+    ['rejected', 'This request is rejected.'],
+    ['cancelled', 'This request is cancelled.'],
+  ])('says that it is %s when the answer was lost, and never that it failed', async (status, words) => {
+    listed = [waiting];
+    requests.d1 = { ...waiting, status, can_decide: false };
+    decided.mockRejectedValue(new TypeError('Failed to fetch'));
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect((await screen.findByText(words)).getAttribute('role')).toBe('status');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+  });
+  it('says it is not known when the request cannot be read either, and keeps the answers', async () => {
+    listed = [waiting];
+    decided.mockRejectedValue(new TypeError('Failed to fetch'));
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('No answer came back, so it is not known whether this went through. Open Approvals again to see it.');
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy();
+  });
+  it('says that it did not go through when the request still waits', async () => {
+    listed = [waiting];
+    requests.d1 = waiting;
+    decided.mockRejectedValue(new TypeError('Failed to fetch'));
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText('This request still waits, so the answer did not go through. Try again.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy();
   });
 });
