@@ -212,7 +212,7 @@ describe('Add an item (issue #689)', () => {
     expect((createProduct.mock.calls[0]?.[0] as { packs: object[] }).packs[1]).not.toHaveProperty('sell_minor');
     expect((await screen.findAllByText('Test bulb 60W added as TLG-0001, with carton of 10 and box of 100.')).length).toBeGreaterThan(0);
     // Back on the Items list, the new item is there though the list was read before it was made.
-    expect(await screen.findByRole('button', { name: 'Edit Test bulb 60W' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Change Test bulb 60W' })).toBeTruthy();
   });
 
   it('blocks the save while a package has no unit or a size under 2', async () => {

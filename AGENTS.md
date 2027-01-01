@@ -1030,7 +1030,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   mobile money and any other way that took money, credit owed (total, customers, oldest due date), the top five items today and this
   week, a line per shop over two or more, the low stock count and the open orders; the money parts need `retail.sale.all_sellers`
   over the branches covered and are left out otherwise. Built from the dashboard, credit control and sales analysis queries
-  (`HomeService`). The Shop card and the cards Takings today, Credit owed, Top items and Each shop today (`home-cards.tsx`), each
+  (`HomeService`). The Shop card and the cards Takings today, Customers who owe (Credit owed until issue #1876), Top items and Each shop today (`home-cards.tsx`), each
   linking to its full page; tour `page-staff-home` v2. Tests: `RetailHomeSummaryIT`, `home-cards.dom.test.tsx`. Notes:
   `docs/specs/retail-ui-notes.md` (Shop Home summary cards).
 - **Built (send feedback from inside the app, issue #447, FR-FBK-01 to FR-FBK-05, ADR-065):** migration `V80` (directly after `V79`):

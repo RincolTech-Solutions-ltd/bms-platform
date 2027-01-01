@@ -11,7 +11,7 @@ BMS works in your phone's browser. Installed, it opens like any other app from i
 2. On an iPhone or iPad the page shows the taps for the browser you use: **Share**, then **Add to Home Screen**, then **Add**. If you see **Open as Web App**, turn it on first.
 3. If your browser cannot install BMS, the page says which one to open. Tap **Copy the link** and paste it there.
 4. Open BMS from its new icon on your home screen. On an iPhone or iPad, sign in there once more.
-5. To install later, open **Notifications** in the menu. The same button is there under **Install the app**.
+5. To install later, open **Notifications** in the menu (on a phone, tap More at the bottom). The same button is there under **Install the app**.
 
 > The new app on an iPhone or iPad does not have what waits in the browser. If entries are not sent yet, or a form is not finished, finish them in the browser first.
 

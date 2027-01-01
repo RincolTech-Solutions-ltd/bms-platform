@@ -66,6 +66,8 @@ describe('the Export button', () => {
     Object.defineProperty(window, 'location', { value: { ...window.location, assign, search: '' }, writable: true });
     render(<ExportButton exportKey="retail.export.sales" what="the sales on screen" params={{ level: 'month', branch_id: ['b1'], from: '2026-01-01', to: '2026-12-31', buyer: '' }} />);
 
+    // Issue #1876: the button says its word beside the sign.
+    expect(screen.getByRole('button', { name: 'Export' }).textContent).toBe('Export');
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
     expect(screen.getByText('Sales, 1 Jan to 31 Dec 2026')).toBeTruthy();
     ready = true;

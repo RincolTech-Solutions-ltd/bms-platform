@@ -31,7 +31,6 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useIsPhone } from '../../../components/side-menu';
 import { WORDS, howManyInEach, useFromNowOn } from '../../../app/glossary';
 import { NewItemHere, type AddedItem } from './new-item-here';
-import { RowChevron } from '../../../app/ui/ListRow';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { Segmented } from '../../../app/ui/Segmented';
 import { EmptyState, Loading } from '../../../components/states';
@@ -984,11 +983,10 @@ export function RestockPage() {
   const [round, setRound] = useState(0);
   const { again, edit } = useRouterState({ select: (state) => state.location.search }) as { again?: string; edit?: string };
   const navigate = useNavigateHere();
-  const phone = useIsPhone();
-  const past = <Link className="link-row" data-tour="restock-past" to="/staff/retail/restocks">Past purchases, to correct a mistake<RowChevron /></Link>;
+  // Issue #1876: Past purchases stands beside the title on every width, no longer at the end of the form on a phone.
+  const past = <Link className="rh-days rh-link" data-tour="restock-past" to="/staff/retail/restocks">{WORDS.pastPurchases}</Link>;
   return (
-    <Gate screen="restock" title={WORDS.buyStock}>
-      {!phone && past}
+    <Gate screen="restock" title={WORDS.buyStock} head={past}>
       {done ? (
         <RestockSaved purchase={done.purchase} context={done.context} onNew={() => { setDone(null); setRound((n) => n + 1); }} />
       ) : typeof edit === 'string' && edit !== '' ? (
@@ -999,8 +997,6 @@ export function RestockPage() {
       ) : (
         <RestockForm key={round} onSaved={(purchase, context) => setDone({ purchase, context })} />
       )}
-      {/* On a phone the pages beside a form come after it (issue #1407, as rule 52 has it for a list). */}
-      {phone && <p>{past}</p>}
     </Gate>
   );
 }

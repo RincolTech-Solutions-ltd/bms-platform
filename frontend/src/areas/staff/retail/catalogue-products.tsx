@@ -131,7 +131,7 @@ export function ProductCard({ product, again, showCost, canPrice, onEdit, onPric
       </p>
       {again && <p className="hint">{READING_AGAIN}</p>}
       <p className="cluster">
-        <button type="button" className="btn-sm" onClick={onEdit} aria-label={`Edit ${product.description}`}>Edit</button>
+        <button type="button" className="btn-sm" onClick={onEdit} aria-label={`Change ${product.description}`}>Change</button>
         {canPrice && <button type="button" className="btn-sm" onClick={onPrice} aria-label={`Change the price of ${product.description}`}>Change price</button>}
         {extra}
       </p>

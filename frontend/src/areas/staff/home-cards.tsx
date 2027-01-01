@@ -28,6 +28,7 @@ import { MorningBriefCard } from './insights/morning-brief';
 import { canUseAdvisor, showInsights } from './insights/permissions';
 import type { HelpTipKey } from '../../app/help-tips';
 import { Amounts } from '../../components/Amounts';
+import { WORDS } from '../../app/glossary';
 
 // Home for the modules the business uses (issue #471, ADR-072): for a shop, today and what needs somebody (home-today.tsx, issue #1511,
 // ADR-236); Lending with the loans due today, those in arrears and the lending requests waiting for approval. A business with
@@ -165,7 +166,7 @@ function TakingsCard({ home }: { home: Summary }) {
 function CreditCard({ home }: { home: Summary }) {
   const owed = home.data?.credit_owed;
   return (
-    <SummaryCard id="home-credit" title="Credit owed" covers={<Covers of={home.data?.covers} days={asOf(home.data?.date)} />} home={home} link={<Link className="link-row" to="/staff/retail/credit-control">Open credit control<RowChevron /></Link>}>
+    <SummaryCard id="home-credit" title={WORDS.customersWhoOwe} covers={<Covers of={home.data?.covers} days={asOf(home.data?.date)} />} home={home} link={<Link className="link-row" to="/staff/retail/credit-control">Open credit control<RowChevron /></Link>}>
       {() =>
         !owed?.owed_minor ? (
           <p className="hint">No customer owes you money.</p>
@@ -220,7 +221,7 @@ function TopItemsCard({ home }: { home: Summary }) {
 function BranchesCard({ home }: { home: Summary }) {
   const lines = home.data?.branches ?? [];
   return (
-    <SummaryCard id="home-branches" title="Each shop today" home={home} link={<Link className="link-row" to="/staff/retail">Open the shop dashboard<RowChevron /></Link>}>
+    <SummaryCard id="home-branches" title="Each shop today" home={home} link={<Link className="link-row" to="/staff/retail">Open Retail<RowChevron /></Link>}>
       {() => (
         <ul className="home-list">
           {lines.map((b) => (
@@ -307,7 +308,7 @@ export function HomeCards() {
   const parts = homeParts(me, branch);
   // Everything about today is nothing while the shop has no item: its one next step stands alone (first-items.tsx, ADR-180).
   const noItems = useNoItemsYet();
-  // Whoever works in the shop has it, a storekeeper or till staff too: their own buttons, Close the day and Open the shop (ADR-236).
+  // Whoever works in the shop has it, a storekeeper or till staff too: their own buttons, Close the day and Open Retail (ADR-236; Open the shop until issue #1876).
   const shop = showRetail(me) && !noItems;
   const lendingCard = parts.loans || parts.approvals || parts.performance;
   // The shop's AI assistant card (issue #422): absent when the assistant is off for the business (the server answers 204).

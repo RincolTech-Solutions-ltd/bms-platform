@@ -6,7 +6,7 @@ words: notifications, notification, turn off notifications, turn on notification
 ---
 BMS can tell this phone or computer when something needs you, such as an approval. You choose it on each device, and it stays as you left it.
 
-1. Open **Notifications** in the menu.
+1. Open **Notifications** in the menu (on a phone, tap **More** at the bottom).
 2. Tap **Notifications on this device** to turn it on. If your phone or computer asks, say yes.
 3. Tap it again to turn it off. It stays off, also after you close BMS and open it again, until you turn it on.
 4. Under **Your devices** you see every phone and computer that gets your notifications. Tap **Remove** beside one you no longer use.
