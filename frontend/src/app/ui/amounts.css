@@ -23,6 +23,9 @@
 .lp-lines,
 .list-row:has(.amount-long),
 .list-row-figures,
+.phone-rows > li,
+.phone-rows summary,
+.phone-row-parts,
 .line-table tr {
   container-type: inline-size;
 }

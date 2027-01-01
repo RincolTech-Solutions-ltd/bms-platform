@@ -94,6 +94,7 @@ The platform host and a tenant without a colour show the Rincol blue.
 | Card | `.card`, `.card-muted`, `.card-raised`, `.card-interactive` | White, `--radius-container` corners, soft shadow; `.card-interactive` (a card that is a link) lifts on hover and sinks on press |
 | Table | `<div className="table-wrap" tabIndex={0}><table>` | Scrolls inside its card on a phone with edge shadows; `.num` cells right-aligned in tabular figures; `tabIndex` lets a keyboard scroll it |
 | Table as cards | `.table-wrap.table-cards` and `data-label` on every `<td>` | Below 560px each row is a card of label and value pairs (no sideways scroll); `.cell-stack` puts controls under their label. Used by approvals and the member list |
+| Wide report (#1810) | `<WideTable label rows heads total>` around the `<table>` (`app/ui/PhoneRows.tsx`, `.phone-rows-box` in `ui/tables.css`) | A report, statement or count with more columns than a phone is wide: the table from 720px and on paper; on a phone one row each, what it is at the left and the figure a person looks for first at the right, the rest under it or behind the row (ui-rules rule 53). No figure and no link of the table is missing from the rows |
 | Side menu | `SideNav` and `SideMenu` (`components/side-menu.tsx`), `.side-nav`, `.menu-button`, `.side-menu`, `.side-menu-panel`, `.side-menu-group`, `.side-menu-heading`, `.side-menu-count`, `.side-menu-foot`, `.menu-shop` | The navigation of the staff area and the operator portal: a fixed 264px sidebar from 720px and the same groups in a drawer below it (#564, see Navigation) |
 | Bottom tabs | `StaffTabBar` and `TabBar` (`areas/staff/tabs.tsx`), `MoneyPage` and `MorePage` (`areas/staff/tab-pages.tsx`), `.tab-bar`, `.tab`, `.tab-icon`, `.tab-badge` | The staff area's navigation below 720px (#539): Sell, My stock, Buy, Money and More (see Navigation) |
 | Breadcrumbs | `StaffBreadcrumbs` (`components/breadcrumbs.tsx`): `<nav aria-label="Breadcrumb">` with an `<ol>` | One trail in the staff bar from 720px (#1505, `.staff-bar-trail`; it was a row of its own under the bar; a container query keeps only the parent and the page when there is no room), from the routes' `crumb` labels (FR-UXN-01); the last item is `aria-current="page"`; below 720px only Back to the parent and the current page |
@@ -403,7 +404,7 @@ the copyright line in `--text-xs`, muted, wrapping on a narrow phone. No new col
    inline `<style>` element: the production CSP (`style-src 'self'`) refuses it. Never write a hex
    colour outside `theme.css`; a new illustration uses the `.ill-*` classes. Add anything new to the
    style page.
-2. Phone first: one column at 360px, nothing scrolls sideways except inside a `.table-wrap`, every tap
+2. Phone first: one column at 360px, nothing scrolls sideways except inside a `.table-wrap` (a wide report is rows there, `WideTable`), every tap
    target at least 48px (`--tap`), the main action last and full width.
 3. State in words as well as colour; errors in `role="alert"` with `.alert-danger`.
 4. Money through `formatMinor` (`src/components/money.ts`), in `.num` cells.

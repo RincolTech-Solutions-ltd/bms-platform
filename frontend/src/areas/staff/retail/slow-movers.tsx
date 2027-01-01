@@ -8,11 +8,12 @@ import { Empty, Section, ToStock, moneyOrNone } from './analytics-ui';
 import { showQty } from './maths';
 import { qtyWords } from './units-state';
 import { TRANSFER, canUse, holdsAt } from './permissions';
-import { Problem, changeFailureText, money, reloadIfStale, useIsPhone } from './ui';
+import { Problem, changeFailureText, money, reloadIfStale } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { SettingBox } from '../../../app/ui/SettingRow';
 import { showDate } from './maths';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable } from '../../../app/ui/PhoneRows';
 
 // Slow movers on Stock health (issue #414): items that do sell, but so slowly that the stock lasts more than the
 // business's number of months (or sold fewer than its minimum in 90 days). Separate from dead stock, which did not sell
@@ -31,7 +32,7 @@ function MoveLink({ row }: { row: SlowMover }) {
   if (!to || !router || !staff || !canUse(staff.me, 'transfer') || !holdsAt(staff.me, TRANSFER, row.branch_id)) return null;
   const search = { from: row.branch_id ?? '', to: to.branch_id ?? '', product: row.product_id ?? '', code: row.code ?? '', qty: showQty(to.suggested_qty ?? '0') };
   return (
-    <Link className="btn-sm" to={'/staff/retail/transfer' as never} search={search as never} aria-label={`Move ${showQty(to.suggested_qty ?? '0')} ${row.description ?? ''}`}>
+    <Link className="btn-sm nowrap" to={'/staff/retail/transfer' as never} search={search as never} aria-label={`Move ${showQty(to.suggested_qty ?? '0')} ${row.description ?? ''}`}>
       Move {showQty(to.suggested_qty ?? '0')}
     </Link>
   );
@@ -48,8 +49,11 @@ function Better({ row, nameOf }: { row: SlowMover; nameOf: NameOf }) {
   );
 }
 
+/** Judged on fewer than 90 days, since it came to the shop after them. */
+const isNew = (r: SlowMover) => (r.days_counted ?? 90) < 90;
+const daysWord = (r: SlowMover) => `${r.days_counted} ${r.days_counted === 1 ? 'day' : 'days'}`;
+
 export function SlowMoversSection({ data, nameOf }: { data: SlowMovers | undefined; nameOf: NameOf }) {
-  const phone = useIsPhone();
   const months = data?.slow_months ?? 4;
   const items = data?.items ?? [];
   const withCost = items.some((i) => i.value_at_cost_minor !== undefined);
@@ -61,14 +65,27 @@ export function SlowMoversSection({ data, nameOf }: { data: SlowMovers | undefin
     >
       <div data-tour="health-slow">
         {items.length === 0 ? <Empty>No slow movers. Everything that sells, sells at a good pace.</Empty> : (
-          <div className="table-wrap" tabIndex={0}><table>
+          <WideTable label="Slow movers" heads={['Item', 'Months to sell']} rows={items.map((r) => ({
+            key: `${r.branch_id}-${r.product_id}`,
+            title: <ToStock item={r.product_id} branch={r.branch_id}>{r.description}</ToStock>,
+            note: (
+              <>
+                {r.code}, <ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock>
+                <span className="rt-line">{qtyWords(r.qty_on_hand ?? '0', r.unit)} in stock, last sold {showDate(r.last_sold_on)}</span>
+                {r.value_at_cost_minor !== undefined && <span className="rt-line">Money tied up <Amounts>{money(r.value_at_cost_minor)}</Amounts></span>}
+              </>
+            ),
+            amount: `${r.capped ? 'over ' : ''}${r.months_of_stock}`,
+            state: isNew(r) ? `New, pace of ${daysWord(r)}` : undefined,
+            below: r.better_at ? <Better row={r} nameOf={nameOf} /> : undefined,
+          }))}><table>
             <thead>
               <tr>
                 <th>Item</th>
-                {!phone && <th className="num">In stock</th>}
-                {!phone && <th>Last sold</th>}
+                <th className="num">In stock</th>
+                <th>Last sold</th>
                 <th className="num">Months to sell</th>
-                {withCost && !phone && <th className="num">Money tied up</th>}
+                {withCost && <th className="num">Money tied up</th>}
               </tr>
             </thead>
             <tbody>
@@ -77,21 +94,19 @@ export function SlowMoversSection({ data, nameOf }: { data: SlowMovers | undefin
                   <td>
                     <ToStock item={r.product_id} branch={r.branch_id}>{r.description}</ToStock><br />
                     <span className="hint">{r.code}, <ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock></span>
-                    {phone && <><br /><span className="hint">{qtyWords(r.qty_on_hand ?? '0', r.unit)} in stock, last sold {showDate(r.last_sold_on)}</span></>}
-                    {phone && r.value_at_cost_minor !== undefined && <><br /><span className="hint">Money tied up <Amounts>{money(r.value_at_cost_minor)}</Amounts></span></>}
                     {r.better_at && <><br /><Better row={r} nameOf={nameOf} /></>}
                   </td>
-                  {!phone && <td className="num">{qtyWords(r.qty_on_hand ?? '0', r.unit)}</td>}
-                  {!phone && <td>{showDate(r.last_sold_on)}</td>}
+                  <td className="num">{qtyWords(r.qty_on_hand ?? '0', r.unit)}</td>
+                  <td>{showDate(r.last_sold_on)}</td>
                   <td className="num">
                     {r.capped ? 'over ' : ''}{r.months_of_stock}
-                    {(r.days_counted ?? 90) < 90 && <><br /><span className="hint">new, pace of {r.days_counted} {r.days_counted === 1 ? 'day' : 'days'}</span></>}
+                    {isNew(r) && <><br /><span className="hint">new, pace of {daysWord(r)}</span></>}
                   </td>
-                  {withCost && !phone && <td className="num">{moneyOrNone(r.value_at_cost_minor)}</td>}
+                  {withCost && <td className="num">{moneyOrNone(r.value_at_cost_minor)}</td>}
                 </tr>
               ))}
             </tbody>
-          </table></div>
+          </table></WideTable>
         )}
         {(data?.total ?? 0) > items.length && <p className="hint">Showing {items.length} of {data?.total}. Raise the Top number to see more.</p>}
         {data?.value_at_cost_minor !== undefined && (

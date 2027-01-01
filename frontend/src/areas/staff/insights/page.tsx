@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute } from '@tanstack/react-router';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { type InsightsDigestSettings,
   insights,
   type InsightsBrief,
@@ -24,7 +24,7 @@ import { ChangedByOther, ChangedMeanwhile, alreadyIn, inWords, isStale, useEditF
 import { useOptionalStaff, useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { BarList, ColumnChart, LineChart, type BarRow } from './charts';
-import { CallButton } from '../lending/loan-top';
+import { CallButton, daysLate } from '../lending/loan-top';
 import { LateLoans, lateLoansOf } from './late-loans';
 import { formatValue, presetRange, words } from './format';
 import { AskBusiness } from './ask-business';
@@ -38,6 +38,7 @@ import { MetricCard, MetricGrid, drillOf, type DrillTarget } from './ui';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { useAddressJson, useAddressText, useAddressValue } from '../../../app/back';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable } from '../../../app/ui/PhoneRows';
 import { RefusedPage, lendingOff } from '../switched-off';
 
 // Insights (#153, expectation 7): the morning brief, the loan portfolio, revenue from the ledger
@@ -391,7 +392,13 @@ export function PortfolioView({ query, onDrill }: { query: Query<InsightsPortfol
       {(p.top_arrears ?? []).length === 0 ? (
         <p className="ln-muted">No loan is in arrears.</p>
       ) : (
-        <div className="table-wrap" role="region" aria-label="Largest arrears" tabIndex={0}>
+        <WideTable named label="Largest arrears" heads={['Borrower', 'Arrears']} rows={(p.top_arrears ?? []).map((a) => ({
+          key: a.loan_id ?? '',
+          title: <Link className="figure-link" to="/staff/lending/loans/$loanId" params={{ loanId: a.loan_id ?? '' }}>{a.member_name}</Link>,
+          note: <>{[a.loan_no, a.member_no, a.officer_name].filter(Boolean).join(', ')}<span className="rt-line">Principal <Amounts>{formatValue(a.principal_outstanding_minor, 'money', cur)}</Amounts></span></>,
+          amount: formatValue(a.arrears_minor, 'money', cur),
+          state: <span className="rt-flag">{daysLate(a.days_past_due ?? 0)}</span>,
+        }))}>
           <table>
             <thead>
               <tr>
@@ -418,7 +425,7 @@ export function PortfolioView({ query, onDrill }: { query: Query<InsightsPortfol
               ))}
             </tbody>
           </table>
-        </div>
+        </WideTable>
       )}
       <h2>Expected collections, next 30 days (estimate)</h2>
       <ColumnChart
@@ -460,7 +467,19 @@ export function RevenueView({ query, onDrill }: { query: Query<InsightsRevenue>;
   if (!r) return <>{query.error ? <Problem error={query.error} /> : <p className="loading">Loading revenue</p>}</>;
   const cur = r.currency ?? 'UGX';
   const rows = (list: InsightsRevenue['by_product']) => (
-    <div className="table-wrap" role="region" tabIndex={0} aria-label="Revenue">
+    <WideTable named label="Revenue" heads={['Name', 'Contribution']} rows={(list ?? []).map((x) => ({
+      key: x.key ?? '',
+      title: x.label,
+      amount: formatValue(x.contribution_minor, 'money', cur),
+      state: `Yield ${formatValue(x.effective_yield_bp ?? null, 'basis_points')}`,
+      parts: [
+        ['Interest', formatValue(x.interest_minor, 'money', cur)],
+        ['Fees', formatValue(x.fees_minor, 'money', cur)],
+        ['Penalties', formatValue(x.penalties_minor, 'money', cur)],
+        ['Recovered', formatValue(x.recovered_minor, 'money', cur)],
+        ['Write-offs', formatValue(x.write_off_expense_minor, 'money', cur)],
+      ],
+    }))}>
       <table>
         <thead>
           <tr>
@@ -489,7 +508,7 @@ export function RevenueView({ query, onDrill }: { query: Query<InsightsRevenue>;
           ))}
         </tbody>
       </table>
-    </div>
+    </WideTable>
   );
   return (
     <section aria-label="Revenue">
@@ -557,7 +576,12 @@ export function MembersView({ query, onDrill }: { query: Query<InsightsMembers>;
         tone="c2"
       />
       <h2>Staff activity</h2>
-      <div className="table-wrap" role="region" tabIndex={0} aria-label="Staff activity">
+      <WideTable named label="Staff activity" heads={['Staff', 'Members']} rows={(m.staff ?? []).map((s) => ({
+        key: s.user_id ?? '',
+        title: s.name,
+        amount: s.members_registered,
+        parts: [['Submitted', s.applications_submitted], ['Appraisals', s.appraisals], ['Disbursements', s.disbursements], ['Repayments', s.repayments_recorded]],
+      }))}>
         <table>
           <thead>
             <tr>
@@ -582,7 +606,7 @@ export function MembersView({ query, onDrill }: { query: Query<InsightsMembers>;
             ))}
           </tbody>
         </table>
-      </div>
+      </WideTable>
     </section>
   );
 }
@@ -604,20 +628,39 @@ export function DrillTable({ table }: { table: InsightsTable }) {
   const linked = (row: string[], key: string | undefined, cell: string) => {
     const loanId = loanAt >= 0 ? row[loanAt] : '';
     const memberId = memberAt >= 0 ? row[memberAt] : '';
-    if (key === 'loan_no' && loanId) return <Link to="/staff/lending/loans/$loanId" params={{ loanId }}>{cell}</Link>;
-    if (key === 'member_no' && memberId) return <Link to="/staff/lending/members/$memberId" params={{ memberId }}>{cell}</Link>;
+    if (key === 'loan_no' && loanId) return <Link className="figure-link" to="/staff/lending/loans/$loanId" params={{ loanId }}>{cell}</Link>;
+    if (key === 'member_no' && memberId) return <Link className="figure-link" to="/staff/lending/members/$memberId" params={{ memberId }}>{cell}</Link>;
     if (kind(key) === 'phone') return <CallButton phone={cell} name={row[nameAt] || 'the borrower'} />;
-    return cell;
+    return kind(key) === 'date' ? showDate(cell) : cell;
   };
   const late = lateLoansOf(table);
+  const isFigure = (k: string | undefined) => ['money', 'count', 'days', 'basis_points'].includes(k ?? 'text');
+  const shown = (row: string[], { c, j }: (typeof drawn)[number]) => {
+    const cell = row[j] ?? '';
+    return isFigure(c.kind) && cell !== '' ? formatValue(Number(cell), c.kind ?? 'text', cur) : linked(row, c.key, cell);
+  };
+  // A row on a phone (issue #1810): whose it is, or else the first column, and the first amount; the other columns open under it.
+  const who = drawn.find(({ c }) => c.key === 'member_name') ?? drawn[0];
+  const main = drawn.find((d) => d.c.kind === 'money' && d !== who) ?? drawn.find((d) => isFigure(d.c.kind) && d !== who);
   return (
-    <>
-    <div className={`table-wrap${late ? ' has-phone-rows' : ''}`} role="region" tabIndex={0} aria-label={table.title}>
+    <WideTable
+      named
+      label={table.title ?? ''}
+      heads={[who?.c.label ?? '', main?.c.label ?? '']}
+      rows={(table.rows ?? []).map((row, i) => ({
+        key: i,
+        title: who ? row[who.j] : '',
+        amount: main ? shown(row, main) : undefined,
+        // The name is the line that opens the row, so where it is a link the way there stands among the parts.
+        parts: drawn.filter((d) => d !== main && (d !== who || typeof shown(row, d) !== 'string')).map((d): [string, ReactNode] => [d.c.label ?? '', shown(row, d)]),
+      }))}
+      drawn={late && <LateLoans rows={late} currency={cur} opens={loanAt >= 0} />}
+    >
       <table>
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.key} scope="col" className={['money', 'count', 'days', 'basis_points'].includes(c.kind ?? '') ? 'num' : undefined}>
+              <th key={c.key} scope="col" className={isFigure(c.kind) ? 'num' : undefined}>
                 {c.label}
               </th>
             ))}
@@ -626,23 +669,12 @@ export function DrillTable({ table }: { table: InsightsTable }) {
         <tbody>
           {(table.rows ?? []).map((row, i) => (
             <tr key={i}>
-              {drawn.map(({ c, j }) => {
-                const cell = row[j] ?? '';
-                const kind = c.kind ?? 'text';
-                const numeric = ['money', 'count', 'days', 'basis_points'].includes(kind);
-                return (
-                  <td key={j} className={numeric ? 'num' : undefined}>
-                    <Amounts>{numeric && cell !== '' ? formatValue(Number(cell), kind, cur) : linked(row, c.key, cell)}</Amounts>
-                  </td>
-                );
-              })}
+              {drawn.map((d) => <td key={d.j} className={isFigure(d.c.kind) ? 'num' : undefined}><Amounts>{shown(row, d)}</Amounts></td>)}
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
-    {late && <LateLoans rows={late} currency={cur} opens={loanAt >= 0} />}
-    </>
+    </WideTable>
   );
 }
 

@@ -58,7 +58,7 @@ export function ChangeLine({ now, before, words, format = money }: { now: number
   return (
     <span className={`rc-change rc-${c.direction} num`}>
       {c.direction !== 'same' && <span aria-hidden="true">{c.direction === 'up' ? '▲ ' : '▼ '}</span>}
-      {text}
+      <Amounts>{text}</Amounts>
       {words && <span className="visually-hidden">, compared with {words}</span>}
     </span>
   );

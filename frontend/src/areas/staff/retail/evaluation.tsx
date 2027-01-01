@@ -8,7 +8,7 @@ import { presetRange, showRange } from '../../../app/ui/PeriodPicker';
 import { PageDays } from '../../../app/ui/ReportHead';
 import { Choice, Empty, MAX_RANGE_DAYS, ToItems, ToStock, percentOrNone } from './analytics-ui';
 import { qtyWords } from './units-state';
-import { Gate, Problem, money, useIsPhone, useReportBranchName } from './ui';
+import { Gate, Problem, money, useReportBranchName } from './ui';
 import { useStaff } from '../context';
 import { Covers, useSaysCovers } from '../covers';
 import type { FiguresCover } from '../covers-words';
@@ -20,6 +20,7 @@ import { canUse, profitInEveryShop } from './permissions';
 import { ExplainProfit } from './explain-profit';
 import { ItemByShopReport } from './item-by-shop';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable } from '../../../app/ui/PhoneRows';
 
 // Business evaluation (issue #149, step 5; summary first, issue #1248 and ADR-198). The top is one card per shop and one for the
 // shops together, each in two blocks: Made so far (profit in the chosen period, today and a day over the last 30 days), then If you
@@ -122,7 +123,6 @@ type Category = NonNullable<NonNullable<Evaluation['branches']>[number]['categor
 export function CategoryDetail({ c }: { c: Category }) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const phone = useIsPhone();
   return (
     <div className="ev-detail-sub">
       <Opener open={open} onToggle={() => setOpen(!open)} controls={id}>
@@ -134,31 +134,34 @@ export function CategoryDetail({ c }: { c: Category }) {
           <p className="hint">
             <ToItems category={c.category_id}>See these items</ToItems>. Profit in the period <Amounts>{money(c.period?.profit_minor ?? 0)}</Amounts>; you paid <Amounts>{money(c.stock?.at_cost_minor ?? 0)}</Amounts> for the stock and can sell it for <Amounts>{money(c.stock?.at_price_minor ?? 0)}</Amounts>; {percentOrNone(c.stock?.over_cost_bp) || 'n/a'} over cost.
           </p>
-          <div className="table-wrap" tabIndex={0}><table>
+          <WideTable label={c.category ?? 'Items'} heads={['Item', 'Expected profit']} rows={(c.products ?? []).map((p) => ({
+            key: p.product_id ?? '',
+            title: <ToStock item={p.product_id}>{p.description}</ToStock>,
+            note: `${p.code}, ${qtyWords(p.qty_on_hand ?? '0', p.unit)} in stock, ${percentOrNone(p.stock?.over_cost_bp) || 'n/a'} over cost`,
+            amount: money(p.stock?.expected_profit_minor ?? 0),
+            state: `So far ${money(p.period?.profit_minor ?? 0)}`,
+          }))}><table>
             <thead>
               <tr>
                 <th>Item</th>
-                {!phone && <th className="num">Profit</th>}
-                {!phone && <th className="num">In stock</th>}
+                <th className="num">Profit</th>
+                <th className="num">In stock</th>
                 <th className="num">Expected profit</th>
-                {!phone && <th className="num">Over buying price</th>}
+                <th className="num">Over buying price</th>
               </tr>
             </thead>
             <tbody>
               {(c.products ?? []).map((p) => (
                 <tr key={p.product_id}>
-                  <td>
-                    <ToStock item={p.product_id}>{p.description}</ToStock><br /><span className="hint">{p.code}</span>
-                    {phone && <><br /><span className="hint">{qtyWords(p.qty_on_hand ?? '0', p.unit)} in stock, {percentOrNone(p.stock?.over_cost_bp) || 'n/a'} over cost; profit so far <Amounts>{money(p.period?.profit_minor ?? 0)}</Amounts></span></>}
-                  </td>
-                  {!phone && <td className="num">{money(p.period?.profit_minor ?? 0)}</td>}
-                  {!phone && <td className="num">{qtyWords(p.qty_on_hand ?? '0', p.unit)}</td>}
+                  <td><ToStock item={p.product_id}>{p.description}</ToStock><br /><span className="hint">{p.code}</span></td>
+                  <td className="num">{money(p.period?.profit_minor ?? 0)}</td>
+                  <td className="num">{qtyWords(p.qty_on_hand ?? '0', p.unit)}</td>
                   <td className="num">{money(p.stock?.expected_profit_minor ?? 0)}</td>
-                  {!phone && <td className="num">{percentOrNone(p.stock?.over_cost_bp) || 'n/a'}</td>}
+                  <td className="num">{percentOrNone(p.stock?.over_cost_bp) || 'n/a'}</td>
                 </tr>
               ))}
             </tbody>
-          </table></div>
+          </table></WideTable>
           {(c.products_total ?? 0) > (c.products ?? []).length && <p className="hint">Showing {(c.products ?? []).length} of {c.products_total} items. Raise the Top number to see more.</p>}
         </div>
       )}

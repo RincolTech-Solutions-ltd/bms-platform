@@ -16,6 +16,7 @@ import { RowChevron } from '../../../app/ui/ListRow';
 import { Figures } from '../../../app/ui/Figures';
 import { ReadWaiting } from '../../../offline/saved-report';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable } from '../../../app/ui/PhoneRows';
 
 // The reports of customer orders (issue #385, ADR-052): delivery fees taken on the orders delivered, by day, by where the orders
 // came from or by who delivered them, and the orders cancelled with their reasons. The sales themselves are in the sales reports.
@@ -44,6 +45,7 @@ export function OrdersReportPage() {
     queryFn: ({ signal }) => retailOrders.cancellations({ branchId: scope, from, to }, signal),
     enabled: valid && (all || branchId !== null),
   });
+  const groupWord = groupBy === 'day' ? 'Day' : groupBy === 'source' ? 'From' : 'Delivered by';
   const links = (
     <div className="link-rows" data-tour="orders-report-links">
       <Link className="link-row" to="/staff/retail/orders">Orders<RowChevron /></Link>
@@ -80,14 +82,19 @@ export function OrdersReportPage() {
             </div>}
             {phone && (fees.data.rows ?? []).length > 0 && <PickMenu title="Group by" picks={GROUPS.map((g) => ({ value: g.value, label: `By ${g.label.toLowerCase()}` }))} value={groupBy} onPick={setGroupBy} />}
             {fees.isPlaceholderData ? <ReadWaiting read={{ isPending: true, fetchStatus: fees.fetchStatus }} /> : (fees.data.rows ?? []).length === 0 ? <p className="empty-state">No orders delivered on these days. Choose other days above.</p> : (
-              <div className="table-wrap"><table>
-                <thead><tr><th>{groupBy === 'day' ? 'Day' : groupBy === 'source' ? 'From' : 'Delivered by'}</th>{!phone && <th>Orders</th>}{!phone && <th>Items</th>}<th className={phone ? 'num' : undefined}>Delivery fees</th></tr></thead>
+              <WideTable label="Delivery fees" heads={[groupWord, 'Delivery fees']} rows={(fees.data.rows ?? []).map((r) => ({
+                key: r.key ?? '',
+                title: groupBy === 'day' ? showDate(r.label) : r.label,
+                note: `${r.orders} ${r.orders === 1 ? 'order' : 'orders'}, items ${money(r.items_minor ?? 0)}`,
+                amount: money(r.fees_minor ?? 0),
+              }))}><table>
+                <thead><tr><th>{groupWord}</th><th className="num">Orders</th><th className="num">Items</th><th className="num">Delivery fees</th></tr></thead>
                 <tbody>
                   {(fees.data.rows ?? []).map((r) => (
-                    <tr key={r.key}><td>{groupBy === 'day' ? showDate(r.label) : r.label}{phone && <span className="hint rt-line">{r.orders} {r.orders === 1 ? 'order' : 'orders'}, items <Amounts>{money(r.items_minor ?? 0)}</Amounts></span>}</td>{!phone && <td>{r.orders}</td>}{!phone && <td><Amounts>{money(r.items_minor ?? 0)}</Amounts></td>}<td className={phone ? 'num' : undefined}><Amounts>{money(r.fees_minor ?? 0)}</Amounts></td></tr>
+                    <tr key={r.key}><td>{groupBy === 'day' ? showDate(r.label) : r.label}</td><td className="num">{r.orders}</td><td className="num"><Amounts>{money(r.items_minor ?? 0)}</Amounts></td><td className="num"><Amounts>{money(r.fees_minor ?? 0)}</Amounts></td></tr>
                   ))}
                 </tbody>
-              </table></div>
+              </table></WideTable>
             )}
           </>
         )}
