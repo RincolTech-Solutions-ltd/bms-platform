@@ -109,11 +109,11 @@ describe('cancelling one\'s own request', () => {
     await press();
     expect((await screen.findByRole('alert')).textContent).toBe(first);
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel my request' })).toBeNull());
-    expect(document.body.textContent).not.toContain('Nothing changes until');
+    expect(document.body.textContent).not.toContain('It is carried out once');
     expect(one).not.toHaveBeenCalled();
   });
   it.each([
-    [true, 'This request still waits, so it was not cancelled. Try again.'],
+    [true, 'No answer came back and this request still waits, so it is not known yet whether it was cancelled. Wait a moment, then try again.'],
     [false, 'This request no longer waits.'],
   ])('reads it back when the answer was lost (still waiting: %s)', async (waits, words) => {
     sent.mockImplementation(async () => { if (!waits) mine = []; throw new TypeError('Failed to fetch'); });

@@ -22,14 +22,17 @@ public class RequestSupersededException extends ApiException {
     /** Words that invite somebody to do it once more. */
     static final Pattern INVITES = Pattern.compile("\\b(again|another|enter|choose|pick)\\b", Pattern.CASE_INSENSITIVE);
 
+    /** An amount of money, as {@code Money.display} writes it: it may be a balance, unless the thrower declared it a fact. */
+    private static final Pattern AMOUNT = Pattern.compile("\\b[A-Z]{3} -?\\d");
+
     /** Said when a refusal has no words of its own for somebody who is not at the form. */
-    static final String NO_LONGER = "What was asked for can no longer be done, so nothing was done.";
+    static final String NO_LONGER = "What was asked for can no longer be done, so the request was not carried out.";
 
     public RequestSupersededException(String code, String title, String detail, Map<String, Object> extensions) {
         super(HttpStatus.CONFLICT, code, title, detail, List.of(), extensions);
     }
 
-    /** The refusal as the reason a request ends: its fact where it gives one, else its own words without any advice in them. */
+    /** The refusal as the reason a request ends: its fact where it gives one, else its own words without any advice or amount in them. */
     public static RequestSupersededException because(ApiException e) {
         return new RequestSupersededException(
                 e.code(), e.title(), e.fact().orElseGet(() -> withoutAdvice(e)), e.extensions());
@@ -45,7 +48,8 @@ public class RequestSupersededException extends ApiException {
                 : e.getMessage();
         String said = Pattern.compile("(?<=[.!?])\\s+")
                 .splitAsStream(words)
-                .filter(sentence -> !INVITES.matcher(sentence).find())
+                .filter(sentence -> !INVITES.matcher(sentence).find()
+                        && !AMOUNT.matcher(sentence).find())
                 .collect(Collectors.joining(" "));
         return said.isBlank() ? NO_LONGER : said;
     }

@@ -33,7 +33,7 @@ function Waiting({ item, id }: { item: Approval; id: string }) {
       void listMyApprovals().then((now) => {
         const waits = (now.items ?? []).some((i) => i.id === id);
         setOver(!waits);
-        if (!said) setMessage(waits ? 'This request still waits, so it was not cancelled. Try again.' : 'This request no longer waits.');
+        if (!said) setMessage(waits ? 'No answer came back and this request still waits, so it is not known yet whether it was cancelled. Wait a moment, then try again.' : 'This request no longer waits.');
       }, () => { if (!said) setMessage('No answer came back, so it is not known whether this was cancelled. Open My requests again to see it.'); });
     },
     meta: { success: () => 'Request cancelled', what: 'Cancelling the request' },
@@ -44,7 +44,7 @@ function Waiting({ item, id }: { item: Approval; id: string }) {
         <span>{ACTION_WORDS[item.action_type ?? ''] ?? 'A request'}</span>
         {item.amount_minor != null && item.currency && <>{' '}<span className="list-row-amount">{formatMinor(item.amount_minor, item.currency)}</span></>}
       </p>
-      <p className="hint">Sent {showWhen(item.requested_at)}.{!over && ' Nothing changes until it is approved.'}</p>
+      <p className="hint">Sent {showWhen(item.requested_at)}.{!over && ' It is carried out once it is approved.'}</p>
       {message && <p role="alert" className="alert alert-info">{message}</p>}
       {item.can_cancel && !over && (
         <OnlineOnly what="Cancelling a request" quiet>

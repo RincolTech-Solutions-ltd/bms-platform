@@ -644,7 +644,7 @@ export const myRequestsPage: Tour = {
       id: 'list',
       target: 'my-requests-list',
       title: 'What you sent for approval',
-      body: 'Each request stays here until somebody approves or refuses it. Nothing changes before that. Tap Cancel my request to take it back.',
+      body: 'Each request stays here until somebody approves or refuses it. It is carried out once it is approved. Tap Cancel my request to take it back.',
     },
     {
       id: 'closed',

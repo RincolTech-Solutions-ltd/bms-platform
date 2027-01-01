@@ -290,7 +290,7 @@ class RetailMyRequestsIT extends IntegrationTest {
                 .isEqualTo(200);
         assertThat(answers.get(1).getStatusCode().value()).isEqualTo(409);
         assertThat(answers.get(1).getBody().get("detail").asString())
-                .isEqualTo("Whoever asked cancelled this request, so nothing was done.");
+                .isEqualTo("Whoever asked cancelled this request, so it was not carried out.");
         assertThat(status(id)).isEqualTo("cancelled");
         assertThat(seller.get("/sales/" + sale, ADMIN).getBody().get("status").asString())
                 .isEqualTo("completed");

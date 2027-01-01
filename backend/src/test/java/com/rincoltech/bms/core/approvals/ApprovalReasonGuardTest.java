@@ -49,6 +49,20 @@ class ApprovalReasonGuardTest {
         assertThat(reasons).as("the scan finds them").hasSizeGreaterThan(30);
     }
 
+    /** Third review of #1840: a renewal takes money when it is asked for, so no sentence about a closed request denies that. */
+    @Test
+    void noSentenceOfAClosedRequestSaysThatNothingWasDone() throws IOException {
+        List<Path> spoken = new ArrayList<>(
+                List.of(MAIN.resolve("com/rincoltech/bms/core/notifications/internal/OutboxTemplates.java")));
+        try (Stream<Path> files = Files.walk(MAIN.resolve("com/rincoltech/bms/core/approvals"))) {
+            files.filter(f -> f.toString().endsWith(".java")).forEach(spoken::add);
+        }
+        assertThat(spoken).hasSizeGreaterThan(5);
+        for (Path file : spoken) {
+            assertThat(Files.readString(file)).as("%s", file).doesNotContain("nothing was done");
+        }
+    }
+
     /** The texts of a call, joined, up to the parenthesis that closes it. */
     private static String words(String code, int from) {
         StringBuilder out = new StringBuilder();
@@ -90,6 +104,11 @@ class ApprovalReasonGuardTest {
                         new FieldProblem("photo", "gone", "The photo is gone. Add it again.")))))
                 .isEqualTo("No such active beneficiary. The photo is gone.");
         assertThat(reason(ApiException.notFound())).isEqualTo(RequestSupersededException.NO_LONGER);
+        // An amount nobody declared a fact may be a balance: the sentence is left out.
+        assertThat(reason(ApiException.rule("x", "The savings hold UGX 40,000. That is less than this expense.")))
+                .isEqualTo("That is less than this expense.");
+        assertThat(reason(ApiException.rule("x", "The bank holds UGX -5,000.")))
+                .isEqualTo(RequestSupersededException.NO_LONGER);
     }
 
     @Test

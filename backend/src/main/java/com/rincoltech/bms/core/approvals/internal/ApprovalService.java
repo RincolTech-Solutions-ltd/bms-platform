@@ -664,7 +664,8 @@ class ApprovalService implements Approvals {
                     "stale",
                     null,
                     SUBJECT_WORDS.getOrDefault(row.subjectType(), "The record")
-                            + " changed after approval was asked for, so nothing was done.",
+                            + " changed after approval was asked for, so "
+                            + action.notCarriedOut(row.subjectId(), row.payload()),
                     now);
             audit.record(transition(row, "core.approval.stale", "stale"));
             tellAsker(row);
@@ -1076,13 +1077,13 @@ class ApprovalService implements Approvals {
                         : "This request is already approved.";
             case "rejected" ->
                 own
-                        ? "This request was refused before you cancelled it, so nothing was done."
-                        : "This request is already refused, so nothing was done.";
+                        ? "This request was refused before you cancelled it, so it was not carried out."
+                        : "This request is already refused, so it was not carried out.";
             case "cancelled" ->
                 own
                         ? "This request is already cancelled."
-                        : "Whoever asked cancelled this request, so nothing was done.";
-            default -> "This request is closed, so nothing was done.";
+                        : "Whoever asked cancelled this request, so it was not carried out.";
+            default -> "This request is closed, so it was not carried out.";
         };
         return new ApiException(HttpStatus.CONFLICT, "invalid_status_transition", "Invalid status transition", said);
     }

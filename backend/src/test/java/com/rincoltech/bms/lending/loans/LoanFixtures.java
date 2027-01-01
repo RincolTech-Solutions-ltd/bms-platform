@@ -248,6 +248,7 @@ public abstract class LoanFixtures extends IntegrationTest {
                         .single())
                 .startsWith("The ")
                 .doesNotStartWith("The record")
-                .endsWith(" changed after approval was asked for, so nothing was done.");
+                .contains(" changed after approval was asked for, so ")
+                .doesNotContain("nothing was done");
     }
 }

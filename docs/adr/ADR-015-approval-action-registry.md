@@ -97,7 +97,13 @@ an expense is a new record each time, a receipt may be settled, a fee posted. On
 (`askAgainWhenChanged`: it is about one record, which refuses to be done twice) names whom to ask, and only to the checker.
 The kept reason itself says what happened and never what to do, and no savings or bank balance, for every action: a refusal
 written for a form carries its fact beside its advice (`ApiException.withFact`), and `RequestSupersededException.because`
-keeps the fact. `ApprovalReasonGuardTest` reads every such sentence in the code and refuses words that invite doing it again.
+keeps the fact. A refusal without a declared fact loses its sentences with an amount, which may be a balance, and those that invite doing
+it again. `ApprovalReasonGuardTest` proves both, and that no declared fact uses the words again, another, enter, choose or
+pick; it cannot know advice in other words, so whoever adds a refusal on the approval path reads it as the reason it may become.
+The reason never says that nothing was done: a renewal takes its interest and fee when it is asked for, so
+`ApprovalAction.notCarriedOut` lets it say what stays, and its checker is not told to have it sent again. No other action moves
+money when it is asked for: bringing in a loan records the loan, outside the books, and a reversal the provider reported marks the
+payment as under review; the rest only store the request.
 When whoever asked made the change, no reason is kept on the request, only in the audit entry. Reading one's own closed
 requests needs no permission (`GET /approvals/closed`), because most who ask do not hold `core.approvals.read`.
 

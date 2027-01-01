@@ -10,7 +10,7 @@ Some actions wait for a second person, such as a large expense or deleting a sal
 
 1. Open **My requests** under Today in the menu. It is there once you can send something for approval.
    ![My requests under More on a phone](see-or-cancel-what-i-sent-for-approval-1.webp)
-2. Each request says what you asked, the amount and when. Nothing changes until it is approved.
+2. Each request says what you asked, the amount and when. It is carried out once it is approved.
    ![What waits, with the amount and the day](see-or-cancel-what-i-sent-for-approval-2.webp)
 3. Tap **Cancel my request** to take one back. If it was approved a moment before, the app says so.
    ![A request that was approved first says so](see-or-cancel-what-i-sent-for-approval-3.webp)

@@ -2,6 +2,7 @@ package com.rincoltech.bms.lending.loans.internal;
 
 import com.rincoltech.bms.core.approvals.ApprovalAction;
 import com.rincoltech.bms.lending.loans.internal.LoanRepository.Loan;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.annotation.Lazy;
@@ -54,10 +55,13 @@ class RenewalAction implements ApprovalAction {
         return "lending.loans.renew_approve";
     }
 
-    /** A loan is renewed once, and only by a request, so asking again cannot do it twice (issue #1835). */
+    /**
+     * The interest and the fee are taken when the renewal is asked for, so the reason says what of them stays, and nobody is told to
+     * have it sent again: that could take the money twice (issue #1835).
+     */
     @Override
-    public boolean askAgainWhenChanged() {
-        return true;
+    public String notCarriedOut(UUID subjectId, Map<String, Object> payload) {
+        return "it was not renewed." + renewals.moneyThatStays(subjectId, payload);
     }
 
     @Override
