@@ -37,11 +37,16 @@ function tabStore(): DraftStore | null {
  */
 export interface Opened { at: number; day?: string }
 const openedNow = (): Opened => ({ at: Date.now(), ...(serverTimeNow() === undefined ? {} : { day: businessToday() }) });
+/** Settled while the clock of the phone ran ahead, before the server was heard again: no form was opened on a day that has not come. */
+const tooLate = ({ day }: Opened): boolean => day !== undefined && serverTimeNow() !== undefined && day > businessToday();
 /**
  * The business day a form was opened on. Until the server was heard it is the day on the phone; then the moment of opening is put right by as much as the phone
  * is wrong. Never later than now, as it would be where a clock that was ahead is right again.
  */
-const openedOn = ({ at, day }: Opened): string => day ?? businessToday(new Date(Math.min(businessNow(at), businessNow())));
+const openedOn = (o: Opened): string => (tooLate(o) ? businessToday() : o.day) ?? businessToday(new Date(Math.min(businessNow(o.at), businessNow())));
+/** Today by the clock of the phone, right or wrong. */
+const dayOfPhone = (): string => businessToday(new Date(Date.now()));
+const settled = (o: Opened): Opened => ({ ...o, day: openedOn(o) });
 
 /**
  * `sent`: the business day the key first went to the server; from then on its body must not change under it (#670). Of a form with a day that nobody need choose
@@ -275,8 +280,8 @@ export function usePersistedDraft<T>(
   named: string,
   initial: T,
   restore?: (saved: T) => T,
-  /** The form remembers when it was opened (`useDayDraft`). */
-  dated = false,
+  /** The form remembers when it was opened (`useDayDraft`). `unmarked`: what becomes of a draft from before forms did. */
+  dated?: { unmarked: (saved: T) => { draft: T; askDay?: string } },
 ): {
   key: string; draft: T; setDraft: Dispatch<SetStateAction<T>>; finish: () => void; discard: () => void; /** `day`: the one it goes for. What the server refused for certain went nowhere, so it may go for another. */ sending: (day?: string) => void;
   /**
@@ -300,8 +305,11 @@ export function usePersistedDraft<T>(
   const [name] = useState(named);
   const store = useRef(tabStore()).current;
   const blank = useRef(initial).current;
+  const isDated = dated !== undefined;
   const [start] = useState(() => {
     const s = loadDraft(store, name, blank);
+    const old = dated && !s.opened && !(s.sent && keyMayBeRecorded(s.key)) && draftInProgress(name, store) ? dated.unmarked(s.draft) : undefined;
+    if (old) Object.assign(s, old);
     const draft = restore && !s.sent ? restore(s.draft) : s.draft;
     // A form that was only looked at is opened anew; one with something typed in it is the same form still.
     const opened = dated ? { opened: (draftInProgress(name, store) && s.opened) || openedNow() } : {};
@@ -340,11 +348,11 @@ export function usePersistedDraft<T>(
       setMended(false);
       setSentBefore(null);
       setSentDraft(null);
-      setSaved({ key: back.key, draft: back.draft, ...(dated ? { opened: back.opened ?? openedNow() } : {}), ...(back.askDay ? { askDay: back.askDay } : {}) });
+      setSaved({ key: back.key, draft: back.draft, ...(isDated ? { opened: back.opened ?? openedNow() } : {}), ...(back.askDay ? { askDay: back.askDay } : {}) });
     };
     window.addEventListener(DRAFT_RESTORED, hear);
     return () => window.removeEventListener(DRAFT_RESTORED, hear);
-  }, [store, name, blank, dated]);
+  }, [store, name, blank, isDated]);
   // What was typed here while Fix held the name was not kept in the tab; it is now.
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -376,12 +384,12 @@ export function usePersistedDraft<T>(
       // The finished record's key is spent: the next record on the same form gets its own.
       done.current = false;
       setFinished(false);
-      setSaved({ key: newIdempotencyKey(), draft: value, ...(dated ? { opened: openedNow() } : {}) });
+      setSaved({ key: newIdempotencyKey(), draft: value, ...(isDated ? { opened: openedNow() } : {}) });
       return;
     }
     setSaved((s) => ({ ...s, draft: typeof next === 'function' ? (next as (d: T) => T)(s.draft) : next }));
-  }, [dated]);
-  const settle = useCallback(() => setSaved((s) => (!s.opened || s.opened.day !== undefined ? s : { ...s, opened: { ...s.opened, day: openedOn(s.opened) } })), []);
+  }, [isDated]);
+  const settle = useCallback(() => setSaved((s) => (s.opened ? { ...s, opened: settled(s.opened) } : s)), []);
   const sending = useCallback((day?: string) => {
     if (done.current || (current.current.sent && (day === undefined || keyMayBeRecorded(current.current.key)))) return;
     const sent = { ...current.current, sent: businessToday(), ...(day === undefined ? {} : { sentFor: day }) };
@@ -390,9 +398,10 @@ export function usePersistedDraft<T>(
     setSaved(sent);
   }, [store, name]);
   const handTo = useCallback((other: string, next: T) => {
-    const { key } = current.current;
+    const { key, opened, askDay } = current.current;
     if (keyMayBeRecorded(key) || draftInProgress(other, store)) return;
-    saveDraft(store, other, { key, draft: next });
+    // It is the same entry still, for the day it was opened on here (third review of #1843).
+    saveDraft(store, other, { key, draft: next, ...(opened ? { opened } : {}), ...(askDay ? { askDay } : {}) });
     markInProgress(store, other, true);
     done.current = true;
     finishedAs.current = JSON.stringify(latest.current);
@@ -431,18 +440,19 @@ export function usePersistedDraft<T>(
     setSentBefore(null);
     setSentDraft(null);
     dropDraft(store, name);
-    setSaved({ key: newIdempotencyKey(), draft: blank, ...(dated ? { opened: openedNow() } : {}) });
-  }, [store, name, blank, dated]);
+    setSaved({ key: newIdempotencyKey(), draft: blank, ...(isDated ? { opened: openedNow() } : {}) });
+  }, [store, name, blank, isDated]);
   return {
     key: saved.key, draft: saved.draft, setDraft, finish, discard, sending, handTo, putBack, mended, unmend, sent: saved.sent !== undefined, sentFor: saved.sentFor, opened: saved.opened, askDay: saved.askDay, settle, sentBefore,
     sentDraft, name,
   };
 }
 
-/** Draws again when the day of opening is put right, and settles it once the server's time is known. */
+/** Draws again when the day of opening is put right, and settles it once the server's time is known, or known better. */
 function useOpenedOn(opened: Opened, settle: () => void): string {
   const known = useByClock(() => serverTimeNow() !== undefined);
-  const open = known && opened.day === undefined;
+  const late = useByClock(() => tooLate(opened));
+  const open = known && (opened.day === undefined || late);
   useEffect(() => {
     if (open) settle();
   }, [open, settle]);
@@ -452,7 +462,7 @@ function useOpenedOn(opened: Opened, settle: () => void): string {
 /** The business day that what is on the screen was opened on, for a form that keeps no draft. */
 export function useOpeningDay(): string {
   const [opened, setOpened] = useState(openedNow);
-  const settle = useCallback(() => setOpened((o) => ({ ...o, day: openedOn(o) })), []);
+  const settle = useCallback(() => setOpened(settled), []);
   return useOpenedOn(opened, settle);
 }
 
@@ -468,10 +478,14 @@ export function useDayDraft<F extends string, T extends Record<F, string>>(named
   const as = (draft: T, day: string): T => ({ ...draft, [field]: day });
   const held = usePersistedDraft<T>(named, initial, (from) => {
     const saved = restore ? restore(from) : from;
-    // An older version kept the day the form was opened on. In a form only looked at nobody chose it; in any other it may be chosen, so it stays.
+    // An older version kept the day the form was opened on. In a form only looked at nobody chose it; of any other, `unmarked`.
     const untouched = initial[field] === '' && !draftInProgress(named) && JSON.stringify(as(saved, '')) === JSON.stringify(initial);
     return untouched ? as(saved, '') : saved;
-  }, true);
+  }, {
+    // The version before kept the day a form was opened on as if it had been chosen. Where that is today on this phone, it was so too as the draft was kept,
+    // since no cash form takes a later day: nobody chose it. Of any other day nobody can tell, so it stays and the form asks to look at it.
+    unmarked: (old) => (!old[field] || initial[field] !== '' ? { draft: old } : old[field] === dayOfPhone() ? { draft: as(old, '') } : { draft: old, askDay: old[field] }),
+  });
   const { draft, setDraft, key, sentFor, askDay } = held;
   const [late] = useState(openedNow);
   const opened = held.opened ?? late;

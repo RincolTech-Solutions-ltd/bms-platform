@@ -1,3 +1,4 @@
+import { businessToday } from '../api/business-day';
 import type { WholesaleSaved } from '../api/retail';
 import { formatMinor } from '../components/money';
 import { provisionalNumber, refusedForItsTime, sinceWords, timeRefused, type EntryKind, type OutboxEntry, type OutboxItem } from './outbox';
@@ -237,17 +238,21 @@ export function fixDraftOf(item: OutboxItem): unknown {
 const FORM_DAYS = ['date', 'transferDate', 'purchasedOn', 'paidOn'];
 /**
  * What Fix of `item` puts in its form, and what is known of its day (issue #1842). A day nobody chose is empty in the form: of an entry refused for its time, so it
- * is saved as one of today, as the server asks; any other stays on the day it has (`opened`). An older version did not keep whether the day was chosen: then it
- * stays, and the form asks to look at it (`askDay`).
+ * is saved as one of today, as the server asks; any other stays on the day it has (`opened`). An older version did not keep whether the day was chosen: then
+ * nobody chose one that was today on the phone as the entry was made, and any other stays, and the form asks to look at it (`askDay`). Payments always kept
+ * a chosen day alone.
  */
 export function fixOf(item: OutboxItem): { draft: unknown; day: { opened?: { at: number; day?: string }; askDay?: string } } {
   const draft = fixDraftOf(item);
-  const { dayChosen } = item.entry?.fix ?? {};
   const day = formDay(draft);
   const field = FORM_DAYS.find((f) => (draft as Record<string, unknown> | undefined)?.[f] !== undefined);
   const refused = timeRefused(item);
-  if (dayChosen === undefined) return { draft, day: refused && day ? { askDay: day } : {} };
-  if (dayChosen || !field || !day) return { draft, day: {} };
+  const onItsDay = field !== 'paidOn' && day !== undefined && day === businessToday(new Date(item.occurredAt));
+  const dayChosen = item.entry?.fix?.dayChosen ?? (onItsDay ? false : undefined);
+  // `opened` marks it as a draft of this version, whose day is known to be chosen or not.
+  const opened = { at: Date.now() };
+  if (dayChosen === undefined) return { draft, day: refused && day ? { opened, askDay: day } : {} };
+  if (dayChosen || !field || !day) return { draft, day: field ? { opened } : {} };
   return { draft: { ...(draft as object), [field]: '' }, day: refused ? {} : { opened: { at: Date.parse(item.occurredAt), day } } };
 }
 

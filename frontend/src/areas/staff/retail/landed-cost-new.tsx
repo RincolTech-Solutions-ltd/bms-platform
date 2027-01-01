@@ -11,6 +11,7 @@ import { SkeletonList } from '../../../components/states';
 import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { ClearForm, SentEarlier } from './clear-form';
+import { CheckDay } from './cash-ui';
 import { newIdempotencyKey, useDayDraft } from './idempotency';
 import { AllocationTable } from './landed-costs';
 import {
@@ -124,10 +125,12 @@ function GoodsLineRow({ line, method, onChange }: { line: GoodsLineForm; method:
 }
 
 /** The whole form, controlled by the page so a draft survives a reload. `picker` finds the deliveries. */
-export function LandedFormView({ form, suppliers, picker, onChange, onReview }: {
+export function LandedFormView({ form, askDay = false, suppliers, picker, onChange, onReview }: {
   form: LandedForm;
   suppliers: SupplierOption[];
   picker: ReactNode;
+  /** The form asks to look at its day (`useDayDraft`). */
+  askDay?: boolean;
   onChange: (form: LandedForm) => void;
   onReview: () => void;
 }) {
@@ -152,6 +155,7 @@ export function LandedFormView({ form, suppliers, picker, onChange, onReview }: 
         <label htmlFor="landed-ref">Their invoice number</label>
         <input id="landed-ref" value={form.supplierRef} maxLength={60} onChange={(e) => onChange({ ...form, supplierRef: e.target.value })} />
         <DateField id="landed-date" label="Date of the charges" value={form.costDate} onChange={(v) => onChange({ ...form, costDate: v })} />
+        {askDay && <CheckDay day={form.costDate} />}
         <DateField id="landed-due" label="Due on" value={form.dueDate} onChange={(v) => onChange({ ...form, dueDate: v })} />
       </div>
 
@@ -241,7 +245,7 @@ export function LandedCostNewPage() {
   const navigate = useNavigateHere();
   const [reviewing, setReviewing] = useState(false);
   useFromTheTop(reviewing);
-  const { key, draft, setDraft, finish, discard, sending, filled, keep, dayNow } = useDayDraft<'costDate', LandedForm>(`landed-cost:${me.user_id ?? ''}`, 'costDate', blankLanded(''));
+  const { key, draft, setDraft, finish, discard, sending, filled, keep, dayNow, askDay } = useDayDraft<'costDate', LandedForm>(`landed-cost:${me.user_id ?? ''}`, 'costDate', blankLanded(''));
   const form = filled(draft);
   // "Add landed cost" on a delivery arrives with that delivery already chosen.
   const params = useSearch({ strict: false }) as { receipt?: string };
@@ -277,7 +281,7 @@ export function LandedCostNewPage() {
       <SentEarlier formKey={key} />
       <Hint>Record freight, duty, clearing or insurance for goods you have received. You see the share of every line before anything is saved.</Hint>
       {!reviewing ? (
-        <LandedFormView form={form} suppliers={suppliers} picker={picker} onChange={keep} onReview={() => { save.reset(); setReviewing(true); }} />
+        <LandedFormView form={form} askDay={askDay} suppliers={suppliers} picker={picker} onChange={keep} onReview={() => { save.reset(); setReviewing(true); }} />
       ) : (
         <ReviewPanel form={form} payee={suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the payee'} preview={preview.data} busy={save.isPending} error={preview.error ?? save.error} onBack={() => setReviewing(false)} onSave={() => save.mutate()} />
       )}

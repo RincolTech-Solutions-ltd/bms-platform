@@ -3331,8 +3331,9 @@ ADR-242, FR-RET-149.
   It shows only when it is certain: more than 2 minutes behind the server (now, or when it was last heard), or more than an hour ahead of it. It goes when the clock is put right.
 - An entry that already waits on the phone keeps its time and its day.
 - **A date nobody touched is the day the form was opened on**, by the server's time, also when that is heard after the form was opened. Left open past midnight the form shows "Yesterday" and is saved on that day. A day picked in
-  the date box stays (`useDayDraft`, never `businessToday()` in the draft of a form).
-- **Fix of an entry that was refused for its time** opens on today when nobody chose the day. Kept by an older version of the app, it keeps its day and says "It will be dated 24 Dec. Check the date before you save it."
+  the date box stays (`useDayDraft`, never `businessToday()` in the draft of a form). An advance or an invoice chosen after midnight does not move it either.
+- **Fix of an entry that was refused for its time** opens on today when nobody chose the day. An entry or a draft left by an older version of the app does not say who chose: one that was today on the phone as it was kept nobody chose,
+  and any other keeps its day and says "It will be dated 24 Dec. Check the date before you save it."
 - **Save after the phone slept** waits up to 4 seconds for the server's time, with the button busy, and then saves without a second tap (`useOnTime`). When the answer changed the amount filled in, or the form
   asks for more, nothing is sent and the form says why in its error box: "It is another day now. Check the amount, then tap Save again.", "It is another day now. Check the form, then tap Save again.", or, on the same day, "The
   amount is another one now. Check it, then tap Save again." and "Not saved yet. Check the form, then tap Save again." Left meanwhile, the page saves when the answer is there; for another day than it showed it does not, and a

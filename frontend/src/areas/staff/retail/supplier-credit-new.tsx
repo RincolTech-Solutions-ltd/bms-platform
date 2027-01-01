@@ -12,6 +12,7 @@ import {
 } from './credits-state';
 import { mayForget } from '../../../offline/keep-entry';
 import { ClearForm, SentEarlier } from './clear-form';
+import { CheckDay } from './cash-ui';
 import { useDayDraft } from './idempotency';
 import { useRecordAddress } from './record-address';
 import { qtyString } from './maths';
@@ -102,12 +103,14 @@ function CreditLineCard({ line, kind, index, onChange }: { line: CreditLineForm;
 }
 
 /** The whole form, controlled by the page so a draft survives a reload. `bill` is the chosen invoice once it has loaded. */
-export function CreditFormView({ form, bill, loadingLines, busy, error, onChange, onSubmit, onOtherInvoice }: {
+export function CreditFormView({ form, askDay = false, bill, loadingLines, busy, error, onChange, onSubmit, onOtherInvoice }: {
   form: CreditForm;
   bill?: SupplierBill;
   loadingLines?: boolean;
   busy?: boolean;
   error?: unknown;
+  /** The form asks to look at its day (`useDayDraft`). */
+  askDay?: boolean;
   onChange: (form: CreditForm) => void;
   onSubmit: () => void;
   /** None while this form can only be sent again or cleared. */
@@ -151,6 +154,7 @@ export function CreditFormView({ form, bill, loadingLines, busy, error, onChange
       <label htmlFor="credit-ref">Supplier&apos;s credit note number</label>
       <input id="credit-ref" value={form.supplierRef} maxLength={60} onChange={(e) => onChange({ ...form, supplierRef: e.target.value })} />
       <DateField id="credit-date" label="Date of the credit note" value={form.creditDate} onChange={(creditDate) => onChange({ ...form, creditDate })} />
+      {askDay && <CheckDay day={form.creditDate} />}
       <ReasonField id="credit-reason" label={`Why is it given? (at least ${MIN_REASON} characters)`} value={form.reason} onChange={(reason) => onChange({ ...form, reason })} asked={reasonsAsked} />
       <label htmlFor="credit-total">Credit total, as printed</label>
       <MoneyAmountInput id="credit-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />
@@ -173,7 +177,7 @@ export function SupplierCreditNewPage() {
   // "Credit note" from an invoice arrives with the invoice chosen. Each has a draft of its own (issue #1563).
   const wanted = typeof params.bill === 'string' ? params.bill : '';
   const draftOf = (invoice: string) => `supplier-credit:${me.user_id ?? ''}${invoice && `:${invoice}`}`;
-  const { key, draft, setDraft, finish, discard, sending, handTo, filled, keep, dayNow } = useDayDraft<'creditDate', CreditForm>(draftOf(wanted), 'creditDate', { ...blankCredit(''), billId: wanted });
+  const { key, draft, setDraft, finish, discard, sending, handTo, filled, keep, dayNow, askDay } = useDayDraft<'creditDate', CreditForm>(draftOf(wanted), 'creditDate', { ...blankCredit(''), billId: wanted });
   // An invoice picked here is that invoice's page: the draft goes there with its key, and the address names it.
   const goTo = useRecordAddress('/staff/retail/supplier-credits/new', 'bill');
   const pick = (id: string) => {
@@ -228,6 +232,7 @@ export function SupplierCreditNewPage() {
           <Problem error={bill.error ?? earlier.error} />
           <CreditFormView
             form={form}
+            askDay={askDay}
             bill={bill.data}
             loadingLines={(bill.isFetching || earlier.isFetching) && form.lines.length === 0}
             busy={save.isPending}
