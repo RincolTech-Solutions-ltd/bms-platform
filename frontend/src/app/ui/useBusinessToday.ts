@@ -1,12 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import { businessToday } from '../../api/business-day';
-import { learnServerTime, onServerTime, serverTimeInDoubt } from '../../api/server-time';
+import { businessNow, learnServerTime, onServerTime, serverTimeInDoubt } from '../../api/server-time';
 
 // The shop's own day, drawn again when the day changes (issue #1507, ADR-231 decision 6): a form left open past midnight must not go
 // on calling yesterday "Today", nor send another day than the one it shows. Every part that listens shares one timer, set for the
-// next full minute, since a day begins on a full minute in every time zone. A phone asleep at midnight is told when it is looked at.
-
-// So does one whose phone has the wrong date, when the server's time is heard (issue #1842).
+// next full minute, since a day begins on a full minute in every time zone. A phone asleep at midnight is told when it is looked at,
+// and one with the wrong date when the server's time is heard (issue #1842).
 
 const listeners = new Set<() => void>();
 let stopHearing: (() => void) | undefined;
@@ -26,7 +25,7 @@ function wait() {
   timer = setTimeout(() => {
     wait();
     tell();
-  }, 60_000 - (Date.now() % 60_000));
+  }, 60_000 - (businessNow() % 60_000));
 }
 
 function subscribe(listener: () => void) {

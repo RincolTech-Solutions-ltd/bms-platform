@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../api/client';
@@ -9,6 +9,7 @@ import { retail, type Sale } from '../api/retail';
 import { createMockRetail, mockMe } from '../api/retail-mock';
 import { businessNow, hearServerTime, phoneClockWrong, serverTimeInDoubt } from '../api/server-time';
 import { router as appRouter } from '../app/router';
+import { useBusinessToday } from '../app/ui/useBusinessToday';
 import { StaffContext } from '../areas/staff/context';
 import { RepayAdvanceScreen } from '../areas/staff/retail/advances';
 import { CustomerPaymentScreen } from '../areas/staff/retail/customer-payment';
@@ -277,5 +278,18 @@ describe('the time of the server', () => {
     phoneIs(1.1);
     serverSays();
     expect(phoneClockWrong()).toBe(true);
+  });
+
+  it('a form open at midnight: the day changes with the server, whatever the seconds of the phone', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-18T09:10:05Z') });
+    try {
+      hearServerTime('Sun, 20 Dec 2026 20:59:30 GMT');
+      const { result } = renderHook(() => useBusinessToday());
+      expect(result.current).toBe('2026-12-20');
+      act(() => void vi.advanceTimersByTime(30_000));
+      expect(result.current).toBe('2026-12-21');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
