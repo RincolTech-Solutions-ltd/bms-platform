@@ -78,7 +78,6 @@ function shop(me: Me) {
   };
   return { stock, takes, sell: (id: string) => move(id, -1), create: vi.fn(create), commit: vi.fn(commit), discard: vi.fn(discard), get: vi.fn(async (id: string) => ({ ...take(id) })) };
 }
-type Shop = ReturnType<typeof shop>;
 
 /** Holds the answer of a call back; the call itself reaches the server when `reaches`, as soon as it is made. */
 function slow<A extends unknown[], R>(mock: { getMockImplementation(): ((...a: A) => Promise<R>) | undefined; mockImplementationOnce(f: (...a: A) => Promise<R>): unknown }, reaches = true) {
@@ -333,10 +332,10 @@ describe('a count kept on the phone', () => {
     await count('p1', '8');
     await review();
     await screen.findByTestId('count-phone-review');
-    const put = phone.store.addItem?.bind(phone.store) ?? phone.store.putItem.bind(phone.store);
+    const add = phone.store.addItem.bind(phone.store);
     let go: () => void = () => undefined;
     const gate = new Promise<void>((done) => { go = done; });
-    vi.spyOn(phone.store, phone.store.addItem ? 'addItem' : 'putItem').mockImplementation(async (...a: never[]) => { await gate; return (put as (...x: never[]) => never)(...a); });
+    vi.spyOn(phone.store, 'addItem').mockImplementation(async (item) => { await gate; return add(item); });
     await press('Save the count');
     await leave();
     await back();
@@ -365,6 +364,52 @@ describe('a count kept on the phone', () => {
     render(<QueryClientProvider client={client}><StaffContext.Provider value={{ me: owner, branch }}><OfflineProvider value={phone}><StocktakePage /></OfflineProvider></StaffContext.Provider></QueryClientProvider>);
     await waitFor(() => expect(box('p1')?.value).toBe(''));
     expect(items()).toHaveLength(1);
+  });
+});
+
+describe('a count with the times it was counted in, saved online', () => {
+  it('goes under one key however often Save is tapped, when the answer says nothing for certain', async () => {
+    const { server, phone, leave, back } = start();
+    await count('p1', '8');
+    await act(async () => { phone.connectivity.set(false); });
+    await review();
+    await screen.findByTestId('count-phone-review');
+    await act(async () => { phone.connectivity.set(true); });
+    const end = slow(server.create);
+    await press('Save the count');
+    await waitFor(() => expect(server.create).toHaveBeenCalledTimes(1));
+    await end(new RetailError('Bad gateway', 502));
+    expect(server.stock.p1).toBe(8);
+    server.sell('p1');
+    await press('Save the count');
+    await screen.findByRole('heading', { name: 'Stock updated for 1 item' });
+    expect(server.stock.p1).toBe(7);
+    await leave();
+    await back();
+    expect(box('p1')?.value).toBe('');
+  });
+
+  it('left and counted into another save, the server judges it from its own time, and the item is counted again', async () => {
+    const { server, phone, leave, back } = start();
+    await count('p1', '8');
+    await act(async () => { phone.connectivity.set(false); });
+    await review();
+    await screen.findByTestId('count-phone-review');
+    await act(async () => { phone.connectivity.set(true); });
+    const end = slow(server.create);
+    await press('Save the count');
+    await waitFor(() => expect(server.create).toHaveBeenCalledTimes(1));
+    await end(new RetailError('Bad gateway', 502));
+    server.sell('p1');
+    await leave();
+    await back();
+    expect(box('p1')?.value).toBe('8');
+    await review();
+    await screen.findByTestId('count-phone-review');
+    await press('Save the count');
+    await screen.findByTestId('count-recount');
+    expect(box('p1')?.value).toBe('');
+    expect(server.stock.p1).toBe(7);
   });
 });
 
