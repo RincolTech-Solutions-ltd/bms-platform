@@ -2,6 +2,7 @@ package com.rincoltech.bms.core.reporting.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rincoltech.bms.core.reporting.ReportDefinition;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
 import com.rincoltech.bms.core.reporting.internal.Renderers.Header;
@@ -137,6 +138,41 @@ class StaffFilePdfTest {
             table.total(totals.toArray());
             return out.finish();
         }
+    }
+
+    @Test
+    void aFileOfAPartSaysSoInItsHead() {
+        // Issue #1886 review: one salesperson's sales must never pass for the shop's, in the owner's file or the
+        // staff's.
+        List<ReportDefinition.Param> given = List.of(
+                new ReportDefinition.Param("from", "date", false, ""),
+                new ReportDefinition.Param("seller_id", "text", false, ""),
+                new ReportDefinition.Param("category_id", "text", false, ""),
+                new ReportDefinition.Param("sold_as", "text", false, ""),
+                new ReportDefinition.Param("payment_method", "enum", false, "", List.of("cash")),
+                new ReportDefinition.Param("purchase_id", "text", false, ""));
+        String id = "00000000-0000-4000-8000-000000000001";
+        assertThat(Presentation.filters(
+                        given,
+                        Map.of(
+                                "from",
+                                "2026-12-03",
+                                "seller_id",
+                                id,
+                                "category_id",
+                                id,
+                                "sold_as",
+                                id,
+                                "payment_method",
+                                "cash",
+                                "purchase_id",
+                                id,
+                                "for_staff",
+                                "true")))
+                .extracting(l -> l.label() + ": " + l.value())
+                .containsExactly(
+                        "Only: one salesperson", "Only: one category", "Only: one price list", "Payment method: Cash");
+        assertThat(Presentation.filters(given, Map.of("from", "2026-12-03"))).isEmpty();
     }
 
     @Test

@@ -510,7 +510,8 @@ To and Period; Shop, Scope and Branches), printed raw settings (Level, For staff
 down, so the PDF of a staff sales file had one row on its first page. **Decision:** every screen export (`def instanceof ScreenExport`,
 `Presentation.Head`) prints under the business name and the title one line of its shops and days (`ScreenExport.headLine`:
 `Head Office, 3 Dec 2026 to 1 Jan 2027`; one purchase: `Purchase RP00000041, 31 Dec 2026`, after its shop when one was chosen), one line
-of the filters the person chose that the line does not say (none on a file for staff, and never an id), a small
+of the filters the person chose that the line does not say, an id in words (`Only: one salesperson`), a file for staff included, so
+a part never passes for the whole, a small
 `Made 1 Jan 2027, 23:19` with no time zone, and its notes; the shop is not repeated in the letterhead. Its workbook opens on its first
 table, and a short **About this file** sheet (business, title, that line, the filters, Made, the notes) is the last. A PDF stays portrait
 unless a table has more than seven columns. Registers, formal reports and packs keep their box and their Parameters sheet unchanged, and

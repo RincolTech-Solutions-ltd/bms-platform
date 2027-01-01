@@ -112,9 +112,7 @@ record Presentation(
         lines.add(new Line("Scope", scope));
         lines.addAll(describe(def, params));
         Head head = def instanceof ScreenExport export
-                ? new Head(
-                        export.headLine(params, frozenScope),
-                        ScreenExports.forStaff(params) ? List.of() : filters(def, params))
+                ? new Head(export.headLine(params, frozenScope), filters(def.params(), params))
                 : null;
         return new Presentation(
                 by,
@@ -138,13 +136,21 @@ record Presentation(
     // says.
     /**
      * The filters of a screen export the person chose that its head line does not already say, in words: not the level, the
-     * shops or the days, and not an id, which says nothing to a reader (the rows show what it picked).
+     * shops or the days. One whose value is an id is named for what it is ("Only: one salesperson"), as the app's Export sheet says it,
+     * so a file of a part never passes for the whole, a file for staff included (issue #1886 review).
      */
-    static List<Line> filters(ReportDefinition def, Map<String, Object> params) {
+    static List<Line> filters(List<Param> given, Map<String, Object> params) {
         List<Line> out = new ArrayList<>();
-        for (Param p : def.params()) {
+        for (Param p : given) {
             Object value = params.get(p.name());
-            if (value == null || ScreenExports.HEAD_PARAMS.contains(p.name()) || anId(value)) {
+            if (value == null
+                    || ScreenExports.HEAD_PARAMS.contains(p.name())
+                    || p.name().equals("purchase_id")) {
+                // One purchase is what the head line itself names.
+                continue;
+            }
+            if (anId(value)) {
+                out.add(new Line("Only", ONE.getOrDefault(p.name(), "one " + plain(p.name()))));
                 continue;
             }
             out.add(new Line(ReportFormats.label(p.name(), p.type()), text(p, value)));
@@ -152,10 +158,20 @@ record Presentation(
         return out;
     }
 
+    /** What an id filters on, where its parameter's own name does not say it plainly. */
+    private static final Map<String, String> ONE = Map.of(
+            "seller_id", "one salesperson",
+            "product_id", "one item",
+            "unit_id", "one single unit",
+            "sold_as", "one price list",
+            "from_branch_id", "from one shop",
+            "to_branch_id", "to one shop");
+
+    private static String plain(String name) {
+        return name.replaceAll("_id$", "").replace('_', ' ');
+    }
+
     private static boolean anId(Object value) {
-        if (value instanceof Collection<?>) {
-            return true;
-        }
         try {
             java.util.UUID.fromString(String.valueOf(value));
             return true;
