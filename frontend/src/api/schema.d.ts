@@ -22556,7 +22556,6 @@ export interface components {
              */
             pending_approval_id?: string;
             receipts?: components["schemas"]["RetailPurchaseOrderReceiptRef"][];
-            /** @description The refusal of the last request to send this order, on one draft order that stands as it was refused; gone once it is sent again or changed */
             refused?: components["schemas"]["RetailPurchaseOrderRefused"];
             /** Format: date-time */
             sent_at?: string;
@@ -22670,6 +22669,7 @@ export interface components {
             /** Format: int64 */
             total_minor?: number;
         };
+        /** @description The refusal of the last request to send this order, on one draft order that stands as it was refused; gone once it is sent again or changed */
         RetailPurchaseOrderRefused: {
             /** Format: date-time */
             at: string;

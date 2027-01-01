@@ -23873,8 +23873,7 @@
             "type" : "array"
           },
           "refused" : {
-            "$ref" : "#/components/schemas/RetailPurchaseOrderRefused",
-            "description" : "The refusal of the last request to send this order, on one draft order that stands as it was refused; gone once it is sent again or changed"
+            "$ref" : "#/components/schemas/RetailPurchaseOrderRefused"
           },
           "sent_at" : {
             "format" : "date-time",
@@ -24078,6 +24077,7 @@
         }
       },
       "RetailPurchaseOrderRefused" : {
+        "description" : "The refusal of the last request to send this order, on one draft order that stands as it was refused; gone once it is sent again or changed",
         "properties" : {
           "at" : {
             "format" : "date-time",

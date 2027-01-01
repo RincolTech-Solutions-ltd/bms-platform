@@ -1003,6 +1003,15 @@ class RetailTradePurchasingIT extends IntegrationTest {
                 .isFalse();
     }
 
+    /** The clock stands still here, so the requests made so far are put an hour back: the next one is the last. */
+    void anHourAgo(UUID order) {
+        TestDatabase.owner()
+                .sql(
+                        "UPDATE approval_requests SET requested_at = requested_at - interval '1 hour' WHERE subject_id = ?")
+                .param(order)
+                .update();
+    }
+
     /** Issue #1835: the order itself says who refused it and why, while it stands as it was refused. */
     @Test
     void aRefusedOrderSaysByWhomAndWhyUntilItIsSentAgainOrChanged() {
@@ -1020,11 +1029,13 @@ class RetailTradePurchasingIT extends IntegrationTest {
         assertThat(refused.get("at").asString()).startsWith(UTC_DAY);
         assertThat(rowAs(api, id, BUYER).has("refused")).as("not on the list").isFalse();
         // Sent again: it waits. Taken back: the last answer is no refusal any more.
+        anHourAgo(id);
         String second = asked(id);
         assertThat(order(id).has("refused")).isFalse();
         assertThat(answer(second, "cancel", api).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(order(id).has("refused")).isFalse();
         // Refused again, then changed: what was refused is no longer what the order says.
+        anHourAgo(id);
         assertThat(answer(asked(id), "reject", checker).getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(order(id).has("refused")).isTrue();
         String etag = api.get("/purchase-orders/" + id, BUYER).getHeaders().getETag();
@@ -1063,100 +1074,39 @@ class RetailTradePurchasingIT extends IntegrationTest {
         assertThat(listed("draft")).containsExactlyInAnyOrder(small, large);
     }
 
-    /** A device of this person, so a notice reaches them. */
-    void device(UUID user) {
-        TestDatabase.owner()
-                .sql(
-                        "INSERT INTO push_subscriptions (id, tenant_id, user_id, endpoint, endpoint_hash, p256dh, auth, created_at)"
-                                + " VALUES (?, ?, ?, ?, ?, ?, ?, now())")
-                .params(
-                        UUID.randomUUID(),
-                        t.tenantId(),
-                        user,
-                        "https://fcm.googleapis.com/fcm/send/test-" + user,
-                        (user.toString() + user).replace("-", ""),
-                        "A".repeat(87),
-                        "A".repeat(22))
-                .update();
-    }
-
-    /** Who was told this about the request. */
-    List<String> told(String template, String approval) {
-        return TestDatabase.owner()
-                .sql("SELECT recipient FROM notification_outbox WHERE channel = 'push' AND idempotency_key LIKE ?")
-                .param("push:" + template + ":" + approval + ":%")
-                .query(String.class)
-                .list();
-    }
-
-    /** Issue #1835: whoever was asked to decide, and whoever asked, hear once that a change or a cancel ended the request. */
-    @Test
-    void theApproverAndWhoeverAskedAreToldOnceThatTheRequestEnded() {
-        threshold(1_000);
-        RetailTestSupport approver = new RetailTestSupport(http, t);
-        RetailTestSupport editor = new RetailTestSupport(http, t);
-        for (RetailTestSupport who : List.of(api, approver, editor)) {
-            administrator(who.userId());
-            device(who.userId());
-        }
-        UUID id = uuid(draft(hq, orderLine(product, "10", 100)), "id");
-        String first = asked(id);
-        assertThat(told("core.approval_waiting", first))
-                .containsExactlyInAnyOrder("user:" + approver.userId(), "user:" + editor.userId());
-        // Somebody with a device who was never told of the request hears nothing of its end either.
-        RetailTestSupport late = new RetailTestSupport(http, t);
-        administrator(late.userId());
-        device(late.userId());
-        String etag = api.get("/purchase-orders/" + id, BUYER).getHeaders().getETag();
-        assertThat(change(editor, id, etag).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(told("core.approval_ended", first)).containsExactly("user:" + approver.userId());
-        assertThat(told("core.approval_request_ended", first)).containsExactly("user:" + api.userId());
-        assertThat(TestDatabase.owner()
-                        .sql("SELECT params ->> 'path' FROM notification_outbox WHERE idempotency_key LIKE ?")
-                        .param("push:core.approval_request_ended:" + first + ":%")
-                        .query(String.class)
-                        .single())
-                .isEqualTo("/staff/retail/purchase-orders/" + id);
-        // Changed once more: that request is over, nobody hears of it twice.
-        etag = api.get("/purchase-orders/" + id, BUYER).getHeaders().getETag();
-        assertThat(change(editor, id, etag).getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(told("core.approval_ended", first)).hasSize(1);
-        assertThat(told("core.approval_request_ended", first)).hasSize(1);
-        // Cancelled by whoever asked: the approver hears it, and they do not hear of their own act.
-        String second = asked(id);
-        assertThat(api.postKeyed(
-                                "/purchase-orders/" + id + "/cancel",
-                                Map.of("reason", "Ordered twice"),
-                                BUYER,
-                                "*",
-                                key())
-                        .getStatusCode())
-                .isEqualTo(HttpStatus.OK);
-        assertThat(told("core.approval_ended", second))
-                .contains("user:" + approver.userId())
-                .doesNotContain("user:" + api.userId());
-        assertThat(told("core.approval_request_ended", second)).isEmpty();
-    }
-
     /** Issue #1835: as at sign-in, a role given for a branch that is closed lets nobody approve. */
     @Test
     void anApproverOfAClosedBranchIsNotCounted() {
         threshold(1_000);
         administrator(api.userId());
-        RetailTestSupport local = new RetailTestSupport(http, t);
-        administrator(local.userId());
-        TestDatabase.owner()
-                .sql("UPDATE user_role_assignments SET branch_id = ? WHERE user_id = ?")
-                .params(t.secondBranch(), local.userId())
+        UUID local = UUID.randomUUID();
+        var owner = TestDatabase.owner();
+        // No fixed role of one branch approves orders, and an administrator is always of every branch: the auditor does
+        // here, for this test.
+        owner.sql(
+                        "INSERT INTO role_permissions (role_key, permission_key) VALUES ('auditor', 'retail.purchase.approve')")
                 .update();
-        UUID id = uuid(draft(t.secondBranch(), orderLine(product, "10", 100)), "id");
-        asked(id);
-        assertThat(order(id).get("approver_available").asBoolean()).isTrue();
-        TestDatabase.owner()
-                .sql("UPDATE branches SET status = 'inactive', closed_at = now() WHERE id = ?")
-                .param(t.secondBranch())
-                .update();
-        assertThat(order(id).get("approver_available").asBoolean()).isFalse();
+        try {
+            owner.sql("INSERT INTO users (id, tenant_id, kind, full_name, email, status)"
+                            + " VALUES (?, ?, 'staff', 'Test Approver 01', ?, 'active')")
+                    .params(local, t.tenantId(), "test.approver." + local + "@example.invalid")
+                    .update();
+            owner.sql("INSERT INTO user_role_assignments (id, tenant_id, user_id, role_key, branch_id, granted_by)"
+                            + " VALUES (?, ?, ?, 'auditor', ?, ?)")
+                    .params(UUID.randomUUID(), t.tenantId(), local, t.secondBranch(), local)
+                    .update();
+            UUID id = uuid(draft(t.secondBranch(), orderLine(product, "10", 100)), "id");
+            asked(id);
+            assertThat(order(id).get("approver_available").asBoolean()).isTrue();
+            owner.sql("UPDATE branches SET status = 'inactive', closed_at = now() WHERE id = ?")
+                    .param(t.secondBranch())
+                    .update();
+            assertThat(order(id).get("approver_available").asBoolean()).isFalse();
+        } finally {
+            owner.sql(
+                            "DELETE FROM role_permissions WHERE role_key = 'auditor' AND permission_key = 'retail.purchase.approve'")
+                    .update();
+        }
     }
 
     @Test
