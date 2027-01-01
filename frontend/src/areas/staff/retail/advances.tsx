@@ -12,8 +12,8 @@ import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { businessToday, retail, type Advance, type AdvanceReport, type Repayment, type RepaymentListed } from '../../../api/retail';
-import { REPAYMENT_BY_SHOP, REPAYMENT_ORDER } from './list-chain-state';
-import { useReportsByLevels } from './reports-open';
+import { REPAYMENT_BY_SHOP } from './list-chain-state';
+import { useOpensOnSteps } from './reports-open';
 import { reportPage } from './report-page';
 import { BesideTitle } from '../../../app/ui/PeriodPicker';
 import { PickMenu } from '../../../app/ui/PickMenu';
@@ -380,7 +380,6 @@ const methodWords = (method: string | undefined): string => MONEY_WAYS.find((m) 
  */
 export function RepaymentList({ onOpen }: { onOpen: (id: string) => void }) {
   const { scope, steps } = useCashScope('repayments');
-  const byLevels = useReportsByLevels();
   const days = useCashDays('repayments');
   const [cashOnly, everyWay] = useCashOnly();
   const query = useQuery({
@@ -400,8 +399,8 @@ export function RepaymentList({ onOpen }: { onOpen: (id: string) => void }) {
       what="repayment"
       totalWord="Repaid"
       empty="Nothing repaid in these days."
-      // Issue #1868: by the levels the shops come first here too, then the days, as on every other list.
-      levels={byLevels ? REPAYMENT_BY_SHOP : REPAYMENT_ORDER}
+      // Issue #1868: on the steps the shops come first here too, then the days, as on every other list.
+      levels={REPAYMENT_BY_SHOP}
       // Issue #1317 (ADR-196): the repayments of the shop, days and person on screen.
       exporting={cashExport('retail.export.repayments', 'the repayments on screen', scope, cashOnly ? { cash_only: 'true' } : {})}
       figures={{ amount: (r) => r.amount_minor, person: (r) => ({ id: r.party_id, name: r.party_name }) }}
@@ -494,9 +493,9 @@ export function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void;
 }
 
 export function AdvanceList({ onOpen }: { onOpen: (id: string) => void }) {
-  // Issue #1868: a business that opens its reports by the levels starts on every advance, on its steps, and so does an address that names
-  // no list (the menu's link); a link to one person still opens who owes.
-  const byLevels = useReportsByLevels();
+  // Issue #1873: a person who last tapped By shop on every advance starts there, on its steps, and so does an address that names no list
+  // (the menu's link); a link to one person still opens who owes. Everybody else starts on who owes, as always.
+  const byLevels = useOpensOnSteps('advances');
   const start: AdvanceShow = byLevels ? 'all' : 'outstanding';
   const [usual] = useState<AdvanceShow>(() => (readParam('who') === null ? start : 'outstanding'));
   const [showing, setShowing] = useAddressText<AdvanceShow>('tab', usual, (raw) => SHOW.some((s) => s.value === raw), true, false, start);

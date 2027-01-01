@@ -2,14 +2,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { salesByLevels } from '../../../test-utils/sales-levels';
+import { openFilters, salesByLevels, shutFilters } from '../../../test-utils/sales-levels';
 import type { SalesSummary, SalesSummaryQuery } from '../../../api/retail';
 import type { SalesAnalysis, SalesAnalysisQuery } from '../../../api/retail-analytics';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
-import { chainUser, writeChain } from './sales-chain-state';
-import { chosenUnder, railEntries, reportShops, shopsWithFigures, type ShopFigures } from './shop-rail';
+import { DaysOrSteps, chosenUnder, railEntries, reportShops, shopsWithFigures, type ShopFigures } from './shop-rail';
 
 // The shop list and the Cash or Profit switch of All sales and Sales analysis (issue #975), as the owner's old app had them: "All"
 // and one entry per shop with that shop's total, a tap on a shop narrows the report to it, and the switch changes which figure
@@ -72,6 +71,19 @@ function show(node: React.ReactElement, me = admin, branch: string = ALL_BRANCHE
 }
 
 const rail = () => screen.findByRole('group', { name: 'Shops' });
+
+/**
+ * The steps with the shop taken out of their order, for this visit (issue #1868: the order is in the address; what a phone kept is not read
+ * on the steps, issue #1873): the shop list stands beside the years.
+ */
+const byYear = () => window.history.replaceState(null, '', '/?order=year');
+
+/** Cash or Profit, behind Filter on the steps (issue #1861). */
+async function pickView(name: 'Cash' | 'Profit') {
+  await openFilters();
+  fireEvent.click(await screen.findByRole('radio', { name }));
+  await shutFilters();
+}
 
 beforeEach(() => {
   localStorage.clear();
@@ -143,7 +155,7 @@ describe('the shop list figures (issue #975)', () => {
 
 describe('All sales with the shop list (issue #975)', () => {
   it('lists All and each shop with its total, and a tap on a shop shows only that shop', async () => {
-    writeChain(chainUser(admin), 'all', ['year']);
+    byYear();
     show(<AllSales />);
     const shops = await rail();
     expect((await within(shops).findByRole('button', { name: 'All, sales UGX 200,000' })).getAttribute('aria-pressed')).toBe('true');
@@ -160,8 +172,8 @@ describe('All sales with the shop list (issue #975)', () => {
   });
 
   it('keeps the shop chosen in the address, one history step that Back undoes, and a reload keeps it (issue #1075)', async () => {
-    writeChain(chainUser(admin), 'all', ['year']);
-    window.history.replaceState({ __TSR_index: 0 }, '', '/staff/retail/sales');
+    byYear();
+    window.history.replaceState({ __TSR_index: 0 }, '', '/staff/retail/sales?order=year');
     show(<AllSales />);
     const shops = await rail();
     fireEvent.click(await within(shops).findByRole('button', { name: 'Test Branch A (BR1), sales UGX 125,000' }));
@@ -175,11 +187,11 @@ describe('All sales with the shop list (issue #975)', () => {
   });
 
   it('switches to profit: the shop totals and the groups lead with the profit', async () => {
-    writeChain(chainUser(admin), 'all', ['year']);
+    byYear();
     show(<AllSales />);
     const shops = await rail();
     await within(shops).findByRole('button', { name: 'All, sales UGX 200,000' });
-    fireEvent.click(screen.getByRole('radio', { name: 'Profit' }));
+    await pickView('Profit');
     expect(await within(shops).findByRole('button', { name: 'All, profit UGX 55,000' })).toBeTruthy();
     expect(within(shops).getByRole('button', { name: 'Test Branch A (BR1), profit UGX 40,000' })).toBeTruthy();
     const year = await screen.findByRole('button', { name: /^2026 / });
@@ -189,21 +201,26 @@ describe('All sales with the shop list (issue #975)', () => {
     expect(year.textContent).not.toContain('UGX 200,000');
   });
 
-  it('shows no shop list with one shop chosen at the top, and no switch to someone who may not see profit', async () => {
-    writeChain(chainUser(admin), 'all', ['year']);
-    show(<AllSales />, admin, A);
+  // On the steps the shops are counted whichever is chosen at the top, for whoever may see more than one (issue #1861); a person who reads one
+  // shop has no shop list.
+  it('shows no shop list to someone who reads one shop, and no switch to someone who may not see profit', async () => {
+    byYear();
+    const oneShop = { ...admin, permission_scopes: { ...admin.permission_scopes, 'retail.sale.read': { all_branches: false, branch_ids: [A] } } };
+    show(<AllSales />, oneShop, A);
     await screen.findByRole('button', { name: /^2026 / });
     expect(screen.queryByRole('group', { name: 'Shops' })).toBeNull();
     cleanup();
     show(<AllSales />, { ...admin, permissions: (admin.permissions ?? []).filter((p) => p !== 'retail.profit.read') });
     await rail();
+    await openFilters();
+    await screen.findByRole('dialog', { name: 'Filter' });
     expect(screen.queryByRole('radio', { name: 'Profit' })).toBeNull();
   });
 });
 
 describe('All sales shop list, scope and pages (review of #979)', () => {
   it('lists only the shops a scoped person reads, never another at UGX 0', async () => {
-    writeChain(chainUser(admin), 'all', ['year']);
+    byYear();
     const scoped = { ...admin, permission_scopes: { ...admin.permission_scopes, 'retail.sale.read': { all_branches: false, branch_ids: [A] } } };
     summary.mockImplementation(async (q) => ({ ...(await answer(q)), items: q.level === 'branch' ? shopGroups.slice(0, 1) : (await answer(q)).items }));
     show(<AllSales />, scoped);
@@ -214,7 +231,7 @@ describe('All sales shop list, scope and pages (review of #979)', () => {
   });
 
   it('reads every page of the shop level, so a shop on a later page is counted', async () => {
-    writeChain(chainUser(admin), 'all', ['year']);
+    byYear();
     summary.mockImplementation(async (q) => {
       if (q.level !== 'branch') return answer(q);
       const page = q.offset ? shopGroups.slice(1) : shopGroups.slice(0, 1);
@@ -230,7 +247,7 @@ describe('All sales shop list, scope and pages (review of #979)', () => {
 
 describe('All sales shop totals while loading or failed (review of #979)', () => {
   it('says Loading, never UGX 0, until the shop totals arrive', async () => {
-    writeChain(chainUser(admin), 'all', ['year']);
+    byYear();
     let release: () => void = () => {};
     const held = new Promise<void>((r) => { release = r; });
     summary.mockImplementation(async (q) => { if (q.level === 'branch') await held; return answer(q); });
@@ -243,7 +260,7 @@ describe('All sales shop totals while loading or failed (review of #979)', () =>
   });
 
   it('stops at a page that fails and shows no partial total', async () => {
-    writeChain(chainUser(admin), 'all', ['year']);
+    byYear();
     summary.mockImplementation(async (q) => {
       if (q.level !== 'branch') return answer(q);
       if (q.offset) throw new Error('Test failure on the second page');
@@ -295,5 +312,16 @@ describe('Sales analysis with the shop list (issue #975)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Profit' }));
     expect((await screen.findAllByRole('columnheader', { name: 'Profit' })).length).toBeGreaterThan(0);
     expect(within(shops).getByRole('button', { name: 'Test Branch B (BR2), profit UGX 15,000' })).toBeTruthy();
+  });
+});
+
+describe('the button between the days and the steps (issue #1873)', () => {
+  it.each([
+    ['shop', 'By shop: see totals by shop, year and month'],
+    ['year', 'By year: see totals by year and month'],
+    ['month', 'By month: see totals by year and month'],
+  ])('says each step once where the first is the %s', (first, name) => {
+    render(<DaysOrSteps days first={first} onChange={() => undefined} />);
+    expect(screen.getByRole('button', { name })).toBeTruthy();
   });
 });

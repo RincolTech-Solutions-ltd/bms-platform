@@ -9,6 +9,8 @@ import { rowsIn, type CashFigures, type CashGroup } from './cash-state';
 import { cashFigures, cashTitle, type RecordLike } from './cash-ui';
 import { useMissingChoice } from './drill-ui';
 import { ListChain, ListGroupBy, useListView, type ListExport, type TreeKind } from './list-chain';
+import { ReportTool } from '../../../app/ui/PeriodPicker';
+import { DaysOrSteps } from './shop-rail';
 import { CASH_NAMES, CASH_PLURALS, isTime, listUser, withoutShop, type CashLevel, type CashList, type ListSelection } from './list-chain-state';
 import { periodOf } from './sales-chain-state';
 import { Problem, useBranchName } from './ui';
@@ -67,8 +69,10 @@ interface StepsProps<T extends RecordLike> {
   /** The days chosen: every day to start with. */
   range: ListSelection;
   exporting?: ListExport<CashLevel>;
-  /** Day by day, the first choice of Group by. */
+  /** The way back to the days, By day (issue #1873); on the Expenses report the first choice of its Group by, as it always was. */
   first: { label: string; on: boolean; onPick: () => void };
+  /** The Expenses report: its own levels, with Group by. */
+  report?: boolean;
   read: (at: StepRead, signal?: AbortSignal) => Promise<T[]>;
   /** One record as a row that opens it; `several`: the records read are of more than one shop, so the row names its own. */
   row: (row: T, several: boolean) => ReactNode;
@@ -76,7 +80,7 @@ interface StepsProps<T extends RecordLike> {
   record: (row: T) => ReactNode;
 }
 
-export function CashSteps<T extends RecordLike>({ list, scope, cashOnly, oneShop, levels, known, what, totalWord, empty, figures, range, exporting, first, read, row, record }: StepsProps<T>) {
+export function CashSteps<T extends RecordLike>({ list, scope, cashOnly, oneShop, levels, known, what, totalWord, empty, figures, range, exporting, first, report = false, read, row, record }: StepsProps<T>) {
   const { me } = useStaff();
   const shopName = useBranchName();
   // The order of the visit, in the address; a phone's kept order and place are neither read nor written (useListView, issue #1861).
@@ -97,7 +101,11 @@ export function CashSteps<T extends RecordLike>({ list, scope, cashOnly, oneShop
   };
   return (
     <>
-      <ListGroupBy chain={view.chain} order={known} usual={levels} names={CASH_NAMES} hidden={oneShop ? ['branch'] : []} first={first} onChange={view.setChain} />
+      {/* Issue #1873: on the steps only the steps, where you are, and By day with words where By shop stood on the days; the icon to
+          change the grouping is not here. An order already in the address still opens (useListView). The Expenses report has no days to go
+          back to and keeps its own levels, with Group by, as it always did. */}
+      {report ? <ListGroupBy chain={view.chain} order={known} usual={levels} names={CASH_NAMES} hidden={oneShop ? ['branch'] : []} first={first} onChange={view.setChain} />
+        : <ReportTool><DaysOrSteps days={false} onChange={first.onPick} /></ReportTool>}
       <ListChain<CashLevel, CashGroup>
         exporting={exporting} kind={kind} filterKey={[list, scope ?? null, cashOnly]} chain={withoutShop(view.chain, oneShop)} enabled view={view} rootLabel="All records" range={range}
         renderRows={(sel) => <StepRecords list={list} sel={sel} scope={scope} cashOnly={cashOnly} figures={figures} empty={empty} read={read} row={row} record={record} />}

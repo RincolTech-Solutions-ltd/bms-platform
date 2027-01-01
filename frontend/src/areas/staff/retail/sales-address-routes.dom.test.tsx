@@ -52,12 +52,13 @@ vi.mock('../../../api/retail', async (original) => {
 });
 
 const { router: appRouter } = await import('../../../app/router');
-const { writeChain } = await import('./sales-chain-state');
 const { keep } = await import('./remembered');
 /** The retail mock's session user (`mockMe` in api/retail-mock.ts), named here: importing the mock would race its lazy load. */
 const MOCK_USER = '00000000-0000-4000-8000-0000000000f1';
 
-function app(path = '/staff/retail/sales') {
+// On the steps the order is for the visit, in the address (issues #1868, #1873): year, month, day, so a day's sales are the bottom.
+function app(path = '/staff/retail/sales?order=year.month.day') {
+  window.history.replaceState(null, '', path);
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: [path] }) });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -91,7 +92,6 @@ beforeEach(() => {
   localStorage.clear();
   // As a person who chose the levels in Group by (issue #1509).
   keep(MOCK_USER, 'sales.by', 'levels');
-  writeChain(MOCK_USER, 'all', ['year', 'month', 'day']);
 });
 afterEach(cleanup);
 

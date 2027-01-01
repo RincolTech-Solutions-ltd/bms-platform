@@ -72,8 +72,8 @@ owner switched it off): My stock shows every shop's quantity of each item to eve
 `own_shop_stock_only`, so an open page learns of it (issue #1540). A profile never
 changes it either. And it holds `low_stock_level` (issue #1125, ADR-165; whole, 0 to 100,000, default 10): an item with no level
 of its own is low at this many or fewer on the stock lists, Home, the dashboard and the sale screen; at 0 such an item is low
-only when out of stock. A profile never changes it. And it holds `reports_open` (issue #1861, ADR-259; `days`, the default, or `levels`): how
-the dated reports of the business open (FR-RET-158 names them); while it is `levels`, `/me` lists `reports_by_levels`. A profile never changes it.
+only when out of stock. A profile never changes it. How the dated reports open is no setting here: each person's last tap of By day or
+By shop, kept on their phone (issue #1873, ADR-259 as amended, FR-RET-158); a `reports_open` stored before is ignored.
 
 ### 1.2 The tenant profile switch: the kind of business
 

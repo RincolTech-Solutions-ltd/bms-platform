@@ -21,9 +21,9 @@ const WIDTH = 412;
 describe('cash book totals at 412px (#816)', () => {
   it('keeps every group header, its total and its words inside the phone', async () => {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: 915 }, hasTouch: true, isMobile: true });
-    // Its levels (Group by, issue #1513) open on the newest month (issues #816, #1139), so the breadcrumb is what draws first, over that
-    // month's days.
-    await openLayout(page, 'layout/cash-totals.html?by=levels', page.locator('.rt-group-trail').first());
+    // Its levels are the steps the server adds up (issue #1873; layout/cash-steps-stub.ts stands in for it): they open on the first step,
+    // the shops, with nothing opened.
+    await openLayout(page, 'layout/cash-totals.html?by=levels', page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }));
 
     // Issue #1062: every row of a level is the catalogue's ListRow inside the level's own list.
     const readHeads = () => page.evaluate(() =>
@@ -72,33 +72,30 @@ describe('cash book totals at 412px (#816)', () => {
       await page.waitForTimeout(300);
     };
 
-    // The first shop opens on arrival (startOpen): its days, with no year and no month over them (issue #1837), are the headers to check.
-    await visit();
-
-    // Back to the top: both shops, with the voided record left out of the total and counted apart.
-    // The breadcrumb's first crumb, All (issue #1159). The top level's own first row reads All too, so open()'s wait for a button
-    // with the tapped words to go would never end there; the top is known by the breadcrumb going, as DrillTrail draws none.
-    const trail = page.getByRole('navigation', { name: 'Where you are' });
-    await trail.getByRole('button', { name: 'All', exact: true }).click();
-    await trail.waitFor({ state: 'detached' });
-    await page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }).waitFor();
+    // The top: both shops, with the voided record left out of the total and counted apart; no breadcrumb, nothing is opened.
+    expect(await page.getByRole('navigation', { name: 'Where you are' }).count(), 'nothing opened').toBe(0);
     await visit();
     const shopA = (await page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }).textContent()) ?? '';
     const shopB = (await page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch B' }).textContent()) ?? '';
     expect(shopA, 'the first shop totals what was spent, the voided record left out').toContain('UGX 987,656,321');
-    expect(shopA).toContain('Spent in 2 expenses, 1 voided (not counted)');
     expect(shopB).toContain('UGX 4,000');
-    expect(shopB).toContain('Spent in 1 expense');
+    // A step names the shop and its amount, nothing more (issues #1861, #1873): how many there were is on the days and in the records.
+    for (const said of [shopA, shopB]) expect(said).not.toContain('expense');
 
-    // Shop A, its days (issue #1837; the first real row is the newest), then the categories of that day, which
-    // open straight onto their records: the large total is on the rows on the way, the long category name on the
-    // record's row at the end. The first row that is not All, which a single year has none of (issue #1410).
+    // Shop A, then its year, month and day, one step a screen (the first real row is the newest), down to the categories of that day,
+    // which open onto their records: the large total is on the rows on the way, the long category name on the record's row at the end.
     await open(page.locator('.rt-drill-list .list-row', { hasText: 'Test Branch A' }));
     await visit();
-    await open(page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
-    await visit();
+    const long = page.locator('.rt-drill-list .list-row', { hasText: 'Test transport, fuel and delivery costs' });
+    for (let step = 0; step < 4 && (await long.count()) === 0; step++) {
+      await open(page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
+      await visit();
+    }
     // Issue #1142: expenses have the category in their order; the long name is a row.
-    await open(page.locator('.rt-drill-list .list-row', { hasText: 'Test transport, fuel and delivery costs' }));
+    await open(long);
+    await visit();
+    // Its one day, then the records of that day.
+    await open(page.locator('.rt-drill-list > li > .list-row').filter({ hasNotText: /^All/ }).first());
     await visit();
     const record = page.locator('main .list-row', { hasText: 'Test item 01' });
     expect(await record.count(), 'the day\'s record is one row').toBe(1);

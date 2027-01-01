@@ -167,6 +167,8 @@ describe('All sales day by day (issue #1509)', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull();
     expect(screen.queryByRole('radio', { name: 'Profit' })).toBeNull();
     expect(screen.getByRole('button', { name: /^Days: / })).toBeTruthy();
+    // The steps count every day, so they stay one tap away on a morning before the first sale (review 2 of #1880).
+    expect(screen.getByRole('button', { name: /^By (shop|year): / })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'See every day' }));
     await waitFor(() => expect(asked('method').at(-1)?.from).toBeUndefined());
   });
@@ -178,14 +180,14 @@ describe('All sales day by day (issue #1509)', () => {
     expect(await screen.findByText('No sales were paid this way in these days.')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: /^All/ }));
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('paid')).toBeFalsy());
-    expect(await screen.findByRole('button', { name: /^Group by/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^By (shop|year):/ })).toBeTruthy();
   });
 
   it('keeps what there is to choose while the other days load after days with nothing sold', async () => {
     summary.mockImplementation(async (q) => (q.from ? { ...(await answer(q)), items: [] } : new Promise<never>(() => {})));
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'See every day' }));
-    expect(await screen.findByRole('button', { name: /^Group by/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^By (shop|year):/ })).toBeTruthy();
     expect(screen.getByRole('radiogroup', { name: 'How it was paid' })).toBeTruthy();
   });
 
@@ -217,44 +219,38 @@ describe('All sales day by day (issue #1509)', () => {
 describe('a person who saved their own order of levels (issue #1614, ADR-228 amendment)', () => {
   const OWN: ChainLevel[] = ['branch', 'year', 'month', 'seller', 'day', 'category', 'item'];
 
-  it('opens on the levels in that order, on every day, never on the day view or this week', async () => {
+  // Issue #1873: a saved order opens nothing by itself any more; everybody starts on the days until they tap By shop.
+  it('opens on the day view though an order was saved, with By shop in the place of Day by day', async () => {
     writeChain(user, 'all', ['year', 'month', 'seller', 'day', 'category', 'item']);
-    keep(user, 'sales.days', 'This week');
     show();
-    expect(await rowOf(/^2026 /)).toBeTruthy();
-    expect(document.querySelector('.key-figure')).toBeNull();
-    // The first level asked is the first of the order, with the whole order behind it and no first day.
-    const first = asked('year')[0];
-    expect(first?.chain).toEqual(['year', 'month', 'seller', 'day', 'category', 'item']);
-    expect(first?.from).toBeFalsy();
-    expect(asked('method')).toEqual([]);
-    expect(screen.getByRole('button', { name: 'Days: Every day' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /^Group by: / }).getAttribute('aria-label')).not.toBe('Group by: Day by day');
-    expect(new URLSearchParams(window.location.search).get('by')).toBe('levels');
+    expect((await figure()).textContent).toContain('Sold this week');
+    expect(await screen.findByRole('button', { name: /^By (shop|year):/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Group by/ })).toBeNull();
+    expect(new URLSearchParams(window.location.search).get('by')).toBeNull();
   });
 
-  it('opens a two-shop owner on All and the shops, the first level of the #1060 order', async () => {
+  it('opens a two-shop owner on All and the shops after one tap on By shop', async () => {
     writeChain(user, 'all', OWN);
     show(ALL_BRANCHES);
+    await figure();
+    fireEvent.click(screen.getByRole('button', { name: /^By shop:/ }));
     expect(await rowOf(/^Test Shop One /)).toBeTruthy();
     expect(asked('branch').find((q) => q.chain !== undefined)?.chain).toEqual(OWN);
   });
 
-  it('keeps Day by day for a person who chose it, saved order or not', async () => {
+  it('keeps the day view for a person who last tapped By day, saved order or not', async () => {
     writeChain(user, 'all', OWN);
     keep(user, 'sales.by', 'days');
     show();
     expect((await figure()).textContent).toContain('Sold this week');
-    expect(screen.getByRole('button', { name: 'Group by: Day by day' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^By shop:/ })).toBeTruthy();
     expect(new URLSearchParams(window.location.search).get('by')).toBeNull();
   });
 
-  it('keeps the choice of Day by day made on the page for the next visit', async () => {
-    writeChain(user, 'all', OWN);
+  it('keeps the tap on By day made on the steps for the next visit', async () => {
+    keep(user, 'sales.by', 'levels');
     show();
-    expect(await rowOf(/^2026 /)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^Group by: / }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Day by day' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^By day:/ }));
     expect((await figure()).textContent).toContain('Sold this week');
     expect(readKept(user, 'sales.by')).toBe('days');
     cleanup();
@@ -272,23 +268,20 @@ describe('a person who saved their own order of levels (issue #1614, ADR-228 ame
 });
 
 describe('what All sales opens on (issue #1509)', () => {
-  it('goes to the levels from Group by, on every day as before, and opens on them next time', async () => {
+  it('goes to the steps with one tap on By shop, on every day, and opens on them next time (issue #1873)', async () => {
     show();
     await figure();
-    fireEvent.click(screen.getByRole('button', { name: 'Group by: Day by day' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'By year' }));
-    expect(await rowOf(/^2026 /)).toBeTruthy();
-    expect(asked('year').at(-1)?.from).toBeFalsy();
+    fireEvent.click(screen.getByRole('button', { name: /^By shop:/ }));
+    expect(await screen.findByRole('button', { name: /^By day:/ })).toBeTruthy();
+    // The steps are asked for over every day: no first day.
+    await waitFor(() => expect(summary.mock.calls.some(([q]) => q.chain !== undefined && !q.from)).toBe(true));
     expect(readKept(user, 'sales.by')).toBe('levels');
     cleanup();
     window.history.replaceState(null, '', '/');
     show();
-    expect(await rowOf(/^2026 /)).toBeTruthy();
-    // And back to the days, the same way.
-    fireEvent.click(screen.getByRole('button', { name: 'Group by: By year' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Day by day' }));
+    // And back to the days with one tap in the same place.
+    fireEvent.click(await screen.findByRole('button', { name: /^By day:/ }));
     expect((await figure()).textContent).toContain('Sold this week');
-    // Issue #1614: Day by day is kept as a choice of its own.
     expect(readKept(user, 'sales.by')).toBe('days');
   });
 
@@ -299,18 +292,15 @@ describe('what All sales opens on (issue #1509)', () => {
     expect(asked('method')[0]).toMatchObject({ from: presetRange('month', today).from, to: today });
   });
 
-  it('remembers This week for a person who lists by the levels, where nothing chosen means every day (review of #1524)', async () => {
+  // Issues #1868 and #1873: the steps start on every day, their years and months the choice of days; none is kept on the phone.
+  it('opens the steps on every day, whatever days the day view keeps', async () => {
     keep(user, 'sales.by', 'levels');
+    keep(user, 'sales.days', 'This week');
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Days: Every day' }));
-    fireEvent.click(await screen.findByRole('button', { name: /^This week/ }));
-    await waitFor(() => expect(readKept(user, 'sales.days')).toBe('This week'));
-    cleanup();
-    window.history.replaceState(null, '', '/');
-    summary.mockClear();
-    show();
+    await screen.findByRole('button', { name: /^By day:/ });
     await waitFor(() => expect(summary).toHaveBeenCalled());
-    expect(summary.mock.calls[0]?.[0]).toMatchObject({ from: presetRange('week', today).from, to: today });
+    expect(summary.mock.calls[0]?.[0]?.from).toBeFalsy();
+    expect(screen.queryByRole('button', { name: /^Days: / })).toBeNull();
   });
 
   it('goes on to the new day in This week, tapped or remembered, when the page is left open overnight (second review of #1524)', async () => {

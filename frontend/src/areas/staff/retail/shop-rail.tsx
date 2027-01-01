@@ -106,6 +106,20 @@ export function ReportViewSwitch({ view, onChange }: { view: ReportView; onChang
   );
 }
 
+/**
+ * Issue #1873: one button with words in the place of the old Group by button, in its look without the arrow. On the days it says
+ * "By shop" (`first`: "year" for a person who may see one shop) and opens the steps; anywhere else it says "By day" and brings the days back.
+ */
+export function DaysOrSteps({ days, first = 'shop', onChange }: { /** The days are on screen. */ days: boolean; first?: string; onChange: (steps: boolean) => void }) {
+  // The name starts with the words on the button and says what the tap does (review of #1880).
+  const name = days ? `By ${first}: see totals by ${first === 'year' || first === 'month' ? 'year and month' : `${first}, year and month`}` : 'By day: see the list day by day again';
+  return (
+    <button type="button" className="btn-ghost pick-menu" data-tour="days-or-steps" aria-label={name} onClick={() => onChange(days)}>
+      <span>{days ? `By ${first}` : 'By day'}</span>
+    </button>
+  );
+}
+
 /** The shop list beside (laptop) or above (phone) the report. `chosen` null is All. */
 export function ShopRail({ shops, view, chosen, onChoose, state = 'ready', children }: {
   shops: ShopFigures[];

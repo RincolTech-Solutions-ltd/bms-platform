@@ -5,26 +5,37 @@ import { ALL_BRANCHES } from '../../../auth/branch';
 import { useOptionalStaff } from '../context';
 import { useCountsEveryShop } from '../covers';
 import { allPlaces } from '../page-scope';
-import { branchesWhere, capabilityOn } from './permissions';
+import { listUser } from './list-chain-state';
+import { branchesWhere } from './permissions';
+import { keep, readKept } from './remembered';
 
-// How a business's dated reports open (issue #1861, ADR-259): its own choice, kept with its settings and told to every phone in /me, so it
-// is in hand with no internet too. By the levels, All sales, Credit sales, Past purchases, Past usage and the Cash book open at their first
-// level over every day, for everyone, whatever a phone kept from before, and so do the cash lists, whose steps the server adds up (issue
-// #1868, cash-steps.tsx). What a person changes then is for that visit only, so it lives in the address and nowhere else.
+// How a dated report opens (issue #1873, ADR-259 as amended): on the days, as always, until this person taps "By shop" (or "By year",
+// where the shops are passed over) on this phone; then on its steps, until they tap "By day" again. The tap is kept for each report as
+// `<name>.by` on the phone, so it is in hand with no internet too; the business has no setting for it. On the steps a change of order or
+// of days is for that visit only, so it lives in the address and nowhere else (issue #1868).
 
-/** The name /me lists while the business's reports open by shop, year, month and day. */
-export const REPORTS_BY_LEVELS = 'reports_by_levels';
-
-export const opensByLevels = (me: Pick<Me, 'module_capabilities'>): boolean => capabilityOn(me, 'retail', REPORTS_BY_LEVELS);
-
-/** The business's choice as it was when the page opened: a page that is open never changes under the person. */
-export function useReportsByLevels(): boolean {
+/** The report opens on its steps for this person on this phone: their last tap, read once as the page opens. */
+export function useOpensOnSteps(name: string): boolean {
   const staff = useOptionalStaff();
-  const [on] = useState(() => staff !== null && opensByLevels(staff.me));
+  const [on] = useState(() => staff !== null && readKept(listUser(staff.me), `${name}.by`) === 'levels');
   return on;
 }
 
-/** Which shops a report reads (`reads`: its permission), by the business's choice. */
+/** Keeps the tap of the switch for the next time this report opens on this phone. */
+export const keepSteps = (me: Pick<Me, 'user_id'>, name: string, steps: boolean) => keep(listUser(me), `${name}.by`, steps ? 'levels' : 'days');
+
+/**
+ * The first step's name for the switch (issue #1873), the same on the days as on the steps: the shops for whoever may see more than one of
+ * those `reads` lets them read, else the step after them (the years).
+ */
+export function useFirstStep(reads: string, order: readonly string[], names: Record<string, string>): string {
+  const staff = useOptionalStaff();
+  const several = staff !== null && branchesWhere(staff.me, reads).length > 1;
+  const first = order.find((l) => several || l !== 'branch') ?? 'year';
+  return (names[first] ?? first).toLowerCase();
+}
+
+/** Which shops a report reads (`reads`: its permission) on its steps. */
 export interface ReportShops {
   /** Every shop the person may see, whichever is chosen at the top: the shops are the first step. */
   every: boolean;
@@ -33,16 +44,15 @@ export interface ReportShops {
 }
 
 /**
- * On the levels (`on`) the shops come first with the totals of all of them, also while one shop is chosen at the top, for whoever may see
- * more than one; the place of the picker then says so, for the choice up there counts nothing here. Day by day follows the choice again.
+ * On the steps (`on`) the shops come first with the totals of all of them, also while one shop is chosen at the top, for whoever may see
+ * more than one; the place of the picker then says so, for the choice up there counts nothing here. By day follows the choice again.
  */
 export function useReportShops(reads: string, on: boolean): ReportShops {
   const staff = useOptionalStaff();
-  const levels = useReportsByLevels() && on;
   const several = staff !== null && branchesWhere(staff.me, reads).length > 1;
-  const every = levels && several;
+  const every = on && several;
   useCountsEveryShop(every && staff !== null && staff.branch !== ALL_BRANCHES ? allPlaces(staff.me, reads) : null);
-  return { every, passed: levels && !several };
+  return { every, passed: on && !several };
 }
 
 const ORDER = 'order';

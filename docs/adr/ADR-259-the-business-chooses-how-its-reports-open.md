@@ -2,7 +2,29 @@
 
 ## Status
 
-Accepted (issue #1861; amended 2027-01-01 by issue #1868, the cash lists, and issue #1870, the lines of a Cash book day). Amends ADR-228 and its amendment of 2026-12-27 (issue #1614) and ADR-236 (the Cash book).
+Accepted (issue #1861; amended 2027-01-01 by issue #1868, the cash lists, and issue #1870, the lines of a Cash book day; amended again
+2027-01-01 by issue #1873, below: the business no longer chooses, each person taps). Amends ADR-228 and its amendment of 2026-12-27 (issue
+#1614) and ADR-236 (the Cash book).
+
+> **Amendment of issue #1873 (1 January 2027), in force over decisions 1 to 3 of the first part.** Decided with the owner and the pilot
+> owner: the day view stays what every dated report opens on, exactly as it was, Sales or Profit included. One button with words leads
+> to the steps: **By shop** (**By year** for a person who may see one shop), in the look of the old Group by button without its arrow.
+> On the steps the same button says **By day** and brings the days back. On All sales it stands where "Day by day" and its list stood
+> (beside the amount on a phone, beside the days on a laptop; on the steps where the icon stood); on the Cash book, which had no way to
+> group, and the money lists' day view it stands with the report's tools beside the days. After the first review of #1880: every dated
+> report has the same one button with words, in the same place, one tap each way. On the money lists' steps it says **By day** and the
+> icon to change the grouping is not there (it stays on their day view); an address that already names another order still opens in it.
+> Past purchases and Past usage gain the button beside the days (one more control there is accepted), and By shop and By day are no
+> longer choices in their Show sheets; on their steps the Show icon stays, because which purchases, the item search and the flat list
+> have no other place there. The words name the step the tap really opens on (the order in the address, else the usual one), never an
+> order a phone saved earlier. The button's accessible name starts with its words and says what it does. The steps are the plain view
+> for everyone, for good. Credit sales keeps Show. The Expenses report keeps its own levels and its Group by.
+> What a person taps is kept for that report on that phone (`<report>.by`) until they tap the other, and the menu's link opens that view;
+> everybody starts on the days. So `reports_open`, its card on Retail settings, `reports_by_levels` in `/me` and the wait for it before a
+> report draws are gone; a value already stored is ignored, with no migration. The steps themselves (decisions 4 to 6) are unchanged. The
+> other ways to group (the order of the steps, All items) are behind Filter on All sales and Credit sales, and behind Group by or Show and
+> group on the other lists. The order of the steps is for the visit, so an order saved before no longer opens a report on its levels (the
+> rule of issue #1614). The Expenses report opens on its own levels as before and has no button.
 
 ## Context
 

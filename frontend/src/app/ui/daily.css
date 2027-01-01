@@ -461,6 +461,15 @@
   background: var(--color-surface);
 }
 
+/* Issue #1873: By shop or By day in words stands where the small Group by icon stood. On a phone it and the days beside it take less
+   room at their sides, so the days, the words and Export stay on the title's row as they did, and the rows start as high as before. */
+@media (max-width: 719px) {
+  .page-title .pick-menu[data-tour='days-or-steps'],
+  .page-title:has([data-tour='days-or-steps']) .rh-days {
+    padding-inline: var(--space-2);
+  }
+}
+
 /* Above a list with no one amount (All sales by year). */
 .rt > .figure-choices {
   margin-bottom: var(--space-3);
@@ -477,6 +486,20 @@
     flex: 1 1 100%;
   }
 
+  /* Issue #1873: By shop alone (nothing sold, or no profit to choose) stands level with the amount where both fit, else under it. */
+  .figure-line:has(> .figure-choices > .pick-menu:only-child) {
+    column-gap: var(--space-2);
+  }
+
+  .figure-line:has(> .figure-choices > .pick-menu:only-child) > .key-figure {
+    flex-basis: max-content;
+  }
+
+  .figure-line > .figure-choices:has(> .pick-menu:only-child) {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
   .figure-choices > .segmented {
     flex: 1 1 11rem;
   }
@@ -485,6 +508,10 @@
 /* A list with nothing in it says so close under its amount, near the top of a phone (issue #1509). */
 .sales-list > .empty-line {
   padding-top: var(--space-4);
+}
+
+.key-figure:has(+ .page-columns .sales-list > .empty-line) {
+  margin-bottom: 0;
 }
 
 /* What is done with a sale or a purchase now and then stands apart from it. */

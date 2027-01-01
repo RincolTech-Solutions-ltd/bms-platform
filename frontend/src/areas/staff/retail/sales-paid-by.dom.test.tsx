@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, configure, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { creditByLevels, openGroupOrder, salesByLevels } from '../../../test-utils/sales-levels';
+import { creditByLevels, openFilters, openGroupOrder, salesByLevels } from '../../../test-utils/sales-levels';
 import type { Sale, SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
-import { chainUser, writeChain } from './sales-chain-state';
 
 // All sales grouped by how they were paid (issue #970): Paid by is a Group by level of All sales, alone or in a chain; each
 // group shows its share of the total, Credit what is still unpaid, a way of paying the credit payments it took in, and the
@@ -37,6 +36,8 @@ const paid = (key: string, label: string, count: number, total: number, over: Pa
 
 /** October 2026: 10,000 sold, 6,000 cash, 3,000 mobile money, 1,000 on credit of which 600 is unpaid; 400 of credit came in by mobile money. */
 const LEVELS: Record<string, SalesSummaryGroup[]> = {
+  // Something sold, so there is something to group (with nothing sold the steps offer no Group by).
+  year: [{ key: '2026', label: '2026', period: '2026', from: '2026-01-01', to: '2026-12-31', sales_count: 6, total_minor: 10_000, voided_count: 0, by_method: methods }],
   month: [{ key: '2026-10', label: '2026-10', period: '2026-10', from: '2026-10-01', to: '2026-10-31', sales_count: 6, total_minor: 10_000, voided_count: 0, by_method: methods }],
   method: [
     paid('cash', 'Cash', 3, 6_000, { credit_payments_received: none }),
@@ -65,9 +66,12 @@ function show(node: React.ReactElement) {
 }
 
 const head = (name: RegExp) => screen.findByRole('button', { name });
+/** The order of the steps for this visit, in the address (issue #1868); what a phone kept is not read on the steps (issue #1873). */
+const inOrder = (levels: string) => window.history.replaceState(null, '', `/?order=${levels}`);
 
 beforeEach(() => {
   localStorage.clear();
+  window.history.replaceState(null, '', '/');
   salesByLevels(me);
   summary.mockImplementation(answer);
   listSales.mockImplementation(async () => ({ items: [sale('one', 'Test Buyer Cash One')] }));
@@ -83,18 +87,20 @@ describe('Paid by on All sales (issue #970)', () => {
     show(<AllSales />);
     await openGroupOrder();
     fireEvent.click(await screen.findByRole('button', { name: 'Add Paid by' }));
-    expect(JSON.parse(localStorage.getItem(`bms.salesChain.all.${chainUser(me)}`) ?? '[]')).toContain('method');
+    // On the steps the order is for this visit, in the address (issue #1868).
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('order')?.split('.')).toContain('method'));
   });
 
   it('is not offered on Credit sales, which are all paid one way', async () => {
     creditByLevels();
     show(<CreditSales />);
+    await openFilters();
     await screen.findByText('Group by');
     expect(screen.queryByRole('button', { name: 'Add Paid by' })).toBeNull();
   });
 
   it('under a month shows the share, what credit still owes and the credit payments received, then the sales of one way', async () => {
-    writeChain(chainUser(me), 'all', ['month', 'method']);
+    inOrder('month.method');
     show(<AllSales />);
     fireEvent.click(await head(/^October 2026 /));
     const cash = await head(/^Cash /);
@@ -114,7 +120,7 @@ describe('Paid by on All sales (issue #970)', () => {
   });
 
   it('says a way of paying with only credit payments has no sales to open', async () => {
-    writeChain(chainUser(me), 'all', ['method']);
+    inOrder('method');
     show(<AllSales />);
     const bank = await head(/^Bank /);
     expect(bank.textContent).toContain('credit payments received 1');
@@ -124,7 +130,7 @@ describe('Paid by on All sales (issue #970)', () => {
   });
 
   it('first in the chain passes the way of paying to the level under it', async () => {
-    writeChain(chainUser(me), 'all', ['method', 'month']);
+    inOrder('method.month');
     show(<AllSales />);
     fireEvent.click(await head(/^Mobile money /));
     await head(/^October 2026 /);

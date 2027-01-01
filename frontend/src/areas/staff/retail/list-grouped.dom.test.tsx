@@ -469,6 +469,8 @@ describe('the purchases of the days chosen (issue #1509)', () => {
     listPurchases.mockResolvedValue({ items: [] });
     show(<RestocksPage />, hq);
     expect(await screen.findByText('No purchases in these days.')).toBeTruthy();
+    // The steps count every day, so their button stays (review 2 of #1880).
+    expect(screen.getByRole('button', { name: /^By (shop|year): / })).toBeTruthy();
     // Nothing to group or to leave out (review of #1524), and one tap to every day, kept in the address.
     expect(screen.queryByRole('button', { name: /^Show and group/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'See every day' }));

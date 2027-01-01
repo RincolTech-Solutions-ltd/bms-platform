@@ -418,38 +418,17 @@ class RetailBranchRolesIT extends IntegrationTest {
                 .isEqualTo("branch_roles");
     }
 
-    /** Issue #1861 (ADR-259): the business's choice of how its reports open is read, saved, refused when unknown and told in /me. */
+    /** Issue #1873 (ADR-259 as amended): the settings carry no way reports open, and /me names none. */
     @Test
-    void theBusinessChoosesHowItsReportsOpenAndMeSaysSo() {
+    void theSettingsSayNothingOfHowReportsOpen() {
         ResponseEntity<JsonNode> read = api.get("/settings/capabilities", SETTINGS);
-        assertThat(read.getBody().get("reports_open").asString()).isEqualTo("days");
-
-        ResponseEntity<JsonNode> levels = api.call(
-                HttpMethod.PUT,
-                "/settings/capabilities",
-                Map.of("reports_open", "levels"),
-                SETTINGS,
-                "*",
-                Map.of("If-Match", read.getHeaders().getETag()));
-        assertThat(levels.getStatusCode()).as("%s", levels.getBody()).isEqualTo(HttpStatus.OK);
-        assertThat(levels.getBody().get("reports_open").asString()).isEqualTo("levels");
+        assertThat(read.getBody().has("reports_open")).isFalse();
 
         Api session = Api.tenant(http, t.slug());
         String email = Api.email("reportsadmin");
         UUID admin = Api.staff(t, email, new Role("tenant_admin", null));
         Session signedIn = session.signIn(admin, email, Api.PASSWORD, null);
         JsonNode me = session.get("/api/v1/me", signedIn.accessToken()).getBody();
-        assertThat(me.get("module_capabilities").get("retail")).hasSize(1);
-        assertThat(me.get("module_capabilities").get("retail").get(0).asString())
-                .isEqualTo("reports_by_levels");
-
-        ResponseEntity<JsonNode> wrong = api.call(
-                HttpMethod.PUT,
-                "/settings/capabilities",
-                Map.of("reports_open", "weeks"),
-                SETTINGS,
-                "*",
-                Map.of("If-Match", levels.getHeaders().getETag()));
-        assertThat(wrong.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(me.get("module_capabilities").toString()).doesNotContain("reports_by_levels");
     }
 }

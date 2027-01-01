@@ -2,14 +2,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { creditByLevels, pickShow, salesByLevels } from '../../../test-utils/sales-levels';
+import { creditByLevels, openFilters, pickShow, salesByLevels, stepsInOrder } from '../../../test-utils/sales-levels';
 import type { Sale, SalesSummary, SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { OfflineProvider, type Offline } from '../../../offline/offline-context';
 import { offlineEntry } from '../../../offline/entries';
 import { testOffline } from '../../../offline/test-kit';
 import { StaffContext } from '../context';
-import { chainUser, writeChain } from './sales-chain-state';
 
 // The grouped All sales and Credit sales lists must still take a payment (issues #326 and #328): the real PaySaleAction is
 // under each sale of an opened day, and under each sale of the Still owing list. An owing live credit sale has Record payment;
@@ -102,8 +101,8 @@ beforeEach(() => {
   // earlier test in this file is found again here instead of the years this test means to open.
   localStorage.clear();
   salesByLevels(me);
-  writeChain(chainUser(me), 'all', [...YEAR_MONTH_DAY]);
-  writeChain(chainUser(me), 'credit', [...YEAR_MONTH_DAY]);
+  window.history.replaceState(null, '', '/');
+  stepsInOrder(YEAR_MONTH_DAY);
   summary.mockImplementation(async (q) => answer(q));
   listSales.mockImplementation(async () => ({ items: sales }));
 });
@@ -153,7 +152,12 @@ describe('the grouped lists keep the payment buttons', () => {
   it('the search box shows how many sales the groups hold', async () => {
     show(<AllSales />);
     await screen.findByRole('button', { name: new RegExp(`^${today.slice(0, 4)} `) });
-    expect(document.body.textContent).toMatch(/\b3\b.*(result|sale|match|found)/i);
+    // On the steps the search box is behind Filter (issue #1861), and a row says no count of its own: a search says how many sales it found.
+    await openFilters();
+    const box = screen.getByLabelText('Buyer, phone or sale number');
+    fireEvent.change(box, { target: { value: 'Test' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(await screen.findByText(/^3 results/)).toBeTruthy();
   });
 });
 

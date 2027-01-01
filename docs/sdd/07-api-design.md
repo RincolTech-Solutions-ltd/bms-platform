@@ -1764,7 +1764,7 @@ every shop the caller may read profit for). Credit limits and item prices are re
 
 ### 7.11.23 Retail trade capabilities (`/retail`, ADR-033, issue #190)
 
-Built (issue #1861, ADR-259, FR-RET-158): the same group and route carry `reports_open`, how the business's dated reports open (FR-RET-158 names them; the money lists since issue #1868, through `GET /retail/reports/cash/steps`): `days` (the default) or `levels`, read on `GET` and changed by a partial `PUT` (422 `validation_failed` on `reports_open` for any other word). While it is `levels`, `/me` lists `reports_by_levels` in `module_capabilities.retail`.
+Issue #1873 (ADR-259 as amended, FR-RET-158): the group carries no way reports open. `reports_open` and `reports_by_levels` in `/me`, built for issue #1861, are gone; how a report opens is each person's last tap, kept on their phone. A `reports_open` stored before is ignored, with no migration.
 
 Built (issue #1289, ADR-203, FR-RET-139): the same group and route carry `low_stock_selling_days`, the selling window of the low stock count (whole, 0 to 365, default 30; 0 switches the selling rule off), read on `GET` and changed by a partial `PUT` (422 `validation_failed` on `low_stock_selling_days` out of range, and for a fraction or a quoted number).
 
