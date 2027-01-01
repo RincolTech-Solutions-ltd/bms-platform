@@ -241,6 +241,29 @@ describe('loading the fresh app', () => {
     vi.useRealTimers();
   });
 
+  // A file of sw.js lost on the way: the browser throws the new worker away before there is one to look at, and the ask itself fails.
+  it.each(['the internet went for a moment', 'nobody noticed why'])('the ask for the new version fails, %s: the too-old screen asks again by itself, no reload into the old app (#1687)', async (why) => {
+    vi.useFakeTimers();
+    const { reg, takeOver } = phone();
+    const next = worker('installing');
+    reg.update = vi.fn(async () => {
+      if (reg.update.mock.calls.length > 1) return void (reg.installing = next);
+      if (why !== 'nobody noticed why') window.dispatchEvent(new Event('offline'));
+      throw new TypeError('ServiceWorker script evaluation failed');
+    });
+    vi.stubGlobal('window', new EventTarget());
+    const reload = vi.fn();
+    const done = loadFreshApp(reload, 60_000, false, true);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(reload).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(reg.update).toHaveBeenCalledTimes(2);
+    takeOver();
+    expect(await done).toBe('reloaded');
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it('another saving, not begun here, takes over in the pause after the failed one: the page goes on, and asks for no more (#1687)', async () => {
     vi.useFakeTimers();
     const { reg } = phone();
