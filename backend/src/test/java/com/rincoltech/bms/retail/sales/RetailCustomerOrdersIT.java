@@ -1686,6 +1686,9 @@ class RetailCustomerOrdersIT extends IntegrationTest {
                 JsonNode.class);
         assertThat(approved.getStatusCode()).as("%s", approved.getBody()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(code(approved)).isEqualTo("write_off_changed");
+        assertThat(approved.getBody().get("detail").asString())
+                .matches(
+                        "The amount owed changed from UGX [\\d,]+ to UGX [\\d,]+ after the write-off was asked for\\.");
         assertThat(TestDatabase.owner()
                         .sql("SELECT status FROM approval_requests WHERE id = ?::uuid")
                         .param(approval)

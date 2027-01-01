@@ -76,7 +76,7 @@ expenses.
      runs with the maker as the person who voided it, and is stale when the sale changed (its version) meanwhile.
    - `retail_stock_correction`: `POST /retail/stock/corrections` checks as today, then asks for the value of the difference. The
      correction runs on approval only if the quantity is still the one the maker saw; otherwise the request becomes stale with
-     the reason ("The correction can no longer be made as it was asked for: ..."), like the 409 `stock_moved` of a direct correction. One correction
+     the reason (what changed, never what to do: ADR-015), like the 409 `stock_moved` of a direct correction. One correction
      per item waits at a time (`approval_already_pending`).
    - `retail_expense`: `POST /retail/expenses` checks as today, then asks for the amount. The expense is not in the cash book
      until it is approved; it is then recorded with the maker as the person who recorded it, on the business date the maker gave.
@@ -116,8 +116,8 @@ expenses.
     (a 4xx refusal on approval: the sale changed, the quantity moved, the category was switched off, the branch no longer stocks),
     the request goes stale with that refusal as its reason and the maker asks again; it never fails on every approval until it
     expires. `ApprovalService` applies this in one place to every action the rules govern (`ApprovalAction.governedByRules()`:
-    every switchable action, and the void of a return, which follows the returns rule), and a module may word the reason (a stock
-    correction says it can no longer be made as it was asked for). A refusal worth trying again (a concurrent write,
+    every switchable action, and the void of a return, which follows the returns rule), and the reason kept is only what
+    happened, without the advice the form gives (ADR-015, issue #1835). A refusal worth trying again (a concurrent write,
     `version_conflict`, a lock, `idempotency_in_progress` or `lock_timeout`, or 429) leaves the request pending. The lending actions
     keep FR-APR-06: a failed execution leaves the request pending with the error shown.
 12. **Answers stored before this change still replay.** The idempotent answer of an expense and of a stock correction is now

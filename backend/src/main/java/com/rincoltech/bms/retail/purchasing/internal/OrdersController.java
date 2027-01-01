@@ -64,6 +64,9 @@ class OrdersController {
     @RequiresPermission("retail.purchase.create")
     @Operation(
             summary = "Purchase orders in the caller's branch scope, newest first, without lines (issue #198)",
+            description =
+                    "status is draft, waits_for_approval (a draft whose request waits for a checker, which draft leaves"
+                            + " out), sent, partly_received, received or cancelled",
             operationId = "listRetailPurchaseOrders")
     OrderList list(
             @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,

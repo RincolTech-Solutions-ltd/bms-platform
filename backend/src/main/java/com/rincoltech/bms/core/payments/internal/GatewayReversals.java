@@ -148,7 +148,7 @@ class GatewayReversals {
             approvals.markStale(
                     GatewayReversalAction.TYPE,
                     intent.id(),
-                    "The payment was reported reversed again, so this earlier request was closed and a new one raised.");
+                    "The provider reported the payment as reversed once more, and a new request took the place of this one.");
             if (pendingRemains(intent.id())) {
                 return Raised.RETRY;
             }
@@ -307,7 +307,7 @@ class GatewayReversals {
         boolean ended = approvals.markStale(
                 GatewayReversalAction.TYPE,
                 intent.id(),
-                "The payment provider now reports this payment completed again, so it was not reversed. Nothing was changed.");
+                "The payment provider now reports this payment as completed, so it was not reversed. Nothing was changed.");
         Map<String, Object> cols = new HashMap<>();
         cols.put("refusal_code", null);
         cols.put(
@@ -324,7 +324,7 @@ class GatewayReversals {
             approvals.markStale(
                     GatewayReversalAction.TYPE,
                     intent.id(),
-                    "The payment provider now reports this payment completed again, so it was not reversed. Nothing was changed.");
+                    "The payment provider now reports this payment as completed, so it was not reversed. Nothing was changed.");
             audit.system(
                     intent,
                     "completed_after_reversal",

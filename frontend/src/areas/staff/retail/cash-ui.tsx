@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from '@tanstack/react-router';
 import { hasEarlierStep } from '../../../app/back';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { showDayMonth } from '../../../api/business-day';
 import { businessToday, daysBefore, lastDays } from '../../../api/retail';
 import { useStaff } from '../context';
 import { Hint } from '../../../app/ui/Hint';
@@ -59,12 +60,15 @@ function dayWord(day: string, today: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
 }
 
+/** The day in a form came back from the phone, and nobody knows whether it was chosen (`askDay` of `useDayDraft`). */
+export const CheckDay = ({ day }: { day: string }) => <p role="status" className="rt-flag">It will be dated {showDayMonth(day)}. Check the date before you save it.</p>;
+
 /**
  * The date of a new entry, never after today. The owner chooses any earlier day with a reason (ADR-120); for an expense or savings
  * (`entry.reasonAsked` false, ADR-137) anyone chooses today or one of the last 7 days with no reason. The line under the box says
  * which day the entry is for, and what is refused. The app dates the entry today for every other form.
  */
-export function DateField({ id, label, entry, value, reason, onChange, onReason, min, chosen }: { id: string; label: string; entry: EntryDate; value: string; reason: string | undefined; onChange: (value: string) => void; onReason: (value: string) => void; min?: string; chosen?: string }) {
+export function DateField({ id, label, entry, value, reason, onChange, onReason, min, chosen, ask = false }: { id: string; label: string; entry: EntryDate; value: string; reason: string | undefined; onChange: (value: string) => void; onReason: (value: string) => void; min?: string; chosen?: string; /** The day came back from the phone and may not be the right one (`useDayDraft`). */ ask?: boolean }) {
   const today = useBusinessToday();
   if (!entry.mayChoose) return null;
   // Issue #1407: the day is one row, "Today", and the lines about it show once another day is chosen.
@@ -76,6 +80,7 @@ export function DateField({ id, label, entry, value, reason, onChange, onReason,
       <p className={folded ? 'visually-hidden' : 'entry-for'} role="status" aria-live="polite" data-testid={`${id}-for`}>
         <strong>Entry for {showDate(entry.day)}</strong> ({dayWord(entry.day, today)})
       </p>
+      {ask && entry.earlier && <CheckDay day={entry.day} />}
       {entry.reasonAsked && entry.earlier && (
         <ReasonField id={`${id}-reason`} label="Why an earlier date" value={reason ?? ''} onChange={onReason} asked={!entry.reasonOptional} invalid={entry.reasonMissing}
           hint={<Hint>Say why in at least {MIN_DATE_REASON} characters. It is kept in the audit log.</Hint>} />

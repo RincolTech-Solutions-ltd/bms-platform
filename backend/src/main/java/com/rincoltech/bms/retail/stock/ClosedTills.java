@@ -35,9 +35,10 @@ public interface ClosedTills {
         for (UUID branch : branches) {
             if (closed(branch, day) && !principal.may(OfflineEntry.BACKDATE, branch)) {
                 throw ApiException.validation(List.of(new FieldProblem(
-                        "offline.occurred_at",
-                        "offline_day_closed",
-                        "That day's till is closed. Ask the owner to enter it.")));
+                                "offline.occurred_at",
+                                "offline_day_closed",
+                                "That day's till is closed. Ask the owner to enter it.")))
+                        .withFact("That day's till is closed.");
             }
         }
     }

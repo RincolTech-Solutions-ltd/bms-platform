@@ -73,6 +73,18 @@ class PurchaseOrderAction implements ApprovalAction {
         return "Purchase orders";
     }
 
+    /** An order is sent once, and a request on one that was sent or cancelled is over, so sending it again is right (issue #1835). */
+    @Override
+    public boolean askAgainWhenChanged() {
+        return true;
+    }
+
+    /** The order says why itself, beside Send. */
+    @Override
+    public String page(UUID subjectId) {
+        return "/staff/retail/purchase-orders/" + subjectId;
+    }
+
     @Override
     public boolean offered() {
         return capabilities.enabled(RetailCapabilities.PURCHASING);

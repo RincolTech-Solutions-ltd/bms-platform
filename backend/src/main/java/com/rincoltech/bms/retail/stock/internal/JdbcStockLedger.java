@@ -114,21 +114,22 @@ class JdbcStockLedger implements StockLedger {
                     && shortfalls != null) {
                 shortfalls.add(new Shortfall(i, m.branchId(), m.productId(), current, locked.reserved()));
             } else if (GUARDED.contains(m.kind()) && m.qty().signum() < 0 && next.compareTo(locked.reserved()) < 0) {
+                String shelf = itemName(m.productId()) + " has "
+                        + current.stripTrailingZeros().toPlainString() + " in stock at this branch";
                 if (next.signum() < 0 || locked.reserved().signum() == 0) {
-                    throw ApiException.rule(
-                            "insufficient_stock",
-                            itemName(m.productId()) + " has "
-                                    + current.stripTrailingZeros().toPlainString()
-                                    + " in stock at this branch, so this quantity cannot be taken.");
+                    throw ApiException.rule("insufficient_stock", shelf + ", so this quantity cannot be taken.")
+                            .withFact(shelf + ".");
                 }
                 // Issue #385, ADR-052: the units are on the shelf but kept for customer orders.
                 throw ApiException.rule(
-                        "insufficient_stock",
-                        itemName(m.productId()) + " has "
-                                + current.stripTrailingZeros().toPlainString() + " in stock at this branch, of which "
+                                "insufficient_stock",
+                                shelf + ", of which "
+                                        + locked.reserved().stripTrailingZeros().toPlainString()
+                                        + " are kept for customer orders, so this quantity cannot be taken. Deliver or cancel"
+                                        + " the order first.")
+                        .withFact(shelf + ", of which "
                                 + locked.reserved().stripTrailingZeros().toPlainString()
-                                + " are kept for customer orders, so this quantity cannot be taken. Deliver or cancel"
-                                + " the order first.");
+                                + " are kept for customer orders.");
             }
             UUID id = UUID.randomUUID();
             jdbc.sql("""

@@ -1,3 +1,4 @@
+import { businessNow } from '../../../api/server-time';
 import { businessToday, type BankingExpected, type CashDailyRow, type SavingsSuggestion } from '../../../api/retail';
 import { bankingPrefill } from './banking-state';
 import { dayClosing } from './cash-state';
@@ -94,5 +95,5 @@ const FRESH_MS = 5 * 60_000;
  * try, no copy kept on the phone, and read a moment ago. Only then may the page say that nothing is left.
  */
 export function justRead(q: { data?: unknown; isError: boolean; failureCount: number; fetchStatus: string; dataUpdatedAt: number }, savedCopy: boolean, now: number, today: string): boolean {
-  return q.data !== undefined && !q.isError && q.failureCount === 0 && q.fetchStatus === 'idle' && !savedCopy && now - q.dataUpdatedAt < FRESH_MS && businessToday(new Date(q.dataUpdatedAt)) === today;
+  return q.data !== undefined && !q.isError && q.failureCount === 0 && q.fetchStatus === 'idle' && !savedCopy && now - q.dataUpdatedAt < FRESH_MS && businessToday(new Date(businessNow(q.dataUpdatedAt))) === today;
 }

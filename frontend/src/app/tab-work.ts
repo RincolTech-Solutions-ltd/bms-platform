@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { serverNow, serverTimeInDoubt } from '../api/server-time';
+import { serverTimeNow } from '../api/server-time';
 
 // What a tab holds that a closed app would lose (issue #1734, ADR-251): the drafts of the money forms, their keys, and what went out under
 // a key with no certain answer. The tab works on sessionStorage as before. Beside it one record for each tab stands in localStorage, under
@@ -153,8 +153,6 @@ const sinceOf = (i: Pick<Item, 'key' | 'sent'>): string => (i.sent ? MARK : '') 
 function keepSince(i: Item): void {
   if (i.at !== undefined) since.set(sinceOf(i), i.at);
 }
-/** The time of the server, while it is known. */
-export const serverTimeNow = (): number | undefined => (serverTimeInDoubt() ? undefined : (serverNow() ?? undefined));
 /** Goes up when the person of this tab leaves it: an answer that comes later is not of the next one. */
 let epoch = 0;
 export const tabEpoch = (): number => epoch;

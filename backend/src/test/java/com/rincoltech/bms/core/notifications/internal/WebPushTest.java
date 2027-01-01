@@ -230,7 +230,9 @@ class WebPushTest {
                         "core.approval_policy_weakened",
                         "core.signin_policy_weakened",
                         "retail.transfer_dispatched",
-                        "core.approval_waiting");
+                        "core.approval_waiting",
+                        "core.approval_ended",
+                        "core.approval_request_ended");
         for (String key : OutboxTemplates.keys("push")) {
             Map<String, String> params = new HashMap<>();
             for (String name : OutboxTemplates.placeholders("push", key)) {
@@ -239,6 +241,10 @@ class WebPushTest {
             OutboxTemplates.Rendered rendered = templates.render("push", key, params);
             assertThat(rendered.subject()).as(key).isNotBlank().hasSizeLessThanOrEqualTo(PushOutboxChannel.TITLE_MAX);
             assertThat(rendered.text()).as(key).isNotBlank().hasSizeLessThanOrEqualTo(PushOutboxChannel.BODY_MAX);
+            // Issue #1835: a closed request may be done already, so no notice says to ask for it again.
+            if (key.startsWith("core.approval_")) {
+                assertThat(rendered.text()).as(key).doesNotContainIgnoringCase("again");
+            }
             // A notification is read on a lock screen: no figure, no name and no number placeholder.
             assertThat(OutboxTemplates.placeholders("push", key))
                     .as(key)

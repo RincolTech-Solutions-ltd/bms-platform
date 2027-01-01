@@ -261,6 +261,39 @@ class ScreenExportsSlice3gIT extends ScreenExportsItSupport {
         refusedOnceNarrowed(b.t(), full, RECEIVED, Map.of());
     }
 
+    /** Issue #1835: an order that waits for a second person is a state of its own in the file, as on the screen. */
+    @Test
+    void anOrderThatWaitsForApprovalIsNoDraftInTheFile() throws Exception {
+        Biz b = biz();
+        String full = perms(PURCHASE, PROFIT);
+        UUID owner = UUID.randomUUID();
+        TestDatabase.owner()
+                .sql("UPDATE tenant_settings SET settings = settings || CAST(? AS jsonb) WHERE tenant_id = ?")
+                .params("{\"approval_thresholds_minor\": {\"retail_purchase_order\": 1000}}", b.t().tenantId())
+                .update();
+        order(b, b.two(), b.t().headOffice(), "1", 100);
+        JsonNode large = order(b, b.one(), b.t().headOffice(), "20", 100);
+        ResponseEntity<JsonNode> sent = b.api()
+                .postKeyed(
+                        "/purchase-orders/" + large.get("id").asString() + "/send",
+                        Map.of(),
+                        BUYER,
+                        "*",
+                        UUID.randomUUID().toString());
+        assertThat(sent.getStatusCode().value()).as("%s", sent.getBody()).isEqualTo(202);
+
+        XlsxReader.Sheet all =
+                ScreenExportsSlice2IT.sheet(workbook(b.t(), owner, full, ORDERS, Map.of()), "Purchase orders");
+        assertThat(rowsWith(all, "Waits for approval")).isEqualTo(1);
+        assertThat(rowsWith(all, "Draft")).isEqualTo(1);
+        assertThat(data(b.t(), owner, full, ORDERS, params("status", "waits_for_approval")))
+                .contains(SUPPLIER_ONE)
+                .doesNotContain(SUPPLIER_TWO);
+        assertThat(data(b.t(), owner, full, ORDERS, params("status", "draft")))
+                .contains(SUPPLIER_TWO)
+                .doesNotContain(SUPPLIER_ONE);
+    }
+
     @Test
     void purchaseOrdersHoldASearchFrozenAtTheRequestAndLeaveCancelledOrdersOutOfTheTotal() throws Exception {
         Biz b = biz();

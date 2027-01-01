@@ -11,6 +11,7 @@ import { AddItemBelow, ItemCombobox } from '../../../app/ui/ItemCombobox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { Hint } from '../../../app/ui/Hint';
 import { CountInput, countChangeHandler, groupedCount } from '../../../app/ui/MoneyInput';
+import { businessNow } from '../../../api/server-time';
 import { RetailError, businessZone, retail, type Product, type StockRow, type Stocktake, type StocktakeLine } from '../../../api/retail';
 import { bigDrop, milliOf, parseCount, parseQty, qtyString, showQty } from './maths';
 import { ScanBar, type ScannedElsewhere } from './scan';
@@ -507,7 +508,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         return null;
       }
       const lastSeen = lastOnline(offline?.catalogue?.pricesAsOf);
-      const now = { occurred_at: new Date().toISOString(), ...(lastSeen ? { online_as_of: lastSeen } : {}) };
+      const now = { occurred_at: new Date(businessNow()).toISOString(), ...(lastSeen ? { online_as_of: lastSeen } : {}) };
       savingNow.current = { ...taken, ...(now.online_as_of ? { window: { ...now, online_as_of: now.online_as_of } } : {}) };
       phoneKey.current = newIdempotencyKey();
       reviewedAt.current = null;
@@ -765,7 +766,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => counted.has(id)));
       const fix: CountFix = {
         branchId, counts: only(counts), packCounts: only(packCounts), listed: listed.filter((id) => counted.has(id)), done: done.filter((id) => counted.has(id)),
-        madeAt: reviewedAt.current ? Date.parse(reviewedAt.current.occurred_at) : Date.now(),
+        madeAt: reviewedAt.current ? Date.parse(reviewedAt.current.occurred_at) : businessNow(),
         names: Object.fromEntries((from.lines ?? []).map((l) => [l.product_id ?? '', l.description ?? l.code ?? ''])),
         ...(reviewedAt.current?.online_as_of ? { onlineAsOf: reviewedAt.current.online_as_of } : {}),
         since: Object.fromEntries(lines.flatMap((l) => (l.since ? [[l.product_id, l.since]] : []))),

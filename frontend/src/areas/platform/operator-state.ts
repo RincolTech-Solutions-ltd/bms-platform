@@ -100,7 +100,7 @@ export function formatMoment(at: string | null | undefined): string {
 }
 
 /** Today in Kampala, as YYYY-MM-DD: the one business date helper (issue #667). */
-export function todayInKampala(now: Date = new Date()): string {
+export function todayInKampala(now?: Date): string {
   return businessToday(now, RETAIL_ZONE);
 }
 

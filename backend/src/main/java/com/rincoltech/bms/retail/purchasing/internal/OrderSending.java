@@ -52,9 +52,11 @@ class OrderSending {
         for (LineRow l : repo.lines(o.id())) {
             if (!catalogue.find(l.productId()).map(ProductSnapshot::active).orElse(false)) {
                 throw ApiException.rule(
-                        "product_inactive",
-                        "Item " + l.code() + " is inactive, so this order cannot be sent. Switch it on again on the"
-                                + " Items screen, or take it off the order first.");
+                                "product_inactive",
+                                "Item " + l.code()
+                                        + " is inactive, so this order cannot be sent. Switch it on again on the"
+                                        + " Items screen, or take it off the order first.")
+                        .withFact("Item " + l.code() + " is inactive, so this order cannot be sent.");
             }
         }
     }

@@ -464,7 +464,7 @@ describe('goods received without an order on a phone (issue #1407)', () => {
   beforeEach(onAPhone);
   afterEach(() => vi.unstubAllGlobals());
   const el = (id: string) => document.getElementById(id) as HTMLElement;
-  const good: ReceiveForm = { ...blankReceipt('b1'), supplierId: 's1', lines: [{ ...blindLineFor(bulb as never, true, 'k1'), qty: '3' }] };
+  const good: ReceiveForm = { ...blankReceipt('b1'), receivedOn: businessToday(), supplierId: 's1', lines: [{ ...blindLineFor(bulb as never, true, 'k1'), qty: '3' }] };
   function Form({ start = good, onSubmit = () => undefined }: { start?: ReceiveForm; onSubmit?: (form: ReceiveForm) => void }) {
     const [form, setForm] = useState<ReceiveForm>(start);
     return <ReceiveFormView form={form} blind suppliers={suppliers} branches={branches} picker={<button type="button">Test picker</button>} onChange={setForm} onSubmit={() => onSubmit(form)} />;

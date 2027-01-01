@@ -1,5 +1,5 @@
 import {
-  RETAIL_CURRENCY, businessToday,
+  RETAIL_CURRENCY,
   type GoodsReceipt, type GoodsReceiptRequest, type Pack, type Product, type PurchaseOrder, type PurchaseOrderLine, type PurchaseOrderRequest,
 } from '../../../api/retail';
 import { parseMinor } from '../../../components/money';
@@ -236,7 +236,8 @@ export interface ReceiveForm {
   lines: ReceiveLineForm[];
 }
 
-export const blankReceipt = (branchId = ''): ReceiveForm => ({ supplierId: '', branchId, receivedOn: businessToday(), deliveryRef: '', note: '', lines: [] });
+/** The day is left open: a day nobody chose is today (`useDayDraft`). */
+export const blankReceipt = (branchId = ''): ReceiveForm => ({ supplierId: '', branchId, receivedOn: '', deliveryRef: '', note: '', lines: [] });
 
 /**
  * What is still to come on an order line, in the unit the line was ordered in, as a quantity string; blank when nothing is left

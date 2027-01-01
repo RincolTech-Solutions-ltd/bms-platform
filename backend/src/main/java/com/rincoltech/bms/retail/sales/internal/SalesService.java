@@ -494,6 +494,7 @@ class SalesService {
      * does not refuse the line (issue #1656). {@code qtyChanged}: the price was agreed for another quantity, so it is held as a
      * new one is, unless the owner had it for the new quantity on that day (issue #1787). {@code savedCostMinor}: the
      * buying price saved when the price was given, null for none; the price is enough when that one or today's allows it (issues #1790, #1804).
+     * {@code ordered}: how the price was chosen when a customer order was taken, null for a line of no order. Its list goes on the sale line, whatever the list says at delivery (issue #1820).
      */
     record Agreement(
             String source,
@@ -501,11 +502,12 @@ class SalesService {
             LinePricing kept,
             boolean needsNoListPrice,
             boolean qtyChanged,
-            Long savedCostMinor) {
+            Long savedCostMinor,
+            LinePricing ordered) {
 
         /** A line of a sale being corrected, whose price stays. */
         Agreement(String source, UUID overriddenBy, LinePricing kept, boolean qtyChanged, Long savedCostMinor) {
-            this(source, overriddenBy, kept, false, qtyChanged, savedCostMinor);
+            this(source, overriddenBy, kept, false, qtyChanged, savedCostMinor, null);
         }
 
         /**
@@ -515,13 +517,23 @@ class SalesService {
          */
         static Agreement ofOrder(StoredLine l, boolean inPieces) {
             boolean changed = "override".equals(l.priceSource());
+            // Taken while price lists were off, it was the price of no list.
+            LinePricing ordered = l.pricing() == null
+                    ? new LinePricing(null, null, null, l.unitPriceMinor(), null, null)
+                    : inPieces ? perPiece(l) : l.pricing();
             return new Agreement(
                     l.priceSource(),
                     l.overriddenBy(),
-                    changed ? (inPieces ? perPiece(l) : l.pricing()) : null,
+                    changed ? ordered : null,
                     l.unitPriceMinor() > 0 || changed || "list".equals(l.priceSource()),
                     false,
-                    null);
+                    null,
+                    ordered);
+        }
+
+        /** Its price came from another list than {@code today}'s, null being the normal price (issue #1820). */
+        boolean fromAnotherList(UUID today) {
+            return ordered != null && !Objects.equals(ordered.priceListId(), today);
         }
 
         /** How a line ordered in a pack was priced, per piece: worked out as its own price per piece is. */
@@ -546,8 +558,8 @@ class SalesService {
      * the lines carry the prices agreed when the order was taken, already checked then, so the price floor, the price override
      * permission and the inactive product are not checked again (the stock is). A price changed when the order was taken stays an
      * override, for the person who changed it, with the price it was changed from; an agreed price that today's price list would
-     * price otherwise, or has no price for, is order_agreed, which the Controls page does not count again. Every other rule of a
-     * sale holds.
+     * price otherwise, or has no price for, is order_agreed, which the Controls page does not count again. The sale line names the
+     * list the price was agreed at, or none when it was the normal price (issue #1820). Every other rule of a sale holds.
      */
     Sale record(SaleRequest r, Long creditDelta, List<Agreement> agreements) {
         return record(r, creditDelta, agreements, null, null);
@@ -1053,6 +1065,8 @@ class SalesService {
                 String source = d.source();
                 String reason = null;
                 UUID overriddenBy = null;
+                UUID fromList = d.listId();
+                BigDecimal fromBreak = d.breakMinQty();
                 if (agreement != null && "override".equals(agreement.source()) && l.unitPriceMinor() != null) {
                     // A price changed when the customer order was taken (issue #385): an override once, for whoever
                     // changed it.
@@ -1062,13 +1076,19 @@ class SalesService {
                     overriddenBy = agreement.overriddenBy();
                 } else if (agreed
                         && l.unitPriceMinor() != null
-                        && (d.refused() || l.unitPriceMinor() != d.priceMinor())) {
+                        && (d.refused()
+                                || l.unitPriceMinor() != d.priceMinor()
+                                || agreement.fromAnotherList(d.listId()))) {
                     // The price agreed on the order, which today's list would price otherwise or has no price for: it
                     // is
-                    // kept, and is not a new change.
+                    // kept, and is not a new change. So is the list it was agreed at, or none for the normal price.
                     price = l.unitPriceMinor();
                     source = "order_agreed";
                     reason = blankToNull(l.priceOverrideReason());
+                    if (agreement.ordered() != null) {
+                        fromList = agreement.ordered().priceListId();
+                        fromBreak = agreement.ordered().breakMinQty();
+                    }
                 } else if (devicePrice && (d.refused() || l.unitPriceMinor() != d.priceMinor())) {
                     // ADR-067 decision 11: the price the customer paid on the phone stands, as an override that names
                     // the offline sale; it is never repriced. A price typed as online allows is an override with its
@@ -1114,7 +1134,21 @@ class SalesService {
                 }
                 linePricing = agreement != null && agreement.kept() != null
                         ? agreement.kept()
-                        : new LinePricing(source, d.listId(), d.breakMinQty(), d.priceMinor(), reason, overriddenBy);
+                        : new LinePricing(source, fromList, fromBreak, d.priceMinor(), reason, overriddenBy);
+            } else if (agreed
+                    && agreement.ordered() != null
+                    && agreement.ordered().priceListId() != null) {
+                // Issue #1820: price lists were switched off since the order. The line says all the same which list its
+                // price was agreed at, and a price changed by hand who changed it.
+                linePricing = agreement.kept() != null
+                        ? agreement.kept()
+                        : new LinePricing(
+                                "order_agreed",
+                                agreement.ordered().priceListId(),
+                                agreement.ordered().breakMinQty(),
+                                defaultPrice,
+                                blankToNull(l.priceOverrideReason()),
+                                null);
             }
             // ADR-079: the line keeps the branch's average cost per base unit at the moment of sale.
             long cost = stock.averageCost(branch, p.id());
@@ -2123,15 +2157,19 @@ class SalesService {
         // returns first.
         if (returns.hasCompleted(s.id())) {
             throw ApiException.rule(
-                    "sale_has_returns", "A sale with returns against it cannot be voided. Void its returns first.");
+                            "sale_has_returns",
+                            "A sale with returns against it cannot be voided. Void its returns first.")
+                    .withFact("A sale with returns against it cannot be voided.");
         }
         SalesRepository.OrderFee order = repo.orderFee(s.id()).orElse(null);
         if (order != null && order.feePaidLater()) {
             throw ApiException.rule(
-                    "order_fee_paid",
-                    "This sale came from order " + order.orderNo()
-                            + ", whose delivery fee was paid on the account later. It"
-                            + " cannot be voided here; ask your accountant to correct it.");
+                            "order_fee_paid",
+                            "This sale came from order " + order.orderNo()
+                                    + ", whose delivery fee was paid on the account later. It"
+                                    + " cannot be voided here; ask your accountant to correct it.")
+                    .withFact("This sale came from order " + order.orderNo()
+                            + ", whose delivery fee was paid on the account later.");
         }
     }
 

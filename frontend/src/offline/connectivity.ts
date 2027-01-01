@@ -3,6 +3,7 @@
 // the browser saying online is believed once a ping answers. Issue #769: a ping with no answer within PING_TIMEOUT_MS, twice in
 // a row, counts as offline, since on a weak mobile connection a slow answer means a sale would hang.
 
+import { hearServerTime } from '../api/server-time';
 import { notOurServer } from './reach';
 import { lookAtWorker } from './readiness';
 
@@ -239,7 +240,11 @@ export function browserConnectivity(knownOffline?: () => boolean): Connectivity 
         const response = await fetch('/healthz', { cache: 'no-store', signal });
         // Reading the server's time never turns an answered ping into a failed one.
         const ours = response.ok && !notOurServer(response);
-        if (ours) rememberOnline(response.headers?.get?.('Date') ?? null);
+        if (ours) {
+          const date = response.headers?.get?.('Date') ?? null;
+          rememberOnline(date);
+          hearServerTime(date);
+        }
         return ours;
       } catch (e) {
         // The fetch cut off by its own 3 s limit is a slow ping, not a failed one, so it is pinged again (issue #769).
