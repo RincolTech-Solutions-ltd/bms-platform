@@ -1,6 +1,5 @@
 {
-  "text": "Sales, purchases, usage, the Cash book and the money lists can open by shop and year.",
-  "to": "/staff/retail/settings",
-  "module": "retail",
-  "needs": ["core.settings.manage"]
+  "text": "Reports with days have By day and By shop at the top. The one you tap is how the report opens next time.",
+  "to": "/staff/retail/sales",
+  "module": "retail"
 }

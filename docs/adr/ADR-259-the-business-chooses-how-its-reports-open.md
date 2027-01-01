@@ -2,7 +2,21 @@
 
 ## Status
 
-Accepted (issue #1861; amended 2027-01-01 by issue #1868, the cash lists, and issue #1870, the lines of a Cash book day). Amends ADR-228 and its amendment of 2026-12-27 (issue #1614) and ADR-236 (the Cash book).
+Accepted (issue #1861; amended 2027-01-01 by issue #1868, the cash lists, and issue #1870, the lines of a Cash book day; amended again
+2027-01-01 by issue #1873, below: the business no longer chooses, each person taps). Amends ADR-228 and its amendment of 2026-12-27 (issue
+#1614) and ADR-236 (the Cash book).
+
+> **Amendment of issue #1873 (1 January 2027), in force over decisions 1 to 3 of the first part.** Decided with the owner and the pilot
+> owner: the day view stays what every dated report opens on, exactly as it was. At the top of All sales, Credit sales (through Show), Past
+> purchases, Past usage, the Cash book and the money lists stand two words side by side in the look of Sales and Profit: **By day** and
+> **By shop** (**By year** for a person who may see one shop). One tap each way, in the same place on the days and on the steps. What a
+> person taps is kept for that report on that phone (`<report>.by` in the phone's storage) until they tap the other, and the menu's link
+> opens that view; everybody starts on the days. So `reports_open`, its card on Retail settings, `reports_by_levels` in `/me` and the wait
+> for it before a report draws are gone. A value already stored is ignored, with no migration. The steps themselves (decisions 4 to 6) are
+> unchanged. The other ways to group are behind Filter on All sales and Credit sales, and behind Group by or Show and group, in words, on
+> the other lists; the icon without words is gone from these reports. On a phone Sales or Profit is in the Filter sheet on both views, as
+> two switches side by side do not fit 360px with large text; on a laptop it stays beside the amount of the days. The order of the steps is
+> for the visit, so an order saved before no longer opens a report on its levels (the rule of issue #1614).
 
 ## Context
 
