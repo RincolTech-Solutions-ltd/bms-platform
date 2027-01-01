@@ -86,6 +86,8 @@ describe('changing an item in one sheet', () => {
     expect([qty(s).value, name(s).value, price(s).value]).toEqual(['10', 'Test Cable', '5,000']);
     // Issue #1865: the last price paid can be typed; the average is said, and only purchases move it (ADR-079).
     expect(cost(s).value).toBe('3,000');
+    // Issue #1872: for one of the unit, so the price of a pack is not typed here.
+    expect(s.getByLabelText('Buying price for one roll (UGX)')).toBe(cost(s));
     expect(s.getByTestId('change-cost').textContent).toMatch(/Profit uses the average at .+, UGX 2,900/);
     await waitFor(() => expect(s.getByTestId('change-cost').textContent).toMatch(/Last bought 3 Dec 2026 at UGX 3,000/));
     expect(s.getByRole('link', { name: 'Past purchases' }).getAttribute('href')).toBe('/staff/retail/restocks');

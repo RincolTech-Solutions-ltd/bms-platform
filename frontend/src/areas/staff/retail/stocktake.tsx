@@ -1287,7 +1287,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
 /** Review of #1059, round 4: a phone never online with this app cannot say when it last was, so a count is not judged. */
 export const NEVER_ONLINE = 'This phone has not been online with this app yet, so the count cannot be reviewed here. Connect once, then review the difference.';
 /** Issue #1874: said to a phone that has been online, about a count that got no answer and was sent before the phone knew when it was last online. */
-export const NO_TIME = 'Your last count got no answer, and this phone did not note when it was counted, so it cannot be sent again. Tap Start again, then count again.';
+export const NO_TIME = 'Your last count got no answer, and this phone does not know when it was last online before it, so it cannot be sent again. Tap Start again, then count again.';
 
 export const COUNT_OFFLINE_BEFORE =
   'You are offline. Your counts are kept on this phone as you type them. Review the difference and save the count here: it is kept on this phone and saved when the phone is back online.';

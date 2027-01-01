@@ -387,11 +387,14 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
         assertThat(refused.getBody().get("detail").asString())
                 .contains("CNT-SOAP8")
                 .contains("CNT-SALT8")
-                .contains("(in and out)")
                 .doesNotContain("(0")
-                // Issue #1874: the first save is a count, so it is said as one, never as a sale.
-                .contains("a count you saved earlier, of CNT-SALT8 (in and out), CNT-SOAP8 (in and out), went in first")
-                .doesNotContain("your own sale of");
+                // Issue #1874: each of their own entries is said as what it was, with its own quantity: the first save
+                // is a
+                // count and no sale.
+                .contains(
+                        "a count you saved earlier, of Test Product CNT-SALT8 (1 out), Test Product CNT-SOAP8 (1 in), went in first")
+                .contains("your own sale of Test Product CNT-SOAP8 (1 out) made after the count")
+                .contains("your own entry of Test Product CNT-SALT8 (1 in) reached the server first");
         assertThat(balance(soap)).isEqualByComparingTo("10");
         assertThat(balance(salt)).isEqualByComparingTo("10");
         assertThat(counts()).isEqualTo(before);
@@ -652,8 +655,7 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
                 keyed("/stocktakes", carried, UUID.randomUUID().toString());
         assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(refused.getBody().get("detail").asString())
-                .contains("your own sale of")
-                .contains("CNT-SOAP4")
+                .contains("your own sale of Test Product CNT-SOAP4 (3 out)")
                 .doesNotContain("CNT-RICE4");
         assertThat(balance(soap)).isEqualByComparingTo("7");
 

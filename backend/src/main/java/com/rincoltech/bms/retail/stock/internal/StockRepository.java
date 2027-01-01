@@ -610,8 +610,9 @@ class StockRepository {
 
     /** A counted item someone else moved since a count kept on the phone was made: its name and the net quantity moved. */
     /**
-     * {@code counted}: a count is among the movements, such as the first save of the same count (issue #1874); {@code sales}:
-     * every one of them is a sale.
+     * The person's own movements stand apart by what they were (issue #1874), so each is said with its own quantity: {@code
+     * counted} their counts, such as the first save of the same count, {@code sales} their sales, neither their other entries.
+     * Somebody else's are one sum.
      */
     record MovedSince(String code, String description, BigDecimal qty, boolean own, boolean counted, boolean sales) {}
 
@@ -650,8 +651,8 @@ class StockRepository {
         }
         return jdbc.sql("""
                         SELECT p.code, p.description, sum(m.qty) AS qty, (m.recorded_by = :by) IS TRUE AS own,
-                               bool_or(m.source_type = 'retail.stocktake') AS counted,
-                               bool_and(m.source_type = 'retail.sale') AS sales
+                               CASE WHEN m.recorded_by = :by THEN m.source_type = 'retail.stocktake' ELSE false END AS counted,
+                               CASE WHEN m.recorded_by = :by THEN m.source_type = 'retail.sale' ELSE false END AS sales
                         FROM retail_stock_movements m
                         JOIN retail_products p ON p.id = m.product_id
                         WHERE m.branch_id = :branch AND m.product_id = ANY(:ids)
@@ -662,7 +663,7 @@ class StockRepository {
                                 WHERE s.id = m.source_id
                                   AND CASE WHEN s.recorded_offline THEN s.occurred_at > :own
                                            ELSE m.created_at > :others END)))
-                        GROUP BY 1, 2, 4
+                        GROUP BY 1, 2, 4, 5, 6
                         HAVING sum(m.qty) <> 0 OR :carried OR bool_or(m.source_type = 'retail.stocktake')
                         ORDER BY p.code
                         """)
