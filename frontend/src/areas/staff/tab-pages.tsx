@@ -7,6 +7,7 @@ import { CurrentShop } from './branch-picker';
 import { useStaff } from './context';
 import { FeatureSearch } from './feature-search';
 import { useAskEnabled } from './help/ask';
+import { useAgencyOn } from './agency/state';
 import { FOOT_LINKS, staffMenu } from './menu';
 import { useSells } from './retail/nav';
 import { lenderOnly } from './lender';
@@ -23,7 +24,7 @@ import { AboutApp } from '../../app/about';
 
 export function MoneyPage() {
   const { me } = useStaff();
-  const links = moneyLinks(me);
+  const links = moneyLinks(me, useAgencyOn(me));
   const shortcuts = moneyShortcuts(me);
   return (
     <main className="tab-page">
@@ -71,7 +72,7 @@ export function MorePage() {
   const { me, branch, signOut, signingOut = false } = useStaff();
   const sells = useSells(me);
   // Issue #1412: the menu's own groups under the menu's own names, so a page is under one heading in both.
-  const menu = staffMenu(me, { sells, ask: useAskEnabled() });
+  const menu = staffMenu(me, { sells, ask: useAskEnabled(), agency: useAgencyOn(me) });
   // One home for each page (issue #1412): on a phone what the other tabs hold is not here again.
   const { onTabs, shopOnTabs } = useElsewhere(me);
   const groups = menu.map((g) => ({ ...g, links: g.links.filter((l) => !(shopOnTabs && l.section === 'shop') && !onTabs.has(l.to)) }));

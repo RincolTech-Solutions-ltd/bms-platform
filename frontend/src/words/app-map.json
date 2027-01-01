@@ -15,6 +15,32 @@
       "capabilities": []
     },
     {
+      "path": "/staff/agency",
+      "label": "Agent banking",
+      "hint": "Bank and mobile money floats, counted morning and evening",
+      "words": [
+        "agent banking",
+        "bank agent",
+        "float",
+        "mobile money",
+        "mobile money agent",
+        "agent float",
+        "deposits and withdrawals",
+        "cash and float",
+        "short",
+        "over",
+        "commission",
+        "morning count",
+        "evening count"
+      ],
+      "needs": [
+        "core.agency.count",
+        "core.agency.read_all"
+      ],
+      "modules": [],
+      "capabilities": []
+    },
+    {
       "path": "/staff/approvals",
       "label": "Approvals",
       "hint": "",

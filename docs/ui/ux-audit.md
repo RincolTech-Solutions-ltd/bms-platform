@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 173 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 177 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -157,6 +157,10 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | `/staff` | Home | `page-staff-home` v9 | meets: today in the shop first, one figure, four quick buttons and only the rows that need somebody (#1511); then summary cards, each opens its page | meets: member name opens the member; each row and card opens its page | meets: KYC has a tip (#798); a new shop's one next step first, Add your first item then Record your first sale (#1153) |
 | `/staff/my-requests` | My requests | `page-my-requests` v1 | meets: rows with Cancel under each | meets: opened from the record that waits | meets |
 | `/staff/approvals` | Approvals | `page-approvals` v1 | meets: cards, paged | meets: Open the item on collateral releases | meets |
+| `/staff/agency` | Agent banking, Today (#1878) | `page-agency` v1 | meets: one thing to do next, the sums under the answer | meets: Days and Banks and networks open their pages | meets: plain words, one primary button, a wrong count put right from a quiet link |
+| `/staff/agency/days` | Agent banking days | `page-agency-days` v1 | meets: bounded by a month, the month's totals on top | meets: each day opens its page | meets: Not closed said in words |
+| `/staff/agency/days/$dayId` | One agent banking day | `page-agency-day` v1 | meets: a one record page | meets: reached from its row | meets: each count says who and when, and a count put right keeps the earlier one |
+| `/staff/agency/lines` | Banks and networks | `page-agency-lines` v1 | meets: a short list and one field | meets | meets: a stopped line says what it held |
 | `/staff/assistant` | AI assistant | `page-assistant` v2 | meets | meets: no record shown | meets: one primary per state (#798) |
 | `/staff/feedback` | Feedback | `page-feedback` v2 | meets: the last ten sent, each closed to its first line, Show more (#933) | meets: no record shown | meets: one primary, Send |
 | `/staff/whats-new` | What is new | `page-whats-new` v1 | meets: at most the 20 newest changes of the last 60 days (#1623) | meets: no record shown | meets: a list, its rows lead to their screens |

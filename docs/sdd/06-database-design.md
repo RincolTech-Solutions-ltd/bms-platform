@@ -931,6 +931,14 @@ the transaction is marked for the row's business and its request is `removing`. 
 `platform_closures()` and the business of one through `platform_closure_tenant(id)`, and the businesses with no Owner and their
 active administrators through `platform_tenants_without_owner()`; all three refuse a tenant-bound transaction. FR-TEN-09,
 FR-IAM-18.
+### Agent banking: `agency_lines`, `agency_days`, `agency_counts`, `agency_count_floats`, `agency_movements` (RLS; `V210`, ADR-260)
+
+`agency_lines` (name, position, active, stopped by and at; one active name per business, whatever its case). `agency_days` (one per
+`(branch_id, business_date)`, currency, opened and closed by and at). `agency_counts` (kind `morning` or `evening`, `revision` from 1, cash,
+counted by and at; append only, `bms_app` SELECT and INSERT) with `agency_count_floats` (one amount per line). `agency_movements` (direction
+`in` or `out`, amount, purpose, an optional note of 120 characters, made by and at; the purpose fits the direction). Composite foreign keys on
+`(tenant_id, x_id)`; nothing refers to the ledger. The removal of a closed business clears the notes (`AgencyErasure`).
+
 ### `referral_codes` (RLS; `bms_app` SELECT only; append-only; `V88`, ADR-069)
 
 `tenant_id uuid PK` (FK `tenants`), `code varchar(10) UNIQUE` (`^[A-Z0-9]{4,10}$`, upper case), `created_at`. Written by the trigger

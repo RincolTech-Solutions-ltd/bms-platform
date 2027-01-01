@@ -9,6 +9,7 @@ import { useOptionalStaff } from './context';
 import { homeParts, homeSummaryQuery } from './home-cards';
 import { lenderOnly, lenderTabs, type LenderTabId } from './lender';
 import { HELP_FEATURE, staffAreas } from './menu';
+import { agencyLink } from './agency/state';
 import { showReceivePayments } from './payments/state';
 import { pathIn, withHomes } from './page-home';
 import { useSells } from './retail/nav';
@@ -51,12 +52,14 @@ export interface MoneyLink {
  * The money pages the session may use, in the order the Money page lists them, each under its one name (issue #1412). Empty means no
  * Money tab. The savings of members are a lending page, so their home is Lending.
  */
-export function moneyLinks(me: Me): MoneyLink[] {
+export function moneyLinks(me: Me, agencyOn = false): MoneyLink[] {
   const retail = showRetail(me) ? SCREENS.filter((s) => MONEY_SCREENS.includes(s.screen) && canUse(me, s.screen)) : [];
   const links: MoneyLink[] = retail
     .sort((a, b) => MONEY_SCREENS.indexOf(a.screen) - MONEY_SCREENS.indexOf(b.screen))
     .map((s) => ({ to: s.path, label: s.label, hint: s.hint }));
   if (showReceivePayments(me)) links.push({ to: '/staff/payments', label: 'Receive payments', hint: 'Mobile money and card payments into the business' });
+  const agency = agencyLink(me, agencyOn);
+  if (agency) links.push(agency);
   return links;
 }
 
