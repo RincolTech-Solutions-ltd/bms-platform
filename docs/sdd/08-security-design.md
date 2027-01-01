@@ -352,6 +352,8 @@ platform API and holds no tenant permissions.
 | `core.imports.approve_commit` | Y | | | | Y | | | | | | | | | |
 | `core.imports.sign_off` | Y | | | | | | | | | | | | | |
 | `core.imports.view_raw` | Y | | | | | | | | | | | | | |
+| `core.agency.count` | Y | | | Y | | | | | | | Y | | | Y |
+| `core.agency.read_all` | Y | | | | | | | | | | | | | Y |
 | `core.payments.read` | Y | Y | | Y | Y | Y | | | | | | | | |
 | `core.payments.collect` | Y | Y | | Y | | | | | | | | | | |
 | `core.payments.allocate` | Y | | | Y | Y | | | | | | | | | |
@@ -496,6 +498,12 @@ Notes:
 - Buying prices without profit (issue #1652, migration `V202`, ADR-247): `retail.cost.read` shows the buying price and the stock value at
   buying price in the places ADR-247 lists, only to a caller who also sees selling prices there. The role `retail_costs` (CO) holds it alone and is
   given on top of Sales person or Supervisor, per branch. Every other cost or profit field asks `retail.profit.read`, as before.
+- Agent banking and mobile money (issue #1878, migration `V210`, ADR-257): `core.agency.count` counts a branch's cash and floats today, adds
+  money put in or taken out, and shows the caller's own days; `core.agency.read_all` widens every agent banking route to every person's days
+  and is the route permission of setting up the lines. It gives nothing alone: every route also asks `core.agency.count`. The Owner and
+  administrators (TA) hold both in every business from the migration; Cashier (CA) and Till and banking (TL) hold `core.agency.count`, so the
+  people at the counter can count once the Owner adds a line. A count is put right by its maker on the same business day, otherwise only with
+  `core.agency.read_all` at the branch.
   It is read only and no control against arithmetic: who sees both prices of an item can work out its profit.
 - Retail AI brief (issue #422, migration `V125`, ADR-037 as amended): `retail.advisor.use` reads the shop brief on Home
   and `retail.advisor.configure` reads and sets the assistant's switch and caps at `/staff/assistant` (switching on also needs

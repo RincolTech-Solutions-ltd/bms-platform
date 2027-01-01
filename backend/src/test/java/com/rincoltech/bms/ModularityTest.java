@@ -48,6 +48,7 @@ class ModularityTest {
                         "core.help",
                         "core.imports",
                         "core.referrals",
+                        "core.agency",
                         "lending.advisor",
                         "lending.collateral",
                         "lending.insights",

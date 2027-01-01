@@ -1911,7 +1911,9 @@ class MigrationOrderIT {
                                         // V165 (a count waits for the owner, #1069).
                                         + " 'retail.stocktake.count',"
                                         // V202 (buying prices without profit, #1652).
-                                        + " 'retail.cost.read')")
+                                        + " 'retail.cost.read',"
+                                        // V210 (agent banking counted morning and evening, #1878).
+                                        + " 'core.agency.count', 'core.agency.read_all')")
                         .query(Long.class)
                         .single())
                 .as("no permission is added")
