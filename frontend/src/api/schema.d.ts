@@ -23751,7 +23751,7 @@ export interface components {
              * @description What the system resolved, per sale unit (per base unit when no pack), before any override. For a price changed on a customer order: what was resolved when it was changed (issue #1660)
              */
             resolved_unit_price_minor?: number;
-            /** @description retail (the product's sell price), list (a price list item), override (the seller's price instead of the resolved one) or order_agreed (the price agreed on a customer order that the list of the delivery day prices otherwise or has no price for, issues #385 and #1656) */
+            /** @description retail (the product's sell price), list (a price list item), override (the seller's price instead of the resolved one) or order_agreed (the price agreed on a customer order that the list of the delivery day prices otherwise or has no price for, issues #385 and #1656; price_list_id is then the list it was agreed at, or absent for the normal price, issue #1820) */
             source?: string;
         };
         RetailSaleLineRequest: {

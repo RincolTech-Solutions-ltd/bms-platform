@@ -83,4 +83,29 @@ class AgreementTest {
                 .isEqualTo(new LinePricing(
                         "override", LIST, new BigDecimal("200.000"), 90, "Test regular customer price", SELLER));
     }
+
+    /** Issue #1820: what the price of an order was agreed at is the order's, never the delivery day's. */
+    @Test
+    void anOrderLineKeepsTheListItsPriceWasAgreedAt() {
+        assertThat(Agreement.ofOrder(rolls("list", 9_000, 9_000L), false).ordered())
+                .isEqualTo(rolls("list", 9_000, 9_000L).pricing());
+        // Sold in pieces, its break is in pieces too.
+        assertThat(Agreement.ofOrder(rolls("list", 9_000, 9_000L), true).ordered())
+                .isEqualTo(new LinePricing("list", LIST, new BigDecimal("200.000"), 90, null, null));
+        // The normal price, and a price of the time before price lists, came from none.
+        assertThat(Agreement.ofOrder(rolls("retail", 9_000, 9_000L), false)
+                        .ordered()
+                        .priceListId())
+                .isNull();
+        Agreement before = Agreement.ofOrder(rolls(null, 9_000, null), false);
+        assertThat(before.ordered().priceListId()).isNull();
+        // None is another one than today's, and none when today's price is the normal one too.
+        assertThat(before.fromAnotherList(LIST)).isTrue();
+        assertThat(before.fromAnotherList(null)).isFalse();
+        assertThat(Agreement.ofOrder(rolls("list", 9_000, 9_000L), false).fromAnotherList(LIST))
+                .isFalse();
+        // A sale being corrected is no order.
+        assertThat(new Agreement("list", null, null, false, null).fromAnotherList(LIST))
+                .isFalse();
+    }
 }
