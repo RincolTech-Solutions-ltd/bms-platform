@@ -39,14 +39,30 @@ decision 13), so only the phone stood in the way.
 6. **The date box stays.** Banking, Withdrawals, Advances, Repayments, Buy stock and Move stock show offline the date box they show online, to the
    same people (`retail.entry.backdate`). An earlier day asks for its reason before it is saved, and goes with it in the outbox; the server judges it
    as chosen online. A day with no reason is not sent, and the entry is of the day it was made, as before. Who may not choose sees no box.
+7. **An older period, said as such.** A copy is of its own days, and a choice such as "This month" ends today, so the copy made yesterday is of other
+   days. With no internet, when the days of a named choice are not kept but older days of the same report and shop are, the page moves to the
+   newest of those: the days button says them ("1 to 30 Nov", or "Last month"), and the line at the top says "Saved at 30 Nov 2026 18:05, you are
+   offline. This shows 1 Nov to 30 Nov 2026 as it was then, not this month, which is not on this phone." Periods are never mixed: older days are
+   taken only when every read of the page that carries the chosen days has a copy of the same older days; a read not yet switched on (Explain this
+   before its tap) does not count. Days picked by hand are a choice of those exact days and never move. Back online, the choice comes back and is
+   read again. The days button (`usePeriodButton`) does it, so every dated report has it by itself (`offline/older-period.ts`). Nothing new is kept:
+   the copy is the person's own, under ADR-116.
+8. **One note about the internet on a page.** A page can hold several notes that each open by saying the phone is offline: a form's own note, the
+   Saved at line, a part not on the phone, a list field. Only the first says it; the later ones leave out those opening words and keep the rest of
+   their sentence ("A reversal is kept on this phone ..."). The Saved at line at the top of a report is always the first. Every such note goes through
+   `Reach` or the opening words of a form's note (`useCutOffWords`), which ask `offline/one-notice.ts`, set around the page under the banner; the
+   banner under the bar is the app's own notice and is not counted. Both tests that open every report offline count the notes.
 
 ## Consequences
 
-**Better:** the owner reads every report with no internet after seeing it once, and a page with nothing says what to do. A new page cannot load for
+**Better:** the owner reads every report with no internet after seeing it once, also "This month" the next morning, with the days it is of, and a
+page with nothing says what to do, once. A new page cannot load for
 ever without a test failing.
 
 **Worse:** the copy on a phone may be half as large again (about 3 million characters, some megabytes at the most).
 
-**Watch for:** a copy is of its own period. A report opened yesterday for "This month" is another period today, as its last day is today, so it says
-that it is not saved until it is opened again with internet (ADR-133 decision 1: figures of other days never stand in for the days chosen). Reports
-with no period (Stock value, stock, what suppliers are owed) do not have this limit.
+**Watch for:** older days are shown only as themselves (decision 7), so ADR-133 decision 1 stands: figures of other days never pass for the days
+chosen. A report whose reads keep older days for one part and not another says that it is not saved, rather than mix them. A card inside a report
+that the server names by the day it was made ("Today" on What my stock is worth) is of the day the copy was saved; the line above says when that was.
+Stripping the opening words of a later note (decision 8) works on the words as written: a new note that opens in other words about the internet is
+counted by the two tests, which then fail.

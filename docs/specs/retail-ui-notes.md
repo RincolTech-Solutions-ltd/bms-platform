@@ -2013,7 +2013,11 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
 - **Every other report offline** (issue #1864, ADR-260): each money and stock report and list opens with the figures last seen on the phone for the
   same period and shop. `Gate` draws the line under the title, "Saved at 28 Nov 2026 14:05, you are offline. These are the figures this phone saw
   last." With nothing kept every `Loading` and `SkeletonList` says "There is no internet, and this is not saved on this phone yet. Open it once with
-  internet and it is here next time." A new screen uses those two and never a loading line of its own.
+  internet and it is here next time." A new screen uses those two and never a loading line of its own. When This month (or another named choice) is
+  not kept but older days are, the days button moves to those days and the line reads "Saved at 30 Nov 2026 18:05, you are offline. This shows 1 Nov
+  to 30 Nov 2026 as it was then, not this month, which is not on this phone." (ADR-260 decision 7). A page says once that it is offline: a later note
+  leaves out "You are offline." or "There is no internet, and" and keeps the rest; write a new note's offline words at its start and through `Reach`
+  so it follows this by itself (decision 8).
 - **Reports offline** (issue #976, ADR-133): All sales, Sales analysis, Daily profit and Cash book show the copy last loaded
   on this phone for the same period and shop, under one tinted line with the info icon at the top of the report: "Saved at
   28 Nov 2026 14:05, you are offline. You can read this but not change anything." Online, while the copy is still on
