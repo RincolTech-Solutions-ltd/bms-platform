@@ -487,8 +487,8 @@ price and, where a purchase changed the selling price, the old and the new one, 
 carries a reason): the purchase line keeps only the new price. An item the purchase left alone shows the last price set before the
 purchase, or the price it was made with when it was made with the purchase. Nothing is guessed: no price in the history prints blank, and
 the file says so. (4) `purchase_id`, with `for_staff` only (422 otherwise), makes the file of one purchase the caller may open (404
-otherwise), the shop on screen only when one is chosen: the opened purchase's **Send to staff** asks for it as a PDF and hands it to the
-phone's share options, else downloads it. (5) The page reads that PDF from the app's own address, `GET /exports/{run_id}/file`,
+otherwise), the shop on screen only when one is chosen: **Send to staff** on the opened purchase, and on the page after Buy stock is
+saved (every shop of it), asks for it as a PDF and hands it to the phone's share options, else downloads it. (5) The page reads that PDF from the app's own address, `GET /exports/{run_id}/file`,
 not from the signed storage address: the Content-Security-Policy lets the page read only its own host and the bucket has no CORS rule,
 and neither is loosened. The route runs the documents module's own checks and audit entry of a signed address
 (`Documents.serveReportFile`, the one reader of the bytes, no second storage client), and serves at most 10 MB; a larger file answers

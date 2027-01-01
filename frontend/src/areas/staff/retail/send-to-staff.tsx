@@ -7,13 +7,14 @@ import { Hint } from '../../../app/ui/Hint';
 import { download, shareOrDownload } from './receipt-share';
 import { Problem, useBranchView } from './ui';
 
-// Send to staff on one opened purchase (issue #1881, ADR-196 addendum For staff): the file for staff of Past purchases, for this
+// Send to staff on one opened purchase, and on the page after Buy stock is saved (issue #1881, ADR-196 addendum For staff): the file for staff of Past purchases, for this
 // purchase only (and only the shop on screen, when the page is on one), as a PDF: each item, its quantity, unit and selling
 // price, the old and the new price where the purchase changed it, and no buying price, supplier or amount paid. The PDF is read
 // from the app's own address (GET /exports/{run_id}/file), never from the storage host, which the page may not read. The
 // phone's share options open with it, as a receipt's do; a browser that cannot share files downloads it from the file held
 // here, without leaving the page. A phone that refuses the share because the PDF took a few seconds to make (the tap is
-// over by then) turns the button into Share the PDF: that tap shares the held file at once, inside the tap.
+// over by then) turns the button into Share the PDF: that tap shares the held file at once, inside the tap. The file is held for that tap only:
+// afterwards Send to staff makes a new one, so a price changed since is never sent as it was.
 
 export const SEND_TO_STAFF = 'Send to staff';
 export const SHARE_PDF = 'Share the PDF';
@@ -54,17 +55,19 @@ async function handOver(file: File, title: string): Promise<Outcome> {
   }
 }
 
-export function SendToStaff({ purchase }: { purchase: Purchase }) {
+/** `everyShop`: the whole purchase whatever shop is on screen, for the page right after it was saved. */
+export function SendToStaff({ purchase, everyShop = false }: { purchase: Purchase; everyShop?: boolean }) {
   const { all, branchId } = useBranchView();
-  const shop = !all && branchId ? branchId : undefined;
+  const shop = !everyShop && !all && branchId ? branchId : undefined;
   const title = titleOf(purchase);
   const [note, setNote] = useState<string | null>(null);
   const [refused, setRefused] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);
-  // The PDF once made, for this shop: the next tap shares it at once, inside the tap, which a phone that refused the first asks for.
+  // The PDF a phone refused to share after the wait, for this shop: the next tap shares it at once, inside the tap.
   const held = useRef<{ shop: string | undefined; file: File } | null>(null);
   const heldFile = () => (held.current && held.current.shop === shop ? held.current.file : null);
   const answered = (how: Outcome) => {
+    if (how !== 'refused') held.current = null;
     setRefused(how === 'refused');
     setNote(how === 'downloaded' ? SENT_DOWNLOADED : null);
   };
@@ -97,6 +100,7 @@ export function SendToStaff({ purchase }: { purchase: Purchase }) {
       if (how === 'refused' && second) {
         // Refused inside a tap as well: the phone will not share it, so the held file is saved instead.
         download(file);
+        held.current = null;
         setRefused(false);
         setNote(SHARE_REFUSED);
         return;

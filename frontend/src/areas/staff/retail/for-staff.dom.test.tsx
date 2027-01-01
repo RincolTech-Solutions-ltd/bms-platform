@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Purchase } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
+import { router as appRouter } from '../../../app/router';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
 
@@ -15,6 +17,7 @@ import { StaffContext } from '../context';
 const { ExportButton, exportsClient, FOR_STAFF_HINT } = await import('../../../app/ui/ExportButton');
 const { SendToStaff, SEND_TO_STAFF, SHARE_PDF, SENT_DOWNLOADED } = await import('./send-to-staff');
 const { api } = await import('../../../api/client');
+const { RestockSaved } = await import('./restock');
 
 const PURCHASE = { id: '00000000-0000-4000-8000-0000000000p1', purchase_no: 'P000001', status: 'posted', lines: [] } as unknown as Purchase;
 const READY = { id: 'run-1', export_key: 'retail.export.restocks', format: 'pdf', status: 'ready', document_id: 'doc-1', file_name: 'Test Shop Past purchases for staff.pdf' };
@@ -26,10 +29,13 @@ afterEach(() => {
 });
 
 function screenOf(node: ReactElement, branch: string = ALL_BRANCHES) {
+  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail'] }) });
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
-      <StaffContext.Provider value={{ me: mockMe('admin'), branch }}>{node}</StaffContext.Provider>
-    </QueryClientProvider>,
+    <RouterContextProvider router={router}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })}>
+        <StaffContext.Provider value={{ me: mockMe('admin'), branch }}>{node}</StaffContext.Provider>
+      </QueryClientProvider>
+    </RouterContextProvider>,
   );
 }
 
@@ -120,7 +126,23 @@ describe('Send to staff on one purchase', () => {
     expect(await screen.findByRole('button', { name: SEND_TO_STAFF })).toBeTruthy();
     expect(create).toHaveBeenCalledTimes(1);
     expect(file).toHaveBeenCalledTimes(1);
+    // Once shared it is not kept: a selling price may change before the next tap, which makes a new PDF.
+    share.mockResolvedValue(undefined);
+    // BusyButton's press guard lets go of the last press two tasks after its work.
+    await new Promise((r) => setTimeout(r, 50));
+    fireEvent.click(screen.getByRole('button', { name: SEND_TO_STAFF }));
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(3));
+    expect(create).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('stands on the page after Buy stock is saved, and sends every shop of the purchase', async () => {
+    const { create } = madeReady();
+    vi.stubGlobal('navigator', { ...navigator, share: vi.fn(async () => undefined), canShare: () => true });
+    screenOf(<RestockSaved purchase={PURCHASE} context={{ supplierName: 'Test Supplier', before: {} } as never} />, 'b1');
+    fireEvent.click(await screen.findByRole('button', { name: SEND_TO_STAFF }));
+    await waitFor(() => expect(create).toHaveBeenCalled());
+    expect(create.mock.calls[0]?.[2]).toEqual({ purchase_id: PURCHASE.id, for_staff: 'true', branch_id: undefined });
   });
 
   it('says plainly when the server could not give the file', async () => {

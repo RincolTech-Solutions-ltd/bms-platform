@@ -1944,12 +1944,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`exporting`), on All sales, the Cash summary, Expenses, the Expenses report and grouped My stock. Not built (slice 2): the
   other reports and lists, the lending registers, the evening WhatsApp report's signed link and its "excel"/"pdf" reply.
   Tests: `ScreenExportsTest`, `ShopColumnsTest`, `ExportsIT`, `export-button.dom.test.tsx`.
-- **Built (For staff, issue #1881, ADR-196 addendum For staff, FR-RPT-25):** no migration, no new permission, no new route.
-  `for_staff` on `retail.export.sales` and `retail.export.restocks` (`ScreenExports.forStaff`, `reportWords`; `ReportDefinition.title(params)`
+- **Built (For staff, issue #1881, ADR-196 addendum For staff, FR-RPT-25):** no migration, no new permission, one new read route
+  `GET /exports/{run_id}/file` (a ready export from the app's own address, `Documents.serveReportFile`). `for_staff` on `retail.export.sales` and `retail.export.restocks` (`ScreenExports.forStaff`, `reportWords`; `ReportDefinition.title(params)`
   names the run) freezes no profit and writes a file without buying price, cost, supplier, amount paid or profit: the sales file opens on
   items by shop, the purchases file is `StaffPurchases` (selling prices and changes from `retail_price_history`,
   `PurchasingRepository.sellAround`); `purchase_id` is one purchase. PWA: the For staff switch of `ExportButton` (`staff`) on All sales and
-  Past purchases, and Send to staff on an opened purchase (`send-to-staff.tsx`). Tests: `ScreenExportsForStaffIT`, `for-staff.dom.test.tsx`.
+  Past purchases, and Send to staff on an opened purchase and on the page after Buy stock is saved (`send-to-staff.tsx`). Tests: `ScreenExportsForStaffIT`, `for-staff.dom.test.tsx`.
 - **Built (Export, slice 2 of issue #1243, ADR-196 addendum, FR-RPT-20, FR-RPT-21):** no migration, no new permission, no
   new module dependency. Exports `retail.export.banking`, `.savings`, `.withdrawals`, `.advances` (`retail.cashbook`, the shared
   abstract `CashRecordsExport`), `retail.export.profit`, `.sales_analysis`, `.margins`, `.item_by_shop`, `.credit_control`

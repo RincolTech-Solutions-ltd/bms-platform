@@ -131,8 +131,8 @@ final class StaffPurchases {
             table.row(cells.toArray());
         }
         out.note(
-                "Quantities are in each item's usual unit, and the selling price is per that unit. Voided purchases are"
-                        + " left out.");
+                "Quantities are in each item's usual unit. The selling price is for that unit, as it was when the goods came"
+                        + " in. Voided purchases are left out.");
         if (unknown) {
             out.note("An item with no selling price in its price history shows none.");
         }
