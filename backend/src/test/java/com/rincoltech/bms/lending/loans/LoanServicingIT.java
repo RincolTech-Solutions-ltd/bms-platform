@@ -5,14 +5,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.testsupport.HeldLocks;
 import com.rincoltech.bms.testsupport.ImageFixtures;
 import com.rincoltech.bms.testsupport.KeyOwnership;
+import java.sql.Connection;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -4333,5 +4336,68 @@ class LoanServicingIT extends LoanFixtures {
                 .getBody();
         assertThat(branch.get("in_arrears_count").asInt()).isEqualTo(2);
         assertThat(branch.get("in_arrears_minor").asLong()).isEqualTo(owed(mine, false) + owed(theirs, false));
+    }
+
+    // ---- An approval and a change at the same moment (FR-APR-08, issue #1835) ----------------------------------
+
+    static String approvalOf(ResponseEntity<JsonNode> asked) {
+        assertThat(asked.getStatusCode()).as("%s", asked.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        return asked.getBody().get("approval_request_id").asString();
+    }
+
+    /** A repayment is being saved while the write-off is approved: the smaller debt is never written off on that approval. */
+    @Test
+    void frApr08_aWriteOffWaitsForARepaymentBeingSavedAndFindsTheLoanChanged() throws Exception {
+        String loan = approved(exampleB("RACEWO"), 1_200_000, 3, 61);
+        disburse(loan, today.minusDays(5));
+        String approval = approvalOf(send(
+                HttpMethod.POST,
+                LOANS + "/" + loan + "/write-off",
+                withKey(as(accountant, accountantPerms, "*", null), key()),
+                Map.of("reason", "Test borrower unreachable")));
+        try (Connection holder = TestDatabase.ownerDataSource().getConnection()) {
+            holder.setAutoCommit(false);
+            // The repayment has locked the loan and stands still at its instalments.
+            HeldLocks.run(
+                    holder, "SELECT 1 FROM lending_schedule_items WHERE loan_id = ? FOR UPDATE", UUID.fromString(loan));
+            CompletableFuture<ResponseEntity<JsonNode>> paying =
+                    HeldLocks.sentAndWaitingFor(holder, () -> repay(loan, 300_000, today, key()));
+            CompletableFuture<ResponseEntity<JsonNode>> approving =
+                    HeldLocks.sentAndWaitingBehind(holder, () -> decide(approval, admin, adminPerms));
+            holder.rollback();
+            ResponseEntity<JsonNode> paid = paying.get(20, TimeUnit.SECONDS);
+            assertThat(paid.getStatusCode()).as("%s", paid.getBody()).isEqualTo(HttpStatus.CREATED);
+            assertStale(approving.get(20, TimeUnit.SECONDS), approval);
+        }
+        assertThat(loan(loan).get("status").asString()).isEqualTo("active");
+        booksAgree();
+    }
+
+    @Test
+    void frApr08_aDisbursementIsNotMadeOnTheApprovalOfTheLoanAsItWas() throws Exception {
+        String loan = approved(exampleB("RACEDIS"), 1_200_000, 3, 62);
+        String approval = approvalOf(requestDisbursement(loan, today, key()));
+        staleBehind(LOAN_CHANGED, loan, approval, manager, managerPerms);
+        assertThat(loan(loan).get("status").asString()).isEqualTo("approved");
+    }
+
+    @Test
+    void frApr08_aRepaymentIsNotReversedOnTheApprovalOfTheLoanAsItWas() throws Exception {
+        String loan = approved(exampleB("RACEREV"), 1_200_000, 3, 63);
+        disburse(loan, today.minusDays(5));
+        String txn = repaid(loan, 300_000, today).get("transaction").get("id").asString();
+        staleBehind(LOAN_CHANGED, loan, requestReversal(loan, txn), manager, managerPerms);
+        assertThat(loan(loan).get("balances").get("total_paid_minor").asLong()).isEqualTo(300_000);
+    }
+
+    @Test
+    void frApr08_aPenaltyIsNotWaivedOnTheApprovalOfTheLoanAsItWas() throws Exception {
+        String loan = approved(dailyPenaltyProduct("RACEWV"), 1_200_000, 3, 64);
+        disburse(loan, dueDaysAgo(1, 5));
+        runArrears();
+        String charge = get(loan, "/charges").get("items").get(0).get("id").asString();
+        staleBehind(LOAN_CHANGED, loan, approvalOf(requestWaiver(loan, charge, 1_500L)), accountant, accountantPerms);
+        assertThat(get(loan, "/charges").get("items").get(0).get("waived_minor").asLong())
+                .isZero();
     }
 }

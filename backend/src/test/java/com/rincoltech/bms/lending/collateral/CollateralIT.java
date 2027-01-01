@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
 import com.rincoltech.bms.kernel.BusinessClock;
+import com.rincoltech.bms.testsupport.HeldLocks;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -483,5 +484,34 @@ class CollateralIT extends IntegrationTest {
                 .query(String.class)
                 .single();
         assertThat(status).isEqualTo("stale");
+    }
+
+    /**
+     * Issue #1835: the item's description is being corrected while its release is approved. The item would still be releasable, so
+     * only its version, read under its lock, tells the approval that it changed.
+     */
+    @Test
+    void anItemChangedDuringTheApprovalIsNotReleased() throws Exception {
+        String id = register("other", "TEST-RACE-02", null, null)
+                .getBody()
+                .get("id")
+                .asString();
+        String approval = requestRelease(id, "\"1\"");
+        ResponseEntity<JsonNode> approved = HeldLocks.answeredAfter(
+                "UPDATE lending_collateral_items SET description = 'Test item, corrected', version = version + 1 WHERE id = ?",
+                UUID.fromString(id),
+                () -> send(
+                        HttpMethod.POST,
+                        "/api/v1/approvals/" + approval + "/approve",
+                        headers(UUID.randomUUID(), MANAGER, "*", null),
+                        Map.of("note", "checked")));
+        assertThat(approved.getStatusCode()).as("%s", approved.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(approved.getBody().get("code").asString()).isEqualTo("subject_changed");
+        assertThat(send(HttpMethod.GET, path(id), headers(officer, OFFICER, "*", null), null)
+                        .getBody()
+                        .get("item")
+                        .get("custody_status")
+                        .asString())
+                .isNotEqualTo("released");
     }
 }

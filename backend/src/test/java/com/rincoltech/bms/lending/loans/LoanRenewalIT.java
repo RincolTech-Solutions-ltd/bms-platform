@@ -878,4 +878,15 @@ class LoanRenewalIT extends LoanFixtures {
                 .query(String.class)
                 .single();
     }
+
+    /** Issue #1835: the loan changes while the renewal is approved, so no new loan is made on that approval. */
+    @Test
+    void frApr08_aLoanIsNotRenewedOnTheApprovalOfTheLoanAsItWas() throws Exception {
+        String old = activeLoan(bulletProduct("RNWRACE", null), 31);
+        ResponseEntity<JsonNode> asked = renew(old, cashier, cashierPerms, 100_000L, null);
+        assertThat(asked.getStatusCode()).as("%s", asked.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        staleBehind(
+                LOAN_CHANGED, old, asked.getBody().get("approval_request_id").asString(), manager, managerPerms);
+        assertThat(get(LOANS + "/" + old).get("status").asString()).isEqualTo("active");
+    }
 }

@@ -1687,4 +1687,25 @@ class ExistingLoansIT extends LoanFixtures {
                         .single())
                 .isZero();
     }
+
+    /** Issue #1835: the loan changes while its bring-in, and later the reversal of it, is approved: neither is done. */
+    @Test
+    void frApr08_aBringInAndItsReversalAreNotDoneOnTheApprovalOfTheLoanAsItWas() throws Exception {
+        String product = product("EXLRACE", Map.of());
+        assertThat(setGoLive(today.minusDays(10)).getStatusCode()).isEqualTo(HttpStatus.OK);
+        LocalDate disbursed = today.minusMonths(2).minusDays(5);
+        JsonNode first = recorded(request(borrower(41), product, 900_000, disbursed, List.of()));
+        String waiting = first.get("loan_id").asString();
+        staleBehind(LOAN_CHANGED, waiting, first.get("approval_request_id").asString(), manager, managerPerms);
+        assertThat(loan(waiting).get("status").asString()).isEqualTo("brought_in");
+
+        JsonNode second = recorded(request(borrower(42), product, 900_000, disbursed, List.of()));
+        approve(second);
+        String active = second.get("loan_id").asString();
+        ResponseEntity<JsonNode> asked = askReversal(active);
+        assertThat(asked.getStatusCode()).as("%s", asked.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        staleBehind(
+                LOAN_CHANGED, active, asked.getBody().get("approval_request_id").asString(), manager, managerPerms);
+        assertThat(loan(active).get("status").asString()).isEqualTo("active");
+    }
 }

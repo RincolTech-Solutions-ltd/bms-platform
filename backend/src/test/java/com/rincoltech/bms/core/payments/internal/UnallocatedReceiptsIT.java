@@ -2552,4 +2552,34 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         assertThat(reversalCount(loan)).isZero();
         assertThat(repayments(loan)).hasSize(1);
     }
+
+    /**
+     * Issue #1835: what holds the money, a loan or a savings account, changes while the reversal of the payment is approved: the
+     * payment is not reversed on that approval.
+     */
+    @Test
+    void aReversalIsNotMadeOnTheApprovalOfTheLoanOrTheAccountAsItWas() throws Exception {
+        String loan = activeLoan();
+        JsonNode repayment = bookedRepayment(loan, 520_000, "CONF-1835-01");
+        reportReversed(repayment);
+        String first = reversalRequests(repayment).getFirst().get("id").toString();
+        staleBehind(LOAN_CHANGED, loan, first, accountant, accountantPerms);
+        assertThat(repayments(loan)).hasSize(1);
+        assertThat(row(repayment).get("status")).isEqualTo("reversed_pending_review");
+
+        String account = account();
+        JsonNode saved = intentFor(account, SAVINGS, 520_000);
+        pay(saved, 520_000, "CONF-1835-02");
+        tick(Duration.ofMinutes(3));
+        reportReversed(saved);
+        String second = reversalRequests(saved).getFirst().get("id").toString();
+        staleBehind(
+                "UPDATE lending_savings_accounts SET version = version + 1 WHERE id = ?",
+                account,
+                second,
+                accountant,
+                accountantPerms);
+        assertThat(savingsBalance(account)).isEqualTo(520_000);
+        assertThat(row(saved).get("status")).isEqualTo("reversed_pending_review");
+    }
 }

@@ -31,6 +31,7 @@ import com.rincoltech.bms.retail.catalogue.CatalogueHistory.Ensured;
 import com.rincoltech.bms.retail.stock.StockLedger;
 import com.rincoltech.bms.retail.stock.StockLedger.HistoricalMovement;
 import com.rincoltech.bms.testsupport.Api;
+import com.rincoltech.bms.testsupport.HeldLocks;
 import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -1419,5 +1420,28 @@ class ImportCommitIT extends IntegrationTest {
                 .param(runId)
                 .query(String.class)
                 .single();
+    }
+
+    /**
+     * Issue #1835: another dump is being recorded on the run while its commit is approved. The run is still ready, so only its
+     * version, read under its lock, tells the approval that what was checked is no longer what would be committed.
+     */
+    @Test
+    void aCommitIsNotApprovedOnTheRunAsItWas() throws Exception {
+        UUID run = fullRun(t);
+        FixtureShopTemplate.SCRIPT = writer(t);
+        as(t, () -> runs.recordPolicy(run, Policy.RECEIVABLE, decision(Policy.TREAT_AS_SETTLED)));
+        as(t, () -> runs.dryRun(run, operator));
+        as(t, () -> runs.transition(run, "ready"));
+        as(t, () -> runs.recordPreImportDump(run, "pre-import-fabricated.dump", Instant.now(), SHA));
+        CommitApproval.verifyDump(t, runs, run, SHA);
+        UUID request = CommitApproval.request(t, runs, run, UUID.randomUUID());
+        ResponseEntity<JsonNode> decided = HeldLocks.answeredAfter(
+                "UPDATE import_runs SET pre_import_dump_file = 'another-fabricated.dump', version = version + 1 WHERE id = ?",
+                run,
+                () -> CommitApproval.approve(http, t, request, UUID.randomUUID()));
+        assertThat(decided.getStatusCode()).as("%s", decided.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(decided.getBody().get("code").asString()).isEqualTo("subject_changed");
+        assertThat(as(t, () -> runs.get(run)).commitApproved()).isFalse();
     }
 }

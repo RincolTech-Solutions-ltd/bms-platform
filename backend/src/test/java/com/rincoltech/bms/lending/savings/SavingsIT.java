@@ -1109,4 +1109,44 @@ class SavingsIT extends LoanFixtures {
                         .size())
                 .isZero();
     }
+
+    // ---- An approval and a change at the same moment (FR-APR-08, issue #1835) ----------------------------------
+
+    static final String ACCOUNT_CHANGED = "UPDATE lending_savings_accounts SET version = version + 1 WHERE id = ?";
+
+    @Test
+    void frApr08_aWithdrawalAndAReversalAreNotDoneOnTheApprovalOfTheAccountAsItWas() throws Exception {
+        threshold(100_000);
+        String account = account(product("RACE", Map.of()));
+        deposit(account, 500_000, key());
+        ResponseEntity<JsonNode> big = withdraw(account, 200_000, key());
+        assertThat(big.getStatusCode()).as("%s", big.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        staleBehind(
+                ACCOUNT_CHANGED,
+                account,
+                big.getBody().get("approval_request_id").asString(),
+                manager,
+                managerPerms);
+        assertThat(get(account).get("balance_minor").asLong()).isEqualTo(500_000);
+
+        String small = withdraw(account, 30_000, key())
+                .getBody()
+                .get("transaction")
+                .get("id")
+                .asString();
+        ResponseEntity<JsonNode> asked = send(
+                HttpMethod.POST,
+                ACCOUNTS + "/" + account + "/transactions/" + small + "/reverse",
+                withKey(asCashier(), key()),
+                Map.of("reason", "Recorded on the wrong account"));
+        assertThat(asked.getStatusCode()).as("%s", asked.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        staleBehind(
+                ACCOUNT_CHANGED,
+                account,
+                asked.getBody().get("approval_request_id").asString(),
+                manager,
+                managerPerms);
+        assertThat(get(account).get("balance_minor").asLong()).isEqualTo(470_000);
+        booksAgree();
+    }
 }
