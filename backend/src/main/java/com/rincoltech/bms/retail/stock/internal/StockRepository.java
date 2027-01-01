@@ -672,14 +672,13 @@ class StockRepository {
                 .param("own", java.sql.Timestamp.from(ownSince))
                 .param("by", by)
                 .param("carried", carried)
-                .query((rs, n) ->
-                        new MovedSince(
-                                rs.getString(1),
-                                rs.getString(2),
-                                rs.getBigDecimal(3),
-                                rs.getBoolean(4),
-                                rs.getBoolean(5),
-                                rs.getBoolean(6)))
+                .query((rs, n) -> new MovedSince(
+                        rs.getString(1),
+                        rs.getString(2),
+                        rs.getBigDecimal(3),
+                        rs.getBoolean(4),
+                        rs.getBoolean(5),
+                        rs.getBoolean(6)))
                 .list();
     }
 

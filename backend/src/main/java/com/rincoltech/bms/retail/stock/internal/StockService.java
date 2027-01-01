@@ -573,14 +573,10 @@ class StockService {
                                         + (m.qty().signum() < 0 ? " out)" : " in)"));
         List<String> theirs = moved.stream().filter(m -> !m.own()).map(named).toList();
         // Issue #1874: a carried line is judged against its own first save too, which is a count and no sale.
-        List<String> yours = moved.stream()
-                .filter(m -> m.own() && m.sales())
-                .map(named)
-                .toList();
-        List<String> countedBefore = moved.stream()
-                .filter(m -> m.own() && m.counted())
-                .map(named)
-                .toList();
+        List<String> yours =
+                moved.stream().filter(m -> m.own() && m.sales()).map(named).toList();
+        List<String> countedBefore =
+                moved.stream().filter(m -> m.own() && m.counted()).map(named).toList();
         List<String> otherOwn = moved.stream()
                 .filter(m -> m.own() && !m.sales() && !m.counted())
                 .map(named)

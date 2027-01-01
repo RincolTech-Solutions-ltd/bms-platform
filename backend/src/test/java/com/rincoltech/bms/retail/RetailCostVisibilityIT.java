@@ -132,7 +132,8 @@ class RetailCostVisibilityIT extends IntegrationTest {
                         "retail.usage.reported",
                         "retail.stocktake.committed",
                         "retail.purchase.created");
-        // Issue #1872: a change of the buying price alone says what changed, by name, and the price history row with its figures.
+        // Issue #1872: a change of the buying price alone says what changed, by name, and the price history row with
+        // its figures.
         assertThat(priceRows)
                 .anyMatch(row -> row.contains("prices_changed")
                         && row.contains("buying_price")
