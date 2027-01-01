@@ -2,6 +2,7 @@ import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useSearch } from '@tanstack/react-router';
 import { retail, type SupplierOpenItem } from '../../../api/retail';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { ClearForm, SentEarlier } from './clear-form';
 import { usePersistedDraft } from './idempotency';
@@ -174,7 +175,8 @@ export function SupplierPaymentNewPage() {
   // A payment dated earlier pays only what was bought on or before that day (issue #557).
   const items = draft.supplierId !== '' && open.data?.items ? owedOn(open.data.items, paidOnOf(draft)) : undefined;
   const owed = items?.reduce((sum, i) => sum + (i.open_minor ?? 0), 0);
-  const save = useMutation({
+  const what = `The payment to ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}`;
+  const save = useOnTime(useMutation({
     mutationFn: () => {
       sending();
       return retail.createSupplierPayment(buildPaymentRequest(draft, items ?? []), key);
@@ -184,8 +186,8 @@ export function SupplierPaymentNewPage() {
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/supplier-payments/$paymentId', params: { paymentId: payment.id ?? '' } });
     },
-    meta: { success: (payment: { payment_no?: string; amount_minor?: number }) => `${payment?.payment_no ? `Supplier payment ${payment.payment_no}` : 'Supplier payment'}${payment?.amount_minor !== undefined ? ` of ${money(payment.amount_minor)}` : ''} recorded`, what: `The payment to ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}`, key },
-  });
+    meta: { success: (payment: { payment_no?: string; amount_minor?: number }) => `${payment?.payment_no ? `Supplier payment ${payment.payment_no}` : 'Supplier payment'}${payment?.amount_minor !== undefined ? ` of ${money(payment.amount_minor)}` : ''} recorded`, what, key },
+  }), { what });
   // Issue #1407: on a phone the supplier comes first and the ways to other pages stand after the form.
   const phone = useIsPhone();
   const links = (

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { businessToday } from '../../../api/retail';
 import { forgetKey, keyMayBeRecorded } from '../../../api/sent-keys';
+import { businessNow, serverTimeNow } from '../../../api/server-time';
 import { sentEarlierFrom, sentFromDraft, tabWork, type SentEarlier } from '../../../app/tab-work';
+import { useByClock } from '../../../app/ui/useBusinessToday';
 import { useUnsavedWork } from '../../../app/unsaved-work';
 
 /** A fresh key for one attempt at a money-moving write (chapter 7 section 7.8). */
@@ -29,8 +31,28 @@ function tabStore(): DraftStore | null {
   }
 }
 
-/** `sent`: the business day the key first went to the server; from then on its body must not change under it (#670). */
-interface Saved<T> { key: string; draft: T; sent?: string }
+/**
+ * When a form was opened (issue #1842): by the clock of the phone, and, once the server's time was known, the business day that was. From then on nothing moves
+ * that day, neither a midnight nor a clock.
+ */
+export interface Opened { at: number; day?: string }
+const openedNow = (): Opened => ({ at: Date.now(), ...(serverTimeNow() === undefined ? {} : { day: businessToday() }) });
+/** Settled while the clock of the phone ran ahead, before the server was heard again: no form was opened on a day that has not come. */
+const tooLate = ({ day }: Opened): boolean => day !== undefined && serverTimeNow() !== undefined && day > businessToday();
+/**
+ * The business day a form was opened on. Until the server was heard it is the day on the phone; then the moment of opening is put right by as much as the phone
+ * is wrong. Never later than now, as it would be where a clock that was ahead is right again.
+ */
+const openedOn = (o: Opened): string => (tooLate(o) ? businessToday() : o.day) ?? businessToday(new Date(Math.min(businessNow(o.at), businessNow())));
+/** Today by the clock of the phone, right or wrong. */
+const dayOfPhone = (): string => businessToday(new Date(Date.now()));
+const settled = (o: Opened): Opened => ({ ...o, day: openedOn(o) });
+
+/**
+ * `sent`: the business day the key first went to the server; from then on its body must not change under it (#670). Of a form with a day that nobody need choose
+ * (`useDayDraft`): `opened`; `sentFor`, the day it was for as it went; `askDay`, a day that came back from the phone and may not be the right one.
+ */
+interface Saved<T> { key: string; draft: T; sent?: string; opened?: Opened; sentFor?: string; askDay?: string }
 
 /**
  * The drafts that Fix has kept in the tab while their entries are still being taken off the phone (issue #1815). Until that is done no form reads one, writes
@@ -79,7 +101,11 @@ export function loadDraft<T>(store: DraftStore | null, name: string, initial: T)
       const saved = JSON.parse(raw) as Partial<Saved<T>>;
       const known = typeof saved.key === 'string' && saved.key !== '';
       if (known && saved.draft !== undefined) {
-        return { key: saved.key!, draft: saved.draft, ...(typeof saved.sent === 'string' && saved.sent !== '' ? { sent: saved.sent } : {}) };
+        const { opened, sentFor, askDay } = saved;
+        return {
+          key: saved.key!, draft: saved.draft, ...(typeof saved.sent === 'string' && saved.sent !== '' ? { sent: saved.sent } : {}),
+          ...(typeof opened?.at === 'number' ? { opened } : {}), ...(sentFor ? { sentFor } : {}), ...(askDay ? { askDay } : {}),
+        };
       }
     }
   } catch {
@@ -110,11 +136,13 @@ export function restoreDraft<T>(name: string, draft: T, store: DraftStore | null
   return true;
 }
 
+/** What Fix knows of the day in a draft besides the draft (issue #1842). */
+export type FixDay = Pick<Saved<unknown>, 'opened' | 'askDay'>;
 /** The first half of {@link restoreDraft}: the new key, once the draft can be read back under it (issue #1741); null when it cannot. */
-export function keepForFix<T>(name: string, draft: T, store: DraftStore | null = tabStore(), key = newIdempotencyKey()): string | null {
+export function keepForFix<T>(name: string, draft: T, store: DraftStore | null = tabStore(), key = newIdempotencyKey(), day: FixDay = {}): string | null {
   // A form with work in it is never written over (review of #839): the person finishes or clears it first.
   if (draftInProgress(name, store)) return null;
-  saveDraft(store, name, { key, draft });
+  saveDraft(store, name, { key, draft, ...day });
   if (loadDraft<T | null>(store, name, null).key !== key) return null;
   markInProgress(store, name, true);
   return key;
@@ -252,8 +280,10 @@ export function usePersistedDraft<T>(
   named: string,
   initial: T,
   restore?: (saved: T) => T,
+  /** The form remembers when it was opened (`useDayDraft`). `unmarked`: what becomes of a draft from before forms did. */
+  dated?: { unmarked: (saved: T) => { draft: T; askDay?: string } },
 ): {
-  key: string; draft: T; setDraft: Dispatch<SetStateAction<T>>; finish: () => void; discard: () => void; sending: () => void;
+  key: string; draft: T; setDraft: Dispatch<SetStateAction<T>>; finish: () => void; discard: () => void; /** `day`: the one it goes for. What the server refused for certain went nowhere, so it may go for another. */ sending: (day?: string) => void;
   /**
    * Hands what is typed here to the form under another name, as `next`, with its key: the person chose another record in the form, and
    * each record has a draft of its own (ADR-239). What that form already holds is never written over: then both stay where they are. What
@@ -266,7 +296,7 @@ export function usePersistedDraft<T>(
    * what the form filled in as it was sent would come back later as if it had been typed (issue #1576).
    */
   putBack: (next: (draft: T) => T) => void;
-  mended: boolean; unmend: () => void; sent: boolean; sentBefore: string | null; sentDraft: T | null;
+  mended: boolean; unmend: () => void; sent: boolean; /** The day `sending` was given. */ sentFor?: string; opened?: Opened; askDay?: string; /** The server's time is known: the day of opening is settled. */ settle: () => void; sentBefore: string | null; sentDraft: T | null;
   /** The draft's name, so an entry kept on the phone can put its draft back here to be fixed (issue #812). */
   name: string;
 } {
@@ -275,10 +305,15 @@ export function usePersistedDraft<T>(
   const [name] = useState(named);
   const store = useRef(tabStore()).current;
   const blank = useRef(initial).current;
+  const isDated = dated !== undefined;
   const [start] = useState(() => {
     const s = loadDraft(store, name, blank);
+    const old = dated && !s.opened && !keyMayBeRecorded(s.key) && draftInProgress(name, store) ? dated.unmarked(s.draft) : undefined;
+    if (old) Object.assign(s, old);
     const draft = restore && !s.sent ? restore(s.draft) : s.draft;
-    return { saved: { ...s, draft }, mended: draft !== s.draft, sentBefore: s.sent && s.sent < businessToday() ? s.sent : null };
+    // A form that was only looked at is opened anew; one with something typed in it is the same form still.
+    const opened = dated ? { opened: (draftInProgress(name, store) && s.opened) || openedNow() } : {};
+    return { saved: { ...s, draft, ...opened }, mended: draft !== s.draft, sentBefore: s.sent && s.sent < businessToday() ? s.sent : null };
   });
   const [saved, setSaved] = useState<Saved<T>>(start.saved);
   const [mended, setMended] = useState(start.mended);
@@ -313,11 +348,11 @@ export function usePersistedDraft<T>(
       setMended(false);
       setSentBefore(null);
       setSentDraft(null);
-      setSaved({ key: back.key, draft: back.draft });
+      setSaved({ key: back.key, draft: back.draft, ...(isDated ? { opened: back.opened ?? openedNow() } : {}), ...(back.askDay ? { askDay: back.askDay } : {}) });
     };
     window.addEventListener(DRAFT_RESTORED, hear);
     return () => window.removeEventListener(DRAFT_RESTORED, hear);
-  }, [store, name, blank]);
+  }, [store, name, blank, isDated]);
   // What was typed here while Fix held the name was not kept in the tab; it is now.
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -333,7 +368,7 @@ export function usePersistedDraft<T>(
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const hear = (e: Event) => {
-      if ((e as CustomEvent<string>).detail === current.current.key) setSaved((s) => ({ key: newIdempotencyKey(), draft: s.draft }));
+      if ((e as CustomEvent<string>).detail === current.current.key) setSaved(({ sent: _sent, sentFor: _for, ...s }) => ({ ...s, key: newIdempotencyKey() }));
     };
     window.addEventListener(KEY_SPENT, hear);
     return () => window.removeEventListener(KEY_SPENT, hear);
@@ -349,22 +384,24 @@ export function usePersistedDraft<T>(
       // The finished record's key is spent: the next record on the same form gets its own.
       done.current = false;
       setFinished(false);
-      setSaved({ key: newIdempotencyKey(), draft: value });
+      setSaved({ key: newIdempotencyKey(), draft: value, ...(isDated ? { opened: openedNow() } : {}) });
       return;
     }
     setSaved((s) => ({ ...s, draft: typeof next === 'function' ? (next as (d: T) => T)(s.draft) : next }));
-  }, []);
-  const sending = useCallback(() => {
-    if (done.current || current.current.sent) return;
-    const sent = { ...current.current, sent: businessToday() };
+  }, [isDated]);
+  const settle = useCallback(() => setSaved((s) => (s.opened ? { ...s, opened: settled(s.opened) } : s)), []);
+  const sending = useCallback((day?: string) => {
+    if (done.current || (current.current.sent && (day === undefined || keyMayBeRecorded(current.current.key)))) return;
+    const sent = { ...current.current, sent: businessToday(), ...(day === undefined ? {} : { sentFor: day }) };
     // Kept now, not on the next effect: the request goes out before React renders again.
     saveDraft(store, name, sent);
     setSaved(sent);
   }, [store, name]);
   const handTo = useCallback((other: string, next: T) => {
-    const { key } = current.current;
+    const { key, opened, askDay } = current.current;
     if (keyMayBeRecorded(key) || draftInProgress(other, store)) return;
-    saveDraft(store, other, { key, draft: next });
+    // It is the same entry still, for the day it was opened on here (third review of #1843).
+    saveDraft(store, other, { key, draft: next, ...(opened ? { opened } : {}), ...(askDay ? { askDay } : {}) });
     markInProgress(store, other, true);
     done.current = true;
     finishedAs.current = JSON.stringify(latest.current);
@@ -403,10 +440,75 @@ export function usePersistedDraft<T>(
     setSentBefore(null);
     setSentDraft(null);
     dropDraft(store, name);
-    setSaved({ key: newIdempotencyKey(), draft: blank });
-  }, [store, name, blank]);
+    setSaved({ key: newIdempotencyKey(), draft: blank, ...(isDated ? { opened: openedNow() } : {}) });
+  }, [store, name, blank, isDated]);
   return {
-    key: saved.key, draft: saved.draft, setDraft, finish, discard, sending, handTo, putBack, mended, unmend, sent: saved.sent !== undefined, sentBefore,
+    key: saved.key, draft: saved.draft, setDraft, finish, discard, sending, handTo, putBack, mended, unmend, sent: saved.sent !== undefined, sentFor: saved.sentFor, opened: saved.opened, askDay: saved.askDay, settle, sentBefore,
     sentDraft, name,
+  };
+}
+
+/** Draws again when the day of opening is put right, and settles it once the server's time is known, or known better. */
+function useOpenedOn(opened: Opened, settle: () => void): string {
+  const known = useByClock(() => serverTimeNow() !== undefined);
+  const late = useByClock(() => tooLate(opened));
+  const open = known && (opened.day === undefined || late);
+  useEffect(() => {
+    if (open) settle();
+  }, [open, settle]);
+  return useByClock(() => openedOn(opened));
+}
+
+/** The business day that what is on the screen was opened on, for a form that keeps no draft. */
+export function useOpeningDay(): string {
+  const [opened, setOpened] = useState(openedNow);
+  const settle = useCallback(() => setOpened(settled), []);
+  return useOpenedOn(opened, settle);
+}
+
+/**
+ * The draft of a form with a date (issue #1842). One rule for all of them: `field` of the draft holds a day only when the person chose it. A day nobody chose
+ * is empty there, and is the business day the form was opened on, by the time of the server, also when that is heard later. Only that moves it, never a normal
+ * midnight: what was opened in the evening is of the evening, and then the form shows Yesterday. Once sent, and for as long as it may be recorded, it is the
+ * day it went for, since one key is one entry; for that the form calls `sending` as it saves.
+ *
+ * `initial` has the day empty, unless the form opens on a record that has one (an edit).
+ */
+export function useDayDraft<F extends string, T extends Record<F, string>>(named: string, field: F, initial: T, restore?: (saved: T) => T) {
+  const as = (draft: T, day: string): T => ({ ...draft, [field]: day });
+  const held = usePersistedDraft<T>(named, initial, (from) => {
+    const saved = restore ? restore(from) : from;
+    // An older version kept the day the form was opened on. In a form only looked at nobody chose it; of any other, `unmarked`.
+    const untouched = initial[field] === '' && !draftInProgress(named) && JSON.stringify(as(saved, '')) === JSON.stringify(initial);
+    return untouched ? as(saved, '') : saved;
+  }, {
+    // The version before kept the day a form was opened on as if it had been chosen. Where that is today on this phone, it was so too as the draft was kept,
+    // since no cash form takes a later day: nobody chose it. Of any other day nobody can tell, so it stays and the form asks to look at it.
+    unmarked: (old) => (!old[field] || initial[field] !== '' ? { draft: old } : old[field] === dayOfPhone() ? { draft: as(old, '') } : { draft: old, askDay: old[field] }),
+  });
+  const { draft, setDraft, key, sentFor, askDay } = held;
+  const [late] = useState(openedNow);
+  const opened = held.opened ?? late;
+  const openingDay = useOpenedOn(opened, held.settle);
+  const went = sentFor && keyMayBeRecorded(key) ? sentFor : undefined;
+  const day: string = draft[field] || (went ?? openingDay);
+  const filled = (form: T): T => (form[field] ? form : as(form, day));
+  return {
+    ...held,
+    sending: () => held.sending(day),
+    /** The day the form is for, chosen or not. */
+    day,
+    /** The same at the moment of the call, also once the form is gone. */
+    dayNow: (): string => draft[field] || (went ?? openedOn(opened)),
+    /** The day in the form came back from the phone, and nobody knows whether it was chosen: the form asks to look at it. */
+    askDay: askDay !== undefined && draft[field] === askDay,
+    /** A form with its day filled in, to show it or to send it. */
+    filled,
+    /** What an entry on the phone keeps of the form, for Fix: whether somebody chose the day is not to be seen in the day itself. */
+    forFix: (form: T) => ({ draft: filled(form), dayChosen: form[field] !== '' }),
+    /** The day picked in the date box. */
+    chooseDay: (value: string) => setDraft((d) => as(d, value)),
+    /** Keeps the whole form as it was shown and changed, its day only when that was chosen. */
+    keep: (shown: T) => setDraft((d) => (shown[field] === day ? as(shown, d[field]) : shown)),
   };
 }

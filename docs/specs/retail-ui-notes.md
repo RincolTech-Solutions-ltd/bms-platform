@@ -2032,8 +2032,8 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
 - **Offline**, each form opens with "**You are offline.** This expense is kept on this phone and sent when the phone is back
   online." (savings record, banking, withdrawal, delivery, stock move, usage or damage record). No date is asked on Banking,
   Withdrawals, Buy stock, Move stock or Usage: the entry is dated when it was made. Expenses and Savings keep their Date box
-  offline (issue #1041, ADR-137 decision 8), with the same limits and "Entry for ..." line as online, the phone's day being
-  today: a day chosen there travels with the entry, and one left on today is dated when it was made. Item search in Buy stock, Move stock and Usage reads the items saved on this phone. Savings needs the
+  offline (issue #1041, ADR-137 decision 8), with the same limits and "Entry for ..." line as online, today being
+  the server's day where it is known (ADR-257): a day chosen there travels with the entry, and one left on today is dated when it was made. Item search in Buy stock, Move stock and Usage reads the items saved on this phone. Savings needs the
   day's figures loaded once while online ("The day's figures are not saved on this phone. Open Savings once while online to
   save them."); Banking saves without its expected figures.
 - After saving, the form gives way to **Saved on this phone**, what was kept ("Expense, Transport, Fuel, UGX 20,000") and its
@@ -2939,7 +2939,7 @@ wrapped hint keep every line the height it landed with).
   sale; one on an account is dated today and taken in the shop in use. The person may choose another day, and on an account another shop.
 - **Another entry under the same form (issue #1558):** "Not saved. This form already saved another entry on this phone: Payment,
   Test Buyer 01, UGX 800. Check it first. If this is one more, save it again." What was typed stays.
-- **Advances, offline:** New advance and Repay show the note at the top and no Date (the phone's day is used, as on the other
+- **Advances, offline:** New advance and Repay show the note at the top and no Date (the day it is made is used, as on the other
   daily forms, and no earlier day left in a draft is sent unseen); the toast says the entry was saved on this phone, never
   "saved" as if the server had it; Repay lists the open advances the phone last loaded and says "Offline you repay an advance this phone last
   loaded. An advance saved on this phone is repaid once it is sent." Fix of a refused advance or repayment opens its form
@@ -3322,3 +3322,22 @@ ADR-242, FR-RET-149.
 - **Levels that open by themselves** are written to the address together, and the list does not read them back while it writes. It did, and a list whose
   rows came while a sheet was open stood one level above its address: the month instead of its days (`cash-summary-drill.dom.test.tsx`).
 - Tests: `sales-days.dom.test.tsx`, `layout/cash-lists.layout.test.ts` (rows with days of last year), `layout/compact-header.layout.test.ts` (the 1st of a month).
+
+## Today on a phone with the wrong date (issue #1842, ADR-257)
+
+- **Today** is the business's day by the server's time, which each answer of the server tells. Only while that is not known does the phone's date count.
+  A payment taken on a phone that is a day behind or ahead is saved on the day its form shows, and a form that is open when the time is heard is drawn again.
+- **Offline with a wrong clock**, the note at the top of the form, and of Sell, ends with "The date or time on this phone is wrong. Set it right in the settings of the phone before you save."
+  It shows only when it is certain: more than 2 minutes behind the server (now, or when it was last heard), or more than an hour ahead of it. It goes when the clock is put right.
+- An entry that already waits on the phone keeps its time and its day.
+- **A date nobody touched is the day the form was opened on**, by the server's time, also when that is heard after the form was opened. Left open past midnight the form shows "Yesterday" and is saved on that day. A day picked in
+  the date box stays (`useDayDraft`, never `businessToday()` in the draft of a form). An advance or an invoice chosen after midnight does not move it either.
+- **Fix of an entry that was refused for its time** opens on today when nobody chose the day. An entry or a draft left by an older version of the app does not say who chose: one that was today on the phone as it was kept nobody chose,
+  and any other keeps its day and says "It will be dated 24 Dec. Check the date before you save it."
+- **Save after the phone slept** waits up to 4 seconds for the server's time, with the button busy, and then saves without a second tap (`useOnTime`). When the answer changed the amount filled in, or the form
+  asks for more, nothing is sent and the form says why in its error box: "It is another day now. Check the amount, then tap Save again.", "It is another day now. Check the form, then tap Save again.", or, on the same day, "The
+  amount is another one now. Check it, then tap Save again." and "Not saved yet. Check the form, then tap Save again." Left meanwhile, the page saves when the answer is there; for another day than it showed it does not, and a
+  notice says "The expense for Transport, Fuel was not saved. It is another day now. Open the form again and tap Save."
+- A period that a report was opened with stays until it is chosen again.
+- In code: `businessToday()` and `useBusinessToday()` for the day, `businessNow()` for the time of a new entry, never `new Date()`. `phoneClockWrong()` for the words.
+- Tests: `offline/wrong-phone-date.dom.test.tsx` (a sale, an account, an advance; a day behind, a day ahead and right; online and offline), `offline/untouched-day.dom.test.tsx` (every dated form, opened before the server is heard, after a sleep and over midnight).

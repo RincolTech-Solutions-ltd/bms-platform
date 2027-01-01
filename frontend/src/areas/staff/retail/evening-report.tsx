@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { businessToday } from '../../../api/retail';
+import { businessNow } from '../../../api/server-time';
 import { evening, type EveningReport, type EveningShopDay } from '../../../api/evening';
 import { DayButton } from '../../../app/ui/ReportHead';
 import { ExportButton } from '../../../app/ui/ExportButton';
@@ -302,7 +303,7 @@ function errorStatus(error: unknown): unknown {
 const FRESH_MS = 5 * 60_000;
 
 /** Whether an answer still holds: read once its day was over, or just now. */
-export const stillTrue = (day: string, readAt: number, now: number): boolean => businessToday(new Date(readAt)) > day || now - readAt < FRESH_MS;
+export const stillTrue = (day: string, readAt: number, now: number): boolean => businessToday(new Date(businessNow(readAt))) > day || now - readAt < FRESH_MS;
 
 /** The sales among what waits on this phone that are of `day`. */
 export const salesOfDay = (items: OutboxItem[], day: string): number =>
