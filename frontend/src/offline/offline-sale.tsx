@@ -12,7 +12,7 @@ import { showQty } from '../areas/staff/retail/maths';
 import { AlsoCalled, StockWarning, money, productOtherNames } from '../areas/staff/retail/ui';
 import { searchPriceWords, useSearchPrices } from '../areas/staff/retail/sale-search-prices';
 import { pricesAsOfWords, searchCatalogue } from './catalogue';
-import { useCutOffWords, useSentWhenWords } from './not-the-internet';
+import { useCutOffWords, useReachWords, useSentWhenWords } from './not-the-internet';
 import { useCatalogue, useOffline, useOutbox } from './offline-context';
 import { READING_AGAIN } from '../areas/staff/retail/item-lines';
 import { itemsScope, useReadingAgain, useStockKnown } from './item-figures';
@@ -69,6 +69,7 @@ export function OfflineProductPicker({ branchId, onAdd, offerWhenEmpty }: { bran
   const search = useLiveSearch();
   const again = useReadingAgain(itemsScope(branchId));
   const known = useStockKnown(branchId);
+  const reach = useReachWords();
   // Issue #1055: the saved items and the new items added on this phone, which show at once.
   const catalogue = useCatalogue();
   // Issue #999: on a phone the whole saved list shows before anything is typed and is filtered on each key.
@@ -88,8 +89,8 @@ export function OfflineProductPicker({ branchId, onAdd, offerWhenEmpty }: { bran
       search={search}
       results={found}
       offerWhenEmpty={offerWhenEmpty}
-      hint="Only the items saved on this phone show. Items are saved while the phone is online."
-      emptyText={(term) => (catalogue ? `No item on this phone matches "${term}". Items are saved while the phone is online.` : 'No items are saved on this phone yet. Items are saved while the phone is online.')}
+      hint={reach('Only the items saved on this phone show. Items are saved while the phone is online.')}
+      emptyText={(term) => (catalogue ? `No item on this phone matches "${term}". ${reach('Items are saved while the phone is online.')}` : reach('No items are saved on this phone yet. Items are saved while the phone is online.'))}
       optionKey={(p) => p.id ?? p.code ?? ''}
       onPick={(p) => onAdd(known(p))}
       renderOption={(p) => <SavedOption product={p} term={search.term} again={again.has(p.id ?? '')} />}

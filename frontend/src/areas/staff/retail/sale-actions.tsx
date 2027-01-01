@@ -24,6 +24,7 @@ import { keptWords } from '../../../offline/entries';
 import { FORM_NOT_HERE, PaymentNotSaved, useNotSaved, withoutChanged } from '../../../offline/not-saved';
 import { beingChanged, type OutboxItem } from '../../../offline/outbox';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
+import { useReachWords } from '../../../offline/not-the-internet';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
@@ -197,7 +198,8 @@ export function PayPanel({ sale, full, bar = false, page, onDone, onPaid, onFirs
 export function PaymentsNotSaved({ saleId }: { saleId: string | undefined }) {
   const { me } = useStaff();
   const names = [payDraftOf(me.user_id, saleId, 'part'), payDraftOf(me.user_id, saleId, 'full')];
-  return <PaymentNotSaved items={useNotSaved((name) => names.includes(name))} because="It can be put right here once the phone is online and the sale is read again." />;
+  const reach = useReachWords();
+  return <PaymentNotSaved items={useNotSaved((name) => names.includes(name))} because={reach('It can be put right here once the phone is online and the sale is read again.')} />;
 }
 
 /**

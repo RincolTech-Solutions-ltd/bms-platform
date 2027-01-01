@@ -677,6 +677,13 @@ export const icons = {
       <path d="M12 7.5v5.5M12 16.5v.01" />
     </Svg>
   ),
+  // A circle with a cross: a sale that a manager discarded (issue #1770).
+  discarded: (
+    <Svg>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9 9l6 6M15 9l-6 6" />
+    </Svg>
+  ),
   // A triangle with an exclamation mark: a warning that asks before going on, such as a count that wipes stock (issue #636).
   warning: (
     <Svg>

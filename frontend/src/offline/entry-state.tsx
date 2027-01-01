@@ -25,7 +25,7 @@ import { Reach } from './not-the-internet';
 
 export { KEY_REUSED_CODE, mayBeRecorded };
 
-/** Issue #1161 (ADR-174): the server's 403 for a new item from someone who may not see profit. */
+/** Issue #1161 (ADR-174): the server's 403 for a new item from someone who may not see profit. The text of `CatalogueService` on the server. */
 export const ADD_NEEDS_COST_CODE = 'add_item_needs_buying_prices';
 
 /**

@@ -162,6 +162,7 @@ export const BACKOFF_MS = [5_000, 15_000, 60_000, 300_000, 900_000];
  */
 export const MAX_SERVER_TRIES = 8;
 export const GIVE_UP_AFTER_MS = 24 * 60 * 60 * 1000;
+/** The same text as `OfflineSalesService.GAVE_UP` on the server, which goes by it in a report: change both or neither (issue #1770). */
 export const GAVE_UP_CODE = 'not_taken_after_retries';
 
 /** A sent item is kept this long so its receipt can show the server's number, then dropped. */
@@ -416,7 +417,7 @@ export function heldWords(name?: string): string {
   return `This was saved by ${name?.trim() || 'the person who made it'}; it is sent when they sign in again.`;
 }
 
-/** 409: the record changed since the phone read it (If-Match, a price change kept offline, issue #1055). */
+/** 409: the record changed since the phone read it (If-Match, a price change kept offline, issue #1055). The text of `Versions.java` on the server. */
 export const VERSION_CONFLICT = 'version_conflict';
 
 /** What a price change refused for that says: never re-sent over the newer price, its maker looks at it again. */
@@ -538,7 +539,8 @@ export function classifyEntry(status: number, body: unknown, kind?: EntryKind): 
  */
 const TIME_CODES = ['offline_clock_behind', 'offline_entry_too_old'];
 
-/** The first entry under the key is saved and this one is not (issue #1576): the server's own words for it say nothing to a shopkeeper. */
+/** The first entry under the key is saved and this one is not (issue #1576): the server's own words for it say nothing to a shopkeeper.
+ * The same text as `Idempotency.KEY_REUSED` on the server. */
 export const KEY_REUSED_CODE = 'idempotency_key_reused';
 
 /**
