@@ -294,7 +294,7 @@ describe('the figures of a row on a phone (issue #1406)', () => {
     expect(words(one.meta)).toBe('Not banked yet Below zero: something was entered wrongly.');
     expect(words(one.amount)).toMatch(/^In the shop /);
     const all = rows.filter((r) => r.branch_id === a);
-    expect(words(levelFigures(all, false, true, true).meta)).toBe('3 days');
+    expect(words(levelFigures(all, false, true, true).meta)).toMatch(/^In UGX [\d,]+, out UGX [\d,]+$/);
     // The row of the month one step up, and a laptop, say the rest.
     expect(words(levelFigures(all, false, true).meta)).toMatch(/^3 days In .* Out .* Expected /);
   });

@@ -1,5 +1,6 @@
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { checkEnds } from './amount-checks';
 import { onDay, openLayout, settle } from './open';
 
 // Issue #1159 (ADR-169 decision 6, docs/ui-rules.md rule 50) on the owner's phone, 412 by 900: on every drill-down list the
@@ -58,6 +59,7 @@ describe.each(PAGES)('the %s list at 412 by 900 (#1159)', (name) => {
       if (shots) await page.screenshot({ path: `${shots}/${name}-${level}.png` });
       expect(top + TOP_BAR, `the first row at level ${level} (${tops.join(', ')})`).toBeLessThanOrEqual(LIMIT);
       expect(await page.evaluate(() => document.documentElement.scrollWidth), `no sideways scroll at level ${level}`).toBeLessThanOrEqual(WIDTH);
+      expect(await page.evaluate(checkEnds), `amounts that do not end on one line at level ${level}`).toEqual([]);
       // One level down: the first group after All, or the end when this level is the records.
       const groups = page.locator('main .rt-drill-list .list-row').filter({ hasNotText: /^All/ });
       const count = await groups.count();

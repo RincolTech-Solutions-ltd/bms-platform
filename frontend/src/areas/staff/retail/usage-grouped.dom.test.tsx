@@ -240,13 +240,14 @@ describe('Past usage and damage grouped (issue #816)', () => {
     writeDrillPath(admin.user_id ?? 'staff', 'usage', new Map([[`/branch:${a}`, 'Test Branch A'], [`/branch:${a}/year:2026`, '2026'], [`/branch:${a}/year:2026/month:2026-07`, 'July 2026'], [`/branch:${a}/year:2026/month:2026-07/day:2026-07-04`, 'Sat 4 Jul']]));
     window.history.replaceState({ __TSR_index: 1 }, '', '/staff/retail/usage-history');
     render(show(admin));
-    await daysFrom('2026-09-01');
-    await head(/^October 2026/);
-    expect(crumbs()).toBe('AllTest Branch A2026');
-    await stepsOff(2);
-    window.history.back();
-    await head(/^2026/);
+    // The page opens on the last 30 days: July closes with its year, and the shop stays open on its days (issue #1837).
+    await waitFor(() => expect(crumbs()).toBe('AllTest Branch A'));
+    await stepsOff(1);
+    await still();
     expect(crumbs()).toBe('AllTest Branch A');
+    window.history.back();
+    await head(/^Test Branch A/);
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
   });
 
   it('a crumb tapped from deeper, then days without that month: one Back shows another screen (issue #1816)', async () => {

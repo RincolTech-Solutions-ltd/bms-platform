@@ -126,8 +126,8 @@ const daysWord = (n: number) => (n === 1 ? '1 day' : `${n} days`);
  * shortfall); cash in, cash out and the cash expected of the day are in its card, one tap away.
  * Issue #1406: a day has three figures at most, in, out and in the shop, and a day below zero says so in words; the cash expected and
  * the ledger's other changes of a day are in the day itself.
- * `brief`: only its days and its closing cash, with no in, out and expected; a day on a phone, and the All row over days there, so that five
- * days stand on the first screen (issue #1406). Few days with one shop have no row above them that says the rest (issue #1837).
+ * `brief`: a day on a phone, only its closing cash, and the All row over days there, its closing cash with the cash in and out on one line
+ * under it, so that five days stand on the first screen (issues #1406 and #1837).
  */
 export function levelFigures(rows: CashDailyRow[], day: boolean, phone = false, brief = day && phone): RowFigures {
   const t = cashPeriodTotals(rows);
@@ -135,7 +135,9 @@ export function levelFigures(rows: CashDailyRow[], day: boolean, phone = false, 
   const flag = day && only ? dayFlagWords(only, money) : '';
   const closing = t.closingMinor;
   const parts: ReactNode[] = [];
-  if (!day) parts.push(<span key="days">{daysWord(t.days)}</span>);
+  // Issue #1837: the chosen days stand above the list, so their line says what came in and went out of them, over the whole width.
+  if (!day && brief && t.inMinor !== undefined && t.outMinor !== undefined) parts.push(<span key="moved" className="rt-cash-moved rt-cash-wide"><span>In <Money minor={t.inMinor} />,</span> <span>out <Money minor={t.outMinor} /></span></span>);
+  else if (!day) parts.push(<span key="days">{daysWord(t.days)}</span>);
   if (!brief && t.inMinor !== undefined) parts.push(<span key="in">In <Money minor={t.inMinor} /></span>);
   if (!brief && t.outMinor !== undefined) parts.push(<span key="out">Out <Money minor={t.outMinor} /></span>);
   // The ledger's other changes (a manual journal), only when there are some, so opening + in - out + other is the closing.

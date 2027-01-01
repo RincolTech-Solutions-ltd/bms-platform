@@ -69,6 +69,8 @@ const { UsageHistoryPage } = await import('./usage-history');
 const me = mockMe('admin');
 const user = me.user_id ?? 'staff';
 const shop = me.branches?.[0]?.id ?? '';
+/** The lines of a day with nothing on them. */
+const NONE = Object.fromEntries(['cash_sale_voids', 'expense_voids', 'advance_voids', 'repayment_voids', 'savings_voids', 'banking_voids', 'withdrawal_voids', 'cash_purchases', 'savings', 'expenses', 'advances_out', 'repayments_in', 'withdrawals_in', 'banked'].map((k) => [`${k}_minor`, 0]));
 const SEVEN = ['Fri 1 Jan', 'Thu 31 Dec', 'Wed 30 Dec', 'Tue 29 Dec', 'Mon 28 Dec', 'Sun 27 Dec', 'Sat 26 Dec'];
 
 const inApp = (node: ReactElement, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => (
@@ -178,6 +180,24 @@ describe('All sales: a place from before', () => {
     await waitFor(() => expect(crumbs()).toEqual(['All', 'Wednesday 30 December 2026']));
     await still();
     expect(drill()).toBe('/day:2026-12-30');
+    await go('back');
+    await shows('All', ...SEVEN);
+  });
+
+  // The usual order has the salesperson over the day, and few days the day over the salesperson: each Back is the level the line at the top names.
+  it('Back from a remembered salesperson and day is that day, then the days', async () => {
+    const path = linkTo([YEAR, MONTH, SELLER, ['day:2026-12-31', 'Thursday 31 December 2026']]);
+    writeChain(user, 'all', ['year', 'month', 'seller', 'day', 'category', 'item']);
+    writeDrillPath(user, 'all', new Map((JSON.parse(new URLSearchParams(path.slice(path.indexOf('?'))).get('drill') ?? '[]') as [string, string][]).reduce<[string, string][]>((all, [part, label]) => [...all, [`${all.at(-1)?.[0] ?? ''}/${part}`, label]], [])));
+    salesByLevels(me);
+    keep(user, 'sales.days', 'Last 7 days');
+    render(inApp(<AllSales />));
+    await waitFor(() => expect(crumbs()).toEqual(['All', 'Thursday 31 December 2026', 'Test Seller 02']));
+    await still();
+    expect(drill()).toBe('/day:2026-12-31/seller:Test Seller 02');
+    await go('back');
+    await waitFor(() => expect(crumbs()).toEqual(['All', 'Thursday 31 December 2026']));
+    await shows('All', 'Test Seller 02');
     await go('back');
     await shows('All', ...SEVEN);
   });
@@ -362,13 +382,14 @@ describe('the cash lists', () => {
 
 describe('the Cash book over some days', () => {
   // One shop has no row above its days, so a tall All row (in, out and expected) pushed the days off the first screen of a phone (issue #1406).
-  it('on a phone keeps the All row over the days short, with one shop too', async () => {
+  // What came in and went out stands on one line in the place of the number of days, as the days chosen are said above the list.
+  it('on a phone says what came in and went out of the days on one line of All, with one shop too', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
     try {
-      const rows = DAYS.slice(0, 7).map((business_date) => ({ branch_id: shop, business_date, ledger_basis: true, cash_takings_minor: 1000, cash_expected_minor: 1000, opening_minor: 0, closing_minor: 1000, other_movements_minor: 0 }));
+      const rows = DAYS.slice(0, 7).map((business_date) => ({ branch_id: shop, business_date, ledger_basis: true, ...NONE, cash_takings_minor: 1000, cash_expected_minor: 1000, opening_minor: 0, closing_minor: 1000, other_movements_minor: 0 }));
       render(inApp(<CashDays rows={rows} range={{ from: '2026-12-26', to: '2027-01-01' }} />));
       await shows('All', ...SEVEN);
-      expect(row('All').textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^All ?7 days ?In the shop UGX \S+$/);
+      expect(row('All').textContent?.replace(/\s+/g, ' ').trim()).toBe('All In UGX 7,000, out UGX 0 In the shop UGX 1,000');
     } finally {
       vi.unstubAllGlobals();
     }

@@ -128,6 +128,8 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
   const [open, setOpen] = useState<DrillOpen>(first.open);
   const latest = useRef(open);
   latest.current = open;
+  /** What the days chosen leave of a path, on a list that closes the periods they have none of (issue #1814). */
+  const shut = useRef<((open: DrillOpen) => DrillOpen) | null>(null);
   // Issue #1166: the arrival's levels, not yet written because a sheet was open when the list arrived.
   const pendingSeed = useRef(false);
   useEffect(() => {
@@ -137,13 +139,19 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
     // while a sheet was open stood one level above its address. The list already shows the whole path: nothing is read meanwhile.
     let seeding = false;
     const seed = () => {
-      const path = [...latest.current];
+      // Issue #1837: the steps are of the levels the chosen days draw, so each Back is the level the breadcrumb names.
+      const fitted = shut.current?.(latest.current) ?? latest.current;
+      if (!sameDrill(fitted, latest.current)) {
+        latest.current = fitted;
+        setOpen(fitted);
+      }
+      const path = [...fitted];
       seeding = true;
       writeDrill(new Map(), false);
       for (let i = 1; i <= path.length; i++) writeDrill(new Map(path.slice(0, i)), true);
       seeding = false;
     };
-    const already = hasDrillParam() && sameDrill(currentDrill(), first.open);
+    const already = hasDrillParam() && (sameDrill(currentDrill(), first.open) || sameDrill(currentDrill(), latest.current));
     // Issue #1166: a list whose rows arrive while a sheet is open (Custom tapped on Cash summary before its days had loaded)
     // must not push its levels over the sheet's own step: a pushed step takes an overlay's place and closes it, so the sheet
     // shut by itself under the person's finger. The seed waits until the sheet's step is off the history, then runs as it
@@ -180,8 +188,6 @@ export function useDrillOpen(start: () => DrillOpen, fits: (open: DrillOpen) => 
     setOpen(next);
     writeDrill(next, push);
   };
-  /** What the days chosen leave of a path, on a list that closes the periods they have none of (issue #1814). */
-  const shut = useRef<((open: DrillOpen) => DrillOpen) | null>(null);
   /** The step being taken off, until the history has moved. */
   const leaving = useRef<string | undefined>(undefined);
   /**

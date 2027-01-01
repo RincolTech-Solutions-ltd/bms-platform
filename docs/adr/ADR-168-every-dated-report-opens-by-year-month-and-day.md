@@ -99,7 +99,8 @@ and the other days were three taps away: All, the year, the month. Who chooses s
    as the days draw it (`fitPath`): an opened day stays opened, a month alone is the list of the days, a salesperson with no day is that
    person over all the days, and a period with none of the days is closed first (issues #1758, #1814). With longer days the year and the month
    come back from the opened day. The address is then written the same way, and a step that would show the same screen is taken off the history
-   (issue #1816), now on All sales too. So the rows, the totals, the export and the address are always of one place.
+   (issue #1816), now on All sales too. The steps of a remembered place are written as the days draw it, so each Back is the level the line at
+   the top names. So the rows, the totals, the export and the address are always of one place.
 5. **A day's row is short**: "Wed 30 Dec", as the Cash book already said on a phone, so it keeps one line on a 360 wide phone beside any amount. Its
    year is said only where the list is longer than a month and of several years: few days name each day once. It never says Today: the address and the phone keep a crumb past midnight.
 
@@ -109,8 +110,9 @@ Business evaluation (ADR-194) and the lending income (ADR-199) have no chosen da
 month among its levels. Frontend only: no migration, no API change, no permission.
 
 - Better: the 1st of a month is a day like any other. Most visits are three taps shorter, as Last 30 days is what these lists start with.
-- Worse: on a phone with one shop the Cash book no longer says the cash in, cash out and cash expected of these days together, which stood on the
-  month's row: the All row over days is kept short there, so that five days stand on the first screen (issue #1406). A wider screen says them.
+- On a phone the All row over the Cash book's days says what came in and went out of them on one line, in the place of the number of days, so that
+  five days still stand on the first screen (issue #1406). The cash expected of these days together is then only said on a wider screen, and
+  on the row of the shop where several shops are shown.
 - Worse: an order of levels draws differently for short and long days; the sheet of Group by still names the year and the month.
 - Watch for: a new list with levels of time passes its whole order to `ListChain` or `SalesChain` and never shortens it itself.
 - Reversible: make `spanOf` (`few-days.ts`) answer `long`.
