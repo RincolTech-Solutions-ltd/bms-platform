@@ -486,6 +486,20 @@
     flex: 1 1 100%;
   }
 
+  /* Issue #1873: By shop alone (nothing sold, or no profit to choose) stands level with the amount where both fit, else under it. */
+  .figure-line:has(> .figure-choices > .pick-menu:only-child) {
+    column-gap: var(--space-2);
+  }
+
+  .figure-line:has(> .figure-choices > .pick-menu:only-child) > .key-figure {
+    flex-basis: max-content;
+  }
+
+  .figure-line > .figure-choices:has(> .pick-menu:only-child) {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
   .figure-choices > .segmented {
     flex: 1 1 11rem;
   }
@@ -494,6 +508,10 @@
 /* A list with nothing in it says so close under its amount, near the top of a phone (issue #1509). */
 .sales-list > .empty-line {
   padding-top: var(--space-4);
+}
+
+.key-figure:has(+ .page-columns .sales-list > .empty-line) {
+  margin-bottom: 0;
 }
 
 /* What is done with a sale or a purchase now and then stands apart from it. */
