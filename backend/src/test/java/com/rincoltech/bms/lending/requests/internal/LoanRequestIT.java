@@ -118,8 +118,17 @@ class LoanRequestIT extends LoanFixtures {
         assertThat(one.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(other.getStatusCode()).isEqualTo(one.getStatusCode());
         assertThat(other.getBody()).isEqualTo(one.getBody());
-        assertThat(other.getHeaders().headerNames())
-                .containsExactlyInAnyOrderElementsOf(one.getHeaders().headerNames());
+        assertThat(headersOfTheAnswer(other)).containsExactlyInAnyOrderElementsOf(headersOfTheAnswer(one));
+    }
+
+    /**
+     * Without the two that speak of the connection: Tomcat closes one after its hundredth request, whatever was asked, and that answer has no
+     * Keep-Alive. The tests share connections, so it can be any answer.
+     */
+    static List<String> headersOfTheAnswer(ResponseEntity<JsonNode> answer) {
+        return answer.getHeaders().headerNames().stream()
+                .filter(name -> !name.equalsIgnoreCase("Connection") && !name.equalsIgnoreCase("Keep-Alive"))
+                .toList();
     }
 
     // ---- The link ----------------------------------------------------------------------------------
