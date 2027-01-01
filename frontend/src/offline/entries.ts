@@ -181,7 +181,8 @@ export function offlineEntry(spec: EntrySpec & { scope: string; now: Date; onlin
     provisionalNo: provisionalNumber(spec.key),
     state: 'queued',
     attempts: 0,
-    nextAttemptAt: spec.now.getTime(),
+    // By the clock of this phone, which the outbox goes by: it may be behind the time of the entry (issue #1842).
+    nextAttemptAt: Math.min(spec.now.getTime(), Date.now()),
   };
 }
 
@@ -250,12 +251,10 @@ export function changedEntry(old: OutboxItem, spec: EntrySpec & { scope: string 
   const was = old.entry?.body ?? {};
   const first = (was.offline as { online_as_of?: string } | undefined)?.online_as_of;
   const made = offlineEntry({ ...spec, now: spec.madeAt ?? (same ? new Date(old.occurredAt) : now), onlineAsOf: spec.onlineAsOf ?? (same ? first : nowOnlineAsOf) });
-  // It may go at once by the clock of this phone, which may be behind the time it is given.
-  const item = { ...made, nextAttemptAt: Math.min(made.nextAttemptAt, Date.now()) };
-  if (!item.entry || UNDATED_KINDS.includes(spec.kind)) return item;
+  if (!made.entry || UNDATED_KINDS.includes(spec.kind)) return made;
   const dates = [...new Set([...DATE_FIELDS, ...DAY_FIELDS])];
   const from = same ? was : spec.body;
-  const body = { ...Object.fromEntries(Object.entries(item.entry.body).filter(([k]) => !dates.includes(k))), ...Object.fromEntries(dates.filter((f) => from[f] !== undefined).map((f) => [f, from[f]])) };
+  const body = { ...Object.fromEntries(Object.entries(made.entry.body).filter(([k]) => !dates.includes(k))), ...Object.fromEntries(dates.filter((f) => from[f] !== undefined).map((f) => [f, from[f]])) };
   // The reason of a chosen day may be put right too.
   if (same && was.date_reason !== undefined && spec.body.date_reason) body.date_reason = spec.body.date_reason;
   // Stock used says where the phone was when it was made (ADR-122), as it says when.
@@ -263,7 +262,7 @@ export function changedEntry(old: OutboxItem, spec: EntrySpec & { scope: string 
     if (was.location) body.location = was.location;
     else delete body.location;
   }
-  return { ...item, entry: { ...item.entry, body } };
+  return { ...made, entry: { ...made.entry, body } };
 }
 
 /** What a form's save returns when the entry was kept on the phone instead of answered by the server. */
