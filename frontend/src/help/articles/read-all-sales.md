@@ -13,7 +13,7 @@ All sales opens on this week: the total at the top, then today's sales, then eac
 2. To see other days, tap **This week** beside the title and choose. Your choice is there the next time.
 3. To see only what was paid one way, tap **Cash**, **MoMo**, **Bank** or **Credit**. The big amount follows.
 4. Tap a sale to open it. Tap an earlier day to see its sales, and **All** in the line above to go back.
-5. To see the profit, tap **Profit** beside the amount. After **By shop** on a phone it is under **Filter**.
+5. To see the profit, tap **Profit** beside the amount. After **By shop** it is under **Filter**.
 6. To go by shop, then year, month, salesperson, day and item, tap **By shop** at the top. Tap a row to go one step down, and a name in the line at the top to go back up. **By day** in the same place brings the days back. If you see one shop only, the words say **By year**.
 7. To find one buyer or one item, or to group another way, tap **Filter**.
 

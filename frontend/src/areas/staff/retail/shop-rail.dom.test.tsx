@@ -8,7 +8,7 @@ import type { SalesAnalysis, SalesAnalysisQuery } from '../../../api/retail-anal
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
-import { chosenUnder, railEntries, reportShops, shopsWithFigures, type ShopFigures } from './shop-rail';
+import { DaysOrSteps, chosenUnder, railEntries, reportShops, shopsWithFigures, type ShopFigures } from './shop-rail';
 
 // The shop list and the Cash or Profit switch of All sales and Sales analysis (issue #975), as the owner's old app had them: "All"
 // and one entry per shop with that shop's total, a tap on a shop narrows the report to it, and the switch changes which figure
@@ -312,5 +312,16 @@ describe('Sales analysis with the shop list (issue #975)', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Profit' }));
     expect((await screen.findAllByRole('columnheader', { name: 'Profit' })).length).toBeGreaterThan(0);
     expect(within(shops).getByRole('button', { name: 'Test Branch B (BR2), profit UGX 15,000' })).toBeTruthy();
+  });
+});
+
+describe('the button between the days and the steps (issue #1873)', () => {
+  it.each([
+    ['shop', 'By shop: see totals by shop, year and month'],
+    ['year', 'By year: see totals by year and month'],
+    ['month', 'By month: see totals by year and month'],
+  ])('says each step once where the first is the %s', (first, name) => {
+    render(<DaysOrSteps days first={first} onChange={() => undefined} />);
+    expect(screen.getByRole('button', { name })).toBeTruthy();
   });
 });
