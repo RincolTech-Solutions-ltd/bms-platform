@@ -227,6 +227,37 @@ describe.each(WRONG)('phone $phone', ({ hours }) => {
   });
 });
 
+describe.each([ORDER, QUOTE])('$on with something typed that the version before left, which did not say who chose its day', (form) => {
+  async function left(day: string) {
+    const first = open(form.at());
+    await form.type();
+    const own = kept(form.name).draft;
+    first.unmount();
+    sessionStorage.clear();
+    tabWork.setItem(`retail-draft:${form.name}`, JSON.stringify({ key: 'k-old', draft: { ...own, [form.date]: day } }));
+    tabWork.setItem(`retail-draft-busy:${form.name}`, '1');
+    open(form.at());
+  }
+
+  it.each(WRONG)('phone $phone: the day that a new one has on the phone nobody chose, so it is put right', async ({ hours }) => {
+    phoneIs(hours);
+    await left(dayOf(realNow() + (hours + (form.from ?? 0) * 24) * HOUR));
+    serverSays();
+    await waitFor(() => expect(box(form.id)?.value).toBe(shows(form, 0)));
+    expect(screen.queryByText(/Check the date/)).toBeNull();
+    expect(await day(form)).toBe(shows(form, 0));
+  });
+
+  it('another day may have been chosen: it stays, and the form says to check it', async () => {
+    serverSays();
+    await left(dayIn(4));
+    expect(box(form.id)?.value).toBe(dayIn(4));
+    expect(screen.getAllByText(/Check the date before you save it/)).toHaveLength(1);
+    fireEvent.change(box(form.id)!, { target: { value: dayIn(5) } });
+    expect(screen.queryByText(/Check the date/)).toBeNull();
+  });
+});
+
 describe('a normal midnight', () => {
   const yesterdayEvening = () => { phoneIs(-24, -24); serverSays(-24); };
   const nextDay = () => { phoneIs(0); lookedAt(); };
