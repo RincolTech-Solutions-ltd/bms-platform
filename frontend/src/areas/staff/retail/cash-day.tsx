@@ -22,32 +22,46 @@ import { Money, money } from './ui';
 /** Where a figure of a day can be read row by row; a figure whose screen the session may not open has no link. */
 export interface DayLinks { sales?: string; expenses?: string; advances?: string; withdrawals?: string; banked?: string; savings?: string }
 
-export interface DayLine { label: string; minor: number; to?: string }
+/** Where a line goes: its list, opened on the day and shop of the line (issue #1870). */
+export interface DayLink { to: string; search: Record<string, string> }
+
+export interface DayLine { label: string; minor: number; to?: DayLink }
+
+/**
+ * Issue #1870: each line of a day opens its list on that day, in that shop, so the total there is the amount tapped, and Back returns to
+ * the day. `more` narrows it further: cash only for the cash sales, the repayments among the advances.
+ */
+export function onTheDay(to: string | undefined, row: CashDailyRow, more: Record<string, string> = {}): DayLink | undefined {
+  if (!to || !row.business_date) return undefined;
+  return { to, search: { day: row.business_date, ...(row.branch_id ? { branch: row.branch_id } : {}), ...more } };
+}
 
 /** A line the server sent. A void is only said on a day that has one. */
-function line(label: string, minor: number | undefined, to?: string): DayLine[] {
+function line(label: string, minor: number | undefined, to?: DayLink): DayLine[] {
   return minor === undefined ? [] : [{ label, minor, ...(to ? { to } : {}) }];
 }
 const voided = (label: string, minor: number | undefined): DayLine[] => (minor ? [{ label, minor }] : []);
 
 /** The lines of a day by the side they move, in the order they are said; the two sums are dayInOut's, over the same lines. */
 export function dayLines(row: CashDailyRow, links: DayLinks = {}): { inside: DayLine[]; outside: DayLine[]; other: DayLine[] } {
+  const at = (to: string | undefined, more?: Record<string, string>) => onTheDay(to, row, more);
   return {
     inside: [
-      ...line('Cash sales and payments', row.cash_takings_minor, links.sales),
-      ...line('Advance repayments received', row.repayments_in_minor, links.advances),
-      ...line('Withdrawals from the bank', row.withdrawals_in_minor, links.withdrawals),
+      // All sales has no filter for the payments on credit sales and the delivery fees taken in cash: cash only is the nearest it has.
+      ...line('Cash sales and payments', row.cash_takings_minor, at(links.sales, { paid: 'cash' })),
+      ...line('Advance repayments received', row.repayments_in_minor, at(links.advances, { tab: 'repayments' })),
+      ...line('Withdrawals from the bank', row.withdrawals_in_minor, at(links.withdrawals)),
       ...voided('Expenses voided', row.expense_voids_minor),
       ...voided('Advances voided', row.advance_voids_minor),
       ...voided('Savings voided', row.savings_voids_minor),
       ...voided('Banking voided', row.banking_voids_minor),
     ],
     outside: [
-      ...line('Banked', row.banked_minor, links.banked),
-      ...line('Expenses', row.expenses_minor, links.expenses),
-      ...line('Savings set aside', row.savings_minor, links.savings),
+      ...line('Banked', row.banked_minor, at(links.banked)),
+      ...line('Expenses', row.expenses_minor, at(links.expenses)),
+      ...line('Savings set aside', row.savings_minor, at(links.savings)),
       ...line('Stock bought with cash, at buying price', row.cash_purchases_minor),
-      ...line('Advances paid out', row.advances_out_minor, links.advances),
+      ...line('Advances paid out', row.advances_out_minor, at(links.advances, { tab: 'all' })),
       ...line('Cash sales voided or refunded', row.cash_sale_voids_minor),
       ...voided('Repayments voided', row.repayment_voids_minor),
       ...voided('Withdrawals voided', row.withdrawal_voids_minor),
@@ -58,7 +72,7 @@ export function dayLines(row: CashDailyRow, links: DayLinks = {}): { inside: Day
 }
 
 const moved = (l: DayLine) => l.minor !== 0;
-const Rows = ({ lines }: { lines: DayLine[] }) => <>{lines.map((l) => <ListRow key={l.label} title={l.label} amount={<Money minor={l.minor} />} to={l.to} />)}</>;
+const Rows = ({ lines }: { lines: DayLine[] }) => <>{lines.map((l) => <ListRow key={l.label} title={l.label} amount={<Money minor={l.minor} />} to={l.to?.to} search={l.to?.search} />)}</>;
 
 /** One side of the day: its total beside its name, where every part of it was sent, and the lines that moved. */
 function Side({ title, total, lines, none }: { title: string; total: number | undefined; lines: DayLine[]; none: string }) {

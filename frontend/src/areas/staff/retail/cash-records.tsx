@@ -12,7 +12,7 @@ import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { allPlaces } from '../page-scope';
 import { allCashGroup, cashGroups, clockTime, enteredBy, recordsWord, rowsIn, type CashFigures, type CashGroup } from './cash-state';
-import { ImportedBadge, RecordsByShop, useReadScope, type RecordLike } from './cash-ui';
+import { ImportedBadge, RecordsByShop, useLinkedShop, useReadScope, type RecordLike } from './cash-ui';
 import { CashSteps, type StepRead } from './cash-steps';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { ListGroupBy, type ListExport } from './list-chain';
@@ -102,7 +102,9 @@ export function useCashDays(list: CashList, owing = false): ReportDays {
   const levels = useReportsByLevels();
   // An address that says Day by day (a reload, Back from a record) keeps the usual days: the unpaged list never sums all of history.
   const [wide] = useState(() => !linkedDay() && (levels ? !owing && readParam('by') !== 'days' : opensWide(user, list, !owing && hasOwnOrder(user, list))));
-  const kept = useAddressReportDays(list, 'Last 30 days', wide, levels);
+  // Back from Day by day to the steps, whose address names no days, is every day again, never the 30 days Day by day took (issue #1868).
+  const [by] = useCashBy(list, owing);
+  const kept = useAddressReportDays(list, 'Last 30 days', wide, levels, levels && !owing && by === 'levels');
   const [day, setDay] = useAddressValue('day', '', (d) => d || null, (raw) => (ONE_DAY.test(raw) ? raw : undefined), false);
   return {
     ...kept,
@@ -134,9 +136,12 @@ function useCashBy(list: CashList, owing: boolean) {
  */
 export function useCashScope(list: CashList, owing = false): { scope: string[] | undefined; steps: boolean } {
   const chosen = useReadScope();
+  // A link that names a shop (a line of a Cash book day, issue #1870) reads that shop, until the person chooses at the top.
+  const linked = useLinkedShop();
   const [by] = useCashBy(list, owing);
   const steps = useReportsByLevels() && !owing && by === 'levels';
-  return { scope: useReportShops(CASHBOOK_READ, steps).every ? undefined : chosen, steps };
+  const every = useReportShops(CASHBOOK_READ, steps).every;
+  return { scope: linked ? [linked] : every ? undefined : chosen, steps };
 }
 
 export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
@@ -198,11 +203,12 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
     if (onOpen) onOpen(row);
     else openRecord(row.id ?? '');
   };
-  const rowOf = (row: T, head: 'day' | 'dated' | 'plain' = 'plain') => {
+  // `several`: the rows stand for more than one shop, so each says its own (the last step says so of the records it read, issue #1868).
+  const rowOf = (row: T, head: 'day' | 'dated' | 'plain' = 'plain', several = shops) => {
     const w = words(row);
     const day = row.business_date ?? '';
     // A day's row says the day and what it was; the rest is in the record, so the row stays low.
-    const about = [head === 'day' && w.title, head === 'dated' && shortRange(day, day, today), ...(head === 'day' ? [] : w.about ?? []), shops && nameOf(row.branch_id), row.historical && 'from the old app'].filter(Boolean).join(', ');
+    const about = [head === 'day' && w.title, head === 'dated' && shortRange(day, day, today), ...(head === 'day' ? [] : w.about ?? []), several && nameOf(row.branch_id), row.historical && 'from the old app'].filter(Boolean).join(', ');
     const amount = w.amountMinor ?? figures.amount?.(row);
     return (
       <ListRow
@@ -236,7 +242,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
         {daysButton}
         <CashSteps<T>
           list={list} scope={props.scope} oneShop={branchId !== null || passed} levels={levels} known={known} what={what} totalWord={totalWord} empty={empty} figures={figures}
-          range={{ ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) }} exporting={exporting} first={first} read={props.read} row={(row) => rowOf(row, 'dated')} record={(row) => <CashRecordView key={row.id} row={row} {...props} />}
+          range={{ ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) }} exporting={exporting} first={first} read={props.read} row={(row, several) => rowOf(row, 'dated', several)} record={(row) => <CashRecordView key={row.id} row={row} {...props} />}
         />
       </>
     );
@@ -324,13 +330,15 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
           chain={chain} order={known} usual={levels} names={CASH_NAMES} hidden={branchId ? ['branch'] : []} first={first}
           onChange={(next) => {
             if (byLevels) {
-              // Issue #1868: for this visit only, on the steps, over every day unless the person took other days than the usual ones.
-              setVisitOrder(next);
+              // Issue #1868: for this visit only, on the steps, over every day unless the person took other days than the usual ones. One
+              // step for the tap: leaving Day by day is the step, the order and the days go into it.
+              setBy('levels');
+              setVisitOrder(next, { push: false });
               if (days?.name === 'Last 30 days') days.set({ from: '', to: today }, undefined, { push: false });
-            } else {
-              writeChainOf(user, list, next);
-              keep(user, `${list}.by`, 'levels');
+              return;
             }
+            writeChainOf(user, list, next);
+            keep(user, `${list}.by`, 'levels');
             setBy('levels');
           }}
         />

@@ -56,21 +56,25 @@ function levelsIn<L extends string>(text: string | null, known: readonly L[]): L
 /** The order of the levels chosen in this visit, read once from the address; the usual order when none was. */
 export const orderInAddress = <L extends string>(known: readonly L[], usual: readonly L[]): L[] => levelsIn(readParam(ORDER), known) ?? [...usual];
 
-/** As {@link orderInAddress}, kept in step with the address. A change takes the place of the current step, as the drill-down's own reset does. */
-export function useVisitOrder<L extends string>(known: readonly L[], usual: readonly L[]): [L[], (next: readonly L[]) => void] {
+/**
+ * As {@link orderInAddress}, kept in step with the address. A change is a step of its own (issue #1868), so Back finds the order and the place
+ * the person left; chosen in the sheet of Group by, it takes the place of the sheet's own step. `push: false` where the same tap already took
+ * one (Day by day back to the levels).
+ */
+export function useVisitOrder<L extends string>(known: readonly L[], usual: readonly L[]): [L[], (next: readonly L[], options?: { push?: boolean }) => void] {
   const all = known.join('.');
   const start = usual.join('.');
-  const [text, setText] = useAddressValue<string>(ORDER, '', (v) => v || null, (raw) => (levelsIn(raw, known) ? raw : undefined), false);
+  const [text, setText] = useAddressValue<string>(ORDER, '', (v) => v || null, (raw) => (levelsIn(raw, known) ? raw : undefined));
   const order = useMemo(() => levelsIn(text, all.split('.')) ?? start.split('.'), [text, all, start]) as L[];
-  const set = useCallback((next: readonly L[]) => {
+  const set = useCallback((next: readonly L[], options?: { push?: boolean }) => {
     const words = next.join('.');
-    setText(words === start ? '' : words);
+    setText(words === start ? '' : words, options);
   }, [setText, start]);
   return [order, set];
 }
 
-/** Flat list or Grouped for this visit (Past purchases, Past usage): grouped unless the person took the flat list. */
+/** Flat list or Grouped for this visit (Past purchases, Past usage): grouped unless the person took the flat list; a step of its own, as the order. */
 export function useVisitView(): ['flat' | 'grouped', (next: 'flat' | 'grouped') => void] {
-  const [view, setView] = useAddressValue<'flat' | 'grouped'>('as', 'grouped', (v) => (v === 'flat' ? 'flat' : null), (raw) => (raw === 'flat' ? 'flat' : undefined), false);
+  const [view, setView] = useAddressValue<'flat' | 'grouped'>('as', 'grouped', (v) => (v === 'flat' ? 'flat' : null), (raw) => (raw === 'flat' ? 'flat' : undefined));
   return [view, setView];
 }

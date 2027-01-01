@@ -7,10 +7,11 @@ import { ExportButton } from '../../../app/ui/ExportButton';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { PageDays, shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useAddressValue } from '../../../app/back';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import type { FiguresCover } from '../covers-words';
-import { BELOW_ZERO, CashDay, type DayLinks } from './cash-day';
+import { BELOW_ZERO, CashDay, onTheDay, type DayLink, type DayLinks } from './cash-day';
 import { ImportedBadge, startOpen, useReadScope } from './cash-ui';
 import { cashGroups, cashPeriodTotals, dayClosing, lastClosing, sendsClosings, dayFlagWords, dayInOut, rowsIn, type CashGroup } from './cash-state';
 import { ALL_KEY } from './drill-ui';
@@ -42,11 +43,11 @@ import { Amounts } from '../../../components/Amounts';
 
 export type { DayLinks } from './cash-day';
 
-export function Line({ label, minor, strong = false, to }: { label: string; minor: number | undefined; strong?: boolean; to?: string }) {
+export function Line({ label, minor, strong = false, to }: { label: string; minor: number | undefined; strong?: boolean; to?: DayLink }) {
   if (minor === undefined) return null;
   return (
     <p className="rt-row">
-      <span>{to ? <Link className="figure-link" to={to as never} aria-label={`${label}: see the rows`}>{label}</Link> : label}</span>
+      <span>{to ? <Link className="figure-link" to={to.to as never} search={to.search as never} aria-label={`${label}: see the rows`}>{label}</Link> : label}</span>
       {strong ? <strong><Amounts>{money(minor)}</Amounts></strong> : <span><Amounts>{money(minor)}</Amounts></span>}
     </p>
   );
@@ -64,6 +65,8 @@ export function DayCard({ row, shop, links = {}, children }: { row: CashDailyRow
   // On a phone the row of the day does not say them (issue #1410), so its card does.
   const phone = useIsPhone();
   const flows = phone ? dayInOut(row) : undefined;
+  // Issue #1870: each line opens its list on this day, in this shop.
+  const at = (to: string | undefined, more?: Record<string, string>) => onTheDay(to, row, more);
   return (
     <li className="rt-card">
       {/* Issue #1146: one small Why? beside the day's name, only when the server found something wrong with it. */}
@@ -75,7 +78,7 @@ export function DayCard({ row, shop, links = {}, children }: { row: CashDailyRow
         <p className="hint"><ImportedBadge /> These figures come from the old app, not from the books.</p>
       )}
       <Line label="Opening cash" minor={row.opening_minor} />
-      <Line label="Cash sales and payments" minor={row.cash_takings_minor} to={links.sales} />
+      <Line label="Cash sales and payments" minor={row.cash_takings_minor} to={at(links.sales, { paid: 'cash' })} />
       <Line label="Cash sales voided or refunded" minor={row.cash_sale_voids_minor} />
       {voided('Expenses voided', row.expense_voids_minor)}
       {voided('Advances voided', row.advance_voids_minor)}
@@ -84,12 +87,12 @@ export function DayCard({ row, shop, links = {}, children }: { row: CashDailyRow
       {voided('Banking voided', row.banking_voids_minor)}
       {voided('Withdrawals voided', row.withdrawal_voids_minor)}
       <Line label="Stock bought with cash, at buying price" minor={row.cash_purchases_minor} />
-      <Line label="Savings set aside" minor={row.savings_minor} to={links.savings} />
-      <Line label="Expenses" minor={row.expenses_minor} to={links.expenses} />
-      <Line label="Advances paid out" minor={row.advances_out_minor} to={links.advances} />
-      <Line label="Advance repayments received" minor={row.repayments_in_minor} to={links.advances} />
-      <Line label="Withdrawals from the bank" minor={row.withdrawals_in_minor} to={links.withdrawals} />
-      <Line label="Banked" minor={row.banked_minor} to={links.banked} />
+      <Line label="Savings set aside" minor={row.savings_minor} to={at(links.savings)} />
+      <Line label="Expenses" minor={row.expenses_minor} to={at(links.expenses)} />
+      <Line label="Advances paid out" minor={row.advances_out_minor} to={at(links.advances, { tab: 'all' })} />
+      <Line label="Advance repayments received" minor={row.repayments_in_minor} to={at(links.advances, { tab: 'repayments' })} />
+      <Line label="Withdrawals from the bank" minor={row.withdrawals_in_minor} to={at(links.withdrawals)} />
+      <Line label="Banked" minor={row.banked_minor} to={at(links.banked)} />
       <Line label="Other changes" minor={row.other_movements_minor} />
       <Line label="Cash in" minor={flows?.inMinor} />
       <Line label="Cash out" minor={flows?.outMinor} />
@@ -118,6 +121,16 @@ export function DaysList({ rows, links }: { rows: CashDailyRow[]; links?: DayLin
 }
 
 const LAST_YEAR = 'Last 12 months';
+
+/** The days of the Cash book: some days, the last 12 months (`year`), or today (null). */
+type Picked = { from: string; to: string } | 'year' | null;
+const encodePicked = (p: Picked): string => (p === 'year' ? 'year' : p === null ? 'today' : `${p.from}~${p.to}`);
+function decodePicked(raw: string): Picked | undefined {
+  if (raw === 'today') return null;
+  if (raw === 'year') return 'year';
+  const [, from, to] = /^(\d{4}-\d{2}-\d{2})~(\d{4}-\d{2}-\d{2})$/.exec(raw) ?? [];
+  return from && to && from <= to ? { from, to } : undefined;
+}
 
 const daysWord = (n: number) => (n === 1 ? '1 day' : `${n} days`);
 
@@ -314,13 +327,18 @@ export function CashSummary() {
   // Issue #1861: a business that opens its reports by the levels starts on the last 12 months, the most the server gives at once.
   const byLevels = useReportsByLevels();
   const year = { from: daysBefore(today, 365), to: today };
-  const [picked, setPicked] = useState<{ from: string; to: string } | 'year' | null>(() => {
+  const [arrival] = useState<Picked>(() => {
     const asked = new URLSearchParams(globalThis.location?.search ?? '').get('day') ?? '';
     const now = businessToday();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(asked) || asked > now) return byLevels ? 'year' : null;
     // A link to today opens today, and stays on it as the days go by.
     return asked === now ? null : { from: asked, to: asked };
   });
+  // Issues #1868 and #1870: the days taken are a step of their own in the address, so Back goes back to the days the book opened on, and
+  // Back from a list a line of a day opened finds that day again. The days it opens on (today, or the last 12 months on the levels) are no
+  // parameter at all.
+  const usual: Picked = byLevels ? 'year' : null;
+  const [picked, setPicked] = useAddressValue<Picked>('days', arrival, (p) => (p === usual ? null : encodePicked(p)), decodePicked, true, false, usual);
   const days = picked === 'year' ? year : picked ?? { from: today, to: today };
   const setDays = (next: { from: string; to: string }) => setPicked(next.from === today && next.to === today ? null : { from: next.from, to: next.to });
   const oneDay = days.from === days.to;
@@ -339,7 +357,8 @@ export function CashSummary() {
     expenses: reach('expensesReport', '/staff/retail/expenses-report'),
     advances: reach('advances', '/staff/retail/advances'),
     withdrawals: reach('withdrawals', '/staff/retail/withdrawals'),
-    banked: reach('bankingReport', '/staff/retail/banking-report'),
+    // Issue #1870: the banking records, whose total for a day is what was banked; the Banking report says what is still to bank.
+    banked: reach('banking', '/staff/retail/banking'),
     savings: reach('savings', '/staff/retail/savings'),
   };
   return (

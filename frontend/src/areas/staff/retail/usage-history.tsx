@@ -8,6 +8,7 @@ import { reportPage } from './report-page';
 import { useReportShops, useReportsByLevels } from './reports-open';
 import { USAGE_NAMES, USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
 import { PageDays } from '../../../app/ui/ReportHead';
+import { useAddressValue } from '../../../app/back';
 import { SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { Hint } from '../../../app/ui/Hint';
@@ -185,8 +186,17 @@ export function UsageHistoryPage() {
   const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
   // Issue #1861: a business that opens its reports by the levels starts on every day, unless a link names the days or one kind.
   const byLevels = useReportsByLevels();
-  const [from, setFrom] = useState(day(asked.from) ?? (byLevels && asked.kind === undefined ? '' : lastDays(30, today).from));
-  const [to, setTo] = useState(day(asked.to) ?? today);
+  const [chosenFrom, setFrom] = useState(day(asked.from) ?? (byLevels && asked.kind === undefined ? '' : lastDays(30, today).from));
+  const [chosenTo, setTo] = useState(day(asked.to) ?? today);
+  // Issue #1868: on the levels, days taken on the page are a step of their own in the address, so Back goes back to the days it opened on.
+  const [stepped, setStepped] = useAddressValue<{ from: string; to: string } | null>('days', null, (d) => (d ? `${d.from}~${d.to}` : null), (raw) => {
+    const [, a = '', b] = /^(\d{4}-\d{2}-\d{2})?~(\d{4}-\d{2}-\d{2})$/.exec(raw) ?? [];
+    return b && a <= b ? { from: a, to: b } : undefined;
+  });
+  const linked = asked.from !== undefined || asked.to !== undefined || asked.kind !== undefined;
+  const steps = byLevels && !linked;
+  const from = steps && stepped ? stepped.from : chosenFrom;
+  const to = steps && stepped ? stepped.to : chosenTo;
   const askedBranch = typeof asked.branch === 'string' && asked.branch !== '' ? asked.branch : undefined;
   // `?kind=used|damaged|missing` (a count on Stock health) shows only that kind, in the flat list, until Show used and damaged.
   // Issue #863: missing is the short lines of committed stock counts, the rows behind Found missing.
@@ -244,10 +254,11 @@ export function UsageHistoryPage() {
     <Gate screen="stock" title="Past usage and damage">
       {!plain && <Hint>Every item taken out of stock as used in the shop or damaged. Choose the days, the branch at the top, or one item. An entry undone stays here marked Undone and counts in no total.</Hint>}
       <PageDays from={from} to={to} named="Last 30 days" openStart={byLevels} bare={plain && from === '' && to === today} tour="usage-history-days" onChange={(range) => {
+        if (steps) return setStepped(range.from === chosenFrom && range.to === chosenTo ? null : { from: range.from, to: range.to });
         setFrom(range.from);
         setTo(range.to);
         // Opened from a link (issue #798): the address follows the days chosen, so a reload keeps them and not the old ones.
-        if (asked.from !== undefined || asked.to !== undefined || asked.kind !== undefined) go('/staff/retail/usage-history', { from: range.from, to: range.to, ...(kindWord ? { kind: kindWord } : {}) }, true);
+        if (linked) go('/staff/retail/usage-history', { from: range.from, to: range.to, ...(kindWord ? { kind: kindWord } : {}) }, true);
       }} />
       {plain ? (
         <ListGroupBy<UsageLevel> label="Show" chain={shown} order={USAGE_ORDER} names={USAGE_NAMES} onChange={view.setChain} levels={false} before={<><ViewSwitch view={view.view} onChange={view.setView} />{itemSearchBox}</>} />

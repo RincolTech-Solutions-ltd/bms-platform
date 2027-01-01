@@ -1,7 +1,7 @@
 import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useRouter } from '@tanstack/react-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
@@ -34,7 +34,7 @@ import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
 import { AddButton, ScreenLink } from './screen-link';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
-import { hasEarlierStep, readParam, useAddressText, useAddressValue, writeParams } from '../../../app/back';
+import { hasEarlierStep, readParam, useAddressText, writeParams } from '../../../app/back';
 import { lateWords, nowIn, useLateOutcome } from '../../../app/ui/PickerWithAdd';
 import { useSayDone, useSayLate, useToast } from './toast';
 import { BranchRequired, Gate, Problem, WaitingForApproval, money, useBranchName, useSingleBranch, buttonAmount } from './ui';
@@ -401,23 +401,13 @@ function ExpenseTree({ days, scope, steps, list, report, onVoided }: { days: Rep
 }
 
 export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => void }) {
-  const pickerScope = useReadScope();
-  // Issue #1868: on the steps every shop the person may read.
+  // Issue #1868: on the steps every shop the person may read. Issue #1001: Savings links here with ?day=YYYY-MM-DD&branch=<shop> to show
+  // that shop's expenses for that day (useLinkedShop, in useCashScope).
   const cash = useCashScope('expenses');
-  const chosen = pickerScope?.[0] ?? '';
-  // Issue #1001: Savings links here with ?day=YYYY-MM-DD&branch=<shop> to show that shop's expenses for that day. The link's shop stands
-  // until the person chooses at the top; it is then taken out of the address, so Back from a record keeps the choice.
-  const [linked, setLinked] = useAddressValue('branch', '', (b) => b || null, (raw) => raw, false);
-  const [arrived] = useState(chosen);
-  const follows = linked === '' || chosen !== arrived;
-  useEffect(() => {
-    if (follows) setLinked('');
-  });
-  const scope = follows ? cash.scope : [linked];
   const days = useCashDays('expenses');
   return (
     <section aria-label="Expense records" data-tour="expense-records">
-      <ExpenseTree days={days} scope={scope} steps={cash.steps} list="expenses" onVoided={onVoided} />
+      <ExpenseTree days={days} scope={cash.scope} steps={cash.steps} list="expenses" onVoided={onVoided} />
     </section>
   );
 }

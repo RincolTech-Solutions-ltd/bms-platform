@@ -1,0 +1,6 @@
+{
+  "text": "On a day of the Cash book, tap a line to see its records of that day and shop.",
+  "to": "/staff/retail/cash-summary",
+  "module": "retail",
+  "needs": ["retail.cashbook.read"]
+}

@@ -68,8 +68,8 @@ interface StepsProps<T extends RecordLike> {
   /** Day by day, the first choice of Group by. */
   first: { label: string; on: boolean; onPick: () => void };
   read: (at: StepRead, signal?: AbortSignal) => Promise<T[]>;
-  /** One record as a row that opens it. */
-  row: (row: T) => ReactNode;
+  /** One record as a row that opens it; `several`: the records read are of more than one shop, so the row names its own. */
+  row: (row: T, several: boolean) => ReactNode;
   /** One record opened. */
   record: (row: T) => ReactNode;
 }
@@ -115,5 +115,7 @@ function StepRecords<T extends RecordLike>({ list, sel, scope, figures, empty, r
   if (query.data === undefined) return query.error ? <Problem error={query.error} retry={() => void query.refetch()} /> : <ReadWaiting read={query} what="list" />;
   if (id !== null) return opened ? <>{record(opened)}</> : <p className="loading">Loading</p>;
   if (rows.length === 0) return <p className="empty-state">{empty}</p>;
-  return <Card><RowList label="Records">{rows.map(row)}</RowList></Card>;
+  // The shop's step taken out of Group by: one day's records may be of several shops.
+  const several = new Set(rows.map((r) => r.branch_id)).size > 1;
+  return <Card><RowList label="Records">{rows.map((r) => row(r, several))}</RowList></Card>;
 }

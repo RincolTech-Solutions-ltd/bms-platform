@@ -339,7 +339,9 @@ describe('the menu opens the report that is already open (issue #1861)', () => {
   } as const;
   /** The report at its own address in the browser's own history, with the menu's link beside it. */
   async function open(path: string, route: { options: { component?: unknown } }, who: Me = me, at = path) {
-    window.history.replaceState(null, '', at);
+    // Another page under the report, so Back past its first step leaves it, whatever an earlier test left in the history.
+    window.history.replaceState(null, '', '/staff/elsewhere');
+    window.history.pushState(null, '', at);
     const client = newClient();
     const root = createRootRoute({ component: () => (
       <QueryClientProvider client={client}><StaffContext.Provider value={{ me: who, branch: shop }}><Link to={path as never}>Menu</Link><Outlet /></StaffContext.Provider></QueryClientProvider>
@@ -388,6 +390,72 @@ describe('the menu opens the report that is already open (issue #1861)', () => {
     fireEvent.click(screen.getByText('Menu'));
     await first();
     await tap();
+  });
+
+  // JUSTIFICATION-A3: new tests of three Back paths over every report; tests only, no new mechanism in the app.
+  /** The days button as it stands, none on the steps over every day. */
+  const daysNow = () => screen.queryByRole('button', { name: /^Days: / })?.getAttribute('aria-label') ?? null;
+  /** The sheet of Group by (or Show and group), and one choice in it. */
+  const choose = async (name: string | RegExp) => {
+    fireEvent.click(document.querySelector<HTMLElement>('[data-tour="list-group-by"]') ?? screen.getByRole('button', { name: /^Group by: / }));
+    const sheet = await screen.findByRole('dialog');
+    fireEvent.click(within(sheet).queryByRole('button', { name }) ?? within(sheet).getByRole('radio', { name }));
+  };
+  /** Credit sales (Show) and the Cash book have no Group by; Past purchases and Past usage have no order one tap away, only the flat list. */
+  const NO_GROUP_BY = ['/staff/retail/credit-sales', '/staff/retail/cash-summary'];
+  const NO_ORDER = [...NO_GROUP_BY, '/staff/retail/restocks', '/staff/retail/usage-history'];
+  const flatOrDays = /^(Day by day|Flat list)$/;
+  /** Back, then the steps as they opened: every day, no days button, nothing read of fewer days. */
+  const backToTheStart = async (route: string, opened: { days: string | null; froms: unknown[] }) => {
+    const before = calls.list.length;
+    act(() => window.history.back());
+    await first();
+    expect(daysNow()).toBe(opened.days);
+    const asked = calls.list.slice(before).filter((c) => c.route === route).map((c) => c.q.from ?? '');
+    expect(asked.filter((f) => !opened.froms.includes(f))).toEqual([]);
+  };
+  const ROUTES: Record<string, string> = { '/staff/retail/sales': 'sales', '/staff/retail/credit-sales': 'sales', '/staff/retail/restocks': 'purchases', '/staff/retail/usage-history': 'usage', '/staff/retail/cash-summary': 'cash' };
+  const opening = async (path: string) => {
+    await first();
+    return { days: daysNow(), froms: calls.list.filter((c) => c.route === (ROUTES[path] ?? 'steps')).map((c) => c.q.from ?? '') };
+  };
+
+  it.each(Object.entries(pages))('%s: Day by day, then Back, is the steps over every day again (issue #1868)', async (path, route) => {
+    await open(path, route);
+    const opened = await opening(path);
+    if (NO_GROUP_BY.includes(path)) return expect(document.querySelector('[data-tour="list-group-by"]')).toBeNull();
+    await choose(flatOrDays);
+    await waitFor(() => expect(document.querySelector('.rt-level-head')).toBeNull());
+    await backToTheStart(ROUTES[path] ?? 'steps', opened);
+  });
+
+  it.each(Object.entries(pages))('%s: another order, then Back, is the usual steps again (issue #1868)', async (path, route) => {
+    await open(path, route);
+    const opened = await opening(path);
+    if (NO_ORDER.includes(path)) return;
+    await choose('By month');
+    await waitFor(async () => expect((await rows())[1]).toMatch(/^October 2026/));
+    await backToTheStart(ROUTES[path] ?? 'steps', opened);
+  });
+
+  it.each(Object.entries(pages))('%s: other days, then Back, is the steps over every day again (issue #1868)', async (path, route) => {
+    await open(path, route);
+    const opened = await opening(path);
+    // Where the steps have no days button, the days are taken in Day by day (or the flat list), one step further.
+    let steps = 0;
+    if (!daysNow()) {
+      if (NO_GROUP_BY.includes(path)) return;
+      await choose(flatOrDays);
+      steps += 1;
+    }
+    fireEvent.click(await screen.findByRole('button', { name: /^Days: / }));
+    fireEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Last 7 days' }));
+    await waitFor(() => expect(daysNow()).toBe('Days: Last 7 days'));
+    for (let i = 0; i < steps; i += 1) {
+      act(() => window.history.back());
+      await waitFor(() => expect(daysNow()).not.toBe('Days: Last 7 days'));
+    }
+    await backToTheStart(ROUTES[path] ?? 'steps', opened);
   });
 
   it('changes nothing in a business that reads its reports day by day', async () => {
@@ -503,6 +571,25 @@ describe('the cash lists on the steps (issue #1868)', () => {
     expect(await screen.findByTestId('cash-record')).toBeTruthy();
   });
 
+  it('names the shop of each record at the last step when the shops are not a step of their own', async () => {
+    const { retail } = await import('../../../api/retail');
+    const other = me.branches?.[1]?.id ?? '';
+    vi.spyOn(retail, 'listBankings').mockImplementation(async () => [shopOne, other].map((b, n) => ({ id: `b${n}`, branch_id: b, business_date: '2026-10-22', voided: false, amount_minor: 2500 })) as never);
+    show(<BankingRecords />, '/staff/retail/banking?order=year.month.day');
+    for (const next of [/^2026/, /^October/, /^Thu 22 Oct/]) {
+      fireEvent.click(await screen.findByRole('button', { name: next }));
+      await waitFor(() => expect(trail()?.textContent).toMatch(new RegExp(next.source.slice(1))));
+    }
+    const names = (me.branches ?? []).slice(0, 2).map((b) => b.name ?? '');
+    const records = await waitFor(() => {
+      const found = [...document.querySelectorAll('[aria-label="Records"] .list-row-meta')].map((m) => m.textContent ?? '');
+      if (found.length < 2) throw new Error('not read yet');
+      return found;
+    });
+    expect(records.map((m) => names.find((n) => m.includes(n)))).toEqual(names);
+    vi.restoreAllMocks();
+  });
+
   it('opens the steps where the address no longer says Day by day', async () => {
     show(<BankingRecords />, '/staff/retail/banking?by=days');
     expect(await screen.findByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
@@ -537,6 +624,47 @@ describe('a business that left its reports day by day', () => {
     await waitFor(() => expect(calls.list.some((c) => c.route === RECORDS[name])).toBe(true));
     await waitFor(() => expect(document.body.textContent).toMatch(/UGX/));
     expect(calls.list.filter((c) => c.route === 'steps')).toEqual([]);
+  });
+});
+
+// JUSTIFICATION-A3: the tests of issue #1870, tests only.
+describe('a line of a Cash book day opens its list on that day, in that shop (issue #1870)', () => {
+  const other = me.branches?.[1]?.id ?? '';
+  const day = '2026-10-21';
+  /** The link of the line: Advances paid out opens every advance, a day by day business's list opening on who owes. */
+  const at = (path: string) => `${path}${path.includes('?') ? '&' : path.endsWith('/advances') ? '?tab=all&' : '?'}day=${day}&branch=${other}`;
+  const BOTH = CASH.flatMap((c) => [[c[0], 'on the steps', c[1], c[2], me], [c[0], 'day by day', c[1], c[2], usual]] as [string, string, ReactElement, string, Me][]);
+
+  it.each(BOTH)('reads %s %s of that day and shop alone, whatever is chosen at the top', async (name, _, node, path, who) => {
+    show(node, at(path), who);
+    await waitFor(() => expect(calls.list.some((c) => c.route === RECORDS[name])).toBe(true));
+    const read = calls.list.filter((c) => c.route === RECORDS[name]).map((c) => c.q);
+    // Every advance: the advances of other days that still owe are checked in the same shop.
+    expect(read.filter((q) => q.openOnly !== true)).toEqual([expect.objectContaining({ branchIds: [other], from: day, to: day })]);
+    expect(read.every((q) => JSON.stringify(q.branchIds) === JSON.stringify([other]))).toBe(true);
+    expect(calls.list.filter((c) => c.route === 'steps')).toEqual([]);
+  });
+
+  it.each([['on the steps', me], ['day by day, for a person who kept the levels', usual]] as [string, Me][])('opens the cash sales of that day and shop in All sales, %s', async (_, who) => {
+    keep(user, 'sales.by', 'levels');
+    show(<AllSales />, `/staff/retail/sales?day=${day}&branch=${other}&paid=cash`, who);
+    await waitFor(() => expect(document.querySelector('.key-figure')?.textContent).toContain('Sold yesterday'));
+    // The ways of paying of the day are read of every way, for the chips that choose one.
+    const dated = calls.list.filter((c) => c.route === 'sales' && c.q.from === day && c.q.level !== 'method');
+    expect(dated.length).toBeGreaterThan(0);
+    expect(dated.every((c) => c.q.to === day && c.q.branchId === other && c.q.paymentMethod === 'cash')).toBe(true);
+  });
+
+  it.each([['on the steps', me], ['day by day', usual]] as [string, Me][])('finds the same days on Back to the Cash book, %s', async (_, who) => {
+    const first = show(<CashSummary />, '/staff/retail/cash-summary', who);
+    fireEvent.click(await screen.findByRole('button', { name: /^Days: / }));
+    fireEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: 'Yesterday' }));
+    await waitFor(() => expect(window.location.search).toContain(`days=${day}`));
+    const here = window.location.pathname + window.location.search;
+    first.unmount();
+    calls.list.length = 0;
+    show(<CashSummary />, here, who);
+    await waitFor(() => expect(calls.list.filter((c) => c.route === 'cash').map((c) => [c.q.from, c.q.to])).toEqual([[day, day]]));
   });
 });
 

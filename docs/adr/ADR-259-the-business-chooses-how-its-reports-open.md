@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1861; amended 2027-01-01 by issue #1868, the cash lists). Amends ADR-228 and its amendment of 2026-12-27 (issue #1614) and ADR-236 (the Cash book).
+Accepted (issue #1861; amended 2027-01-01 by issue #1868, the cash lists, and issue #1870, the lines of a Cash book day). Amends ADR-228 and its amendment of 2026-12-27 (issue #1614) and ADR-236 (the Cash book).
 
 ## Context
 
@@ -79,3 +79,13 @@ How the reports of a business open is not a habit of one phone. It is how that b
 4. **The orders:** Expenses shop, year, month, category, day (the item on offer in Group by); Repayments shop, year, month, person, day;
    the others shop, year, month, day, with the person for the owner's Banking, Withdrawals and Savings as before. Still owing keeps its own
    view, Largest first, as the records are few and all in hand.
+5. **Back undoes one change at a time, on every report on the levels.** Day by day, another order, the flat list and other days are each a
+   step of the history, so Back from any of them is the report as it stood before: the steps over every day, with no days button, after
+   Day by day. A step whose address names no days has the days the report opened on, never the last ones taken in another step. Past usage
+   and the Cash book keep the days taken in the address too (the Cash book in both kinds of business), so Back from a list opened from a day
+   finds that day again. A record at the last step names its shop when the records there are of more than one.
+6. **A line of a Cash book day opens its list on that day, in that shop (issue #1870),** in both kinds of business: `?day=` and `?branch=`,
+   day by day, so the total there is the amount tapped. Banked opens the banking records (the Banking report says what is still to bank);
+   Advances paid out opens every advance, and Advance repayments received the repayments. Cash sales and payments opens All sales with Cash
+   chosen: that is the cash sales of the day, without the payments on credit sales and the delivery fees the line also counts, for which All
+   sales has no filter. The shop a link names stands until the person chooses another at the top.
