@@ -216,6 +216,9 @@ export async function keptPlace(page: Page, base: string, theme: string): Promis
   await openShop(page, base, '/staff/retail/evaluation', theme);
   const part = page.locator('#profit-drill');
   await part.locator('.row-list button').first().waitFor();
+  // The cards above are drawn after the list: the place is measured once they stand, or their arrival moves the page and not the tap.
+  await page.getByRole('button', { name: 'See it by year, month and day' }).nth(1).waitFor();
+  await page.waitForTimeout(300);
   const wrong: string[] = [];
   const at = () => page.evaluate(() => ({
     y: Math.round(window.scrollY),

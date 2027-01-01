@@ -2444,7 +2444,9 @@ and delete it later: a commit is permanent.
   (typed by hand until the next `make openapi`), the Money row through `agencyLink` and `useAgencyOn`. A count is put right by its maker on the
   day the count was made, later by `read_all`; Today and the Day page offer it only when `may_correct_*` says so. Page tours in
   `tour/tours-agency.ts`. Tests: `AgencyIT`, `DaySumsTest`, `state.test.ts`, `today.dom.test.tsx`, `tours-agency.test.tsx`,
-  `layout/agency.layout.test.ts`.
+  `layout/agency.layout.test.ts`. First use (the review on a phone): the answer is a `KeyFigure` with a sign (`.agency-answer*` in
+  `daily.css`); the first page stays until Start counting (`settingUp` in `AgencyToday`, never stored); the Days month is a `PickMenu`;
+  quiet corrections are `btn btn-ghost` (`btn-link` has no style in the app).
 
 - **Built (what is new, issue #1623, ADR-244, FR-UXN-43):** PWA only, no API, no migration. A pull request with something a person can newly see
   or do adds one file to `frontend/src/whats-new/entries/` (`entries.test.ts` says what is wrong with it). `entries.ts` (the list, `forPerson`,

@@ -1,19 +1,21 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
+import { createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
 import { agencyApi, type AgencyCount, type AgencyDay } from '../../../api/agency';
 import { showDate, showWhen } from '../../../api/business-day';
 import { EmptyState, NoAccess } from '../../../app/ui/EmptyState';
 import { Figures } from '../../../app/ui/Figures';
+import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { PageTitle } from '../../../app/ui/PageFrame';
+import { PickMenu } from '../../../app/ui/PickMenu';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { Amounts } from '../../../components/Amounts';
 import { formatMinor } from '../../../components/money';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { Problem } from '../retail/ui';
-import { Answer, CountForm, MoveMoney } from './today';
-import { answerWords, mayCount, maySeeAll, monthOf, purposeWords } from './state';
+import { Answer, CountForm, MoveMoney, Movements } from './today';
+import { answerWords, mayCount, maySeeAll, monthOf } from './state';
 
 // The days of agent banking (issue #1878, ADR-260, FR-AGB-06 and FR-AGB-07): a row a day with short or over and who closed, the month's
 // short, over and commission on top. The owner sees every person's days; a person who counts sees their own. A day opened and never
@@ -27,10 +29,17 @@ function shiftMonth(month: string, by: number): string {
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const monthWords = (month: string) => `${MONTHS[Number(month.slice(5, 7)) - 1]} ${month.slice(0, 4)}`;
 
+/** The months the Month button offers (issue #1878 review): this one and the 23 before, newest first. */
+export const monthChoices = (today: string) => Array.from({ length: 24 }, (_, i) => {
+  const value = shiftMonth(monthOf(today), -i);
+  return { value, label: monthWords(value) };
+});
+
 export function AgencyDays() {
   const { me, branch } = useStaff();
   const today = useBusinessToday(me.tenant_timezone ?? undefined);
   const [month, setMonth] = useState(monthOf(today));
+  const months = monthChoices(today);
   const read = useQuery({ queryKey: ['agency', 'days', month, branch], queryFn: () => agencyApi.days(month, branch ?? undefined), enabled: mayCount(me) });
   if (!mayCount(me)) return <NoAccess what="the agent banking days" />;
   const list = read.data;
@@ -38,9 +47,7 @@ export function AgencyDays() {
   return (
     <main data-tour="agency-days">
       <PageTitle title="Agent banking days" note={maySeeAll(me) ? undefined : 'Your own days'}>
-        <button type="button" className="btn-sm" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Month before">{'<'}</button>
-        <span data-tour="agency-month">{monthWords(month)}</span>
-        {month < monthOf(today) && <button type="button" className="btn-sm" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Month after">{'>'}</button>}
+        <PickMenu title="Month" picks={months} value={month} onPick={setMonth} tour="agency-month" />
       </PageTitle>
       <Problem error={read.error} />
       {list && <Covers of={list.covers as Parameters<typeof Covers>[0]['of']} days={monthWords(month)} />}
@@ -57,20 +64,23 @@ export function AgencyDays() {
       )}
       {list && list.items.length === 0 && <EmptyState text={`No agent banking day in ${monthWords(month)}.`} />}
       {list && list.items.length > 0 && (
-        <ul className="row-list" aria-label="Days">
-          {list.items.map((d) => {
-            const open = d.state === 'open';
-            const words = open ? (d.business_date < today ? 'Not closed' : 'Open') : (answerWords({ put_in_minor: 0, taken_out_minor: 0, difference_minor: d.difference_minor }, list.currency) ?? '');
-            return (
-              <li key={d.day_id}>
-                <Link className="list-row" to="/staff/agency/days/$dayId" params={{ dayId: d.day_id }}>
-                  <span>{showDate(d.business_date)}{branch ? '' : `, ${d.branch_name}`}{d.closed_by_name ? `, closed by ${d.closed_by_name}` : ''}</span>
-                  <span className="list-row-amount"><Amounts>{words}</Amounts></span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+        <Card>
+          <RowList label="Days">
+            {list.items.map((d) => {
+              const open = d.state === 'open';
+              const words = open ? (d.business_date < today ? 'Not closed' : 'Open') : (answerWords({ put_in_minor: 0, taken_out_minor: 0, difference_minor: d.difference_minor }, list.currency) ?? '');
+              return (
+                <ListRow
+                  key={d.day_id}
+                  to={`/staff/agency/days/${d.day_id}`}
+                  title={`${showDate(d.business_date)}${branch ? '' : `, ${d.branch_name}`}`}
+                  meta={d.closed_by_name ? `Closed by ${d.closed_by_name}` : undefined}
+                  amount={<Amounts>{words}</Amounts>}
+                />
+              );
+            })}
+          </RowList>
+        </Card>
       )}
     </main>
   );
@@ -93,13 +103,12 @@ function CountBlock({ title, count, currency }: { title: string; count: AgencyCo
 /** One quiet link under a count, for whoever the server lets put it right (FR-AGB-05). */
 function FixLink({ kind, show, onFix }: { kind: 'morning' | 'evening'; show: boolean; onFix: (k: 'morning' | 'evening') => void }) {
   if (!show) return null;
-  return <button type="button" className="btn-link" data-tour="agency-day-fix" onClick={() => onFix(kind)}>{`Put the ${kind} count right`}</button>;
+  return <button type="button" className="btn btn-ghost" data-tour="agency-day-fix" onClick={() => onFix(kind)}>{`Put the ${kind} count right`}</button>;
 }
 
 function DayDetail({ day, owner }: { day: AgencyDay; owner: boolean }) {
   const queryClient = useQueryClient();
   const [fixing, setFixing] = useState<'morning' | 'evening' | null>(null);
-  const m = (v: number) => formatMinor(v, day.currency);
   const fixed = fixing && day[fixing];
   const done = (d: AgencyDay) => {
     queryClient.setQueryData(['agency', 'day-page', day.day_id], d);
@@ -112,20 +121,8 @@ function DayDetail({ day, owner }: { day: AgencyDay; owner: boolean }) {
       {day.evening ? <Answer day={day} /> : <p className="alert alert-info" role="status">Not closed: the evening was never counted.</p>}
       {day.morning && <CountBlock title="Morning" count={day.morning} currency={day.currency} />}
       <FixLink kind="morning" show={!!day.morning && day.may_correct_morning} onFix={setFixing} />
-      {day.movements.length > 0 && (
-        <section className="stack" aria-label="Money put in or taken out">
-          <h2>Money put in or taken out</h2>
-          <ul className="row-list">
-            {day.movements.map((x) => (
-              <li key={x.id} className="list-row">
-                <span>{`${x.direction === 'in' ? 'Put in' : 'Taken out'}: ${purposeWords(x.purpose)}${x.note ? `, ${x.note}` : ''}. ${x.made_by_name ?? ''}, ${showWhen(x.made_at)}`}</span>
-                <span className="list-row-amount"><Amounts>{`${x.direction === 'in' ? '' : '-'}${m(x.amount_minor)}`}</Amounts></span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {owner && <MoveMoney day={day} onDone={done} tour="agency-day-move" />}
+      <Movements day={day} who />
+      {owner && <div className="agency-actions"><MoveMoney day={day} onDone={done} tour="agency-day-move" /></div>}
       {day.evening && <CountBlock title="Evening" count={day.evening} currency={day.currency} />}
       <FixLink kind="evening" show={!!day.evening && day.may_correct_evening} onFix={setFixing} />
     </div>

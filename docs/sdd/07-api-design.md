@@ -2093,6 +2093,10 @@ whole units of the business's currency. The writes take `Idempotency-Key` (chapt
 | GET | `/agency/days?month=&branch_id=` | `core.agency.count` | `AgencyDayList`: rows, totals (short, over, commission, not closed), `covers`; own days only without `read_all`; reads the counts of that month only |
 | GET | `/agency/days/{day_id}` | `core.agency.count` | `AgencyDay`; 404 for somebody else's day without `read_all` |
 
+The first page that stays after each bank is added (the review on a phone of issue #1878) asks nothing new: the page adds with `POST /agency/lines`,
+lists what `GET /agency/lines` answers, and keeps itself only while it is open, so no route, field or setting records it. The Days page's
+Month button asks `GET /agency/days?month=` for the month chosen, as its arrows did.
+
 ## 7.12 Example: record a repayment
 
 ```http
