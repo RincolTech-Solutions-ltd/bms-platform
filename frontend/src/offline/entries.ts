@@ -65,8 +65,8 @@ export const ENTRY_NAMES: Record<EntryKind, string> = {
 };
 
 /**
- * The date fields a form may send. An entry made offline sends none of them: the server dates it by when it was made (the
- * date rule of #811, judged as an offline sale is). Buy stock's purchased_on is required by its route, so it is kept, and
+ * The date fields a form may send. An entry made offline sends them only for an earlier day somebody chose: else the server dates it by
+ * when it was made (the date rule of #811, judged as an offline sale is). Buy stock's purchased_on is required by its route, so it is kept, and
  * the server does not use it for an entry made offline.
  */
 export const DATE_FIELDS = ['business_date', 'occurred_on', 'transfer_date', 'date_reason', 'banked_at', 'withdrawn_at'];
@@ -76,10 +76,11 @@ export const DAY_FIELDS = ['business_date', 'transfer_date', 'paid_on', 'purchas
 /**
  * Issue #1041 (ADR-137): an expense or savings carries the earlier day its maker chose in the form (the form sends
  * business_date only for a day before today), and its reason when one was typed, so the server judges that day by the
- * recent day rules and never dates it by the phone instead.
+ * recent day rules and never dates it by the phone instead. Issue #1864: every other form carries a day that has a reason, the
+ * owner's choice (ADR-120), which the server then judges as one chosen online.
  */
 const CHOSEN_DAY_KINDS: EntryKind[] = ['expense', 'savings'];
-const CHOSEN_DAY_FIELDS = ['business_date', 'date_reason'];
+const CHOSEN_DAY_FIELDS = [...DAY_FIELDS, 'date_reason'];
 
 /**
  * Kinds that have no day (issue #1055): a new item is not an entry of a day, so it goes exactly as the form sends it online,
@@ -103,7 +104,8 @@ function block(occurredAt: string, onlineAsOf?: string): Record<string, unknown>
 
 /** The body of an entry made offline: the form's body without its dates (but a chosen day of `kind`), with when it was made. */
 export function offlineBody(body: Record<string, unknown>, occurredAt: string, onlineAsOf?: string, kind?: EntryKind): Record<string, unknown> {
-  const keep = kind && CHOSEN_DAY_KINDS.includes(kind) ? CHOSEN_DAY_FIELDS : [];
+  const why = body.date_reason;
+  const keep = (kind && CHOSEN_DAY_KINDS.includes(kind)) || (typeof why === 'string' && why.trim() !== '') ? CHOSEN_DAY_FIELDS : [];
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(body)) if (!DATE_FIELDS.includes(k) || keep.includes(k)) out[k] = v;
   out.offline = block(occurredAt, onlineAsOf);

@@ -28,6 +28,13 @@ export const REPORT_READS = {
   profit: ['profit'],
   analysis: ['sales-analysis'],
   cash: ['cash-daily'],
+  // Every other report and list (issue #1864): one line under the title, drawn by Gate.
+  other: [
+    'cash-expenses', 'cash-expensesReport', 'cash-savings', 'cash-bankings', 'cash-withdrawals', 'cash-advances', 'cash-repayments', // the steps of the cash lists
+    'expenses', 'expenses-report', 'savings', 'savings-report', 'bankings', 'banking-report', 'withdrawals', 'advances', 'repayments', 'advance', 'advances-report', 'cash-why', 'evening-report', 'controls',
+    'evaluation', 'valuation', 'margins', 'stock', 'stock-by-location', 'stock-health', 'in-flight', 'transfers', 'transfer', 'reorder', 'usage', 'usage-history', 'restocks',
+    'sales', 'credit-control', 'customer-ageing', 'accounts', 'returns', 'orders', 'supplier-payables', 'supplier-statement', 'supplier-bills', 'supplier-payments', 'supplier-credits', 'goods-receipts', 'landed-costs',
+  ],
 } as const;
 export type SavedReport = keyof typeof REPORT_READS;
 
@@ -54,8 +61,9 @@ export function savedTime(at: number, zone: string = businessZone()): string {
 }
 
 /** The words of the line: offline, or online while a copy from the phone is still on screen (and whether reading it again failed). */
-export function savedWords(at: number, offline: boolean, zone?: string, failed = false): string {
+export function savedWords(at: number, offline: boolean, zone?: string, failed = false, list = false): string {
   const when = savedTime(at, zone);
+  if (offline && list) return `Saved at ${when}, you are offline. These are the figures this phone saw last.`;
   if (offline) return `Saved at ${when}, you are offline. You can read this but not change anything.`;
   return failed ? `Saved at ${when}. The latest figures could not be loaded, so these may be old.` : `Saved at ${when}. Getting the latest figures.`;
 }
@@ -68,7 +76,7 @@ export function SavedReportNotice({ report }: { report: SavedReport }) {
   return (
     <p role="status" className="saved-report" data-testid="saved-report">
       {icons.info}
-      <span><Reach>{savedWords(savedAt, offline, undefined, failed)}</Reach></span>
+      <span><Reach>{savedWords(savedAt, offline, undefined, failed, report === 'other')}</Reach></span>
     </p>
   );
 }

@@ -1,0 +1,6 @@
+{
+  "text": "With no internet, Savings, Expenses, What my stock is worth and every other report show the figures this phone saw last.",
+  "to": "/staff/retail/expenses",
+  "module": "retail",
+  "needs": ["retail.cashbook.read"]
+}

@@ -4,6 +4,7 @@ import { Link } from '@tanstack/react-router';
 import type { Me } from '../../../api/client';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { RetailError, retail, type Pack, type Product, type Unit } from '../../../api/retail';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { showQty } from './maths';
 import { Money, Problem, money, useProfitAccess } from './ui';
@@ -219,7 +220,7 @@ export function PackEditor({ product }: { product: Product }) {
     <fieldset data-testid="pack-editor" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault(); }}>
       <legend>{WORDS.packs}</legend>
       <Hint full>Sell or buy this item by the pack, each with its own price. Stock is always kept in {unitWords(product.unit ?? '')}.</Hint>
-      {packs.isPending && <p className="loading">Loading</p>}
+      {packs.isPending && <Loading />}
       <Problem error={packs.error} />
       {packs.data && rows.length === 0 && <p className="empty-state">No cartons or boxes yet.</p>}
       {/* Issue #699 (ADR-107): the packs as a ladder, single unit first since issue #709 (D99), each saying what it holds. */}

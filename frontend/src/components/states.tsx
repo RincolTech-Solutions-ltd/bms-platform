@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { illustrations } from './illustrations';
 
 // The shared state components (#106, docs/ui/design-system.md): an empty list, a finished or failed
@@ -48,8 +48,19 @@ export function BrandLoader({ label = 'Loading' }: { label?: string }) {
   );
 }
 
+/** What stands in place of a loading state while nothing can come: given by the staff area with no internet (issue #1864), else null. */
+export const CannotLoad = createContext<ReactNode>(null);
+
+/** A read on its way, in one line of words. Every screen of the retail part says it through this, so none says it for ever. */
+export function Loading({ children = 'Loading' }: { children?: ReactNode }) {
+  const cannot = useContext(CannotLoad);
+  return cannot ? <>{cannot}</> : <p className="loading">{children}</p>;
+}
+
 /** Placeholder rows while a list loads; screen readers hear the label once. */
 export function SkeletonList({ rows = 3, label = 'Loading' }: { rows?: number; label?: string }) {
+  const cannot = useContext(CannotLoad);
+  if (cannot) return <>{cannot}</>;
   return (
     <div className="skeleton-list" role="status" aria-busy="true">
       <span className="visually-hidden">{label}</span>

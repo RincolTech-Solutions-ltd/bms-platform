@@ -8,11 +8,14 @@ import { getAccessToken, refreshFailedOffline, refreshSession, signedInUser, sub
 import { onListsChanged, smallReadsFirst, type ListChange } from '../api/saved-items';
 import { REFRESH_EVERY_MS, readPriceLists, refreshCatalogue, withNewItems, withQuantities, withoutHiddenCosts, type CatalogueSource } from './catalogue';
 import { browserConnectivity, type Connectivity } from './connectivity';
+import { useDeviceOnline } from '../app/refresh-button';
 import { sayDone } from '../areas/staff/retail/toast';
+import { CannotLoad } from '../components/states';
 import { sentWords } from './entries';
 import { NO_CUSTOMER_WORDS } from './entry-state';
 import { GAVE_UP_CODE, formMayHold, isMoneyOwed, mayBeRecorded, waiting, type EntryKind, type NewRecord, type OutboxItem } from './outbox';
 import { figuresOf } from './item-figures';
+import { NothingHere } from './nothing-here';
 import { keepsPriceLists, listToRead, listsFor, savedPriceOf, withKeptPrices, withListChange, type SavedPriceList } from './price-lists';
 import { followReads, nextStep, readAgain } from './read-order';
 import { accessOf, followConnectivity, forgetInMemory, keepReads, keptUnderOlderForm, rereadUnderNewRights, restore, usable, type ReadKeeper } from './read-cache';
@@ -67,6 +70,8 @@ export interface Offline {
   catalogue: Catalogue | null;
   /** True while the copy on the phone is still being read, so no copy yet is not said to be none (issue #769). */
   catalogueLoading?: boolean;
+  /** True while the figures kept for reading are still being put back from the phone, so a page is not yet said to be not saved (issue #1864). */
+  readsLoading?: boolean;
   /** The person holds retail.offline.resolve somewhere: the sheet shows other people's refused sales and the clashes. */
   manager: boolean;
   /** The person is an administrator (tenant_admin, the Owner included): they may discard their own refused sale with a second reason. */
@@ -107,7 +112,18 @@ function useReadAgainOnceSent(engine: SyncEngine | undefined) {
 
 export function OfflineProvider({ value, children }: { value: Offline | null; children: ReactNode }) {
   useReadAgainOnceSent(value?.engine);
-  return <OfflineContext.Provider value={value}>{children}</OfflineContext.Provider>;
+  return <OfflineContext.Provider value={value}><WhileCutOff>{children}</WhileCutOff></OfflineContext.Provider>;
+}
+
+/** With no internet every loading state says so instead (issue #1864), once the phone's own copy has been read. */
+function WhileCutOff({ children }: { children: ReactNode }) {
+  const offline = useOffline();
+  const device = useDeviceOnline();
+  const reachable = useOnline();
+  const cut = !(device && reachable) && !offline?.readsLoading;
+  const keeps = offline !== null;
+  const words = useMemo(() => (cut ? <NothingHere keeps={keeps} /> : null), [cut, keeps]);
+  return <CannotLoad.Provider value={words}>{children}</CannotLoad.Provider>;
 }
 
 export function useOffline(): Offline | null {
@@ -546,6 +562,8 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
     copyAccess.current = access;
   }, [svc, scope, readScope, access, refresh]);
   const reads = useRef<ReadKeeper | null>(null);
+  // The person and rights whose kept reads have been looked for on the phone, found or not.
+  const [readsFor, setReadsFor] = useState<string | null>(null);
   // The rights the kept reads in memory were loaded under, to drop them when the rights change in the session.
   const accessBefore = useRef<string | null>(null);
   // Turns off the restore under way, so a copy still being read never comes back after sign-out or unmount (issue #774).
@@ -592,7 +610,8 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
           if (keptUnderOlderForm(c, access) && live) await keeper.rekey();
         },
         () => undefined,
-      );
+      )
+      .finally(() => live && setReadsFor(`${scope} ${access}`));
     return () => {
       live = false;
       keeper.stop();
@@ -655,6 +674,7 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
       connectivity: svc.connectivity,
       catalogue,
       catalogueLoading: readScope !== scope,
+      readsLoading: client !== undefined && readsFor !== `${scope} ${access}`,
       refresh,
       refreshLists,
       forget: async () => {
@@ -669,7 +689,7 @@ export function useOfflineSupport(me: Me | undefined, signedIn: boolean, service
         await svc.store.setLastPerson(svc.host, null);
       },
     };
-  }, [svc, scope, engine, catalogue, readScope, refresh, refreshLists, manager, admin, userId, name, others, client]);
+  }, [svc, scope, engine, catalogue, readScope, readsFor, access, refresh, refreshLists, manager, admin, userId, name, others, client]);
 }
 
 /** Asks the browser to keep this site's storage (the outbox) when space runs low; a refusal or no support changes nothing. */

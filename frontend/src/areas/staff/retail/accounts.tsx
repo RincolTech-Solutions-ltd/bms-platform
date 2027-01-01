@@ -3,6 +3,7 @@ import { Link, createLazyRoute } from '@tanstack/react-router';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type Customer } from '../../../api/retail';
+import { Loading } from '../../../components/states';
 import { limitWords, termsWords } from './account-state';
 import { ContactLinks } from './contact-links';
 import { useStaff } from '../context';
@@ -49,7 +50,7 @@ function AccountsPage() {
     <Gate screen="customerAccounts" title="Customer accounts">
       <Hint tour="accounts-help">Open a buyer to set their credit limit and payment terms, take a payment, or read their statement.</Hint>
       <p><Link to="/staff/retail/customer-ageing">See what every buyer owes, by how late it is</Link></p>
-      {rows.isPending && <p className="loading">Loading</p>}
+      {rows.isPending && <Loading />}
       <Problem error={rows.error} />
       <SearchBox id="search-accounts" label="Search by name or phone" search={search} fetching={finding} count={rows.data ? people.length : undefined} more={rows.hasNextPage} />
       {rows.data && people.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="customers who owe" /> : <p className="empty-state">No customers who owe yet. A buyer appears here after a sale on credit.</p>)}

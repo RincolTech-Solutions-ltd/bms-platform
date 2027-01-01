@@ -74,15 +74,14 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
       onSaved?.(saved);
     },
   }), { blocked: () => blocked, dayNow, what });
-  // Offline the date is the phone's (issue #812), so the owner's earlier day and its reason are not asked.
-  const blocked: boolean = minor === null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
+  const blocked: boolean = minor === null || (entry.reasonMissing && !again) || save.isPending;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   const thisEntry = { save, formKey: key, onClear: () => { discard(); save.reset(); }, children: 'This is a new withdrawal' };
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="withdrawal" />}
-      {!entries.offlineMode && <DateField id="withdrawal-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} ask={askDay} onChange={chooseDay} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
+      <DateField id="withdrawal-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} ask={askDay} onChange={chooseDay} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />
       <label htmlFor="withdrawal-amount">Amount withdrawn</label>
       <MoneyAmountInput id="withdrawal-amount" value={draft.amount} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} {...box} aria-invalid={wrong} data-needed={bad || undefined} />
       {wrong && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}

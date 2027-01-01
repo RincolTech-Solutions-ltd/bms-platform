@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { retail, type DocumentSeries, type DocumentType, type RetailDocument } from '../../../api/retail';
 import { Highlight } from '../../../app/ui/SearchBox';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { documentState, issuable, prefixProblem, tidyPrefix, typeLabel } from './documents-state';
 import { newIdempotencyKey } from './idempotency';
@@ -223,7 +224,7 @@ export function SaleDocuments({ saleId, status, branchId }: { saleId: string; st
     <section aria-label="Documents of this sale" data-tour="sale-documents">
       <h2>Documents</h2>
       <Hint>The till receipt is the default. Make an invoice or a delivery note only when the buyer needs one.</Hint>
-      {docs.isPending && <p className="loading">Loading</p>}
+      {docs.isPending && <Loading />}
       <Problem error={docs.error} />
       {items.length > 0 && <ul style={{ listStyle: 'none', padding: 0 }}>{items.map((d) => <DocumentCard key={d.id} doc={d} />)}</ul>}
       {more.includes('delivery_note') && (

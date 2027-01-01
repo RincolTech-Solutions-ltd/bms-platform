@@ -5,6 +5,7 @@ import { BusyButton } from '../../../app/ui/BusyButton';
 import { SettingRow } from '../../../app/ui/SettingRow';
 import { ChangedByOther, ChangedMeanwhile, useEditForm } from '../../../app/ui/edit-form';
 import { retail, type ExpenseCategory, type ExpenseItem } from '../../../api/retail';
+import { Loading } from '../../../components/states';
 import { useToast } from './toast';
 import { Gate, Problem } from './ui';
 import { Hint } from '../../../app/ui/Hint';
@@ -186,7 +187,7 @@ export function ExpenseListsScreen() {
       <Hint tour="expense-lists-help">Categories and items are what the expense form offers. Switching one off keeps it on old records.</Hint>
       <div data-tour="expense-lists-body">
         {categories.isError && <Problem error={categories.error} />}
-        {categories.isPending && <p className="loading">Loading</p>}
+        {categories.isPending && <Loading />}
         {categories.data && <ExpenseLists categories={categories.data} busy={change.isPending} error={change.error instanceof ChangedByOther ? null : change.error} change={(run, words, item) => change.mutate({ run, words, item })} />}
       </div>
       {toast}

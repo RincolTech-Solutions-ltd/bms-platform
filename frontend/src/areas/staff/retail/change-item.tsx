@@ -16,7 +16,7 @@ import { Sheet } from '../../../app/ui/Sheet';
 import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
-import { SkeletonList } from '../../../components/states';
+import { Loading, SkeletonList } from '../../../components/states';
 import { isKept, useEntrySave } from '../../../offline/keep-entry';
 import { setsPriceLists } from '../../../offline/price-lists';
 import { useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
@@ -552,7 +552,7 @@ export function StockHistory({ productId, unit, branchId }: { productId: string;
     queryKey: ['retail', 'stock-history', branchId, productId],
     queryFn: ({ signal }) => retail.stockHistory({ productId, branchId, limit: 30, signal }),
   });
-  if (history.isPending) return <p className="loading">Loading</p>;
+  if (history.isPending) return <Loading />;
   if (!history.data) return <Problem error={history.error} />;
   if (history.data.items.length === 0) return <p className="empty-state">Nothing has moved this item here yet.</p>;
   return (

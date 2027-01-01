@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { retail, type ReceiptLink, type ReceiptPreview, type Sale } from '../../../api/retail';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { ALL_SELLERS, holdsAt } from './permissions';
 import { normalisePhone, receiptCaption, shownPhone, whatsAppLink } from './receipt-share-state';
@@ -355,7 +356,7 @@ export function ShareReceipt({ sale, madeHere = false, folded = false, second = 
         </button>
       </p>
       <div id={previewId} className="receipt-preview" hidden={!shown}>
-        {shown && printed.isPending && <p className="loading">Loading</p>}
+        {shown && printed.isPending && <Loading />}
         {shown && printed.data?.printed && <ReceiptPaper printed={printed.data.printed} />}
         {shown && (printed.isError || (printed.data && !printed.data.printed)) && <p className="alert alert-info">{NOT_DRAWN}</p>}
         {shown && !printed.isPending && (
@@ -395,7 +396,7 @@ export function ShareReceipt({ sale, madeHere = false, folded = false, second = 
   return (
     <section className={folded ? 'stack' : 'rt-card stack'} aria-label="Share the receipt" data-tour="receipt-share">
       {!folded && <h2>Send the receipt</h2>}
-      {facts.isPending && <p className="loading">Loading</p>}
+      {facts.isPending && <Loading />}
       <Problem error={facts.error} />
       {f && (
         <>

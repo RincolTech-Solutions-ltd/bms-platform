@@ -271,7 +271,8 @@ left, the branch, the period, the person's roles.
     not used (but an earlier day chosen on an expense or savings, ADR-137 decision 8): within the 7 days the person never
     chooses the day, the phone's clock does, so the backdate check of #831 does
     not apply to it; past them it is the owner's. Within the 7 days a stock move or usage may land on a day already banked,
-    as an offline sale may; it shows in that day's records. Offline the forms show no date box (but Expenses and Savings, ADR-137 decision 8). Buy stock's
+    as an offline sale may; it shows in that day's records. Offline the forms show the date box to whoever has it online, and an
+    earlier day goes with its reason (issue #1864, ADR-260 decision 6; until then only Expenses and Savings, ADR-137 decision 8). Buy stock's
     `purchased_on` is still required by its route and not used for such an entry. A banking's or withdrawal's time sent with
     it is not used either: the server sets it, which means the server judges it (the lead's decision on the third review of
     #839): the phone's `occurred_at`, a time ahead of the server made now and one behind refused, as above; a `banked_at`

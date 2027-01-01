@@ -9,6 +9,7 @@ import { showWhen } from '../../../api/business-day';
 import { retail, type Product } from '../../../api/retail';
 import { retailOrders, type Order } from '../../../api/retail-orders';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { OrderActions, OrderSummary } from './orders';
 import { addItem, buildItemsRequest, atAgreedQty, closedLine, feeOf, isOpen, itemsDraft, itemsMayChange, itemsProblem, itemsTotal, keptLine, pricedItems, pricingProblem, putBack, withItemsQty, withItemsUnit, withoutTyped } from './orders-state';
@@ -150,7 +151,7 @@ function ChangeItems({ order }: { order: Order }) {
       <p className="hint">Add, take off or change the quantity of any item. The order keeps its number {order.order_no}.</p>
       {order.status === 'packed' && <Note>This order is packed already. Saving new items puts it back to ordered: pack it again after you save.</Note>}
       {products.some((q) => q.error) && <Problem error={products.find((q) => q.error)?.error} />}
-      {!shown && !products.some((q) => q.error) && <p className="loading">Loading the items</p>}
+      {!shown && !products.some((q) => q.error) && <Loading>Loading the items</Loading>}
       {shown && (
         <>
           <SalePrices.Provider value={prices.search}><ProductPicker id="order-items-search" branchId={order.branch_id ?? ''} showPrice={!prices.unpriced} onAdd={add} /></SalePrices.Provider>
@@ -236,7 +237,7 @@ export function OrderPage({ orderId }: { orderId: string }) {
         <Link className="btn-sm" to="/staff/retail/orders">Back to the orders</Link>
         {canUse(me, 'ordersReport') && <Link className="btn-sm" to="/staff/retail/orders-report">Delivery fees and cancellations</Link>}
       </p>
-      {order.isPending && <p className="loading">Loading</p>}
+      {order.isPending && <Loading />}
       <Problem error={order.error} />
       <section className="rt-card" data-tour="order-summary" aria-label="The order">
         {o && <OrderSummary order={o} branchName={nameOf(o.branch_id)} />}

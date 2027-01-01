@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { retail, type Converted, type Product, type Quotation, type RetailDocument } from '../../../api/retail';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { EmptyState } from '../../../components/states';
+import { EmptyState, Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { PdfButton, openDocumentPdf } from './documents-ui';
 import { blankConvert, blankQuotation, buildConvertRequest, buildQuotationRequest, convertProblem, quotationProblem, type ConvertForm, type QuotationDraft } from './documents-state';
@@ -433,7 +433,7 @@ export function QuotationsPage() {
           <option value="cancelled">Cancelled</option>
           <option value="all">All</option>
         </select>
-        {list.isPending && list.fetchStatus !== 'idle' && <p className="loading">Loading</p>}
+        {list.isPending && list.fetchStatus !== 'idle' && <Loading />}
         <Problem error={list.error} />
         {list.data && (
           <SearchResults fetching={fetching}>

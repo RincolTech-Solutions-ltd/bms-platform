@@ -8,6 +8,7 @@ import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { showRange } from '../../../app/ui/PeriodPicker';
 import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { Loading } from '../../../components/states';
 import { Covers } from '../covers';
 import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
@@ -213,7 +214,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
       }} onReason={(dateReason) => update({ dateReason })} />
       {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash book for {showDate(entry.day)}</ScreenLink></p>}
       {suggestion.isError && <Problem error={suggestion.error} />}
-      {suggestion.isPending && <p className="loading">Loading</p>}
+      {suggestion.isPending && !entries.offlineMode && <Loading />}
       {s && (
         <>
           {!figuresLast && sold}
@@ -378,7 +379,7 @@ export function SavingsByShop() {
   return (
     <section aria-label="Savings records" data-tour="savings-records">
       {groups.isError && <Problem error={groups.error} />}
-      {groups.isPending && <p className="loading">Loading</p>}
+      {groups.isPending && <Loading />}
       {g && (g.shops?.length ?? 0) === 0 && <p className="empty-state">No savings recorded yet.</p>}
       {g && (g.shops?.length ?? 0) > 0 && (
         <>

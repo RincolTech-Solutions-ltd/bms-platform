@@ -13,6 +13,7 @@ import { ExportButton } from '../../../app/ui/ExportButton';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
@@ -252,7 +253,7 @@ export function SuppliersPage() {
       </div>
       {/* Issue #1317 (ADR-196): every supplier the search finds, with the details shown here; the search is kept masked. */}
       <ExportButton exportKey="retail.export.suppliers" what="the suppliers on screen" params={{ q: query || undefined }} />
-      {rows.isPending && <p className="loading">Loading</p>}
+      {rows.isPending && <Loading />}
       <Problem error={rows.error} />
       {rows.data && people.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="suppliers" /> : <p className="empty-state">No suppliers yet. Add the first one with Add a supplier.</p>)}
       <div data-tour="person-list">
@@ -327,7 +328,7 @@ export function SupplierPage({ supplierId }: { supplierId: string }) {
     <Gate screen="suppliers" title={s?.name ?? 'Supplier'}>
       <Problem error={supplier.error} />
       <Problem error={failure && new Error(failure)} />
-      {supplier.isPending && <p className="loading">Loading</p>}
+      {supplier.isPending && <Loading />}
       {s?.active === false && <p><span className="badge badge-warning">Switched off</span></p>}
       {s && !editing && <SupplierOwes supplier={s} />}
       <div data-tour="supplier-contact">
@@ -363,7 +364,7 @@ export function SupplierPage({ supplierId }: { supplierId: string }) {
       </section>
       <div data-tour="supplier-deliveries">
         <Card title="Deliveries">
-          {deliveries.isPending && <p className="loading">Loading</p>}
+          {deliveries.isPending && <Loading />}
           <Problem error={deliveries.error} />
           {deliveries.data && items.length === 0 && <p className="empty-state">No deliveries from this supplier yet. When you buy stock from them, the delivery shows here.</p>}
           {items.length > 0 && (

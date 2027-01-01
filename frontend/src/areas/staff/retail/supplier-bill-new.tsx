@@ -1,3 +1,4 @@
+import { Loading } from '../../../components/states';
 import { qtyWords } from './units-state';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
@@ -129,7 +130,7 @@ export function BillFormView({ form, askDay = false, suppliers, loadingLines, ma
         {form.supplierId !== '' && (
           <>
             <h2>Goods received and not yet invoiced</h2>
-            {loadingLines && <p className="loading">Loading</p>}
+            {loadingLines && <Loading />}
             {!loadingLines && form.lines.length === 0 && <p className="empty-state">Nothing received from this supplier is waiting for an invoice.</p>}
             <ul style={{ listStyle: 'none', padding: 0 }}>
               {form.lines.map((l, i) => <BillLineCard key={l.receiptLineId} line={l} index={i} onChange={(line) => setLine(i, line)} />)}

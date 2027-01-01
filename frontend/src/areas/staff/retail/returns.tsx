@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type SaleReturn } from '../../../api/retail';
+import { Loading } from '../../../components/states';
 import { settledWords } from './returns-state';
 import { showDate } from './transfers';
 import { Gate, Problem, money, useBranchName } from './ui';
@@ -52,7 +53,7 @@ function ReturnsPage() {
       <p className="hint" data-tour="returns-help">
         To take goods back, open the sale in <Link to="/staff/retail/sales">All sales</Link> or <Link to="/staff/retail/credit-sales">Credit sales</Link> and choose Return goods. Each return is a numbered credit note.
       </p>
-      {rows.isPending && <p className="loading">Loading</p>}
+      {rows.isPending && <Loading />}
       <Problem error={rows.error} />
       <SearchBox id="search-returns" label="Search by credit note, sale or buyer" search={search} fetching={finding} count={rows.data ? notes.length : undefined} more={rows.hasNextPage} />
       <label htmlFor="returns-status">Show</label>

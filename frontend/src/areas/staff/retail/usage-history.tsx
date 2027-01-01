@@ -1,3 +1,4 @@
+import { Loading } from '../../../components/states';
 import { qtyWords } from './units-state';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
@@ -154,7 +155,7 @@ function UsageRows({ sel, all, nameOf }: { sel: ListSelection; all: boolean; nam
   const first = firstLines(items);
   return (
     <>
-      {page.isPending && <p className="loading">Loading</p>}
+      {page.isPending && <Loading />}
       <Problem error={page.error} />
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {items.map((m) => <UsageRow key={m.id} m={m} branch={all && !sel.branchId ? nameOf(m.branch_id) : undefined} first={first.has(m.id ?? '')} />)}
@@ -246,7 +247,7 @@ export function UsageHistoryPage() {
         </div>
       )}
       {!grouped && <>
-      {ready && page.isPending && <p className="loading">Loading</p>}
+      {ready && page.isPending && <Loading />}
       <Problem error={page.error} />
       {page.data && items.length === 0 && kind === 'missing' && <p className="empty-state">No stock count found anything missing in these dates. Choose other dates, or Show used and damaged.</p>}
       {page.data && items.length === 0 && kind !== 'missing' && (

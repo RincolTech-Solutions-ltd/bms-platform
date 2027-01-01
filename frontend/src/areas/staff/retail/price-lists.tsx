@@ -5,6 +5,7 @@ import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { LIST_PRICE_KEYS, RETAIL_CURRENCY, retail, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
 import { formatMinor } from '../../../components/money';
+import { Loading } from '../../../components/states';
 import { WHOLESALE } from '../../../offline/price-lists';
 import { useOnline } from '../../../offline/offline-context';
 import { useOptionalStaff, useStaff } from '../context';
@@ -268,7 +269,7 @@ function EndPrice({ list, item, today, busy, error, onEnd, onClose }: {
           {!changed && <p>{(item.valid_from ?? '') > today ? `It will not start on ${showDate(item.valid_from)}.` : (item.valid_from ?? '') === today ? 'It stops now.' : 'Today is its last day.'}</p>}
           {known && !changed && <p role="status" data-testid="after-ending"><Amounts>{afterEnding(item, known, list.strict === true, today, showDate, product.data)}</Amounts></p>}
           {!online && <p role="status"><Reach>You are offline. Ending a price needs the internet.</Reach></p>}
-          {online && !known && !rows.error && !product.error && <p className="loading">Loading</p>}
+          {online && !known && !rows.error && !product.error && <Loading />}
           <Problem error={rows.error ?? product.error} />
           <Problem error={error && new Error(error)} />
         </>
@@ -331,7 +332,7 @@ function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Anoth
       <EndPrice list={list} item={ending} today={today} busy={end.isPending} error={failure} onEnd={(x) => end.mutate(x)} onClose={(changed) => { setEnding(null); setFailure(null); if (changed) refresh(); }} />
       <SearchBox id="price-search" label="Search prices by item name or code" search={search} fetching={finding} count={rows.data ? items.length : undefined} more={rows.hasNextPage} />
       <label><input type="checkbox" checked={ended} onChange={(e) => setEnded(e.target.checked)} /> Show ended prices</label>
-      {rows.isPending && <p className="loading">Loading</p>}
+      {rows.isPending && <Loading />}
       <Problem error={rows.error} />
       {rows.data && items.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="prices" /> : <p className="empty-state">No prices in this list yet. Items without a price are sold at the retail price.</p>)}
       <SearchResults fetching={finding}>
@@ -499,7 +500,7 @@ export function PriceLists() {
     <Gate screen="priceLists" title="Price lists">
       <p data-tour="price-list-help">A price list gives some customers their own prices, with a lower price for larger quantities. An item that is not in a list is sold at its retail price. A package with no price of its own follows the price of the single unit.</p>
       <Problem error={failure && new Error(failure)} />
-      {lists.isPending && <p className="loading">Loading</p>}
+      {lists.isPending && <Loading />}
       <Problem error={lists.error} />
       <ul className="price-list-cards" data-tour="price-list-lists">
         {lists.data && lists.data.length === 0 && (

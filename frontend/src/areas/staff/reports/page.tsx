@@ -17,6 +17,7 @@ import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { EmptyState } from '../../../app/ui/EmptyState';
 import { Segmented } from '../../../app/ui/Segmented';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { holdsReports, maySwitchReportsOn, showReports } from './permissions';
@@ -188,7 +189,7 @@ function ReportsPage() {
     return (
       <main className="rt ln">
         <PageTitle title="Reports" />
-        <p className="loading">Loading the reports</p>
+        <Loading>Loading the reports</Loading>
       </main>
     );
   }
@@ -434,7 +435,7 @@ export function RunsTable({
   return (
     <section aria-label="Your reports" data-tour="reports-runs">
       <h2>Your reports</h2>
-      {loading && <p className="loading">Loading your reports</p>}
+      {loading && <Loading>Loading your reports</Loading>}
       <Problem error={error ?? problem} />
       {!loading && runs.length === 0 ? (
         <EmptyState

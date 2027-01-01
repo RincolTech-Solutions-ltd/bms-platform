@@ -35,6 +35,7 @@ import { useIsPhone } from '../../../components/side-menu';
 import { filterItems, otherNameMatched, warmItems } from '../../../app/ui/itemFilter';
 import { RefusedPage, retailOff } from '../switched-off';
 import { useReachWords } from '../../../offline/not-the-internet';
+import { SavedReportNotice } from '../../../offline/saved-report';
 
 // Shared pieces of the retail screens. Phone first: one column, 44px tap targets, labels on every
 // input, a visible focus ring, and state shown in words as well as colour.
@@ -180,6 +181,12 @@ const FORM_SCREENS: ReadonlySet<RetailScreen> = new Set<RetailScreen>([
 ]);
 
 /**
+ * The screens with no Saved at line under the title (issue #1864): the reports that say it themselves (ADR-133), and the screens to work on, where
+ * the banner says from when the figures are. Past purchases shares its name with the form of Buy stock.
+ */
+const NO_SAVED_LINE: ReadonlySet<RetailScreen> = new Set<RetailScreen>([...[...FORM_SCREENS].filter((s) => s !== 'restock'), 'creditSales', 'profit', 'salesAnalysis', 'salesHistory', 'cashSummary', 'closeDay', 'sale', 'stocktake', 'products', 'catalogue', 'categories', 'labels', 'orders', 'quotations']);
+
+/**
  * Shows its children only when the session may use the screen; otherwise nothing of the screen. The page and its title are the one
  * frame of every page (PageFrame.tsx, issue #1505): the title is in sight at the same place on a phone and a laptop.
  */
@@ -192,6 +199,7 @@ export function Gate({ screen, title, tag, children, head, settings = false }: {
       {/* The days and the small icon buttons (Export, Group by) stand beside the title, wherever they are drawn (#1159, #1507). */}
       <ReportToolsPlace>
         <PlacedTitle title={tag ? <>{title} {tag}</> : title}>{head}</PlacedTitle>
+        {!NO_SAVED_LINE.has(screen) && <SavedReportNotice report="other" />}
         {children}
       </ReportToolsPlace>
     </main>

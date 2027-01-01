@@ -8,6 +8,7 @@ import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { PageColumns } from '../../../app/ui/PageFrame';
 import { PageDays, reportChoices, shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { allPlaces } from '../page-scope';
@@ -134,14 +135,14 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
     return (
       <>
         {daysButton}
-        {query.error ? <Problem error={query.error} retry={() => void query.refetch()} /> : <p className="loading">Loading</p>}
+        {query.error ? <Problem error={query.error} retry={() => void query.refetch()} /> : <Loading />}
       </>
     );
   }
   const failed = query.error ? <Problem error={query.error} /> : null;
 
   if (id !== null) {
-    if (!record) return <p className="loading">Loading</p>;
+    if (!record) return <Loading />;
     const title = words(record).title;
     const crumbs = [...(on ? [{ key: 'on', label: dayName(on, today) }] : []), { key: 'record', label: title }];
     return (

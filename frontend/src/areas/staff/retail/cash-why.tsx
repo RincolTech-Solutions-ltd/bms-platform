@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { businessToday, retail, type CashDailyRow, type CashGapCause } from '../../../api/retail';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { Amounts } from '../../../components/Amounts';
+import { Loading } from '../../../components/states';
 import { useOptionalStaff, useStaff } from '../context';
 import { CASH_WHY, dayClosing, dayInOut, gapFix, looksWrong, signalWords } from './cash-state';
 import { canUse } from './permissions';
@@ -93,7 +94,7 @@ export function CashWhyScreen() {
     <Gate screen="cashWhy" title="Why the cash looks wrong">
       <p className="hint" data-tour="cash-why-day">{where.branch ? `${shopName(where.branch)}, ${showDate(where.day)}` : 'Open it from a day of the Cash book.'}</p>
       <div className="stack" data-tour="cash-why-result">
-        {answer.isPending && where.branch !== '' && <p className="loading">Loading</p>}
+        {answer.isPending && where.branch !== '' && <Loading />}
         <Problem error={answer.error} />
         {how && <p><Amounts>{how}</Amounts></p>}
         {data && signals.length === 0 && (below ? (

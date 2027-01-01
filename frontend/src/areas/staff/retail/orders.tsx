@@ -10,7 +10,7 @@ import { businessToday, retail, type Product } from '../../../api/retail';
 import { retailOrders, type Delivered, type Order, type OrderQuery, type OrderSource } from '../../../api/retail-orders';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { EmptyState } from '../../../components/states';
+import { EmptyState, Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { ClearForm, SentEarlier } from './clear-form';
 import { newIdempotencyKey, usePersistedDraft } from './idempotency';
@@ -544,7 +544,7 @@ export function OrdersPage() {
       <div data-tour="orders-list">
         <SearchBox id="search-orders" label="Order number, name or phone" search={search} fetching={fetching} count={list.data ? items.length : undefined} more={list.hasNextPage} />
         {showing}
-        {list.isPending && list.fetchStatus !== 'idle' && <p className="loading">Loading</p>}
+        {list.isPending && list.fetchStatus !== 'idle' && <Loading />}
         <Problem error={list.error ?? board.error} />
         {list.data && (
           <SearchResults fetching={fetching}>

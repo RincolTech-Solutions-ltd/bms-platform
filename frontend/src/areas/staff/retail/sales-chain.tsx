@@ -5,6 +5,7 @@ import { ListRow } from '../../../app/ui/ListRow';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
+import { Loading } from '../../../components/states';
 import {
   ALL_LEVELS, LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, periodOf, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
   type ChainLevel, type ChainList, type OpenGroups, type Selection,
@@ -304,7 +305,7 @@ function LinesUnder({ sel, group, filter, enabled, renderLines }: {
   if (error || isFetchNextPageError) {
     return <Problem error={error ?? query.error} retry={() => void (isFetchNextPageError ? fetchNextPage() : query.refetch())} />;
   }
-  if (!query.data || query.isPlaceholderData || hasNextPage) return <p className="loading">Loading</p>;
+  if (!query.data || query.isPlaceholderData || hasNextPage) return <Loading />;
   return <>{renderLines(sel, group, new Set(items.map((g) => g.key ?? '')))}</>;
 }
 
@@ -411,7 +412,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
           </>
         );
       }
-      return <>{place}<p className="loading">Loading</p></>;
+      return <>{place}<Loading /></>;
     }
     const here = selectGroup(sel, level, group ?? periodOf(chosenKey));
     // Issue #970: a way of paying that sold nothing here and only took in credit payments opens onto no sales.
@@ -425,7 +426,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   const error = shownError(query);
   // Said while the groups load too, so an export of the list never takes the last days or shop.
   const place = <Here onHere={shared.onHere} level={level} sel={sel} />;
-  if (query.isPending && query.fetchStatus !== 'idle') return <>{place}<p className="loading">Loading</p></>;
+  if (query.isPending && query.fetchStatus !== 'idle') return <>{place}<Loading /></>;
   if (error) {
     return (
       <>

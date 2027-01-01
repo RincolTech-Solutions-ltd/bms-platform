@@ -12,6 +12,7 @@ import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { retail, type Advance, type AdvanceReport, type Repayment, type RepaymentListed } from '../../../api/retail';
+import { Loading } from '../../../components/states';
 import { REPAYMENT_ORDER } from './list-chain-state';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
@@ -108,13 +109,12 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
   const bad = draft.principal.trim() !== '' && minor === null;
   const wrong = left && bad;
   const entry = useEntryDate(branchId, day, draft.dateReason, false, useOwnDay(key));
-  // Issue #1055 (ADR-152): offline, or when the network drops, the advance is kept on the phone and dated the day it was made.
+  // Issue #1055 (ADR-152): offline, or when the network drops, the advance is kept on the phone, dated the day it was made or the earlier day chosen here (issue #1864).
   const entries = useEntrySave();
   useFromTheTop(entries.kept);
   const partyName = (parties.data ?? []).find((p) => p.id === draft.partyId)?.name;
   const built = {
-    // Offline the date is hidden and the phone's day is used, so no day left in the draft goes unseen (review of #1057).
-    branch_id: branchId, ...(entries.offlineMode ? {} : dateFields(entry)), party_id: draft.partyId, principal_minor: minor ?? 0,
+    branch_id: branchId, ...dateFields(entry), party_id: draft.partyId, principal_minor: minor ?? 0,
     ...(draft.takenById ? { taken_by_party_id: draft.takenById } : {}), ...(draft.purpose.trim() ? { purpose: draft.purpose.trim() } : {}),
     // Issue #1055 (ADR-154): the advance's temporary id is the form's key, new after each save, so a repayment kept on the
     // phone before the advance is sent names it, and the server resolves it.
@@ -170,8 +170,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       onSaved?.(saved);
     },
   }), { blocked: () => blocked, dayNow, what });
-  // Offline the date is the phone's (ADR-067 decision 13), so the owner's earlier day and its reason are not asked.
-  const blocked: boolean = draft.partyId === '' || minor === null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
+  const blocked: boolean = draft.partyId === '' || minor === null || (entry.reasonMissing && !again) || save.isPending;
   const update = (patch: Partial<AdvanceDraft>) => setDraft((d) => ({ ...d, ...patch }));
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   const thisEntry = { save, formKey: key, onClear: () => { discard(); save.reset(); }, children: 'This is a new advance' };
@@ -179,7 +178,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="advance" />}
-      {!entries.offlineMode && <DateField id="advance-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} ask={askDay} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />}
+      <DateField id="advance-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} ask={askDay} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />
       <PartyPicker
         id="advance-party" keeps label="Who is the advance for?" parties={parties.data ?? []} loading={parties.data === undefined} load={parties} kinds={[...ADVANCE_KINDS]} listed={[...ADVANCE_KINDS]} value={draft.partyId}
         onChange={(partyId) => update({ partyId })} thing="person or company" things="people or companies" noneLabel="Choose who it is for"
@@ -258,8 +257,8 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const bad = draft.amount.trim() !== '' && problem !== null;
   const wrong = left && bad;
   const entry = useEntryDate(branchId, day, draft.dateReason, false, useOwnDay(key));
-  const newTime = newTimeWords(useChanging(key), entries.offlineMode ? today : entry.day, today);
-  const built = { branch_id: branchId, amount_minor: amountOrNull(draft.amount) ?? 0, method: draft.method, ...(entries.offlineMode ? {} : dateFields(entry, 'paid_on')) };
+  const newTime = newTimeWords(useChanging(key), entry.day, today);
+  const built = { branch_id: branchId, amount_minor: amountOrNull(draft.amount) ?? 0, method: draft.method, ...dateFields(entry, 'paid_on') };
   const again = sentAs<typeof built>(key, draft);
   const what = `The repayment${advance ? ` on ${advance.advance_no ?? 'the advance'} of ${advance.party_name ?? ''}`.trimEnd() : ''}`;
   // success-screen: the Saved panel replaces the form
@@ -292,7 +291,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       onSaved?.(saved, advance ?? { id: draft.advanceId });
     },
   }), { blocked: () => blocked, dayNow, what });
-  const blocked: boolean = problem !== null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
+  const blocked: boolean = problem !== null || (entry.reasonMissing && !again) || save.isPending;
   const update = (patch: Partial<RepaymentDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // Another advance chosen here is that advance's page: what is typed goes there with its key.
   const choose = (id: string) => {
@@ -335,7 +334,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       {advance && <p className="hint">Still owed on this advance: <Amounts>{money(advance.balance_minor ?? 0)}</Amounts>.</p>}
       {sent > 0 && <SentNotRead minor={sent} />}
       {wrong && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
-      {!entries.offlineMode && <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} ask={askDay && newTime === undefined} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />}
+      <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} ask={askDay && newTime === undefined} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />
       <p className="hint">The money goes into this shop's till or account.</p>
       <Problem error={save.error} />
       <UnsureEntry {...thisEntry} note={dayNote(again ?? built, day, today, entries.offlineMode, 'paid_on')} />
@@ -588,7 +587,7 @@ function AdvanceDetail({ id, onClose, onVoided }: { id: string; onClose: () => v
     <>
       <DrillTrail crumbs={[{ key: id, label: advance.data?.advance_no ?? 'Advance' }]} onRoot={toList} onJump={() => undefined} backButton={false} />
       {advance.isError && <Problem error={advance.error} />}
-      {advance.isPending && <p className="loading">Loading</p>}
+      {advance.isPending && <Loading />}
       {advance.data && <AdvanceDetailView advance={advance.data} contact={contactOf(advance.data.party_id)} onVoided={onVoided} />}
     </>
   );
@@ -633,7 +632,7 @@ export function PersonOwes({ person, contact, advances, onOpen }: { person: Pers
       {contact && <p className="hint">{contact}</p>}
       <ContactLinks contact={contact} name={person.party_name} />
       {advances.isError && !advances.data && <Problem error={advances.error} />}
-      {advances.isPending && <p className="loading">Loading</p>}
+      {advances.isPending && <Loading />}
       {theirs.length > 0 && (
         <Card title="Advances still owing">
           <RowList label="Advances still owing">
@@ -660,7 +659,7 @@ function Outstanding({ onOpen }: { onOpen: (id: string) => void }) {
     <section className="advance-owed" aria-label="Outstanding advances">
       {who !== null && <DrillTrail crumbs={[{ key: who, label: person?.party_name ?? 'Person' }]} onRoot={closeWho} onJump={() => undefined} backButton={false} />}
       {report.isError && <Problem error={report.error} />}
-      {(report.isPending || (who !== null && report.data && !person)) && <p className="loading">Loading</p>}
+      {(report.isPending || (who !== null && report.data && !person)) && <Loading />}
       {report.data && who === null && <OutstandingView report={report.data} onWho={(id) => { place.leave(); openWho(id); }} />}
       {person && <PersonOwes person={person} contact={contactOf(person.party_id)} advances={advances} onOpen={onOpen} />}
     </section>
