@@ -43,10 +43,13 @@ public final class LevelsAddUp {
             return 0;
         }
         String level = chain.getFirst();
-        String query =
-                filters.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue()).collect(Collectors.joining("&"));
+        String query = filters.entrySet().stream()
+                .map(e -> e.getKey() + "=" + e.getValue())
+                .collect(Collectors.joining("&"));
         JsonNode answer = read.apply(level, query);
-        assertThat(answer.path("has_more").asBoolean()).as("every row is in hand").isFalse();
+        assertThat(answer.path("has_more").asBoolean())
+                .as("every row is in hand")
+                .isFalse();
         long sum = 0;
         int opened = 0;
         for (JsonNode group : answer.get("items")) {

@@ -475,8 +475,8 @@ class RetailGroupedStockPurchasesIT extends IntegrationTest {
         buy("credit", "2026-10-05", supplier, p2, 2_000, hq, "1");
         String chain = "branch,year,month,day,supplier,category,item";
         int opened = LevelsAddUp.walk(
-                (level, filters) ->
-                        body(api.get("/purchases/summary?group_by=" + chain + "&level=" + level + "&" + filters, ADMIN)),
+                (level, filters) -> body(
+                        api.get("/purchases/summary?group_by=" + chain + "&level=" + level + "&" + filters, ADMIN)),
                 List.of(chain.split(",")),
                 "total_minor");
         assertThat(opened).isGreaterThan(20);
