@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (issue #1861). Amends ADR-228 and its amendment of 2026-12-27 (issue #1614) and ADR-236 (the Cash book).
+Accepted (issue #1861; amended 2027-01-01 by issue #1868, the cash lists). Amends ADR-228 and its amendment of 2026-12-27 (issue #1614) and ADR-236 (the Cash book).
 
 ## Context
 
@@ -54,11 +54,28 @@ How the reports of a business open is not a habit of one phone. It is how that b
 - The newest year, month and day stay first. The old app listed January first.
 - The Cash book on the levels reads a year of days where it read one: one answer, for three shops about 870 kB, 85 kB zipped, 2 seconds on a 3G
   line and under one on a slow 4G line, before the server's own time. Older days are behind the days button.
-- **The cash lists open as before for now:** Expenses, the Expenses report, Shop savings, Banking, Cash withdrawals, Advances and
-  Repayments. Their screens read every record, 200 at a time. Four years of three shops is 19 to 75 requests, 11 to 43 seconds on a 3G line, so they
-  follow once the server adds up their steps.
+- **The cash lists follow (issue #1868, amendment below):** Expenses, the Expenses report, Shop savings, Banking, Cash withdrawals, Advances and
+  Repayments. Read record by record, four years of three shops were 19 to 75 requests, 11 to 43 seconds on a 3G line, so their steps are added
+  up on the server.
 - Daily profit opens as before. Its server answer is a row for each day and shop over at most 366 days, so years of it need the server to
   add up by shop, year and month, as All sales does. Until then All sales with Profit chosen gives the profit on each row of the same steps.
 - The Banking report, Sales analysis, Margins, Credit control, the Orders report, Stock health and Controls have no levels of shop,
   year and month, so they open as before. Business evaluation already goes from the year down.
 - To undo it for a business, choose Day by day on the same card.
+
+## Amendment (2027-01-01, issue #1868): the cash lists open on the steps too
+
+1. **The seven cash lists follow decision 3:** Expenses, the Expenses report, Shop savings, Banking, Cash withdrawals, Advances (All
+   advances, where a business on the levels now starts; Who owes and Still owing are one tap away) and Repayments. Decisions 4 to 8 hold for
+   them as written: the shops first, All first, one step a screen, a name and one amount a row, nothing kept on the phone, an address with no
+   `by` means the steps, a link that names a day opens that day, and `reportPage` around each page.
+2. **The server adds up each step:** `GET /retail/reports/cash/steps` with the list, the level and what was opened above, each row with its
+   count, what was voided and what came from the old app apart, and its total. It reads what the list itself would show the person: their
+   business, the shops where they may read the cash book, and the till (ADR-055). A voided record is in no total. A savings row has no total
+   where the person may not see one of its amounts (ADR-115), rather than a part of it. The nil id is the key of records that name no person,
+   category or item, and opens them. No migration: the lists' own tables and indexes serve it.
+3. **The records are read only at the last step,** with the list's own route, narrowed by the shop, the days, the category and the item
+   opened above (the person is narrowed on the phone, except for repayments). Nothing reads every record of a list any more on the steps.
+4. **The orders:** Expenses shop, year, month, category, day (the item on offer in Group by); Repayments shop, year, month, person, day;
+   the others shop, year, month, day, with the person for the owner's Banking, Withdrawals and Savings as before. Still owing keeps its own
+   view, Largest first, as the records are few and all in hand.

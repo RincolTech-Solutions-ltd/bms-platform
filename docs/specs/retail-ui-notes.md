@@ -3353,7 +3353,10 @@ ADR-242, FR-RET-149.
 
 - **The setting** is on Retail settings, How reports open: "By shop, year, month and day" or "Day by day, this week". It is the business's, for everyone.
 - **Which reports:** All sales, Credit sales, Past purchases, Past usage and damage, and the Cash book (the last 12 months; a row shows the
-  last closing, each shop's own added together, or Not counted). The cash lists open as before for now and follow once the server adds up their steps.
+  last closing, each shop's own added together, or Not counted). Issue #1868: the seven cash lists too (Expenses, the Expenses report,
+  Shop savings, Banking, Cash withdrawals, Advances on All advances, Repayments), each step added up on the server
+  (`GET /retail/reports/cash/steps`, `cash-steps.tsx`) and the records read only at the last step, narrowed by the path. Expenses go
+  shop, year, month, category, day; Repayments shop, year, month, person, day; the rest shop, year, month, day. Still owing keeps its own view.
 - **The screen of a level** is the way back, the level's name with what it covers, All, and the rows, each a name and one amount. Counts are in the records.
 - **Behind the small buttons:** Group by (with Day by day), Filter (Sales or Profit too), Export, and on a long level the search. No days button while every day is shown.
 - **For the visit, in the address:** `by`, `show`, `order`, `days`, and `as=flat` for the flat list. Nothing is kept on the phone. An address with no view is the levels; the menu's link to the open report starts it at its first level.

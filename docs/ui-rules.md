@@ -843,7 +843,7 @@ back to what opened it.
     so the page adds up the rows it holds; Day by day is the first choice of Group by, and rules 42 and 50 hold for the levels behind it.
     A person who saved their own order of levels and never chose the view opens on those levels instead, on every day, All first on every
     level (issue #1614, ADR-228 amendment); Day by day chosen is kept (`opensOnLevels`, `opensWide` in `remembered.ts`).
-    Where the business chose to open its reports by the levels (issue #1861, ADR-259, `useReportsByLevels`), All sales, Credit sales, Past purchases, Past usage and the Cash book follow its choice instead (the cash lists follow later): the first level, every
+    Where the business chose to open its reports by the levels (issue #1861, ADR-259, `useReportsByLevels`), All sales, Credit sales, Past purchases, Past usage, the Cash book and the seven cash lists (issue #1868, their steps added up on the server) follow its choice instead: the first level, every
     day, nothing kept on the phone. The first level is the shops for whoever may see more than one, also with one shop chosen at the top
     (`useReportShops`), and the picker then says every shop (`useCountsEveryShop`). A row there is a name and one amount, and only the level's name stands
     over the rows (`LevelHead`); `Covers` joins it when the person narrowed the days or the figures are not everybody's.

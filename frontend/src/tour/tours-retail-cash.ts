@@ -276,13 +276,14 @@ export const bankingPage: Tour = {
   // Version 4: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   // Version 5: the button says its name in the bar at the bottom, no round + any more (issue #1506).
   // Version 6: the days are one button beside the title (issue #1507).
-  // Version 7: the total and the newest day first, and Void inside the record (issue #1513).
-  version: 7,
+  // Version 7: the total and the newest day first, and Void inside the record (issue #1513). Version 8: says nothing of what the list
+  // opens on, since the business chooses it (issue #1868).
+  version: 8,
   audience: (me) => held(me, BANKING),
   autoStart: false,
   page: '/staff/retail/banking',
   steps: [
-    step({ id: 'records', target: 'banking-records', needs: [CASHBOOK_READ], optional: true, title: 'Banking records', body: 'The total of the days comes first, then the newest day and a row for each earlier day. Tap a row to open it. Choose other days beside the title. Tap the Group by icon beside the days to see what was banked by year, month or shop. For a mistake, open the record, tap Void at its end and give the reason.' }),
+    step({ id: 'records', target: 'banking-records', needs: [CASHBOOK_READ], optional: true, title: 'Banking records', body: 'Each row is a record, a day, a shop, a year or a month, with what was banked. Tap a row to open it. Tap the Group by icon at the right for day by day, or to go by shop, year and month. For a mistake, open the record, tap Void at its end and give the reason.' }),
     step({ id: 'add', target: 'banking-add-link', title: 'Add banking', body: 'Tap Add banking at the bottom to record cash you took to the bank.' }),
     step({ id: 'report', target: 'banking-report-link', optional: true, title: 'See it by day', body: 'Tap Banking report to compare, day by day, what was expected with what was banked.' }),
   ],
@@ -326,13 +327,14 @@ export const expensesPage: Tour = {
   // Version 7: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   // Version 8: the button says its name in the bar at the bottom, no round + any more (issue #1506).
   // Version 9: the days are one button beside the title (issue #1507).
-  // Version 10: the total and the newest day first, and Edit and Delete inside the expense (issue #1513).
-  version: 10,
+  // Version 10: the total and the newest day first, and Edit and Delete inside the expense (issue #1513). Version 11: says nothing of
+  // what the list opens on, since the business chooses it (issue #1868).
+  version: 11,
   audience: (me) => held(me, EXPENSE_RECORD),
   autoStart: false,
   page: '/staff/retail/expenses',
   steps: [
-    step({ id: 'records', target: 'expense-records', needs: [CASHBOOK_READ], optional: true, title: 'Expense records', body: 'The total of the days comes first, then the newest day and a row for each earlier day. Tap a row to open it. Choose other days beside the title. Tap the Group by icon beside the days to see what was spent by year, month, category or shop. For a mistake, open the expense and tap Edit or Delete at its end.' }),
+    step({ id: 'records', target: 'expense-records', needs: [CASHBOOK_READ], optional: true, title: 'Expense records', body: 'Each row is an expense, a day, a shop, a year, a month or a category, with what was spent. Tap a row to open it. Tap the Group by icon at the right for day by day, or to go by shop, year, month and category. For a mistake, open the expense and tap Edit or Delete at its end.' }),
     step({ id: 'add', target: 'expense-add-link', title: 'Add expense', body: 'Tap Add expense at the bottom to record money spent. The form opens on its own page.' }),
     step({ id: 'report', target: 'expenses-report-link', optional: true, title: 'The report', body: 'Tap Expenses report to see what was spent in the order you choose, or the totals by category, item, shop or month.' }),
     step({ id: 'lists', target: 'expenses-lists-link', needs: [EXPENSE_MANAGE, CASHBOOK_READ], optional: true, title: 'Change what you can pick', body: 'Tap Expense lists to add a category or an item.' }),
@@ -362,15 +364,16 @@ export const expensesReportPage: Tour = {
   // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   // Version 7: the button says its name in the bar at the bottom, no round + any more (issue #1506).
   // Version 8: the days are one button beside the title (issue #1507).
-  // Version 9: up to 31 days are listed themselves, with no year and month first (issue #1837).
-  version: 9,
+  // Version 9: up to 31 days are listed themselves, with no year and month first (issue #1837). Version 10: says nothing of what the
+  // report opens on, and passes over the days button where there is none, since the business chooses how it opens (issue #1868).
+  version: 10,
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
   page: '/staff/retail/expenses-report',
   steps: [
-    step({ id: 'window', target: 'expenses-report-window', title: 'Choose the days', body: 'Tap here to choose the days. Only the expenses of those days show below.' }),
+    step({ id: 'window', target: 'expenses-report-window', optional: true, title: 'Choose the days', body: 'Tap here to choose the days. Only the expenses of those days show below.' }),
     step({ id: 'view', target: 'expenses-report-view', title: 'Totals', body: 'Tap the Totals icon (the sum sign) for the totals by category, item, shop or month. Tap it again to come back to the records.' }),
-    step({ id: 'rows', target: 'expenses-report-rows', title: 'The expenses', body: 'Tap a day, then a category, to see those expenses. With more than 31 days you choose the year and the month first. All shows everything at that level. Tap a name in the line at the top, or All, to go back up. Tap the Group by icon beside Totals to choose what comes first. On a laptop, or under More choices, move a level up or down, take one out or put it back.' }),
+    step({ id: 'rows', target: 'expenses-report-rows', title: 'The expenses', body: 'Tap a row to go one step down, a shop, a year, a month, a category or a day, to those expenses. All shows everything at that step. Tap a name in the line at the top, or All, to go back up. Tap the Group by icon beside Totals to choose what comes first. On a laptop, or under More choices, move a level up or down, take one out or put it back.' }),
     step({ id: 'record', target: 'expenses-report-add', needs: [EXPENSE_RECORD], optional: true, title: 'Add expense', body: 'Tap Add expense at the bottom to record a new expense.' }),
   ],
 };
@@ -394,13 +397,14 @@ export const withdrawalsPage: Tour = {
   // Version 4: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   // Version 5: the button says its name in the bar at the bottom, no round + any more (issue #1506).
   // Version 6: the days are one button beside the title (issue #1507).
-  // Version 7: the total and the newest day first, and Void inside the record (issue #1513).
-  version: 7,
+  // Version 7: the total and the newest day first, and Void inside the record (issue #1513). Version 8: says nothing of what the list
+  // opens on, since the business chooses it (issue #1868).
+  version: 8,
   audience: (me) => held(me, WITHDRAWAL),
   autoStart: false,
   page: '/staff/retail/withdrawals',
   steps: [
-    step({ id: 'records', target: 'withdrawal-records', needs: [CASHBOOK_READ], optional: true, title: 'Withdrawal records', body: 'The total of the days comes first, then the newest day and a row for each earlier day. Tap a row to open it. Choose other days beside the title. Tap the Group by icon beside the days to see what was taken out by year, month or shop. For a mistake, open the record, tap Void at its end and give the reason.' }),
+    step({ id: 'records', target: 'withdrawal-records', needs: [CASHBOOK_READ], optional: true, title: 'Withdrawal records', body: 'Each row is a record, a day, a shop, a year or a month, with what was taken out. Tap a row to open it. Tap the Group by icon at the right for day by day, or to go by shop, year and month. For a mistake, open the record, tap Void at its end and give the reason.' }),
     step({ id: 'add', target: 'withdrawal-add-link', title: 'Add withdrawal', body: 'Tap Add withdrawal at the bottom to record cash taken from the bank.' }),
   ],
 };
@@ -428,14 +432,15 @@ export const advancesPage: Tour = {
   // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   // Version 7: the button says its name in the bar at the bottom, no round + any more (issue #1506).
   // Version 8: the days are one button beside the title (issue #1507).
-  // Version 9: opens on who owes, a row for each person (issue #1513).
-  version: 9,
+  // Version 9: opens on who owes, a row for each person (issue #1513). Version 10: says nothing of what the page opens on, since the
+  // business chooses it (issue #1868).
+  version: 10,
   audience: (me) => held(me, ADVANCE_CREATE) || held(me, ADVANCE_REPAY),
   autoStart: false,
   page: '/staff/retail/advances',
   steps: [
-    step({ id: 'show', target: 'advance-show', needs: [CASHBOOK_READ], optional: true, title: 'Show', body: 'Who owes lists each person with what they owe. Still owing lists every advance with a balance. All advances and Repayments show the days you choose beside the title.' }),
-    step({ id: 'body', target: 'advance-body', title: 'The advances', body: 'The total comes first, then a row for each. Tap a person to call them or to see their advances. Tap an advance to see its repayments, then tap Repay at the bottom when money comes back.' }),
+    step({ id: 'show', target: 'advance-show', needs: [CASHBOOK_READ], optional: true, title: 'Show', body: 'Who owes lists each person with what they owe. Still owing lists every advance with a balance. All advances and Repayments go by shop, year, month and day, or day by day.' }),
+    step({ id: 'body', target: 'advance-body', title: 'The advances', body: 'Each row is a person, an advance, or a shop, year, month or day with what it comes to. Tap a person to call them or to see their advances. Tap an advance to see its repayments, then tap Repay at the bottom when money comes back.' }),
     step({ id: 'add', target: 'advance-add-link', needs: [ADVANCE_CREATE], optional: true, title: 'New advance', body: 'Tap New advance at the bottom to pay out a new advance.' }),
     step({ id: 'repay', target: 'advance-repay-row', needs: [ADVANCE_REPAY], unless: [ADVANCE_CREATE], optional: true, title: 'Repay an advance', body: 'Tap Repay an advance when money comes back on an advance.' }),
   ],
@@ -530,13 +535,14 @@ export const savingsPage: Tour = {
   // Version 5: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   // Version 6: the button says its name in the bar at the bottom, no round + any more (issue #1506).
   // Version 7: the days are one button beside the title (issue #1507).
-  // Version 8: the total and the newest day first, and Void inside the record (issue #1513).
-  version: 8,
+  // Version 8: the total and the newest day first, and Void inside the record (issue #1513). Version 9: says nothing of what the list
+  // opens on, since the business chooses it (issue #1868).
+  version: 9,
   audience: (me) => held(me, SAVINGS),
   autoStart: false,
   page: '/staff/retail/savings',
   steps: [
-    step({ id: 'records', target: 'savings-records', needs: [CASHBOOK_READ], optional: true, title: 'Savings records', body: 'The total of the days comes first, then the newest day and a row for each earlier day. Tap a row to open it. Choose other days beside the title. Tap the Group by icon beside the days to see what was set aside by year, month or shop. For a mistake, open the record, tap Void at its end and give the reason.' }),
+    step({ id: 'records', target: 'savings-records', needs: [CASHBOOK_READ], optional: true, title: 'Savings records', body: 'Each row is a record, a day, a shop, a year or a month, with what was set aside. Tap a row to open it. Tap the Group by icon at the right for day by day, or to go by shop, year and month. For a mistake, open the record, tap Void at its end and give the reason.' }),
     step({ id: 'add', target: 'savings-add-link', title: 'Add savings', body: 'Tap Add savings at the bottom to set money aside for a day.' }),
   ],
 };
