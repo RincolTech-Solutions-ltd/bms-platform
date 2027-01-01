@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { Link, createLazyRoute, useParams } from '@tanstack/react-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
 import { agencyApi, type AgencyCount, type AgencyDay } from '../../../api/agency';
 import { showDate, showWhen } from '../../../api/business-day';
@@ -12,7 +12,7 @@ import { formatMinor } from '../../../components/money';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { Problem } from '../retail/ui';
-import { Answer } from './today';
+import { Answer, CountForm } from './today';
 import { answerWords, mayCount, maySeeAll, monthOf, purposeWords } from './state';
 
 // The days of agent banking (issue #1878, ADR-260, FR-AGB-06 and FR-AGB-07): a row a day with short or over and who closed, the month's
@@ -36,10 +36,10 @@ export function AgencyDays() {
   const list = read.data;
   const m = (v: number) => (list ? formatMinor(v, list.currency) : '');
   return (
-    <main>
+    <main data-tour="agency-days">
       <PageTitle title="Agent banking days" note={maySeeAll(me) ? undefined : 'Your own days'}>
         <button type="button" className="btn-sm" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Month before">{'<'}</button>
-        <span>{monthWords(month)}</span>
+        <span data-tour="agency-month">{monthWords(month)}</span>
         {month < monthOf(today) && <button type="button" className="btn-sm" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Month after">{'>'}</button>}
       </PageTitle>
       <Problem error={read.error} />
@@ -90,12 +90,30 @@ function CountBlock({ title, count, currency }: { title: string; count: AgencyCo
   );
 }
 
+/** One quiet link under a count, for whoever the server lets put it right (FR-AGB-05). */
+function FixLink({ kind, show, onFix }: { kind: 'morning' | 'evening'; show: boolean; onFix: (k: 'morning' | 'evening') => void }) {
+  if (!show) return null;
+  return <button type="button" className="btn-link" data-tour="agency-day-fix" onClick={() => onFix(kind)}>{`Put the ${kind} count right`}</button>;
+}
+
 function DayDetail({ day }: { day: AgencyDay }) {
+  const queryClient = useQueryClient();
+  const [fixing, setFixing] = useState<'morning' | 'evening' | null>(null);
   const m = (v: number) => formatMinor(v, day.currency);
+  const fixed = fixing && day[fixing];
+  if (fixing && fixed) {
+    const done = (d: AgencyDay) => {
+      queryClient.setQueryData(['agency', 'day-page', day.day_id], d);
+      void queryClient.invalidateQueries({ queryKey: ['agency'] });
+      setFixing(null);
+    };
+    return <CountForm day={day} kind={fixing} revision={fixed.revision} onDone={done} />;
+  }
   return (
     <div className="stack">
       {day.evening ? <Answer day={day} /> : <p className="alert alert-info" role="status">Not closed: the evening was never counted.</p>}
       {day.morning && <CountBlock title="Morning" count={day.morning} currency={day.currency} />}
+      <FixLink kind="morning" show={!!day.morning && day.may_correct_morning} onFix={setFixing} />
       {day.movements.length > 0 && (
         <section className="stack" aria-label="Money put in or taken out">
           <h2>Money put in or taken out</h2>
@@ -110,17 +128,17 @@ function DayDetail({ day }: { day: AgencyDay }) {
         </section>
       )}
       {day.evening && <CountBlock title="Evening" count={day.evening} currency={day.currency} />}
+      <FixLink kind="evening" show={!!day.evening && day.may_correct_evening} onFix={setFixing} />
     </div>
   );
 }
 
-export function AgencyDayPage() {
+export function AgencyDayPage({ dayId }: { dayId: string }) {
   const { me } = useStaff();
-  const { dayId } = useParams({ strict: false }) as { dayId?: string };
-  const read = useQuery({ queryKey: ['agency', 'day-page', dayId], queryFn: () => agencyApi.day(dayId ?? ''), enabled: !!dayId && mayCount(me) });
+  const read = useQuery({ queryKey: ['agency', 'day-page', dayId], queryFn: () => agencyApi.day(dayId), enabled: mayCount(me) });
   if (!mayCount(me)) return <NoAccess what="this day" />;
   return (
-    <main>
+    <main data-tour="agency-day">
       <PageTitle title={read.data ? showDate(read.data.business_date) : 'Agent banking day'} />
       <Problem error={read.error} />
       {read.data && <DayDetail day={read.data} />}
@@ -129,4 +147,11 @@ export function AgencyDayPage() {
 }
 
 export const Route = createLazyRoute('/staff/agency/days')({ component: AgencyDays });
-export const DayRoute = createLazyRoute('/staff/agency/days/$dayId')({ component: AgencyDayPage });
+const dayRoute = getRouteApi('/staff/agency/days/$dayId');
+
+function AgencyDayRoutePage() {
+  const { dayId } = dayRoute.useParams();
+  return <AgencyDayPage key={dayId} dayId={dayId} />;
+}
+
+export const DayRoute = createLazyRoute('/staff/agency/days/$dayId')({ component: AgencyDayRoutePage });

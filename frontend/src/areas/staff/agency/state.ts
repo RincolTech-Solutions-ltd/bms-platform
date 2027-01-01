@@ -74,6 +74,12 @@ export function startingAmounts(day: AgencyDay, kind: 'morning' | 'evening'): { 
   return { cash: from?.cash_minor ?? null, floats };
 }
 
+/** What last evening counted on lines stopped since: not counted this morning, so not money lost. */
+export function stoppedSince(day: AgencyDay): { names: string[]; minor: number } {
+  const stopped = (day.hint?.floats ?? []).filter((f) => f.amount_minor > 0 && !day.lines.some((l) => l.id === f.line_id));
+  return { names: stopped.map((f) => f.name ?? 'A line'), minor: stopped.reduce((sum, f) => sum + f.amount_minor, 0) };
+}
+
 /** Cash plus every float, or null while one is still empty. */
 export function totalOf(cash: number | null, floats: Record<string, number | null>): number | null {
   if (cash === null) return null;

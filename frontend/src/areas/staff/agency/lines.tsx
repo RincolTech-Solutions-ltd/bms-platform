@@ -20,6 +20,7 @@ function LineRow({ line }: { line: AgencyLine }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(line.name);
   const [left, setLeft] = useState<number | null>(null);
+  const currency = useStaff().me.tenant_currency ?? 'UGX';
   const change = useMutation({
     mutationFn: (c: { name?: string; active?: boolean }) => agencyApi.changeLine(line.id, c),
     onSuccess: (l) => {
@@ -40,7 +41,7 @@ function LineRow({ line }: { line: AgencyLine }) {
       </div>
       {left !== null && left > 0 && (
         <p className="alert alert-info" role="status">
-          <Amounts>{`${formatMinor(left, 'UGX')} was on it at the last count. It is still counted this evening, and left out from tomorrow morning.`}</Amounts>
+          <Amounts>{`${formatMinor(left, currency)} was on it at the last count. It is still counted this evening, and left out from tomorrow morning.`}</Amounts>
         </p>
       )}
       <Problem error={change.error} />
@@ -67,11 +68,11 @@ export function LinesEditor({ first = false }: { first?: boolean }) {
     <section className="stack" aria-label="Banks and networks">
       {first && <p>Type each bank or mobile money network your counter holds a float on. Then count the cash and floats every morning and evening.</p>}
       {!first && (
-        <ul className="row-list">
+        <ul className="row-list" data-tour="agency-line-list">
           {(lines.data ?? []).map((l) => <LineRow key={l.id} line={l} />)}
         </ul>
       )}
-      <form className="stack" onSubmit={(e) => { e.preventDefault(); setTried(true); if (name.trim()) add.mutate(); }}>
+      <form className="stack" data-tour="agency-line-add" onSubmit={(e) => { e.preventDefault(); setTried(true); if (name.trim()) add.mutate(); }}>
         <Field
           label="Bank or network"
           required

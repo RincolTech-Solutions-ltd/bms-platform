@@ -29,6 +29,7 @@ import {
   nextStep,
   purposeWords,
   startingAmounts,
+  stoppedSince,
   totalOf,
   useAgencyLines,
 } from './state';
@@ -66,6 +67,7 @@ export function CountForm({ day, kind, revision, onDone }: { day: AgencyDay; kin
   });
   const hint = kind === 'morning' && revision === 0 ? day.hint : null;
   const differs = hint && total !== null && total !== hint.total_minor ? total - hint.total_minor : null;
+  const stopped = hint ? stoppedSince(day) : { names: [], minor: 0 };
   const needed = (v: number | null) => (v === null ? 'Type the amount, 0 if none' : null);
   const title = kind === 'morning' ? 'Morning count' : 'Evening count';
   return (
@@ -87,6 +89,11 @@ export function CountForm({ day, kind, revision, onDone }: { day: AgencyDay; kin
       {differs !== null && (
         <p className="alert alert-info" role="status">
           <Amounts>{`That is ${money(Math.abs(differs), day.currency)} ${differs < 0 ? 'less' : 'more'} than last evening's count.`}</Amounts>
+        </p>
+      )}
+      {stopped.minor > 0 && (
+        <p className="hint">
+          <Amounts>{`${stopped.names.join(' and ')} ${stopped.names.length > 1 ? 'were' : 'was'} stopped with ${money(stopped.minor, day.currency)} on ${stopped.names.length > 1 ? 'them' : 'it'}. It is no longer counted here, so that money is not missing.`}</Amounts>
         </p>
       )}
       <Problem error={save.error} />
@@ -207,15 +214,17 @@ function DayNow({ day, today }: { day: AgencyDay; today: string }) {
   const queryClient = useQueryClient();
   const [moving, setMoving] = useState(false);
   const [evening, setEvening] = useState(false);
-  const [fixing, setFixing] = useState(false);
+  const [fixing, setFixing] = useState<'morning' | 'evening' | null>(null);
   const done = (d: AgencyDay) => {
     queryClient.setQueryData(dayKey(d.branch_id, d.business_date === today ? undefined : d.business_date), d);
     void queryClient.invalidateQueries({ queryKey: ['agency'] });
     setMoving(false);
     setEvening(false);
-    setFixing(false);
+    setFixing(null);
   };
   const step = nextStep(day, today);
+  const fixed = fixing && day[fixing];
+  if (fixing && fixed) return <CountForm day={day} kind={fixing} revision={fixed.revision} onDone={done} />;
   if (step === 'morning') return <CountForm day={day} kind="morning" revision={0} onDone={done} />;
   if (step === 'close_yesterday') {
     return (
@@ -226,11 +235,10 @@ function DayNow({ day, today }: { day: AgencyDay; today: string }) {
     );
   }
   if (step === 'closed') {
-    if (fixing && day.evening) return <CountForm day={day} kind="evening" revision={day.evening.revision} onDone={done} />;
     return (
       <>
         <Answer day={day} />
-        {day.may_correct_evening && <button type="button" className="btn-ghost" onClick={() => setFixing(true)}>Put the count right</button>}
+        {day.may_correct_evening && <button type="button" className="btn-ghost" onClick={() => setFixing('evening')}>Put the count right</button>}
       </>
     );
   }
@@ -238,6 +246,7 @@ function DayNow({ day, today }: { day: AgencyDay; today: string }) {
   return (
     <div className="stack">
       <Figures rows={[{ label: 'Started with', value: money(day.sums.start_minor, day.currency) }]} />
+      {day.may_correct_morning && <button type="button" className="btn-link" onClick={() => setFixing('morning')}>Put the morning count right</button>}
       <Movements day={day} />
       <button type="button" className="btn" onClick={() => setMoving(true)}>Money put in or taken out</button>
       <MovementSheet day={day} open={moving} onClose={() => setMoving(false)} onDone={done} />
@@ -261,10 +270,10 @@ export function AgencyToday() {
   const owner = maySeeAll(me);
   const day = yesterday ? before.data : now.data;
   return (
-    <main>
+    <main data-tour="agency-today">
       <PageTitle title={AGENCY_NAME}>
-        <Link to="/staff/agency/days" className="btn-sm">Days</Link>
-        {owner && hasLines && <Link to="/staff/agency/lines" className="btn-sm">Banks and networks</Link>}
+        <Link to="/staff/agency/days" className="btn-sm" data-tour="agency-days-link">Days</Link>
+        {owner && hasLines && <Link to="/staff/agency/lines" className="btn-sm" data-tour="agency-lines-link">Banks and networks</Link>}
       </PageTitle>
       <NeedsInternet what="Counting" />
       <Problem error={lines.error ?? now.error ?? before.error} />

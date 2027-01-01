@@ -28,11 +28,12 @@ vi.mock('../../../api/agency', () => ({
     count: async (body: unknown, key: string) => { counted(body, key); return { ...today, morning: { revision: 1, cash_minor: 100000, floats: [], total_minor: 150000, counted_at: '', earlier: [] }, state: 'open', sums: { ...today.sums, start_minor: 150000 } }; },
     move: vi.fn(),
     days: vi.fn(),
-    day: vi.fn(),
+    day: async () => today,
   },
 }));
 
 const { AgencyToday } = await import('./today');
+const { AgencyDayPage } = await import('./days');
 
 const base = mockMe('owner') as Me;
 const owner = { ...base, permissions: [...(base.permissions ?? []), 'core.agency.count', 'core.agency.read_all'] } as Me;
@@ -52,15 +53,16 @@ const day = (over: Partial<AgencyDay> = {}): AgencyDay => ({
   ...over,
 });
 
-function open(me: Me) {
+function open(me: Me, at = '/staff/agency') {
   const root = createRootRoute({ component: () => <StaffContext.Provider value={{ me, branch: shop }}><Outlet /></StaffContext.Provider> });
   const router = createRouter({
     routeTree: root.addChildren([
       createRoute({ getParentRoute: () => root, path: '/staff/agency', component: AgencyToday }),
       createRoute({ getParentRoute: () => root, path: '/staff/agency/days', component: () => null }),
       createRoute({ getParentRoute: () => root, path: '/staff/agency/lines', component: () => null }),
+      createRoute({ getParentRoute: () => root, path: '/staff/agency/days/$dayId', component: () => <AgencyDayPage dayId="d1" /> }),
     ]),
-    history: createMemoryHistory({ initialEntries: ['/staff/agency'] }),
+    history: createMemoryHistory({ initialEntries: [at] }),
   });
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
 }
@@ -111,6 +113,48 @@ describe('agent banking Today', () => {
     const answer = await screen.findByRole('status', { name: '' });
     expect(answer.textContent).toBe('UGX 20,000 missing');
     expect(screen.getByText('Expected')).toBeTruthy();
+  });
+
+  // JUSTIFICATION-A3: three new cases the review asked for (#1879), each failing without its change.
+  it('FR-AGB-05: a wrong morning is put right from Today, the form filled with what was counted', async () => {
+    const morning = { revision: 1, cash_minor: 500000, floats: [{ line_id: 'l1', amount_minor: 50000 }], total_minor: 550000, counted_at: '', earlier: [] };
+    today = day({ state: 'open', morning, sums: { start_minor: 550000, put_in_minor: 0, taken_out_minor: 0, expected_minor: 550000 } });
+    open(counter);
+    expect(await screen.findByRole('button', { name: 'Count the evening' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Put the morning count right' })).toBeNull();
+    cleanup();
+    today = { ...today, may_correct_morning: true };
+    open(counter);
+    fireEvent.click(await screen.findByRole('button', { name: 'Put the morning count right' }));
+    expect(screen.getByRole('heading', { name: 'Put the morning count right' })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/Cash in hand/), { target: { value: '50000' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save the change/ }));
+    await waitFor(() => expect(counted).toHaveBeenCalledTimes(1));
+    expect(counted.mock.calls[0]?.[0]).toMatchObject({ kind: 'morning', revision: 1, cash_minor: 50000, floats: [{ line_id: 'l1', amount_minor: 50000 }] });
+  });
+
+  it('FR-AGB-05: on the Day page whoever the server allows puts the morning or the evening right', async () => {
+    const c = { revision: 2, cash_minor: 100000, floats: [{ line_id: 'l1', amount_minor: 0 }], total_minor: 100000, counted_at: '2026-12-16T05:00:00Z', earlier: [] };
+    today = day({ day_id: 'd1', state: 'closed', morning: { ...c, revision: 1 }, evening: c, may_correct_morning: true, may_correct_evening: true, sums: { start_minor: 100000, put_in_minor: 0, taken_out_minor: 0, expected_minor: 100000, counted_minor: 100000, difference_minor: 0, result: 'correct' } });
+    open(owner, '/staff/agency/days/d1');
+    expect(await screen.findByRole('button', { name: 'Put the morning count right' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Put the evening count right' }));
+    fireEvent.click(screen.getByRole('button', { name: /Save the change/ }));
+    await waitFor(() => expect(counted).toHaveBeenCalledTimes(1));
+    expect(counted.mock.calls[0]?.[0]).toMatchObject({ kind: 'evening', revision: 2, business_date: '2026-12-16', cash_minor: 100000 });
+    cleanup();
+    today = { ...today, may_correct_morning: false, may_correct_evening: false };
+    open(counter, '/staff/agency/days/d1');
+    expect(await screen.findByText('Evening')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /count right/ })).toBeNull();
+  });
+
+  it('FR-AGB-01: the morning after a line was stopped says its float is no longer counted, not missing', async () => {
+    today = day({ hint: { business_date: '2026-12-15', cash_minor: 100000, floats: [{ line_id: 'l1', amount_minor: 50000 }, { line_id: 'l2', name: 'Test Network B', amount_minor: 20000 }], total_minor: 170000 } });
+    open(counter);
+    await screen.findByRole('button', { name: /Save the morning count/ });
+    expect(document.body.textContent).toContain("That is UGX 20,000 less than last evening's count.");
+    expect(document.body.textContent).toContain('Test Network B was stopped with UGX 20,000 on it. It is no longer counted here, so that money is not missing.');
   });
 
   it('FR-AGB-07: the menu and the Money page show the row to the owner always and to a counter once a line exists', () => {
