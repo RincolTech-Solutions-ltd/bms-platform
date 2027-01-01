@@ -1,3 +1,4 @@
+import { LineTable } from '../../../app/ui/LineTable';
 import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { qtyWords } from './units-state';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -80,7 +81,11 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
   return (
     <fieldset data-testid="deliver-panel" {...typed.on}>
       <legend>Delivered</legend>
-      <p className="hint">Items <Amounts>{money(order.items_total_minor ?? 0)}</Amounts> and delivery <Amounts>{money(order.delivery_fee_minor ?? 0)}</Amounts>: <strong><Amounts>{money(order.total_minor ?? 0)}</Amounts></strong></p>
+      <Figures rows={[
+        { label: 'Items', value: money(order.items_total_minor ?? 0) },
+        { label: 'Delivery', value: money(order.delivery_fee_minor ?? 0) },
+        { label: 'Total', value: money(order.total_minor ?? 0), strong: true },
+      ]} />
       <HowPaid id={`pay-${order.id}`} ways={payChoicesFor(order)} value={form.choice} onChange={(choice) => setForm({ ...form, choice })} />
       <p className="hint" role="status">{PAY_CHOICES.find((c) => c.value === form.choice)?.label}.</p>
       {(form.choice === 'part' || form.choice === 'account') && (
@@ -217,12 +222,23 @@ export function OrderSummary({ order, branchName }: { order: Order; branchName?:
         {order.delivered_by ? `, taken by ${order.delivered_by}` : ''}
         {branchName ? <>, from <BranchLink branchId={order.branch_id}>{branchName}</BranchLink></> : ''}
       </p>
-      <ul style={{ listStyle: 'none', padding: 0 }}>
-        {(order.lines ?? []).map((l) => (
-          <li key={l.line_no} className="hint">{qtyWords(l.qty ?? '0', l.unit)} <ItemLink productId={l.product_id}>{l.description}</ItemLink> at <Amounts>{money(l.unit_price_minor ?? 0)}</Amounts> = <Amounts>{money(l.line_total_minor ?? 0)}</Amounts></li>
-        ))}
-      </ul>
-      <p className="hint">Items <Amounts>{money(order.items_total_minor ?? 0)}</Amounts>, delivery <Amounts>{money(order.delivery_fee_minor ?? 0)}</Amounts>, <strong>total <Amounts>{money(order.total_minor ?? 0)}</Amounts></strong></p>
+      <div className="table-wrap" tabIndex={0}>
+        <LineTable
+          rows={order.lines ?? []}
+          keyOf={(l, i) => l.line_no ?? i}
+          columns={[
+            { head: 'Item', is: 'item', cell: (l) => <ItemLink productId={l.product_id}>{l.description}</ItemLink> },
+            { head: 'Qty', is: 'qty', cell: (l) => qtyWords(l.qty ?? '0', l.unit) },
+            { head: 'Price', is: 'price', cell: (l) => money(l.unit_price_minor ?? 0) },
+            { head: 'Total', is: 'total', cell: (l) => money(l.line_total_minor ?? 0) },
+          ]}
+        />
+      </div>
+      <Figures rows={[
+        { label: 'Items', value: money(order.items_total_minor ?? 0) },
+        { label: 'Delivery', value: money(order.delivery_fee_minor ?? 0) },
+        { label: 'Total', value: money(order.total_minor ?? 0), strong: true },
+      ]} />
       {order.notes && <p className="hint">{order.notes}</p>}
       {order.status === 'delivered' && <p className="hint">Delivered {showDate(order.delivered_on)}, sale <SaleLink saleId={order.sale_id}>{order.sale_no}</SaleLink></p>}
       {order.sale_voided && <p className="hint">The sale was voided, and its delivery fee with it.</p>}

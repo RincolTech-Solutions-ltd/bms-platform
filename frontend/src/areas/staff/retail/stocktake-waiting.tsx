@@ -4,6 +4,7 @@ import { RetailError, businessZone, retail, type StocktakeLine, type StocktakeSu
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { Folded } from '../../../app/ui/Folded';
 import { Segmented } from '../../../app/ui/Segmented';
+import { WideTable } from '../../../app/ui/PhoneRows';
 import { useStaff } from '../context';
 import { whenSaved } from './count-save-state';
 import { bigDrop, milliOf, showQty } from './maths';
@@ -217,7 +218,12 @@ export function WaitingReview({ id, onDone }: { id: string; onDone: (words?: str
     <section className="stack" aria-label="Count waiting for you" data-testid="waiting-review">
       <h2>Approve the count</h2>
       <p>{`Counted by ${who} ${countedWhen(count.data.created_at, businessZone())}. Stock changes only when you approve.`}</p>
-      <div className="table-wrap" tabIndex={0}><table>
+      <WideTable label="Lines of the count" heads={['Item', 'Difference']} rows={lines.map((l) => ({
+        key: l.product_id ?? '',
+        title: l.description ?? l.code,
+        note: `In the app ${showQty(l.expected_qty ?? '0')}, counted ${showQty(l.counted_qty ?? '0')}`,
+        amount: differenceWords(l),
+      }))}><table>
         <thead>
           <tr>
             <th>Item</th>
@@ -238,7 +244,7 @@ export function WaitingReview({ id, onDone }: { id: string; onDone: (words?: str
             </tr>
           ))}
         </tbody>
-      </table></div>
+      </table></WideTable>
       {differing.length === 0 && <p>Every counted item matches the app.</p>}
       {differing.map((l) => {
         const answer = answerOf(l);

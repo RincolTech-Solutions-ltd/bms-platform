@@ -34,6 +34,7 @@ import { entryWarnings } from './entry-checks-state';
 import { useEntryChecks, useEntryNorms } from './entry-checks';
 import { SuccessScreen } from '../../../app/ui/SuccessScreen';
 import { HelpTip } from '../../../app/ui/HelpTip';
+import { WideTable } from '../../../app/ui/PhoneRows';
 import { useFromTheTop } from '../../../app/ui/kept-place';
 import { UnfinishedCounts, savingCount, unfinishedKey } from './unfinished-counts';
 import { NextSteps, mayCountAt } from './next-steps';
@@ -110,6 +111,25 @@ export function StocktakeReview({ stocktake, onCommit, busy, units, packs, saveL
   const asked = draft ? changed.flatMap((l, i) => (bigDrop(l) ? [keyOf(l, i)] : [])) : [];
   const open = asked.filter((id) => !ticked.has(id)).length;
   const tick = (id: string, on: boolean) => setTicked((t) => { const n = new Set(t); if (on) n.add(id); else n.delete(id); return n; });
+  const phone = useIsPhone();
+  const difference = (l: StocktakeLine) => {
+    const v = milliOf(variance(l));
+    return <><strong>{v > 0 ? '+' : ''}{showQty(variance(l))}</strong> {v > 0 ? '(more)' : '(less)'}</>;
+  };
+  /** The question a big drop asks: under its line in the table, or under its row on a phone, never in both. */
+  const drop = (l: StocktakeLine, id: string) => (
+    <div className="alert alert-warning entry-warning" data-testid={`count-drop-${id}`}>
+      <span className="entry-warning-icon" aria-hidden="true">{icons.warning}</span>
+      <div>
+        <p id={`count-drop-${id}-words`}>{dropWords(l, units?.get(id), packs?.get(id))}</p>
+        <label className="count-drop-tick">
+          <input type="checkbox" checked={ticked.has(id)} aria-describedby={`count-drop-${id}-words`}
+            data-needed={ticked.has(id) ? undefined : ''} onChange={(e) => tick(id, e.target.checked)} />
+          {`Yes, ${l.description ?? 'this item'} is right`}
+        </label>
+      </div>
+    </div>
+  );
   return (
     <form aria-label="Stock count review" noValidate onSubmit={(e) => e.preventDefault()}>
       {/* Issue #656: a discarded count never reads as committed. */}
@@ -117,7 +137,16 @@ export function StocktakeReview({ stocktake, onCommit, busy, units, packs, saveL
       {changed.length === 0 ? (
         <p>Every counted item matches the system.</p>
       ) : (
-        <div className="table-wrap" tabIndex={0}><table>
+        <WideTable label="Items that differ" heads={['Item', 'Difference']} rows={changed.map((l, i) => {
+          const id = keyOf(l, i);
+          return {
+            key: id,
+            title: l.description ?? l.product_id,
+            note: `System ${showQty(l.expected_qty ?? '0')}, counted ${showQty(l.counted_qty ?? '0')}`,
+            amount: difference(l),
+            below: asked.includes(id) ? drop(l, id) : undefined,
+          };
+        })}><table>
           <thead>
             <tr>
               <th>Item</th>
@@ -128,7 +157,6 @@ export function StocktakeReview({ stocktake, onCommit, busy, units, packs, saveL
           </thead>
           <tbody>
             {changed.map((l, i) => {
-              const v = milliOf(variance(l));
               const id = keyOf(l, i);
               return (
                 <Fragment key={id}>
@@ -136,32 +164,14 @@ export function StocktakeReview({ stocktake, onCommit, busy, units, packs, saveL
                     <td>{l.description ?? l.product_id}</td>
                     <td className="num">{showQty(l.expected_qty ?? '0')}</td>
                     <td className="num">{showQty(l.counted_qty ?? '0')}</td>
-                    <td className="num">
-                      <strong>{v > 0 ? '+' : ''}{showQty(variance(l))}</strong> {v > 0 ? '(more)' : '(less)'}
-                    </td>
+                    <td className="num">{difference(l)}</td>
                   </tr>
-                  {asked.includes(id) && (
-                    <tr className="count-drop-row row-detail">
-                      <td colSpan={4}>
-                        <div className="alert alert-warning entry-warning" data-testid={`count-drop-${id}`}>
-                          <span className="entry-warning-icon" aria-hidden="true">{icons.warning}</span>
-                          <div>
-                            <p id={`count-drop-${id}-words`}>{dropWords(l, units?.get(id), packs?.get(id))}</p>
-                            <label className="count-drop-tick">
-                              <input type="checkbox" checked={ticked.has(id)} aria-describedby={`count-drop-${id}-words`}
-                                data-needed={ticked.has(id) ? undefined : ''} onChange={(e) => tick(id, e.target.checked)} />
-                              {`Yes, ${l.description ?? 'this item'} is right`}
-                            </label>
-                          </div>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
+                  {asked.includes(id) && !phone && <tr className="count-drop-row row-detail"><td colSpan={4}>{drop(l, id)}</td></tr>}
                 </Fragment>
               );
             })}
           </tbody>
-        </table></div>
+        </table></WideTable>
       )}
       {draft && onCommit && (
         <>

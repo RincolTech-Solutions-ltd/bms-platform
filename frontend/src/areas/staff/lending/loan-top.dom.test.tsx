@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../api/client';
 import type { InsightsTable } from '../../../api/insights';
 import type { Loan, LoanSchedule } from '../../../api/lending';
@@ -114,6 +114,10 @@ describe('what is left on a payment', () => {
 });
 
 describe('the late loans of the morning brief', () => {
+  // The rows of a phone are drawn on a phone only (issue #1810).
+  beforeEach(() => vi.stubGlobal('matchMedia', (media: string) => ({ matches: media === '(max-width: 719px)', media, addEventListener: () => undefined, removeEventListener: () => undefined })));
+  afterEach(() => vi.unstubAllGlobals());
+
   const table = (phone: boolean): InsightsTable => ({
     key: 'arrears', title: 'Loans in arrears', currency: 'UGX', truncated: false,
     columns: [

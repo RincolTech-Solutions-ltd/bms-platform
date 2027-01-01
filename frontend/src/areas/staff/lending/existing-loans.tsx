@@ -20,6 +20,7 @@ import { MemberPicker } from './member-picker';
 import { Hint } from '../../../app/ui/Hint';
 import { showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable } from '../../../app/ui/PhoneRows';
 import { Refused, lendingOff } from '../switched-off';
 
 // Record an existing loan (issue #466, FR-EXL-01 to FR-EXL-04, ADR-071), for a business moving off a paper register: the
@@ -59,7 +60,20 @@ export function ExistingLoanView({ loan }: { loan: ExistingLoan }) {
       )}
       {p?.settled && <p>The register shows this loan repaid in full. It is closed when approved.</p>}
       {(loan.warnings ?? []).map((w) => <Note key={w}>{w}</Note>)}
-      <div className="table-wrap" tabIndex={0}>
+      <WideTable label="Schedule" heads={['Due', 'To pay']} rows={(loan.schedule ?? []).map((i) => ({
+        key: i.no ?? 0,
+        title: showDate(i.due_date),
+        note: (i.unpaid_minor ?? 0) > 0 && (i.paid_minor ?? 0) > 0 ? `${money(i.unpaid_minor, c)} left` : undefined,
+        amount: money((i.principal_due_minor ?? 0) + (i.interest_due_minor ?? 0), c),
+        state: words(i.status),
+        parts: [
+          ['Payment', `Number ${i.no ?? ''}`],
+          ['Principal', money(i.principal_due_minor, c)],
+          ['Interest', money(i.interest_due_minor, c)],
+          ['Paid', money(i.paid_minor, c)],
+          ['Unpaid', money(i.unpaid_minor, c)],
+        ],
+      }))}>
         <table aria-label="Schedule">
           <thead>
             <tr><th>No</th><th>Due</th><th className="num">Principal</th><th className="num">Interest</th><th className="num">Paid</th><th className="num">Unpaid</th><th>Status</th></tr>
@@ -78,7 +92,7 @@ export function ExistingLoanView({ loan }: { loan: ExistingLoan }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </WideTable>
     </section>
   );
 }

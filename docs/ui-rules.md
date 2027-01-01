@@ -634,7 +634,15 @@ back to what opened it.
     rule 52 with the name, or the first card, within 100px of the top, and a loan has one main
     action with the rarer ones under More (issue #1432).
     `loan-top.dom.test.tsx` and `layout/loan-pages.layout.test.ts`.
-    The lines of one saved record (a sale, a receipt, a purchase order, a delivery, a supplier's invoice, credit note or payment, landed costs) are a
+    Every report, statement and count that is a wide table does the same through `WideTable` in that file (issue #1810), which draws the table and, on
+    a phone, its rows: what the row is at the left, the figure a person looks for first at the right (what a buyer owes, the profit of a day, how
+    many to buy), and the figure that explains it under that. `heads` names the two sides where the title does not. **No figure and no link of the table may
+    be missing from the rows.** Up to about five columns all of it stands in the line, and the name is itself the link; with more, the rest opens in
+    place, and there the line has no link in it, since a tap would do two things: the way there is a part or a button under it. What a person must
+    answer (a big drop in a count, a payment that is not ours) is `below`, always in sight, and drawn once. A group heading stays a heading
+    (`GroupedRows`). A new wide report is added to `wide-reports-test-data.tsx`; `wide-reports.dom.test.tsx` holds its rows to its table and
+    `layout/wide-reports.layout.test.ts` measures 412 and 360.
+    The lines of one saved record (a sale, a receipt, a quotation, a customer order, a purchase order, a delivery, a supplier's invoice, credit note or payment, landed costs) are a
     `LineTable` (`frontend/src/app/ui/LineTable.tsx`, issue #1795). Under 720px on a screen each line has the shape it has on Sell: the item with its
     total at the right, "2 x UGX 1,000" under it, then what else is said of it, each on a line behind its name. With very large text the price
     stands on its own line right under its quantity (issue #1811). Only a total that the

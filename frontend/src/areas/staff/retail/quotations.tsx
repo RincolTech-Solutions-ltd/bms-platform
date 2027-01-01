@@ -1,3 +1,4 @@
+import { LineTable } from '../../../app/ui/LineTable';
 import { HowPaid, MONEY_WAYS, type PaidWay } from '../../../app/ui/HowPaid';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
@@ -162,11 +163,18 @@ export function QuotationCard({ q: listed, branchName, made, onConverted, bare =
         {showDate(q.quote_date)}, valid until <strong>{showDate(q.valid_until)}</strong>, <strong><Amounts>{money(q.total_minor ?? 0)}</Amounts></strong>{branchName ? <>, <BranchLink branchId={q.branch_id}>{branchName}</BranchLink></> : ''}
         {q.price_list ? `, price list ${q.price_list}` : ''}
       </p>
-      <ul style={{ listStyle: 'none', padding: 0 }}>
-        {(q.lines ?? []).map((l) => (
-          <li key={l.line_no} className="hint">{qtyWords(l.qty ?? '0', l.unit)} <ItemLink productId={l.product_id}>{l.description}</ItemLink> at <Amounts>{money(l.unit_price_minor ?? 0)}</Amounts> = <Amounts>{money(l.line_total_minor ?? 0)}</Amounts></li>
-        ))}
-      </ul>
+      <div className="table-wrap" tabIndex={0}>
+        <LineTable
+          rows={q.lines ?? []}
+          keyOf={(l, i) => l.line_no ?? i}
+          columns={[
+            { head: 'Item', is: 'item', cell: (l) => <ItemLink productId={l.product_id}>{l.description}</ItemLink> },
+            { head: 'Qty', is: 'qty', cell: (l) => qtyWords(l.qty ?? '0', l.unit) },
+            { head: 'Price', is: 'price', cell: (l) => money(l.unit_price_minor ?? 0) },
+            { head: 'Total', is: 'total', cell: (l) => money(l.line_total_minor ?? 0) },
+          ]}
+        />
+      </div>
       {q.notes && <p className="hint">{q.notes}</p>}
       {q.status === 'converted' && <MadeIntoSale saleId={q.converted_sale_id} saleNo={q.converted_sale_no} invoice={done?.invoice} branchId={q.branch_id} />}
       {q.status === 'cancelled' && q.cancel_reason && <p className="hint">Cancelled because: {q.cancel_reason}</p>}

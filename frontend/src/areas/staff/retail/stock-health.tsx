@@ -18,6 +18,7 @@ import { NothingIn, usePeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable } from '../../../app/ui/PhoneRows';
 
 // Stock health (issue #149, step 3): how long the stock lasts at the pace of the last 30 days, what to
 // buy, what sells too slowly (issue #414), what has not sold in 90 days, and what was used, damaged or found
@@ -43,12 +44,14 @@ export function lastsWords(row: CoverRow): string {
   return `${row.capped ? 'over ' : ''}${row.days_of_cover} ${days === 1 ? 'day' : 'days'}`;
 }
 
+/** The same under how many to buy, where no heading says what it is: "Lasts 4 days". */
+const lastsState = (row: CoverRow): string => (lastsWords(row) === 'Finished' ? 'Finished' : `Lasts ${lastsWords(row).toLowerCase()}`);
+
 /** Warn me when stock is below, opened on a tap from a reorder row, so the list itself loads nothing more (issue #412). */
 function LevelToggle({ row }: { row: CoverRow }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <br />
       <button type="button" className="btn-ghost btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? 'Close' : row.min_qty ? 'Change the level' : 'Set a level'}
       </button>
@@ -62,12 +65,20 @@ function CoverTable({ rows, nameOf, reorder }: { rows: CoverRow[]; nameOf: NameO
   // On a phone with one shop on screen the bar names it, so no row repeats it (issue #1410).
   const several = !phone || new Set(rows.map((r) => r.branch_id)).size > 1;
   if (rows.length === 0) return <Empty>{reorder ? 'Nothing needs buying at this pace.' : 'No item sold in the last 30 days.'}</Empty>;
+  const sold = (r: CoverRow) => `${showQty(r.sold_last30 ?? '0')} sold in 30 days`;
   return (
-    <div className="table-wrap" tabIndex={0}><table>
+    <WideTable label={reorder ? 'To buy now' : 'How long the stock lasts'} heads={['Item', reorder ? 'Buy' : 'Lasts']} rows={rows.map((r) => ({
+      key: `${r.branch_id}-${r.product_id}`,
+      title: <ToStock item={r.product_id} branch={r.branch_id}>{r.description}</ToStock>,
+      note: <>{r.code}{several && <>, <ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock></>}<span className="rt-line">{qtyWords(r.qty_on_hand ?? '0', r.unit)} in stock, {sold(r)}</span></>,
+      amount: reorder ? qtyWords(r.suggested_qty ?? '0', r.unit) : lastsWords(r),
+      state: reorder ? lastsState(r) : undefined,
+      below: reorder ? <>{lowWords(r) && <><span className="badge badge-warning">{lowWords(r)}</span><br /></>}<LevelToggle row={r} /></> : undefined,
+    }))}><table>
       <thead>
         <tr>
           <th>Item</th>
-          {!phone && <th className="num">In stock</th>}
+          <th className="num">In stock</th>
           <th className="num">Lasts</th>
           {reorder && <th className="num">Buy</th>}
         </tr>
@@ -79,18 +90,21 @@ function CoverTable({ rows, nameOf, reorder }: { rows: CoverRow[]; nameOf: NameO
               <ToStock item={r.product_id} branch={r.branch_id}>{r.description}</ToStock><br />
               <span className="hint">{r.code}{several && <>, <ToStock branch={r.branch_id}>{nameOf(r.branch_id)}</ToStock></>}</span>
               {reorder && lowWords(r) && <><br /><span className="badge badge-warning">{lowWords(r)}</span></>}
-              {reorder && <LevelToggle row={r} />}
-              {phone && <><br /><span className="hint">{qtyWords(r.qty_on_hand ?? '0', r.unit)} in stock, {showQty(r.sold_last30 ?? '0')} sold in 30 days</span></>}
+              {reorder && !phone && <><br /><LevelToggle row={r} /></>}
             </td>
-            {!phone && <td className="num">{qtyWords(r.qty_on_hand ?? '0', r.unit)}</td>}
+            <td className="num">{qtyWords(r.qty_on_hand ?? '0', r.unit)}</td>
             <td className="num">{lastsWords(r)}</td>
             {reorder && <td className="num">{qtyWords(r.suggested_qty ?? '0', r.unit)}</td>}
           </tr>
         ))}
       </tbody>
-    </table></div>
+    </table></WideTable>
   );
 }
+
+/** Under what the stock sells for, what it was bought for, where the person may see it. */
+const costState = (minor: number | undefined) => (minor === undefined ? undefined : `Cost ${money(minor)}`);
+const itemsWord = (n: number | undefined) => `${n ?? 0} ${n === 1 ? 'item' : 'items'}`;
 
 type Part = 'all' | 'buy' | 'lasts' | 'slow' | 'dead' | 'lost';
 type ChosenPart = [Part, (part: Part) => void];
@@ -136,51 +150,53 @@ export function StockHealthView({ data, nameOf, range = {}, days, chosen }: { da
       {on('dead', dead?.branches) && <Section title={`Dead stock: no sale in ${dead?.days ?? 90} days`} hint="Stock on hand that did not sell in the branch.">
         {(dead?.branches ?? []).length === 0 ? <Empty>Everything in stock has sold lately.</Empty> : (
           <>
-            <div className="table-wrap" tabIndex={0}><table>
-              <thead><tr><th>Branch</th><th className="num">Items</th><th className="num">At selling price</th>{withCost && !phone && <th className="num">At buying price</th>}</tr></thead>
+            <WideTable label="Dead stock by branch" heads={['Branch', 'At selling price']} rows={(dead?.branches ?? []).map((b) => ({
+              key: b.branch_id ?? '',
+              title: <ToStock branch={b.branch_id}>{nameOf(b.branch_id)}</ToStock>,
+              note: itemsWord(b.item_count),
+              amount: b.value_at_price_minor !== undefined ? money(b.value_at_price_minor) : undefined,
+              state: costState(b.value_at_cost_minor),
+            }))} total={{
+              key: 'all', title: 'All', note: itemsWord(dead?.items_total), amount: dead?.value_at_price_minor !== undefined ? money(dead.value_at_price_minor) : undefined, state: costState(dead?.value_at_cost_minor),
+            }}><table>
+              <thead><tr><th>Branch</th><th className="num">Items</th><th className="num">At selling price</th>{withCost && <th className="num">At buying price</th>}</tr></thead>
               <tbody>
                 {(dead?.branches ?? []).map((b) => (
                   <tr key={b.branch_id}>
                     <td><ToStock branch={b.branch_id}>{nameOf(b.branch_id)}</ToStock></td>
                     <td className="num">{b.item_count}</td>
-                    <td className="num">
-                      <Amounts>{b.value_at_price_minor !== undefined ? money(b.value_at_price_minor) : ''}</Amounts>
-                      {withCost && phone && b.value_at_cost_minor !== undefined && <><br /><span className="hint">cost <Amounts>{money(b.value_at_cost_minor)}</Amounts></span></>}
-                    </td>
-                    {withCost && !phone && <td className="num">{moneyOrNone(b.value_at_cost_minor)}</td>}
+                    <td className="num">{moneyOrNone(b.value_at_price_minor)}</td>
+                    {withCost && <td className="num">{moneyOrNone(b.value_at_cost_minor)}</td>}
                   </tr>
                 ))}
                 <tr>
                   <td><strong>All</strong></td>
                   <td className="num">{dead?.items_total}</td>
-                  <td className="num">
-                    <Amounts>{dead?.value_at_price_minor !== undefined ? money(dead.value_at_price_minor) : ''}</Amounts>
-                    {withCost && phone && dead?.value_at_cost_minor !== undefined && <><br /><span className="hint">cost <Amounts>{money(dead.value_at_cost_minor)}</Amounts></span></>}
-                  </td>
-                  {withCost && !phone && <td className="num">{moneyOrNone(dead?.value_at_cost_minor)}</td>}
+                  <td className="num">{moneyOrNone(dead?.value_at_price_minor)}</td>
+                  {withCost && <td className="num">{moneyOrNone(dead?.value_at_cost_minor)}</td>}
                 </tr>
               </tbody>
-            </table></div>
+            </table></WideTable>
             <p className="hint">The biggest by value at selling price:</p>
-            <div className="table-wrap" tabIndex={0}><table>
-              <thead><tr><th>Item</th>{!phone && <th className="num">In stock</th>}<th className="num">At selling price</th>{withCost && !phone && <th className="num">At buying price</th>}</tr></thead>
+            <WideTable label="Dead stock by item" heads={['Item', 'At selling price']} rows={(dead?.items ?? []).map((i) => ({
+              key: `${i.branch_id}-${i.product_id}`,
+              title: <ToStock item={i.product_id} branch={i.branch_id}>{i.description}</ToStock>,
+              note: `${i.code}, ${nameOf(i.branch_id)}, ${qtyWords(i.qty_on_hand ?? '0', i.unit)} in stock`,
+              amount: i.value_at_price_minor !== undefined ? money(i.value_at_price_minor) : undefined,
+              state: costState(i.value_at_cost_minor),
+            }))}><table>
+              <thead><tr><th>Item</th><th className="num">In stock</th><th className="num">At selling price</th>{withCost && <th className="num">At buying price</th>}</tr></thead>
               <tbody>
                 {(dead?.items ?? []).map((i) => (
                   <tr key={`${i.branch_id}-${i.product_id}`}>
-                    <td>
-                      <ToStock item={i.product_id} branch={i.branch_id}>{i.description}</ToStock><br /><span className="hint">{i.code}, {nameOf(i.branch_id)}</span>
-                      {phone && <><br /><span className="hint">{qtyWords(i.qty_on_hand ?? '0', i.unit)} in stock</span></>}
-                    </td>
-                    {!phone && <td className="num">{qtyWords(i.qty_on_hand ?? '0', i.unit)}</td>}
-                    <td className="num">
-                      <Amounts>{i.value_at_price_minor !== undefined ? money(i.value_at_price_minor) : ''}</Amounts>
-                      {withCost && phone && i.value_at_cost_minor !== undefined && <><br /><span className="hint">cost <Amounts>{money(i.value_at_cost_minor)}</Amounts></span></>}
-                    </td>
-                    {withCost && !phone && <td className="num">{moneyOrNone(i.value_at_cost_minor)}</td>}
+                    <td><ToStock item={i.product_id} branch={i.branch_id}>{i.description}</ToStock><br /><span className="hint">{i.code}, {nameOf(i.branch_id)}</span></td>
+                    <td className="num">{qtyWords(i.qty_on_hand ?? '0', i.unit)}</td>
+                    <td className="num">{moneyOrNone(i.value_at_price_minor)}</td>
+                    {withCost && <td className="num">{moneyOrNone(i.value_at_cost_minor)}</td>}
                   </tr>
                 ))}
               </tbody>
-            </table></div>
+            </table></WideTable>
           </>
         )}
       </Section>}
