@@ -121,6 +121,8 @@ export const SETTINGS_MANAGE = 'core.settings.manage';
 export const PRICE_EDIT = 'retail.price.edit';
 /** Issue #1865: the minimum profit is a part of Retail settings; its heading, and where search and the link on Prices and stock lead. */
 export const MINIMUM_PROFIT = { to: '/staff/retail/settings', hash: 'minimum-profit', label: 'Minimum profit by cost' } as const;
+/** Issue #1866: the business's low stock number, a part of Retail settings; where search leads for low stock, running out, reorder. */
+export const LOW_STOCK = { to: '/staff/retail/settings', hash: 'low-stock', label: 'Low stock number' } as const;
 /** Issue #1145 (ADR-171): the page's name in its title, on its link row at the foot of Margins and in feature search. */
 export const PRICES_TO_CHECK = 'Prices to check';
 /** Issue #1384 (FR-RET-142): one name for the screen, its menu row, its link on Stock and search. */

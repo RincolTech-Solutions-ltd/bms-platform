@@ -1564,6 +1564,59 @@
       "capabilities": []
     },
     {
+      "path": "/staff/retail/settings#low-stock",
+      "label": "Low stock number",
+      "hint": "When an item counts as low",
+      "words": [
+        "low stock",
+        "running out",
+        "reorder",
+        "reorder level",
+        "minimum stock",
+        "stock alert",
+        "low"
+      ],
+      "needs": [
+        "core.settings.manage"
+      ],
+      "needs_any": [
+        "retail.advance.create",
+        "retail.advance.repay",
+        "retail.banking.record",
+        "retail.branch_role.manage",
+        "retail.cashbook.read",
+        "retail.catalogue.manage",
+        "retail.controls.read",
+        "retail.cost.read",
+        "retail.credit.manage",
+        "retail.customer.manage",
+        "retail.document.issue",
+        "retail.expense.manage",
+        "retail.expense.record",
+        "retail.order.manage",
+        "retail.payable.manage",
+        "retail.price.edit",
+        "retail.pricelist.manage",
+        "retail.profit.read",
+        "retail.purchase.create",
+        "retail.sale.all_sellers",
+        "retail.sale.create",
+        "retail.sale.read",
+        "retail.sale.return",
+        "retail.savings.record",
+        "retail.stock.read",
+        "retail.stock.transfer",
+        "retail.stocktake.count",
+        "retail.till.close",
+        "retail.usage.report",
+        "retail.withdrawal.record"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
       "path": "/staff/retail/settings#minimum-profit",
       "label": "Minimum profit by cost",
       "hint": "The least a sale may bring, by what the item cost",

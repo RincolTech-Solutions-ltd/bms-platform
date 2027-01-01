@@ -17890,6 +17890,11 @@ export interface components {
             low_stock_level?: number;
             /**
              * Format: int32
+             * @description Read only (issue #1866): how many items have a level of their own, which comes before low_stock_level
+             */
+            low_stock_own_levels?: number;
+            /**
+             * Format: int32
              * @description FR-RET-139 (issue #1289, ADR-203): an item counts as low on the My stock badge, Home, the dashboard and the Low filter only when it also sold at that branch in this many days; 0 to 365, default 30; 0 switches the selling rule off
              */
             low_stock_selling_days?: number;
@@ -28353,6 +28358,8 @@ export interface components {
              * @description A whole number from 0 to 100,000; at 0 an item with no level of its own is low only when out (FR-RET-120). A fraction or a quoted number is refused (422)
              */
             low_stock_level?: number;
+            /** @description Issue #1866: true takes off every item's own level in the same change, so low_stock_level counts for all of them. Needs retail.catalogue.manage in every branch (403). Absent or false leaves them */
+            low_stock_level_for_all?: boolean;
             /**
              * Format: int32
              * @description A whole number from 0 to 365, the days of the selling window of the low stock count; 0 is off (FR-RET-139). A fraction or a quoted number is refused (422)
