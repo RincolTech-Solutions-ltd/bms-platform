@@ -487,7 +487,7 @@ class CollateralIT extends IntegrationTest {
     }
 
     /**
-     * Issue #1835: the item's description is being corrected while its release is approved. The item would still be releasable, so
+     * Issue #1838: the item's description is being corrected while its release is approved. The item would still be releasable, so
      * only its version, read under its lock, tells the approval that it changed.
      */
     @Test

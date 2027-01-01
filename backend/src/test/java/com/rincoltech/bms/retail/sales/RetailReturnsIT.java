@@ -1670,7 +1670,7 @@ class RetailReturnsIT extends IntegrationTest {
         assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
     }
 
-    /** Issue #1835: another return of the sale is being saved while a large one is approved: the large one is not made. */
+    /** Issue #1838: another return of the sale is being saved while a large one is approved: the large one is not made. */
     @Test
     void aReturnWaitsForAnotherBeingSavedAndFindsTheSaleChanged() throws Exception {
         UUID s = cashSale(hq, "20", null);

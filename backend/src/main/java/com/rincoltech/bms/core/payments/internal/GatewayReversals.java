@@ -153,7 +153,7 @@ class GatewayReversals {
                 return Raised.RETRY;
             }
         }
-        Optional<Integer> version = targets.version(intent);
+        Optional<Integer> version = targets.version(intent, false);
         if (version.isEmpty()) {
             return Raised.RETRY;
         }

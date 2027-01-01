@@ -1110,7 +1110,7 @@ class SavingsIT extends LoanFixtures {
                 .isZero();
     }
 
-    // ---- An approval and a change at the same moment (FR-APR-08, issue #1835) ----------------------------------
+    // ---- An approval and a change at the same moment (FR-APR-08, issue #1838) ----------------------------------
 
     static final String ACCOUNT_CHANGED = "UPDATE lending_savings_accounts SET version = version + 1 WHERE id = ?";
 

@@ -70,7 +70,7 @@ class ReversalAction implements ApprovalAction {
 
     @Override
     public Optional<Integer> subjectVersion(UUID subjectId) {
-        return repo.txn(subjectId).flatMap(t -> loans.find(t.loanId())).map(Loan::version);
+        return repo.txn(subjectId).flatMap(t -> loans.lock(t.loanId())).map(Loan::version);
     }
 
     /** The approver of an unsecured reopen also holds the right to let collateral go; the accountant does not. */

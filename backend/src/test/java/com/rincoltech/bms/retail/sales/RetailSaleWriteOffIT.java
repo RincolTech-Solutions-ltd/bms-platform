@@ -932,7 +932,7 @@ class RetailSaleWriteOffIT extends IntegrationTest {
                 .isTrue();
     }
 
-    /** Issue #1835: the sale changes while its write-off is approved, with the same amount owed: not written off on that approval. */
+    /** Issue #1838: the sale changes while its write-off is approved, with the same amount owed: not written off on that approval. */
     @Test
     void aSaleIsNotWrittenOffOnTheApprovalOfTheSaleAsItWas() throws Exception {
         threshold(1_500);

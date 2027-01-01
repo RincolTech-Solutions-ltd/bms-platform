@@ -47,7 +47,7 @@ public final class HeldLocks {
 
     /**
      * The answer to a request that arrives while another transaction has made {@code change} and not saved it yet. The change is
-     * saved once the request waits for it, so what the request read before is what the change replaced (issue #1835).
+     * saved once the request waits for it, so what the request read before is what the change replaced (issue #1838).
      */
     public static <T> T answeredAfter(String change, UUID id, Supplier<T> request) throws Exception {
         try (Connection other = TestDatabase.ownerDataSource().getConnection()) {

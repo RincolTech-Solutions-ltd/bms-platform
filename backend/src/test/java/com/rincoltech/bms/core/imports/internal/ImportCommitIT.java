@@ -1423,7 +1423,7 @@ class ImportCommitIT extends IntegrationTest {
     }
 
     /**
-     * Issue #1835: another dump is being recorded on the run while its commit is approved. The run is still ready, so only its
+     * Issue #1838: another dump is being recorded on the run while its commit is approved. The run is still ready, so only its
      * version, read under its lock, tells the approval that what was checked is no longer what would be committed.
      */
     @Test

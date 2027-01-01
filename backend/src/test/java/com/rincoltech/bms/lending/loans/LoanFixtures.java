@@ -213,7 +213,7 @@ public abstract class LoanFixtures extends IntegrationTest {
     protected static final String LOAN_CHANGED = "UPDATE lending_loans SET version = version + 1 WHERE id = ?";
 
     /**
-     * Issue #1835: the approval arrives while {@code change} of the subject is being saved. It waits for it, and then ends stale
+     * Issue #1838: the approval arrives while {@code change} of the subject is being saved. It waits for it, and then ends stale
      * without doing what was asked of the subject as it was.
      */
     protected void staleBehind(String change, String id, String approval, UUID checker, String perms) throws Exception {

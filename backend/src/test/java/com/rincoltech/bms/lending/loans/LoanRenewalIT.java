@@ -879,7 +879,7 @@ class LoanRenewalIT extends LoanFixtures {
                 .single();
     }
 
-    /** Issue #1835: the loan changes while the renewal is approved, so no new loan is made on that approval. */
+    /** Issue #1838: the loan changes while the renewal is approved, so no new loan is made on that approval. */
     @Test
     void frApr08_aLoanIsNotRenewedOnTheApprovalOfTheLoanAsItWas() throws Exception {
         String old = activeLoan(bulletProduct("RNWRACE", null), 31);

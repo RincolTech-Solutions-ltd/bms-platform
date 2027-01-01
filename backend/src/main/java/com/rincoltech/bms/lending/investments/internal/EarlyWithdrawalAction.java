@@ -56,7 +56,7 @@ class EarlyWithdrawalAction implements ApprovalAction {
 
     @Override
     public Optional<Integer> subjectVersion(UUID subjectId) {
-        return repo.find(subjectId).map(Inv::version);
+        return repo.lock(subjectId).map(Inv::version);
     }
 
     @Override

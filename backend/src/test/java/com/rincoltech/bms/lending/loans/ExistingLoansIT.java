@@ -1688,7 +1688,7 @@ class ExistingLoansIT extends LoanFixtures {
                 .isZero();
     }
 
-    /** Issue #1835: the loan changes while its bring-in, and later the reversal of it, is approved: neither is done. */
+    /** Issue #1838: the loan changes while its bring-in, and later the reversal of it, is approved: neither is done. */
     @Test
     void frApr08_aBringInAndItsReversalAreNotDoneOnTheApprovalOfTheLoanAsItWas() throws Exception {
         String product = product("EXLRACE", Map.of());

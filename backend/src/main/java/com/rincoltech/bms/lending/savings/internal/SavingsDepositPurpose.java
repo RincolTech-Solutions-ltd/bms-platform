@@ -140,8 +140,10 @@ class SavingsDepositPurpose implements PurposeHandler {
     }
 
     @Override
-    public Optional<Integer> subjectVersionOfTransaction(UUID transactionId) {
-        return repo.accountOfTxn(transactionId).flatMap(repo::account).map(AccountRow::version);
+    public Optional<Integer> subjectVersionOfTransaction(UUID transactionId, boolean lock) {
+        return repo.accountOfTxn(transactionId)
+                .flatMap(a -> lock ? repo.lock(a) : repo.account(a))
+                .map(AccountRow::version);
     }
 
     @Override

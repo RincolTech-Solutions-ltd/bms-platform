@@ -2554,7 +2554,7 @@ class UnallocatedReceiptsIT extends LoanFixtures {
     }
 
     /**
-     * Issue #1835: what holds the money, a loan or a savings account, changes while the reversal of the payment is approved: the
+     * Issue #1838: what holds the money, a loan or a savings account, changes while the reversal of the payment is approved: the
      * payment is not reversed on that approval.
      */
     @Test

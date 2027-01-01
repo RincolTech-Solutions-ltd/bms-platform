@@ -105,8 +105,10 @@ class LoanRepaymentPurpose implements PurposeHandler {
     }
 
     @Override
-    public java.util.Optional<Integer> subjectVersionOfTransaction(UUID transactionId) {
-        return repo.txn(transactionId).flatMap(t -> loans.find(t.loanId())).map(Loan::version);
+    public java.util.Optional<Integer> subjectVersionOfTransaction(UUID transactionId, boolean lock) {
+        return repo.txn(transactionId)
+                .flatMap(t -> lock ? loans.lock(t.loanId()) : loans.find(t.loanId()))
+                .map(Loan::version);
     }
 
     @Override

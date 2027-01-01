@@ -4338,7 +4338,7 @@ class LoanServicingIT extends LoanFixtures {
         assertThat(branch.get("in_arrears_minor").asLong()).isEqualTo(owed(mine, false) + owed(theirs, false));
     }
 
-    // ---- An approval and a change at the same moment (FR-APR-08, issue #1835) ----------------------------------
+    // ---- An approval and a change at the same moment (FR-APR-08, issue #1838) ----------------------------------
 
     static String approvalOf(ResponseEntity<JsonNode> asked) {
         assertThat(asked.getStatusCode()).as("%s", asked.getBody()).isEqualTo(HttpStatus.ACCEPTED);

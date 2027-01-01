@@ -415,7 +415,7 @@ class RetailApprovalRulesIT extends IntegrationTest {
         assertThat(correct("3").getStatusCode()).isEqualTo(HttpStatus.CREATED);
     }
 
-    /** Issue #1835: the sale changes while its void is approved, and could still be voided: it is not, on that approval. */
+    /** Issue #1838: the sale changes while its void is approved, and could still be voided: it is not, on that approval. */
     @Test
     void aSaleIsNotVoidedOnTheApprovalOfTheSaleAsItWas() throws Exception {
         rule("retail_sale_void", true, 0);

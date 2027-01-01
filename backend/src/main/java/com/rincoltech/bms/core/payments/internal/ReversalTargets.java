@@ -79,12 +79,15 @@ class ReversalTargets {
         return registry.find(target.purpose());
     }
 
-    /** The version the request is checked against on approval (FR-APR-08): the subject's own, or the receipt's. */
-    Optional<Integer> version(Intent intent) {
+    /**
+     * The version the request is checked against on approval (FR-APR-08): the subject's own, or the receipt's.
+     * {@code lock}: read under the row's lock, as the approval does (the caller holds the order's lock already).
+     */
+    Optional<Integer> version(Intent intent, boolean lock) {
         Target t = of(intent);
         return switch (t.kind()) {
-            case HELD -> receipts.version(t.receiptId());
-            case BOOKED -> handler(t).flatMap(h -> h.subjectVersionOfTransaction(t.transactionId()));
+            case HELD -> lock ? receipts.lock(t.receiptId()).map(Receipt::version) : receipts.version(t.receiptId());
+            case BOOKED -> handler(t).flatMap(h -> h.subjectVersionOfTransaction(t.transactionId(), lock));
             case NONE -> Optional.empty();
         };
     }
