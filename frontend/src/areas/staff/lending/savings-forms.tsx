@@ -88,7 +88,8 @@ export function MoneyForm({ account, kind, onDone }: { account: SavingsAccount; 
         return { executed: true, txn: r.transaction, balance: r.account?.balance_minor };
       }
       const r = await savings.withdraw(accountId, body(), key);
-      return { executed: r.executed, txn: r.outcome.transaction, balance: r.outcome.account?.balance_minor };
+      // `outcome` stays in the answer: one that waits names its request there, which brings My requests into the menu (issue #1877).
+      return { executed: r.executed, txn: r.outcome.transaction, balance: r.outcome.account?.balance_minor, outcome: r.outcome };
     },
     onSuccess: () => {
       finish();
