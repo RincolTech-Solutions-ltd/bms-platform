@@ -1,0 +1,36 @@
+name: Pictures of 1861 (throwaway branch)
+
+on:
+  push:
+    branches: [pictures/1861]
+
+permissions:
+  contents: read
+
+jobs:
+  pictures:
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install chromium
+      - run: npm run test:layout -- layout/reports-open-pictures.layout.test.ts
+        env:
+          LAYOUT_SHOTS: '1'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-1861
+          path: frontend/layout-shots/
+          retention-days: 2
