@@ -289,12 +289,105 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
         Map<String, Object> count = keptCount(Duration.ofMinutes(30), List.of(), jam, "9");
         RetailTestSupport colleague = new RetailTestSupport(http, t);
         assertThat(colleague.sell(hq, "cash", jam, "2").getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        colleague.stockUp(hq, jam, "10");
+        // Two delivered again. A colleague's count in between is another thing: see
+        // aCountAmongTheMovementsIsAClashAlsoWhenTheyNetToNothing.
+        ResponseEntity<JsonNode> delivered = colleague.post(
+                "/purchases",
+                Map.of(
+                        "purchased_on",
+                        LocalDate.now(BusinessClock.DEFAULT_ZONE).toString(),
+                        "payment_method",
+                        "cash",
+                        "lines",
+                        List.of(Map.of(
+                                "product_id",
+                                jam,
+                                "cost_minor",
+                                1_000,
+                                "sell_minor",
+                                1_500,
+                                "qty_by_branch",
+                                List.of(Map.of("branch_id", hq, "qty", "2"))))),
+                ALL);
+        assertThat(delivered.getStatusCode().is2xxSuccessful())
+                .as("%s", delivered.getBody())
+                .isTrue();
 
         ResponseEntity<JsonNode> counted =
                 keyed("/stocktakes", count, UUID.randomUUID().toString());
         assertThat(counted.getStatusCode()).as("%s", counted.getBody()).isEqualTo(HttpStatus.CREATED);
         assertThat(balance(jam)).isEqualByComparingTo("9");
+    }
+
+    /**
+     * Issue #1828 (ADR-258): a colleague counts one more than the app has and then sells one. The two net to nothing, but a count puts the
+     * app right, it moves nothing on the shelf: the phone's older count would put the sold piece back.
+     */
+    @Test
+    void NFR_OFF_16_aCountAmongTheMovementsIsAClashAlsoWhenTheyNetToNothing() {
+        UUID jam = cb.api.product("CNT-JAM2", 1_000, 1_500);
+        cb.api.stockUp(hq, jam, "10");
+        Map<String, Object> count = keptCount(Duration.ofMinutes(30), List.of(), jam, "11");
+        RetailTestSupport colleague = new RetailTestSupport(http, t);
+        colleague.stockUp(hq, jam, "11");
+        assertThat(colleague.sell(hq, "cash", jam, "1").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        ResponseEntity<JsonNode> refused =
+                keyed("/stocktakes", count, UUID.randomUUID().toString());
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("stock_changed_since_count");
+        assertThat(refused.getBody().get("detail").asString())
+                .contains("CNT-JAM2")
+                .contains("(in and out)");
+        assertThat(balance(jam)).isEqualByComparingTo("10");
+    }
+
+    /**
+     * Issue #1828 (ADR-258): a count of one more than the app has went in and its answer was lost; its maker sold one since. The same count sent
+     * again carries the time it was first counted in, and is refused although the two movements net to nothing: saved, it would count the sold
+     * piece back in. The same the other way round, one fewer counted and one delivered.
+     */
+    @Test
+    void FR_RET_08_aCarriedLineIsAClashWithItsOwnFirstSaveAlsoWhenASaleCancelsIt() {
+        UUID soap = cb.api.product("CNT-SOAP8", 1_000, 1_500);
+        UUID salt = cb.api.product("CNT-SALT8", 1_000, 1_500);
+        cb.api.stockUp(hq, soap, "10");
+        cb.api.stockUp(hq, salt, "10");
+        Map<String, Object> original = offline(Duration.ofHours(2));
+        cb.api.stockUp(hq, soap, "11");
+        cb.api.stockUp(hq, salt, "9");
+        assertThat(cb.api.sell(hq, "cash", soap, "1").getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> delivered =
+                cb.restock(hq, salt, 1_000, 1_500, "1", "cash", LocalDate.now(BusinessClock.DEFAULT_ZONE));
+        assertThat(delivered.getStatusCode().is2xxSuccessful())
+                .as("%s", delivered.getBody())
+                .isTrue();
+        long before = counts();
+
+        ResponseEntity<JsonNode> refused = keyed(
+                "/stocktakes",
+                body(
+                        "branch_id",
+                        hq,
+                        "lines",
+                        List.of(
+                                Map.of("product_id", soap, "counted_qty", "11", "since", original),
+                                Map.of("product_id", salt, "counted_qty", "9", "since", original)),
+                        "commit",
+                        true,
+                        "acknowledged",
+                        List.of()),
+                UUID.randomUUID().toString());
+        assertThat(refused.getStatusCode()).as("%s", refused.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(refused.getBody().get("code").asString()).isEqualTo("stock_changed_since_count");
+        assertThat(refused.getBody().get("detail").asString())
+                .contains("CNT-SOAP8")
+                .contains("CNT-SALT8")
+                .contains("(in and out)")
+                .doesNotContain("(0");
+        assertThat(balance(soap)).isEqualByComparingTo("10");
+        assertThat(balance(salt)).isEqualByComparingTo("10");
+        assertThat(counts()).isEqualTo(before);
     }
 
     @Test

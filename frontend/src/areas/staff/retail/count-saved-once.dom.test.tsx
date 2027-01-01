@@ -38,10 +38,10 @@ function shop(me: Me) {
   const names: Record<string, string> = { p1: 'Test Soap', p2: 'Test Rice' };
   const takes = new Map<string, Take>();
   const keys = new Map<string, string>();
-  const moved: { id: string; at: number }[] = [];
+  const moved: { id: string; at: number; by: number; what: 'sale' | 'count' }[] = [];
   const commits = me === owner;
-  const move = (id: string, by: number) => {
-    if (by !== 0) moved.push({ id, at: Date.now() });
+  const move = (id: string, by: number, what: 'sale' | 'count') => {
+    if (by !== 0) moved.push({ id, at: Date.now(), by, what });
     stock[id] = (stock[id] ?? 0) + by;
   };
   const take = (id: string) => {
@@ -52,14 +52,21 @@ function shop(me: Me) {
   const commit = async (id: string) => {
     const t = take(id);
     if (t.status !== 'draft') throw new RetailError('This stock count is closed.', 409, `stocktake_${t.status}`);
-    for (const l of t.lines) move(l.product_id, Number(l.variance_qty));
+    for (const l of t.lines) move(l.product_id, Number(l.variance_qty), 'count');
     t.status = 'committed';
     return { ...t };
   };
-  const create = async (body: { lines: Line[]; commit?: boolean }, key?: string) => {
+  // As StockRepository.movedSince judges the moves of the counter's own, which are all there are here: of a line with its own time any move
+  // since is a clash, also when they add up to nothing; of any other line of a count with its times only the sales are, by their sum.
+  const clash = (l: Line, offline?: Line['since']) => {
+    const since = (w: Line['since']) => moved.filter((m) => m.id === l.product_id && m.at > Date.parse(w?.online_as_of ?? ''));
+    if (l.since) return since(l.since).length > 0;
+    return offline !== undefined && since(offline).filter((m) => m.what === 'sale').reduce((sum, m) => sum + m.by, 0) !== 0;
+  };
+  const create = async (body: { lines: Line[]; commit?: boolean; offline?: Line['since'] }, key?: string) => {
     const before = key === undefined ? undefined : keys.get(key);
     if (before) return { ...take(before) };
-    if (body.lines.some((l) => l.since && moved.some((m) => m.id === l.product_id && m.at > Date.parse(l.since?.online_as_of ?? '')))) {
+    if (body.lines.some((l) => clash(l, body.offline))) {
       throw new RetailError('After this count was made on the phone, your own sale of Test Soap (1 out) reached the server first.', 409, 'stock_changed_since_count');
     }
     const t: Take = {
@@ -76,7 +83,7 @@ function shop(me: Me) {
     t.status = 'discarded';
     return { ...t };
   };
-  return { stock, takes, sell: (id: string) => move(id, -1), create: vi.fn(create), commit: vi.fn(commit), discard: vi.fn(discard), get: vi.fn(async (id: string) => ({ ...take(id) })) };
+  return { stock, takes, sell: (id: string) => move(id, -1, 'sale'), create: vi.fn(create), commit: vi.fn(commit), discard: vi.fn(discard), get: vi.fn(async (id: string) => ({ ...take(id) })) };
 }
 
 /** Holds the answer of a call back; the call itself reaches the server when `reaches`, as soon as it is made. */
@@ -271,6 +278,96 @@ describe('a save of a count whose answer was lost', () => {
     expect(kept()).toEqual({});
   });
 
+  it('asked about twice at once, by the sheet and by a review tapped meanwhile, is never saved a second time', async () => {
+    const { server, leave, back } = start();
+    await count('p1', '8');
+    await toReview();
+    const end = slow(server.commit);
+    await press('Save the count');
+    await leave();
+    await end('lost');
+    server.sell('p1');
+    const read = slow(server.get);
+    const discard = slow(server.discard);
+    await back();
+    await review();
+    await waitFor(() => expect(server.discard).toHaveBeenCalledTimes(1));
+    await read('answer');
+    await discard('answer');
+    expect(screen.queryByRole('heading', { name: 'Review the difference' })).toBeNull();
+    expect(box('p1')?.value).toBe('');
+    expect(server.create).toHaveBeenCalledTimes(1);
+    expect(server.stock.p1).toBe(7);
+  });
+
+  it('ends the review also when what it learns came from the sheet and its own question got no answer', async () => {
+    const { server, leave, back } = start();
+    await count('p1', '8');
+    await toReview();
+    const end = slow(server.commit);
+    await press('Save the count');
+    await leave();
+    await end('lost');
+    server.sell('p1');
+    const read = slow(server.get);
+    const discard = slow(server.discard);
+    await back();
+    await review();
+    await waitFor(() => expect(server.discard).toHaveBeenCalledTimes(1));
+    await read('answer');
+    await discard('lost');
+    expect(screen.queryByRole('heading', { name: 'Review the difference' })).toBeNull();
+    expect(screen.queryByTestId('count-phone-review')).toBeNull();
+    expect(box('p1')?.value).toBe('');
+    expect(server.stock.p1).toBe(7);
+  });
+
+  it('a number typed while it is asked about is the one reviewed and saved, and never the old one', async () => {
+    const { server, leave, back } = start();
+    await count('p1', '8');
+    await toReview();
+    const end = slow(server.commit, false);
+    await press('Save the count');
+    await leave();
+    await end('lost');
+    const discard = slow(server.discard);
+    await back();
+    await review();
+    await waitFor(() => expect(server.discard).toHaveBeenCalledTimes(1));
+    await count('p1', '6');
+    await discard('answer');
+    expect(screen.queryByRole('heading', { name: 'Review the difference' })).toBeNull();
+    expect(box('p1')?.value).toBe('6');
+    expect(said()).toContain('Your counts changed. Review them again.');
+    await toReview();
+    await press('Save the count');
+    await screen.findByRole('heading', { name: 'Stock updated for 1 item' });
+    expect(server.stock.p1).toBe(6);
+  });
+
+  it('that did not go in after all frees its numbers of the time they were first saved', async () => {
+    const { server, leave, back } = start();
+    await count('p1', '8');
+    await toReview();
+    const end = slow(server.commit, false);
+    await press('Save the count');
+    await leave();
+    await end('lost');
+    await back();
+    const unknown = slow(server.discard, false);
+    await review();
+    await waitFor(() => expect(server.discard).toHaveBeenCalledTimes(1));
+    await unknown('lost');
+    await screen.findByTestId('count-phone-review');
+    await press('Back to the count');
+    await toReview();
+    expect(server.takes.get('st-1')?.status).toBe('discarded');
+    expect(screen.queryByTestId('count-phone-review')).toBeNull();
+    await press('Save the count');
+    await screen.findByRole('heading', { name: 'Stock updated for 1 item' });
+    expect(server.stock.p1).toBe(8);
+  });
+
   it('saved again from the same review answers as saved, and moves nothing', async () => {
     const { server } = start();
     await count('p1', '8');
@@ -413,6 +510,31 @@ describe('a count with the times it was counted in, saved online', () => {
   });
 });
 
+describe('a first save that a sale since cancels out', () => {
+  it('is still seen: one more counted and one sold add up to nothing, and the same count never goes in again', async () => {
+    const { server, phone, leave, back } = start();
+    await count('p1', '11');
+    await act(async () => { phone.connectivity.set(false); });
+    await review();
+    await screen.findByTestId('count-phone-review');
+    await act(async () => { phone.connectivity.set(true); });
+    const end = slow(server.create);
+    await press('Save the count');
+    await waitFor(() => expect(server.create).toHaveBeenCalledTimes(1));
+    await end(new RetailError('Bad gateway', 502));
+    server.sell('p1');
+    expect(server.stock.p1).toBe(10);
+    await leave();
+    await back();
+    await review();
+    await screen.findByTestId('count-phone-review');
+    await press('Save the count');
+    await screen.findByTestId('count-recount');
+    expect(box('p1')?.value).toBe('');
+    expect(server.stock.p1).toBe(10);
+  });
+});
+
 describe('a count sent to the owner', () => {
   it('leaves the sheet the person came back to, and is sent once', async () => {
     const { server, leave, back } = start(counter);
@@ -442,5 +564,66 @@ describe('a count sent to the owner', () => {
     expect(items()).toHaveLength(1);
     await server.create(items()[0]?.entry?.body as never, items()[0]?.key);
     expect(server.takes.size).toBe(1);
+  });
+
+  it('keeps a number typed again while it is on its way, on the page and on the phone', async () => {
+    const { server, leave, back } = start(counter);
+    await count('p1', '8');
+    await count('p2', '3');
+    const end = slow(server.create);
+    await review('Send to the owner');
+    await waitFor(() => expect(server.create).toHaveBeenCalledTimes(1));
+    await count('p1', '6');
+    await end('answer');
+    expect(said()).toMatch(/sent to the owner/i);
+    expect(keptOf(counter)).toEqual({ p1: '6' });
+    await leave();
+    await back();
+    expect(box('p1')?.value).toBe('6');
+    expect(box('p2')?.value).toBe('');
+  });
+
+  it('keeps a number typed again while it is on its way also when the old one is refused', async () => {
+    const { server, leave, back } = start(counter);
+    await count('p1', '8');
+    const first = slow(server.create, false);
+    await review('Send to the owner');
+    await waitFor(() => expect(server.create).toHaveBeenCalledTimes(1));
+    await first(new RetailError('Bad gateway', 502));
+    server.sell('p1');
+    await leave();
+    await back();
+    const second = slow(server.create);
+    await review('Send to the owner');
+    await waitFor(() => expect(server.create).toHaveBeenCalledTimes(2));
+    await count('p1', '6');
+    await second('answer');
+    expect(box('p1')?.value).toBe('6');
+    expect(keptOf(counter)).toEqual({ p1: '6' });
+  });
+
+  it('waits while a send that the app was closed in, or another tab, may still be on its way', async () => {
+    const { phone, items } = start(counter, false);
+    await count('p1', '8');
+    const at = countKey(window.location.host, branch, counter.user_id ?? '');
+    const before = localStorage.getItem(at) ?? '';
+    await review('Send to the owner');
+    await screen.findByTestId('kept-on-phone');
+    const item = items()[0]!;
+    cleanup();
+    localStorage.setItem(at, before);
+    localStorage.setItem(`${at}.saves`, JSON.stringify({ [item.id]: { at: JSON.parse(before).at, items: 1, sent: true, phone: true } }));
+    await phone.store.putItem({ ...item, formUntil: Date.now() + 9_000 });
+    await act(async () => { await phone.engine.load(); });
+    const client = new QueryClient({ mutationCache: doneToasts(), defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><StaffContext.Provider value={{ me: counter, branch }}><OfflineProvider value={phone}><StocktakePage /></OfflineProvider></StaffContext.Provider></QueryClientProvider>);
+    await waitFor(() => expect(box('p1')?.value).toBe('8'));
+    await review('Send to the owner');
+    await waitFor(() => expect(said()).toContain(SAVING));
+    expect(items()).toHaveLength(1);
+    await phone.store.putItem({ ...item, formUntil: undefined });
+    await review('Send to the owner');
+    await waitFor(() => expect(box('p1')?.value).toBe(''));
+    expect(items()).toHaveLength(1);
   });
 });
