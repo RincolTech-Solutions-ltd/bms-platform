@@ -47,7 +47,7 @@ async function signOutOffline() {
   vi.spyOn(api, 'POST').mockImplementation((() => Promise.reject(new TypeError('offline'))) as never);
   const router = start();
   // Sign out is in the top bar's one menu (issue #526); the sidebar's foot holds another (issue #564).
-  fireEvent.click(await screen.findByRole('button', { name: /^Me, menu for / }, { timeout: 5000 }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Menu for / }, { timeout: 5000 }));
   fireEvent.click(within(document.querySelector('.top-menu') as HTMLElement).getByRole('button', { name: 'Sign out' }));
   await waitFor(() => expect(router.state.location.pathname).toBe('/sign-in'));
   expect(getAccessToken()).toBeNull();

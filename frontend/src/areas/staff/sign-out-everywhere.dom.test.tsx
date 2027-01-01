@@ -41,7 +41,7 @@ function start(post: (path: string) => Promise<unknown>) {
 }
 
 async function openTheQuestion() {
-  fireEvent.click(await screen.findByRole('button', { name: /^Me, menu for / }, { timeout: 5000 }));
+  fireEvent.click(await screen.findByRole('button', { name: /^Menu for / }, { timeout: 5000 }));
   fireEvent.click(within(document.querySelector('.top-menu') as HTMLElement).getByRole('button', { name: 'Sign out everywhere' }));
   return screen.findByRole('dialog', { name: 'Sign out everywhere?' });
 }

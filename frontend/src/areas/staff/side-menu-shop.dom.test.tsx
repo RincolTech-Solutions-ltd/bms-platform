@@ -236,7 +236,7 @@ describe('the shop in use at the top of the sidebar (issues #461, #564)', () => 
     const bar = document.querySelector('.staff-bar') as HTMLElement;
     expect(within(bar).queryByRole('combobox')).toBeNull();
     expect(bar.querySelector('.top-title, .top-logo, img')).toBeNull();
-    expect(within(bar).getByRole('button', { name: /^Me, menu for / })).toBeTruthy();
+    expect(within(bar).getByRole('button', { name: /^Menu for / })).toBeTruthy();
     expect(screen.getAllByRole('combobox', { name: 'Switch branch' })).toHaveLength(1);
     expect(sidebarShop().querySelector('.menu-shop-branch')?.getAttribute('data-tour')).toBe('branch-picker');
     cleanup();

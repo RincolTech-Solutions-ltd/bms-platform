@@ -297,20 +297,8 @@
 }
 
 .top-menu-button {
-  gap: var(--space-1);
   min-width: var(--tap);
-  padding: 0 var(--space-2) 0 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-}
-
-/* Its word, Me, beside the round picture (issue #1876); in a phone's one-row bar the word alone, so the shop's name keeps its room. */
-.staff-bar-list .top-menu-button {
-  padding-inline: var(--space-2);
-}
-
-.staff-bar-list .top-menu-button > .avatar {
-  display: none;
+  padding: 0;
 }
 
 .top-menu-panel {

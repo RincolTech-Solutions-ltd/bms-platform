@@ -97,7 +97,7 @@ describe('the one-row bar of a phone list', () => {
     show('/staff', { who: lender });
     expect(inBar()).toEqual(['menu-button', 'top-title', 'top-menu']);
     expect(document.querySelector('.staff-bar .breadcrumbs')).toBeNull();
-    const account = screen.getByRole('button', { name: /^Me, menu for/ });
+    const account = screen.getByRole('button', { name: /^Menu for/ });
     vi.stubGlobal('CSS', { escape: (value: string) => value });
     expect(['refresh', 'feature-search'].map(query)).toEqual([account, account]);
     fireEvent.click(account);
@@ -131,7 +131,7 @@ describe('the one-row bar of a phone list', () => {
   it('keeps Refresh, Find a screen, the help and the waiting sales in the account menu', async () => {
     show(STOCK);
     expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
-    const account = screen.getByRole('button', { name: /^Me, menu for/ });
+    const account = screen.getByRole('button', { name: /^Menu for/ });
     fireEvent.click(account);
     const panel = document.querySelector('.top-menu-panel') as HTMLElement;
     fireEvent.click(within(panel).getByRole('button', { name: 'Refresh' }));
@@ -192,7 +192,7 @@ describe('the one-row bar of a phone list', () => {
       expect(document.querySelector('.staff-bar .breadcrumbs'), path).toBeNull();
       fireEvent.change(screen.getByRole('combobox', { name: 'Branch' }), { target: { value: me.branches?.[1]?.id } });
       expect(onBranch, path).toHaveBeenCalledWith(me.branches?.[1]?.id);
-      fireEvent.click(screen.getByRole('button', { name: /^Me, menu for/ }));
+      fireEvent.click(screen.getByRole('button', { name: /^Menu for/ }));
       const panel = document.querySelector('.top-menu-panel') as HTMLElement;
       expect(within(panel).getByRole('button', { name: 'Refresh' }), path).toBeTruthy();
       // Where an article is about the page: these money forms have none yet.
@@ -270,7 +270,7 @@ describe('the header as the page scrolls', () => {
 
   it('stays whole while the account menu is open', async () => {
     show(STOCK, { header: true });
-    fireEvent.click(screen.getByRole('button', { name: /^Me, menu for/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Menu for/ }));
     await scroll(900);
     expect(small()).toBeUndefined();
   });

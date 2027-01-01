@@ -182,6 +182,19 @@ describe('the shop and its code in the bar of a phone', () => {
       }
     });
 
+    // Issue #1876: Export says its word only where the name keeps its room, from 360px at normal text; below that and in large text
+    // its sign, as before. One of the two, never both, and the name Export either way.
+    it.each([1, 2])('draws Export as its word or its sign, at font scale %i', async (font) => {
+      const { page } = await bar(width, font, `&export=1&code=S1&branch=${encodeURIComponent(`${long}South`)}`);
+      const button = page.locator('.staff-bar-top [data-tour="report-export"]');
+      expect(await button.getAttribute('aria-label')).toBe('Export');
+      const drawn = await button.evaluate((el) => ({ word: (el.querySelector('.report-tool-word') as HTMLElement).getBoundingClientRect().width, sign: (el.querySelector('svg') as SVGElement).getBoundingClientRect().width }));
+      const word = font === 1 && width >= 360;
+      expect(drawn.word > 1, 'the word').toBe(word);
+      expect(drawn.sign > 1, 'the sign').toBe(!word);
+      await page.close();
+    });
+
     it('keeps the bar 60px high, and one line for the one shop of a business', async () => {
       const many = await bar(width, 1, `&export=1&code=S1&branch=${encodeURIComponent(`${long}South`)}`);
       expect((await many.page.locator('.staff-bar').boundingBox())?.height).toBeLessThanOrEqual(64);

@@ -78,14 +78,14 @@ describe('the staff layout wires the tabs', () => {
     cleanup();
     phone();
     start({ ...seller, mfa_required: true, mfa_enabled: false } as Me, '/staff');
-    await screen.findByRole('button', { name: /^Me, menu for / }, { timeout: 10000 });
+    await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10000 });
     expect(screen.queryByRole('link', { name: /^How do I\.\.\.\?(, New)?$/ })).toBeNull();
   });
 
   it('puts Sign out in the top bar and draws no tabs while two-step set-up blocks the page (mustSetUp)', async () => {
     const signOut = vi.spyOn(api, 'POST').mockImplementation((() => new Promise(() => undefined)) as never);
     start({ ...seller, mfa_required: true, mfa_enabled: false } as Me, '/staff');
-    fireEvent.click(await screen.findByRole('button', { name: /^Me, menu for / }, { timeout: 10000 }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10000 }));
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
     await waitFor(() => expect(signOut).toHaveBeenCalledWith('/api/v1/auth/logout'));
     expect(tabBar()).toBeNull();
@@ -93,7 +93,7 @@ describe('the staff layout wires the tabs', () => {
 
   it('keeps Sign out off the top bar on a phone once two-step is set up, where the tabs and More hold it', async () => {
     start({ ...seller, mfa_required: true, mfa_enabled: true } as Me, '/staff');
-    fireEvent.click(await screen.findByRole('button', { name: /^Me, menu for / }, { timeout: 10000 }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Menu for / }, { timeout: 10000 }));
     expect(screen.getByRole('button', { name: 'Help' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
     expect(tabBar()?.hidden).toBe(false);

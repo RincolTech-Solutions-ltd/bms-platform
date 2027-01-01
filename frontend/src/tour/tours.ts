@@ -46,7 +46,7 @@ const help: TourStep = {
   id: 'help',
   target: 'top-menu',
   title: 'Your menu',
-  body: 'Tap Me at the top right. Theme sets Light, Dark or Same as my phone, kept on this device. On a phone, Help is here too: it takes this tour again or shows a tour of the page you are on.',
+  body: 'Tap the round button at the top right. Theme sets Light, Dark or Same as my phone, kept on this device. On a phone, Help is here too: it takes this tour again or shows a tour of the page you are on.',
 };
 
 // Refresh is beside Search in a laptop's top bar (issue #631), and the first line of the account menu on a phone (issue #1412).
@@ -54,7 +54,7 @@ const refresh: TourStep = {
   id: 'refresh',
   target: 'refresh',
   title: 'Get the latest figures',
-  body: 'On a phone, tap Me at the top right, then Refresh, to load the latest figures on this page. On a laptop it is the round arrow at the top, just before Search. The installed app has no reload button.',
+  body: 'On a phone, tap the round button at the top right, then Refresh, to load the latest figures on this page. On a laptop it is the round arrow at the top, just before Search. The installed app has no reload button.',
 };
 
 // The Notifications and app page (ADR-050): install BMS as an app and turn on notifications on this device. Everyone signed in has it.
@@ -118,7 +118,7 @@ const search: TourStep = {
   id: 'search',
   target: 'feature-search',
   title: 'Find any screen',
-  body: 'On a phone, tap Me at the top right, then Find a screen, or Search at the top of More. Type what you want to do, like sell, buy stock, expenses or owe, and tap the screen to open it. On a laptop, tap Search at the top, or press / or Ctrl and K (Cmd and K on a Mac).',
+  body: 'On a phone, tap the round button at the top right, then Find a screen, or Search at the top of More. Type what you want to do, like sell, buy stock, expenses or owe, and tap the screen to open it. On a laptop, tap Search at the top, or press / or Ctrl and K (Cmd and K on a Mac).',
 };
 
 /**
@@ -208,8 +208,7 @@ export const adminWelcome: Tour = {
   // Version 35 says to pick a period first on the Download all my data step (issue #1272).
   // Version 36: Change holds the quantity, the name and the price (issue #1472).
   // Version 37 words the help steps for the one How do I...? button of a laptop (issue #1505).
-  // Version 38 calls the menu at the top right Me, the word it now shows (issue #1876).
-  version: 38,
+  version: 37,
   title: 'Welcome tour',
   audience: isTenantAdmin,
   autoStart: true,
@@ -488,8 +487,7 @@ export const retailSales: Tour = {
   // Version 29: Change holds the quantity, the name and the price (issue #1472).
   // Version 30: the change opens from its own row on Sell (issue #1502).
   // Version 31 words the help steps for the one How do I...? button of a laptop (issue #1505).
-  // Version 32 calls the menu at the top right Me, the word it now shows (issue #1876).
-  version: 32,
+  version: 31,
   title: 'Selling tour',
   audience: isSeller,
   autoStart: true,
@@ -676,8 +674,7 @@ export const staffWelcome: Tour = {
   // Version 16 says on the Members step that a member is checked only once the ID photo is added too (issue #155).
   // Version 17 says Retail instead of Buy on the bottom tabs step (issue #1026).
   // Version 18 words the help steps for the one How do I...? button of a laptop (issue #1505).
-  // Version 19 calls the menu at the top right Me, the word it now shows (issue #1876).
-  version: 19,
+  version: 18,
   title: 'Welcome tour',
   audience: (me) => !isTenantAdmin(me) && !isSeller(me),
   autoStart: true,
