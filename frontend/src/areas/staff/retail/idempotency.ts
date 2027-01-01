@@ -308,7 +308,7 @@ export function usePersistedDraft<T>(
   const isDated = dated !== undefined;
   const [start] = useState(() => {
     const s = loadDraft(store, name, blank);
-    const old = dated && !s.opened && !(s.sent && keyMayBeRecorded(s.key)) && draftInProgress(name, store) ? dated.unmarked(s.draft) : undefined;
+    const old = dated && !s.opened && !keyMayBeRecorded(s.key) && draftInProgress(name, store) ? dated.unmarked(s.draft) : undefined;
     if (old) Object.assign(s, old);
     const draft = restore && !s.sent ? restore(s.draft) : s.draft;
     // A form that was only looked at is opened anew; one with something typed in it is the same form still.
