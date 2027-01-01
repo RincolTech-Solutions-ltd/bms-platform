@@ -31,7 +31,7 @@ import java.util.Map;
  * @param scope the branches in words, for the letterhead's second line ("All branches you may see")
  * @param parameters the run's parameters in words, in the order the report declares them
  * @param blankMissing the PDF prints a missing figure blank, not as a dash ({@link ReportDefinition#blankMissingFigures})
- * @param head the short head of a screen export (issue #1885), or null for a report, a register or a pack, which keep the box
+ * @param head the short head of a screen export (issue #1886), or null for a report, a register or a pack, which keep the box
  *     of parameters
  */
 record Presentation(
@@ -51,7 +51,7 @@ record Presentation(
     // JUSTIFICATION-A3: new file of this slice (issue #217); no existing code builds the presentation of a report.
 
     /**
-     * The head of a screen export (issue #1885): one line of the shops and the days, the filters the person chose that the line
+     * The head of a screen export (issue #1886): one line of the shops and the days, the filters the person chose that the line
      * does not say (none on a file for staff), in words.
      */
     record Head(String line, List<Line> filters) {
@@ -62,7 +62,9 @@ record Presentation(
                     ? null
                     : String.join(
                             ", ",
-                            filters.stream().map(l -> l.label() + ": " + l.value()).toList());
+                            filters.stream()
+                                    .map(l -> l.label() + ": " + l.value())
+                                    .toList());
         }
     }
 
@@ -132,7 +134,8 @@ record Presentation(
                 head);
     }
 
-    // JUSTIFICATION-A3: describe() keeps every parameter by label; the head needs them by name, without the ones it says.
+    // JUSTIFICATION-A3: describe() keeps every parameter by label; the head needs them by name, without the ones it
+    // says.
     /**
      * The filters of a screen export the person chose that its head line does not already say, in words: not the level, the
      * shops or the days, and not an id, which says nothing to a reader (the rows show what it picked).
@@ -163,7 +166,8 @@ record Presentation(
 
     /** The same presentation printing a missing figure blank: every report of a pack does (issue #229). */
     Presentation blankingMissing() {
-        return new Presentation(by, zone, businessName, brand, onBrand, tint, footer, logo, scope, parameters, true, head);
+        return new Presentation(
+                by, zone, businessName, brand, onBrand, tint, footer, logo, scope, parameters, true, head);
     }
 
     /** A pale tint of the brand colour for alternate table rows: 88% white over it (as the other documents do). */

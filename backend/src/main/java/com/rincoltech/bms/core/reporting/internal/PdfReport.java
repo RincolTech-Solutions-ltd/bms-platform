@@ -136,13 +136,15 @@ final class PdfReport {
         report.put("readLine", ReportFormats.dateTime(h.snapshotAt(), p.zone()) + " (" + p.zone() + ")");
         report.put("notes", h.notes());
         if (p.head() != null) {
-            // JUSTIFICATION-A3: issue #1885, the short head of a screen export: no box, the shop not again up top.
+            // JUSTIFICATION-A3: issue #1886, the short head of a screen export: no box, the shop not again up top.
             branch.put("name", null);
             report.put(
                     "head",
                     Map.of(
                             "line", p.head().line(),
-                            "filters", java.util.Objects.requireNonNullElse(p.head().filterLine(), ""),
+                            "filters",
+                                    java.util.Objects.requireNonNullElse(
+                                            p.head().filterLine(), ""),
                             "made", ScreenExports.madeWords(h.generatedAt(), p.zone())));
         }
 

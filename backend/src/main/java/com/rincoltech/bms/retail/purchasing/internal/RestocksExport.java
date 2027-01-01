@@ -79,8 +79,8 @@ class RestocksExport implements ScreenExport {
         return "/staff/retail/restocks";
     }
 
-    // JUSTIFICATION-A3: issue #1885, one purchase sent to staff has its own title and head line.
-    /** Issue #1885: one purchase sent to staff is {@code Stock that came in}; every other file is {@code Past purchases}. */
+    // JUSTIFICATION-A3: issue #1886, one purchase sent to staff has its own title and head line.
+    /** Issue #1886: one purchase sent to staff is {@code Stock that came in}; every other file is {@code Past purchases}. */
     @Override
     public String title(Map<String, Object> params) {
         return params != null && params.get(PURCHASE) != null ? "Stock that came in" : fileReport();

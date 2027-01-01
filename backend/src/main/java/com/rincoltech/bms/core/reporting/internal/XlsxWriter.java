@@ -33,7 +33,7 @@ import java.util.zip.ZipOutputStream;
  *
  * <p>The workbook: a {@code Parameters} sheet first (the report, the date it stands at, when the data was read and the file
  * made, by whom, the currency, the parameters in words and the notes), then a sheet for each table of the report; a screen
- * export (issue #1885) opens on its first table instead, and its short {@code About this file} sheet comes last. Money is a
+ * export (issue #1886) opens on its first table instead, and its short {@code About this file} sheet comes last. Money is a
  * numeric cell in whole currency units with a thousands format (the exact decimal text of the integer minor units, never a
  * floating point value); a rate is the exact fraction shown as a percentage to one decimal; a date is a real date; a count is
  * a number; a missing figure is an empty cell. The header row is frozen, filled in the tenant's brand colour, and repeated on
@@ -76,7 +76,7 @@ final class XlsxWriter {
     /** The first sheet of a report's workbook. */
     static final String PARAMETERS = "Parameters";
 
-    /** The last sheet of a screen export's workbook (issue #1885): what the file is, in four or five lines. */
+    /** The last sheet of a screen export's workbook (issue #1886): what the file is, in four or five lines. */
     static final String ABOUT = "About this file";
 
     private XlsxWriter() {}
@@ -85,7 +85,7 @@ final class XlsxWriter {
     static void write(
             Path target, long maxBytes, Header h, Presentation p, List<TableMeta> tables, Spool spool, Guard guard) {
         int exponent = ReportFormats.exponent(h.currency());
-        // Issue #1885: a screen export opens on its first table, and its short About this file sheet is the last.
+        // Issue #1886: a screen export opens on its first table, and its short About this file sheet is the last.
         boolean aboutLast = p.head() != null;
         List<String> names = sheetNames(tables, aboutLast ? ABOUT : PARAMETERS);
         int first = aboutLast ? 0 : 1;
@@ -110,7 +110,11 @@ final class XlsxWriter {
             }
             for (int i = 0; i < tables.size(); i++) {
                 TableMeta t = tables.get(i);
-                sheet(zip, stamp, "xl/worksheets/sheet" + (i + 1 + first) + ".xml", w -> tableSheet(w, t, h, spool, guard));
+                sheet(
+                        zip,
+                        stamp,
+                        "xl/worksheets/sheet" + (i + 1 + first) + ".xml",
+                        w -> tableSheet(w, t, h, spool, guard));
             }
             if (aboutLast) {
                 sheet(zip, stamp, "xl/worksheets/sheet" + (tables.size() + 1) + ".xml", w -> aboutSheet(w, h, p));
@@ -534,9 +538,9 @@ final class XlsxWriter {
         sheetEnd(w, false);
     }
 
-    // JUSTIFICATION-A3: issue #1885's short last sheet of a screen export; the Parameters sheet stays for the reports.
+    // JUSTIFICATION-A3: issue #1886's short last sheet of a screen export; the Parameters sheet stays for the reports.
     /**
-     * The last sheet of a screen export (issue #1885): the business, the title, the shops and days, the filters chosen, when it
+     * The last sheet of a screen export (issue #1886): the business, the title, the shops and days, the filters chosen, when it
      * was made and the notes, one line each, with no labels and no settings.
      */
     private static void aboutSheet(Writer w, Header h, Presentation p) throws IOException {

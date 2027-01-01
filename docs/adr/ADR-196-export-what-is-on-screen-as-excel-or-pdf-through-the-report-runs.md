@@ -478,15 +478,15 @@ price, cost or profit, whatever the person asking may see: `profit` is frozen fa
 own sheets (supplier, amount paid, buying price, totals). `for_staff` is in the parameters, the scope and the dedupe scope, so a file for
 staff and the owner's file of the same days are two files. The file name says `<Report> for staff` (`ScreenExports.reportWords`), so the
 owner does not mix the two files up; the page never says it, nor that anything was left out, because the owner sends it to the staff
-(issue #1885: the title is `Sales`, `Past purchases`, or `Stock that came in` for one purchase). It adds no check at download: a file without profit is
+(issue #1886: the title is `Sales`, `Past purchases`, or `Stock that came in` for one purchase). It adds no check at download: a file without profit is
 refused to nobody it was not refused to before. The right to ask is the owner's file's: the salesperson level still needs profit read in
 every shop shown, and is then made without the profit. Credit sales does not take it. (2) A sales file for staff is one table, **Items
 sold**, whatever level is on screen: each item sold with its quantity in each shop (a column per shop and a Total quantity when there are
 several) and the amount sold, the amounts added at the bottom (quantities are in each item's own unit, so only a row adds them). No list
 of sales, no buyer, nothing paid or owed, no table by day or by price list; an item whose every sale in those days was voided is not in
-it (issue #1885). (3) A purchases file for staff has each item that came in with its quantity in each shop, unit, selling
+it (issue #1886). (3) A purchases file for staff has each item that came in with its quantity in each shop, unit, selling
 price and, where a purchase changed the selling price, the old and the new one, changed prices first; the Price change column only when
-at least one price changed, and one short note (issue #1885). **The old price is read from
+at least one price changed, and one short note (issue #1886). **The old price is read from
 `retail_price_history`**, where the purchase writes it (`source = purchase`, its id, no reason; a void, a landed cost or a supplier credit
 carries a reason): the purchase line keeps only the new price. An item the purchase left alone shows the last price set before the
 purchase, or the price it was made with when it was made with the purchase. Nothing is guessed: no price in the history prints blank, and
@@ -503,7 +503,7 @@ without the margins, and the share options really open. **Worse:** the file pass
 staff branch. No migration, no new permission; one new read route. **Verified:** `ScreenExportsForStaffIT`, `ExportFileIT`,
 `ScreenExportsTest`, `SuspendedTenantInterceptorTest`, `for-staff.dom.test.tsx`.
 
-## Addendum: the short head of a screen export (issue #1885, 2 Jan 2027)
+## Addendum: the short head of a screen export (issue #1886, 2 Jan 2027)
 
 **Status:** Accepted. **Context:** A file sent in a WhatsApp chat is read on a cheap phone. The box of parameters repeated itself (From,
 To and Period; Shop, Scope and Branches), printed raw settings (Level, For staff, Data read, the time zone) and pushed the first table

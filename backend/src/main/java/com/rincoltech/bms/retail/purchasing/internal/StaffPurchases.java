@@ -107,7 +107,7 @@ final class StaffPurchases {
         heads.add(new Column("sell_minor", "Selling price", Kind.MONEY));
         List<Item> ordered = new ArrayList<>(
                 items.values().stream().filter(item -> !item.qty.isEmpty()).toList());
-        // Issue #1885: the Price change column only when a price changed.
+        // Issue #1886: the Price change column only when a price changed.
         boolean anyChange = ordered.stream().anyMatch(Item::changed);
         if (anyChange) {
             heads.add(new Column("price_change", "Price change", Kind.TEXT));

@@ -92,7 +92,7 @@ class ScreenExportsTest {
 
     @Test
     void theHeadIsOneLineOfTheShopsAndTheDaysAndASmallMadeLine() {
-        // Issue #1885: one line under the title, no box of settings, no time zone after the time.
+        // Issue #1886: one line under the title, no box of settings, no time zone after the time.
         assertThat(ScreenExports.headLine("Head Office", java.util.Map.of("period", "3 Dec 2026 to 1 Jan 2027")))
                 .isEqualTo("Head Office, 3 Dec 2026 to 1 Jan 2027");
         assertThat(ScreenExports.headLine(null, java.util.Map.of("period", "Dec 2026")))
@@ -106,7 +106,7 @@ class ScreenExportsTest {
 
     @Test
     void aFileForStaffSaysSoInItsFileNameOnly() {
-        // Issue #1881, #1885: the file name of a file made for staff says so; its title does not (ScreenExport#title).
+        // Issue #1881, #1886: the file name of a file made for staff says so; its title does not (ScreenExport#title).
         assertThat(ScreenExports.reportWords("Sales", java.util.Map.of("for_staff", "true")))
                 .isEqualTo("Sales for staff");
         assertThat(ScreenExports.reportWords("Sales", java.util.Map.of())).isEqualTo("Sales");

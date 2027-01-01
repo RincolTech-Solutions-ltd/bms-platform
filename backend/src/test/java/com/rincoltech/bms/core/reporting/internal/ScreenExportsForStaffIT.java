@@ -19,7 +19,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * Files for staff (issue #1881, ADR-196 addendum For staff, FR-RPT-20): All sales and Past purchases with {@code for_staff} hold
  * no buying price, cost, purchase total, supplier or profit in any sheet, note, parameter or the stored scope, whatever the
- * person asking may see, and never says they were left out (issue #1885); the sales file is one table, each item with its
+ * person asking may see, and never says they were left out (issue #1886); the sales file is one table, each item with its
  * quantity in each shop and its amount, and the purchases file says each item's selling price, with the old and the new where
  * the purchase changed it, read from the price history (the column only when a price changed). Every
  * business, item and figure is fabricated. Item ST-01 costs 1,234 and sold for 2,000 until one purchase set it to 2,500; item
@@ -95,7 +95,7 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
     }
 
     /**
-     * Issue #1885: no cost or profit word anywhere in the file, the last sheet included, not even to say they were left out, and
+     * Issue #1886: no cost or profit word anywhere in the file, the last sheet included, not even to say they were left out, and
      * no secret figure in any cell. The file opens on its items, and its short About this file sheet is the last.
      */
     static void holdsNoCostOrProfit(XlsxReader book) {
@@ -144,14 +144,21 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
         body.put("payment_method", "cash");
         body.put("lines", List.of(Map.of("product_id", voided, "qty", "1")));
         ResponseEntity<JsonNode> sold = b.api()
-                .postKeyed("/sales", body, RetailTestSupport.ADMIN, "*", UUID.randomUUID().toString());
+                .postKeyed(
+                        "/sales",
+                        body,
+                        RetailTestSupport.ADMIN,
+                        "*",
+                        UUID.randomUUID().toString());
         assertThat(sold.getStatusCode().value()).as("%s", sold.getBody()).isEqualTo(201);
         ResponseEntity<JsonNode> undone = b.api()
                 .post(
                         "/sales/" + sold.getBody().get("id").asString() + "/void",
                         Map.of("reason", "Rang up twice"),
                         RetailTestSupport.ADMIN);
-        assertThat(undone.getStatusCode().is2xxSuccessful()).as("%s", undone.getBody()).isTrue();
+        assertThat(undone.getStatusCode().is2xxSuccessful())
+                .as("%s", undone.getBody())
+                .isTrue();
         for (String level : new String[] {"day", "month", "item", "branch"}) {
             JsonNode made = made(b.t(), owner, OWNER, SALES, params("level", level, "for_staff", "true"));
             assertThat(made.get("file_name").asString()).contains("Sales for staff");
@@ -160,7 +167,8 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
             // One table only, then the About this file sheet: no list of sales, no day or price list table.
             assertThat(book.sheets).extracting(XlsxReader.Sheet::name).containsExactly("Items sold", XlsxWriter.ABOUT);
             String all = text(book, true).toLowerCase(java.util.Locale.ENGLISH);
-            assertThat(all).doesNotContain("buyer", "customer", "paid", "owed", "owing", "voided", "test product st-03");
+            assertThat(all)
+                    .doesNotContain("buyer", "customer", "paid", "owed", "owing", "voided", "test product st-03");
             // The About this file sheet: the business, the title, the shops and days, when it was made; nothing else.
             List<String> about = about(book);
             assertThat(about).as(level).hasSize(4).noneMatch(l -> l.contains("Africa/Kampala"));
@@ -229,10 +237,8 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
         UUID seller = UUID.randomUUID();
         XlsxReader book = workbook(b.t(), seller, NO_PROFIT, SALES, params("level", "item"));
         String text = text(book, true);
-        assertThat(text)
-                .doesNotContain("Profit", "for staff", "Items sold")
-                .contains("Sales by item");
-        // Issue #1885: the owner's own screen export opens on its first table too, its About this file sheet last.
+        assertThat(text).doesNotContain("Profit", "for staff", "Items sold").contains("Sales by item");
+        // Issue #1886: the owner's own screen export opens on its first table too, its About this file sheet last.
         assertThat(first(book).name()).startsWith("Sales by item");
         assertThat(book.sheets.getLast().name()).isEqualTo(XlsxWriter.ABOUT);
     }
@@ -291,12 +297,13 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
         String text = text(book, false);
         assertThat(text).contains(ONE, "Was UGX 2,000, now UGX 2,500").doesNotContain(TWO_ITEM);
         assertThat(figure(first(book), ONE, "Quantity")).isEqualByComparingTo("1");
-        // Issue #1885: its own title and one line of its shop, number and day; the title says nothing of staff.
+        // Issue #1886: its own title and one line of its shop, number and day; the title says nothing of staff.
         List<String> lines = about(book);
         assertThat(lines.get(1)).isEqualTo("Stock that came in");
         assertThat(lines.get(2)).startsWith(SHOP_TWO + ", Purchase").endsWith(", 8 Oct 2026");
 
-        // JUSTIFICATION-A3: issue #1885's Price change column needs a purchase that changed no price to prove it absent.
+        // JUSTIFICATION-A3: issue #1886's Price change column needs a purchase that changed no price to prove it
+        // absent.
         Map<String, Object> plain = new LinkedHashMap<>();
         plain.put("purchased_on", "2026-10-08");
         plain.put("payment_method", "cash");

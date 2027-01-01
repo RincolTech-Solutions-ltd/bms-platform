@@ -324,7 +324,8 @@ class SalesExport implements ScreenExport {
         List<Group> shopGroups = whole(summaries.groups(spec(run, "branch", branches, profit)));
         Map<UUID, String> shopNames = new LinkedHashMap<>();
         shopGroups.forEach(g -> shopNames.put(UUID.fromString(g.key()), g.label()));
-        // Issue #1881, #1885: a file for staff is one table, each item sold with its quantity in each shop and its amount,
+        // Issue #1881, #1886: a file for staff is one table, each item sold with its quantity in each shop and its
+        // amount,
         // whatever the view: no list of sales, no buyer, nothing owed.
         if (Boolean.TRUE.equals(run.scope().get(ScreenExports.FOR_STAFF))) {
             Map<UUID, String> selling = new LinkedHashMap<>();
@@ -429,9 +430,10 @@ class SalesExport implements ScreenExport {
         writeSales(run, out, branches, profit, shopNames, lists);
     }
 
-    // JUSTIFICATION-A3: issue #1881's table, made plainer by #1885; ShopColumns sums money, this sums quantities across.
+    // JUSTIFICATION-A3: issue #1881's table, made plainer by #1886; ShopColumns sums money, this sums quantities
+    // across.
     /**
-     * Issue #1881, #1885: each item sold under every filter of the file, with its quantity in each shop (and in all when there
+     * Issue #1881, #1886: each item sold under every filter of the file, with its quantity in each shop (and in all when there
      * are several) and the amount sold, the amounts added at the bottom. Quantities are in each item's own unit, so they have no
      * total down the column. An item whose every sale was voided is not in it.
      */

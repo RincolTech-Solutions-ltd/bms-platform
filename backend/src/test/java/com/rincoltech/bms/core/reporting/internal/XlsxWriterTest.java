@@ -339,7 +339,7 @@ class XlsxWriterTest {
         }
     }
 
-    // JUSTIFICATION-A3: issue #1885's screen export workbook opens on its table and ends with About this file.
+    // JUSTIFICATION-A3: issue #1886's screen export workbook opens on its table and ends with About this file.
     @Test
     void aScreenExportOpensOnItsFirstTableAndEndsWithAShortAboutThisFileSheet() {
         Spool s = newSpool();

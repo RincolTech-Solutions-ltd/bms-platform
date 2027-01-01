@@ -43,7 +43,7 @@ public interface ScreenExport extends ReportDefinition {
     }
 
     /**
-     * The title of one run: the report's name, for a file for staff too (issue #1885: the owner sends it to the staff, so the
+     * The title of one run: the report's name, for a file for staff too (issue #1886: the owner sends it to the staff, so the
      * page never says it was made for them; only its file name does).
      */
     @Override
@@ -51,9 +51,9 @@ public interface ScreenExport extends ReportDefinition {
         return fileReport();
     }
 
-    // JUSTIFICATION-A3: issue #1885's head line; a screen (one purchase) may say it its own way.
+    // JUSTIFICATION-A3: issue #1886's head line; a screen (one purchase) may say it its own way.
     /**
-     * The one line under the title (issue #1885): the shops in words ({@link #describeScope}), then the days,
+     * The one line under the title (issue #1886): the shops in words ({@link #describeScope}), then the days,
      * {@code Head Office, 3 Dec 2026 to 1 Jan 2027}.
      */
     default String headLine(java.util.Map<String, Object> params, String shops) {

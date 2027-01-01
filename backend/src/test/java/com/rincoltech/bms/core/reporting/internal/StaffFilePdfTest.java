@@ -26,7 +26,7 @@ import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * The PDF of a file for staff (issue #1885), rendered from fabricated rows through the real report template: the business, the
+ * The PDF of a file for staff (issue #1886), rendered from fabricated rows through the real report template: the business, the
  * title, one line of the shops and days and a small Made line; no box of settings, no time zone, no word of cost or profit; a
  * portrait page the rows fill. Writes the three PDFs to {@code target/staff-file-samples/} for a person to look at. Every
  * business, shop, item and figure is fabricated.
@@ -56,8 +56,7 @@ class StaffFilePdfTest {
     }
 
     private static Header header(String title, List<String> notes) {
-        return new Header(
-                "retail.export.test", title, Map.of(), LocalDate.of(2027, 1, 1), MADE, MADE, "UGX", notes);
+        return new Header("retail.export.test", title, Map.of(), LocalDate.of(2027, 1, 1), MADE, MADE, "UGX", notes);
     }
 
     /** The PDF of these tables, through the report template, as the report run renders it. */
@@ -92,7 +91,8 @@ class StaffFilePdfTest {
                 .doesNotContain("as at", "scope", "level", "branches", "data read", "test owner");
         PDDocumentInformation info = d.getDocumentInformation();
         for (String v : new String[] {info.getTitle(), info.getSubject(), info.getKeywords(), info.getAuthor()}) {
-            assertThat(String.valueOf(v).toLowerCase(Locale.ENGLISH)).doesNotContain("profit", "cost", "buying", "staff");
+            assertThat(String.valueOf(v).toLowerCase(Locale.ENGLISH))
+                    .doesNotContain("profit", "cost", "buying", "staff");
         }
     }
 
@@ -174,9 +174,7 @@ class StaffFilePdfTest {
             assertThat(portrait(d)).isTrue();
             assertThat(d.getNumberOfPages()).isLessThanOrEqualTo(2);
             // The table starts on the first page under the head and fills it: never one row, then a new page.
-            assertThat(page(d, 1))
-                    .contains("3 shops, Dec 2026")
-                    .contains("Test Product 01", "Test Product 20");
+            assertThat(page(d, 1)).contains("3 shops, Dec 2026").contains("Test Product 01", "Test Product 20");
             saysNothingOfCostOrStaff(d);
         }
     }

@@ -63,15 +63,16 @@ public final class ScreenExports {
 
     /**
      * The report's name as the file name says it: {@code Sales for staff} for a file for staff, so the owner does not mix the
-     * two files up. The page itself never says it (issue #1885): the owner sends it to the staff.
+     * two files up. The page itself never says it (issue #1886): the owner sends it to the staff.
      */
     public static String reportWords(String report, Map<String, Object> params) {
         return params != null && forStaff(params) ? report + " for staff" : report;
     }
 
-    // JUSTIFICATION-A3: issue #1885's one head of every screen export (line, filters left, made); this class is its home.
+    // JUSTIFICATION-A3: issue #1886's one head of every screen export (line, filters left, made); this class is its
+    // home.
     /**
-     * The one line under the title of a screen export (issue #1885): the shops, then the days, {@code Head Office, 3 Dec 2026
+     * The one line under the title of a screen export (issue #1886): the shops, then the days, {@code Head Office, 3 Dec 2026
      * to 1 Jan 2027}; only the shops for a screen without days.
      */
     public static String headLine(String shops, Map<String, Object> params) {
@@ -82,9 +83,10 @@ public final class ScreenExports {
 
     /**
      * The parameters a screen export already says in its head line or its file name, or that only the server sets: never a
-     * filter line of their own (issue #1885).
+     * filter line of their own (issue #1886).
      */
-    public static final Set<String> HEAD_PARAMS = Set.of(LEVEL, BRANCHES, FROM, TO, SHOP, PERIOD, EXPORTED_ON, FOR_STAFF);
+    public static final Set<String> HEAD_PARAMS =
+            Set.of(LEVEL, BRANCHES, FROM, TO, SHOP, PERIOD, EXPORTED_ON, FOR_STAFF);
 
     private static final DateTimeFormatter MADE = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH);
 
