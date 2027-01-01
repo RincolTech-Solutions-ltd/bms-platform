@@ -11,7 +11,7 @@ export const agencyTodayPage: Tour = {
   autoStart: false,
   page: '/staff/agency',
   steps: [
-    { id: 'today', target: 'agency-today', title: 'One thing at a time', body: 'Count the cash and every float in the morning. During the day, tap Money put in or taken out when money comes or goes. In the evening count again: the page says All correct, or how much is missing or extra. Typed a count wrong? Tap Put the count right the same day.' },
+    { id: 'today', target: 'agency-today', title: 'One thing at a time', body: 'Count the cash and every float in the morning. During the day, tap Money in or out when money comes or goes. In the evening count again: the page says All correct, or how much is missing or extra. Typed a count wrong? Tap Put the count right the same day.' },
     { id: 'days', target: 'agency-days-link', title: 'Earlier days', body: 'Tap Days to see each day, short or over, and who closed it.' },
     { id: 'lines', target: 'agency-lines-link', needs: [READ_ALL], title: 'Banks and networks', body: 'Tap here to add a bank or network, rename one, or stop one you no longer use.' },
   ],
@@ -37,7 +37,7 @@ export const agencyDayPage: Tour = {
   page: '/staff/agency/days/$dayId',
   steps: [
     { id: 'day', target: 'agency-day', title: 'The whole day', body: 'The answer, the morning count, the money put in or taken out, and the evening count, each with who and when. A count put right keeps the earlier one under it.' },
-    { id: 'move', target: 'agency-day-move', optional: true, title: 'Add money nobody typed', body: 'Money put in or taken out that was left out on the day. The owner adds it here, and the answer is worked out again.' },
+    { id: 'move', target: 'agency-day-move', optional: true, title: 'Add money nobody typed', body: 'Money in or out that was left out on the day. The owner adds it here, and the answer is worked out again.' },
     { id: 'fix', target: 'agency-day-fix', optional: true, title: 'Put a count right', body: 'Tap here to change the morning or the evening count. The one who counted may on the day they counted; after that the owner.' },
   ],
 };

@@ -117,7 +117,7 @@ export function CountForm({ day, kind, revision, onDone }: { day: AgencyDay; kin
   );
 }
 
-/** Money put in or taken out, in a sheet: in or out, amount, where from or what for, an optional note. */
+/** Money in or out, in a sheet: in or out, amount, where from or what for, an optional note. */
 export function MovementSheet({ day, open, onClose, onDone }: { day: AgencyDay; open: boolean; onClose: () => void; onDone: (d: AgencyDay) => void }) {
   const [direction, setDirection] = useState<'in' | 'out'>('in');
   const [amount, setAmount] = useState<number | null>(null);
@@ -149,7 +149,7 @@ export function MovementSheet({ day, open, onClose, onDone }: { day: AgencyDay; 
     <Sheet
       open={open}
       onClose={onClose}
-      title="Money put in or taken out"
+      title="Money in or out"
       actions={
         <BusyButton className="btn rt-primary" busy={save.isPending} notReady={!ready} onClick={() => { setTried(true); if (ready) save.mutate(); }}>
           Save
@@ -182,7 +182,7 @@ export function MoveMoney({ day, onDone, tour }: { day: AgencyDay; onDone: (d: A
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="btn" data-tour={tour} onClick={() => setOpen(true)}>Money put in or taken out</button>
+      <button type="button" className="btn" data-tour={tour} onClick={() => setOpen(true)}>Money in or out</button>
       <MovementSheet day={day} open={open} onClose={() => setOpen(false)} onDone={(d) => { setOpen(false); onDone(d); }} />
     </>
   );
@@ -221,12 +221,12 @@ export function Answer({ day }: { day: AgencyDay }) {
   );
 }
 
-/** Money put in or taken out, in the app's card and rows; `who` adds who typed it and when (the Day page). */
+/** Money in or out, in the app's card and rows; `who` adds who typed it and when (the Day page). */
 export function Movements({ day, who = false }: { day: AgencyDay; who?: boolean }) {
   if (day.movements.length === 0) return null;
   return (
-    <Card title="Money put in or taken out">
-      <RowList label="Money put in or taken out">
+    <Card title="Money in or out">
+      <RowList label="Money in or out">
         {day.movements.map((x) => (
           <ListRow
             key={x.id}

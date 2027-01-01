@@ -108,7 +108,7 @@ describe('agent banking Today', () => {
   it('FR-AGB-02: during the day one button for money and one to count the evening, and the page says it stays apart', async () => {
     today = day({ state: 'open', morning: { revision: 1, cash_minor: 100000, floats: [{ line_id: 'l1', amount_minor: 50000 }], total_minor: 150000, counted_at: '', earlier: [] }, sums: { start_minor: 150000, put_in_minor: 0, taken_out_minor: 0, expected_minor: 150000 } });
     open(counter);
-    expect(await screen.findByRole('button', { name: 'Money put in or taken out' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Money in or out' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Count the evening' })).toBeTruthy();
     expect(screen.getByText(/does not go into the books, the cash book, savings or loans/)).toBeTruthy();
   });
@@ -215,7 +215,7 @@ describe('agent banking Today', () => {
     for (const at of ['/staff/agency', '/staff/agency/days/d1']) {
       moved.mockClear();
       open(owner, at);
-      fireEvent.click(await screen.findByRole('button', { name: 'Money put in or taken out' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Money in or out' }));
       fireEvent.change(screen.getByLabelText(/Amount/), { target: { value: '20000' } });
       fireEvent.click(screen.getByText('Own money'));
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -224,7 +224,7 @@ describe('agent banking Today', () => {
       cleanup();
       open(counter, at);
       await screen.findByText('All correct');
-      expect(screen.queryByRole('button', { name: 'Money put in or taken out' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Money in or out' })).toBeNull();
       cleanup();
     }
   });

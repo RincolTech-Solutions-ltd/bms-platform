@@ -58,7 +58,7 @@ describe.each([
         expect(b.right, `${b.text} inside the phone`).toBeLessThanOrEqual(width);
       }
       if (name === 'lines' || name === 'closed' || name === 'today') {
-        for (const b of boxes.filter((x) => x.isButton && x.height > 0 && /Stop using it|Put the|Money put in/.test(x.text))) {
+        for (const b of boxes.filter((x) => x.isButton && x.height > 0 && /Stop using it|Put the|Money in or out/.test(x.text))) {
           expect(b.lines, `${b.text} on one line`).toBeLessThanOrEqual(1);
         }
       }
