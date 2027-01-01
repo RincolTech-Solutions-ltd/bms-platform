@@ -83,6 +83,11 @@ knows: whether anything ever left it. Three things make that hard to say:
    (`offline_clock_behind`), it was kept for too long (`offline_entry_too_old`), or the phone had never been online before (no `online_as_of`). With the same time it would be refused for ever, so its change is an entry of now, with a
    fresh `online_as_of` (`refusedForItsTime`, from the codes of the server). Online, "now" is not before the time of the server, because the clock of the phone may still be behind. The form says "It will be saved as an entry of today.", or, when it gives an
    earlier day, "It will be dated 7 Dec. Check the date before you save it."; for a repayment that day asks its reason again. A day whose till is closed (`offline_day_closed`) is not such a refusal: that time is right, and stays.
+16. **Fix stays on the page where the form is (issue #1844).** Under Saved on this phone the form stands right there, so Fix only takes that panel away: it moves to no other address, and it does not do what Done does, such as
+   leaving the page. Before this the payment form took Fix for Done: the page stepped back while Fix moved on, and whichever came last won. In the list behind the dot Fix first closes the list and takes the list's own step off the
+   history (`leaveOverlayStep`), and then opens the address of the form, unless a form of that name is on the screen already (`formOpen`). A payment of one sale remembers the page it was taken on: the Record payment page with its
+   sale (`?sale=`), which also opens with no internet, and not the page of the sale, which often does not. One that was kept by an older version still opens the page of its sale. That page, and the Record payment page while its
+   figures cannot be read or customer accounts were switched on since, names the payment, as in 15.
 
 ## Consequences
 

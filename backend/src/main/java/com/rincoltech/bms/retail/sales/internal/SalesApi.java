@@ -185,7 +185,8 @@ final class SalesApi {
                     description =
                             "retail (the product's sell price), list (a price list item), override (the seller's"
                                     + " price instead of the resolved one) or order_agreed (the price agreed on a customer"
-                                    + " order that the list of the delivery day prices otherwise or has no price for, issues #385 and #1656)")
+                                    + " order that the list of the delivery day prices otherwise or has no price for, issues #385 and #1656;"
+                                    + " price_list_id is then the list it was agreed at, or absent for the normal price, issue #1820)")
             String source,
 
             @JsonInclude(JsonInclude.Include.NON_NULL) UUID priceListId,
@@ -834,6 +835,10 @@ final class SalesApi {
     @Schema(name = "RetailCustomerBalance", description = "Credit sales in the caller's branch scope")
     record CustomerBalance(
             UUID customerId,
+
+            @Schema(description = "Issue #1844: a sale to a customer on the list does not carry their name")
+            String customerName,
+
             String currency,
 
             @Schema(description = "Owed on the open credit sales: what a payment on account can settle")

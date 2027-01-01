@@ -65,6 +65,8 @@ a new version asks the server too before it believes that the phone is offline (
 
 **Amended by issue #1607 (29 Dec 2026):** the screen that is not saved on the phone loads the page by itself once, until it opens (decision 11).
 
+**Amended by issue #1687, opened again (1 Jan 2027):** decision 14 explains the failed run: the browser had installed an empty worker. ADR-150 decision 14 has the repair.
+
 ## Context
 
 The owner asked that "someone on an old version always gets forced to refresh and get new updates". Phones stayed on old builds
@@ -461,15 +463,18 @@ commit time as well.
       - **Not done.** The app does nothing by itself about such a worker. That is taken up only if phones still stick after these words.
     - **Seen in every run: the update went on 6 to 11 seconds after the internet was back.** At the browser's `online` event the app's own word still
       said offline, so only the next look, every 10 seconds, went on. The server is now asked at that event.
-    - **The failed run itself: not explained (corrected by #1709).** This point first named a line that came back about 10 seconds into the saving.
-      That stops the code before this on the same button (9.7 seconds in Chromium only, 10.04 and 10.3 seconds in both), and is repaired, but it is another
-      case: the failed run took 94 seconds with 90 of them the last wait, so there the line was back within about a second. The test failed once more with the same timing,
-      in Chromium, on a branch without this decision. The line cut in the first second and back 5 milliseconds to 1 second later passed every time,
-      on the code before (13 times) and on this one (13 times). When files are asked for one
-      by one during such a cut and never answered, the code before stops, in both browsers; this one goes on in most runs, but in WebKit it still ended on the button in 2 of 14
-      (its own issue, not explained yet).
-      Whether the failed run was that is not known: neither log has the state of the page. The test now prints the words
-      of the cover, the build of the page and the state of its workers when it runs out of time.
+    - **The failed run itself: an empty worker (found on 1 Jan 2027).** The same test failed again, and this time it printed its state: the new worker was installed
+      and waiting, yet nothing of the new version was saved. Repeated 60 times on a CI runner, with the whole state printed, the test failed 3 times, each time alike:
+      `sw.js` of the new version had come, the internet went before the one file it imports was there, and Chromium still installed the worker, with nothing in it. It
+      does not listen, so it never takes over and never says which build it is. Each later ask for a new version found the same `sw.js` and so nothing new. The
+      screen stood on "Updating the app" for 90 seconds and then on its button, which was no help either. How that can be, and the repair, are in ADR-150
+      decision 14.
+      - **A real phone can meet it.** With that one file refused once, Chromium and WebKit, the browser of every iPhone, both stood there each time. It needs only an internet that goes between two small files. Waiting does not end it, nor does Try again. By the
+        browser's own rules closing every window of the app does, and then the empty worker is in charge until the next release.
+      - **The screen asks again by itself.** Without that file there is now no new worker at all, and the browser's answer to the ask is an error. That counts as a
+        saving that failed: on the too-old screen it is asked again after half a second to three seconds, by the same limits as above.
+      - **What the earlier print got wrong.** It gave the words of the cover that was hidden, all of them at once, so it seemed to say "No internet" with the
+        internet there. The test now prints only what can be seen, and which build each worker is.
     - **Text in a form that does not register holds a page load too (added by #1709).** Two screens that load a new version by themselves, the one that is not saved
       on the phone and the one whose files a newer version replaced, looked only at forms that register their work. They now
       look at the page as well (decision 7). Text typed after the second one came holds its load back too: once the internet is back it no longer says that

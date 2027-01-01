@@ -1,0 +1,6 @@
+{
+  "text": "A delivered order counts as wholesale or retail by the prices it was taken at.",
+  "to": "/staff/retail/sales",
+  "module": "retail",
+  "capability": "price_lists"
+}
