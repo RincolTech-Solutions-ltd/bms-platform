@@ -191,7 +191,7 @@ Three ways were weighed:
     listens to nothing.
     - **On an update** it waited for good and kept the new version away (ADR-088 decision 14).
     - **On a first visit** it was worse: it took charge at once, answered nothing and saved nothing, so the app did not open with the data off, and `sw.js` was the same at each later
-      opening, so nothing mended it before the next release. This follows from the same cause; whether a phone in use had it is not known.
+      opening, so nothing mended it before the next release. Seen in Chromium with that file lost once: 90 seconds later More still said "Ready for offline: no". Whether a phone in use had it is not known.
     - **Now workbox's code stands in `sw.js`** (`inlineWorkboxRuntime`), and the import runs while the script does. A lost file makes the script fail, and the next ask
       begins anew. `sw.js` grows from about 1 KB to 5 KB compressed; one file less is asked for.
     - **A phone that holds an empty worker now** gets a whole one with the release that brings this, since its `sw.js` is another.

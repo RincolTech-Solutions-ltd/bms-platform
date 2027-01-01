@@ -469,7 +469,7 @@ commit time as well.
       does not listen, so it never takes over and never says which build it is. Each later ask for a new version found the same `sw.js` and so nothing new. The
       screen stood on "Updating the app" for 90 seconds and then on its button, which was no help either. How that can be, and the repair, are in ADR-150
       decision 14.
-      - **A real phone can meet it.** It needs only an internet that goes between two small files. Waiting does not end it, nor does Try again. By the
+      - **A real phone can meet it.** With that one file refused once, Chromium and WebKit, the browser of every iPhone, both stood there each time. It needs only an internet that goes between two small files. Waiting does not end it, nor does Try again. By the
         browser's own rules closing every window of the app does, and then the empty worker is in charge until the next release.
       - **The screen asks again by itself.** Without that file there is now no new worker at all, and the browser's answer to the ask is an error. That counts as a
         saving that failed: on the too-old screen it is asked again after half a second to three seconds, by the same limits as above.
