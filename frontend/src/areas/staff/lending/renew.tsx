@@ -8,12 +8,13 @@ import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
 import { showDate } from '../../../app/ui/PeriodPicker';
 import { useStaff } from '../context';
 import { SentEarlier, UnsureEntry } from '../retail/clear-form';
-import { usePersistedDraft } from '../retail/idempotency';
+import { useDayDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { currencyOf, money, onToday } from './loan-state';
 import { bpToPercent, rateWords, renewStep, termWords, type RenewDraft } from './renew-state';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useOnTime } from '../../../app/ui/useOnTime';
 
 // Renew a loan (issue #918, ADR-128). The borrower pays the interest due and borrows the rest again for a new period. The person
 // says what is collected now (the interest due is filled in), how it was paid, the new term and, if lower, the new rate; then a
@@ -30,11 +31,14 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
   const form = useRef<HTMLDivElement>(null);
   const [reviewing, setReviewing] = useState(false);
   const [pressed, setPressed] = useState(false);
-  const { key, draft, setDraft, finish, discard, sending } = usePersistedDraft<RenewDraft>(
+  const { key, draft: typed, setDraft, finish, discard, sending, filled, chooseDay, dayNow } = useDayDraft<'valueDate', RenewDraft>(
     `lending-renew:${me.user_id ?? ''}:${loanId}`,
-    { valueDate: today, collect: '', method: 'cash', term: String(loan.approved_term_count ?? ''), rate: '', reason: '', startedOn: today },
-    (d) => onToday(d, 'valueDate', today),
+    'valueDate',
+    { valueDate: '', collect: '', method: 'cash', term: String(loan.approved_term_count ?? ''), rate: '', reason: '' },
+    undefined,
+    { daily: onToday },
   );
+  const draft = filled(typed);
   const update = (patch: Partial<RenewDraft>) => setDraft((d) => ({ ...d, ...patch }));
 
   // The loan as it stands on the date: interest due, the least to collect, the rate and the product's limits.
@@ -63,8 +67,9 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
     enabled: reviewing && step.ready,
   });
   // success-screen: the Sent screen replaces the form in the panel; the money taken shows on the loan's transactions
-  const save = useMutation({
-    meta: { success: () => `Renewal of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'} sent for approval`, what: `The renewal of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
+  const what = `The renewal of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`;
+  const save = useOnTime(useMutation({
+    meta: { success: () => `Renewal of ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'} sent for approval`, what, key },
     mutationFn: () => {
       sending();
       return lending.renew(
@@ -85,7 +90,8 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
       void queryClient.invalidateQueries({ queryKey: ['lending', 'loan', loanId] });
       void queryClient.invalidateQueries({ queryKey: ['lending', 'loans'] });
     },
-  });
+    // The interest and what is left are those of the day, so another day is looked at first.
+  }), { dayNow, seen: draft.valueDate, what, button: 'Send the renewal' });
   const borrower = memberName ? `${memberName} (${loan.member_no ?? ''})` : `Member ${loan.member_no ?? ''}`;
 
   if (save.data) {
@@ -200,7 +206,7 @@ export function RenewPanel({ loan, memberName, held, onClose }: { loan: Loan; me
         required
         max={today}
         value={draft.valueDate}
-        onChange={(e) => update({ valueDate: e.target.value })}
+        onChange={(e) => chooseDay(e.target.value)}
         error={step.dateProblem}
         showError={pressed}
       />

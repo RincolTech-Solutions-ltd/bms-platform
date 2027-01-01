@@ -3336,6 +3336,8 @@ ADR-242, FR-RET-149.
 - An entry that already waits on the phone keeps its time and its day.
 - **A date nobody touched is the day the form was opened on**, by the server's time, also when that is heard after the form was opened. Left open past midnight the form shows "Yesterday" and is saved on that day. A day picked in
   the date box stays (`useDayDraft`, never `businessToday()` in the draft of a form). An advance or an invoice chosen after midnight does not move it either.
+- **The lending forms, a new order and a quotation** follow the same rule (issue #1846): `useDayDraft` with `daily` (a lending draft opened again on a later day starts on today and says so), `from` (a quotation ends 30 days
+  after the day it was opened on) and `none` (an order may go without a delivery day).
 - **Fix of an entry that was refused for its time** opens on today when nobody chose the day. An entry or a draft left by an older version of the app does not say who chose: one that was today on the phone as it was kept nobody chose,
   and any other keeps its day and says "It will be dated 24 Dec. Check the date before you save it."
 - **Save after the phone slept** waits up to 4 seconds for the server's time, with the button busy, and then saves without a second tap (`useOnTime`). When the answer changed the amount filled in, or the form

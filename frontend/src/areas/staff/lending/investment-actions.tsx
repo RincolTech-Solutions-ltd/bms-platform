@@ -5,7 +5,7 @@ import { PAYMENT_METHODS, type PaymentMethod } from '../../../api/lending';
 import { investments, type Investment, type InvestmentTransaction, type TransactionResult } from '../../../api/investments';
 import { useStaff } from '../context';
 import { SentEarlier, UnsureEntry } from '../retail/clear-form';
-import { usePersistedDraft } from '../retail/idempotency';
+import { useDayDraft, usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
 import { instructionWords, investmentTxnWords, percent } from './investment-state';
 import { isIsoDate, money, onToday, words } from './loan-state';
@@ -14,6 +14,7 @@ import { DateReset, SentBefore, sentMax } from './actions';
 import { DateField, showDate } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useWhileHere } from '../../../app/ui/still-here';
 
 // The forms of the investment page: funding, return payout, maturity payout, rollover, early
@@ -38,49 +39,49 @@ function Waiting({ executed, done }: { executed: boolean; done: string }) {
   );
 }
 
-interface FundDraft { date: string; method: PaymentMethod; reference: string; startedOn: string }
+interface FundDraft { date: string; method: PaymentMethod; reference: string }
 
 export function FundForm({ inv }: { inv: Investment }) {
   const { me } = useStaff();
   const id = inv.id ?? '';
   const refresh = useRefresh(id);
   const today = useBusinessToday();
-  const { key, draft, setDraft, finish, discard, sending, mended, unmend, sentBefore, sentDraft } = usePersistedDraft<FundDraft>(`invest-fund:${me.user_id ?? ''}:${id}`, {
-    date: today,
+  const { key, draft, setDraft, finish, discard, sending, mended, sentBefore, sentDay, day, chooseDay, dayNow } = useDayDraft<'date', FundDraft>(`invest-fund:${me.user_id ?? ''}:${id}`, 'date', {
+    date: '',
     method: 'cash',
     reference: '',
-    startedOn: today,
-  }, (d) => onToday(d, 'date', today));
+  }, undefined, { daily: onToday });
   const update = (patch: Partial<FundDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // success-screen: the Funded screen replaces the form; one sent for approval says so there and raises no toast
-  const save = useMutation({
-    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${inv.account_no ? `Investment ${inv.account_no}` : 'Investment'} funded with ${money(inv.principal_minor, inv.currency)}` : null), what: `The funding of ${inv.account_no ? `investment ${inv.account_no}` : 'the investment'}`, key },
+  const what = `The funding of ${inv.account_no ? `investment ${inv.account_no}` : 'the investment'}`;
+  const save = useOnTime(useMutation({
+    meta: { success: (r: { executed?: boolean }) => (r?.executed ? `${inv.account_no ? `Investment ${inv.account_no}` : 'Investment'} funded with ${money(inv.principal_minor, inv.currency)}` : null), what, key },
     mutationFn: () => {
       sending();
-      return investments.fund(id, { value_date: draft.date, payment_method_key: draft.method, external_reference: draft.reference.trim() || undefined }, key);
+      return investments.fund(id, { value_date: day, payment_method_key: draft.method, external_reference: draft.reference.trim() || undefined }, key);
     },
     onSuccess: () => {
       finish();
       refresh();
     },
-  });
+  }), { dayNow, what, button: 'Record funding' });
   if (save.data) return <Waiting executed={save.data.executed} done="Funded. The investment is active and its schedule is below." />;
   return (
-    <form aria-label="Record funding" onSubmit={(e) => { e.preventDefault(); if (isIsoDate(draft.date) && !save.isPending) save.mutate(); }}>
+    <form aria-label="Record funding" onSubmit={(e) => { e.preventDefault(); if (isIsoDate(day) && !save.isPending) save.mutate(); }}>
       <SentEarlier formKey={key} />
       <SentBefore kind="funding" on={sentBefore} />
       <p>
         Receives <Amounts>{money(inv.principal_minor, inv.currency)}</Amounts> from the member. Above the business's approval limit a checker
         approves it first.
       </p>
-      <DateField id="fund-date" label="Date received" max={sentMax(today, sentDraft?.date)} value={draft.date} onChange={(date) => { update({ date }); unmend(); }} />
+      <DateField id="fund-date" label="Date received" max={sentMax(today, sentDay)} value={day} onChange={chooseDay} />
       {mended && <DateReset />}
       <HowPaid id="fund-method" ways={PAYMENT_METHODS} value={draft.method} onChange={(m) => update({ method: m })} />
       <label htmlFor="fund-ref">Reference (optional)</label>
       <input id="fund-ref" maxLength={100} value={draft.reference} onChange={(e) => update({ reference: e.target.value })} autoComplete="off" />
       <Problem error={save.error} />
       <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
-      <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!isIsoDate(draft.date)}>
+      <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={!isIsoDate(day)}>
         Record funding
       </BusyButton>
     </form>
