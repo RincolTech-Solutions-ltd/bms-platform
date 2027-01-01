@@ -2,6 +2,7 @@ package com.rincoltech.bms.core.approvals.internal;
 
 import com.rincoltech.bms.kernel.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -83,9 +84,17 @@ class ApprovalController {
             @RequestParam(name = "status", required = false) List<String> statuses,
             @RequestParam(name = "action_type", required = false) List<String> actionTypes,
             @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,
+            @Parameter(
+                            description =
+                                    "true: only the caller's own requests of any branch that ended stale in the last 7 days and were not"
+                                            + " asked again since, with the reason in decision_note; the other filters do not count")
+                    @RequestParam(name = "closed", required = false)
+                    Boolean closed,
             @RequestParam(name = "limit", required = false) Integer limit,
             @RequestParam(name = "cursor", required = false) String cursor) {
-        return service.list(statuses, actionTypes, branchIds, limit, cursor);
+        return Boolean.TRUE.equals(closed)
+                ? service.closed()
+                : service.list(statuses, actionTypes, branchIds, limit, cursor);
     }
 
     @GetMapping("/{approval_id}")

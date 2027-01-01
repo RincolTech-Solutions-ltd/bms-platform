@@ -325,12 +325,16 @@ class ApprovalService implements Approvals {
                         checkers(action(row.actionType()), row.branchId(), row.requestedBy(), row.payload()), by),
                 Map.of("action_label", label, "path", "/staff/approvals")));
         if (!row.requestedBy().equals(by)) {
-            events.publishEvent(new PushNotice(
-                    "core.approval_request_ended",
-                    row.id().toString(),
-                    new PushNotice.Users(Set.of(row.requestedBy())),
-                    Map.of("action_label", label, "path", path)));
+            tellAsker(row, path);
         }
+    }
+
+    private void tellAsker(Row row, String path) {
+        events.publishEvent(new PushNotice(
+                "core.approval_request_ended",
+                row.id().toString(),
+                new PushNotice.Users(Set.of(row.requestedBy())),
+                Map.of("action_label", action(row.actionType()).label(), "path", path)));
     }
 
     /** Who is told of a request: whoever may decide such a one in its branch, without the maker. */
@@ -470,6 +474,21 @@ class ApprovalService implements Approvals {
         STALE
     }
 
+    /** What a request is about, for the sentence that says it changed (issue #1835); by the subject types of the actions. */
+    private static final Map<String, String> SUBJECT_WORDS = Map.ofEntries(
+            Map.entry("lending.loan", "The loan"),
+            Map.entry("lending.loan_transaction", "The loan"),
+            Map.entry("lending.savings_account", "The savings account"),
+            Map.entry("lending.savings_transaction", "The savings account"),
+            Map.entry("lending.investment", "The investment"),
+            Map.entry("lending.investment_transaction", "The investment"),
+            Map.entry("lending.collateral", "The collateral"),
+            Map.entry("core.payment_intent", "The payment or its account"),
+            Map.entry("core.import_run", "The import"),
+            Map.entry("retail.sale", "The sale"),
+            Map.entry("retail.sale_return", "The return"),
+            Map.entry("retail.purchase_order", "The order"));
+
     /** Thrown inside the approval transaction when the action itself fails; rolls it back. */
     private static final class ExecutionFailed extends RuntimeException {
         ExecutionFailed(String message, Throwable cause) {
@@ -517,9 +536,11 @@ class ApprovalService implements Approvals {
             case EXPIRED ->
                 throw ApiException.rule("approval_expired", "The request expired and can no longer be approved.");
             case STALE ->
-                throw ApiException.rule(
-                        "subject_changed",
-                        "It was changed after approval was asked for, so this request is closed and nothing was done. Ask for approval again.");
+                throw ApiException.rule("subject_changed", transactions.execute(status -> find(approvalId)
+                        .map(r -> r.decisionNote() + " Ask "
+                                + (r.requestedByName() == null ? "whoever asked" : r.requestedByName())
+                                + " to send it again.")
+                        .orElseThrow(ApiException::notFound)));
         };
     }
 
@@ -530,6 +551,7 @@ class ApprovalService implements Approvals {
             return;
         }
         setStatus(row, "stale", null, e.getMessage(), clock.now());
+        tellAsker(row, "/staff/approvals");
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("status", "stale");
         after.put("action_type", row.actionType());
@@ -577,8 +599,15 @@ class ApprovalService implements Approvals {
             throw tryAgain();
         }
         if (current.isEmpty() || (row.subjectVersion() != null && !current.get().equals(row.subjectVersion()))) {
-            setStatus(row, "stale", null, null, now);
+            setStatus(
+                    row,
+                    "stale",
+                    null,
+                    SUBJECT_WORDS.getOrDefault(row.subjectType(), "The record")
+                            + " changed after approval was asked for, so nothing was done.",
+                    now);
             audit.record(transition(row, "core.approval.stale", "stale"));
+            tellAsker(row, "/staff/approvals");
             return Decided.STALE;
         }
         try {
@@ -736,6 +765,32 @@ class ApprovalService implements Approvals {
                 : null;
         return new ApprovalPage(
                 page.stream().map(r -> response(principal, r, false)).toList(), next);
+    }
+
+    /**
+     * Issue #1835: the caller's own requests that were closed without an answer, because what they were about changed: the newest of
+     * the last days, with the reason, until the same is asked for again.
+     */
+    @Transactional(readOnly = true)
+    ApprovalPage closed() {
+        Principal principal = CurrentPrincipal.require();
+        return new ApprovalPage(
+                jdbc
+                        .sql("SELECT " + COLUMNS + """
+                                  FROM approval_requests r LEFT JOIN users u ON u.id = r.requested_by
+                                 WHERE r.requested_by = ? AND r.status = 'stale' AND r.decided_at > ? AND r.decision_note IS NOT NULL
+                                   AND NOT EXISTS (SELECT 1 FROM approval_requests n
+                                                    WHERE n.action_type = r.action_type AND n.subject_id = r.subject_id
+                                                      AND n.requested_at > r.requested_at)
+                                 ORDER BY r.decided_at DESC, r.id DESC LIMIT ?
+                                """)
+                        .params(principal.userId(), Timestamp.from(clock.now().minus(VALIDITY)), DEFAULT_LIMIT)
+                        .query(this::map)
+                        .list()
+                        .stream()
+                        .map(r -> response(principal, r, false))
+                        .toList(),
+                null);
     }
 
     @Transactional(readOnly = true)

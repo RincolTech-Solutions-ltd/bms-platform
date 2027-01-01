@@ -232,6 +232,23 @@ class ApprovalsIT extends IntegrationTest {
         assertThat(stale.getBody().get("code").asString()).isEqualTo("subject_changed");
         assertThat(status(approval)).isEqualTo("stale");
         assertThat(action.executionsOf(subject)).isZero();
+        // Issue #1835: the checker reads what happened and whom to ask; whoever asked reads the reason, until they ask again.
+        String reason = "The record changed after approval was asked for, so nothing was done.";
+        assertThat(stale.getBody().get("detail").asString())
+                .startsWith(reason + " Ask ")
+                .endsWith(" to send it again.");
+        assertThat(closed(cashier)).hasSize(1);
+        assertThat(closed(cashier).get(0).get("id").asString()).isEqualTo(approval.toString());
+        assertThat(closed(cashier).get(0).get("decision_note").asString()).isEqualTo(reason);
+        assertThat(closed(manager)).as("only one's own").isEmpty();
+        pending(cashier, subject);
+        assertThat(closed(cashier)).isEmpty();
+    }
+
+    JsonNode closed(Session who) {
+        return api.get("/api/v1/approvals?closed=true", who.accessToken())
+                .getBody()
+                .get("items");
     }
 
     /** FR-APR-06: a failed execution leaves the request pending with the error shown. */

@@ -4,7 +4,7 @@ import { NeedsInternet } from '../../offline/keep-entry';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { showWhen } from '../../api/business-day';
-import { type Approval, api, getApproval, listPendingApprovals, problemOf } from '../../api/client';
+import { type Approval, api, getApproval, listClosedApprovals, listPendingApprovals, problemOf } from '../../api/client';
 import { branchFilter } from '../../auth/branch';
 import { formatMinor } from '../../components/money';
 import { EmptyState, SkeletonList } from '../../components/states';
@@ -182,6 +182,29 @@ export function Row({ item, id }: { item: Approval; id: string }) {
   );
 }
 
+/** The person's own requests that were closed because what they were about changed: why, and what to do (issue #1835). Gone once it is asked again. */
+function Closed() {
+  const closed = useQuery({ queryKey: ['approvals', 'closed'], queryFn: listClosedApprovals });
+  const items = closed.data?.items ?? [];
+  if (items.length === 0) return null;
+  return (
+    <section aria-label="Your requests that were closed">
+      <h2>Your requests that were closed</h2>
+      <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
+        {items.map((item) => (
+          <li key={item.id} className="alert alert-info">
+            <p>
+              <strong>{ACTION_WORDS[item.action_type ?? ''] ?? 'A request'}</strong>
+              {item.amount_minor != null && item.currency && <>, <Amounts>{formatMinor(item.amount_minor, item.currency)}</Amounts></>}, {showWhen(item.decided_at)}.{' '}
+              {item.decision_note} Send it again if it is still needed.
+            </p>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function Approvals() {
   const { branch } = useStaff();
   const pending = useQuery({
@@ -227,6 +250,7 @@ export function Approvals() {
         </div>
       )}
       </div>
+      <Closed />
     </main>
   );
 }

@@ -817,7 +817,7 @@ class OutboxTemplates {
                     "core.approval_request_ended",
                     new Template(
                             "Your request for approval was closed",
-                            "{action_label}: what you sent for approval was changed or cancelled by someone else. Open it to see.")),
+                            "{action_label}: what you sent for approval was closed and nothing was done. Send it again if it is still needed.")),
             // Issue #412, ADR-057: the everyday notices. Same lock-screen rule: no customer's name or phone, no amount.
             Map.entry(
                     "retail.order_new",

@@ -432,6 +432,13 @@ export async function listPendingApprovals(branchIds: string[] | undefined, acti
 }
 
 /** One request with its payload snapshot, which the list leaves out (issue #289). */
+/** The person's own requests that were closed without an answer because what they were about changed, with the reason (issue #1835). */
+export async function listClosedApprovals(): Promise<ApprovalPage> {
+  const { data, error } = await api.GET('/api/v1/approvals', { params: { query: { closed: true } } });
+  if (error) throw error;
+  return data;
+}
+
 export async function getApproval(approvalId: string): Promise<Approval> {
   const { data, error } = await api.GET('/api/v1/approvals/{approval_id}', { params: { path: { approval_id: approvalId } } });
   if (error || !data) throw new Error(problemOf(error).detail ?? 'Could not load the request');

@@ -17,10 +17,13 @@ const requests: Record<string, Approval> = {
 
 /** What the list of the branch in use holds. */
 let listed: Approval[] = [];
+/** The person's own requests that were closed. */
+let closed: Approval[] = [];
 
 vi.mock('../../api/client', async (original) => ({
   ...(await original<typeof import('../../api/client')>()),
   listPendingApprovals: async () => ({ items: listed }),
+  listClosedApprovals: async () => ({ items: closed }),
   getApproval: async (id: string) => {
     const r = requests[id];
     if (!r) throw new Error('Not found.');
@@ -130,5 +133,27 @@ describe('a request opened from the record it is about (issue #1811)', () => {
     open('#approval-hidden');
     expect(await screen.findByText(/^Nothing waiting\./)).toBeTruthy();
     expect(rows()).toEqual([]);
+  });
+});
+
+describe('the person\'s own requests that were closed (issue #1835)', () => {
+  const page = () => render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <StaffContext.Provider value={{ me: { permissions: [] } as unknown as Me, branch: 'b1' }}><Approvals /></StaffContext.Provider>
+    </QueryClientProvider>,
+  );
+  afterEach(() => { closed = []; });
+
+  it('says why nothing was done and what to do', async () => {
+    closed = [{ id: 'x1', action_type: 'loan_write_off', status: 'stale', currency: 'UGX', amount_minor: 120_000, decided_at: '2026-10-08T09:00:00Z', decision_note: 'The loan changed after approval was asked for, so nothing was done.' }];
+    page();
+    const said = await screen.findByRole('region', { name: 'Your requests that were closed' });
+    expect(said.textContent).toContain('Write off a loan, UGX 120,000');
+    expect(said.textContent).toContain('The loan changed after approval was asked for, so nothing was done. Send it again if it is still needed.');
+  });
+  it('is not there when none was', async () => {
+    page();
+    expect(await screen.findByText(/^Nothing waiting\./)).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Your requests that were closed' })).toBeNull();
   });
 });
