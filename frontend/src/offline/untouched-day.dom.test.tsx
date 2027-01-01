@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { RouterContextProvider, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router';
+import { RouterContextProvider, RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter, useSearch } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +17,7 @@ import { AdvanceForm, RepaymentForm } from '../areas/staff/retail/advances';
 import { BankingForm } from '../areas/staff/retail/banking';
 import { ExpenseForm } from '../areas/staff/retail/expenses';
 import { ReceiveBlindPage } from '../areas/staff/retail/goods-receive';
-import { sayRestored } from '../areas/staff/retail/idempotency';
+import { sayRestored, spendKey, useDayDraft } from '../areas/staff/retail/idempotency';
 import { LandedCostNewPage } from '../areas/staff/retail/landed-cost-new';
 import { RestockForm } from '../areas/staff/retail/restock';
 import { PayPanel, payDraftOf } from '../areas/staff/retail/sale-actions';
@@ -210,6 +210,25 @@ describe.each(WRONG)('phone $phone: a day that somebody chose stays', ({ hours }
     expect((await body(form)).day).toBe(dayBack(4));
   });
 
+  it.each([...FORMS, ...PAPERS])('$on, closed and opened again: also the day that the phone calls today, and nothing asks to check it', async (form) => {
+    for (const day of [dayBack(4), dayOf(realNow() + hours * HOUR)]) {
+      forgetServerTime();
+      phoneIs(hours);
+      const first = open(form.at(), form.to);
+      await type(form, { [form.date]: day });
+      first.unmount();
+      open(form.at(), form.to);
+      await waitFor(() => expect(box(form.id)?.value).toBe(day));
+      expect(screen.queryByText(/Check the date/)).toBeNull();
+      if (day < TODAY) {
+        serverSays();
+        expect(box(form.id)?.value).toBe(day);
+      }
+      cleanup();
+      sessionStorage.clear();
+    }
+  });
+
   it.each(PAPERS)('$on', async (form) => {
     phoneIs(hours);
     open(form.at(), form.to);
@@ -320,6 +339,23 @@ describe('only a correction of the clock moves the day, back to the moment the f
     }
   });
 
+  // The time of the server is counted on by the clock of the phone: moved 50 minutes on at 23:30, it makes the server's day tomorrow until the next answer.
+  it.each(shop)('$on: a day settled while the clock of the phone ran ahead is never later than today by the server', async (form) => {
+    const evening = MIDNIGHT - 0.5;
+    phoneIs(evening, evening);
+    serverSays(evening);
+    phoneIs(evening + 50 / 60, evening + 1 / 60);
+    open(form.at(), form.to);
+    await type(form, WHY);
+    expect(box(form.id)?.value).toBe(TODAY);
+    serverSays(evening + 1 / 60);
+    await waitFor(() => expect(box(form.id)?.value).toBe(dayBack(1)));
+    phoneIs(AFTER, AFTER);
+    serverSays(AFTER);
+    lookedAt();
+    expect(box(form.id)?.value).toBe(dayBack(1));
+  });
+
   it('opened at 00:05 and heard a minute later, it is for the new day', async () => {
     phoneIs(AFTER - 24, AFTER);
     open(FORMS[0]!.at());
@@ -364,6 +400,113 @@ describe('only a correction of the clock moves the day, back to the moment the f
     open(FORMS[0]!.at());
     serverSays();
     await waitFor(() => expect(box('expense-date')?.value).toBe(dayBack(1)));
+  });
+});
+
+// Third review of #1843: a draft that goes from one form or one key to another takes along when it was opened.
+describe('a draft that moves, over a normal midnight, stays for the evening it was opened on', () => {
+  const evening = () => { phoneIs(-24, -24); serverSays(-24); };
+  const nextDay = () => { phoneIs(0); lookedAt(); };
+  const repay = FORMS.find((f) => f.id === 'repay-date')!;
+
+  function Repay() {
+    const [id, setId] = useState<string>();
+    return <RepaymentForm key={id ?? ''} branchId={branch} advanceId={id} goTo={setId} />;
+  }
+  it('a repayment whose advance is chosen after midnight', async () => {
+    evening();
+    const first = open(<Repay />);
+    fireEvent.change(await screen.findByLabelText('Amount repaid'), { target: { value: '300' } });
+    expect(box('repay-date')?.value).toBe(dayBack(1));
+    nextDay();
+    await waitFor(() => expect(box('repay-date')?.closest('.date-face')?.textContent).toContain('Yesterday'));
+    fireEvent.change(await screen.findByLabelText('Advance being repaid'), { target: { value: 'a1' } });
+    await waitFor(() => expect(kept(`${repay.name}:a1`).draft).toMatchObject({ amount: '300', advanceId: 'a1' }));
+    expect(box('repay-date')?.value).toBe(dayBack(1));
+    first.unmount();
+    open(<RepaymentForm branchId={branch} advanceId="a1" goTo={() => undefined} />);
+    expect(box('repay-date')?.value).toBe(dayBack(1));
+    fireEvent.change(box('repay-date-reason')!, { target: { value: 'Test reason here' } });
+    expect((await body(repay)).day).toBe(dayBack(1));
+  });
+
+  function CreditOfInvoice() {
+    const { bill } = useSearch({ strict: false }) as { bill?: string };
+    return <SupplierCreditNewPage key={bill ?? ''} />;
+  }
+  it('a supplier credit note whose invoice is chosen after midnight', async () => {
+    Object.assign(retail, { listSupplierBills: async () => ({ items: [{ id: 'b1', bill_no: 'B-1', supplier_ref: 'T-1', supplier_name: 'Test Supplier', status: 'posted', open_minor: 900, total_minor: 900 }] }) });
+    evening();
+    open(<CreditOfInvoice />, '/staff/retail/supplier-credits/new');
+    const pick = await screen.findByRole('button', { name: /B-1/ });
+    nextDay();
+    fireEvent.click(pick);
+    await waitFor(() => expect(box('credit-date')).toBeTruthy());
+    expect(kept(`supplier-credit:${uid}:b1`).key).toBeTruthy();
+    expect(box('credit-date')?.value).toBe(dayBack(1));
+  });
+
+  interface Any { date: string; note: string }
+  const form = (name: string) => renderHook(() => useDayDraft<'date', Any>(name, 'date', { date: '', note: '' }));
+  it('handed to another record before the server was heard, it is put right there', () => {
+    phoneIs(-48 - 30, -48);
+    const from = form('t-1');
+    act(() => from.result.current.setDraft({ date: '', note: 'Test' }));
+    phoneIs(-24 - 30, -24);
+    act(() => from.result.current.handTo('t-2', from.result.current.draft));
+    from.unmount();
+    const to = form('t-2');
+    serverSays(-24);
+    expect([to.result.current.draft.note, to.result.current.day]).toEqual(['Test', dayBack(2)]);
+  });
+
+  it('under a new key, since another entry went under its own', () => {
+    evening();
+    const { result } = form('t-1');
+    act(() => result.current.setDraft({ date: '', note: 'Test' }));
+    const { key } = result.current;
+    nextDay();
+    act(() => spendKey(key));
+    expect(result.current.key).not.toBe(key);
+    expect(result.current.day).toBe(dayBack(1));
+  });
+
+  it('changed by a refusal that came after the form was left', () => {
+    evening();
+    const left = form('t-1');
+    act(() => left.result.current.setDraft({ date: '', note: 'Test' }));
+    left.unmount();
+    nextDay();
+    act(() => left.result.current.putBack((d) => ({ ...d, note: 'Test again' })));
+    const { result } = form('t-1');
+    expect([result.current.draft.note, result.current.day]).toEqual(['Test again', dayBack(1)]);
+  });
+
+  it('taken over by another tab, which gets the draft as it stands (app/tab-work.ts)', () => {
+    evening();
+    const first = form('t-1');
+    act(() => first.result.current.setDraft({ date: '', note: 'Test' }));
+    const held = tabWork.getItem('retail-draft:t-1')!;
+    first.unmount();
+    sessionStorage.clear();
+    nextDay();
+    tabWork.setItem('retail-draft:t-1', held);
+    tabWork.setItem('retail-draft-busy:t-1', '1');
+    expect(form('t-1').result.current.day).toBe(dayBack(1));
+  });
+
+  it('left for another shop, whose own form is for the new day, and opened again', async () => {
+    const expense = FORMS[0]!;
+    evening();
+    const first = open(expense.at());
+    await type(expense, WHY);
+    first.unmount();
+    nextDay();
+    const there = open(<ExpenseForm branchId={other} />);
+    expect(box('expense-date')?.value).toBe(TODAY);
+    there.unmount();
+    open(expense.at());
+    expect(box('expense-date')?.value).toBe(dayBack(1));
   });
 });
 
@@ -418,12 +561,20 @@ describe('an entry that the server refused for its time, opened with Fix', () =>
     expect(await dayOfSave(at, form)).toBe(dayBack(4));
   });
 
-  it.each(FORMS)('$on, kept by an older version, which did not say whether the day was chosen: it stays, and the form says to check it', async (form) => {
-    await fixed(form, WHY, (item) => {
-      const { to, search, draftName, draft } = item.entry!.fix!;
-      return { ...item, entry: { ...item.entry!, fix: { to, search, draftName, draft } } };
-    });
-    expect(box(form.id)?.value).toBe(dayBack(1));
+  const byOlder = (item: OutboxItem): OutboxItem => {
+    const { to, search, draftName, draft } = item.entry!.fix!;
+    return { ...item, entry: { ...item.entry!, fix: { to, search, draftName, draft } } };
+  };
+  it.each(FORMS)('$on, kept by an older version, which did not say who chose the day: one that was today on the phone as it was kept, nobody chose', async (form) => {
+    const at = await fixed(form, {}, byOlder);
+    expect(box(form.id)?.value).toBe(TODAY);
+    expect(screen.queryByText(/Check the date/)).toBeNull();
+    expect(await dayOfSave(at, form)).toBe(TODAY);
+  });
+
+  it.each(FORMS)('$on, kept by an older version with another day: it stays, and the form says to check it', async (form) => {
+    await fixed(form, { ...WHY, [form.date]: dayBack(4) }, byOlder);
+    expect(box(form.id)?.value).toBe(dayBack(4));
     expect(screen.getAllByText(/Check the date before you save it/)).toHaveLength(1);
     fireEvent.change(box(form.id)!, { target: { value: TODAY } });
     expect(screen.queryByText(/Check the date before you save it/)).toBeNull();
@@ -469,12 +620,31 @@ describe('a draft that an older version left on the phone', () => {
     return { ...draft, ...typed, [form.date]: day };
   }
 
-  it.each(FORMS)('$on: with something typed it opens, and keeps its day, which may have been chosen', async (form) => {
+  it.each(WRONG.flatMap((w) => [...FORMS, ...PAPERS].map((form) => ({ ...w, on: form.on, form }))))('phone $phone, $on: with something typed, the day that is today on the phone was chosen by nobody, so it is today', async ({ hours, form }) => {
+    phoneIs(hours);
+    left(form, await asOnce(form, dayOf(realNow() + hours * HOUR), form.typed), true);
+    open(form.at(), form.to);
+    await waitFor(() => expect(box(form.id)).toBeTruthy());
+    serverSays();
+    await waitFor(() => expect(box(form.id)?.value).toBe(TODAY));
+    expect(screen.queryByText(/Check the date/)).toBeNull();
+    if (form.body) expect(await body(form)).toEqual({ day: TODAY, reason: undefined });
+  });
+
+  it.each([...FORMS, ...PAPERS])('$on: with something typed and another day, which may have been chosen, it keeps it and says to check it', async (form) => {
     serverSays();
     left(form, await asOnce(form, dayBack(2), { ...form.typed, dateReason: 'Test reason here' }), true);
-    open(form.at(), form.to);
+    const first = open(form.at(), form.to);
     await waitFor(() => expect(box(form.id)?.value).toBe(dayBack(2)));
-    expect((await body(form)).day).toBe(dayBack(2));
+    expect(screen.getAllByText(/Check the date before you save it/)).toHaveLength(1);
+    first.unmount();
+    open(form.at(), form.to);
+    await waitFor(() => expect(screen.getAllByText(/Check the date before you save it/)).toHaveLength(1));
+    if (form.body) expect((await body(form)).day).toBe(dayBack(2));
+    else {
+      fireEvent.change(box(form.id)!, { target: { value: dayBack(3) } });
+      expect(screen.queryByText(/Check the date before you save it/)).toBeNull();
+    }
   });
 
   it.each([...FORMS, ...PAPERS.filter((f) => f.id !== 'credit-date')])('$on: one that was only looked at opens on today', async (form) => {
