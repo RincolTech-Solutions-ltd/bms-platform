@@ -101,7 +101,6 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
      */
     static final String OWN_SHOP_STOCK_ONLY = "own_shop_stock_only";
 
-
     /**
      * Issue #1125 (ADR-165): an item with no level of its own is low at this many or fewer; 0 means only its own level
      * counts. The catalogue reads it as {@code RetailCatalogue.LOW_STOCK_LEVEL}, which this module may not depend on.
