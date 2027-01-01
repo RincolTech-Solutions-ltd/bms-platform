@@ -128,15 +128,7 @@ class CapabilitiesController {
                             "FR-RET-139 (issue #1289, ADR-203): an item counts as low on the My stock badge, Home, the"
                                     + " dashboard and the Low filter only when it also sold at that branch in this many days;"
                                     + " 0 to 365, default 30; 0 switches the selling rule off")
-            int lowStockSellingDays,
-
-            @Schema(
-                    allowableValues = {"days", "levels"},
-                    description =
-                            "Issue #1861 (ADR-259): how All sales, Credit sales, Past purchases, Past usage and the Cash book"
-                                    + " open, for everyone in the business (the money lists follow): days (the default), day by"
-                                    + " day; levels, by shop, year, month and day. While it is levels, /me lists reports_by_levels")
-            String reportsOpen) {}
+            int lowStockSellingDays) {}
 
     /** Omitted fields are unchanged; choosing a profile first writes its preset of the flags. */
     @Schema(name = "UpdateRetailCapabilitiesRequest")
@@ -181,14 +173,7 @@ class CapabilitiesController {
                             "A whole number from 0 to 365, the days of the selling window of the low stock count; 0 is off"
                                     + " (FR-RET-139). A fraction or a quoted number is refused (422)")
             @JsonDeserialize(using = WholeNumber.class)
-            Integer lowStockSellingDays,
-
-            @Schema(
-                    allowableValues = {"days", "levels"},
-                    description =
-                            "How All sales, Credit sales, Past purchases, Past usage and the Cash book open; the money lists"
-                                    + " follow (issue #1861)")
-            String reportsOpen) {}
+            Integer lowStockSellingDays) {}
 
     /**
      * Review of #1128: reads only a JSON whole number, so 2.5 or "4" is never coerced into an int before the settings group
@@ -262,7 +247,6 @@ class CapabilitiesController {
         put(proposed, RetailCapabilities.OTHER_SHOPS_STOCK, r.otherShopsStock());
         put(proposed, RetailCatalogue.LOW_STOCK_LEVEL, r.lowStockLevel());
         put(proposed, RetailCatalogue.LOW_STOCK_SELLING_DAYS, r.lowStockSellingDays());
-        put(proposed, RetailCapabilities.REPORTS_OPEN, r.reportsOpen());
         // Switching transfer_receipt off while stock is on its way is refused inside the change
         // (TransferService.check).
         CapabilitiesResponse saved = response(capabilities.change(proposed, expected));
@@ -294,8 +278,7 @@ class CapabilitiesController {
                 g.get("slow_mover_min_sold") instanceof Number n ? n.intValue() : 0,
                 !Boolean.FALSE.equals(g.get(RetailCapabilities.OTHER_SHOPS_STOCK)),
                 RetailCatalogue.lowStockLevel(g),
-                RetailCatalogue.lowStockSellingDays(g),
-                "levels".equals(g.get(RetailCapabilities.REPORTS_OPEN)) ? "levels" : "days");
+                RetailCatalogue.lowStockSellingDays(g));
     }
 
     private static boolean flag(Map<String, Object> g, String key) {

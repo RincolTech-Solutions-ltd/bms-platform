@@ -26,8 +26,8 @@ import org.springframework.stereotype.Component;
  * It also holds the two slow mover rules of the stock health report (issue #414): {@code slow_mover_months}
  * (1 to 24, default 4) and {@code slow_mover_min_sold} (units sold in 90 days, 0 to 1,000,000, default 0 meaning off),
  * and the business's low stock level {@code low_stock_level} (issue #1125, ADR-165: 0 to 100,000, default 10), and the
- * selling window of the low stock count {@code low_stock_selling_days} (issue #1289, ADR-203: 0 to 365, default 30, 0 off), and
- * how the dated reports open {@code reports_open} (issue #1861, ADR-259: {@code days} by default, or {@code levels}).
+ * selling window of the low stock count {@code low_stock_selling_days} (issue #1289, ADR-203: 0 to 365, default 30, 0 off).
+ * How a dated report opens is each person's own tap on their phone (issue #1873, ADR-259 as amended), not a setting here.
  */
 @Component
 class RetailCapabilityGroup implements ModuleSettingsGroup {
@@ -101,17 +101,6 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
      */
     static final String OWN_SHOP_STOCK_ONLY = "own_shop_stock_only";
 
-    /**
-     * Issue #1861 (ADR-259): how All sales, Credit sales, Past purchases, Past usage and the Cash book open, for every person on every
-     * phone: {@code levels}, by shop, year, month and day, or {@code days}, the default, day by day over the last few. The money lists
-     * follow once the server adds up their steps.
-     */
-    static final String REPORTS_OPEN = "reports_open";
-
-    static final List<String> REPORTS_OPEN_VALUES = List.of("days", "levels");
-
-    /** The name {@code /me} lists while {@link #REPORTS_OPEN} is {@code levels}, so a phone keeps the choice for when it is offline. */
-    static final String REPORTS_BY_LEVELS = "reports_by_levels";
 
     /**
      * Issue #1125 (ADR-165): an item with no level of its own is low at this many or fewer; 0 means only its own level
@@ -195,9 +184,7 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
                         MAX_LOW_STOCK_SELLING_DAYS,
                         DEFAULT_LOW_STOCK_SELLING_DAYS));
         out.put(OTHER_SHOPS_STOCK, !Boolean.FALSE.equals(current.get(OTHER_SHOPS_STOCK)));
-        out.put(
-                REPORTS_OPEN,
-                current.get(REPORTS_OPEN) instanceof String o && REPORTS_OPEN_VALUES.contains(o) ? o : "days");
+        // Issue #1873: a reports_open stored before (ADR-259 as amended) is not carried over; nothing reads it.
         List<FieldProblem> problems = new ArrayList<>();
         proposed.forEach((key, value) -> {
             if (key.equals(OTHER_SHOPS_STOCK)) {
@@ -205,12 +192,6 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
                     out.put(OTHER_SHOPS_STOCK, on);
                 } else {
                     problems.add(new FieldProblem(key, "invalid", "Use true or false."));
-                }
-            } else if (key.equals(REPORTS_OPEN)) {
-                if (value instanceof String o && REPORTS_OPEN_VALUES.contains(o)) {
-                    out.put(REPORTS_OPEN, o);
-                } else {
-                    problems.add(new FieldProblem(key, "invalid", "Use days or levels."));
                 }
             } else if (key.equals(SLOW_MONTHS)
                     || key.equals(SLOW_MIN_SOLD)
@@ -299,9 +280,6 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
         }
         if (Boolean.FALSE.equals(normalised.get(OTHER_SHOPS_STOCK))) {
             out.add(OWN_SHOP_STOCK_ONLY);
-        }
-        if ("levels".equals(normalised.get(REPORTS_OPEN))) {
-            out.add(REPORTS_BY_LEVELS);
         }
         if (!eveningTenants.isEmpty() && eveningTenants.contains(tenantId())) {
             out.add(EVENING_REPORT);

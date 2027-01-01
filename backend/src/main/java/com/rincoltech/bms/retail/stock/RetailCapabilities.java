@@ -158,9 +158,6 @@ public class RetailCapabilities {
     /** The setting read by {@link #showsOtherShopsStock}. */
     public static final String OTHER_SHOPS_STOCK = "other_shops_stock";
 
-    /** Issue #1861 (ADR-259): how the business's dated reports open, {@code days} or {@code levels}; only the screens act on it. */
-    public static final String REPORTS_OPEN = "reports_open";
-
     /** 404 {@code capability_not_enabled} for a route of a capability that is off, in plain words (issue #257). */
     public void require(String capability) {
         if (!enabled(capability)) {
