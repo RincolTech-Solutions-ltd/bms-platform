@@ -79,10 +79,11 @@ export function VariantNote({ product }: { product: Product }) {
 export function NameTaken({ error, busy, onAnyway }: { error: unknown; busy: boolean; onAnyway: (reason: string) => void }) {
   const { me } = useStaff();
   const [reason, setReason] = useState('');
+  // Issue #1872: every hook before the early return, so a refusal that turns into a taken name keeps React's order of hooks.
+  const asked = useChangeReasons();
   const found = existingOf(error);
   if (!found) return <Problem error={error} />;
   const admin = found.mayAddAnyway && (me.permissions ?? []).includes('core.settings.manage');
-  const asked = useChangeReasons();
   const why = duplicateReasonOf(asked, reason);
   return (
     <div role="alert" className="alert alert-warning" data-testid="item-name-taken">
