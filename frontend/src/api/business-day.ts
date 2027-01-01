@@ -1,5 +1,7 @@
 // The business's own day (issues #667 and #1438): today in its time zone, never the phone's, and the days counted from it. A file of
-// its own that imports nothing, so the date parts may read it without the whole shop api; api/retail.ts hands the same names on.
+// its own that imports only the server's time, so the date parts may read it without the whole shop api; api/retail.ts hands the same names on.
+
+import { businessNow } from './server-time';
 
 /**
  * The server dates events in Africa/Kampala unless the tenant profile says otherwise (BusinessClock). The forms take the
@@ -47,8 +49,8 @@ export function showWhen(iso: string | null | undefined, zone: string = zoneNow)
   return `${showDate(businessToday(when, zone))}, ${t}`;
 }
 
-/** Today as yyyy-mm-dd in the business's timezone, not the browser's or UTC (#112 items 3 and 9, #667). */
-export function businessToday(now: Date = new Date(), zone: string = zoneNow): string {
+/** Today as yyyy-mm-dd in the business's timezone, not the browser's or UTC (#112 items 3 and 9, #667), by the server's time where it is known (issue #1842). */
+export function businessToday(now: Date = new Date(businessNow()), zone: string = zoneNow): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 

@@ -19,6 +19,7 @@ import { listPrice, listRefOf, listsToOffer, realListId, resolvedHere, takesAnyL
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keptWords } from '../../../offline/entries';
 import { keyMayBeRecorded } from '../../../api/sent-keys';
+import { businessNow } from '../../../api/server-time';
 import { NamesDiscarded, NotSaved, buyerNote, type Buyer, heldFor, keepSale, mayForget, saleKeptAs, useRecordAdd, useKeptShown } from '../../../offline/keep-entry';
 import { OfflineNote, OfflineProductPicker, ProvisionalReceipt } from '../../../offline/offline-sale';
 import { formMayHold, newItemRef, type OutboxItem } from '../../../offline/outbox';
@@ -402,7 +403,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
       if (!offline || !mayKeepOnPhone({ body })) return { sale: await retail.createSale(body, key) };
       // Priced online from the items as they were read (`pricesAt`), never from Save's time or the copy on the phone; absent
       // when not known, and the server then holds each price to today's.
-      const item = offlineSale({ draft: shown, clientSaleId: key, sent: { body, at }, key, scope: offline.scope, branchName, pricesAsOf: pricesAt, now: new Date() });
+      const item = offlineSale({ draft: shown, clientSaleId: key, sent: { body, at }, key, scope: offline.scope, branchName, pricesAsOf: pricesAt, now: new Date(businessNow()) });
       // Issue #844: the sale is on the phone before its request goes, in flight from this form, so the sync engine leaves it
       // alone, the dot does not count it, and a phone that dies during the wait sends it on its next start. A phone that
       // cannot write it now still sends it online.
@@ -851,7 +852,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
   const sendWith = (confirmOver: boolean) => {
     // ADR-122: where the phone is goes with the sale when it says, and stays with a request sent again.
     const body = draft.sent?.body ?? { ...buildSaleRequest(shown, pricing, accounts), ...(confirmOver ? { credit_over_confirmed: true } : {}), ...(offline ? { client_sale_id: key } : {}), ...where.now() };
-    const at = draft.sent?.at ?? new Date().toISOString();
+    const at = draft.sent?.at ?? new Date(businessNow()).toISOString();
     // The sale is on its way as it stands: an answer to Add customer may no longer change who buys (issue #1756).
     newCustomers.touched();
     // The oldest read of the items and, with price lists, of the resolved prices: what the form priced the sale from (#769).
@@ -859,7 +860,9 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
     // prices_as_of is sent then, and the server holds each price to today's (ADR-067 decision 4), never a later read time.
     const reads = draft.lines.map((l) => l.readAt);
     if (resolved) reads.push(resolution.dataUpdatedAt ? new Date(resolution.dataUpdatedAt).toISOString() : undefined);
-    const pricesAt = draft.sent ? draft.sent.pricesAt : oldestRead(reads);
+    // Never after the sale itself: the reads have the time of the phone, which may be ahead (issue #1842).
+    const read = oldestRead(reads);
+    const pricesAt = draft.sent ? draft.sent.pricesAt : read && read > at ? at : read;
     if (offline) setDraft((d) => ({ ...d, sent: d.sent ?? { body, at, ...(pricesAt ? { pricesAt } : {}), lines: shown.lines } }));
     save.mutate({ body, at, pricesAt });
   };
@@ -887,7 +890,7 @@ export function SaleForm({ branchId, branchName = '', pickView = 'search', onSav
         buyerContact: typedBuyer.buyer_contact,
         // ADR-122: where the phone is, kept with the sale in the outbox until it is sent.
         location: where.now().location,
-        now: new Date(),
+        now: new Date(businessNow()),
       });
       return keepSale(offline.engine, item);
     },

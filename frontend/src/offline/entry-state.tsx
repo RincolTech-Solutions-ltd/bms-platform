@@ -15,7 +15,7 @@ import type { SettledHow } from './store';
 import { BEING_CHANGED_WORDS, emptyForm, formHas, leaveAsItWas, leaveWords } from './being-changed';
 import { beingSaved, draftInProgress, dropHeldDraft, formOpen, holdDraft, keepForFix, newIdempotencyKey, savesEnded, sayRestored } from '../areas/staff/retail/idempotency';
 import { useSayDone } from '../areas/staff/retail/toast';
-import { DAY_FIELDS, fixDraftOf } from './entries';
+import { DAY_FIELDS, fixOf } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
 import { beingChanged, KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, neverSent, newItemRef, refusedPayment, recordNoun, sinceWords, usedBy, waitsOnWords, type OutboxItem } from './outbox';
 import { Reach } from './not-the-internet';
@@ -258,7 +258,8 @@ export function EntryState({ item, onFixed, inPlace = false }: { item: OutboxIte
     if (!mayOpen()) return;
     // A refused count brings the server's words back with its counts, so Count stock names the items to check (review of #1059).
     // A new advance gets a temporary id of its own: the first one is saved under the old one, which the server makes once.
-    const draft = reused && item.entry?.kind === 'advance' ? { ...(fix.draft as object), clientRef: undefined } : fixDraftOf(item);
+    const { draft: fixed, day } = fixOf(item);
+    const draft = reused && item.entry?.kind === 'advance' ? { ...(fixed as object), clientRef: undefined } : fixed;
     // One that was never sent stays here, not sent, until its form saves the changed one: nothing of it is lost by a sign-out or a closed app. It is marked
     // before its form has the draft, so an app that dies in between leaves no filled form beside an entry that still goes (issue #1741).
     // A refused payment stays in the same way (issue #1829): nothing may be owed any more, and then its form does not open.
@@ -268,7 +269,7 @@ export function EntryState({ item, onFixed, inPlace = false }: { item: OutboxIte
       const form = newIdempotencyKey();
       const begun = await offline?.engine.change(item.id, form).catch(() => undefined);
       if (begun) await otherSaves();
-      const kept = begun ? keepForFix(fix.draftName, draft, undefined, form) : null;
+      const kept = begun ? keepForFix(fix.draftName, draft, undefined, form, day) : null;
       // No room for the draft: the entry waits as it did.
       if (begun && kept === null) await offline?.engine.leaveAsItWas(item.id).catch(() => undefined);
       busy.current = false;
@@ -277,7 +278,7 @@ export function EntryState({ item, onFixed, inPlace = false }: { item: OutboxIte
       return;
     }
     // The tab has it before it leaves the phone, so an app that dies in between, or a phone with no room, never loses it. No form reads it before `open`.
-    const key = keepForFix(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft);
+    const key = keepForFix(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft, undefined, undefined, day);
     if (key === null) return setNotChanged(true);
     holdDraft(fix.draftName);
     // A refused advance stays in the outbox while it is fixed (ADR-154), so a repayment kept after it keeps waiting; its form

@@ -8,7 +8,7 @@ import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { icons } from '../../../components/icons';
 import { Segmented } from '../../../app/ui/Segmented';
 import { listMyApprovals } from '../../../api/client';
-import { businessToday, isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem, type PaidFrom } from '../../../api/retail';
+import { isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem, type PaidFrom } from '../../../api/retail';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
@@ -16,6 +16,7 @@ import { showRange } from '../../../app/ui/PeriodPicker';
 import { PageDays } from '../../../app/ui/ReportHead';
 import { Covers } from '../covers';
 import { type FiguresCover } from '../covers-words';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { CashRecords, useCashDays } from './cash-records';
 import { DateField, Saved, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
@@ -28,7 +29,7 @@ import {
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
-import { newIdempotencyKey, usePersistedDraft, useWhenRestored } from './idempotency';
+import { newIdempotencyKey, useDayDraft, useWhenRestored } from './idempotency';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
 import { AddButton, ScreenLink } from './screen-link';
@@ -67,8 +68,8 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   const sayDone = useSayDone();
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<ExpenseDraft>(replaces ? `expense-edit:${me.user_id ?? ''}:${replaces.id ?? ''}` : `expense:${me.user_id ?? ''}:${branchId}`, replaces ? draftOfExpense(replaces) : {
-    date: businessToday(), categoryId: '', itemId: '', partyId: '', amount: '', explanation: '',
+  const { key, draft, setDraft, finish, discard, sending, name, day, chooseDay, dayNow, forFix, askDay } = useDayDraft<'date', ExpenseDraft>(replaces ? `expense-edit:${me.user_id ?? ''}:${replaces.id ?? ''}` : `expense:${me.user_id ?? ''}:${branchId}`, 'date', replaces ? draftOfExpense(replaces) : {
+    date: '', categoryId: '', itemId: '', partyId: '', amount: '', explanation: '',
   });
   const today = useBusinessToday();
   const categories = useQuery({ queryKey: ['retail', 'expense-categories', true], queryFn: () => retail.listExpenseCategories({ activeOnly: true }) });
@@ -84,7 +85,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   useFromTheTop(entries.kept);
   // ADR-137: anyone may enter today or one of the last 7 days; the owner any earlier day with a reason. Issue #1041: offline
   // too, the date box shows and the day chosen travels with the entry kept on the phone; today is the phone's day.
-  const entry = useEntryDate(branchId, draft.date, draft.dateReason, true, useOwnDay(key));
+  const entry = useEntryDate(branchId, day, draft.dateReason, true, useOwnDay(key));
   // Issue #1134 (ADR-167): Paid from, shop cash unless the owner chooses the shop's savings or the bank. A source the person
   // may not choose (an edited expense the owner paid from savings) is kept and shown, never changed to shop cash. Offline a
   // savings or bank expense is not saved: the server checks those balances when it is sent.
@@ -116,11 +117,15 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
     }
     return id ? { ...plan.request, receipt_document_id: id } : plan.request;
   };
+  const what = replaces ? 'The change to the expense' : `The expense${detail ? ` for ${detail}` : ''}`;
   // success-screen: the Saved panel replaces the form; one that waits for approval says so on the form instead; an edited one (issue #830) closes its form
-  const save = useMutation({
+  const save = useOnTime(useMutation({
     // Edit (issue #830): one call voids the old expense and saves this one naming it, in one transaction on the server, so any
     // refusal (an amount that would wait for an administrator, an item switched off) leaves the old expense as it was.
-    onMutate: () => keepSent(key, draft, plan.request),
+    onMutate: () => {
+      sending();
+      keepSent(key, draft, plan.request);
+    },
     mutationFn: async (): Promise<Expense | ApprovalWaiting | Kept> => {
       const request = await withReceipt();
       // The lead's decision on the second review of #846: an expense kept on the phone never carries its photo (the server's
@@ -128,11 +133,11 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       const { receipt_document_id: photoId, ...kept } = request;
       keptPhoto.current = receipt !== null || photoId != null;
       return replaces?.id ? retail.replaceExpense(replaces.id, request, key) : entries.save(
-        { kind: 'expense', body: kept, key, branchId, detail, amountMinor: request.amount_minor, fix: { to: RECORD_EXPENSE, draftName: name, draft } },
+        { kind: 'expense', body: kept, key, branchId, detail, amountMinor: request.amount_minor, fix: { to: RECORD_EXPENSE, draftName: name, ...forFix(draft) } },
         () => retail.createExpense(request, key),
       );
     },
-    meta: { success: (saved: Expense) => (isWaiting(saved) ? null : withPhotoNote(`Expense${saved.amount_minor != null ? ` of ${money(saved.amount_minor)}` : ''} ${replaces ? 'updated' : 'saved'}`, photoNote.current)), what: replaces ? 'The change to the expense' : `The expense${detail ? ` for ${detail}` : ''}`, key },
+    meta: { success: (saved: Expense) => (isWaiting(saved) ? null : withPhotoNote(`Expense${saved.amount_minor != null ? ` of ${money(saved.amount_minor)}` : ''} ${replaces ? 'updated' : 'saved'}`, photoNote.current)), what, key },
     onSuccess: (saved) => {
       const replaced = entries.replaced();
       setReceipt(null);
@@ -150,7 +155,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       if (isWaiting(saved)) onWaiting?.(saved.amount_minor ?? 0, saved.approval_id);
       else onSaved?.(saved);
     },
-  });
+  }), { blocked: () => blocked, dayNow, what });
   const update = (patch: Partial<ExpenseDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // ADR-118 (issue #802): whoever records expenses adds a missing item in place, the same way as a new beneficiary.
   // A name the category has already picks that item; the new one goes into the list at once and is chosen.
@@ -176,14 +181,14 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
   } : null;
   const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
   const editOffline = replaces !== undefined && entries.offlineMode;
-  const blocked = plan.problem !== null || save.isPending || editOffline || needsNetwork;
+  const blocked: boolean = plan.problem !== null || save.isPending || editOffline || needsNetwork;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} note={keptPhoto.current ? RECEIPT_KEPT_NOTE : null} />;
   const thisEntry = { save, formKey: key, onClear: () => { discard(); setReceipt(null); sentReceipt.current = null; save.reset(); }, children: replaces ? 'Start again' : 'This is a new expense' };
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       <SentEarlier {...thisEntry} />
       {editOffline ? <EditNeedsInternet /> : entries.offlineMode && <OfflineFormNote what="expense" />}
-      <DateField id="expense-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />
+      <DateField id="expense-date" label="Date" entry={entry} value={entry.day} chosen={draft.date} reason={draft.dateReason} ask={askDay} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />
       {!entries.offlineMode && entry.earlier && <p><ScreenLink screen="cashSummary" to="/staff/retail/cash-summary" search={{ day: entry.day }}>Cash book for {showDate(entry.day)}</ScreenLink></p>}
 
       {showsEmptyChoice(categories, categories.data && activeCategories(list)) ? (
@@ -246,7 +251,7 @@ export function ExpenseForm({ branchId, onSaved, onWaiting, replaces, onCancel, 
       {needsNetwork && <p role="alert" className="rt-flag">{PAID_FROM_NEEDS_NETWORK}</p>}
       {left && plan.problem && draft.categoryId !== '' && draft.amount.trim() !== '' && <p role="alert" className="rt-flag">{plan.problem}</p>}
       <Problem error={save.error} />
-      <UnsureEntry {...thisEntry} note={dayNote(plan.request, draft.date, today, false)} />
+      <UnsureEntry {...thisEntry} note={dayNote(plan.request, day, today, false)} />
       <ActionBar>
         <SaveButton {...thisEntry} button={
           <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
