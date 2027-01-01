@@ -9,6 +9,12 @@ import { useOnline } from './offline-context';
 // (the copy is this person's own, ADR-116), the page moves to the days of that copy: its days button and its Saved at line say those days, so it is
 // never taken for today's. Periods are never mixed: every dated read of the page must have a copy of the same days. Back online, the choice returns.
 
+/**
+ * How long the server must stay out of reach, on a phone that says it has internet, before older days stand in. A request cut off because the app
+ * loads again for a new version looks the same for a moment, and must not leave yesterday's days in the address of the page that opens next.
+ */
+export const UNREACHED_MS = 2_000;
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The days of `kept` where `wanted` has `from` and `to`, when the two keys are the same report and shop and differ only in those days; else null. */
@@ -113,13 +119,23 @@ export function useOlderPeriod(from: string, to: string, choice: string | undefi
   const device = useDeviceOnline();
   const reachable = useOnline();
   const offline = !(device && reachable);
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    if (reachable) {
+      setLasting(false);
+      return;
+    }
+    const t = setTimeout(() => setLasting(true), UNREACHED_MS);
+    return () => clearTimeout(t);
+  }, [reachable]);
+  const settled = offline && (!device || lasting);
   // A days button drawn with no query cache (a part tested on its own) has nothing kept to look at.
   const cache = useContext(QueryClientContext)?.getQueryCache();
   const [instead, setInstead] = useState<OlderPeriod | null>(null);
   // Days the person takes with no internet are their own tap: they say that they need the internet, never older days (issue #1749).
   const [chose, setChose] = useState(false);
   const subscribe = useCallback((notify: () => void) => cache?.subscribe(notify) ?? (() => undefined), [cache]);
-  const found = useSyncExternalStore(subscribe, () => (cache && offline && !chose && instead === null && choice !== undefined ? olderDays(cache.getAll(), from, to) : ''), () => '');
+  const found = useSyncExternalStore(subscribe, () => (cache && settled && !chose && instead === null && choice !== undefined ? olderDays(cache.getAll(), from, to) : ''), () => '');
   useEffect(() => {
     if (!offline) setChose(false);
   }, [offline]);

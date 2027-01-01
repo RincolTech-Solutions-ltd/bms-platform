@@ -53,7 +53,8 @@ decision 13), so only the phone stood in the way.
    taken only when every read of the page that carries the chosen days has a copy of the same older days; a read not yet switched on (Explain this
    before its tap) does not count. Days picked by hand are a choice of those exact days and never move. Only the choice the page opened with moves:
    a choice the person taps while offline is their own, and its page says that it needs the internet, never the days seen before (issue #1749,
-   `sales-chain.dom.test.tsx`). Back online, the choice comes back and is
+   `sales-chain.dom.test.tsx`). A phone that says it has no internet moves at once; one that says it has, but gets no answer, only after two
+   seconds, so a request cut off as the app loads again for a new version never leaves older days in the address. Back online, the choice comes back and is
    read again. The days button (`usePeriodButton`) does it, so every dated report has it by itself (`offline/older-period.ts`). Nothing new is kept:
    the copy is the person's own, under ADR-116.
 8. **One note about the internet on a page.** A page can hold several notes that each open by saying the phone is offline: a form's own note, the

@@ -3,6 +3,7 @@ import { QueryClient, hashKey, onlineManager } from '@tanstack/react-query';
 import { act, cleanup, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { accessOf, forgetInMemory, keepReads, restore, type ReadCache } from './read-cache';
+import { UNREACHED_MS } from './older-period';
 import { memoryStore, scopeOf } from './store';
 import { testOffline } from './test-kit';
 
@@ -100,4 +101,32 @@ it('What my stock is worth: the older days kept, said at the top, and This month
   await settle(60);
   expect(document.querySelector('.rh-days')?.textContent).toMatch(/This month/);
   expect(document.querySelector('[data-testid="saved-report"]')).toBeNull();
+});
+
+it('one request cut off while the phone has internet moves nothing; older days stand in only once the server stays out of reach', async () => {
+  const store = memoryStore();
+  online(true);
+  const first = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+  await openRoute('/staff/retail/evaluation', { me, client: first, offline: testOffline(me) });
+  await waitFor(() => expect(first.isFetching()).toBe(0), { timeout: 10_000 });
+  await settle(60);
+  await keeper.settled();
+  const { from, to } = presetRange('month', businessToday());
+  cleanup();
+  keeper.stop();
+  forgetInMemory(first);
+
+  // The app loads again for a new version: its requests end with no answer, and the phone is online all the while.
+  const next = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  restore(next, asNovember((await store.readCache(SCOPE))!, from, to), Date.now(), accessOf(me));
+  vi.spyOn(retailAnalytics, 'evaluation').mockRejectedValue(new TypeError('Load failed'));
+  vi.spyOn(retailAnalytics, 'profitDrill').mockRejectedValue(new TypeError('Load failed'));
+  vi.spyOn(retailAnalytics, 'itemByShop').mockRejectedValue(new TypeError('Load failed'));
+  await openRoute('/staff/retail/evaluation', { me, client: next, offline: testOffline(me, { online: false })! });
+  await settle(60);
+  expect(document.querySelector('.rh-days')?.textContent).toMatch(/This month/);
+  await act(() => new Promise((r) => setTimeout(r, UNREACHED_MS + 200)));
+  await settle(60);
+  expect(document.querySelector('.rh-days')?.textContent).not.toMatch(/This month/);
 });
