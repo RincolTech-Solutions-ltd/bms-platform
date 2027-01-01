@@ -11,15 +11,19 @@ import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
-import { retail, type Advance, type AdvanceReport, type Repayment, type RepaymentListed } from '../../../api/retail';
-import { REPAYMENT_ORDER } from './list-chain-state';
+import { businessToday, retail, type Advance, type AdvanceReport, type Repayment, type RepaymentListed } from '../../../api/retail';
+import { REPAYMENT_BY_SHOP, REPAYMENT_ORDER } from './list-chain-state';
+import { useReportsByLevels } from './reports-open';
+import { reportPage } from './report-page';
+import { BesideTitle } from '../../../app/ui/PeriodPicker';
+import { PickMenu } from '../../../app/ui/PickMenu';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
 import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, enteredBy, voidOffered } from './cash-state';
 import { cashExport, DateField, ImportedBadge, Saved, VoidRow, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
-import { CashRecords, useCashDays, usePlace } from './cash-records';
+import { CashRecords, useCashDays, useCashOnly, useCashScope, usePlace } from './cash-records';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { dayName } from './sales-days-state';
 import { keepSent, sentAs } from '../../../api/sent-keys';
@@ -44,7 +48,7 @@ import { keptWords, type Kept } from '../../../offline/entries';
 import { keptEntries, notInRead, sumOf } from '../../../offline/kept-money';
 import { FORM_NOT_HERE, PaymentNotSaved, useNotSaved, withoutChanged } from '../../../offline/not-saved';
 import { beingChanged, type OutboxItem } from '../../../offline/outbox';
-import { DRILL_PARAM, useAddressRecord, useAddressText, writeParams } from '../../../app/back';
+import { DRILL_PARAM, readParam, useAddressRecord, useAddressText, writeParams } from '../../../app/back';
 import { Amounts } from '../../../components/Amounts';
 import { useFromTheTop } from '../../../app/ui/kept-place';
 
@@ -375,25 +379,31 @@ const methodWords = (method: string | undefined): string => MONEY_WAYS.find((m) 
  * and the month under Group by; voided ones counted apart. Each opens its advance.
  */
 export function RepaymentList({ onOpen }: { onOpen: (id: string) => void }) {
-  const scope = useReadScope();
+  const { scope, steps } = useCashScope('repayments');
+  const byLevels = useReportsByLevels();
   const days = useCashDays('repayments');
+  const [cashOnly, everyWay] = useCashOnly();
   const query = useQuery({
-    queryKey: ['retail', 'repayments', scope, days.from, days.to],
-    queryFn: () => retail.listRepayments({ branchIds: scope, from: days.from, to: days.to }),
+    queryKey: ['retail', 'repayments', scope, days.from, days.to, ...(cashOnly ? ['cash'] : [])],
+    queryFn: () => retail.listRepayments({ branchIds: scope, from: days.from, to: days.to, ...(cashOnly ? { cashOnly } : {}) }),
     select: repaymentRows,
+    enabled: !steps,
   });
   return (
     <CashRecords
       query={query}
+      read={(at) => retail.listRepayments({ branchIds: at.branchIds, from: at.from, to: at.to, partyId: at.personId, ...(at.cashOnly ? { cashOnly: true } : {}) }).then(repaymentRows)}
+      cashOnly={cashOnly ? { words: 'Showing only the repayments paid in cash.', every: 'Show every repayment', onEvery: everyWay } : undefined}
       days={days}
       list="repayments"
       scope={scope}
       what="repayment"
       totalWord="Repaid"
       empty="Nothing repaid in these days."
-      levels={REPAYMENT_ORDER}
+      // Issue #1868: by the levels the shops come first here too, then the days, as on every other list.
+      levels={byLevels ? REPAYMENT_BY_SHOP : REPAYMENT_ORDER}
       // Issue #1317 (ADR-196): the repayments of the shop, days and person on screen.
-      exporting={cashExport('retail.export.repayments', 'the repayments on screen', scope)}
+      exporting={cashExport('retail.export.repayments', 'the repayments on screen', scope, cashOnly ? { cash_only: 'true' } : {})}
       figures={{ amount: (r) => r.amount_minor, person: (r) => ({ id: r.party_id, name: r.party_name }) }}
       words={(r) => ({ title: r.party_name ?? 'Repayment', about: [r.advance_no], tag: methodWords(r.method) })}
       onOpen={(r) => onOpen(r.advance_id ?? '')}
@@ -407,8 +417,7 @@ export function owingOutside(owing: readonly Advance[], range: { from: string; t
 }
 
 /** Every advance with a balance, whatever its day, so a debt is never hidden by the days (issue #1139). */
-function useOwing(enabled = true) {
-  const scope = useReadScope();
+function useOwing(scope: string[] | undefined, enabled = true) {
   return useQuery({ queryKey: ['retail', 'advances', scope, true, undefined, undefined], queryFn: () => retail.listAdvances({ branchIds: scope, openOnly: true }), enabled });
 }
 
@@ -418,7 +427,7 @@ function StillOwing({ onOpen }: { onOpen: (id: string) => void }) {
   const scope = useReadScope();
   return (
     <CashRecords
-      query={useOwing()}
+      query={useOwing(scope)}
       list="advances"
       scope={scope}
       what="advance"
@@ -434,21 +443,25 @@ function StillOwing({ onOpen }: { onOpen: (id: string) => void }) {
 }
 
 export function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void; onOwing: () => void }) {
-  const scope = useReadScope();
+  const { scope, steps } = useCashScope('advances');
   const days = useCashDays('advances');
   const query = useQuery({
     queryKey: ['retail', 'advances', scope, false, days.from, days.to],
     queryFn: () => retail.listAdvances({ branchIds: scope, openOnly: false, from: days.from, to: days.to }),
+    enabled: !steps,
   });
+  // Every day holds every advance: there is nothing to check outside it (issue #1868).
+  const every = days.from === '' && days.to >= businessToday();
   // The advances outside the days that still owe are said in one row, so the money owed is never quietly left out of what the list
   // shows (the same request as Still owing, so switching to it is instant). The row never just goes missing: it says it is checking,
   // or that it could not.
-  const owing = useOwing();
-  const outside = owingOutside(owing.data ?? [], days);
+  const owing = useOwing(scope, !every);
+  const outside = every ? [] : owingOutside(owing.data ?? [], days);
   return (
     <>
       <CashRecords
         query={query}
+        read={(at) => retail.listAdvances({ branchIds: at.branchIds, openOnly: false, from: at.from, to: at.to })}
         days={days}
         list="advances"
         scope={scope}
@@ -460,8 +473,8 @@ export function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void;
         words={(a) => ({ title: a.party_name ?? 'Advance', about: [a.advance_no, a.purpose], tag: (a.balance_minor ?? 0) > 0 ? `owes ${money(a.balance_minor ?? 0)}` : 'fully repaid' })}
         onOpen={(a) => onOpen(a.id ?? '')}
       />
-      {owing.isPending && <p className="hint" data-testid="advances-owing-checking">Checking older advances…</p>}
-      {owing.isError && (
+      {owing.isPending && !every && <p className="hint" data-testid="advances-owing-checking">Checking older advances…</p>}
+      {owing.isError && !every && (
         <div data-testid="advances-owing-failed"><Card><RowList label="Other days"><ListRow title="Could not check older advances" meta="See Still owing" onClick={onOwing} /></RowList></Card></div>
       )}
       {outside.length > 0 && (
@@ -481,15 +494,24 @@ export function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void;
 }
 
 export function AdvanceList({ onOpen }: { onOpen: (id: string) => void }) {
-  const [showing, setShowing] = useAddressText<AdvanceShow>('tab', 'outstanding', (raw) => SHOW.some((s) => s.value === raw));
+  // Issue #1868: a business that opens its reports by the levels starts on every advance, on its steps, and so does an address that names
+  // no list (the menu's link); a link to one person still opens who owes.
+  const byLevels = useReportsByLevels();
+  const start: AdvanceShow = byLevels ? 'all' : 'outstanding';
+  const [usual] = useState<AdvanceShow>(() => (readParam('who') === null ? start : 'outstanding'));
+  const [showing, setShowing] = useAddressText<AdvanceShow>('tab', usual, (raw) => SHOW.some((s) => s.value === raw), true, false, start);
   const pick = (next: AdvanceShow) => {
     setShowing(next);
-    // Each list opens at its own start: a day or a person opened in the last one is not in this one.
-    writeParams({ on: null, by: null, who: null, [DRILL_PARAM]: null }, false);
+    // Each list opens at its own start: a day or a person opened in the last one is not in this one, nor the day, shop and cash of the
+    // Cash book's line that opened the last one (issue #1870).
+    writeParams({ on: null, by: null, who: null, day: null, branch: null, paid: null, [DRILL_PARAM]: null, ...(byLevels ? { order: null, days: null } : {}) }, false);
   };
   return (
     <section aria-label={showing === 'repayments' ? 'Repayments' : 'Advances'}>
-      <CountChips label="Show" tour="advance-show" chips={SHOW} value={showing} onChange={pick} />
+      {/* Over the steps no row of choices stands above the first one: the same choice is beside the title. */}
+      {byLevels
+        ? <BesideTitle><PickMenu title="Show" tour="advance-show" picks={SHOW} value={showing} onPick={pick} /></BesideTitle>
+        : <CountChips label="Show" tour="advance-show" chips={SHOW} value={showing} onChange={pick} />}
       {showing === 'outstanding' && <Outstanding key="who" onOpen={onOpen} />}
       {showing === 'owing' && <StillOwing key="owing" onOpen={onOpen} />}
       {showing === 'all' && <AllAdvances key="all" onOpen={onOpen} onOwing={() => pick('owing')} />}
@@ -653,7 +675,7 @@ function Outstanding({ onOpen }: { onOpen: (id: string) => void }) {
   const report = useQuery({ queryKey: ['retail', 'advances-report', scope], queryFn: () => retail.advancesReport({ branchIds: scope }) });
   const [who, openWho, closeWho] = useAddressRecord('who');
   const place = usePlace(who ?? '');
-  const advances = useOwing(who !== null);
+  const advances = useOwing(scope, who !== null);
   const contactOf = usePartyContact();
   const person = who === null ? undefined : report.data?.items?.find((p) => p.party_id === who);
   useMissingChoice(who !== null && !person, { settled: report.data !== undefined && !report.isFetching, fetchNextPage: () => undefined }, closeWho);
@@ -706,7 +728,7 @@ export function AdvancesScreen() {
   );
 }
 
-export const Route = createLazyRoute(ADVANCES)({ component: AdvancesScreen });
+export const Route = createLazyRoute(ADVANCES)({ component: reportPage(AdvancesScreen) });
 
 /** New advance (issue #1142): the form alone, then the done screen with Done, back to the list, and Record another advance. */
 export function AddAdvanceScreen() {

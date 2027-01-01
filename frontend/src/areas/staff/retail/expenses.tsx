@@ -1,14 +1,14 @@
 import { HowPaid } from '../../../app/ui/HowPaid';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, useRouter } from '@tanstack/react-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChoicePicker } from '../../../app/ui/ChoicePicker';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { icons } from '../../../components/icons';
 import { Segmented } from '../../../app/ui/Segmented';
 import { listMyApprovals } from '../../../api/client';
-import { isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem, type PaidFrom } from '../../../api/retail';
+import { businessToday, isWaiting, retail, type ApprovalWaiting, type Expense, type ExpenseCategory, type ExpenseGroup, type ExpenseItem, type PaidFrom } from '../../../api/retail';
 import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
@@ -18,7 +18,9 @@ import { Covers } from '../covers';
 import { type FiguresCover } from '../covers-words';
 import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
-import { CashRecords, useCashDays } from './cash-records';
+import { CashRecords, useCashDays, useCashOnly, useCashScope } from './cash-records';
+import { Hint } from '../../../app/ui/Hint';
+import { reportPage } from './report-page';
 import { DateField, Saved, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { amountOrNull, recordsWord, voidLandsOn, voidOffered, type CashFigures } from './cash-state';
 import type { ReportDays } from './remembered';
@@ -34,7 +36,7 @@ import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, EXPENSE_RECORD, PROFIT, WITHDRAWAL_RECORD, holds, holdsAt, needsOf, TILL } from './permissions';
 import { AddButton, ScreenLink } from './screen-link';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
-import { hasEarlierStep, readParam, useAddressText, useAddressValue, writeParams } from '../../../app/back';
+import { hasEarlierStep, readParam, useAddressText, writeParams } from '../../../app/back';
 import { lateWords, nowIn, useLateOutcome } from '../../../app/ui/PickerWithAdd';
 import { useSayDone, useSayLate, useToast } from './toast';
 import { BranchRequired, Gate, Problem, WaitingForApproval, money, useBranchName, useSingleBranch, buttonAmount } from './ui';
@@ -353,16 +355,20 @@ const EXPENSE_FIGURES: CashFigures<Expense> = {
  * The expenses of the days chosen (issue #1513): day by day on Expenses, and in the levels of Group by (issue #1142: shop, year, month,
  * category, day, the item on offer too). The Expenses report (`report`) is the levels alone, opened at the top, and keeps its own place.
  */
-function ExpenseTree({ days, scope, list, report, onVoided }: { days: ReportDays; scope: string[] | undefined; list: 'expenses' | 'expensesReport'; report?: boolean; onVoided?: (message: string) => void }) {
+function ExpenseTree({ days, scope, steps, list, report, onVoided }: { days: ReportDays; scope: string[] | undefined; /** On the steps the server adds up (issue #1868): the records of the last one only. */ steps: boolean; list: 'expenses' | 'expensesReport'; report?: boolean; onVoided?: (message: string) => void }) {
   const { me } = useStaff();
   const mayVoid = useMayVoid();
+  const [cashOnly, everyWay] = useCashOnly();
   const query = useQuery({
-    queryKey: ['retail', 'expenses', scope, days.from, days.to],
-    queryFn: () => retail.listExpenses({ branchIds: scope, from: days.from, to: days.to, includeVoided: true }),
+    queryKey: ['retail', 'expenses', scope, days.from, days.to, ...(cashOnly ? ['cash'] : [])],
+    queryFn: () => retail.listExpenses({ branchIds: scope, from: days.from, to: days.to, includeVoided: true, ...(cashOnly ? { cashOnly } : {}) }),
+    enabled: !steps,
   });
   return (
     <CashRecords
       query={query}
+      read={(at) => retail.listExpenses({ branchIds: at.branchIds, from: at.from, to: at.to, categoryId: at.categoryId, itemId: at.itemId, includeVoided: true, ...(at.cashOnly ? { cashOnly: true } : {}) })}
+      cashOnly={cashOnly ? { words: 'Showing only the expenses paid from the cash drawer.', every: 'Show every expense', onEvery: everyWay } : undefined}
       days={days}
       ownDays={report}
       report={report}
@@ -381,6 +387,8 @@ function ExpenseTree({ days, scope, list, report, onVoided }: { days: ReportDays
         what: 'the expenses on screen',
         params: (level, sel) => ({
           level, branch_id: sel.branchId ? [sel.branchId] : scope, from: sel.from, to: sel.to, category_id: sel.categoryId, item_id: sel.itemId,
+          // Issue #1870: a list narrowed to the cash drawer exports only that.
+          ...(cashOnly ? { cash_only: 'true' } : {}),
         }),
       }}
       words={(row) => ({
@@ -405,21 +413,13 @@ function ExpenseTree({ days, scope, list, report, onVoided }: { days: ReportDays
 }
 
 export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => void }) {
-  const pickerScope = useReadScope();
-  const chosen = pickerScope?.[0] ?? '';
-  // Issue #1001: Savings links here with ?day=YYYY-MM-DD&branch=<shop> to show that shop's expenses for that day. The link's shop stands
-  // until the person chooses at the top; it is then taken out of the address, so Back from a record keeps the choice.
-  const [linked, setLinked] = useAddressValue('branch', '', (b) => b || null, (raw) => raw, false);
-  const [arrived] = useState(chosen);
-  const follows = linked === '' || chosen !== arrived;
-  useEffect(() => {
-    if (follows) setLinked('');
-  });
-  const scope = follows ? pickerScope : [linked];
+  // Issue #1868: on the steps every shop the person may read. Issue #1001: Savings links here with ?day=YYYY-MM-DD&branch=<shop> to show
+  // that shop's expenses for that day (useLinkedShop, in useCashScope).
+  const cash = useCashScope('expenses');
   const days = useCashDays('expenses');
   return (
     <section aria-label="Expense records" data-tour="expense-records">
-      <ExpenseTree days={days} scope={scope} list="expenses" onVoided={onVoided} />
+      <ExpenseTree days={days} scope={cash.scope} steps={cash.steps} list="expenses" onVoided={onVoided} />
     </section>
   );
 }
@@ -462,7 +462,7 @@ export function ExpensesScreen() {
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/expenses')({ component: ExpensesScreen });
+export const Route = createLazyRoute('/staff/retail/expenses')({ component: reportPage(ExpensesScreen) });
 
 /**
  * Add expense, the form on its own page (issue #1142, ADR-169): the form alone, as it always was (the draft, Paid from, the day,
@@ -594,11 +594,15 @@ export type ReportView = 'days' | 'totals';
 const VIEWS: readonly ReportView[] = ['days', 'totals'];
 
 export function ExpensesReportScreen() {
-  const scope = useReadScope();
+  const chosen = useReadScope();
+  const cash = useCashScope('expensesReport');
   const days = useCashDays('expensesReport');
   // The view is in the address (issue #1075, ADR-159), so Back from a record, or a reload, keeps it.
   const [view, setView] = useAddressText<ReportView>('view', 'days', (raw) => VIEWS.includes(raw as ReportView));
+  // Issue #1868: the steps start at the shops; the totals are of the shop chosen at the top, as before.
+  const scope = view === 'days' ? cash.scope : chosen;
   const [by, setBy] = useState<ReportGroup>('category');
+  const [cashOnly] = useCashOnly();
   const { show, toast } = useToast();
   const report = useQuery({
     queryKey: ['retail', 'expenses-report', scope, days.from, days.to, by],
@@ -610,6 +614,7 @@ export function ExpensesReportScreen() {
       {/* Issue #1142 (ADR-169): only the report, the period first. The form is on its own page behind Add expense. Issue #1159:
           Totals, the rarely used second view, is one small icon button beside the days, with Group by. */}
       <PageDays
+        bare={view === 'days' && cash.steps && days.from === '' && days.to === businessToday()}
         from={days.from} to={days.to} named={days.name} openStart tour="expenses-report-window" onChange={days.set}
         tools={(
           <button type="button" className="btn-ghost report-tool" data-tour="expenses-report-view" aria-label="Totals" title="Totals" aria-pressed={view === 'totals'} onClick={() => setView(view === 'days' ? 'totals' : 'days')}>
@@ -619,10 +624,12 @@ export function ExpensesReportScreen() {
       />
       <div data-tour="expenses-report-rows">
         {view === 'days' ? (
-          <ExpenseTree days={days} scope={scope} list="expensesReport" report onVoided={(text) => show(text, 'success')} />
+          <ExpenseTree days={days} scope={scope} steps={cash.steps} list="expensesReport" report onVoided={(text) => show(text, 'success')} />
         ) : (
           <>
             <Segmented label="Group the expenses" tour="expenses-report-group" options={GROUPS} value={by} onChange={setBy} />
+            {/* Issue #1870: the totals are not narrowed to the cash drawer, so they say so; the list keeps the narrowing. */}
+            {cashOnly && <Hint full>The totals count every expense, whatever it was paid from.</Hint>}
             {report.isError && <Problem error={report.error} />}
             {report.isPending && <p className="loading">Loading</p>}
             {report.data && <ExpenseGroups groups={report.data.items ?? []} total={report.data.total_minor ?? 0} count={report.data.count ?? 0} by={by} days={showRange(report.data.from ?? '', report.data.to ?? '')} covers={report.data.covers} />}
@@ -635,4 +642,4 @@ export function ExpensesReportScreen() {
   );
 }
 
-export const ReportRoute = createLazyRoute('/staff/retail/expenses-report')({ component: ExpensesReportScreen });
+export const ReportRoute = createLazyRoute('/staff/retail/expenses-report')({ component: reportPage(ExpensesReportScreen) });

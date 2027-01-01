@@ -462,6 +462,14 @@ class CashbookRepository {
             return this;
         }
 
+        /** Issue #1870: only the records of the cash drawer, as the Cash book's line counts them. */
+        Filter cash(String column, boolean cashOnly) {
+            if (cashOnly) {
+                sql.append(" AND ").append(column).append(" = 'cash'");
+            }
+            return this;
+        }
+
         Filter eq(String column, String name, Object value) {
             if (value != null) {
                 sql.append(" AND ").append(column).append(" = :").append(name);
@@ -932,6 +940,7 @@ class CashbookRepository {
             UUID categoryId,
             UUID itemId,
             boolean includeVoided,
+            boolean cashOnly,
             Instant afterCreated,
             UUID afterId,
             int limit) {
@@ -940,6 +949,7 @@ class CashbookRepository {
                 .dates("t.business_date", from, to)
                 .eq("t.category_id", "category", categoryId)
                 .eq("t.item_id", "item", itemId)
+                .cash("t.paid_from", cashOnly)
                 .live("t", includeVoided)
                 .cursor("t", afterCreated, afterId);
         f.params.put("limit", limit);
@@ -1118,6 +1128,7 @@ class CashbookRepository {
             UUID partyId,
             LocalDate from,
             LocalDate to,
+            boolean cashOnly,
             Instant afterCreated,
             UUID afterId,
             int limit) {
@@ -1125,6 +1136,7 @@ class CashbookRepository {
                 .branches("t.branch_id", branches)
                 .dates("t.paid_on", from, to)
                 .eq("a.party_id", "party", partyId)
+                .cash("t.method", cashOnly)
                 .cursor("t", afterCreated, afterId);
         f.params.put("limit", limit);
         String select = REPAYMENT_SELECT.replace(

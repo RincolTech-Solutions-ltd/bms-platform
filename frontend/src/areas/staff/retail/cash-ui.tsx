@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from '@tanstack/react-router';
-import { hasEarlierStep } from '../../../app/back';
+import { hasEarlierStep, useAddressValue } from '../../../app/back';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { showDayMonth } from '../../../api/business-day';
 import { businessToday, daysBefore, lastDays } from '../../../api/retail';
@@ -97,6 +97,21 @@ export function DateField({ id, label, entry, value, reason, onChange, onReason,
 export function useReadScope(): string[] | undefined {
   const { branchId } = useBranchView();
   return branchId ? [branchId] : undefined;
+}
+
+/**
+ * The shop a link names (`?branch=`): Savings to its day's expenses (issue #1001), a line of a Cash book day to its list (issue #1870). It
+ * stands until the person chooses at the top; it is then taken out of the address, so Back from a record keeps the choice. '' for none.
+ */
+export function useLinkedShop(): string {
+  const chosen = useReadScope()?.[0] ?? '';
+  const [linked, setLinked] = useAddressValue('branch', '', (b) => b || null, (raw) => raw, false);
+  const [arrived] = useState(chosen);
+  const follows = linked === '' || chosen !== arrived;
+  useEffect(() => {
+    if (follows) setLinked('');
+  });
+  return follows ? '' : linked;
 }
 
 /** The date window of a list or report: the last `days` days, today one of them, in the business zone (issue #1438). */
@@ -274,7 +289,7 @@ export function useMayVoid(): (branchId: string | undefined) => boolean {
 export interface RecordLike { id?: string; branch_id?: string; business_date?: string; void_lands_on?: string; voided?: boolean; void_reason?: string; historical?: boolean; by_name?: string; at?: string }
 
 /** A group's name: the period in words for a year, month or day, the shop, category or item name otherwise. */
-const cashTitle = (level: CashLevel, g: CashGroup, sel: ListSelection) => timeTitle(level, g.key, sel) ?? g.label;
+export const cashTitle = (level: CashLevel, g: CashGroup, sel: ListSelection) => timeTitle(level, g.key, sel) ?? g.label;
 
 /**
  * The newest records open on arrival: the first group at every level down to the newest month (issue #1139), so the list starts
@@ -308,7 +323,7 @@ export function startOpen<T extends RecordLike>(rows: T[], chain: CashLevel[], f
 
 /** A group row's figures (ListRow, issue #1062): the total of the records counted, and under the name how many there are
  * and what was left out. */
-function cashFigures(g: CashGroup, what: string, totalWord?: string): RowFigures {
+export function cashFigures(g: CashGroup, what: string, totalWord?: string): RowFigures {
   const total = g.count > 0 ? g.totalMinor : undefined;
   return {
     amount: total !== undefined ? <Money minor={total} /> : undefined,

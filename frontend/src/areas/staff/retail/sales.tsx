@@ -36,6 +36,7 @@ import { ALL_LEVELS, DEFAULT_CHAIN, chainUser, effectiveChain, hasOwnChain, read
 import { clearDrillPath } from './drill-ui';
 import { reportPage } from './report-page';
 import { orderInAddress, useReportShops, useReportsByLevels } from './reports-open';
+import { useLinkedShop } from './cash-ui';
 import { keep, opensOnLevels, opensWide, readKept } from './remembered';
 import { METHODS, methodLabel, saleState } from './sale-words';
 import { More, useSales } from './sales-data';
@@ -649,6 +650,8 @@ function openingOn(user: string, today: string, linked: boolean, byLevels: boole
     const named = linked && (isDay(readParam('day') ?? '') || readParam('days') !== null) && readParam('by') === null;
     return named ? { by: 'days', days: usualDays(today) } : { by: 'levels', days: EVERY_DAY };
   }
+  // Issue #1870: a link that names one day (a line of a Cash book day) opens it day by day, whatever view this person kept.
+  if (linked && isDay(readParam('day') ?? '') && readParam('by') === null) return { by: 'days', days: usualDays(today) };
   const own = hasOwnChain(user, 'all');
   if (opensWide(user, 'sales', own)) return { by: 'levels', days: EVERY_DAY };
   const by: SalesBy = opensOnLevels(user, 'sales', own) ? 'levels' : 'days';
@@ -709,10 +712,12 @@ export function AllSales() {
   // Issue #1509: day by day, this week, unless this person last chose otherwise or a link names a level; issue #1614: or saved their own order.
   const [opening] = useState(() => openingOn(user, today, !stale, byLevels));
   const [by, setBy] = useAddressText<SalesBy>('by', kept?.by ?? opening.by, (raw) => raw === 'days' || raw === 'levels' || raw === 'items', true, stale, byLevels ? 'levels' : 'days');
-  // Issue #1861: on the levels the shops are the first step, whichever is chosen at the top.
-  const everyShop = useReportShops('retail.sale.read', by === 'levels');
-  const all = top.all || everyShop.every;
-  const branchId = everyShop.every ? null : top.branchId;
+  // Issue #1861: on the levels the shops are the first step, whichever is chosen at the top. Issue #1870: a line of a Cash book day names
+  // its shop, which stands until the person chooses at the top.
+  const linkedShop = useLinkedShop();
+  const everyShop = useReportShops('retail.sale.read', by === 'levels' && !linkedShop);
+  const all = !linkedShop && (top.all || everyShop.every);
+  const branchId = linkedShop || (everyShop.every ? null : top.branchId);
   const usual = opening.days;
   // Issue #1075 (review of b292d9a): the period, the way of paying, the item, the Cash or Profit view and Group by amount are
   // in the address, each change a history step (the days one step for both ends); the typed buyer and item words are kept there
@@ -839,14 +844,15 @@ export function AllSales() {
     if (name && !byLevels) keep(user, 'sales.days', name);
   };
   const setLevels = (next: ChainLevel[]) => {
-    // Every year shows where the levels start, as before, unless this person chose other days.
-    if (by !== 'levels') {
+    // Every year shows where the levels start, as before, unless this person chose other days. One step for the tap (issue #1868).
+    const fromAnother = by !== 'levels';
+    if (fromAnother) {
       setBy('levels');
       if (daily && (byLevels || readKept(user, 'sales.days') === null) && days.from === usualDays(today).from && days.to === '') setDays(EVERY_DAY, { push: false });
       setOpened('', { push: false });
       if (!byLevels) keep(user, 'sales.by', 'levels');
     }
-    groups.setChain(next);
+    groups.setChain(next, fromAnother ? { push: false } : undefined);
   };
   const showDays = () => {
     if (daily) return;

@@ -15157,6 +15157,73 @@
         },
         "required" : [ "kind", "name" ]
       },
+      "RetailCashStep" : {
+        "properties" : {
+          "count" : {
+            "description" : "The records counted, voided ones left out",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "from" : {
+            "description" : "A year, a month or a day: its first day",
+            "format" : "date",
+            "type" : "string"
+          },
+          "imported_count" : {
+            "description" : "Of the records counted, those brought in from the old app",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "key" : {
+            "description" : "The shop, person, category or item id, or the year (2026), month (2026-10) or day; the nil id for records that name no person, category or item",
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "owed_minor" : {
+            "description" : "Advances only: what is still owed of the advances counted",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "to" : {
+            "description" : "A year, a month or a day: its last day",
+            "format" : "date",
+            "type" : "string"
+          },
+          "total_minor" : {
+            "description" : "What the records counted come to; absent when the caller may not see the amount of one of them (savings, ADR-115)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voided_count" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailCashSteps" : {
+        "properties" : {
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailCashStep"
+            },
+            "type" : "array"
+          },
+          "level" : {
+            "type" : "string"
+          },
+          "list" : {
+            "type" : "string"
+          }
+        }
+      },
       "RetailCashVoidRequest" : {
         "properties" : {
           "reason" : {
@@ -50686,7 +50753,7 @@
     },
     "/api/v1/retail/expenses" : {
       "get" : {
-        "description" : "ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
+        "description" : "cash_only keeps the expenses paid from the drawer, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
         "operationId" : "listRetailExpenses",
         "parameters" : [ {
           "in" : "query",
@@ -50734,6 +50801,14 @@
         }, {
           "in" : "query",
           "name" : "include_voided",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cash_only",
           "required" : false,
           "schema" : {
             "default" : false,
@@ -55780,7 +55855,7 @@
     },
     "/api/v1/retail/repayments" : {
       "get" : {
-        "description" : "Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
+        "description" : "Dated by paid_on (from and to); voided repayments are listed and marked. cash_only keeps the repayments in cash, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
         "operationId" : "listRetailRepayments",
         "parameters" : [ {
           "in" : "query",
@@ -55816,6 +55891,14 @@
           "schema" : {
             "format" : "date",
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cash_only",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
           }
         }, {
           "in" : "query",
@@ -56237,6 +56320,100 @@
           }
         },
         "summary" : "Savings per shop and day (FR-RET-29)",
+        "tags" : [ "retail-cashbook" ]
+      }
+    },
+    "/api/v1/retail/reports/cash/steps" : {
+      "get" : {
+        "description" : "list is expenses, savings, bankings, withdrawals, advances or repayments (dated by paid_on, under the person who repaid); level is branch, person (who entered the record), year, month or day, and category or item for expenses. branch_id, from, to, category_id, item_id and person_id are what was opened above; the nil id opens the records that name none. cash_only keeps the expenses paid from the drawer or the repayments in cash, as the Cash book counts them (issue #1870); another list with it is a field problem. Voided records are counted apart and in no total; a savings row has no total where the caller may not see one of its amounts (ADR-115). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
+        "operationId" : "getRetailCashSteps",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "list",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "level",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "category_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "item_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "person_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cash_only",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailCashSteps"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "One step of a cash list opened by its levels, each row with what it comes to (issue #1868, FR-RET-158)",
         "tags" : [ "retail-cashbook" ]
       }
     },

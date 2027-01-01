@@ -51,12 +51,15 @@ export function useListView<L extends string>(
    * out). A remembered or addressed path follows what is drawn, so it is checked against these; the chain stays Group by's.
    */
   drawn?: readonly L[],
+  /** Issue #1868: the steps of a cash list added up on the server open as the business chose, as the reports above do. */
+  byChoice = OPENS_BY_CHOICE.includes(list),
 ) {
   const [keptView, setViewState] = useState<ListView>(() => readView(user, list));
   const [kept, setChainState] = useState<L[]>(() => readChainOf(user, list, order, known));
   // Issue #1861: a business that opens its dated reports by the levels starts each visit at the first one; what a phone kept is neither read
-  // nor written, and a view or an order taken now is for this visit, in the address. My stock is no dated report, and the cash lists open as before.
-  const plain = useReportsByLevels() && OPENS_BY_CHOICE.includes(list);
+  // nor written, and a view or an order taken now is for this visit, in the address. My stock is no dated report; a cash list whose records
+  // are in hand (Still owing) opens as before.
+  const plain = useReportsByLevels() && byChoice;
   const [visitView, setVisitView] = useVisitView();
   const [visitOrder, setVisitOrder] = useVisitOrder(known, order);
   const view = plain ? visitView : keptView;

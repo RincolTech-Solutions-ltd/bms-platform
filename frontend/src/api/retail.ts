@@ -306,6 +306,22 @@ export type AdvanceRequest = S['RetailAdvanceRequest'];
 export type Repayment = S['RetailRepayment'];
 /** Issue #1277: a repayment in the list of every repayment, with its advance and who repaid. */
 export type RepaymentListed = S['RetailRepaymentListed'];
+export type CashSteps = S['RetailCashSteps'];
+export type CashStep = S['RetailCashStep'];
+/** What a step of a cash list is asked for (issue #1868): the list, its level, and what was opened above it. */
+export interface CashStepsQuery {
+  list: 'expenses' | 'savings' | 'bankings' | 'withdrawals' | 'advances' | 'repayments';
+  level: string;
+  branchIds?: string[];
+  from?: string;
+  to?: string;
+  categoryId?: string;
+  itemId?: string;
+  personId?: string;
+  /** Expenses and repayments only: those of the cash drawer, as a line of a Cash book day counts them (issue #1870). */
+  cashOnly?: boolean;
+  signal?: AbortSignal;
+}
 export type RepaymentRequest = S['RetailRepaymentRequest'];
 export type AdvanceReport = S['RetailAdvanceReport'];
 export type AdvanceParty = S['RetailAdvanceParty'];
@@ -846,14 +862,15 @@ export interface RetailApi {
   listCashParties(q?: { kind?: CashPartyKind }): Promise<CashParty[]>;
   createCashParty(body: CashPartyRequest): Promise<CashParty>;
   createExpense(body: ExpenseRequest, idempotencyKey: string): Promise<Expense | ApprovalWaiting>;
-  listExpenses(q: CashQuery & { categoryId?: string; itemId?: string }): Promise<Expense[]>;
+  /** `cashOnly`: only those paid from the drawer, as a line of a Cash book day counts them (issue #1870). */
+  listExpenses(q: CashQuery & { categoryId?: string; itemId?: string; cashOnly?: boolean }): Promise<Expense[]>;
   voidExpense(id: string, reason: string, idempotencyKey: string): Promise<Expense>;
   /** Edit an expense (issue #830): voids it and records the body in its place, in one call; a refusal changes nothing. */
   replaceExpense(id: string, body: ExpenseRequest, idempotencyKey: string): Promise<Expense>;
   createAdvance(body: AdvanceRequest, idempotencyKey: string): Promise<Advance>;
   listAdvances(q: CashQuery & { partyId?: string; openOnly?: boolean }): Promise<Advance[]>;
   /** Issue #1277: every repayment of the advances, dated by the day it was paid; voided ones listed and marked. */
-  listRepayments(q: CashQuery & { partyId?: string }): Promise<RepaymentListed[]>;
+  listRepayments(q: CashQuery & { partyId?: string; cashOnly?: boolean }): Promise<RepaymentListed[]>;
   getAdvance(id: string): Promise<Advance>;
   voidAdvance(id: string, reason: string, idempotencyKey: string): Promise<Advance>;
   createRepayment(advanceId: string, body: RepaymentRequest, idempotencyKey: string): Promise<Repayment>;
@@ -867,6 +884,8 @@ export interface RetailApi {
   expensesReport(q: CashQuery & { groupBy: 'category' | 'item' | 'branch' | 'month' }): Promise<ExpenseReport>;
   /** Issue #1134: the savings report, with the expenses paid from savings and what the savings hold. */
   savingsReport(q: CashQuery): Promise<SavingsReport>;
+  /** One step of a cash list opened by its levels, each row with what it comes to, added up on the server (issue #1868). */
+  cashSteps(q: CashStepsQuery): Promise<CashSteps>;
   advancesReport(q: { branchIds?: string[] }): Promise<AdvanceReport>;
 }
 
@@ -2021,7 +2040,7 @@ const realRetail: RetailApi = {
 
   async listExpenses(q) {
     return allPages((cursor) =>
-      api.GET('/api/v1/retail/expenses', { params: { query: { ...cashParams(q), category_id: q.categoryId || undefined, item_id: q.itemId || undefined, limit: 200, cursor } } }),
+      api.GET('/api/v1/retail/expenses', { params: { query: { ...cashParams(q), category_id: q.categoryId || undefined, item_id: q.itemId || undefined, cash_only: q.cashOnly || undefined, limit: 200, cursor } } }),
     );
   },
 
@@ -2047,7 +2066,7 @@ const realRetail: RetailApi = {
   async listRepayments(q) {
     const { branch_id, from, to } = cashParams(q);
     return allPages((cursor) =>
-      api.GET('/api/v1/retail/repayments', { params: { query: { branch_id, from, to, party_id: q.partyId || undefined, limit: 200, cursor } } }),
+      api.GET('/api/v1/retail/repayments', { params: { query: { branch_id, from, to, party_id: q.partyId || undefined, cash_only: q.cashOnly || undefined, limit: 200, cursor } } }),
     );
   },
 
@@ -2096,6 +2115,14 @@ const realRetail: RetailApi = {
   async savingsReport(q) {
     const { branch_id, from, to } = cashParams(q);
     return unwrap(await api.GET('/api/v1/retail/reports/cash/savings', { params: { query: { branch_id, from, to } } }));
+  },
+
+  async cashSteps({ list, level, branchIds, from, to, categoryId, itemId, personId, cashOnly, signal }) {
+    const { branch_id } = cashParams({ branchIds });
+    return unwrap(await api.GET('/api/v1/retail/reports/cash/steps', {
+      params: { query: { list, level, branch_id, from: from || undefined, to: to || undefined, category_id: categoryId, item_id: itemId, person_id: personId, cash_only: cashOnly || undefined } },
+      signal,
+    }));
   },
 
   async advancesReport({ branchIds }) {
