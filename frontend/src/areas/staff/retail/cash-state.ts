@@ -309,6 +309,18 @@ export function dayClosing(r: CashDailyRow): number | undefined {
 
 const imported = (r: CashDailyRow) => r.historical === true || r.ledger_basis === false;
 
+/**
+ * Whether the reader is sent what each day closed at (issue #1861). A day from the old app has none for anybody, so days of that kind alone
+ * say nothing against it.
+ */
+export const sendsClosings = (rows: readonly CashDailyRow[]): boolean => rows.every(imported) || rows.some((r) => dayClosing(r) !== undefined);
+
+/** The cash in the shop after the last day that has a closing, each shop's own added together; undefined when no day has one. */
+export function lastClosing(rows: readonly CashDailyRow[]): number | undefined {
+  const booked = rows.filter((r) => dayClosing(r) !== undefined);
+  return booked.length === 0 ? undefined : cashPeriodTotals(booked).closingMinor;
+}
+
 /** The totals of the days of a level: cash in and out and the cash expected added up, the closing at the end of the period. */
 export function cashPeriodTotals(rows: readonly CashDailyRow[]): CashPeriodTotals {
   const flows = rows.map(dayInOut);

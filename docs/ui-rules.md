@@ -845,6 +845,10 @@ back to what opened it.
     so the page adds up the rows it holds; Day by day is the first choice of Group by, and rules 42 and 50 hold for the levels behind it.
     A person who saved their own order of levels and never chose the view opens on those levels instead, on every day, All first on every
     level (issue #1614, ADR-228 amendment); Day by day chosen is kept (`opensOnLevels`, `opensWide` in `remembered.ts`).
+    Where the business chose to open its reports by the levels (issue #1861, ADR-259, `useReportsByLevels`), All sales, Credit sales, Past purchases, Past usage and the Cash book follow its choice instead (the cash lists follow later): the first level, every
+    day, nothing kept on the phone. The first level is the shops for whoever may see more than one, also with one shop chosen at the top
+    (`useReportShops`), and the picker then says every shop (`useCountsEveryShop`). A row there is a name and one amount, and only the level's name stands
+    over the rows (`LevelHead`); `Covers` joins it when the person narrowed the days or the figures are not everybody's.
     A record in a list is one row that opens it, at most 72px high unless its name wraps, and no button stands on a row (`layout/cash-lists.layout.test.ts`). What a person does most with an opened record stands right under its amount (Record payment,
     Share receipt); what is done now and then is a folded row at its end (`FoldedRow`), shown only to whoever may do it.
     All sales has All items as the second choice of Group by (issue #1616, ADR-242): one row per item, the quantity and the other figure in

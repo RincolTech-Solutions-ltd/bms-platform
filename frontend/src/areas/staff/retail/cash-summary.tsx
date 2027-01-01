@@ -12,12 +12,14 @@ import { Covers } from '../covers';
 import type { FiguresCover } from '../covers-words';
 import { BELOW_ZERO, CashDay, type DayLinks } from './cash-day';
 import { ImportedBadge, startOpen, useReadScope } from './cash-ui';
-import { cashGroups, cashPeriodTotals, dayClosing, dayFlagWords, dayInOut, rowsIn, type CashGroup } from './cash-state';
+import { cashGroups, cashPeriodTotals, dayClosing, lastClosing, sendsClosings, dayFlagWords, dayInOut, rowsIn, type CashGroup } from './cash-state';
 import { ALL_KEY } from './drill-ui';
 import { ListChain, timeTitle, useListView, type ListExport, type RowFigures, type TreeKind } from './list-chain';
+import { reportPage } from './report-page';
+import { useReportShops, useReportsByLevels } from './reports-open';
 import { CASH_ORDER, CASH_PLURALS, listUser, selectIn, withoutShop, type CashLevel, type ListSelection, type OpenGroups } from './list-chain-state';
 import { WhyLink } from './cash-why';
-import { canUse, type RetailScreen } from './permissions';
+import { CASHBOOK_READ, canUse, type RetailScreen } from './permissions';
 import { AddButton } from './screen-link';
 import { CLOSE_DAY } from './close-day-state';
 import { Gate, Money, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
@@ -115,6 +117,8 @@ export function DaysList({ rows, links }: { rows: CashDailyRow[]; links?: DayLin
   );
 }
 
+const LAST_YEAR = 'Last 12 months';
+
 const daysWord = (n: number) => (n === 1 ? '1 day' : `${n} days`);
 
 /**
@@ -153,16 +157,27 @@ export function levelFigures(rows: CashDailyRow[], day: boolean, phone = false, 
   };
 }
 
+/**
+ * A row of the Cash book by its levels (issue #1861): the name and one amount, the cash in the shop at the last day that has a closing, each
+ * shop's own added together. Cash held is never a sum of days, so days brought in from the old app, which hold none, say Not counted.
+ * A reader who is sent no closing at all reads the cash expected of the days on every row instead; the two never stand in one list. A shop
+ * whose closings alone are kept from the reader says so.
+ */
+function heldFigures(rows: CashDailyRow[], closings: boolean): RowFigures {
+  const minor = closings ? lastClosing(rows) : cashPeriodTotals(rows).expectedMinor;
+  return { amount: minor === undefined ? <span className="rt-cash-word">{sendsClosings(rows) ? 'Not counted' : 'Not shown to you'}</span> : <Money minor={minor} /> };
+}
+
 const cashTitle = (level: CashLevel, g: CashGroup, sel: ListSelection) => timeTitle(level, g.key, sel) ?? g.label;
 
 /**
  * The days of the period as the drill-down of the other reports (issue #1164): shop, year, month and day, the shop left out with
  * one shop, opening on the newest month's days as the cash book lists do (issue #1139), a day straight onto its lines.
  */
-export function CashDays({ rows, links, range = {}, covers }: { rows: CashDailyRow[]; links?: DayLinks; range?: { from?: string; to?: string }; /** What the server says the rows cover. */ covers?: FiguresCover }) {
+export function CashDays({ rows, links, range = {}, covers, scope, oneShop }: { rows: CashDailyRow[]; links?: DayLinks; range?: { from?: string; to?: string }; /** What the server says the rows cover. */ covers?: FiguresCover; /** The shops they were read from, as sent with the read. */ scope?: string[]; /** Said by the page where the shop chosen at the top does not say it. */ oneShop?: boolean }) {
   const shopName = useBranchName();
-  const scope = useReadScope();
   const { branchId } = useBranchView();
+  const plain = useReportsByLevels();
   const within: ListSelection = { ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) };
   const shown = rowsIn(rows, within);
   if (shown.length === 0) return <p className="empty-state">No cash recorded in this period.</p>;
@@ -176,10 +191,11 @@ export function CashDays({ rows, links, range = {}, covers }: { rows: CashDailyR
       </>
     );
   }
-  const levels: CashLevel[] = oneDay ? ['branch'] : withoutShop(CASH_ORDER, branchId !== null || new Set(shown.map((r) => r.branch_id)).size === 1);
+  const levels: CashLevel[] = oneDay ? ['branch'] : withoutShop(CASH_ORDER, (oneShop ?? branchId !== null) || new Set(shown.map((r) => r.branch_id)).size === 1);
   // Keyed by the newest records' path, as the cash book lists: a period that brings other days opens its newest month again.
-  const newest = `${levels.join(',')}|${oneDay ? range.from : ([...startOpen(shown, levels, {}, shopName, within).keys()].at(-1) ?? '')}`;
-  return <CashTree key={newest} rows={shown} links={links} levels={levels} within={within} oneDay={oneDay} covers={covers} />;
+  // By the levels (issue #1861) it starts at the first one, and only other days start it again.
+  const newest = `${levels.join(',')}|${plain ? `top:${within.from}:${within.to}` : oneDay ? range.from : ([...startOpen(shown, levels, {}, shopName, within).keys()].at(-1) ?? '')}`;
+  return <CashTree key={newest} rows={shown} links={links} levels={levels} within={within} oneDay={oneDay} covers={covers} scope={scope} />;
 }
 
 /** The answer of a day over several shops: what the shops with something recorded that day hold together. */
@@ -196,11 +212,10 @@ function ShopsAnswer({ rows, day, covers }: { rows: CashDailyRow[]; day: string;
 // Issue #1243 (ADR-196): Export takes the level and the shop and days on screen; the shops at the top when none is opened.
 const EXPORT = { key: 'retail.export.cash_summary', what: 'the cash book on screen' };
 
-function CashTree({ rows, links, levels, within, oneDay, covers }: { rows: CashDailyRow[]; links?: DayLinks; levels: CashLevel[]; within: ListSelection; oneDay: boolean; covers?: FiguresCover }) {
+function CashTree({ rows, links, levels, within, oneDay, covers, scope }: { scope?: string[]; rows: CashDailyRow[]; links?: DayLinks; levels: CashLevel[]; within: ListSelection; oneDay: boolean; covers?: FiguresCover }) {
   const { me } = useStaff();
   const phone = useIsPhone();
   const shopName = useBranchName();
-  const scope = useReadScope();
   // A path in the address (a reload, Back from a sale opened from a line) opens again only while it still names groups of these days.
   const holds = (open: OpenGroups) => {
     let sel: ListSelection = within;
@@ -217,18 +232,24 @@ function CashTree({ rows, links, levels, within, oneDay, covers }: { rows: CashD
     }
     return true;
   };
-  const view = useListView<CashLevel>(listUser(me), 'cashSummary', CASH_ORDER, CASH_ORDER, () => (oneDay ? new Map<string, string>() : startOpen(rows, levels, {}, shopName, within)), holds, levels);
+  const plain = useReportsByLevels();
+  const view = useListView<CashLevel>(listUser(me), 'cashSummary', CASH_ORDER, CASH_ORDER, plain ? undefined : () => (oneDay ? new Map<string, string>() : startOpen(rows, levels, {}, shopName, within)), holds, levels);
+  const closings = sendsClosings(rows);
   const kind: TreeKind<CashLevel, CashGroup> = {
     name: 'cash-summary',
     plurals: CASH_PLURALS,
     fetch: () => Promise.resolve({ items: [] }),
     local: (level, sel) => cashGroups(rows, level, sel, {}, shopName),
     title: cashTitle,
-    figures: (level, g, sel) => levelFigures(rowsIn(rows, selectIn(sel, level, g)), oneDay || level === 'day', phone),
+    figures: (level, g, sel) => {
+      const under = rowsIn(rows, selectIn(sel, level, g));
+      return plain ? heldFigures(under, closings) : levelFigures(under, oneDay || level === 'day', phone);
+    },
     nothing: 'No cash recorded in this period.',
     // Every day of the period is in hand (one request), so the All row's totals are always complete.
     // The shops of one day are added up nowhere else, so their All row says in, out, other changes and expected at every size.
-    allFigures: (items, sel) => levelFigures(rowsIn(rows, sel), false, phone, phone && /^\d{4}-\d{2}-\d{2}$/.test(items[0]?.key ?? '')),
+    allFigures: (items, sel) => (plain ? heldFigures(rowsIn(rows, sel), closings) : levelFigures(rowsIn(rows, sel), false, phone, phone && /^\d{4}-\d{2}-\d{2}$/.test(items[0]?.key ?? ''))),
+    amountWords: closings ? 'cash in the shop' : 'cash expected',
     oneEach: true,
   };
   const exporting: ListExport<CashLevel> = {
@@ -285,18 +306,27 @@ function QuietDay({ day, onDays }: { day: string; onDays: (range: { from: string
 
 export function CashSummary() {
   const { me } = useStaff();
-  const scope = useReadScope();
+  const chosen = useReadScope();
   const today = useBusinessToday();
   // `?day=` opens the summary on one day (Savings and Expenses link here for the day an entry is for, issue #1007); read from the
   // address so the screen also draws with no router (the saved reports offline). Without it the book is open on today and stays on
   // today when the day changes (issue #1511), until the person takes other days.
-  const [picked, setPicked] = useState<{ from: string; to: string } | null>(() => {
+  // Issue #1861: a business that opens its reports by the levels starts on the last 12 months, the most the server gives at once.
+  const byLevels = useReportsByLevels();
+  const year = { from: daysBefore(today, 365), to: today };
+  const [picked, setPicked] = useState<{ from: string; to: string } | 'year' | null>(() => {
     const asked = new URLSearchParams(globalThis.location?.search ?? '').get('day') ?? '';
-    return /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked < businessToday() ? { from: asked, to: asked } : null;
+    const now = businessToday();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(asked) || asked > now) return byLevels ? 'year' : null;
+    // A link to today opens today, and stays on it as the days go by.
+    return asked === now ? null : { from: asked, to: asked };
   });
-  const days = picked ?? { from: today, to: today };
+  const days = picked === 'year' ? year : picked ?? { from: today, to: today };
   const setDays = (next: { from: string; to: string }) => setPicked(next.from === today && next.to === today ? null : { from: next.from, to: next.to });
   const oneDay = days.from === days.to;
+  // Issue #1861: over more than a day the shops are the first step, with every one of them.
+  const shops = useReportShops(CASHBOOK_READ, !oneDay);
+  const scope = shops.every ? undefined : chosen;
   const report = useQuery({
     queryKey: ['retail', 'cash-daily', scope, days.from, days.to],
     queryFn: () => retail.cashDaily({ branchIds: scope, ...days }),
@@ -314,7 +344,7 @@ export function CashSummary() {
   };
   return (
     <Gate screen="cashSummary" title="Cash book">
-      <PageDays from={days.from} to={days.to} tour="cash-window" onChange={setDays} />
+      <PageDays from={days.from} to={days.to} named={picked === 'year' ? LAST_YEAR : undefined} tour="cash-window" extra={byLevels ? [{ label: LAST_YEAR, ...year }] : undefined} onChange={setDays} />
       <SavedReportNotice report="cash" />
       {nothingSaved(report, offline) ? <NothingSaved /> : (
         <>
@@ -324,14 +354,14 @@ export function CashSummary() {
       )}
       <div data-tour="cash-days">
         {/* A day says what it covers beside its own amount. */}
-        {report.data && !oneDay && <Covers of={report.data.covers} days={showRange(report.data.from ?? '', report.data.to ?? '')} />}
+        {report.data && !oneDay && !byLevels && <Covers of={report.data.covers} days={showRange(report.data.from ?? '', report.data.to ?? '')} />}
         {report.data && (oneDay && rows.length === 0
           ? <QuietDay day={days.from} onDays={setDays} />
-          : <CashDays rows={rows} links={links} range={days} covers={report.data.covers} />)}
+          : <CashDays rows={rows} links={links} range={days} covers={report.data.covers} scope={scope} oneShop={shops.every ? false : undefined} />)}
       </div>
       {days.to === today && <AddButton screen="closeDay" to={CLOSE_DAY} label="Close the day" tour="cash-close-day" />}
     </Gate>
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/cash-summary')({ component: CashSummary });
+export const Route = createLazyRoute('/staff/retail/cash-summary')({ component: reportPage(CashSummary) });

@@ -82,3 +82,8 @@ standing order is that his reports open in his order.
 - The last consequence of decision 5 above ("This holds on All sales also for a person who had set their own order of levels") no longer
   holds.
 
+## Amendment (2027-01-01, issue #1861): the business's own choice comes first
+
+Where the business chose to open its reports by the levels (ADR-259), decisions 1, 3 and 5 above and the amendment of issue #1614 do not apply to All
+sales, Credit sales, Past purchases and Past usage: each opens at its first level, over every day, whatever a person or a phone kept, and Day by day holds for the visit only. The
+amendment of issue #1614 tested for an order saved on the phone; the usual order is never saved, so it missed whoever wants just that.

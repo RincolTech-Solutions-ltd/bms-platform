@@ -40,6 +40,14 @@ a day ahead the same payment was refused as one in the future. The server's time
 9. **An entry kept on the phone remembers whether somebody chose its day** (`dayChosen` beside its draft). When the server refuses it for its time, Fix opens the form with a day nobody chose empty, so it is for today, as the
    server's words ask; a chosen day stays. An entry refused for another reason keeps the day it has. An entry kept by an older version does not say whether its day was chosen: one that was
    today on the phone as it was made nobody chose, and any other day stays with the same words, "It will be dated 24 Dec. Check the date before you save it."
+10. **The lending forms, a new order and a quotation follow decision 6 too** (issue #1846): a repayment, a disbursement, the funding of an investment, a renewal, the delivery day of an order, and the last day of a quotation,
+   which is counted from the day the form was opened on (30 days later). Save waits as in decision 7, with the name of its own button in the words ("tap Record repayment again"). A renewal whose day turns out to be another is
+   looked at first, since its interest and what is left are those of the day. A renewal fee handed back shows no date and is of today, so it waits too.
+   - **What the server does with these dates:** it refuses one after today (`value_date_in_future`) and takes an earlier one as it comes, with no reason asked. The disbursement date sets every due date, and the date of a
+     repayment decides the interest, the penalties and the nights in arrears, so a phone a day behind moved them by a day without a word. The server cannot tell that from a date that was meant, so the form has to be right.
+   - **A lending draft opened again on a later day still starts on today and says so** (issue #670), chosen or not. Only the same day by the server counts as the same day. A draft that was sent keeps what it went with.
+   - **An order left open past midnight** keeps its delivery day, which is over: the form says "The delivery day cannot be before today." and the person chooses, as before. A delivery day that was taken out stays out.
+   - An order or a quotation that an older version left is read as in decision 6, with "The delivery is on 24 Dec." or "The prices are offered until 24 Dec." before "Check the date before you save it."
 
 ## Consequences
 
@@ -49,7 +57,6 @@ a day ahead the same payment was refused as one in the future. The server's time
 
 ## To watch
 
-- **The lending forms** (repayment, disbursement, renewal, investments) still keep the day they were opened on, and the delivery day of an order and the last day of a quotation are counted from it. They work another way: issue #1846.
 - **The shop in use** is still kept by some supplier forms as if it had been chosen: issue #1552.
 - **An app opened with no network** knows only when it last heard the server. A clock behind that is found, and its entries are refused as before, now with the words above while the form is open. A clock that is ahead cannot be
   found: a payment dated tomorrow is refused when it is sent, and an entry without a day of its own is taken as made when it arrives (ADR-067 decision 13).

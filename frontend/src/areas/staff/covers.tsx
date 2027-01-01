@@ -17,7 +17,7 @@ export function Covers({ of, days, place, records }: { of?: FiguresCover | null;
 }
 
 // What the answer of the page on screen covers, for the picker above it: a page that always counts every shop has no choice to show.
-let said: { path: string | undefined; words: string } | null = null;
+let said: { path: string | undefined; words: string; /** The page counts every shop for now, though it follows the choice otherwise. */ every?: boolean } | null = null;
 const listeners = new Set<() => void>();
 function say(next: typeof said) {
   said = next;
@@ -38,9 +38,21 @@ export function useSaysCovers(of: FiguresCover | null | undefined): void {
   }, [path, words]);
 }
 
-/** What the page at `path` said its answer covers, or null while it has not. */
-export function useSaid(path: string | undefined): string | null {
-  const now = useSyncExternalStore(
+/** Says at the picker's place that the page on screen counts every shop now (`words`), whichever is chosen there; null while it follows the choice. */
+export function useCountsEveryShop(words: string | null): void {
+  const path = usePath();
+  useEffect(() => {
+    if (!words) return;
+    const mine = { path, words, every: true };
+    say(mine);
+    return () => {
+      if (said === mine) say(null);
+    };
+  }, [path, words]);
+}
+
+const useNow = () =>
+  useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -48,5 +60,15 @@ export function useSaid(path: string | undefined): string | null {
     () => said,
     () => null,
   );
+
+/** What the page at `path` said its answer covers, or null while it has not. */
+export function useSaid(path: string | undefined): string | null {
+  const now = useNow();
   return now && now.path === path ? now.words : null;
+}
+
+/** The words of a page that counts every shop for now (useCountsEveryShop), or null: then nothing is to be chosen at the top. */
+export function useEveryShop(path: string | undefined): string | null {
+  const now = useNow();
+  return now?.every && now.path === path ? now.words : null;
 }

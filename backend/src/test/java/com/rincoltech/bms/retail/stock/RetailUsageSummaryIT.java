@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.rincoltech.bms.IntegrationTest;
 import com.rincoltech.bms.TestDatabase;
+import com.rincoltech.bms.retail.LevelsAddUp;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
 import com.rincoltech.bms.testsupport.MovableClock;
@@ -354,5 +355,17 @@ class RetailUsageSummaryIT extends IntegrationTest {
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(api.get("/usage/summary?group_by=supplier", ADMIN).getStatusCode())
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+    }
+
+    /** Issue #1861: the steps Past usage opens by, each adding up to the row tapped before it. */
+    @Test
+    void theRowsOfEveryStepAddUpToTheRowTappedBeforeIt() {
+        String chain = "branch,year,month,day,category,item";
+        int opened = LevelsAddUp.walk(
+                (level, filters) ->
+                        body(api.get("/usage/summary?group_by=" + chain + "&level=" + level + "&" + filters, ADMIN)),
+                List.of(chain.split(",")),
+                "cost_minor");
+        assertThat(opened).isGreaterThan(20);
     }
 }
