@@ -291,7 +291,7 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
         assertThat(colleague.sell(hq, "cash", jam, "2").getStatusCode()).isEqualTo(HttpStatus.CREATED);
         // Two delivered again. A colleague's count in between is another thing: see
         // aCountAmongTheMovementsIsAClashAlsoWhenTheyNetToNothing.
-        ResponseEntity<JsonNode> delivered = colleague.post(
+        ResponseEntity<JsonNode> delivered = colleague.postKeyed(
                 "/purchases",
                 Map.of(
                         "purchased_on",
@@ -308,7 +308,9 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
                                 1_500,
                                 "qty_by_branch",
                                 List.of(Map.of("branch_id", hq, "qty", "2"))))),
-                ALL);
+                ALL,
+                "*",
+                UUID.randomUUID().toString());
         assertThat(delivered.getStatusCode().is2xxSuccessful())
                 .as("%s", delivered.getBody())
                 .isTrue();
@@ -353,7 +355,9 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
         UUID salt = cb.api.product("CNT-SALT8", 1_000, 1_500);
         cb.api.stockUp(hq, soap, "10");
         cb.api.stockUp(hq, salt, "10");
-        Map<String, Object> original = offline(Duration.ofHours(2));
+        // Counted after the stock above came in, so only what moves from here on is judged.
+        String counted = Instant.now().toString();
+        Map<String, Object> original = Map.of("occurred_at", counted, "online_as_of", counted);
         cb.api.stockUp(hq, soap, "11");
         cb.api.stockUp(hq, salt, "9");
         assertThat(cb.api.sell(hq, "cash", soap, "1").getStatusCode()).isEqualTo(HttpStatus.CREATED);

@@ -1,0 +1,25 @@
+name: Proof of 1828 (throwaway branch)
+
+on:
+  push:
+    branches: [proof/1828]
+
+permissions:
+  contents: read
+
+jobs:
+  proof:
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '["self-hosted","jerome-laptop"]') }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - run: mvn -B verify -Dit.test='com.rincoltech.bms.retail.RetailOfflineCountsAndAdvancesIT' -Dspotless.check.skip=true -Dtest=NoUnitTestsHere -Dsurefire.failIfNoSpecifiedTests=false
