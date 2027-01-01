@@ -691,15 +691,20 @@ class SavingsService {
      * made-while-on rule of #768). A reader of the cash book alone keeps the amount hidden.
      */
     static boolean amountShown(SavingsRow r, SalespeopleSavings setting) {
-        if (mayProfit(r.branchId())) {
+        return amountShown(r.branchId(), setting);
+    }
+
+    /** As above for every record of a branch, whatever its day: the steps of Savings (issue #1868). */
+    static boolean amountShown(UUID branchId, SalespeopleSavings setting) {
+        if (mayProfit(branchId)) {
             return true;
         }
         if (!setting.on()) {
             return false;
         }
         Principal principal = CurrentPrincipal.require();
-        return principal.may(CashbookSupport.SAVINGS_RECORD, r.branchId())
-                || principal.may(CashbookSupport.SALE_CREATE, r.branchId());
+        return principal.may(CashbookSupport.SAVINGS_RECORD, branchId)
+                || principal.may(CashbookSupport.SALE_CREATE, branchId);
     }
 
     /** A savings row as the caller may see it: the suggestion needs profit read; the amount follows {@link #amountShown}. */

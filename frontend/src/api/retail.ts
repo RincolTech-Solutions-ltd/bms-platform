@@ -306,6 +306,20 @@ export type AdvanceRequest = S['RetailAdvanceRequest'];
 export type Repayment = S['RetailRepayment'];
 /** Issue #1277: a repayment in the list of every repayment, with its advance and who repaid. */
 export type RepaymentListed = S['RetailRepaymentListed'];
+export type CashSteps = S['RetailCashSteps'];
+export type CashStep = S['RetailCashStep'];
+/** What a step of a cash list is asked for (issue #1868): the list, its level, and what was opened above it. */
+export interface CashStepsQuery {
+  list: 'expenses' | 'savings' | 'bankings' | 'withdrawals' | 'advances' | 'repayments';
+  level: string;
+  branchIds?: string[];
+  from?: string;
+  to?: string;
+  categoryId?: string;
+  itemId?: string;
+  personId?: string;
+  signal?: AbortSignal;
+}
 export type RepaymentRequest = S['RetailRepaymentRequest'];
 export type AdvanceReport = S['RetailAdvanceReport'];
 export type AdvanceParty = S['RetailAdvanceParty'];
@@ -867,6 +881,8 @@ export interface RetailApi {
   expensesReport(q: CashQuery & { groupBy: 'category' | 'item' | 'branch' | 'month' }): Promise<ExpenseReport>;
   /** Issue #1134: the savings report, with the expenses paid from savings and what the savings hold. */
   savingsReport(q: CashQuery): Promise<SavingsReport>;
+  /** One step of a cash list opened by its levels, each row with what it comes to, added up on the server (issue #1868). */
+  cashSteps(q: CashStepsQuery): Promise<CashSteps>;
   advancesReport(q: { branchIds?: string[] }): Promise<AdvanceReport>;
 }
 
@@ -2096,6 +2112,14 @@ const realRetail: RetailApi = {
   async savingsReport(q) {
     const { branch_id, from, to } = cashParams(q);
     return unwrap(await api.GET('/api/v1/retail/reports/cash/savings', { params: { query: { branch_id, from, to } } }));
+  },
+
+  async cashSteps({ list, level, branchIds, from, to, categoryId, itemId, personId, signal }) {
+    const { branch_id } = cashParams({ branchIds });
+    return unwrap(await api.GET('/api/v1/retail/reports/cash/steps', {
+      params: { query: { list, level, branch_id, from: from || undefined, to: to || undefined, category_id: categoryId, item_id: itemId, person_id: personId } },
+      signal,
+    }));
   },
 
   async advancesReport({ branchIds }) {

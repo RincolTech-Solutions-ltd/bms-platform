@@ -13,7 +13,7 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyState } from '../../../app/ui/EmptyState';
 import { useStaff } from '../context';
-import { ENTRY_LOCATION, USAGE_REPORT, canUse, holds, holdsAt } from './permissions';
+import { ENTRY_LOCATION, PROFIT, USAGE_REPORT, canUse, holds, holdsAt } from './permissions';
 import { ReceiptPhoto } from './receipt-photo';
 import { useEntryDistances, whereWords } from './entry-location';
 import { UndoUsageAction, UndoneMark, undoneWords } from './usage-undo';
@@ -120,7 +120,13 @@ export function kindsWord(g: UsageSummaryGroup): string {
   return parts.join(', ');
 }
 
-const usageKind = (filter: { productId: string; /** Issue #1861: the rows are a name and an amount, so All has one too. */ plain: boolean }): TreeKind<UsageLevel, UsageSummaryGroup> => ({
+const usageKind = (filter: {
+  productId: string;
+  /** Issue #1861: the rows are a name and an amount, so All has one too. */
+  plain: boolean;
+  /** The person may see what the stock cost somewhere: only then do the rows carry an amount at buying price (review of #1863). */
+  cost: boolean;
+}): TreeKind<UsageLevel, UsageSummaryGroup> => ({
   name: 'usage',
   plurals: USAGE_PLURALS,
   fetch: (level, chain, sel, page, signal) =>
@@ -138,7 +144,7 @@ const usageKind = (filter: { productId: string; /** Issue #1861: the rows are a 
     ),
   }),
   nothing: 'Nothing was used or damaged here.',
-  amountWords: 'at buying price',
+  ...(filter.cost ? { amountWords: 'at buying price' } : {}),
   allFigures: (items, _sel, hasMore, above, aboveMissing) => {
     if (!filter.plain || aboveMissing || (!above && hasMore)) return null;
     const costs = (above ? [above] : items).map((g) => g.cost_minor);
@@ -260,7 +266,7 @@ export function UsageHistoryPage() {
       {grouped && ready && (
         <div data-tour="usage-history-list">
           <ListChain<UsageLevel, UsageSummaryGroup>
-            kind={usageKind({ productId, plain })} filterKey={{ productId }} chain={shown} enabled={ready} view={view} rootLabel="Past usage and damage"
+            kind={usageKind({ productId, plain, cost: holds(me, PROFIT) })} filterKey={{ productId }} chain={shown} enabled={ready} view={view} rootLabel="Past usage and damage"
             range={{ from, to, ...(branch ? { branchId: branch } : {}) }}
             renderRows={(sel) => <UsageRows sel={sel} all={all} nameOf={nameOf} />}
           />

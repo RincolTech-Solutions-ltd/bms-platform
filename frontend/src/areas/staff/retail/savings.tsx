@@ -13,7 +13,8 @@ import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { monthLabel, voidOffered } from './cash-state';
 import { cashExport, DateField, Saved, VoidRow, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
-import { CashRecords, useCashDays } from './cash-records';
+import { CashRecords, useCashDays, useCashScope } from './cash-records';
+import { reportPage } from './report-page';
 import { keepSent, sentAs, sentForms } from '../../../api/sent-keys';
 import { SaveButton, SentEarlier, UnsureEntry } from './clear-form';
 import { useDayDraft } from './idempotency';
@@ -326,18 +327,20 @@ export function SavingsSpending({ scope, from, to }: { scope: string[] | undefin
 
 export function SavingsRecords({ onVoided }: { onVoided?: (message: string) => void }) {
   const { me } = useStaff();
-  const scope = useReadScope();
+  const { scope, steps } = useCashScope('savings');
   const days = useCashDays('savings');
   const { from, to } = days;
   const mayVoid = useMayVoid();
   const query = useQuery({
     queryKey: ['retail', 'savings', scope, from, to],
     queryFn: () => retail.listSavings({ branchIds: scope, from, to, includeVoided: true }),
+    enabled: !steps,
   });
   return (
     <section aria-label="Savings records" data-tour="savings-records">
       <CashRecords
         query={query}
+        read={(at) => retail.listSavings({ branchIds: at.branchIds, from: at.from, to: at.to, includeVoided: true })}
         days={days}
         list="savings"
         scope={scope}
@@ -429,7 +432,7 @@ export function SavingsScreen() {
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/savings')({ component: SavingsScreen });
+export const Route = createLazyRoute('/staff/retail/savings')({ component: reportPage(SavingsScreen) });
 
 /** Add savings (issue #1142, ADR-169): the form alone, then the done screen with Record another day and Done. */
 export function AddSavingsScreen() {

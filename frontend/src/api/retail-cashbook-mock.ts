@@ -6,6 +6,7 @@ import { demoShopSeed } from './retail-mock-demo-shop';
 import { retailMessage } from './retail-errors';
 import { formatMinor } from '../components/money';
 import { showDate } from '../areas/staff/retail/maths';
+import { cashGroups, type CashFigures, type CashRowLike } from '../areas/staff/retail/cash-state';
 
 // The cash book half of the fabricated retail mock (ADR-022): savings, banking, withdrawals, expenses,
 // parties, advances and the reports, with the real snake_case shapes and the real refusals. Every
@@ -36,7 +37,7 @@ type Keys = 'savingsSuggestion' | 'createSavings' | 'listSavings' | 'savingsGrou
   | 'createWithdrawal' | 'listWithdrawals' | 'voidWithdrawal' | 'listExpenseCategories' | 'createExpenseCategory' | 'updateExpenseCategory'
   | 'createExpenseItem' | 'updateExpenseItem' | 'listCashParties' | 'createCashParty' | 'createExpense' | 'listExpenses' | 'voidExpense' | 'replaceExpense'
   | 'createAdvance' | 'listAdvances' | 'listRepayments' | 'getAdvance' | 'voidAdvance' | 'createRepayment' | 'voidRepayment' | 'cashDaily' | 'cashGaps' | 'momoMatch' | 'bankingReport'
-  | 'expensesReport' | 'savingsReport' | 'advancesReport';
+  | 'expensesReport' | 'savingsReport' | 'advancesReport' | 'cashSteps';
 
 const refuse = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}): never => {
   throw new RetailError(retailMessage({ code, detail, ...extra }, status), status, code, { code, detail, ...extra });
@@ -201,7 +202,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
     return [...map.values()].sort((a, b) => (b.total_minor ?? 0) - (a.total_minor ?? 0));
   };
 
-  return {
+  const api: Pick<RetailApi, Keys> = {
     savingsSuggestion: ({ branchId, date }) =>
       run(() => {
         const s = suggestion(branchId, date);
@@ -576,5 +577,26 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
         const items = [...map.values()];
         return { currency: 'UGX', items, balance_minor: items.reduce((s, g) => s + (g.balance_minor ?? 0), 0) };
       }),
+
+    // JUSTIFICATION-A3: the mock of the new route (issue #1868); it reuses the lists and cashGroups rather than a second sum.
+    // As the server: the rows of one step from the very records the list reads, voided ones counted apart, a total only where
+    // every amount under it is shown. The shop's name is the phone's own.
+    cashSteps: async (q) => {
+      const read = { branchIds: q.branchIds, from: q.from, to: q.to, includeVoided: true };
+      const mine = (rows: CashRowLike[], figures: CashFigures<CashRowLike>) => cashGroups(rows, q.level, { categoryId: q.categoryId, itemId: q.itemId, personId: q.personId }, figures, () => '');
+      const amount = (r: { amount_minor?: number }) => r.amount_minor;
+      const groups = q.list === 'expenses'
+        ? mine(await api.listExpenses({ ...read, categoryId: q.categoryId, itemId: q.itemId }), { amount, category: (r: Expense) => ({ id: r.category_id, name: r.category_name }), item: (r: Expense) => ({ id: r.item_id, name: r.item_name }) } as CashFigures<CashRowLike>)
+        : q.list === 'advances'
+          ? mine(await api.listAdvances(read), { amount: (r: Advance) => r.principal_minor, owed: (r: Advance) => r.balance_minor } as CashFigures<CashRowLike>)
+          : q.list === 'repayments'
+            ? mine((await api.listRepayments(read)).map((r) => ({ ...r, business_date: r.paid_on })), { amount, person: (r: { party_id?: string; party_name?: string }) => ({ id: r.party_id, name: r.party_name }) } as CashFigures<CashRowLike>)
+            : mine(await (q.list === 'savings' ? api.listSavings(read) : q.list === 'bankings' ? api.listBankings(read) : api.listWithdrawals(read)), { amount } as CashFigures<CashRowLike>);
+      return {
+        list: q.list, level: q.level, currency: 'UGX',
+        items: groups.map((g) => ({ key: g.key, label: q.level === 'branch' ? '' : g.label, from: g.from, to: g.to, count: g.count, voided_count: g.voided, imported_count: g.imported, total_minor: g.totalMinor, owed_minor: g.owedMinor })),
+      };
+    },
   };
+  return api;
 }

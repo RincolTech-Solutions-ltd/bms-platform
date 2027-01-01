@@ -15,7 +15,8 @@ import { asOf } from '../covers-words';
 import { alreadyBankedLabel, bankingPrefill } from './banking-state';
 import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, voidOffered, warningWords, type BankingFlag } from './cash-state';
 import { cashExport, DateField, ImportedBadge, Saved, VoidRow, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
-import { CashRecords, useCashDays } from './cash-records';
+import { CashRecords, useCashDays, useCashScope } from './cash-records';
+import { reportPage } from './report-page';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
 import { earlierCash } from './close-day-state';
@@ -260,17 +261,19 @@ export function BankingResult({ saved, shop = '' }: { saved: Banking; shop?: str
 export const bankingWarnings = (saved: Banking): string[] => (saved.warnings ?? []).map(warningWords).filter((w): w is string => w !== null);
 
 export function BankingRecords({ onVoided }: { onVoided?: (message: string) => void }) {
-  const scope = useReadScope();
+  const { scope, steps } = useCashScope('bankings');
   const days = useCashDays('bankings');
   const mayVoid = useMayVoid();
   const query = useQuery({
     queryKey: ['retail', 'bankings', scope, days.from, days.to],
     queryFn: () => retail.listBankings({ branchIds: scope, from: days.from, to: days.to, includeVoided: true }),
+    enabled: !steps,
   });
   return (
     <section aria-label="Banking records" data-tour="banking-records">
       <CashRecords
         query={query}
+        read={(at) => retail.listBankings({ branchIds: at.branchIds, from: at.from, to: at.to, includeVoided: true })}
         days={days}
         list="bankings"
         scope={scope}
@@ -316,7 +319,7 @@ export function BankingScreen() {
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/banking')({ component: BankingScreen });
+export const Route = createLazyRoute('/staff/retail/banking')({ component: reportPage(BankingScreen) });
 
 /** Add banking (issue #1142, ADR-169): the form alone, then the done screen with Record another deposit and Done. */
 export function AddBankingScreen() {

@@ -13,6 +13,7 @@ import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.BankingPage;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.BankingReport;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.BankingRequest;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.CashDailyReport;
+import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.CashSteps;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.Expense;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.ExpensePage;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.ExpenseReport;
@@ -73,6 +74,7 @@ class CashbookController {
     private final AdvanceService advances;
     private final CashReportsService reports;
     private final CashGapService gaps;
+    private final CashStepsService steps;
 
     CashbookController(
             SavingsService savings,
@@ -80,13 +82,15 @@ class CashbookController {
             ExpenseService expenses,
             AdvanceService advances,
             CashReportsService reports,
-            CashGapService gaps) {
+            CashGapService gaps,
+            CashStepsService steps) {
         this.savings = savings;
         this.banking = banking;
         this.expenses = expenses;
         this.advances = advances;
         this.reports = reports;
         this.gaps = gaps;
+        this.steps = steps;
     }
 
     /**
@@ -569,6 +573,33 @@ class CashbookController {
             @RequestParam(name = "group_by", required = false) String groupBy,
             @RequestParam(name = "include_voided", required = false, defaultValue = "false") boolean includeVoided) {
         return reports.expenses(branchIds, from, to, groupBy, includeVoided);
+    }
+
+    // JUSTIFICATION-A3: the new route of issue #1868; no cash book route adds up one step of a list.
+    @GetMapping("/reports/cash/steps")
+    @RequiresPermission("retail.cashbook.read")
+    @Operation(
+            summary =
+                    "One step of a cash list opened by its levels, each row with what it comes to (issue #1868, FR-RET-158)",
+            operationId = "getRetailCashSteps",
+            description =
+                    "list is expenses, savings, bankings, withdrawals, advances or repayments (dated by paid_on, under the"
+                            + " person who repaid); level is branch, person (who entered the record), year, month or day, and category or"
+                            + " item for expenses. branch_id, from, to, category_id, item_id and person_id are what was opened above; the"
+                            + " nil id opens the records that name none. Voided records are counted apart and in no total; a savings row"
+                            + " has no total where the caller may not see one of its amounts (ADR-115). ADR-055: the cash book is the"
+                            + " till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do"
+                            + " the banking), else 403 permission_denied")
+    CashSteps steps(
+            @RequestParam(name = "list") String list,
+            @RequestParam(name = "level") String level,
+            @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,
+            @RequestParam(name = "from", required = false) LocalDate from,
+            @RequestParam(name = "to", required = false) LocalDate to,
+            @RequestParam(name = "category_id", required = false) UUID categoryId,
+            @RequestParam(name = "item_id", required = false) UUID itemId,
+            @RequestParam(name = "person_id", required = false) UUID personId) {
+        return steps.steps(list, level, branchIds, from, to, new CashStepsService.Opened(categoryId, itemId, personId));
     }
 
     @GetMapping("/reports/cash/savings")

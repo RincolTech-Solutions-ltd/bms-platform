@@ -8546,6 +8546,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retail/reports/cash/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One step of a cash list opened by its levels, each row with what it comes to (issue #1868, FR-RET-158)
+         * @description list is expenses, savings, bankings, withdrawals, advances or repayments (dated by paid_on, under the person who repaid); level is branch, person (who entered the record), year, month or day, and category or item for expenses. branch_id, from, to, category_id, item_id and person_id are what was opened above; the nil id opens the records that name none. Voided records are counted apart and in no total; a savings row has no total where the caller may not see one of its amounts (ADR-115). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         */
+        get: operations["getRetailCashSteps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/retail/reports/cash/why": {
         parameters: {
             query?: never;
@@ -17781,6 +17801,50 @@ export interface components {
             name: string;
             /** @description Issue #1039, ADR-147: when a party of this kind and name (case blind, trimmed) is switched off, true switches that same party back on and answers it (200) instead of 409 party_switched_off; it needs retail.expense.manage. Ignored when no switched-off party has the name. */
             switch_on?: boolean;
+        };
+        RetailCashStep: {
+            /**
+             * Format: int64
+             * @description The records counted, voided ones left out
+             */
+            count?: number;
+            /**
+             * Format: date
+             * @description A year, a month or a day: its first day
+             */
+            from?: string;
+            /**
+             * Format: int64
+             * @description Of the records counted, those brought in from the old app
+             */
+            imported_count?: number;
+            /** @description The shop, person, category or item id, or the year (2026), month (2026-10) or day; the nil id for records that name no person, category or item */
+            key?: string;
+            label?: string;
+            /**
+             * Format: int64
+             * @description Advances only: what is still owed of the advances counted
+             */
+            owed_minor?: number;
+            /**
+             * Format: date
+             * @description A year, a month or a day: its last day
+             */
+            to?: string;
+            /**
+             * Format: int64
+             * @description What the records counted come to; absent when the caller may not see the amount of one of them (savings, ADR-115)
+             */
+            total_minor?: number;
+            /** Format: int64 */
+            voided_count?: number;
+        };
+        RetailCashSteps: {
+            covers?: components["schemas"]["FiguresCover"];
+            currency?: string;
+            items?: components["schemas"]["RetailCashStep"][];
+            level?: string;
+            list?: string;
         };
         RetailCashVoidRequest: {
             /** @description Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
@@ -42635,6 +42699,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailSavingsReport"];
+                };
+            };
+        };
+    };
+    getRetailCashSteps: {
+        parameters: {
+            query: {
+                list: string;
+                level: string;
+                branch_id?: string[];
+                from?: string;
+                to?: string;
+                category_id?: string;
+                item_id?: string;
+                person_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailCashSteps"];
                 };
             };
         };
