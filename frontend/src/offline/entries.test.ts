@@ -59,7 +59,7 @@ describe('an entry kept on the phone', () => {
     expect(isKept({ id: 'x' })).toBe(false);
   });
 
-  it('keeps the earlier day chosen on an expense or savings, and no other form\'s date (issue #1041)', () => {
+  it('keeps the earlier day chosen on an expense or savings (issue #1041), and on any other form with its reason (issue #1864)', () => {
     const chosen = { branch_id: 'b1', business_date: '2026-11-30', amount_minor: 5 };
     const at = '2026-12-06T17:45:00.000Z';
     for (const kind of ['expense', 'savings'] as const) {
@@ -71,7 +71,10 @@ describe('an entry kept on the phone', () => {
     }
     for (const kind of ['banking', 'withdrawal'] as const) {
       expect(offlineBody(chosen, at, undefined, kind).business_date).toBeUndefined();
+      expect(offlineBody({ ...chosen, date_reason: ' ' }, at, undefined, kind).business_date).toBeUndefined();
+      expect(offlineBody({ ...chosen, date_reason: 'Slip found late' }, at, undefined, kind)).toEqual({ ...chosen, date_reason: 'Slip found late', offline: { occurred_at: at, rules: 2 } });
     }
+    expect(offlineBody({ transfer_date: '2026-11-30', date_reason: 'Slip found late' }, at, undefined, 'transfer')).toMatchObject({ transfer_date: '2026-11-30', date_reason: 'Slip found late' });
     // No day chosen (today): nothing to keep, and the server dates the entry by the phone.
     expect(offlineBody({ branch_id: 'b1', amount_minor: 5 }, at, undefined, 'expense').business_date).toBeUndefined();
   });

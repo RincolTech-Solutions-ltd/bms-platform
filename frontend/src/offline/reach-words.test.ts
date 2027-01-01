@@ -14,6 +14,7 @@ import { OFFLINE_ADD } from '../areas/staff/retail/shop-setup';
 import { RECEIPT_OFFLINE } from '../areas/staff/retail/receipt-photo';
 import { COUNT_OFFLINE_BEFORE } from '../areas/staff/retail/stocktake';
 import { reachWords } from './not-the-internet';
+import { NEEDS_INTERNET, NOTHING_YET } from './nothing-here';
 import { NOT_HERE, nothingSavedWords, savedWords } from './saved-report';
 
 // Issue #1766: the sentences about a dead line, as they are said while the app's own worker is dead.
@@ -23,7 +24,7 @@ const NO_NET = /no internet|no network|no connection|you are offline|the interne
 it.each([
   PRELOAD_OFFLINE_HINT, OFFLINE_MESSAGE, PAID_OFFLINE, REVERSE_OFFLINE_BEFORE, ADD_ITEM_EXTRAS_OFFLINE, ADD_ITEM_KEPT, ADD_ITEM_OFFLINE, CHANGE_ITEM_OFFLINE, PRICE_NOT_ON_PHONE,
   PHONE_REVIEW_WORDS, KEPT_NOTE, OFFLINE_BEFORE, OFFLINE_TEXT, QUICK_ADD_EXTRAS_OFFLINE, QUICK_ADD_KEPT, QUICK_ADD_OFFLINE_BEFORE, quickAddOffline(), OFFLINE_ADD, RECEIPT_OFFLINE, COUNT_OFFLINE_BEFORE, NOT_HERE,
-  nothingSavedWords('report', false), nothingSavedWords('sale', true, true), nothingSavedWords('sale', true), nothingSavedWords('report', true), savedWords(0, true, 'UTC'),
+  nothingSavedWords('report', false), nothingSavedWords('sale', true, true), nothingSavedWords('sale', true), nothingSavedWords('report', true), savedWords(0, true, 'UTC'), savedWords(0, true, 'UTC', false, true), NOTHING_YET, NEEDS_INTERNET,
 ])('%s', (words) => {
   expect(reachWords(words, false)).toBe(words);
   expect(reachWords(words, true)).not.toMatch(NO_NET);
