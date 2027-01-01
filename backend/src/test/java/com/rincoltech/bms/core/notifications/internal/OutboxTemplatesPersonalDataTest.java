@@ -45,7 +45,9 @@ class OutboxTemplatesPersonalDataTest {
                         "telegram:imports.commit_stopped",
                         "telegram:imports.purge_warning",
                         "push:core.approval_policy_weakened",
-                        "push:core.approval_waiting");
+                        "push:core.approval_waiting",
+                        "push:core.approval_ended",
+                        "push:core.approval_request_ended");
         found.forEach((template, names) -> {
             Set<String> extra = new TreeSet<>(names);
             extra.removeAll(ALLOWED);

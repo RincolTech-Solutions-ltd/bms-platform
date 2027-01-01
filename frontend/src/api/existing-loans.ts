@@ -29,7 +29,7 @@ const BY_CODE: Record<string, string> = {
   outside_product_limits: 'The amount or the term is outside what this product allows.',
   member_not_active: 'Only an active member\'s loan can be brought in.',
   product_archived: 'This product is archived. Choose another.',
-  go_live_changed: 'The go-live date changed since this loan was recorded. Ask for approval again.',
+  go_live_changed: 'The go-live date changed since this loan was recorded.',
   historic_not_reversible: 'A repayment from the paper register cannot be reversed here.',
 };
 

@@ -240,5 +240,15 @@ public abstract class LoanFixtures extends IntegrationTest {
                         .query(String.class)
                         .single())
                 .isEqualTo("stale");
+        // Issue #1835: the reason stays on the request, in the words of what it is about.
+        org.assertj.core.api.Assertions.assertThat(TestDatabase.owner()
+                        .sql("SELECT decision_note FROM approval_requests WHERE id = ?::uuid")
+                        .param(approval)
+                        .query(String.class)
+                        .single())
+                .startsWith("The ")
+                .doesNotStartWith("The record")
+                .contains(" changed after approval was asked for, so ")
+                .doesNotContain("nothing was done");
     }
 }

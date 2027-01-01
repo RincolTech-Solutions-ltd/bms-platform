@@ -2157,15 +2157,19 @@ class SalesService {
         // returns first.
         if (returns.hasCompleted(s.id())) {
             throw ApiException.rule(
-                    "sale_has_returns", "A sale with returns against it cannot be voided. Void its returns first.");
+                            "sale_has_returns",
+                            "A sale with returns against it cannot be voided. Void its returns first.")
+                    .withFact("A sale with returns against it cannot be voided.");
         }
         SalesRepository.OrderFee order = repo.orderFee(s.id()).orElse(null);
         if (order != null && order.feePaidLater()) {
             throw ApiException.rule(
-                    "order_fee_paid",
-                    "This sale came from order " + order.orderNo()
-                            + ", whose delivery fee was paid on the account later. It"
-                            + " cannot be voided here; ask your accountant to correct it.");
+                            "order_fee_paid",
+                            "This sale came from order " + order.orderNo()
+                                    + ", whose delivery fee was paid on the account later. It"
+                                    + " cannot be voided here; ask your accountant to correct it.")
+                    .withFact("This sale came from order " + order.orderNo()
+                            + ", whose delivery fee was paid on the account later.");
         }
     }
 

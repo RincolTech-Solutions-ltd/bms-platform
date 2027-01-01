@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
@@ -504,5 +506,61 @@ class RetailExpensePaidFromIT extends IntegrationTest {
         assertThat(cb.voidIt("/bankings/" + banking, "Wrong slip", ALL).getStatusCode())
                 .isEqualTo(HttpStatus.OK);
         assertThat(cb.accountMovement("bank", hq)).isEqualTo(-5_000);
+    }
+
+    /**
+     * Second review of #1840: the savings or the bank hold too little when the expense is approved. Whoever asked reads only that,
+     * never the balance, also when the approver may see it, and never what to enter instead.
+     */
+    @Test
+    void anExpenseTheSavingsOrTheBankNoLongerHoldIsClosedWithTheFactAndNoBalance() {
+        assertThat(cb.post(
+                                "/bankings",
+                                Map.of("branch_id", hq, "business_date", d1.toString(), "amount_minor", 20_000),
+                                ALL)
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        closedFor("savings", 8_000, "The shop's savings hold less than this expense.");
+        closedFor("bank", 15_000, "The bank holds less than this expense.");
+    }
+
+    void closedFor(String source, long amount, String whole) {
+        asksApproval(true);
+        ResponseEntity<JsonNode> asked = expense(rent, amount, d2, source, ALL);
+        assertThat(asked.getStatusCode()).as("%s", asked.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        String id = asked.getBody().get("approval_id").asString();
+        asksApproval(false);
+        assertThat(expense(salary, amount, d2, source, ALL).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        ResponseEntity<JsonNode> late = http.exchange(
+                "/api/v1/approvals/" + id + "/approve",
+                HttpMethod.POST,
+                new HttpEntity<>(
+                        Map.of("note", "Checked"),
+                        new RetailTestSupport(http, t)
+                                .headers(ALL + ",core.settings.manage,core.approvals.read", "*", Map.of())),
+                JsonNode.class);
+        assertThat(late.getStatusCode()).as("%s", late.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(late.getBody().get("detail").asString()).isEqualTo(whole);
+        JsonNode closed = http.exchange(
+                        "/api/v1/approvals/closed",
+                        HttpMethod.GET,
+                        new HttpEntity<>(cb.api.headers(CASHBOOK_ADMIN, "*", Map.of())),
+                        JsonNode.class)
+                .getBody()
+                .get("items");
+        assertThat(closed.get(0).get("id").asString()).isEqualTo(id);
+        assertThat(closed.get(0).get("decision_note").asString()).isEqualTo(whole);
+    }
+
+    void asksApproval(boolean on) {
+        TestDatabase.owner()
+                .sql("INSERT INTO tenant_settings (id, tenant_id) VALUES (?, ?) ON CONFLICT (tenant_id) DO NOTHING")
+                .params(UUID.randomUUID(), t.tenantId())
+                .update();
+        TestDatabase.owner()
+                .sql("UPDATE tenant_settings SET settings = settings || jsonb_build_object('approval_switches',"
+                        + " jsonb_build_object('retail_expense', ?)) WHERE tenant_id = ?")
+                .params(on, t.tenantId())
+                .update();
     }
 }

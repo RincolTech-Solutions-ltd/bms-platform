@@ -93,6 +93,29 @@ public interface ApprovalAction {
     }
 
     /**
+     * Issue #1835: whether the checker who finds the subject changed is told to ask the maker to send it again. Only where a second
+     * one cannot do the same twice: a request is about one record, which refuses to be done once more. False by
+     * default, so an expense, a payment or a fee that may be done already never invites another.
+     */
+    default boolean askAgainWhenChanged() {
+        return false;
+    }
+
+    /**
+     * Issue #1835: how the reason of a request whose subject changed ends, after "The loan changed after approval was asked for, so".
+     * An action that already did something when it was asked for (a renewal takes its money then) says what of it stays, so nobody
+     * reads that nothing happened.
+     */
+    default String notCarriedOut(UUID subjectId, Map<String, Object> payload) {
+        return "the request was not carried out.";
+    }
+
+    /** Issue #1835: the app route where whoever asked reads why their request was closed: the record's own page where it says so. */
+    default String page(UUID subjectId) {
+        return "/staff/approvals";
+    }
+
+    /**
      * The subject's current version, or empty when it no longer exists. Compared with the version
      * stored at request time: a difference marks the request {@code stale} (FR-APR-08).
      *

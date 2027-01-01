@@ -614,7 +614,7 @@ back to what opened it.
     (issue #1402) have it; `layout/stock-list.layout.test.ts` and `layout/shop-lists.layout.test.ts` measure it,
     and a list that moves to it adds the same measures. A list with nothing to filter has no chips row. A list that is not a tab of its
     own keeps the back arrow, before the menu. A row carries no button: a tap opens the record, or its sheet, where every action is, and
-    adding is the main button in the bar at the bottom (rule 6), which opens the form used most (Items: Quick add). A record is a line of who, a word, a day and an amount (`RecordLines`), always two lines: a long name is cut before the number; help and the pages beside a list come after its
+    adding is the main button in the bar at the bottom (rule 6), which opens the form used most (Items: Quick add). A record is a line of who, a word, a day and an amount (`RecordLines`), always two lines: a long name is cut before the number, and only where the number and a word that needs a look (Held, not costed) leave it no readable part do they take a line of their own under it; help and the pages beside a list come after its
     rows. A list this phone never loaded says so offline. Items shows the phone's own copy instead (ADR-067 decision 15): with no internet, after 3
     seconds with no answer, or when the read failed, under one line that says why and from when, and the server's answer never moves the rows.
     Export is in the top bar, beside the account. How a list is shown (item by item, by category, by shop) is one labelled menu at the end of

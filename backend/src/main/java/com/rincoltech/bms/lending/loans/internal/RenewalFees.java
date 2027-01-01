@@ -46,6 +46,15 @@ class RenewalFees {
                         """).param(loanId).query(Long.class).single();
     }
 
+    /** Whether this transaction of the loan stands: recorded, and not reversed since. */
+    boolean stands(UUID loanId, UUID txnId) {
+        return jdbc.sql("""
+                        SELECT EXISTS (SELECT 1 FROM lending_loan_transactions t
+                                        WHERE t.id = ? AND t.loan_id = ?
+                                          AND NOT EXISTS (SELECT 1 FROM lending_loan_transactions r WHERE r.reverses_txn_id = t.id))
+                        """).params(txnId, loanId).query(Boolean.class).single();
+    }
+
     /** The value date of the loan's latest transaction of any kind, or null when it has none. */
     LocalDate latestMovementOn(UUID loanId) {
         return jdbc.sql("""
@@ -82,9 +91,7 @@ class RenewalFees {
     /** On approval: the fee leaves the held account for loan fee income, on the renewal date; no cash moves. */
     void release(Loan loan, long fee, LocalDate date, UUID approvalId, UUID by) {
         if (held(loan.id()) < fee) {
-            throw ApiException.rule(
-                    "renewal_fee_not_held",
-                    "The renewal fee is no longer held on the loan; ask for the renewal again.");
+            throw ApiException.rule("renewal_fee_not_held", "The renewal fee is no longer held on the loan.");
         }
         post(
                 loan,

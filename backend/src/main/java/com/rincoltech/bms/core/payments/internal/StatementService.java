@@ -539,8 +539,7 @@ class StatementService {
             throw new RequestSupersededException(
                     "payment_not_booked",
                     "Payment not booked",
-                    "The payment is no longer booked, so its fee is not taken out of the clearing account. This request was"
-                            + " closed.",
+                    "The payment is no longer booked, so its fee is not taken out of the clearing account.",
                     Map.of());
         }
         if (feeAlreadyPosted(intentId)) {
@@ -549,7 +548,7 @@ class StatementService {
             throw new RequestSupersededException(
                     "fee_already_posted",
                     "Fee already posted",
-                    "The fee of this payment was already posted from another statement line, so this request was closed.",
+                    "The fee of this payment was already posted from a different statement line.",
                     Map.of());
         }
         UUID entry = postFee(

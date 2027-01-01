@@ -19,6 +19,8 @@ public class ApiException extends RuntimeException {
     private final Map<String, Object> extensions;
     /** How long the caller should wait before trying again, sent as {@code Retry-After}; null when the thrower does not know. */
     private final Duration retryAfter;
+    /** What happened, without what to do about it; null when the detail says no more than that. */
+    private final String fact;
 
     public ApiException(HttpStatus status, String code, String title, String detail) {
         this(status, code, title, detail, List.of());
@@ -36,7 +38,7 @@ public class ApiException extends RuntimeException {
             String detail,
             List<FieldProblem> errors,
             Map<String, Object> extensions) {
-        this(status, code, title, detail, errors, extensions, null);
+        this(status, code, title, detail, errors, extensions, null, null);
     }
 
     private ApiException(
@@ -46,7 +48,8 @@ public class ApiException extends RuntimeException {
             String detail,
             List<FieldProblem> errors,
             Map<String, Object> extensions,
-            Duration retryAfter) {
+            Duration retryAfter,
+            String fact) {
         super(detail);
         this.status = status;
         this.code = code;
@@ -54,6 +57,7 @@ public class ApiException extends RuntimeException {
         this.errors = List.copyOf(errors);
         this.extensions = Map.copyOf(extensions);
         this.retryAfter = retryAfter;
+        this.fact = fact;
     }
 
     /**
@@ -61,7 +65,16 @@ public class ApiException extends RuntimeException {
      * limiter lets the caller in again, for a 503 a short pause. Whole seconds, rounded up, at least one.
      */
     public ApiException withRetryAfter(Duration wait) {
-        return new ApiException(status, code, title, getMessage(), errors, extensions, wait);
+        return new ApiException(status, code, title, getMessage(), errors, extensions, wait, fact);
+    }
+
+    /**
+     * The same problem, with what happened in words that hold for somebody who is not filling in the form: no advice, and no figure
+     * they may not see. Said where the detail tells the person at the form what to do next, which is wrong for whoever reads
+     * it later as the reason their request was closed (issue #1835).
+     */
+    public ApiException withFact(String words) {
+        return new ApiException(status, code, title, getMessage(), errors, extensions, retryAfter, words);
     }
 
     public static ApiException notFound() {
@@ -99,6 +112,11 @@ public class ApiException extends RuntimeException {
 
     public Map<String, Object> extensions() {
         return extensions;
+    }
+
+    /** The words of {@link #withFact}, when the thrower gave any. */
+    public Optional<String> fact() {
+        return Optional.ofNullable(fact);
     }
 
     public Optional<Duration> retryAfter() {

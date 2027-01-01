@@ -45,6 +45,12 @@ class WriteOffAction implements ApprovalAction {
         return "lending.loans.write_off_approve";
     }
 
+    /** A loan is written off once, and only by a request, so asking again cannot do it twice (issue #1835). */
+    @Override
+    public boolean askAgainWhenChanged() {
+        return true;
+    }
+
     @Override
     public boolean thresholdApplies() {
         return false;

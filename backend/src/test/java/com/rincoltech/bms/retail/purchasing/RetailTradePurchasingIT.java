@@ -862,6 +862,9 @@ class RetailTradePurchasingIT extends IntegrationTest {
             ResponseEntity<JsonNode> decided = approving.get(20, TimeUnit.SECONDS);
             assertThat(decided.getStatusCode()).as("%s", decided.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
             assertThat(code(decided)).isEqualTo("subject_changed");
+            assertThat(decided.getBody().get("detail").asString())
+                    .startsWith(
+                            "The order changed after approval was asked for, so the request was not carried out. Ask ");
         }
         JsonNode now = order(id);
         assertThat(now.get("status").asString()).isEqualTo("draft");
@@ -997,6 +1000,199 @@ class RetailTradePurchasingIT extends IntegrationTest {
         asked(id);
         assertThat(orderAs(api, id, BUYER).get("approver_available").asBoolean())
                 .isFalse();
+    }
+
+    /** The clock stands still here, so the requests made so far are put an hour back: the next one is the last. */
+    void anHourAgo(UUID order) {
+        TestDatabase.owner()
+                .sql(
+                        "UPDATE approval_requests SET requested_at = requested_at - interval '1 hour' WHERE subject_id = ?")
+                .param(order)
+                .update();
+    }
+
+    /** Issue #1835: the order itself says who refused it and why, while it stands as it was refused. */
+    @Test
+    void aRefusedOrderSaysByWhomAndWhyUntilItIsSentAgainOrChanged() {
+        threshold(1_000);
+        RetailTestSupport checker = new RetailTestSupport(http, t);
+        administrator(checker.userId());
+        UUID id = uuid(draft(hq, orderLine(product, "10", 100)), "id");
+        assertThat(order(id).has("refused")).isFalse();
+        String first = asked(id);
+        assertThat(order(id).has("refused")).isFalse();
+        assertThat(answer(first, "reject", checker).getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode refused = order(id).get("refused");
+        assertThat(refused.get("by_name").asString()).isEqualTo("Test Admin 01");
+        assertThat(refused.get("note").asString()).isEqualTo("Too many this month");
+        assertThat(refused.get("at").asString()).startsWith(UTC_DAY);
+        assertThat(rowAs(api, id, BUYER).has("refused")).as("not on the list").isFalse();
+        // Sent again: it waits. Taken back: the last answer is no refusal any more.
+        anHourAgo(id);
+        String second = asked(id);
+        assertThat(order(id).has("refused")).isFalse();
+        assertThat(answer(second, "cancel", api).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(order(id).has("refused")).isFalse();
+        // Refused again, then changed: what was refused is no longer what the order says.
+        anHourAgo(id);
+        assertThat(answer(asked(id), "reject", checker).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(order(id).has("refused")).isTrue();
+        String etag = api.get("/purchase-orders/" + id, BUYER).getHeaders().getETag();
+        ResponseEntity<JsonNode> changed = change(api, id, etag);
+        assertThat(changed.getStatusCode()).as("%s", changed.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(changed.getBody().has("refused")).isFalse();
+        assertThat(order(id).has("refused")).isFalse();
+    }
+
+    /** Why this person's own requests were closed, as they read it without any right to the approvals. */
+    List<String> closedFor(RetailTestSupport who) {
+        List<String> out = new ArrayList<>();
+        ResponseEntity<JsonNode> r = http.exchange(
+                "/api/v1/approvals/closed",
+                HttpMethod.GET,
+                new org.springframework.http.HttpEntity<>(who.headers(ADMIN, "*", Map.of())),
+                JsonNode.class);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        r.getBody().get("items").forEach(i -> out.add(i.get("decision_note").asString()));
+        return out;
+    }
+
+    /** Issue #1835: whoever asked reads on the order itself why it was not sent, when somebody else changed it; what they did themselves is not told to them. */
+    @Test
+    void whoeverAskedReadsOnTheOrderWhyItsRequestWasClosed() {
+        threshold(1_000);
+        RetailTestSupport editor = new RetailTestSupport(http, t);
+        UUID id = uuid(draft(hq, orderLine(product, "10", 100)), "id");
+        asked(id);
+        assertThat(order(id).has("request_closed")).isFalse();
+        // Changed by whoever asked: they know.
+        assertThat(change(
+                                api,
+                                id,
+                                api.get("/purchase-orders/" + id, BUYER)
+                                        .getHeaders()
+                                        .getETag())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(order(id).has("request_closed")).isFalse();
+        assertThat(closedFor(api)).isEmpty();
+        // Changed by a colleague: the order says so to whoever asked, and to nobody else.
+        anHourAgo(id);
+        asked(id);
+        assertThat(change(
+                                editor,
+                                id,
+                                api.get("/purchase-orders/" + id, BUYER)
+                                        .getHeaders()
+                                        .getETag())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        String why = "The order was changed after it was sent for approval.";
+        assertThat(order(id).get("request_closed").get("note").asString()).isEqualTo(why);
+        assertThat(order(id).get("request_closed").get("at").asString()).startsWith(UTC_DAY);
+        assertThat(orderAs(editor, id, BUYER).has("request_closed")).isFalse();
+        assertThat(rowAs(api, id, BUYER).has("request_closed"))
+                .as("not on the list")
+                .isFalse();
+        assertThat(closedFor(api)).containsExactly(why);
+        assertThat(closedFor(editor)).isEmpty();
+        // Sent again: gone. Cancelled by a colleague: what happened, and nothing to send again.
+        anHourAgo(id);
+        asked(id);
+        assertThat(order(id).has("request_closed")).isFalse();
+        assertThat(closedFor(api)).isEmpty();
+        assertThat(editor.postKeyed(
+                                "/purchase-orders/" + id + "/cancel",
+                                Map.of("reason", "Ordered twice"),
+                                BUYER,
+                                "*",
+                                key())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(order(id).has("request_closed")).isFalse();
+        assertThat(closedFor(api)).containsExactly("The order was cancelled.");
+    }
+
+    /** Issue #1835: who cancels their own waiting order is not told of it. */
+    @Test
+    void whoCancelsTheirOwnWaitingOrderIsNotToldOfIt() {
+        threshold(1_000);
+        UUID id = uuid(draft(hq, orderLine(product, "10", 100)), "id");
+        String approval = asked(id);
+        assertThat(api.postKeyed(
+                                "/purchase-orders/" + id + "/cancel",
+                                Map.of("reason", "Ordered twice"),
+                                BUYER,
+                                "*",
+                                key())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(status(approval)).isEqualTo("stale");
+        assertThat(closedFor(api)).isEmpty();
+    }
+
+    /** The orders this filter lists, as the buyer reads them. */
+    List<UUID> listed(String state) {
+        List<UUID> out = new ArrayList<>();
+        ResponseEntity<JsonNode> r = api.get("/purchase-orders?status=" + state, BUYER);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        r.getBody().get("items").forEach(o -> out.add(uuid(o, "id")));
+        return out;
+    }
+
+    /** Issue #1835: a waiting order is a state of its own in the filter, and no draft there. */
+    @Test
+    void theFilterTellsAnOrderThatWaitsFromADraft() {
+        threshold(1_000);
+        UUID small = uuid(draft(hq, orderLine(product, "1", 100)), "id");
+        assertThat(listed("waits_for_approval")).isEmpty();
+        assertThat(listed("draft")).containsExactly(small);
+        UUID large = uuid(draft(hq, orderLine(product, "10", 100)), "id");
+        String approval = asked(large);
+        assertThat(listed("waits_for_approval")).containsExactly(large);
+        assertThat(listed("draft")).containsExactly(small);
+        // Past its expiry it waits no longer, before the nightly run too.
+        TestDatabase.owner()
+                .sql("UPDATE approval_requests SET expires_at = ? WHERE id = ?::uuid")
+                .params(java.sql.Timestamp.from(NOW), approval)
+                .update();
+        assertThat(listed("waits_for_approval")).isEmpty();
+        assertThat(listed("draft")).containsExactlyInAnyOrder(small, large);
+    }
+
+    /** Issue #1835: as at sign-in, a role given for a branch that is closed lets nobody approve. */
+    @Test
+    void anApproverOfAClosedBranchIsNotCounted() {
+        threshold(1_000);
+        administrator(api.userId());
+        UUID local = UUID.randomUUID();
+        var owner = TestDatabase.owner();
+        // No fixed role of one branch approves orders, and an administrator is always of every branch: the auditor does
+        // here, for this test.
+        owner.sql(
+                        "INSERT INTO role_permissions (role_key, permission_key) VALUES ('auditor', 'retail.purchase.approve')")
+                .update();
+        try {
+            owner.sql("INSERT INTO users (id, tenant_id, kind, full_name, email, status)"
+                            + " VALUES (?, ?, 'staff', 'Test Approver 01', ?, 'active')")
+                    .params(local, t.tenantId(), "test.approver." + local + "@example.invalid")
+                    .update();
+            owner.sql("INSERT INTO user_role_assignments (id, tenant_id, user_id, role_key, branch_id, granted_by)"
+                            + " VALUES (?, ?, ?, 'auditor', ?, ?)")
+                    .params(UUID.randomUUID(), t.tenantId(), local, t.secondBranch(), local)
+                    .update();
+            UUID id = uuid(draft(t.secondBranch(), orderLine(product, "10", 100)), "id");
+            asked(id);
+            assertThat(order(id).get("approver_available").asBoolean()).isTrue();
+            owner.sql("UPDATE branches SET status = 'inactive', closed_at = now() WHERE id = ?")
+                    .param(t.secondBranch())
+                    .update();
+            assertThat(order(id).get("approver_available").asBoolean()).isFalse();
+        } finally {
+            owner.sql(
+                            "DELETE FROM role_permissions WHERE role_key = 'auditor' AND permission_key = 'retail.purchase.approve'")
+                    .update();
+        }
     }
 
     @Test
@@ -2486,6 +2682,9 @@ class RetailTradePurchasingIT extends IntegrationTest {
         ResponseEntity<JsonNode> decided = decide(approval, checker, BUYER + ",core.approvals.read");
         assertThat(decided.getStatusCode()).as("%s", decided.getBody()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(code(decided)).isEqualTo("product_inactive");
+        // Second review of #1840: the fact, without how to switch it on, which the sender reads when they send.
+        assertThat(decided.getBody().get("detail").asString())
+                .matches("Item \\S+ is inactive, so this order cannot be sent\\.");
         assertThat(order(big).get("status").asString()).isEqualTo("draft");
         // ADR-091: a refusal ends the request as stale with the reason, so it is never approved later as it stood; once
         // the item is switched on again the maker sends the order again and a new request is asked.
