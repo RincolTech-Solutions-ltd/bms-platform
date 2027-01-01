@@ -69,6 +69,11 @@ export function hearServerTime(header: string | null): void {
   if (before === undefined || Math.abs(heard.server - before) > 5_000) for (const listener of [...listeners]) listener();
 }
 
+/** As a page that has just been opened: no answer heard yet. For tests, which share one page. */
+export function forgetServerTime(): void {
+  heard = null;
+}
+
 const ASK_MS = 4_000;
 /** Asks the server for its time; without an answer it stays unknown. */
 export async function learnServerTime(): Promise<void> {
