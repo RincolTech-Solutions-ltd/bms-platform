@@ -10,9 +10,7 @@ import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
 import { RecordsByShop, type RecordLike } from './cash-ui';
 import { CashDays, CashSummary } from './cash-summary';
-import { writeDrillPath } from './drill-ui';
 import { REPAYMENT_ORDER, EXPENSE_ORDER, writeChainOf, writeView, type CashLevel, type CashList } from './list-chain-state';
-import { writeChain } from './sales-chain-state';
 import { keep } from './remembered';
 
 // Issue #1837: on the 1st of a month "Last 7 days" opened on today alone, and the other days were three taps away. Few days (up to 31) are

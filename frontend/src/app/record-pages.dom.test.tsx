@@ -746,7 +746,7 @@ const READ_BY_THE_PAGE: Record<string, Record<string, string>> = {
   'areas/staff/retail/banking.tsx': { earlier: 'the day up to which cash is not banked, no record' },
   'areas/staff/retail/cash-records.tsx': { by: 'how the list is grouped', day: 'a day to look at', on: 'a day to look at', record: 'a record: CashRecordView has it as its key' },
   'areas/staff/retail/cash-steps.tsx': { record: 'a record: CashRecordView has it as its key' },
-  'areas/staff/retail/cash-summary.tsx': { day: 'a day to look at', days: 'a filter' },
+  'areas/staff/retail/cash-summary.tsx': { by: 'how the list is grouped', day: 'a day to look at', days: 'a filter' },
   'areas/staff/retail/cash-ui.tsx': { branch: 'the shop a link names, no form' },
   'areas/staff/retail/cash-why.tsx': { branch: 'a shop to look at', day: 'a day to look at' },
   'areas/staff/retail/catalogue-import.tsx': { shop: 'the shop to start with' },
@@ -763,7 +763,7 @@ const READ_BY_THE_PAGE: Record<string, Record<string, string>> = {
   'areas/staff/retail/remembered.ts': { days: 'a filter' },
   'areas/staff/retail/reports-open.ts': { as: 'the flat list for the visit, no record' },
   'areas/staff/retail/restock.tsx': { again: 'a record: in RECORD_IN_QUERY', edit: 'a record: in RECORD_IN_QUERY' },
-  'areas/staff/retail/restocks.tsx': { show: 'a filter' },
+  'areas/staff/retail/restocks.tsx': { by: 'how the list is grouped', show: 'a filter' },
   'areas/staff/retail/sale-pictures.tsx': { pick: 'how items are shown' },
   'areas/staff/retail/sale.tsx': { branch: 'the shop to sell from', item: 'an item to put in the cart' },
   'areas/staff/retail/sales.tsx': {
@@ -779,7 +779,7 @@ const READ_BY_THE_PAGE: Record<string, Record<string, string>> = {
   'areas/staff/retail/supplier-payables.tsx': { who: 'the supplier whose debt is shown, no form' },
   'areas/staff/retail/transfer.tsx': { '*': 'goods to start a new stock move with' },
   'areas/staff/retail/transfers.tsx': { move: 'a record: TransferDetail has it as its key' },
-  'areas/staff/retail/usage-history.tsx': { branch: 'a filter', days: 'a filter', from: 'a filter', kind: 'a filter', to: 'a filter' },
+  'areas/staff/retail/usage-history.tsx': { branch: 'a filter', by: 'how the list is grouped', days: 'a filter', from: 'a filter', kind: 'a filter', to: 'a filter' },
 };
 
 const SRC = join(__dirname, '..');

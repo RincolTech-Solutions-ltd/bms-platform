@@ -33,33 +33,26 @@ async function open(width: number, height: number): Promise<Page> {
 }
 
 // JUSTIFICATION-A3: the layout test issue #1873 asks for; a test only, on the fixture that already draws All sales on a phone.
-// Issue #1873: By day and By shop in one row, in the same place on the steps and on the days, at 360px and with large text, and never a
-// third row of controls above the sales.
-describe.each([[360, '100%'], [360, '200%']])('the switch on a phone %ipx wide, text at %s (#1873)', (width, text) => {
-  it('stands in one row in the same place on both views, inside the phone', async () => {
+// Issue #1873: one button with words, By day on the steps where the icon stood and By shop on the days where Day by day stood, inside
+// the phone at 360px and with large text, never a two-word switch, and the page never wider than the phone.
+describe.each([[360, '100%'], [360, '200%']])('By day and By shop on a phone %ipx wide, text at %s (#1873)', (width, text) => {
+  it('stands inside the phone on both views, with no arrow', async () => {
     const page = await open(width, 640);
     await page.addStyleTag({ content: `html { font-size: ${text}; }` });
-    const place = async () => page.locator('.report-by').evaluate((row) => {
-      const box = row.getBoundingClientRect();
-      const options = [...row.querySelectorAll('[role="radio"]')].map((o) => o.getBoundingClientRect());
-      return { top: box.top, right: box.right, oneRow: options.every((o) => Math.abs(o.top - options[0]!.top) < 1), options: options.length };
+    const box = async (name: string) => page.getByRole('button', { name, exact: true }).evaluate((b) => {
+      const r = b.getBoundingClientRect();
+      return { left: r.left, right: r.right, arrow: b.querySelector('svg') !== null };
     });
-    const steps = await place();
-    expect(steps.options, 'two words').toBe(2);
-    expect(steps.oneRow, 'side by side').toBe(true);
+    const steps = await box('By day');
+    expect(steps.left, 'inside the phone').toBeGreaterThanOrEqual(0);
     expect(steps.right, 'inside the phone').toBeLessThanOrEqual(width);
-    await page.getByRole('radio', { name: 'By day' }).click();
+    expect(steps.arrow, 'no small arrow').toBe(false);
+    await page.getByRole('button', { name: 'By day', exact: true }).click();
     await page.locator('.key-figure').waitFor();
-    const days = await place();
-    expect(Math.abs(days.top - steps.top), 'the way back is where the way in was').toBeLessThanOrEqual(1);
-    expect(days.oneRow).toBe(true);
-    // Above the sales: the title's row (days, Filter) and the switch, nothing more.
-    const rows = await page.evaluate(() => {
-      const first = document.querySelector('.key-figure')?.getBoundingClientRect().top ?? 0;
-      const tops = [...document.querySelectorAll('button, [role="radio"]')].map((b) => b.getBoundingClientRect()).filter((b) => b.height > 0 && b.bottom <= first).map((b) => Math.round(b.top / 8));
-      return new Set(tops).size;
-    });
-    expect(rows, 'two rows of controls at most above the sales').toBeLessThanOrEqual(2);
+    const days = await box('By shop');
+    expect(days.left, 'inside the phone').toBeGreaterThanOrEqual(0);
+    expect(days.right, 'inside the phone').toBeLessThanOrEqual(width);
+    expect(await page.getByRole('radio', { name: 'By day' }).count(), 'no two-word switch').toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page never scrolls sideways').toBeLessThanOrEqual(width);
     await page.close();
   });
