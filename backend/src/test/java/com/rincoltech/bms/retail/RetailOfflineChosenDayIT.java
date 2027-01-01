@@ -162,9 +162,8 @@ class RetailOfflineChosenDayIT extends IntegrationTest {
         if (day != null) {
             b.put(field(form), day.toString());
         }
-        if (reason != null) {
-            b.put("date_reason", reason);
-        }
+        // Named even when null: RetailTestSupport gives an earlier date without the field a reason of its own.
+        b.put("date_reason", reason);
         b.put("offline", offline());
         return b;
     }
