@@ -12,6 +12,8 @@ import { money } from '../lending/loan-state';
 import { useStaff } from '../context';
 import { FEE_WORDS, MATCH_WORDS, canManageStatements, fileProblem, findingGroups, findingWords, showReconciliation } from './state';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable } from '../../../app/ui/PhoneRows';
+import { useIsPhone } from '../../../components/side-menu';
 
 // "Payment reconciliation" (extras slice A5 part 2, issue #224, task #317; FR-PAY-05, FR-PAY-11): the differences between what the payment provider
 // says, what this system holds and what people entered by hand, and the upload of the provider's statement. Nothing here changes a loan or a
@@ -101,6 +103,37 @@ export function StatementView({ detail, canMark }: { detail: PaymentStatementDet
     },
     meta: { success: 'Asked a second person to confirm', what: 'The request to mark the payment as from outside' },
   });
+  const phone = useIsPhone();
+  type Row = (typeof rows)[number];
+  const asked = (r: Row) => r.outside_awaiting_confirmation || marked.has(r.row_no ?? -1);
+  const feeWords = (r: Row) => `${money(r.fee_minor, s?.currency)} (${FEE_WORDS[r.fee_status ?? ''] ?? r.fee_status})`;
+  /** What was said of a line, and the way to say it is not ours: in the Result cell, or under the row on a phone, never in both. */
+  const answer = (r: Row) => (
+    <>
+      {r.reviewed_outside && <span className="badge"> Outside this system (confirmed)</span>}
+      {!r.reviewed_outside && asked(r) && <span className="badge"> Marked outside this system: waiting for a second person to confirm</span>}
+      {canMark && r.match_status === 'unmatched' && !r.reviewed_outside && !asked(r) && (
+        marking === r.row_no ? (
+          <form
+            className="stack"
+            aria-label={`Mark line ${r.row_no} as outside this system`}
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (note.trim().length >= 3 && !mark.isPending) mark.mutate({ rowNo: r.row_no ?? 0, text: note.trim() });
+            }}
+          >
+            <label htmlFor={`why-${r.row_no}`}>What is it</label>
+            <input id={`why-${r.row_no}`} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
+            {mark.error && <p role="alert" className="field-error">{messageOf(mark.error)}</p>}
+            <BusyButton type="submit" busy={mark.isPending} disabled={note.trim().length < 3}>Save</BusyButton>
+          </form>
+        ) : (
+          <button type="button" className="btn-ghost" onClick={() => { setMarking(r.row_no ?? null); setNote(''); }}>Not ours</button>
+        )
+      )}
+    </>
+  );
+  const says = (r: Row) => r.reviewed_outside || asked(r) || (canMark && r.match_status === 'unmatched');
   return (
     <section className="rt-card stack" aria-labelledby="stmt-result">
       <h2 id="stmt-result">Statement {s?.file_name}</h2>
@@ -108,53 +141,36 @@ export function StatementView({ detail, canMark }: { detail: PaymentStatementDet
         {s?.row_count} lines from {showDate(s?.period_from)} to {showDate(s?.period_to)}: {s?.matched_count} match, {s?.different_count} differ, {s?.unmatched_count} are not ours. Fees recorded now:{' '}
         <strong><Amounts>{money(s?.fees_posted_minor, s?.currency)}</Amounts></strong>.
       </p>
-      <table>
-        <thead>
-          <tr>
-            <th>Line</th>
-            <th>Payment code</th>
-            <th>Amount</th>
-            <th>Fee</th>
-            <th>Result</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.slice(0, shown).map((r) => (
-            <tr key={r.row_no}>
-              <td>{r.row_no}</td>
-              <td>{r.confirmation_code ?? r.order_tracking_id}</td>
-              <td><Amounts>{money(r.amount_minor, s?.currency)}</Amounts></td>
-              <td><Amounts>{money(r.fee_minor, s?.currency)}</Amounts> ({FEE_WORDS[r.fee_status ?? ''] ?? r.fee_status})</td>
-              <td>
-                {MATCH_WORDS[r.match_status ?? ''] ?? r.match_status}
-                {r.reviewed_outside && <span className="badge"> Outside this system (confirmed)</span>}
-                {!r.reviewed_outside && (r.outside_awaiting_confirmation || marked.has(r.row_no ?? -1)) && (
-                  <span className="badge"> Marked outside this system: waiting for a second person to confirm</span>
-                )}
-                {canMark && r.match_status === 'unmatched' && !r.reviewed_outside && !r.outside_awaiting_confirmation && !marked.has(r.row_no ?? -1) && (
-                  marking === r.row_no ? (
-                    <form
-                      className="stack"
-                      aria-label={`Mark line ${r.row_no} as outside this system`}
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        if (note.trim().length >= 3 && !mark.isPending) mark.mutate({ rowNo: r.row_no ?? 0, text: note.trim() });
-                      }}
-                    >
-                      <label htmlFor={`why-${r.row_no}`}>What is it</label>
-                      <input id={`why-${r.row_no}`} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />
-                      {mark.error && <p role="alert" className="field-error">{messageOf(mark.error)}</p>}
-                      <BusyButton type="submit" busy={mark.isPending} disabled={note.trim().length < 3}>Save</BusyButton>
-                    </form>
-                  ) : (
-                    <button type="button" className="btn-ghost" onClick={() => { setMarking(r.row_no ?? null); setNote(''); }}>Not ours</button>
-                  )
-                )}
-              </td>
+      <WideTable label="Lines of the statement" heads={['Payment code', 'Amount']} rows={rows.slice(0, shown).map((r) => ({
+        key: r.row_no ?? 0,
+        title: r.confirmation_code ?? r.order_tracking_id,
+        note: <>{`Line ${r.row_no}, ${(MATCH_WORDS[r.match_status ?? ''] ?? r.match_status ?? '').toLowerCase()}`}<span className="rt-line">Fee <Amounts>{feeWords(r)}</Amounts></span></>,
+        amount: money(r.amount_minor, s?.currency),
+        below: says(r) ? answer(r) : undefined,
+      }))}>
+        <table>
+          <thead>
+            <tr>
+              <th>Line</th>
+              <th>Payment code</th>
+              <th className="num">Amount</th>
+              <th className="num">Fee</th>
+              <th>Result</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.slice(0, shown).map((r) => (
+              <tr key={r.row_no}>
+                <td>{r.row_no}</td>
+                <td>{r.confirmation_code ?? r.order_tracking_id}</td>
+                <td className="num"><Amounts>{money(r.amount_minor, s?.currency)}</Amounts></td>
+                <td className="num"><Amounts>{feeWords(r)}</Amounts></td>
+                <td>{MATCH_WORDS[r.match_status ?? ''] ?? r.match_status}{!phone && answer(r)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </WideTable>
       {rows.length > shown && (
         <p className="cluster">
           <span className="hint">

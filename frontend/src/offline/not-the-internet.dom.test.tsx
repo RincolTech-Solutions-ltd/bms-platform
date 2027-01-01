@@ -115,6 +115,23 @@ it('a slow start of the worker is put right by itself, and a new worker too', as
   expect(notTheInternet()).toBe(false);
 });
 
+it('a worker that goes silent again and again is listened for once (issue #1770)', async () => {
+  const add = vi.spyOn(sw, 'addEventListener');
+  for (let times = 0; times < 3; times += 1) {
+    put(false);
+    void lookAtWorker();
+    await later(10_000);
+    expect(notTheInternet()).toBe(true);
+    put(true);
+    await lookAtWorker();
+    expect(notTheInternet()).toBe(false);
+  }
+  const heard = add.mock.calls.filter(([of]) => of === 'controllerchange').map(([, by]) => by);
+  expect(heard.length).toBeGreaterThan(0);
+  // The same listener added twice is one listener.
+  expect(new Set(heard).size).toBe(1);
+});
+
 it('a phone that itself says that it has no network has no internet, whatever the worker does', async () => {
   put(false);
   void lookAtWorker();

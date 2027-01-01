@@ -134,7 +134,7 @@ describe('a count by someone without commit waits for the owner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send to the owner (1 counted)' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Send to the owner anyway' }));
     await screen.findByRole('heading', { name: 'Sent to the owner' });
-    expect(createStocktake).toHaveBeenCalledWith({ branch_id: me().branches?.[0]?.id, lines: [{ product_id: 'S-1', counted_qty: '10.000' }] });
+    expect(createStocktake).toHaveBeenCalledWith({ branch_id: me().branches?.[0]?.id, lines: [{ product_id: 'S-1', counted_qty: '10.000' }], commit: true, acknowledged: [] }, expect.any(String));
     expect(document.body.textContent).toContain('Stock changes when the owner approves it.');
     expect(commitStocktake).not.toHaveBeenCalled();
     // No Approve anywhere: a manager may not approve, and the waiting list is never asked for.

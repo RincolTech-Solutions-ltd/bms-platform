@@ -923,7 +923,8 @@ describe('the age of a save without an answer', () => {
     expect(await later(6 * DAY - HOUR, T0 + 6 * DAY - HOUR)).toMatchObject({ sends: 1, says: undefined });
   });
   it('from 6 days on it is not sent any more, and the form says to check', async () => {
-    const { two, sends, says } = await later(6 * DAY, T0 + 6 * DAY);
+    // A second over: the mark is written some milliseconds after T0 by the clock of the page, which runs on.
+    const { two, sends, says } = await later(6 * DAY + 1000, T0 + 6 * DAY + 1000);
     expect({ sends, says }).toEqual({ sends: 0, says: two.sent.SENT_EARLIER_WORDS });
     expect(two.sent.keyMayBeRecorded('k')).toBe(true);
   });
@@ -1102,7 +1103,7 @@ describe('how long a save without an answer is kept', () => {
     const before = await openAt(T0 + 6 * DAY - HOUR, A, session);
     expect(all(before.session)).toContain('Test Person 01');
     before.close();
-    const after = await openAt(T0 + 6 * DAY, A, session);
+    const after = await openAt(T0 + 6 * DAY + 1000, A, session);
     expect(all(after.session)).not.toContain('Test ');
     expect(after.keys().sort()).toEqual(['k', 'k-list', 'k2', 'k4']);
     expect(after.session.getItem('bms-key-sent:k')).toBe(String(-T0));

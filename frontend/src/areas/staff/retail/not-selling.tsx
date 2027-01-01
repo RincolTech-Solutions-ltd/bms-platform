@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { retail } from '../../../api/retail';
 import { type MinimumSuggestion, type MinimumSuggestions, type QuietItem, type QuietItems, sellingStockApi } from '../../../api/selling-stock';
 import { parseLevel, showLevel, stockMinimumApi } from '../../../api/stock-minimum';
+import { ListSwitches, SettingRow } from '../../../app/ui/SettingRow';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { showDate } from '../../../app/ui/DateField';
@@ -63,12 +64,7 @@ export function NotSellingList({ branchId }: { branchId: string }) {
     meta: { success: (_done: unknown, item: QuietItem) => `Retired "${item.description ?? ''}" at every shop. Show inactive items brings it back.`, what: (item: QuietItem) => `The retiring of "${item.description ?? ''}"` },
   });
   const canRetire = holds(me, 'retail.catalogue.manage');
-  const toggle = (
-    <label style={{ fontWeight: 400 }}>
-      <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
-      Show hidden
-    </label>
-  );
+  const toggle = <ListSwitches><SettingRow type="switch" title="Show hidden" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} /></ListSwitches>;
   const header = (
     <>
       <h2 id="not-selling-title">Not selling lately</h2>

@@ -257,7 +257,7 @@ export function LevelView({ level, rows, currency, basis, onOpen }: { level: Lev
           <ListRow
             key={r.start}
             title={titleOf(level, r)}
-            meta={`Interest ${money(r.interest_minor)}, fees ${money(r.fees_minor)}`}
+            figures={[['Interest', money(r.interest_minor)], ['Fees', money(r.fees_minor)]]}
             amount={<span className="num"><Amounts>{amount(incomeOf(r, basis))}</Amounts></span>}
             onClick={() => onOpen(r)}
           />

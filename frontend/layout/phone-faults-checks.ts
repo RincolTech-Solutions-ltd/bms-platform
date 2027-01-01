@@ -389,3 +389,31 @@ export async function keptControls(page: Page, base: string, theme: string): Pro
   const back = await y();
   return [...(before === 0 ? ['the page was never scrolled'] : []), ...(Math.abs(opened - before) > 1 ? [`opened: the page moved from ${before} to ${opened}`] : []), ...(Math.abs(back - opened) > 1 ? [`Back: the page stands at ${back}, it was left at ${opened}`] : [])];
 }
+
+/** My requests of somebody who may not read the approvals (issue #1850): the sentence after sending leads there, and every request is whole. */
+export async function ownRequests(page: Page, base: string, theme: string): Promise<string[]> {
+  const row = (n: number, action_type: string, amount_minor: number) => ({
+    id: SHOP.replace('a1', `b${n}`), action_type, branch_id: SHOP, status: 'pending', can_cancel: true, can_decide: false, currency: 'UGX', amount_minor, requested_at: '2026-12-31T10:00:00Z',
+  });
+  const waiting = [row(1, 'retail_sale_void', 120_450_000), row(2, 'retail_sale_return', 2_450_000), row(3, 'retail_expense', 45_000)];
+  await page.route('**/api/v1/approvals/mine', (route) => route.fulfill({ json: { items: waiting } }));
+  await page.route('**/api/v1/approvals/closed', (route) => route.fulfill({ json: { items: [{ ...waiting[2], id: SHOP.replace('a1', 'b4'), status: 'stale', decided_at: '2026-12-31T09:00:00Z', decision_note: 'This category or item is switched off.' }] } }));
+  await openShop(page, base, '/staff/retail/expenses', theme);
+  await page.evaluate(() => {
+    const { queries } = window as unknown as { queries: { setQueriesData: (filter: object, change: (me?: { permissions: string[] }) => unknown) => void } };
+    queries.setQueriesData({ queryKey: ['me'] }, (me) => me && { ...me, asks_approval: true, permissions: me.permissions.filter((p) => p !== 'core.approvals.read') });
+  });
+  await page.getByTestId('approval-waiting').getByRole('link', { name: 'See it, or cancel it, on My requests' }).click();
+  await page.locator('.request-row').nth(2).waitFor();
+  return page.evaluate(() => {
+    const wrong: string[] = [];
+    const wide = document.documentElement.scrollWidth - window.innerWidth;
+    if (wide > 0) wrong.push(`the page is ${wide} wider than the screen`);
+    for (const r of document.querySelectorAll<HTMLElement>('.request-row')) {
+      const button = r.querySelector('button')?.getBoundingClientRect();
+      if (!button || button.height < 44) wrong.push(`${r.textContent}: Cancel is ${Math.round(button?.height ?? 0)} high`);
+      for (const part of r.querySelectorAll<HTMLElement>('p, span')) if (part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).display !== 'inline') wrong.push(`${part.textContent} is cut`);
+    }
+    return wrong;
+  });
+}

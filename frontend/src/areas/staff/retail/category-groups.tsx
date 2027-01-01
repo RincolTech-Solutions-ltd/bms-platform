@@ -1,7 +1,9 @@
 import { Fragment, useId, useRef, useState, type ReactNode } from 'react';
+import { ListSwitches, SettingRow } from '../../../app/ui/SettingRow';
 import { milliOf, qtyString } from './maths';
 import { quantityIn } from './units-state';
 import { Hint } from '../../../app/ui/Hint';
+import { PhoneRows, type PhoneRow } from '../../../app/ui/PhoneRows';
 
 // Item lists grouped by category as expandable sections (the stock list and the catalogue items; the item pickers
 // list matches only while something is typed and are never grouped, issue #534).
@@ -134,7 +136,6 @@ export function useCategoryGroups<T>(o: {
 
 /** The switch and, when grouped, Expand all and Collapse all. `paged` adds the hint that only the loaded items are grouped. */
 export function GroupControls<T>({ state, paged = false }: { state: CategoryGroups<T>; paged?: boolean }) {
-  const id = useId();
   // A list with a single category has nothing to group: the switch stays out of the way, unless it is off.
   if (state.grouped && state.groups.length < state.minGroups) return null;
   const all = state.groups.every((g) => state.isOpen(g.key));
@@ -142,10 +143,7 @@ export function GroupControls<T>({ state, paged = false }: { state: CategoryGrou
   return (
     <>
       <div className="cluster cat-controls">
-        <label htmlFor={`${id}-switch`} className="cat-switch">
-          <input id={`${id}-switch`} type="checkbox" checked={state.grouped} onChange={(e) => state.setGrouped(e.target.checked)} />
-          Group by category
-        </label>
+        <ListSwitches><SettingRow type="switch" title="Group by category" checked={state.grouped} onChange={(e) => state.setGrouped(e.target.checked)} /></ListSwitches>
         {state.grouped && (
           <>
             <button type="button" className="btn-sm" disabled={all} onClick={() => state.setAll(true)}>Expand all</button>
@@ -207,6 +205,25 @@ export function GroupedCards<T>({ state, renderItem }: { state: CategoryGroups<T
           <section key={g.key} className="cat-group">
             <h3 className="cat-title"><Header label={g.label} summary={summaryAt(state, i)} open={open} controls={id} onToggle={() => state.toggle(g.key)} /></h3>
             <ul id={id} hidden={!open} style={{ listStyle: 'none', padding: 0 }}>{open && g.items.map(renderItem)}</ul>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The groups of a wide table on a phone (issue #1810): the same headings, each over the rows of its own items. What a heading adds up says what the amounts are. */
+export function GroupedRows<T>({ state, rowOf }: { state: CategoryGroups<T>; rowOf: (item: T) => PhoneRow }) {
+  const base = useId();
+  return (
+    <div>
+      {state.groups.map((g, i) => {
+        const open = state.isOpen(g.key);
+        const id = `${base}-${i}`;
+        return (
+          <section key={g.key} className="cat-group">
+            <h3 className="cat-title"><Header label={g.label} summary={summaryAt(state, i)} open={open} controls={id} onToggle={() => state.toggle(g.key)} /></h3>
+            <div id={id} hidden={!open}>{open && <PhoneRows label={g.label} rows={g.items.map(rowOf)} />}</div>
           </section>
         );
       })}

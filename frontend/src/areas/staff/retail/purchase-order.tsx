@@ -167,7 +167,7 @@ export function PurchaseOrderPage() {
           title="Waits for approval."
           what="The order is not sent yet."
           who={approves ? 'You can approve it.' : nobody ? howOn : `Nothing changes until ${holdsAt(me, PURCHASE_APPROVE, o?.branch_id) ? 'another' : 'an'} administrator approves it.`}
-          see={o?.may_withdraw === true && opensApprovals && request}
+          see={o?.may_withdraw === true && request}
         />
       )}
       {o && <PurchaseOrderView order={o} nameOf={nameOf} payable={canUse(me, 'supplierPayments')} />}

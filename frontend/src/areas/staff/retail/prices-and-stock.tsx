@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { createLazyRoute } from '@tanstack/react-router';
+import { Link, createLazyRoute } from '@tanstack/react-router';
 import { Fragment, memo, useId, useMemo } from 'react';
 import { retail } from '../../../api/retail';
 import { WORDS } from '../../../app/glossary';
@@ -11,7 +11,7 @@ import { EmptyState, SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
 import { stockScope, useReadingAgain } from '../../../offline/item-figures';
 import { EachShop, IN_ALL, IN_STOCK, ListedPrice, PhoneHeadings, PhoneLines, Price, Quantity, READING_AGAIN, Warnings, columnsOf, inPacks, linesOf, useOpenLines, type LinesProps, type Read } from './item-lines';
-import { PRICES_AND_STOCK, PRICE_LISTS, canUse, capabilityOn, needsOf } from './permissions';
+import { MINIMUM_PROFIT, PRICES_AND_STOCK, PRICE_LISTS, canUse, capabilityOn, maySetMinimumProfit, needsOf } from './permissions';
 import { FindBar, NoItem, onlyMatch, useFindTerm } from './phone-find';
 import { ItemLink } from './screen-link';
 import { allBranchesKey } from './stock-elsewhere';
@@ -120,6 +120,7 @@ export function PricesAndStockPage() {
     return { cost, sell, ...(beside ? { lists: openPrices.lists } : {}) };
   }, [cost, sell, phone, openPrices]);
   const some = lines !== undefined && lines.length > 0;
+  const listsNote = sell && capabilityOn(me, 'retail', PRICE_LISTS);
   const none = lines !== undefined && lines.length === 0;
   const Lines = phone ? PhoneLines : TableLines;
   return (
@@ -132,7 +133,13 @@ export function PricesAndStockPage() {
           </FindBar>
           {branchId !== null && <NoStockHere branchId={branchId} />}
           {all && some && <ClosedNotCounted count={list.closed} />}
-          {sell && capabilityOn(me, 'retail', PRICE_LISTS) && <p className="hint">Price list customers may pay another price.</p>}
+          {(listsNote || maySetMinimumProfit(me)) && (
+            <div className="ps-notes">
+              {listsNote && <p className="hint">Price list customers may pay another price.</p>}
+              {/* Issue #1865: the owner looked for it here. */}
+              {maySetMinimumProfit(me) && <Link to={MINIMUM_PROFIT.to} hash={MINIMUM_PROFIT.hash}>Set the minimum profit</Link>}
+            </div>
+          )}
           {list.first.isPending && (list.first.fetchStatus === 'paused'
             ? <p className="empty-state" role="status"><Reach>This list is not on this phone yet. It shows when you are online.</Reach></p>
             : <SkeletonList label="Loading prices and stock" />)}

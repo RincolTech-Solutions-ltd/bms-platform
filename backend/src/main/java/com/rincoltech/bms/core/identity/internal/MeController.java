@@ -1,5 +1,6 @@
 package com.rincoltech.bms.core.identity.internal;
 
+import com.rincoltech.bms.core.approvals.Approvals;
 import com.rincoltech.bms.core.identity.internal.TourProgress.TourStateRequest;
 import com.rincoltech.bms.core.identity.internal.UserApi.MeBranch;
 import com.rincoltech.bms.core.identity.internal.UserApi.MePermissionScope;
@@ -55,6 +56,7 @@ class MeController {
     private final TenantSettings settings;
     private final CurrentTenant tenant;
     private final ChangeReasons changeReasons;
+    private final Approvals approvals;
 
     MeController(
             UserService users,
@@ -66,7 +68,8 @@ class MeController {
             ModuleSettings moduleSettings,
             TenantSettings settings,
             CurrentTenant tenant,
-            ChangeReasons changeReasons) {
+            ChangeReasons changeReasons,
+            Approvals approvals) {
         this.users = users;
         this.accounts = accounts;
         this.branches = branches;
@@ -76,6 +79,7 @@ class MeController {
         this.moduleSettings = moduleSettings;
         this.settings = settings;
         this.changeReasons = changeReasons;
+        this.approvals = approvals;
         this.tenant = tenant;
     }
 
@@ -131,7 +135,8 @@ class MeController {
                 changeReasons.required(),
                 (int) branches.all().stream()
                         .filter(b -> !b.active() && principal.canSeeBranch(b.id()))
-                        .count());
+                        .count(),
+                approvals.callerAsks());
     }
 
     /**

@@ -629,6 +629,10 @@ class StockRepository {
      * the server recorded after {@code othersSince} a clash too, whatever it is (a delivery, a move, usage, Quick add, a
      * count): the phone that held them may have let them go, and an own entry made before the count but sent late only asks
      * for one more recount.
+     *
+     * <p>Movements that add up to nothing are no clash, with two exceptions (issue #1828, ADR-258): any movement of a carried
+     * line, since its first save may be one of them, and a count among the movements. A count puts the book right and moves
+     * nothing on the shelf, so a sale that cancels it out was still a sale.
      */
     List<MovedSince> movedSince(
             UUID branchId,
@@ -653,7 +657,7 @@ class StockRepository {
                                   AND CASE WHEN s.recorded_offline THEN s.occurred_at > :own
                                            ELSE m.created_at > :others END)))
                         GROUP BY 1, 2, 4
-                        HAVING sum(m.qty) <> 0
+                        HAVING sum(m.qty) <> 0 OR :carried OR bool_or(m.source_type = 'retail.stocktake')
                         ORDER BY p.code
                         """)
                 .param("branch", branchId)

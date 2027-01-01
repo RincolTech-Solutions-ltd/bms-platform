@@ -225,8 +225,8 @@ describe('the header of My stock on a phone', () => {
     await screen.findByText('Test bulb 9W');
     openFilter();
     fireEvent.click(await within(sheet()).findByRole('button', { name: /^Test Cables/ }));
-    fireEvent.click(within(sheet()).getByRole('checkbox', { name: 'Show only negative stock' }));
-    fireEvent.click(within(sheet()).getByRole('checkbox', { name: 'Show inactive items' }));
+    fireEvent.click(within(sheet()).getByRole('switch', { name: 'Show only negative stock' }));
+    fireEvent.click(within(sheet()).getByRole('switch', { name: 'Show inactive items' }));
     await waitFor(() => expect(lastList()).toMatchObject({ categoryId: 'c1', negativeOnly: true, includeInactive: true }));
     expect(filterName()).toBe('Filter, 3 on');
     fireEvent.click(await within(sheet()).findByRole('button', { name: 'Show 2 items' }));
@@ -243,7 +243,7 @@ describe('the header of My stock on a phone', () => {
     show();
     fireEvent.click(level(/^Low/));
     openFilter();
-    fireEvent.click(within(sheet()).getByRole('checkbox', { name: 'Show only negative stock' }));
+    fireEvent.click(within(sheet()).getByRole('switch', { name: 'Show only negative stock' }));
     fireEvent.click(within(sheet()).getByRole('button', { name: 'Clear all' }));
     await waitFor(() => expect(filterName()).toBe('Filter'));
     expect(within(sheet()).queryByRole('button', { name: 'Clear all' })).toBeNull();
@@ -345,7 +345,7 @@ describe('the header of My stock on a phone', () => {
     const top = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
     answer(rows.slice(0, 1));
     openFilter();
-    fireEvent.click(within(sheet()).getByRole('checkbox', { name: 'Show only negative stock' }));
+    fireEvent.click(within(sheet()).getByRole('switch', { name: 'Show only negative stock' }));
     expect(top).toHaveBeenCalledWith(0, 0);
     fireEvent.click(await within(sheet()).findByRole('button', { name: 'Show 1 item' }));
     await waitFor(() => expect([...document.querySelectorAll('.lh-search [role="status"]')].map((s) => s.textContent)).toContain('1 item'));
@@ -460,7 +460,7 @@ describe('the lines of My stock on a phone', () => {
     expect(document.querySelector('.ps-list')?.textContent).not.toMatch(/buy/i);
     expect(screen.queryByRole('button', { name: /^Change: / })).toBeNull();
     openFilter();
-    expect(within(sheet()).queryByRole('checkbox', { name: 'Show value' })).toBeNull();
+    expect(within(sheet()).queryByRole('switch', { name: 'Show value' })).toBeNull();
     expect(within(sheet()).queryByRole('button', { name: /Average buying price/ })).toBeNull();
     expect(waitingStocktakes).not.toHaveBeenCalled();
   });
@@ -480,7 +480,7 @@ describe('every shop, on a phone', () => {
     show(admin, ALL_BRANCHES);
     await screen.findByRole('button', { name: /Test cable/ });
     openFilter();
-    fireEvent.click(within(sheet()).getByRole('checkbox', { name: 'Show value' }));
+    fireEvent.click(within(sheet()).getByRole('switch', { name: 'Show value' }));
     await waitFor(() => expect(document.querySelector('.ps-line')?.textContent).toContain('worth UGX 4,000, cost UGX 3,200'));
     expect(filterName()).toBe('Filter');
   });

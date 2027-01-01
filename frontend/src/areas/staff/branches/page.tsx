@@ -6,7 +6,7 @@ import { branchLabel } from '../../../auth/branch';
 import { ShopLogo } from '../branch-picker';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
-import { SettingRow } from '../../../app/ui/SettingRow';
+import { ListSwitches, SettingRow } from '../../../app/ui/SettingRow';
 import { useStaff } from '../context';
 import { money, useBranchRoles } from '../retail/ui';
 import { useToast } from '../retail/toast';
@@ -186,7 +186,7 @@ export function BranchesScreen() {
       {list.data && (
         <>
           {hidden > 0 && (
-            <SettingRow type="switch" title={`Show closed branches (${hidden})`} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+            <ListSwitches><SettingRow type="switch" title={`Show closed branches (${hidden})`} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} /></ListSwitches>
           )}
           {shown.length === 0 ? (
             <p className="empty-state">No branches to show.</p>

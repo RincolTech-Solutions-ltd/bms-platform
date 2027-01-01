@@ -3,7 +3,7 @@
 The audit of every staff route against the three rules of `docs/ui/ux-rules.md`: (1) show little, let people open more;
 (2) every name opens its record, breadcrumbs always; (3) no training needed. It was in `docs/specs/retail-ui-notes.md`
 ("Navigation and tour coverage" and "The three rules, screen by screen"), where it began on 2026-10-20 with 105 routes; it
-moved here on 2026-11-14 and now covers all 172 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
+moved here on 2026-11-14 and now covers all 173 staff routes in `frontend/src/app/router.tsx` (the sign-in, sign-up,
 platform console, member area and style routes are not staff screens). A new screen adds its row here.
 
 ## How to read it
@@ -155,6 +155,7 @@ No backend change: every record already had its id endpoint (`GET /retail/sales/
 | Route | Screen | Tour | Rule 1 | Rule 2 | Rule 3 |
 |---|---|---|---|---|---|
 | `/staff` | Home | `page-staff-home` v9 | meets: today in the shop first, one figure, four quick buttons and only the rows that need somebody (#1511); then summary cards, each opens its page | meets: member name opens the member; each row and card opens its page | meets: KYC has a tip (#798); a new shop's one next step first, Add your first item then Record your first sale (#1153) |
+| `/staff/my-requests` | My requests | `page-my-requests` v1 | meets: rows with Cancel under each | meets: opened from the record that waits | meets |
 | `/staff/approvals` | Approvals | `page-approvals` v1 | meets: cards, paged | meets: Open the item on collateral releases | meets |
 | `/staff/assistant` | AI assistant | `page-assistant` v2 | meets | meets: no record shown | meets: one primary per state (#798) |
 | `/staff/feedback` | Feedback | `page-feedback` v2 | meets: the last ten sent, each closed to its first line, Show more (#933) | meets: no record shown | meets: one primary, Send |

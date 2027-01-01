@@ -875,7 +875,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (entry mistakes corrected inside the app, issues #351 and #352, ADR-044):** migration `V63` (the first free number after `V62`): `bms_name_key`, the
   generated `retail_products.name_key` and `duplicate_reason`, `retail_purchase_voids` and `retail_stock_corrections`; no new permission. A product name is kept once per
   unit (a key that folds case, accents, spaces and punctuation): create and edit refuse a repeat with 422 `duplicate_product_name` naming the existing item, an
-  administrator (`core.settings.manage`) may add it anyway with a reason kept on the product, `GET /retail/products/similar` gives the close names the form warns
+  administrator (`core.settings.manage`) may add it anyway with a reason kept on the product (in one tap while the business asks for no reasons, #1865), `GET /retail/products/similar` gives the close names the form warns
   about, the CSV import skips a repeated name and the pilot importer reports an anomaly. `POST /retail/purchases/{id}/void` reverses a restock's movements and entries
   in one transaction, gives its prices back while it is still the latest price event, is refused in plain words when its stock moved, it is imported or a supplier
   payment stands against it, and leaves the restock in place, shown as voided (cash returns to the cash book on the day of the void; a voided credit restock is not
@@ -1128,7 +1128,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `stock-correct.tsx`. It saves with `retail.correctStock`, `saveOver` with `retail.updateProduct`, and `saveOver` with `priceOver`
   (`catalogue-products.tsx`, shared with the price form and its offline entry), one after another, the later over the version the earlier left.
   The item's page has the one-row bar, follows the shop chosen at the top, and is no longer in `ALL_SHOPS_PAGES`. Quantities with a unit go
-  through `qtyWords`. Tests: `change-item.dom.test.tsx`, `item-page.dom.test.tsx`, `layout/item-page.layout.test.ts`.
+  through `qtyWords`. Tests: `change-item.dom.test.tsx`, `item-page.dom.test.tsx`, `layout/item-page.layout.test.ts`. Since #1865 the last price
+  paid is a field too (`retail.price.edit` with `retail.profit.read`), sent with the selling price in one `POST .../prices`; it moves no average
+  (`RetailAverageCostIT`).
+- **Built (a way to the minimum profit, issue #1865, FR-RET-100):** PWA only. The part of Retail settings is a section with an address,
+  `/staff/retail/settings#minimum-profit` (`MINIMUM_PROFIT`, `maySetMinimumProfit` in `retail/permissions.ts`): an entry of the app's search
+  ("minimum price", "minimum profit", "lowest price") and a link on Prices and stock. Tests: `feature-search-state.test.ts`, `prices-and-stock.dom.test.tsx`.
 - **Built (My stock by category in one line, issue #1444, FR-UXN-19):** PWA only, no migration, no API change, no permission. On a
   phone `GroupedStock` draws `WorthLines` (`retail/stock-worth.tsx`) and gives the amounts' widths to `WorthHeadings` in `ListHeader`;
   `PickMenu` (`app/ui/PickMenu.tsx`) is the one-tap menu, `GroupPick` (`retail/group-pick.tsx`) the same for `ListGroupBy` and the
@@ -1516,8 +1521,9 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`keep`, `need`, the fixed reasons of `ChangeReasons.Fixed`): on, refused as before; off, a missing reason keeps a fixed one
   in the same column, so Controls groups it. A new reason on a retail route must use it, and a new reason box on a screen the
   shared `ReasonField` with `useChangeReasons()` (`frontend/src/areas/staff/retail/change-reasons.tsx`, ui-rules rule 35).
-  Permissions, the minimum profit, the date rules, approvals, the bad-debt write-off, the offline discard and the duplicate
-  name are unchanged. Tests: `RetailChangeReasonsIT`, `change-reasons.dom.test.tsx`.
+  Permissions, the minimum profit, the date rules, approvals and the offline discard are unchanged. Since #1865 a write-off keeps
+  "Written off", and a second item with the same name is confirmed by the tap: the app sends `SAME_NAME` (`catalogue-names.tsx`), which the
+  server takes as no reason while reasons are on. Tests: `RetailChangeReasonsIT`, `RetailSaleWriteOffIT`, `RetailProductNamesIT`, `change-reasons.dom.test.tsx`.
 - **Built (Add an item right under the last line, issue #1048, ADR-149, FR-RET-109, for the pilot shop):** no migration, no endpoint,
   no permission. `AddItemBelow` and `openItemPicker` (`frontend/src/app/ui/ItemCombobox.tsx`) draw "Add an item" under the last
   line of every screen with an item search above its lines and open that screen's own picker (full screen on a phone, a card on
@@ -3207,6 +3213,8 @@ Accepted (this list is the ADR index):
   every list of before, on for a new Wholesale; a list that is not open is in no answer to a seller; a sale made offline before it was closed is recorded and marked.
 - ADR-256 A customer's loan request is not an application (Accepted, #1823): its own table and module, one open request per number, no look at the
   members on the public route, the same answer for every number, and staff turn it into a normal application or refuse it.
+- ADR-258 A count is saved once, and leaves the sheet whoever is looking (Accepted, #1828; builds on ADR-154 and ADR-158): the device notes which numbers each
+  save took (`count-saves.ts`); a save without an answer is discarded on the server, or judged by `since`, before its numbers go again.
 - ADR-255 Retail and wholesale are counted by line, by the price list that gave the price (Accepted, #1817; builds on ADR-033 and ADR-243): a price changed by hand
   stays with its list, an item with no price in the list is Retail; the rows add up to the total of the page they are on.
 - ADR-252 A help video never covers the app it shows, and the recorder refuses one that is not right (Accepted, #1773; amends ADR-183

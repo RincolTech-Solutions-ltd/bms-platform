@@ -93,6 +93,24 @@ correction like the others, never shrinkage. On, a missing reason is refused on 
 returned item came back for (it is what the credit note says, not why something changed), the note to a counter whose count is sent back (it is
 the message), the note that settles a sale made offline that clashed, and the rules of decision 4.
 
+**Amended on 1 January 2027 (issue #1865, the same owner's request, made again).** Two of the rules of decision 4 turned out to be a rule
+and a reason together. The rule stays; the words follow the setting.
+- **Writing off a debt (ADR-043).** What guards it is its own permission, the second administrator, the notice to the others and the
+  audit row, and none of them changes. The words only said why. Off, nothing needs to be typed and "Written off" is kept, on the
+  write-off, in the audit, on Controls and in the request that waits for the second administrator. A request is checked when it is made and
+  never again.
+- **A second item with the same name (ADR-044).** An administrator still has to say that it is meant: the first save is always refused with
+  `duplicate_product_name`, for anyone. Off, saying so is one tap, **Add anyway**, with a note if they like. The app then sends the fixed words
+  "Same name, different item" as `duplicate_reason`, which is kept with the item. While reasons are asked for the server takes those words
+  as no reason (422 on `duplicate_reason`), so a phone that has not heard of the setting yet is stopped and asks. A new field that only says
+  "yes" was weighed and refused: every route that names an item would carry it beside the reason it stands for.
+- **Correcting a purchase** was covered by decision 3 on the server from the start, and its page still asked. It no longer does.
+
+Looked at again and left as they are, each being more than a reason: the discard and the settling of a refused offline sale (ADR-067), what
+an expense item was spent on, why a returned item came back (the credit note says it), the note to a counter whose count is sent back, the
+notes that close a difference in mobile money matching, move or return a payment that matched nothing, close a problem of an import or
+start text messages to a person again, everything in lending, and what the platform's own operators do.
+
 ## Consequences
 
 **Better:** every shop sells and corrects without being stopped to explain, at the till and offline, the same for the pilot shop

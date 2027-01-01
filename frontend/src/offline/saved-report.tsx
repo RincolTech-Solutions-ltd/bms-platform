@@ -31,13 +31,16 @@ export const REPORT_READS = {
 } as const;
 export type SavedReport = keyof typeof REPORT_READS;
 
+/** Reads under the same key that put no figure on the page (issue #1810): whether there are sizes and colours, and whether there is a first sale. */
+const NO_FIGURES: readonly unknown[] = ['variant-level', 'first-sale'];
+
 /** What the report on screen shows: when its oldest figures were loaded (0 while none), whether any is a copy put back from the
  *  phone, and whether reading it again has failed. One scan of the cache per change, as one string so React compares it. */
 function useShownCopy(cache: QueryCache, report: SavedReport): { savedAt: number; restored: boolean; failed: boolean } {
   const subscribe = useCallback((notify: () => void) => cache.subscribe(notify), [cache]);
   const snapshot = useSyncExternalStore(subscribe, () => {
     const parts: readonly string[] = REPORT_READS[report];
-    const shown = cache.findAll({ type: 'active' }).filter((q: Query) => q.queryKey[0] === 'retail' && parts.includes(String(q.queryKey[1])) && keptForReading(q.queryKey) && q.state.data !== undefined);
+    const shown = cache.findAll({ type: 'active' }).filter((q: Query) => q.queryKey[0] === 'retail' && parts.includes(String(q.queryKey[1])) && !q.queryKey.some((k) => NO_FIGURES.includes(k)) && keptForReading(q.queryKey) && q.state.data !== undefined);
     const savedAt = shown.length === 0 ? 0 : Math.min(...shown.map((q) => q.state.dataUpdatedAt));
     const restored = shown.filter(isSavedCopy);
     return `${savedAt}|${restored.length > 0}|${restored.some((q) => q.state.status === 'error')}`;

@@ -1170,9 +1170,11 @@ approves another's void or expense. A price below cost is not an approval: only 
 or below cost.
 
 Action types are contributed by the modules that own them (ADR-015): each is a registered
-`ApprovalAction` whose maker and checker permissions must equal its row above. Every
-`/approvals` route declares `core.approvals.read`; approving and rejecting then need the action's
-checker permission in the request's branch, and cancelling needs to be the maker. A pending
+`ApprovalAction` whose maker and checker permissions must equal its row above. The
+`/approvals` routes declare `core.approvals.read`; approving and rejecting then need the action's
+checker permission in the request's branch. Three routes ask only for a signed-in member of staff, and
+answer only for their own requests (ADR-015, issue #1850): `/approvals/mine`, `/approvals/closed` and the
+cancel, which needs to be the maker, in a branch they still work at. A pending
 request expires 7 days after it was made (a nightly task marks it `expired`).
 
 Resetting a user's second factor (FR-IAM-12) is not in this table on purpose: a tenant whose only

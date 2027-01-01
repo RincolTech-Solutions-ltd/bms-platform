@@ -37,6 +37,8 @@ const INSTEAD: readonly [RegExp, string][] = [
   [/\b(No network|There is no connection)\b/g, 'BMS cannot be reached'],
   [/\b(the phone is|it is|you are) back online\b/g, 'BMS answers again'],
   [/\b(when|once) (?:you are (?:online|connected)|the internet is back|there is internet)\b/g, '$1 BMS answers again'],
+  [/\bonce the phone is online\b/g, 'once BMS answers again'],
+  [/\bwhile the phone is online\b/g, 'while BMS answers'],
   [/\bthe internet dropped( before the answer came)?/gi, 'BMS did not answer'],
   [/\bConnect(?: to the internet)?, then /g, 'When BMS answers again, '],
   [/\bConnect to the internet to /g, 'Wait until it answers to '],

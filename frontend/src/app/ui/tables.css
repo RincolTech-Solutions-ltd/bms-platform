@@ -289,6 +289,23 @@ tfoot td {
   }
 }
 
+/* What the name at the left and the amount at the right are (issue #1810), over the rows and as quiet as the head of a table. */
+.phone-rows-heads {
+  display: none;
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+@media screen and (max-width: 719px) {
+  .phone-rows-heads {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+}
+
 .phone-rows > li {
   border-bottom: 1px solid var(--color-border);
 }
@@ -300,6 +317,8 @@ tfoot td {
 }
 
 .phone-rows summary {
+  margin-left: var(--space-5);
+  list-style-position: outside;
   cursor: pointer;
 }
 
@@ -307,10 +326,10 @@ tfoot td {
   align-content: center;
 }
 
-/* Beside the triangle, on its own line of the summary. */
+/* Beside the triangle, which hangs in the margin, so an amount ends where those of the other rows, the heads and the parts end. */
 .phone-rows summary > .phone-row-line {
   display: inline-grid;
-  width: calc(100% - var(--space-6));
+  width: 100%;
   vertical-align: top;
 }
 
@@ -323,6 +342,37 @@ tfoot td {
 .phone-row-title {
   font-weight: var(--weight-semibold);
   overflow-wrap: anywhere;
+}
+
+/* The name of a row that does not open is itself the way to what it names (issue #1810): a finger's room around the words, which
+   stay on one line with the amount. */
+.phone-row-title > .figure-link {
+  display: inline;
+  padding-block: calc((var(--tap) - 1.1em) / 2);
+}
+
+.phone-row-note .figure-link {
+  display: inline;
+}
+
+/* A link under the name stands clear of the name's own room, so a finger never meets two at once. */
+.phone-row-line:has(> .phone-row-note .figure-link) > :is(.phone-row-note, .phone-row-state) {
+  margin-top: var(--space-3);
+}
+
+/* And the first name of a group stands clear of the heading that opens it. */
+.cat-group .phone-rows > li:first-child {
+  padding-top: var(--space-2);
+}
+
+/* The chevron is drawn over spaces that hold on to the last word, so it never goes to a line alone. */
+.phone-row-title > .figure-link::after,
+.phone-row-note .figure-link::after {
+  content: '\2060\a0\a0\a0\a0';
+}
+
+.phone-row-parts dd > .figure-link {
+  min-height: var(--tap);
 }
 
 .phone-row-amount {
@@ -348,6 +398,22 @@ tfoot td {
   overflow-wrap: anywhere;
 }
 
+/* With very large text the amount goes under the name, still at the right, so the name keeps whole words (issue #1810). */
+@container (max-width: 15rem) {
+  .phone-row-line {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .phone-row-amount,
+  .phone-row-state {
+    grid-column: 1;
+  }
+
+  .phone-row-state {
+    white-space: normal;
+  }
+}
+
 .phone-row-parts {
   margin: 0 0 var(--space-3);
   padding-left: var(--space-5);
@@ -355,8 +421,11 @@ tfoot td {
 
 .phone-row-parts > div {
   display: flex;
+  /* With very large text an amount goes under its name, still at the right. */
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: var(--space-3);
+  gap: 0 var(--space-3);
   padding: var(--space-1) 0;
 }
 
@@ -366,7 +435,7 @@ tfoot td {
 }
 
 .phone-row-parts dd {
-  margin: 0;
+  margin: 0 0 0 auto;
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -375,6 +444,28 @@ tfoot td {
 .phone-rows details > .btn,
 .phone-rows details > button {
   margin: 0 0 var(--space-3) var(--space-5);
+}
+
+.phone-row-below {
+  padding-bottom: var(--space-2);
+}
+
+/* A way on after a sentence (Move 8) is a line of its own with a finger's room, clear of a link in the words over it. */
+.phone-row-below .hint > .btn-sm {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: var(--tap);
+  padding-left: 0;
+}
+
+/* A quiet button's words start where the words over it start. */
+.phone-row-below > .btn-ghost {
+  padding-left: 0;
+}
+
+details + .phone-row-below {
+  padding-left: var(--space-5);
 }
 
 .phone-rows-total {

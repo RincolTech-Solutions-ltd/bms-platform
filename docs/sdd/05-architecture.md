@@ -107,7 +107,7 @@ every module          -> core.kernel
 core.* (non-kernel)   -> core.tenancy, core.identity, core.audit
                          (except that core.audit and core.tenancy depend on no other core module
                           but core.audit, so identity can write audit rows without a cycle, ADR-017)
-core.identity         -> core.tenancy, core.audit, core.notifications
+core.identity         -> core.tenancy, core.audit, core.notifications, core.approvals (whether /me offers My requests, #1850, ADR-015)
 core.approvals        -> core.tenancy, core.audit, core.jobs
                          (executes through a registry the verticals register into; never imports them, ADR-015)
 core.platform         -> core.tenancy, core.identity, core.audit, core.operations, core.feedback (the platform console, ADR-016; the Idempotency-Key of a payment, ADR-056; the operator's feedback list through FeedbackInbox, ADR-065)

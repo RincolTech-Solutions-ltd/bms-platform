@@ -7,6 +7,7 @@ import com.rincoltech.bms.core.approvals.RequestSupersededException;
 import com.rincoltech.bms.core.approvals.internal.ApprovalController.ApprovalPage;
 import com.rincoltech.bms.core.approvals.internal.ApprovalController.ApprovalResponse;
 import com.rincoltech.bms.core.audit.AuditLog;
+import com.rincoltech.bms.core.tenancy.TenantModules;
 import com.rincoltech.bms.core.tenancy.TenantSettings;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
@@ -74,6 +75,7 @@ class ApprovalService implements Approvals {
     private final BusinessClock clock;
     private final TransactionTemplate transactions;
     private final ApplicationEventPublisher events;
+    private final TenantModules modules;
 
     ApprovalService(
             List<ApprovalAction> actions,
@@ -83,8 +85,10 @@ class ApprovalService implements Approvals {
             AuditLog audit,
             BusinessClock clock,
             PlatformTransactionManager transactionManager,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            TenantModules modules) {
         this.events = events;
+        this.modules = modules;
         this.actions =
                 actions.stream().collect(Collectors.toUnmodifiableMap(ApprovalAction::actionType, Function.identity()));
         this.jdbc = jdbc;
@@ -474,6 +478,27 @@ class ApprovalService implements Approvals {
         return actions.values();
     }
 
+    /** The registered actions of the modules the business uses now. */
+    java.util.stream.Stream<ApprovalAction> inUse() {
+        return actions.values().stream()
+                .filter(a -> modules.isEnabled(ApprovalRulesService.moduleOf(a)))
+                .filter(ApprovalAction::offered);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean callerAsks() {
+        Principal principal = CurrentPrincipal.require();
+        Map<String, Boolean> switches = settings.approvalSwitches();
+        return inUse().filter(a -> principal.permissions().contains(a.makerPermission()))
+                        .anyMatch(a -> ruleAt(
+                                        a,
+                                        a.thresholdApplies() ? settings.approvalThresholdMinor(a.actionType()) : 0,
+                                        switches.get(a.actionType()))
+                                .on())
+                || !mine().items().isEmpty();
+    }
+
     @Transactional
     ApprovalResponse cancel(UUID approvalId) {
         Principal principal = CurrentPrincipal.require();
@@ -481,7 +506,12 @@ class ApprovalService implements Approvals {
         if (!row.requestedBy().equals(principal.userId())) {
             throw denied();
         }
-        requirePending(row);
+        // Issue #1850: one's own request in a branch one no longer works at is not listed, so it is not cancelled
+        // either.
+        if (!seesBranch(principal, row)) {
+            throw ApiException.notFound();
+        }
+        requirePending(row, true);
         jdbc.sql("""
                         UPDATE approval_requests SET status = 'cancelled', decided_at = ?, updated_at = now(),
                                version = version + 1 WHERE id = ?
@@ -612,7 +642,7 @@ class ApprovalService implements Approvals {
             throw denied();
         }
         if (!"pending".equals(row.status())) {
-            throw notPending(row.status());
+            throw notPending(row.status(), false);
         }
         Instant now = clock.now();
         if (!now.isBefore(row.expiresAt())) {
@@ -682,7 +712,7 @@ class ApprovalService implements Approvals {
         if (!action.mayDecide(checker, row.branchId(), row.payload())) {
             throw denied();
         }
-        requirePending(row);
+        requirePending(row, false);
         refuseMakerAndConflicts(checker, row, action);
         setStatus(row, "rejected", checker.userId(), note.trim(), clock.now());
         audit.record(transition(row, "core.approval.rejected", "rejected"));
@@ -796,6 +826,30 @@ class ApprovalService implements Approvals {
                 : null;
         return new ApprovalPage(
                 page.stream().map(r -> response(principal, r, false)).toList(), next);
+    }
+
+    /**
+     * Issue #1850: the caller's own requests that wait now, newest first, in the branches they still work at. Read by any member of
+     * staff, so nothing but their own may ever come out of it; no payload, as in every list.
+     */
+    @Transactional(readOnly = true)
+    ApprovalPage mine() {
+        Principal principal = CurrentPrincipal.require();
+        return new ApprovalPage(
+                jdbc
+                        .sql("SELECT " + COLUMNS + """
+                                  FROM approval_requests r LEFT JOIN users u ON u.id = r.requested_by
+                                 WHERE r.requested_by = ? AND r.status = 'pending' AND r.expires_at > ?
+                                 ORDER BY r.requested_at DESC, r.id DESC LIMIT ?
+                                """)
+                        .params(principal.userId(), Timestamp.from(clock.now()), MAX_LIMIT)
+                        .query(this::map)
+                        .list()
+                        .stream()
+                        .filter(r -> seesBranch(principal, r))
+                        .map(r -> response(principal, r, false))
+                        .toList(),
+                null);
     }
 
     /**
@@ -915,7 +969,12 @@ class ApprovalService implements Approvals {
     }
 
     private boolean canCancel(Principal principal, Row r) {
-        return waits(r) && r.requestedBy().equals(principal.userId());
+        return waits(r) && r.requestedBy().equals(principal.userId()) && seesBranch(principal, r);
+    }
+
+    /** Whether the person still works at the request's branch; a request of the whole business has none. */
+    private static boolean seesBranch(Principal principal, Row r) {
+        return r.branchId() == null || principal.canSeeBranch(r.branchId());
     }
 
     private boolean visible(Principal principal, Row r) {
@@ -955,9 +1014,10 @@ class ApprovalService implements Approvals {
         }
     }
 
-    private void requirePending(Row row) {
+    /** @param own whoever asked is answered, who cancels it; otherwise whoever decides it */
+    private void requirePending(Row row, boolean own) {
         if (!"pending".equals(row.status())) {
-            throw notPending(row.status());
+            throw notPending(row.status(), own);
         }
         if (!clock.now().isBefore(row.expiresAt())) {
             throw ApiException.rule("approval_expired", "The request expired.");
@@ -1008,12 +1068,24 @@ class ApprovalService implements Approvals {
     private static final java.util.Set<String> TRANSIENT =
             java.util.Set.of("version_conflict", "idempotency_in_progress", "lock_timeout");
 
-    private static ApiException notPending(String status) {
-        return new ApiException(
-                HttpStatus.CONFLICT,
-                "invalid_status_transition",
-                "Invalid status transition",
-                "The request is " + status + ", not pending.");
+    /** Two people answered at the same moment (issue #1850): the one who came second is told what the first one did. */
+    private static ApiException notPending(String status, boolean own) {
+        String said = switch (status) {
+            case "approved" ->
+                own
+                        ? "This request was approved before you cancelled it, so it was not cancelled."
+                        : "This request is already approved.";
+            case "rejected" ->
+                own
+                        ? "This request was refused before you cancelled it, so it was not carried out."
+                        : "This request is already refused, so it was not carried out.";
+            case "cancelled" ->
+                own
+                        ? "This request is already cancelled."
+                        : "Whoever asked cancelled this request, so it was not carried out.";
+            default -> "This request is closed, so it was not carried out.";
+        };
+        return new ApiException(HttpStatus.CONFLICT, "invalid_status_transition", "Invalid status transition", said);
     }
 
     private static ApiException denied() {

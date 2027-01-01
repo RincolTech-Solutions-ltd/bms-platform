@@ -1,0 +1,6 @@
+{
+  "text": "Change the buying price of an item beside its selling price, in one tap.",
+  "to": "/staff/retail/stock",
+  "module": "retail",
+  "needs": ["retail.price.edit", "retail.profit.read"]
+}

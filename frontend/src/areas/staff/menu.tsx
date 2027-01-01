@@ -86,6 +86,8 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
         sells && shopRow(me, 'sale', ['sale']),
         shopRow(me, 'orders', ['orders'], { count: count(counts.orders) }),
         permissions.includes('core.approvals.read') && { to: '/staff/approvals', label: 'Approvals', icon: icons.approve, tour: 'nav-approvals' },
+        // Issue #1850: whoever sends something for approval and may not read the approvals finds their own requests here.
+        !permissions.includes('core.approvals.read') && me.asks_approval === true && { to: '/staff/my-requests', label: 'My requests', icon: icons.inbox, hint: 'What you sent for approval' },
       ],
     },
     {

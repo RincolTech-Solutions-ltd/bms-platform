@@ -431,6 +431,13 @@ export async function listPendingApprovals(branchIds: string[] | undefined, acti
   return data;
 }
 
+/** The person's own requests that wait now, newest first, in the branches they work at; any member of staff may read their own (issue #1850). */
+export async function listMyApprovals(): Promise<ApprovalPage> {
+  const { data, error } = await api.GET('/api/v1/approvals/mine');
+  if (error) throw error;
+  return data;
+}
+
 /** The person's own requests that were closed without an answer because what they were about changed, with the reason; any member of staff may read their own (issue #1835). */
 export async function listClosedApprovals(): Promise<ApprovalPage> {
   const { data, error } = await api.GET('/api/v1/approvals/closed');

@@ -9,7 +9,7 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { showWhen } from '../../../api/business-day';
 import { RETAIL_CURRENCY, retail, type Category, type PriceChange, type Product, type SimilarProduct } from '../../../api/retail';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
-import { BeingChanged, withoutOwn } from '../../../offline/being-changed';
+import { BeingChanged, LookFirst, withoutOwn } from '../../../offline/being-changed';
 import { useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
 import { PHOTO_NOT_KEPT } from './quick-add';
@@ -765,6 +765,7 @@ function PriceFields({ product, edit, onSaved, onCancel, typed, fixKey, replaced
   return (
     <>
       <form onChange={onTyped} onSubmit={(e) => { e.preventDefault(); if (valid) save.mutate(); }}>
+        <LookFirst formKey={key} />
         <BeingChanged formKey={key} onLeft={onCancel} />
         {replaced && <p role="status" className="hint">You now see the price change that you are fixing, in place of what you had typed.</p>}
         {entries.offlineMode && <OfflineFormNote what="price change" />}

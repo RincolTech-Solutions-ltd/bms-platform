@@ -239,7 +239,12 @@ final class UserApi {
             @Schema(
                     description =
                             "Closed branches the user may still read: their money is in every total read over every branch, though no picker lists them (issue #1401)")
-            int closedBranches) {}
+            int closedBranches,
+
+            @Schema(
+                    description =
+                            "True when the user may send something that the approval rules put to a second person, or a request of theirs still waits (issue #1850): the PWA offers My requests only then")
+            boolean asksApproval) {}
 
     @Schema(name = "PlatformMe")
     record PlatformMeResponse(UUID userId, String kind, String fullName, String email, List<String> permissions) {}

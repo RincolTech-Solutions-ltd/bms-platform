@@ -21,6 +21,9 @@ export interface SavedCount {
   committed?: number;
 }
 
+/** The event the sheet of a count hears, under its save key, when numbers of it went in by a save that is not its own (issue #1828). */
+export const COUNT_WENT_IN = 'count-went-in';
+
 export type CountState = Omit<SavedCount, 'at' | 'committed'>;
 
 export const countKey = (host: string, branchId: string, userId: string) => `bms.count.${host}.${branchId}.${userId}`;
@@ -153,14 +156,15 @@ export function saveWords(items: number, onDevice: boolean): string {
 
 /**
  * What another tab of the same count did: it is open there too, it committed every count, it committed `n` of this tab's counts
- * and left the others, or it cleared the count with Start again.
+ * and left the others, or it cleared the count with Start again. `saved`: no other tab, but a save of this one whose sheet was left (issue #1828).
  */
-export type OtherTab = { kind: 'open' | 'committed' | 'cleared' } | { kind: 'partly'; n: number } | null;
+export type OtherTab = { kind: 'open' | 'committed' | 'cleared' | 'saved' } | { kind: 'partly'; n: number } | null;
 
 /** The words for what another tab did. */
 export function otherTabWords(other: Exclude<OtherTab, null>): string {
   if (other.kind === 'partly' && other.n === 0) return 'A count was saved from another tab; your newer counts on this page are kept';
   if (other.kind === 'partly') return `${other.n} ${other.n === 1 ? 'count was' : 'counts were'} saved from another tab; your other counts are still here`;
+  if (other.kind === 'saved') return 'The count you saved has left this page';
   if (other.kind === 'open') return 'This count is also open in another tab';
   return other.kind === 'committed' ? 'Counted and saved in another tab' : 'This count was cleared in another tab';
 }
@@ -233,14 +237,15 @@ export function useCountSave({ saveKey, restored, saved, apply, hold }: {
   }, []);
   // Takes in another tab's stored count, item by item: from its storage event, or read by this tab itself when it may have
   // missed one (a phone tab woken late; review of #686).
-  const takeIn = useRef<(theirs: SavedCount) => void>(() => undefined);
-  takeIn.current = (theirs: SavedCount) => {
+  const takeIn = useRef<(theirs: SavedCount, own?: boolean) => void>(() => undefined);
+  takeIn.current = (theirs: SavedCount, own = false) => {
       const merged = mergeCounts({ ...latest.current, at: at.current, ...(commitAt.current ? { committed: commitAt.current } : {}) }, theirs);
       const fresh = (theirs.committed ?? 0) > (commitAt.current ?? 0);
       at.current = merged.at;
       commitAt.current = merged.committed;
       const { at: _at, committed: _committed, ...next } = merged;
-      if (fresh) {
+      if (fresh && own) setOther({ kind: 'saved' });
+      else if (fresh) {
         // How many of this tab's counts went in there; the rest stay.
         const gone = idsOf(latest.current).filter((id) => filled(latest.current, id) && !filled(next, id)).length;
         // With none of this tab's counts gone (each changed here since), n is 0 and the words say so plainly.
@@ -273,17 +278,26 @@ export function useCountSave({ saveKey, restored, saved, apply, hold }: {
       const theirs = parseSaved(e.newValue);
       if (theirs) takeIn.current(theirs);
     };
+    // Issue #1828: a save whose sheet was left went in, or was found to have gone in.
+    const ended = (e: Event) => {
+      const now = (e as CustomEvent<string>).detail === saveKey && !holding.current ? readCount(saveKey) : null;
+      if (now) takeIn.current(now, true);
+    };
     window.addEventListener('storage', seen);
-    return () => window.removeEventListener('storage', seen);
+    window.addEventListener(COUNT_WENT_IN, ended);
+    return () => {
+      window.removeEventListener('storage', seen);
+      window.removeEventListener(COUNT_WENT_IN, ended);
+    };
   }, [saveKey, apply]);
   return {
     onDevice,
     /** Every count on the page is the one stored on this device. */
     savedHere: stored === here,
     other,
-    /** This tab committed: the page then drops the items that went in, and another tab hears which. */
-    committed: () => {
-      commitAt.current = Date.now();
+    /** This tab committed, at `t` when the count kept here says so already: the page then drops the items that went in, and another tab hears which. */
+    committed: (t: number | null = null) => {
+      commitAt.current = t ?? Date.now();
     },
     /** The last commit of this count that this tab has taken in; a review is measured against it, never against storage. */
     heardCommit: () => commitAt.current ?? 0,

@@ -5,11 +5,11 @@ order: 28
 module: retail
 needs: retail.price.edit
 screens: /staff/retail/settings
-words: minimum profit, least profit, lowest price, too low, too low to sell at, band, bands, set, sets, wholesale, staff sell below, below the buying price
+words: minimum profit, minimum price, least profit, lowest price, too low, too low to sell at, band, bands, set, sets, wholesale, staff sell below, below the buying price
 ---
 A minimum profit stops a sale at a retail price that is too low. You say how much profit an item must bring at least, by what it cost you. Without it, a sale only has to be above the buying price.
 
-1. Open **Retail settings** and find **Minimum profit by cost**. Each row says what is set now. Tap **General**: it counts for every item whose category has no set of its own.
+1. Open **Prices and stock** and tap **Set the minimum profit** above the list. It opens **Minimum profit by cost** in **Retail settings**. Each row says what is set now. Tap **General**: it counts for every item whose category has no set of its own.
 2. Tap **Add a band**. Under **cost from**, type 0 for the first one. Under **minimum profit**, type the least profit you want on one item. Add more bands for items that cost more.
 3. Tap **Save profit bands**.
 4. Should cables, for example, have other amounts? Tap **Add a set**, give it a name and its amounts, and choose the categories that use it. Tap **Save profit bands**.
