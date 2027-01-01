@@ -97,6 +97,9 @@ describe.each(['light', 'dark'])('turning notifications on at 390px, %s (#1779)'
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
     const approve = page.getByRole('button', { name: 'Approve' });
     await openLayout(page, `layout/turn-on-card.html?late=1&theme=${theme}&end=${end}`, approve);
+    // Measured in the app's own font: one that loads in between changes the width of the words, not the place of the button.
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await settle(page.locator('main'));
     const before = await approve.boundingBox();
     await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
     await settle(page.locator('main'));

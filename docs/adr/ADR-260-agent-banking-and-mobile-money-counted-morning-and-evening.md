@@ -10,8 +10,8 @@ A small lender's counter also serves customers as a bank agent: deposits and wit
 phones, the owner looking from far away in the evening. A mobile money agent (issue #987) works the same way with networks instead of
 banks. A deposit raises the cash and lowers a float by the same amount, a withdrawal the other way, so cash plus all floats changes only by
 money put in or taken out. Anything else is short or over. **Decided by the pilot:** a count every morning and evening over recording every
-transaction (option 2 of the issue, not built), one shared cash box for all the lines rather than one per line, and the banks, which the pilot
-named and the owner types in as lines.
+transaction (option 2 of the issue, not built), and the banks, which the pilot named and the owner types in as lines. **Decided by us, to be
+confirmed in use:** one shared cash box for all the lines rather than one per line.
 
 ## Decision
 
