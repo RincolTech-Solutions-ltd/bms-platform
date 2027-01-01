@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DRILL_EVENT, currentDrill, drillToParam, drillUnder, hasDrillParam, overlayOpen, stepBack, stepKey, takeOwnStepOff, writeDrill } from '../../../app/back';
 import { businessToday, daysBefore } from '../../../api/retail';
 import { matchesSearch, type LiveSearch } from '../../../app/ui/useLiveSearch';
 import { SearchBox } from '../../../app/ui/SearchBox';
 import { ReportTool } from '../../../app/ui/PeriodPicker';
+import type { FiguresCover } from '../covers-words';
 import type { DrillOpen } from './drill-path';
 import { dayTitle, pathInOrder } from './few-days';
 import { icons } from '../../../components/icons';
@@ -314,6 +315,18 @@ export function DrillTrail({ crumbs, onRoot, onJump, onBack, backButton = true }
     </div>
   );
 }
+
+/**
+ * What the level on screen is, where its rows are a name and an amount alone (issue #1861): "Years". The path over it says the shop and the
+ * days, so nothing stands beside it but whose sales they are, when they are not everyone's. Without a name, only what the rows cover.
+ */
+export function LevelHead({ name, children }: { name: string | undefined; children?: ReactNode }) {
+  if (name === undefined) return <>{children}</>;
+  return <div className="rt-level-head"><h2>{name.charAt(0).toUpperCase() + name.slice(1)}</h2>{children}</div>;
+}
+
+/** Whether an answer leaves somebody's records out: a seller's own sales are never read as the whole shop's. */
+export const notEveryones = (of: FiguresCover | undefined): boolean => of?.people !== undefined && of.people !== 'everyone';
 
 /** A level gets a search only once it holds more than about a phone screen of rows (issue #1060; issue #1159: more than twelve). */
 export const SEARCH_FROM = 12;
