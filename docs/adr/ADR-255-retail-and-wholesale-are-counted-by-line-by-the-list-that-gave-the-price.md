@@ -16,9 +16,10 @@ price inside a wholesale sale, and a customer's sale can hold both. Counting who
    migration: the column is there since V41 and is written with every sale. So:
    - an item with no price in the list, sold in a wholesale sale, is Retail;
    - a price changed by hand on a line from a list (`price_source` `override`) stays with that list, for the list is where the price started;
-   - a line of a customer order keeps its agreed price, and the list stored with it is the one that prices the item **on the day of delivery**, not the one of
-     the day it was ordered. If the item or the customer joined or left a list in between, the line counts by how things stood at delivery. Only a price changed by
-     hand on the order keeps the list of the order. Storing the list agreed on is a follow-up, issue #1820;
+   - a line of a customer order keeps the price list its price was **agreed at when the order was taken**, or none when that was the normal price (amended by
+     issue #1820). Whether the item or the customer joined or left a list before the delivery changes nothing, nor does a list switched off or price lists
+     switched off. A line left as it was when the items of the order are changed keeps its list; a new line, or one with another quantity, is agreed anew. A
+     price typed while price lists were off came from no list;
    - a price changed by hand on a normal line, and a package at its own selling price, are Retail. A price for a larger quantity exists only inside a
      price list, so it belongs to that list.
 2. **The name is the list's own name as it is now**, and everything else is "Retail". A list that was renamed or switched off still shows its old sales. Nobody
@@ -41,3 +42,7 @@ price inside a wholesale sale, and a customer's sale can hold both. Counting who
 - A list that is deleted is not possible while a sale line names it, so a row always has a name.
 - An older phone app ignores the new fields; this app with an older server shows no split.
 - A copy of the evening report sent before this has no such line, and says none.
+- **No migration for the orders** (issue #1820): an order line has kept its list since V70, so an order that is open today is counted by the new rule when it is
+  delivered. Sales that were made from an order before this stay as they were recorded, by the list of their day of delivery. Sale lines are not rewritten, so
+  an old sale can still stand under the other row.
+- The figure beside an agreed price is the price of the day of delivery, whoever gives it, so the sale says "today" and no more "retail price today".
