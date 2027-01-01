@@ -5,6 +5,8 @@ import type { Me } from '../../api/client';
 export interface StaffContextValue {
   me: Me;
   branch: string | null;
+  /** True while `me` is the copy this phone kept and the one from the server is still on its way; never with no internet. */
+  detailsComing?: boolean;
   /** Switches the active branch, as the picker in the staff bar does (#103). False when a screen holds the branch, so it is not the one in use (issue #1815). */
   chooseBranch?: (selection: string) => boolean | void;
   /** True while a screen holds the branch, so `chooseBranch` would answer false now; asked before anything is changed for a switch. */

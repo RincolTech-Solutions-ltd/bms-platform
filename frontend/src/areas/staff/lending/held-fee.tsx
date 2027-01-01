@@ -4,6 +4,7 @@ import { PAYMENT_METHODS, lending, type Loan, type PaymentMethod } from '../../.
 import { businessToday } from '../../../api/retail';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { SentEarlier, UnsureEntry } from '../retail/clear-form';
 import { usePersistedDraft } from '../retail/idempotency';
@@ -37,8 +38,10 @@ export function HeldFeePanel({ loan, held }: { loan: Loan; held: number }) {
     { method: 'cash' },
   );
   // success-screen: the loan reloads, the task goes with the amount, and the receipt is on the loan's transactions
-  const save = useMutation({
-    meta: { success: () => `${amount} handed back to the member`, what: `The fee handed back on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`, key },
+  const what = `The fee handed back on ${loan.loan_no ? `loan ${loan.loan_no}` : 'the loan'}`;
+  // It shows no date and is of today, so after a long sleep it waits for the time of the server too (issue #1846).
+  const save = useOnTime(useMutation({
+    meta: { success: () => `${amount} handed back to the member`, what, key },
     mutationFn: () => {
       sending();
       // Sent again while it may be recorded, it goes with the day it first went with (issue #1576).
@@ -51,7 +54,7 @@ export function HeldFeePanel({ loan, held }: { loan: Loan; held: number }) {
       void queryClient.invalidateQueries({ queryKey: ['lending', 'loan', loanId] });
       void queryClient.invalidateQueries({ queryKey: ['lending', 'renewal-fees-held'] });
     },
-  });
+  }), { what, button: 'Hand back' });
   return (
     <section aria-label="Hand back the renewal fee" className="rt-card" role="region">
       <h2>Hand back <Amounts>{amount}</Amounts> to the member</h2>

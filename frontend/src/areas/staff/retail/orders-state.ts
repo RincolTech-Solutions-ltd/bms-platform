@@ -240,6 +240,9 @@ export interface OrderDraft {
   lines: DraftLine[];
 }
 
+/** What the draft of an order keeps for a delivery day that the person took out. */
+export const NO_DAY = 'none';
+
 export const blankOrder = (branchId: string, today: string): OrderDraft => ({
   branchId, source: 'whatsapp', phone: '', customerId: '', name: '', place: '', deliveryDate: today, fee: '', notes: '', lines: [],
 });
