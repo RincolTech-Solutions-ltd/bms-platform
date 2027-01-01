@@ -54,6 +54,9 @@ const figures = {
 };
 const evaluation = { from: '2026-12-01', to: '2026-12-16', currency: 'UGX', top: 1, run_rate_days: 30, note: 'An estimate.', total: figures, branches: [{ branch_id: 'shop-a', ...figures }] };
 vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(evaluation as never);
+// Its other parts, empty answers of the server's shape: the mock has none, so they would never be seen online.
+vi.spyOn(retailAnalytics, 'profitDrill').mockResolvedValue({ currency: 'UGX', group: 'year', periods: [] } as never);
+vi.spyOn(retailAnalytics, 'itemByShop').mockResolvedValue({ currency: 'UGX', from: '2026-12-01', to: '2026-12-16', top: 50, branches: [], by_product_branch: [], shop_totals: [], items_total: 0, profit_visible: true, stock_visible: true } as never);
 
 const me = meWithEverything('admin');
 const SCOPE = scopeOf('shop-one.example.test', me.user_id ?? '');
@@ -98,6 +101,7 @@ describe('a report opened with internet, and again without', () => {
     await openRoute(path, { me, client: next, offline: testOffline(me, { online: false }), record });
     expect(document.querySelector('.loading, .skeleton-list')).toBeNull();
     expect(document.body.textContent).not.toMatch(/not (saved )?on this phone/i);
+    expect(document.body.textContent?.match(/no internet|you are offline/gi)).toHaveLength(1);
     expect(amounts()).toEqual(seen);
     expect(document.querySelector('[data-testid="saved-report"]')?.textContent).toMatch(/^Saved at \d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}, you are offline\./);
   });
@@ -106,7 +110,9 @@ describe('a report opened with internet, and again without', () => {
 describe('a report the mock has no figures for', () => {
   it.each(ASKS)('%s: what it asks for is kept on the phone', async (path) => {
     online(true);
-    const { client } = await openRoute(path, { me, offline: testOffline(me) });
+    // Why does cash differ is always opened for a shop, from the cash book.
+    const search = path.endsWith('/why') ? `?branch=${me.branches?.[0]?.id ?? ''}` : '';
+    const { client } = await openRoute(path, { me, offline: testOffline(me), search });
     const asked = client.getQueryCache().findAll({ type: 'active', queryKey: ['retail'] }).map((q) => q.queryKey);
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.filter((key) => !keptForReading(key))).toEqual([]);

@@ -6,6 +6,7 @@ import { mockMe } from '../api/retail-mock';
 import { router as app } from '../app/router';
 import { StaffContext } from '../areas/staff/context';
 import { OfflineProvider, type Offline } from '../offline/offline-context';
+import { PageNotices } from '../offline/one-notice';
 
 // Any page of the retail part, drawn from the app's own route table, so a test over every page has a new route by itself.
 
@@ -22,14 +23,15 @@ export function meWithEverything(role: 'admin' | 'sales'): Me {
 type Lazy = { lazyFn?: () => Promise<{ options: { component?: RouteComponent } }>; options: { component?: RouteComponent; validateSearch?: never } };
 export const settle = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 
-/** Opens the page at `path`; a record in the address is `record`. */
-export async function openRoute(path: string, { me, offline = null, branch = me.branches?.[0]?.id ?? '', client = new QueryClient({ defaultOptions: { queries: { retry: false } } }), record = 'x1' }: { me: Me; offline?: Offline | null; branch?: string; client?: QueryClient; record?: string }) {
+/** Opens the page at `path`; a record in the address is `record`, and `search` follows it ("?branch=..."). */
+export async function openRoute(path: string, { me, offline = null, branch = me.branches?.[0]?.id ?? '', client = new QueryClient({ defaultOptions: { queries: { retry: false } } }), record = 'x1', search = '' }: { me: Me; offline?: Offline | null; branch?: string; client?: QueryClient; record?: string; search?: string }) {
   const own = (app.routesByPath as unknown as Record<string, Lazy>)[path]!;
   const component = own.lazyFn ? (await own.lazyFn()).options.component : own.options.component;
-  const root = createRootRoute({ component: () => <StaffContext.Provider value={{ me, branch }}><OfflineProvider value={offline}><Outlet /></OfflineProvider></StaffContext.Provider> });
+  // PageNotices stands around the page as in the staff area (route.tsx).
+  const root = createRootRoute({ component: () => <StaffContext.Provider value={{ me, branch }}><OfflineProvider value={offline}><PageNotices><Outlet /></PageNotices></OfflineProvider></StaffContext.Provider> });
   const page = createRoute({ getParentRoute: () => root, path, component, validateSearch: own.options.validateSearch });
   const other = createRoute({ getParentRoute: () => root, path: '$', component: () => null });
-  const at = path.replace(/\$\w+/g, record);
+  const at = path.replace(/\$\w+/g, record) + search;
   window.history.replaceState(null, '', at);
   const router = createRouter({ routeTree: root.addChildren([page, other]), history: createMemoryHistory({ initialEntries: [at] }) });
   const view = render(<QueryClientProvider client={client}><RouterProvider router={router as never} /></QueryClientProvider>);

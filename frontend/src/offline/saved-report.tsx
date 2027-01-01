@@ -2,7 +2,8 @@ import { type Query, type QueryCache, useQueryClient } from '@tanstack/react-que
 import { useCallback, useSyncExternalStore } from 'react';
 import { businessZone } from '../api/retail';
 import { useDeviceOnline } from '../app/refresh-button';
-import { showDate } from '../app/ui/PeriodPicker';
+import { showDate, showRange } from '../app/ui/PeriodPicker';
+import { useOlderPeriodShown, type OlderPeriod } from './older-period';
 import { icons } from '../components/icons';
 import { useOffline, useOnline } from './offline-context';
 import { KEEP_DAYS, isSavedCopy, keptForReading, keptFrom } from './read-cache';
@@ -61,8 +62,10 @@ export function savedTime(at: number, zone: string = businessZone()): string {
 }
 
 /** The words of the line: offline, or online while a copy from the phone is still on screen (and whether reading it again failed). */
-export function savedWords(at: number, offline: boolean, zone?: string, failed = false, list = false): string {
+export function savedWords(at: number, offline: boolean, zone?: string, failed = false, list = false, older: OlderPeriod | null = null): string {
   const when = savedTime(at, zone);
+  // Older days shown in place of a choice not kept (ADR-260 decision 7): their own days, so they are never taken for the choice.
+  if (offline && older) return `Saved at ${when}, you are offline. This shows ${showRange(older.from, older.to)} as it was then, not ${older.choice.toLowerCase()}, which is not on this phone.`;
   if (offline && list) return `Saved at ${when}, you are offline. These are the figures this phone saw last.`;
   if (offline) return `Saved at ${when}, you are offline. You can read this but not change anything.`;
   return failed ? `Saved at ${when}. The latest figures could not be loaded, so these may be old.` : `Saved at ${when}. Getting the latest figures.`;
@@ -72,11 +75,12 @@ export function savedWords(at: number, offline: boolean, zone?: string, failed =
 export function SavedReportNotice({ report }: { report: SavedReport }) {
   const offline = useReportOffline();
   const { savedAt, restored, failed } = useShownCopy(useQueryClient().getQueryCache(), report);
+  const older = useOlderPeriodShown();
   if (savedAt === 0 || (!offline && !restored)) return null;
   return (
     <p role="status" className="saved-report" data-testid="saved-report">
       {icons.info}
-      <span><Reach>{savedWords(savedAt, offline, undefined, failed, report === 'other')}</Reach></span>
+      <span><Reach lead>{savedWords(savedAt, offline, undefined, failed, report === 'other', older)}</Reach></span>
     </p>
   );
 }

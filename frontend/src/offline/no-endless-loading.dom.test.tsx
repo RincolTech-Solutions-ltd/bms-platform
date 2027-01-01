@@ -38,6 +38,8 @@ describe('a retail page with no internet and nothing kept on the phone', () => {
     expect([...document.querySelectorAll('.loading, .skeleton-list, .skeleton-rows, .skeleton, [aria-busy="true"]')].map((e) => e.textContent)).toEqual([]);
     const text = document.body.textContent ?? '';
     expect(text).not.toMatch(/\bLoading\b/);
+    // One notice about the internet on a page, never two (issue #1864).
+    expect(text.match(/no internet|you are offline/gi)?.length ?? 0, text).toBeLessThanOrEqual(1);
     const waits = client.getQueryCache().findAll({ type: 'active' }).filter((q) => q.state.data === undefined && q.state.fetchStatus === 'paused');
     // A page that is not for this person says so, whatever it would have read.
     if (waits.length > 0 && path !== NO_WAIT && !/You do not have access/.test(text)) expect(text, waits.map((q) => JSON.stringify(q.queryKey)).join(' ')).toMatch(SAYS);

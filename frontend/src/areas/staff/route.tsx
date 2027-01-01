@@ -57,6 +57,7 @@ import { useFirstStep } from './retail/first-items';
 import { NameYourShop, ShopAskOwner, shopGuarded } from './retail/name-your-shop';
 import { MyDetailsSheet } from './users/contact-editor';
 import { Reach } from '../../offline/not-the-internet';
+import { PageNotices } from '../../offline/one-notice';
 
 // Issue #1348 (review of #1350): a name typed in an add sheet outlives it only when the session ended (the person is on the
 // way to sign in), and opens its sheet again only on the screen that sign-in brought the same person back to.
@@ -491,7 +492,7 @@ function StaffLayout() {
                   <ShopAskOwner />
                 )
               ) : (
-                <Outlet />
+                <PageNotices><Outlet /></PageNotices>
               )}
               <SignOutWarning ask={askSignOut} noAnswer={askSignOut > 0 && saveWithoutAnswer(profile.user_id)} onSignOut={() => void signOut(true)} />
               <SignOutEverywhere open={askEverywhere} waiting={waitingNow(offline)} noAnswer={askEverywhere && saveWithoutAnswer(profile.user_id)} busy={signingOut} onConfirm={() => void signOut(true, true)} onClose={() => setAskEverywhere(false)} />
