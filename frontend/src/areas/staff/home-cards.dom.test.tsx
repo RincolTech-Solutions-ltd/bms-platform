@@ -435,7 +435,8 @@ describe('Home for every seeded shop role, alone and together (review of #1557)'
     const links = () => within(shop).getAllByRole('link').map((l) => l.textContent ?? '');
     await waitFor(() => { for (const job of new Set(named.flatMap((r) => MAY[r] ?? []))) expect(links().some((l) => l.startsWith(job)), job).toBe(true); });
     expect(within(shop).getByRole('list', { name: 'Quick buttons' })).toBeTruthy();
-    expect(within(shop).getByRole('link', { name: /^Open the shop/ }).getAttribute('href')).toBe('/staff/retail');
+    // Issue #1876: the link names the page it opens, Retail, as the tab says.
+    expect(within(shop).getByRole('link', { name: /^Open Retail/ }).getAttribute('href')).toBe('/staff/retail');
     // Nothing they may not do is offered.
     const may = new Set(named.flatMap((r) => MAY[r] ?? []));
     for (const job of JOBS.filter((j) => !may.has(j))) expect(links().some((l) => l.startsWith(job)), `no ${job}`).toBe(false);
@@ -533,7 +534,7 @@ describe('the shop summary cards (issue #485)', () => {
     expect(items[0]?.textContent).toContain('100,000');
     expect(items[0]?.textContent).toContain('5 sales');
     expect(items[1]?.textContent).toContain('No sales yet');
-    expect(within(lines).getByRole('link').getAttribute('href')).toBe('/staff/retail');
+    expect(within(lines).getByRole('link', { name: 'Open Retail' }).getAttribute('href')).toBe('/staff/retail');
     expect(calls.home).toHaveBeenCalledWith(undefined, expect.anything());
   });
 

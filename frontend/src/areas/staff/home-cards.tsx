@@ -221,7 +221,7 @@ function TopItemsCard({ home }: { home: Summary }) {
 function BranchesCard({ home }: { home: Summary }) {
   const lines = home.data?.branches ?? [];
   return (
-    <SummaryCard id="home-branches" title="Each shop today" home={home} link={<Link className="link-row" to="/staff/retail">Open the shop dashboard<RowChevron /></Link>}>
+    <SummaryCard id="home-branches" title="Each shop today" home={home} link={<Link className="link-row" to="/staff/retail">Open Retail<RowChevron /></Link>}>
       {() => (
         <ul className="home-list">
           {lines.map((b) => (
@@ -308,7 +308,7 @@ export function HomeCards() {
   const parts = homeParts(me, branch);
   // Everything about today is nothing while the shop has no item: its one next step stands alone (first-items.tsx, ADR-180).
   const noItems = useNoItemsYet();
-  // Whoever works in the shop has it, a storekeeper or till staff too: their own buttons, Close the day and Open the shop (ADR-236).
+  // Whoever works in the shop has it, a storekeeper or till staff too: their own buttons, Close the day and Open Retail (ADR-236; Open the shop until issue #1876).
   const shop = showRetail(me) && !noItems;
   const lendingCard = parts.loans || parts.approvals || parts.performance;
   // The shop's AI assistant card (issue #422): absent when the assistant is off for the business (the server answers 204).
