@@ -830,7 +830,7 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         assertThat(late.getStatusCode().value()).as("%s", late.getBody()).isEqualTo(422);
         assertThat(late.getBody().get("code").asString()).isEqualTo("subject_changed");
         // Issue #1835: the money is settled already, so nobody is told to ask for it again.
-        String settled = "The held payment changed after approval was asked for, so nothing was done.";
+        String settled = "The held payment changed after approval was asked for, so the request was not carried out.";
         assertThat(late.getBody().get("detail").asString()).isEqualTo(settled);
         JsonNode closedRequests = send(
                         HttpMethod.GET, "/api/v1/approvals/closed", as(cashier, cashierPerms, "*", null), null)
@@ -1393,7 +1393,8 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         assertThat(stale.getBody().get("code").asString()).isEqualTo("subject_changed");
         // Issue #1835: the payment system asked, so there is nobody to send it again.
         assertThat(stale.getBody().get("detail").asString())
-                .isEqualTo("The payment or its account changed after approval was asked for, so nothing was done.");
+                .isEqualTo(
+                        "The payment or its account changed after approval was asked for, so the request was not carried out.");
         assertThat(row(intent).get("status")).isEqualTo("reversed_pending_review");
         reportReversed(intent);
         List<Map<String, Object>> requests = reversalRequests(intent);

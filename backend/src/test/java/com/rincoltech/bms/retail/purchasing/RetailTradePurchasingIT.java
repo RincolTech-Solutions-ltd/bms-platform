@@ -863,7 +863,8 @@ class RetailTradePurchasingIT extends IntegrationTest {
             assertThat(decided.getStatusCode()).as("%s", decided.getBody()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
             assertThat(code(decided)).isEqualTo("subject_changed");
             assertThat(decided.getBody().get("detail").asString())
-                    .startsWith("The order changed after approval was asked for, so nothing was done. Ask ");
+                    .startsWith(
+                            "The order changed after approval was asked for, so the request was not carried out. Ask ");
         }
         JsonNode now = order(id);
         assertThat(now.get("status").asString()).isEqualTo("draft");

@@ -235,7 +235,7 @@ class ApprovalsIT extends IntegrationTest {
         // Issue #1835: the checker reads what happened, with no advice to ask again where that could do it twice;
         // whoever
         // asked reads the same, until they ask for the same again.
-        String reason = "The record changed after approval was asked for, so nothing was done.";
+        String reason = "The record changed after approval was asked for, so the request was not carried out.";
         assertThat(stale.getBody().get("detail").asString()).isEqualTo(reason);
         assertThat(closed(cashier)).hasSize(1);
         assertThat(closed(cashier).get(0).get("id").asString()).isEqualTo(approval.toString());

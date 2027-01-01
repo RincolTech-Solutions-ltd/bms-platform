@@ -162,7 +162,7 @@ describe('the person\'s own requests that were closed (issue #1835)', () => {
     closed = [one({ action_type, decision_note })];
     page();
     const said = await region();
-    expect(said.textContent).toContain('Nothing was done on these requests.');
+    expect(said.textContent).toContain('These requests were not carried out.');
     expect(said.textContent).toContain(`${words}, UGX 120,000, 9 Oct 2026, 01:30. ${decision_note}`);
     expect(said.textContent).not.toMatch(/again/i);
   });
@@ -199,7 +199,7 @@ describe('the person\'s own requests that were closed (issue #1835)', () => {
 
 describe('a decision that finds the request over (issue #1835)', () => {
   const waiting: Approval = { id: 'd1', action_type: 'loan_write_off', status: 'pending', can_decide: true, currency: 'UGX', amount_minor: 120_000, requested_by_name: 'Test Officer 01' };
-  const why = 'The loan changed after approval was asked for, so nothing was done.';
+  const why = 'The loan changed after approval was asked for, so the request was not carried out.';
   const refusedWith = (code: string, detail: string) => decided.mockResolvedValue({ error: { code, detail } });
   afterEach(() => { listed = []; delete requests.d1; decided.mockReset(); });
 
@@ -249,13 +249,24 @@ describe('a decision that finds the request over (issue #1835)', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('No answer came back, so it is not known whether this went through. Open Approvals again to see it.');
     expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy();
   });
-  it('says that it did not go through when the request still waits', async () => {
+  it('says that it was closed meanwhile, with the reason, when the answer was lost', async () => {
+    listed = [waiting];
+    requests.d1 = { ...waiting, status: 'stale', can_decide: false, decision_note: why };
+    decided.mockRejectedValue(new TypeError('Failed to fetch'));
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect(await screen.findByText(why)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
+  });
+  // The server may still be at work on it, so a request that waits does not prove that the answer did not arrive.
+  it('claims nothing when the answer was lost and the request still waits', async () => {
     listed = [waiting];
     requests.d1 = waiting;
     decided.mockRejectedValue(new TypeError('Failed to fetch'));
     page();
     fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
-    expect(await screen.findByText('This request still waits, so the answer did not go through. Try again.')).toBeTruthy();
+    expect(await screen.findByText('No answer came back and this request still waits, so it is not known yet whether it went through. Wait a moment, then try again.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy();
   });
 });
