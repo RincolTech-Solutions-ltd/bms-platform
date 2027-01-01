@@ -11,9 +11,10 @@ import { icons } from '../../../components/icons';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { periodOf, shutGroup, toggleGroup, trailOf, type OpenGroups, type Picked } from './sales-chain-state';
 import { dayTitle, fitPath, levelsFor, spanOf } from './few-days';
+import { useReportsByLevels, useVisitOrder, useVisitView } from './reports-open';
 import { periodTitle } from './sales-grouped-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, LevelSearch, clearDrillPath, filterByTitle, fittedView, openChildKey, pathFollowsChain, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath, type Fit,
+  ALL_KEY, DayShortcuts, DrillTrail, LevelHead, LevelSearch, notEveryones, clearDrillPath, filterByTitle, fittedView, openChildKey, pathFollowsChain, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath, type Fit,
 } from './drill-ui';
 import {
   addTo, dropFrom, isTime, moveIn, pathOf, readChainOf, readView, selectIn, writeChainOf, writeView,
@@ -37,6 +38,9 @@ import { Problem } from './ui';
 
 const whole: Fit = (open) => open;
 
+/** The lists of this kind that open as the business chose (issue #1861). */
+const OPENS_BY_CHOICE: readonly ListName[] = ['restocks', 'usage', 'cashSummary'];
+
 /** The view the person chose and the chain, remembered per user and list; changing either closes everything. */
 export function useListView<L extends string>(
   user: string, list: ListName, order: readonly L[], known: readonly L[] = order, start?: (chain: L[]) => OpenGroups,
@@ -48,8 +52,15 @@ export function useListView<L extends string>(
    */
   drawn?: readonly L[],
 ) {
-  const [view, setViewState] = useState<ListView>(() => readView(user, list));
-  const [chain, setChainState] = useState<L[]>(() => readChainOf(user, list, order, known));
+  const [keptView, setViewState] = useState<ListView>(() => readView(user, list));
+  const [kept, setChainState] = useState<L[]>(() => readChainOf(user, list, order, known));
+  // Issue #1861: a business that opens its dated reports by the levels starts each visit at the first one; what a phone kept is neither read
+  // nor written, and a view or an order taken now is for this visit, in the address. My stock is no dated report, and the cash lists open as before.
+  const plain = useReportsByLevels() && OPENS_BY_CHOICE.includes(list);
+  const [visitView, setVisitView] = useVisitView();
+  const [visitOrder, setVisitOrder] = useVisitOrder(known, order);
+  const view = plain ? visitView : keptView;
+  const chain = plain ? visitOrder : kept;
   // Issue #816: a list whose groups are already in hand (the cash book) can start with its newest records open; that
   // already answers "where the app restores place" (issue #1019), so the remembered path is read only where there is no
   // such start, and a changed Group by order discards an old remembered path that no longer matches it. Issue #1075: a
@@ -57,6 +68,7 @@ export function useListView<L extends string>(
   const drill = useDrillOpen(
     () => {
       if (start) return start(chain);
+      if (plain) return new Map<string, string>();
       // A remembered place the list's rows no longer hold (a report whose period changed, issue #1139) is the top.
       const kept = readDrillPath(user, list, drawn ?? chain);
       return holds && !holds(kept) ? new Map<string, string>() : kept;
@@ -65,15 +77,24 @@ export function useListView<L extends string>(
     (open) => pathUsesLevels(open, [...new Set<string>([...(drawn ?? known), 'day'])]) && (holds?.(open) ?? true),
   );
   const { open } = drill;
-  const persists = start === undefined;
+  const persists = start === undefined && !plain;
   useEffect(() => { if (persists) writeDrillPath(user, list, open); }, [persists, user, list, open]);
   return {
     view,
-    setView: (next: ListView) => { setViewState(next); writeView(user, list, next); },
+    /** Each row is its name and one amount (issue #1861). */
+    plain,
+    setView: (next: ListView) => {
+      if (plain) return setVisitView(next);
+      setViewState(next);
+      writeView(user, list, next);
+    },
     chain,
     setChain: (next: L[]) => {
-      setChainState(next);
-      writeChainOf(user, list, next);
+      if (plain) setVisitOrder(next);
+      else {
+        setChainState(next);
+        writeChainOf(user, list, next);
+      }
       drill.reset();
       if (persists) clearDrillPath(user, list);
     },
@@ -219,6 +240,8 @@ export interface TreeKind<L extends string, G extends TreeGroup> {
   /** The first part of the query key, so each list caches its own groups. */
   name: string;
   plurals: Record<L, string>;
+  /** What the amounts are where the page's title does not say it, after the level's name on plain rows: "cash in the shop". */
+  amountWords?: string;
   fetch: (level: L, chain: L[], sel: ListSelection, page: { to?: string; offset?: number }, signal?: AbortSignal) => Promise<Page<G>>;
   /**
    * Issue #816: the groups of a level summed from rows the screen already holds in full (the cash book lists are not paged),
@@ -411,7 +434,9 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   if ((local || query.data) && items.length === 0) return <>{empty ?? <p className="empty-state">{kind.nothing}</p>}</>;
   return (
     <>
-      <Covers of={query.data?.pages[0]?.covers} days={query.data?.pages[0]?.covers && showRange(sel.from ?? '', sel.to ?? '')} />
+      <LevelHead name={view.plain ? [kind.plurals[level], kind.amountWords].filter(Boolean).join(', ') : undefined}>
+        {(!view.plain || notEveryones(query.data?.pages[0]?.covers)) && <Covers of={query.data?.pages[0]?.covers} days={view.plain ? undefined : query.data?.pages[0]?.covers && showRange(sel.from ?? '', sel.to ?? '')} />}
+      </LevelHead>
       <Here<L> onHere={shared.onHere} level={level} sel={sel} />
       <LevelPicker<L, G>
         level={level} items={items} sel={sel} parent={parent} query={query} held={query.isPlaceholderData} first={query.data?.pages[0]} kind={kind} view={view} hideAll={!offersAll} few={!chain.some((l) => (l as string) === 'year' || (l as string) === 'month')}
@@ -458,6 +483,8 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
   // Issue #1410: the only year there is says the same as All, so it is said once. Every level under either is the same. So is the only day
   // of a few (issue #1837).
   const all = !hideAll && !((level === 'year' || (level === 'day' && few)) && items.length === 1 && !query.hasNextPage);
+  // The name and the amount alone (issue #1861): a count stays only where there is no amount to show.
+  const drawnAs = (f: RowFigures): RowFigures => (view.plain && f.amount !== undefined ? { amount: f.amount } : f);
   const openAll = (name: string) => view.toggle(pathOf(parent, level, ALL_KEY), name);
   const openGroup = (g: G) => view.toggle(pathOf(parent, level, g.key ?? ''), title(g));
   return (
@@ -471,16 +498,16 @@ function LevelPicker<L extends string, G extends TreeGroup>({ level, items, sel,
       ) : (
         <ul className="row-list rt-drill-list">
           {all && (
-            <ListRow title="All" {...(allFigures ?? {})} onClick={() => openAll(`All ${kind.plurals[level]}`)} />
+            <ListRow title="All" {...drawnAs(allFigures ?? {})} onClick={() => openAll(`All ${kind.plurals[level]}`)} />
           )}
           {shown.map((g) => (
-            <ListRow key={g.key} title={title(g)} {...kind.figures(level, g, sel)} onClick={() => openGroup(g)} />
+            <ListRow key={g.key} title={title(g)} {...drawnAs(kind.figures(level, g, sel))} onClick={() => openGroup(g)} />
           ))}
         </ul>
       )}
       </SearchResults>
       {/* Today and Yesterday right under the rows (above Show earlier days), so All is the first row on the day screen too (issue #1060). */}
-      {level === 'day' && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathOf(parent, level, day), label)} />}
+      {level === 'day' && !view.plain && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathOf(parent, level, day), label)} />}
       {query.hasNextPage && (
         <button type="button" disabled={query.isFetchingNextPage || held} onClick={() => void query.fetchNextPage()}>
           {query.isFetchingNextPage ? 'Loading' : `Show ${isTime(level) ? 'earlier' : 'more'} ${kind.plurals[level]}`}

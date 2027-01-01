@@ -571,6 +571,7 @@ export interface RetailApi {
   /** Stock used and damaged, newest first, in the days given and the caller's branch scope (#145); a blank branch or item means all. */
   /** `kind` narrows to used or damaged stock only (issue #798); both without it. */
   /** `kind: 'missing'` (issue #863): the short lines of committed stock counts, Stock health's Found missing. */
+  /** An empty `from` is every day up to `to`. */
   usageHistory(q: { from: string; to: string; branchId?: string; productId?: string; kind?: 'usage' | 'damage' | 'missing'; cursor?: string; signal?: AbortSignal }): Promise<{ items: StockMovement[]; next_cursor?: string }>;
   /** Undo a usage or damage entry with a reason (issue #818): the stock goes back, the entry is kept and marked undone. */
   undoUsage(reportId: string, reason: string): Promise<UsageUndone>;
@@ -1207,7 +1208,7 @@ const realRetail: RetailApi = {
   async usageHistory({ from, to, branchId, productId, kind, cursor, signal }) {
     const page = unwrap(
       await api.GET('/api/v1/retail/stock/movements', {
-        params: { query: { from, to, ...(kind === 'missing' ? { found_missing: true } : { kind: kind ? [kind] : ['usage', 'damage'] }), newest_first: true, ...(branchId ? { branch_id: [branchId] } : {}), ...(productId ? { product_id: productId } : {}), ...(cursor ? { cursor } : {}) } },
+        params: { query: { from: from || undefined, to, ...(kind === 'missing' ? { found_missing: true } : { kind: kind ? [kind] : ['usage', 'damage'] }), newest_first: true, ...(branchId ? { branch_id: [branchId] } : {}), ...(productId ? { product_id: productId } : {}), ...(cursor ? { cursor } : {}) } },
         signal,
       }),
     );

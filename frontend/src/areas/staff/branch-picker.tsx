@@ -5,7 +5,7 @@ import { PLATFORM_BRAND, useBusinessName, useLogo, useLogoSrc, useShellBrand } f
 import { icons } from '../../components/icons';
 import { retail } from '../../api/retail';
 import { ALL_BRANCHES, branchLabel, branchLabelParts, initialBranch, loadBranch, middleCut, saveBranch } from '../../auth/branch';
-import { usePath, useSaid } from './covers';
+import { usePath, useEveryShop, useSaid } from './covers';
 import { allOf, placesWord } from './covers-words';
 import { alwaysCovers } from './page-scope';
 import { useToast } from './retail/toast';
@@ -242,7 +242,8 @@ export function MenuShop({ me, branch, role, onChoose, tour }: { me: Me; branch:
   const business = useBusinessName();
   const branches = me.branches ?? [];
   const path = usePath();
-  const always = alwaysCovers(me, path, useSaid(path));
+  const said = useSaid(path);
+  const always = useEveryShop(path) ?? alwaysCovers(me, path, said);
   const choices = always ? 0 : branches.length + (me.all_branches ? 1 : 0);
   const name = always ?? (active ? branchLabel(active) : branch === ALL_BRANCHES ? allOf(placesWord(me)) : choices > 1 ? 'Choose a branch' : '');
   // The code follows the last word and always shows; a name too long for two lines is cut in its middle (issues #1505, #1526).

@@ -470,13 +470,13 @@ export const cashSummaryPage: Tour = {
   // Version 3: a day that looks wrong has one small Why? beside its name (issue #1146). Version 4: shop, year, month and day,
   // each row with its totals, a day opening onto its lines (issue #1164), the Why? kept on the day's card.
   // Version 5: the days are one button beside the title (issue #1507). Version 6: it opens on today, and Close the day is at the
-  // bottom (issue #1511).
-  version: 6,
+  // bottom (issue #1511). Version 7: says no days it opens on, since the business chooses how its reports open (issue #1861).
+  version: 7,
   audience: (me) => held(me, CASHBOOK_READ),
   autoStart: false,
   page: '/staff/retail/cash-summary',
   steps: [
-    step({ id: 'window', target: 'cash-window', title: 'Choose the days', body: 'It opens on today. Tap here for yesterday, the last 7 days or any other days.' }),
+    step({ id: 'window', target: 'cash-window', title: 'Choose the days', body: 'Tap here for today, yesterday, the last 7 days or any other days.' }),
     step({ id: 'days', target: 'cash-days', title: 'The cash of the day', body: 'The big figure is the cash that should be in the shop. Under it are the money in and the money out, line by line. With more days or shops each is one row: tap it to open it, and Back goes up one level. A day that looks wrong says so and has Why? to show the likely causes.' }),
     step({ id: 'close', target: 'cash-close-day', needs: [TILL], optional: true, title: 'Close the day', body: 'In the evening, tap Close the day to see what is left to do.' }),
   ],

@@ -759,6 +759,7 @@ const READ_BY_THE_PAGE: Record<string, Record<string, string>> = {
   'areas/staff/retail/prices-to-check.tsx': { delivery: 'a filter' },
   'areas/staff/retail/quick-add.tsx': { name: 'the name to start a new item with' },
   'areas/staff/retail/remembered.ts': { days: 'a filter' },
+  'areas/staff/retail/reports-open.ts': { as: 'the flat list for the visit, no record' },
   'areas/staff/retail/restock.tsx': { again: 'a record: in RECORD_IN_QUERY', edit: 'a record: in RECORD_IN_QUERY' },
   'areas/staff/retail/restocks.tsx': { show: 'a filter' },
   'areas/staff/retail/sale-pictures.tsx': { pick: 'how items are shown' },
