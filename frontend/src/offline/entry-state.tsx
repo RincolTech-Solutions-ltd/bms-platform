@@ -123,6 +123,9 @@ function usedWords(item: OutboxItem, users: number, here: boolean): string {
   return `${users === 1 ? '1 sale or entry on this phone uses' : `${users} sales and entries on this phone use`} this ${what}, so it cannot be ${here ? 'discarded' : 'changed'} before it is sent.`;
 }
 
+/** The form of the entry has its draft under the shop of the entry, so it opens only with that shop in use. */
+export const formIsOfShop = (item: OutboxItem): boolean => item.entry?.kind === 'stocktake' || item.entry?.fix?.draftName.split(':').includes(item.branchId) === true;
+
 /**
  * The state, and what its maker can do. A refused entry: Fix (its form opens on it, with a new key), Send again, or Discard (asked first). One that was
  * never sent (issue #1741): Fix or Discard, and any other one that waits says why not. While it is fixed it stays
@@ -203,7 +206,7 @@ export function EntryState({ item, onFixed, inPlace = false }: { item: OutboxIte
    * #1806). So it is asked before anything else whether its shop can be in use; when not, the entry says why and stays as it is (issue #1815). The shop is
    * switched only as the form opens, so a Fix that opens none leaves the person where they are.
    */
-  const ofShop = item.entry?.kind === 'stocktake' || fix?.draftName.split(':').includes(item.branchId) === true;
+  const ofShop = formIsOfShop(item);
   const elsewhere = ofShop && staff !== null && staff.branch !== item.branchId;
   const mayOpen = (): boolean => {
     const why = !elsewhere ? null : !(staff.me.branches ?? []).some((b) => b.id === item.branchId) ? 'gone' : staff.branchHeld?.() ? 'held' : null;
@@ -277,13 +280,14 @@ export function EntryState({ item, onFixed, inPlace = false }: { item: OutboxIte
       if (begun !== false) setNotChanged(true);
       return;
     }
+    const staysHere = item.entry?.kind === 'advance' && !reused;
     // The tab has it before it leaves the phone, so an app that dies in between, or a phone with no room, never loses it. No form reads it before `open`.
-    const key = keepForFix(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft, undefined, undefined, day);
+    const key = keepForFix(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft, undefined, undefined, day, staysHere ? undefined : item.id);
     if (key === null) return setNotChanged(true);
     holdDraft(fix.draftName);
     // A refused advance stays in the outbox while it is fixed (ADR-154), so a repayment kept after it keeps waiting; its form
     // saves the fixed one under the same temporary id and takes this one off then.
-    if (item.entry?.kind === 'advance' && !reused) return inItsShop() ? open(true) : dropHeldDraft(fix.draftName);
+    if (staysHere) return inItsShop() ? open(true) : dropHeldDraft(fix.draftName);
     busy.current = true;
     // One put right or discarded in another tab opens no form, so the shop stays. The others leave the phone only once their shop is in use: after it there
     // is no row left to say why no form opened.

@@ -37,7 +37,7 @@ import { showDate } from './transfers';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
-import { newTimeWords, useChanging, useOwnDay } from '../../../offline/being-changed';
+import { newTimeWords, useChanging, useWhenLeft, useOwnDay } from '../../../offline/being-changed';
 import { KeptOnPhone, NotSaved, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave } from '../../../offline/keep-entry';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { keptWords, type Kept } from '../../../offline/entries';
@@ -222,6 +222,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const today = useBusinessToday();
   // Issue #1055 (ADR-152): offline, or when the network drops, the repayment is kept on the phone and dated the day it was made.
   const entries = useEntrySave();
+  useWhenLeft(name, entries.showKept);
   useFromTheTop(entries.kept);
   const canList = holds(me, CASHBOOK_READ);
   // Only advances that still have a balance can be repaid.
