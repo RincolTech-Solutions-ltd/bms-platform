@@ -1077,7 +1077,9 @@ cancellation's end date the business is read only with `subscription_ended`, as 
 The approval mechanism (FR-APR-01 to FR-APR-08) enforces the four-eyes rule. The table
 maps each action to the permission required to request it (maker) and to decide it
 (checker). The checker must be a different user from the maker, enforced by a database
-CHECK constraint as well as the service.
+CHECK constraint as well as the service. What is approved is what the checker could see: the
+version of the subject is compared under the lock the action then works under, so a change saved
+at that very moment ends the request instead of being carried out with it (issue #1838).
 
 | Action type | Maker permission | Checker permission | Threshold applies |
 |---|---|---|---|

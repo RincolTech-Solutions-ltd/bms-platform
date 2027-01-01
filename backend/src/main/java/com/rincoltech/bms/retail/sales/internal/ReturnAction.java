@@ -83,7 +83,7 @@ class ReturnAction implements ApprovalAction {
 
     @Override
     public Optional<Integer> subjectVersion(UUID subjectId) {
-        return sales.find(subjectId, false).map(h -> h.sale().version());
+        return sales.find(subjectId, true).map(h -> h.sale().version());
     }
 
     @Override

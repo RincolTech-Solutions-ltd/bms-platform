@@ -64,12 +64,12 @@ class CollateralReleaseAction implements ApprovalAction {
 
     @Override
     public Optional<Integer> subjectVersion(UUID subjectId) {
-        return repo.find(subjectId).map(CollateralResponse::version);
+        return repo.lock(subjectId).map(CollateralResponse::version);
     }
 
     /**
-     * Checked again here. In practice a custody change between request and approval bumps the
-     * version, so the request goes stale ({@code subject_changed}) before this runs.
+     * Checked again here. In practice a custody change between request and approval bumps the version, which is read
+     * under the item's lock, so the request goes stale ({@code subject_changed}) before this runs.
      */
     @Override
     public void execute(Execution e) {

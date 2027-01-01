@@ -76,3 +76,15 @@ a person's change that the checker has not seen, and the night's recompute is no
 A consequence the checker should know: a pending write-off (or waiver) executes on the loan's balance at
 execution time, which the overnight recompute may have moved since the request; the decision screen
 shows the balance at decision time, and that is what is written off.
+
+## Addendum of 2027-01-01 (issue #1838): the version is read under the lock the action takes
+
+`subjectVersion` runs in the approval's transaction right before `execute`. Read without a lock, a change
+that commits between the two was carried out on the approval of what it replaced: a loan written off after
+a repayment the checker never saw, a sale voided after it moved. So every action that reads a version reads
+it `FOR UPDATE` and takes its locks in the order `execute` takes them (the payment order before the loan, the
+account or the receipt), which adds no new order and so no new deadlock. The request itself is locked first, as
+before; whatever holds the subject and ends a request skips one that is being decided. Left without a lock,
+because `execute` refuses every such change under its own locks: the void of a return (its version moves only
+when it is voided), the allocation and the refund of a held payment (it moves only when it is settled), and the
+actions without a version (an expense, a stock correction, a statement line, a statement fee).
