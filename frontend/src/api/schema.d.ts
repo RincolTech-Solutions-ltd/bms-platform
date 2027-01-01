@@ -28,8 +28,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's own requests, of any branch, that ended stale in the last 7 days because of somebody else and were not asked for again by them, with the reason in decision_note */
+        /** The caller's own requests, of any branch, that ended stale in the last 7 days, not by their own change of the record, and were not asked for again by them, with the reason in decision_note */
         get: operations["listClosedApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own requests that wait now, newest first, in the branches they work at */
+        get: operations["listMyApprovals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -15365,6 +15382,8 @@ export interface components {
         };
         Me: {
             all_branches?: boolean;
+            /** @description True when the user may send something that the approval rules put to a second person, or a request of theirs still waits (issue #1850): the PWA offers My requests only then */
+            asks_approval?: boolean;
             branches?: components["schemas"]["MeBranch"][];
             /**
              * Format: int32
@@ -23641,6 +23660,8 @@ export interface components {
             voided_at?: string;
             /** Format: uuid */
             voided_by?: string;
+            /** @description Issue #1850: what was asked for on this sale and waits for approval now (its deletion, a return, writing it off); on the read of one sale only, absent when nothing waits */
+            waiting?: components["schemas"]["RetailSaleWaiting"][];
             write_off?: components["schemas"]["RetailSaleWriteOffInfo"];
         };
         /** @description Something that changed while a sale was offline (ADR-067) */
@@ -23976,6 +23997,13 @@ export interface components {
             voided_by?: string;
             /** Format: date */
             voided_on?: string;
+        };
+        RetailSaleWaiting: {
+            /** @description retail_sale_void, retail_sale_return or retail_sale_write_off */
+            action_type?: string;
+            /** Format: uuid */
+            approval_id?: string;
+            may_cancel?: boolean;
         };
         /** @description A credit sale whose unpaid part was written off as a loss */
         RetailSaleWriteOffInfo: {
@@ -28137,6 +28165,26 @@ export interface operations {
         };
     };
     listClosedApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPage"];
+                };
+            };
+        };
+    };
+    listMyApprovals: {
         parameters: {
             query?: never;
             header?: never;

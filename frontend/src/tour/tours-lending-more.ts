@@ -632,6 +632,28 @@ export const approvalsPage: Tour = {
   ],
 };
 
+/** Issue #1850: whoever sends something for approval and may not read the approvals. */
+export const myRequestsPage: Tour = {
+  id: 'page-my-requests',
+  version: 1,
+  audience: (me) => me.asks_approval === true && !held(me, APPROVALS_READ),
+  autoStart: false,
+  page: '/staff/my-requests',
+  steps: [
+    {
+      id: 'list',
+      target: 'my-requests-list',
+      title: 'What you sent for approval',
+      body: 'Each request stays here until somebody approves or refuses it. Nothing changes before that. Tap Cancel my request to take it back.',
+    },
+    {
+      id: 'closed',
+      title: 'When a request is closed',
+      body: 'A request that can no longer be done, because something changed since, is closed. It stays at the bottom of this page for 7 days, with the reason.',
+    },
+  ],
+};
+
 export const insightsPage: Tour = {
   id: 'page-insights',
   // Version 2 adds Ask your business (issue #1393).
@@ -1162,7 +1184,7 @@ export const lendingMomoMatchPage: Tour = {
 export const LENDING_MORE_TOURS: readonly Tour[] = [
   savingsPage, savingsProductsPage, savingsAccountPage, savingsStatementPage, memberSavingsPage, memberEditPage, collateralEditPage,
   investmentsPage, investmentNewPage, investmentNewForMemberPage, maturitiesPage, investmentProductsPage, memberInvestmentsPage,
-  investmentPage, certificatePage, staffHomePage, approvalsPage, insightsPage, paymentsPage, unallocatedPage, reconciliationPage, inviteUserPage, reportsPage,
+  investmentPage, certificatePage, staffHomePage, approvalsPage, myRequestsPage, insightsPage, paymentsPage, unallocatedPage, reconciliationPage, inviteUserPage, reportsPage,
   smsSettingsPage, smsWordingPage, smsOptOutsPage, ownTwoStepPage, existingLoansPage, existingLoansImportPage, lendingPerformancePage,
   lendingMomoMatchPage,
 ];

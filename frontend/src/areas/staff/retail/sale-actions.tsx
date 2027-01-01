@@ -300,6 +300,24 @@ export function VoidFormView({ branchName, busy, error, onVoid, onCancel }: {
   );
 }
 
+const ASKED_ON_SALE: Record<string, [you: string, somebody: string]> = {
+  retail_sale_void: ['You asked to delete this sale.', 'Somebody asked to delete this sale.'],
+  retail_sale_return: ['You asked to take goods back on this sale.', 'Somebody asked to take goods back on this sale.'],
+  retail_sale_write_off: ['You asked to write off what is owed on this sale.', 'Somebody asked to write off what is owed on this sale.'],
+};
+
+/** What was asked for on a sale and waits for approval (issue #1850), for everybody who reads it; whoever asked may open their request. */
+export function SaleWaits({ sale }: { sale: Sale }) {
+  return (
+    <>
+      {(sale.waiting ?? []).map((w) => {
+        const asked = ASKED_ON_SALE[w.action_type ?? ''];
+        return asked && <WaitingForApproval key={w.approval_id} title="Waits for approval." what={asked[w.may_cancel ? 0 : 1]} see={w.may_cancel === true && (w.approval_id ?? false)} />;
+      })}
+    </>
+  );
+}
+
 /**
  * Delete a completed sale, the old app's words for a void (retail.sale.void at the sale's branch, issue #830). A credit sale that has had a payment says why it cannot be deleted;
  * returns made against a sale are only known to the server, which refuses with sale_has_returns. Nothing shows for anyone else.
@@ -311,12 +329,12 @@ export function VoidSaleAction({ sale, branchName }: { sale: Sale; branchName?: 
   // Voided, or found already voided: the button stays away until the reloaded sale says Voided.
   const [voided, setVoided] = useState(false);
   // ADR-091: the void waits for an administrator; the sale stays as it is until then, and the button stays away.
-  const [waiting, setWaiting] = useState(false);
+  const [waiting, setWaiting] = useState<string | null>(null);
   const sending = useRef(false);
   const send = useMutation({
     mutationFn: (reason: string) => retail.voidSale(sale.id ?? '', reason),
     onSuccess: (outcome) => {
-      if (isWaiting(outcome)) setWaiting(true);
+      if (isWaiting(outcome)) setWaiting(outcome.approval_id ?? '');
       else setVoided(true);
       setOpen(false);
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
@@ -332,7 +350,9 @@ export function VoidSaleAction({ sale, branchName }: { sale: Sale; branchName?: 
     onSettled: () => { sending.current = false; },
     meta: { success: (outcome: object) => (isWaiting(outcome) ? null : `${sale.sale_no ? `Sale ${sale.sale_no}` : 'Sale'} deleted, stock put back`), what: `The deletion of ${sale.sale_no ? `sale ${sale.sale_no}` : 'the sale'}`, doneCode: 'sale_voided' },
   });
-  if (waiting) return <WaitingForApproval what="Deleting this sale waits for an administrator." />;
+  if (waiting !== null) return <WaitingForApproval what="Deleting this sale waits for an administrator." see={waiting || true} />;
+  // Asked for before this page was opened: its top says so (SaleWaits), and the button stays away as long (issue #1850).
+  if ((sale.waiting ?? []).some((w) => w.action_type === 'retail_sale_void')) return <p className="hint">Deleting this sale waits for approval.</p>;
   if (sale.status !== 'completed' || voided || !holdsAt(me, SALE_VOID, sale.branch_id)) return null;
   const blocked = voidBlocked(sale);
   if (blocked) return <p className="hint" data-testid="void-blocked">{blocked}</p>;

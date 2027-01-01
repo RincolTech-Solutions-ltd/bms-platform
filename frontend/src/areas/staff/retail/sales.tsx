@@ -42,7 +42,7 @@ import { GroupBy } from './sales-group-by';
 import { AmountGroups } from './sales-amount-groups';
 import { useSalesVariantLevel } from './catalogue-variants';
 import type { Read } from '../../../offline/kept-money';
-import { PaySaleAction, PaymentsNotSaved, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
+import { PaySaleAction, PaymentsNotSaved, SaleWaits, VoidSaleAction, WriteOffSaleAction } from './sale-actions';
 import { EditSaleAction } from './edit-sale';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { PickMenu } from '../../../app/ui/PickMenu';
@@ -320,6 +320,7 @@ export function OpenSale({ id, onClose, page = false, titled = page, leave }: {
         !noCopy && <Problem error={shownError(sale)} />
       )}
       {!sale.data && (noCopy || !sale.isPending) && <PaymentsNotSaved saleId={id} />}
+      {live && <SaleWaits sale={sale.data!} />}
       {sale.data && (
         <SaleDetail sale={sale.data} today={today} branchName={nameOf(sale.data.branch_id)} titled={titled}>
           {live ? <PaySaleAction sale={sale.data} read={sale} /> : <PaymentsNotSaved saleId={sale.data.id} />}

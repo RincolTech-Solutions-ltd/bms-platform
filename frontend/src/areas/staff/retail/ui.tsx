@@ -76,17 +76,19 @@ export const requestAnchor = (approvalId: string): string => `approval-${approva
 
 /**
  * What the person who asked sees while a void, a stock correction or an expense waits for an administrator (issue #343, ADR-091
- * decision 9): nothing changed yet, an administrator was told, and the request is on Approvals, where they can see or cancel it.
+ * decision 9): nothing changed yet, an administrator was told, and the request is on Approvals or My requests, where they can see or cancel it.
  * A neutral note, not a success: the action has not happened. On a record everybody opens (a purchase order, issue #1811) `title`
  * says that it waits, `who` who may approve it, and `see` is the request to open: false for somebody who may not see it.
+ * Whoever may not read the approvals finds it on My requests (issue #1850).
  */
 export function WaitingForApproval({ what, title = 'Sent for approval.', who = 'Nothing changes until an administrator approves it.', see = true }: { what: string; title?: string; who?: ReactNode; see?: boolean | string }) {
+  const mayRead = (useOptionalStaff()?.me.permissions ?? []).includes('core.approvals.read');
   return (
     <div role="status" className="alert alert-info stack" data-testid="approval-waiting">
       <p>
         <strong>{title}</strong> {what} {who}
       </p>
-      {see !== false && <Link to="/staff/approvals" hash={typeof see === 'string' ? requestAnchor(see) : undefined} className="link-row">See it, or cancel it, on Approvals</Link>}
+      {see !== false && <Link to={mayRead ? '/staff/approvals' : '/staff/my-requests'} hash={typeof see === 'string' ? requestAnchor(see) : undefined} className="link-row">See it, or cancel it, on {mayRead ? 'Approvals' : 'My requests'}</Link>}
     </div>
   );
 }

@@ -8,7 +8,6 @@ import com.rincoltech.bms.core.approvals.internal.ApprovalRulesController.RulesV
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.tenancy.ApprovalRuleStore;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
-import com.rincoltech.bms.core.tenancy.TenantModules;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
@@ -37,7 +36,6 @@ class ApprovalRulesService {
 
     private final ApprovalService approvals;
     private final ApprovalRuleStore store;
-    private final TenantModules modules;
     private final CurrentTenant tenant;
     private final AuditLog audit;
     private final ApplicationEventPublisher events;
@@ -45,13 +43,11 @@ class ApprovalRulesService {
     ApprovalRulesService(
             ApprovalService approvals,
             ApprovalRuleStore store,
-            TenantModules modules,
             CurrentTenant tenant,
             AuditLog audit,
             ApplicationEventPublisher events) {
         this.approvals = approvals;
         this.store = store;
-        this.modules = modules;
         this.tenant = tenant;
         this.audit = audit;
         this.events = events;
@@ -149,10 +145,9 @@ class ApprovalRulesService {
 
     /** The actions of the modules the business uses, as the screen lists them: lending first, then retail, in label order. */
     private List<ApprovalAction> listed() {
-        return approvals.actions().stream()
+        return approvals
+                .inUse()
                 .filter(ApprovalAction::listed)
-                .filter(a -> modules.isEnabled(moduleOf(a)))
-                .filter(ApprovalAction::offered)
                 .sorted(Comparator.comparing(ApprovalRulesService::moduleOf).thenComparing(ApprovalAction::label))
                 .toList();
     }

@@ -96,7 +96,7 @@ describe('the approvals inbox action column', () => {
   });
   it('names the new retail approvals in words', () => {
     show('retail_sale_void');
-    expect(document.body.textContent).toBe('Void a sale');
+    expect(document.body.textContent).toBe('Delete a sale');
   });
   it('keeps the type of an action it does not know', () => {
     show('test_action');
@@ -166,27 +166,15 @@ describe('the person\'s own requests that were closed (issue #1835)', () => {
     expect(said.textContent).toContain(`${words}, UGX 120,000, 9 Oct 2026, 01:30. ${decision_note}`);
     expect(said.textContent).not.toMatch(/again/i);
   });
-  it('is all that somebody without the approvals sees, and the queue is not asked for', async () => {
-    closed = [one({ action_type: 'retail_expense', decision_note: 'This category or item is switched off.' })];
-    page({ permissions: [] });
-    await region();
-    expect(pendingAsked).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Nothing waiting|Could not load/)).toBeNull();
-    expect(document.querySelector('table')).toBeNull();
-    cleanup();
-    closed = [];
-    page({ permissions: [] });
-    expect(await screen.findByText(/^Nothing to show\./)).toBeTruthy();
-  });
   it('leads to the order for whoever may open it', async () => {
     closed = [one({ action_type: 'retail_purchase_order', subject_id: 'po-1', decision_note: 'The order was cancelled.' })];
-    const buyer = { permissions: ['retail.purchase.create'], module_capabilities: { retail: ['purchasing'] } } as unknown as Me;
+    const buyer = { permissions: ['core.approvals.read', 'retail.purchase.create'], module_capabilities: { retail: ['purchasing'] } } as unknown as Me;
     const root = createRootRoute({ component: () => <StaffContext.Provider value={{ me: buyer, branch: 'b1' }}><Approvals /></StaffContext.Provider> });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) });
     render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
     expect((await screen.findByRole('link', { name: 'Open the order' })).getAttribute('href')).toBe('/staff/retail/purchase-orders/po-1');
     cleanup();
-    page({ permissions: [] });
+    page();
     await region();
     expect(screen.queryByText('Open the order')).toBeNull();
   });

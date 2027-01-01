@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useOnline } from '../../offline/offline-context';
 import { NeedsInternet } from '../../offline/keep-entry';
-import { Link, createLazyRoute } from '@tanstack/react-router';
+import { Link, Navigate, createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { showWhen } from '../../api/business-day';
 import { type Approval, api, getApproval, listClosedApprovals, listPendingApprovals, problemOf } from '../../api/client';
@@ -28,7 +28,7 @@ import { requestAnchor } from './retail/ui';
 
 /** Each action in words, as the checker decides it (issue #343): the action type stays only for one this screen does not know. */
 export const ACTION_WORDS: Record<string, string> = {
-  retail_sale_void: 'Void a sale',
+  retail_sale_void: 'Delete a sale',
   retail_stock_correction: 'Correct a stock quantity',
   retail_expense: 'Record an expense',
   retail_sale_return: 'Take goods back from a customer',
@@ -207,19 +207,14 @@ export function Row({ item, id }: { item: Approval; id: string }) {
   );
 }
 
-/**
- * The person's own requests that somebody else's change closed (issue #1835): what happened, and no advice to ask again, since it may be
- * done already. `alone` is the page of somebody who may not open the approvals themselves.
- */
-function Closed({ alone }: { alone?: boolean }) {
-  const closed = useQuery({ queryKey: ['approvals', 'closed'], queryFn: listClosedApprovals });
+/** The person's own requests that were closed without an answer, newest first. */
+export const useClosedRequests = () => useQuery({ queryKey: ['approvals', 'closed'], queryFn: listClosedApprovals });
+
+/** Each request of the person's own that was closed (issue #1835): what happened, and no advice to ask again, since it may be done already. */
+export function Closed() {
+  const closed = useClosedRequests();
   const items = closed.data?.items ?? [];
-  if (items.length === 0) {
-    if (!alone) return null;
-    if (closed.isPending) return <SkeletonList label="Loading your requests" />;
-    if (closed.isError) return <p role="alert" className="alert alert-danger">Could not load your requests.</p>;
-    return <EmptyState title="Nothing to show.">When a request of yours is closed before it is approved, this page says why.</EmptyState>;
-  }
+  if (items.length === 0) return null;
   return (
     <section aria-label="Your requests that were closed">
       <h2>Your requests that were closed</h2>
@@ -240,16 +235,11 @@ function Closed({ alone }: { alone?: boolean }) {
   );
 }
 
-/** Whoever asks for something may read why it was closed; the queue itself needs the right to read approvals (issue #1835). */
+/** The queue needs the right to read approvals. Whoever only asks has a page of their own requests (issue #1850), where an older notice leads too. */
 export function Approvals() {
   const { me } = useStaff();
   if ((me.permissions ?? []).includes('core.approvals.read')) return <Queue />;
-  return (
-    <main>
-      <PageTitle title="Approvals" />
-      <Closed alone />
-    </main>
-  );
+  return <Navigate to="/staff/my-requests" hash={hashId(window.location.hash)} replace />;
 }
 
 function Queue() {

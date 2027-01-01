@@ -764,11 +764,12 @@ version 2).
 | Method | Path | Permission | Notes |
 |---|---|---|---|
 | GET | `/approvals` | `core.approvals.read` | `?status=pending&action_type=...`; returns only requests the principal may decide or made; each item carries `checker_notice` when the request has a sentence the checker must read (an allocation that creates a credit balance, ADR-035 decision 51), only for a principal who may decide it; the list shows the sentence as requested, the detail works it out again. FR-APR-05 |
-| GET | `/approvals/closed` | none, staff only | The caller's own requests, of any branch, that ended `stale` in the last 7 days because of somebody else and were not asked for again by them, with the reason in `decision_note` and no payload (issue #1835). Nobody else's ever. FR-APR-08 |
+| GET | `/approvals/mine` | none, staff only | The caller's own requests that wait now, newest first, in the branches they work at, without payload (issue #1850). Nobody else's ever. FR-APR-05 |
+| GET | `/approvals/closed` | none, staff only | The caller's own requests, of any branch, that ended `stale` in the last 7 days, not by their own change of the record, and were not asked for again by them, with the reason in `decision_note` and no payload (issue #1835). Nobody else's ever. FR-APR-08 |
 | GET | `/approvals/{approval_id}` | `core.approvals.read` | Includes payload snapshot and subject summary |
 | POST | `/approvals/{approval_id}/approve` | `core.approvals.read`, then the action type's checker permission in the request's branch (chapter 8 section 8.4) | Executes the action in the same transaction. FR-APR-06 |
 | POST | `/approvals/{approval_id}/reject` | same | `{note}` required |
-| POST | `/approvals/{approval_id}/cancel` | `core.approvals.read`, maker only | FR-APR-07 |
+| POST | `/approvals/{approval_id}/cancel` | none, staff only, and the maker only | Somebody else's is 404, or 403 for who may decide it; one of a branch the maker no longer works at is 404. An approval saved first answers 409 `invalid_status_transition` with what came first, and the other way round (issue #1850). FR-APR-07 |
 
 Approval requests are made by each module's own endpoint for the action (for example the
 disbursement request), which calls the approvals module (ADR-015); there is no generic create

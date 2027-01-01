@@ -31,6 +31,7 @@ export interface Feature {
 /** The everyday words of each screen, by its path. A screen with none is still found by its name and hint. */
 export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff': ['home', 'dashboard', 'start', 'today'],
+  '/staff/my-requests': ['approval', 'waiting', 'sent for approval', 'cancel my request', 'pending', 'refused'],
   '/staff/approvals': ['approve', 'approval', 'inbox', 'pending', 'second person'],
   '/staff/setup/approvals': ['approval rules', 'approval limit', 'second person', 'maker checker', 'threshold'],
   '/staff/lending': ['loan', 'borrow', 'borrower', 'application', 'repayment', 'disburse'],

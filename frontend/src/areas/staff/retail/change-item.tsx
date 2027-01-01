@@ -206,6 +206,8 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const wholesalePrices = mayWholesale ? pricesToSend(wholesaleTyped, wholesaleIds) : [];
   const [pressed, setPressed] = useState(false);
   const [parts, setParts] = useState<Part[]>([]);
+  /** The request a quantity sent for approval waits under, so the note leads to it (issue #1850). */
+  const [asked, setAsked] = useState<string>();
   const [similar, setSimilar] = useState<SimilarProduct[] | null>(null);
   const [exists, setExists] = useState<ExistingItem | null>(null);
   const [accepted, setAccepted] = useState('');
@@ -283,6 +285,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
         delete lost.current.qty;
         if (isWaiting(answer)) {
           done.push({ of: 'qty', as: 'waits', words: `The quantity at ${shopName} stays ${qtyWords(held, unit)}. Changing it to ${qtyWords(qty, unit)} waits for an administrator.` });
+          setAsked(answer.approval_id);
           setQty(showQty(held));
           setReason('');
         } else {
@@ -428,7 +431,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
           {notKnown.length > 0 && <p><strong>Not known yet:</strong> <Amounts>{notKnown.join('. ')}</Amounts>. <Reach>The internet dropped before the answer came. Tap Save to check.</Reach></p>}
         </div>
       )}
-      {waits.length > 0 && <WaitingForApproval what={waits.join(' ')} />}
+      {waits.length > 0 && <WaitingForApproval what={waits.join(' ')} see={asked ?? true} />}
       {!offline && branchId === null && shops.length > 1 && (
         <div>
           <label htmlFor={`${id}-shop`}>Which shop is the quantity of?</label>

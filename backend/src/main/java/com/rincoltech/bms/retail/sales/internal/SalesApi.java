@@ -278,6 +278,16 @@ final class SalesApi {
         }
     }
 
+    /** @param mayCancel whether the caller asked for it, so may cancel it */
+    @Schema(name = "RetailSaleWaiting")
+    record SaleWaiting(
+            UUID approvalId,
+
+            @Schema(description = "retail_sale_void, retail_sale_return or retail_sale_write_off")
+            String actionType,
+
+            boolean mayCancel) {}
+
     @Schema(name = "RetailSale")
     record Sale(
             UUID id,
@@ -349,7 +359,14 @@ final class SalesApi {
                     description =
                             "Issue #1509: the name of who made the sale, or of an imported sale's old seller; present only where"
                                     + " created_by is")
-            String sellerName) {
+            String sellerName,
+
+            @JsonInclude(JsonInclude.Include.NON_EMPTY)
+            @Schema(
+                    description =
+                            "Issue #1850: what was asked for on this sale and waits for approval now (its deletion, a return, writing it"
+                                    + " off); on the read of one sale only, absent when nothing waits")
+            List<SaleWaiting> waiting) {
 
         /** Issue #1509: the same sale, with the name of who made it. */
         Sale withSellerName(String name) {
@@ -386,7 +403,8 @@ final class SalesApi {
                     device,
                     hasReceiptPhoto,
                     edit,
-                    name);
+                    name,
+                    waiting);
         }
 
         // JUSTIFICATION-A3: the lead's decision on #846 reads the photo through a port; the sale is marked after.
@@ -425,7 +443,8 @@ final class SalesApi {
                     device,
                     has,
                     edit,
-                    sellerName);
+                    sellerName,
+                    waiting);
         }
 
         Sale withDevice(Device d) {
@@ -462,7 +481,8 @@ final class SalesApi {
                     d,
                     hasReceiptPhoto,
                     edit,
-                    sellerName);
+                    sellerName,
+                    waiting);
         }
 
         // JUSTIFICATION-A3: the same positional copy the two methods above make; the edit link is set after the read.
@@ -501,7 +521,8 @@ final class SalesApi {
                     device,
                     hasReceiptPhoto,
                     e,
-                    sellerName);
+                    sellerName,
+                    waiting);
         }
 
         // JUSTIFICATION-A3: the same positional copy the methods above make; issue #1277 marks the lines after the
@@ -541,7 +562,48 @@ final class SalesApi {
                     device,
                     hasReceiptPhoto,
                     edit,
-                    sellerName);
+                    sellerName,
+                    waiting);
+        }
+
+        // JUSTIFICATION-A3: the same positional copy the methods above make; what waits is read after the sale.
+        /** Issue #1850: the same sale, with what waits for approval on it. */
+        Sale withWaiting(List<SaleWaiting> asked) {
+            return new Sale(
+                    id,
+                    saleNo,
+                    branchId,
+                    saleDate,
+                    paymentMethod,
+                    customerId,
+                    buyerName,
+                    buyerContact,
+                    dueDate,
+                    status,
+                    currency,
+                    totalMinor,
+                    paidMinor,
+                    balanceMinor,
+                    costTotalMinor,
+                    profitMinor,
+                    priceListId,
+                    priceList,
+                    lines,
+                    historical,
+                    createdAt,
+                    createdBy,
+                    voidedAt,
+                    voidedBy,
+                    voidReason,
+                    version,
+                    writeOff,
+                    countedWhenPaid,
+                    deliveryFeeOwedMinor,
+                    device,
+                    hasReceiptPhoto,
+                    edit,
+                    sellerName,
+                    asked);
         }
     }
 
