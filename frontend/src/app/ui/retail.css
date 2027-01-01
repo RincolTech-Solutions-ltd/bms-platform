@@ -661,6 +661,17 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   width: 0;
 }
 
+/* The number and a word such as "Held, not costed" left the name two letters on a small phone: without room for a readable part of it they go below.
+   The name takes what it needs of the line first, and what is left is for the shop. */
+.record-look {
+  flex-wrap: wrap;
+}
+
+.record-look > .record-name {
+  flex: 1000 1 6rem;
+  max-width: max-content;
+}
+
 /* Large text: the number goes under the name, which then has the line to itself. */
 @container (max-width: 18.5rem) {
   .record-title {
@@ -1472,6 +1483,21 @@ th[scope='rowgroup'] .cat-head {
 .rt-trail-line > .rt-group-trail {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* Issue #1861: what the level on screen is, over rows that are a name and an amount alone. */
+.rt-level-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-3);
+  margin: 0 0 var(--space-2);
+}
+
+.rt-level-head > h2 {
+  margin: 0;
+  font-size: var(--text-base);
 }
 
 /* The Cash summary's level rows (issue #1164): cash in, cash out and expected under the name, each with its word, wrapping

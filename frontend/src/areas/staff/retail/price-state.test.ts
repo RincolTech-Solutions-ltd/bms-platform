@@ -79,8 +79,9 @@ describe('what the form says about the price', () => {
     expect(receiptNote(line({ source: 'override', price_list: 'Wholesale', break_min_qty: '0.000', resolved_unit_price_minor: 90, override_reason: 'Loyal buyer' }), money)).toBe(
       'Price changed from UGX 90 (Price list Wholesale): Loyal buyer',
     );
-    expect(receiptNote(line({ source: 'order_agreed', price_list_id: 'l1', price_list: 'Wholesale', break_min_qty: '0.000', resolved_unit_price_minor: 90 }), money)).toBe('Price agreed on the order (today UGX 90)');
-    expect(receiptNote(line({ source: 'order_agreed', resolved_unit_price_minor: 100 }), money)).toBe('Price agreed on the order (retail price today UGX 100)');
+    // Issue #1820: the list is the one the price was agreed at, and the figure is the price of today, whoever gives it.
+    expect(receiptNote(line({ source: 'order_agreed', price_list_id: 'l1', price_list: 'Wholesale', break_min_qty: '0.000', resolved_unit_price_minor: 90 }), money)).toBe('Price agreed on the order, Price list Wholesale (today UGX 90)');
+    expect(receiptNote(line({ source: 'order_agreed', resolved_unit_price_minor: 100 }), money)).toBe('Price agreed on the order (today UGX 100)');
   });
 });
 

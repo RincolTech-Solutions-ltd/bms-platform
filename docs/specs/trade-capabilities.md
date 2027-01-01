@@ -72,7 +72,8 @@ owner switched it off): My stock shows every shop's quantity of each item to eve
 `own_shop_stock_only`, so an open page learns of it (issue #1540). A profile never
 changes it either. And it holds `low_stock_level` (issue #1125, ADR-165; whole, 0 to 100,000, default 10): an item with no level
 of its own is low at this many or fewer on the stock lists, Home, the dashboard and the sale screen; at 0 such an item is low
-only when out of stock. A profile never changes it.
+only when out of stock. A profile never changes it. And it holds `reports_open` (issue #1861, ADR-259; `days`, the default, or `levels`): how
+the dated reports of the business open (FR-RET-158 names them); while it is `levels`, `/me` lists `reports_by_levels`. A profile never changes it.
 
 ### 1.2 The tenant profile switch: the kind of business
 
@@ -510,7 +511,9 @@ documents slice is on main). The choices the design left open:
    maker), and a request goes stale when the draft is edited meanwhile: at once, by the edit itself (issue #1811), as it does when the
    order is cancelled, so the draft can be sent again without waiting for a checker. While a request waits the order says so to
    everybody who may read it (`pending_approval_id`), and whether the reader may decide it is worked out by the approvals module, never
-   guessed by the page; the approval reads the order's version with the order locked, so a change being saved at that moment is found and never sent; a second send is refused in plain words (409 `order_waits_for_approval`). With no threshold set there is no checker: the default
+   guessed by the page; the approval reads the order's version with the order locked, so a change being saved at that moment is found and never sent; a second send is refused in plain words (409 `order_waits_for_approval`).
+   A refused order says by whom and why (`refused`) while its version is the one that was refused; a change or a cancel tells the approvers
+   and whoever asked, once, and whoever asked reads why on the order (`request_closed`); the list and the Excel file know `waits_for_approval` as a state, never stored (issue #1835). With no threshold set there is no checker: the default
    is open, as for customer returns, and the purchasing settings screen says so. The checker is none of the people who made the order: the author (`created_by`), the last
    editor (`updated_by`, recorded on every draft edit and fixed once sent) and the sender; the approvals module excludes the
    sender and the action's `conflictedDeciders` the other two, so whoever wrote a draft cannot approve it after a colleague

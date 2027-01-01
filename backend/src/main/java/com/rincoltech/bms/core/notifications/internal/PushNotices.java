@@ -115,6 +115,11 @@ class PushNotices {
         return switch (audience) {
             case PushNotice.Holders h -> holders(h, ON_THE_ROAD.contains(template));
             case PushNotice.BranchStaff b -> branchStaff(b);
+            case PushNotice.AllBut but -> {
+                List<UUID> out = new ArrayList<>(recipients(template, but.of()));
+                out.remove(but.userId());
+                yield out;
+            }
             case PushNotice.AnyOf any -> {
                 Set<UUID> out = new LinkedHashSet<>();
                 for (PushNotice.Audience part : any.parts()) {

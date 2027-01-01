@@ -1,0 +1,7 @@
+{
+  "text": "A purchase order that was refused says who refused it and why.",
+  "to": "/staff/retail/purchase-orders",
+  "module": "retail",
+  "capability": "purchasing",
+  "needs": ["retail.purchase.create"]
+}

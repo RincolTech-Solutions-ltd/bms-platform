@@ -380,8 +380,7 @@ class ExistingLoanService {
                     "go_live_changed",
                     "Go-live date changed",
                     "The go-live date is now " + DayWords.of(live) + ", not " + DayWords.of(f.goLiveOn())
-                            + " as when the loan was recorded. This request is closed; ask for approval again to check"
-                            + " the loan against the new date.",
+                            + " as when the loan was recorded.",
                     Map.of());
         }
         // The member or the product may have changed while the request waited: the form's checks hold at approval too.

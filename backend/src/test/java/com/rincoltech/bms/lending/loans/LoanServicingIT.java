@@ -1049,6 +1049,10 @@ class LoanServicingIT extends LoanFixtures {
         ResponseEntity<JsonNode> d = decide(approval, manager, managerPerms);
         assertThat(d.getStatusCode()).as("%s", d.getBody()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(d.getBody().get("code").asString()).isEqualTo("collateral_facts_changed");
+        assertThat(d.getBody().get("detail").asString())
+                .isEqualTo(
+                        "An item that secured this loan can no longer be put back on it, which the request did not say, so"
+                                + " nothing was reversed.");
         assertThat(d.getBody().get("collateral_not_restored_on_reopen").toString())
                 .contains(s[1]);
         assertThat(loan(s[0]).get("status").asString())

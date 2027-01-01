@@ -2,10 +2,12 @@ import { qtyWords } from './units-state';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
-import { RETAIL_CURRENCY, businessToday, retail, type SupplierBillMatch } from '../../../api/retail';
+import { RETAIL_CURRENCY, retail, type SupplierBillMatch } from '../../../api/retail';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { ClearForm, SentEarlier } from './clear-form';
-import { usePersistedDraft } from './idempotency';
+import { CheckDay } from './cash-ui';
+import { useDayDraft } from './idempotency';
 import { MIN_REASON } from './account-state';
 import {
   billLineProblem, billLinesFrom, billLineTotal, billLinesTotal, billProblem, blankBill, buildBillRequest, invoiceSentence, matchKey, matchReady, ticked,
@@ -97,7 +99,7 @@ function BillLineCard({ line, index, onChange }: { line: BillLineForm; index: nu
 }
 
 /** The whole form, controlled by the page so a draft survives a reload. */
-export function BillFormView({ form, suppliers, loadingLines, match, checking, matchError, busy, error, onChange, onSubmit }: {
+export function BillFormView({ form, askDay = false, suppliers, loadingLines, match, checking, matchError, busy, error, onChange, onSubmit }: {
   form: BillForm;
   suppliers: SupplierOption[];
   loadingLines?: boolean;
@@ -106,6 +108,8 @@ export function BillFormView({ form, suppliers, loadingLines, match, checking, m
   matchError?: unknown;
   busy?: boolean;
   error?: unknown;
+  /** The form asks to look at its day (`useDayDraft`). */
+  askDay?: boolean;
   onChange: (form: BillForm) => void;
   onSubmit: () => void;
 }) {
@@ -137,6 +141,7 @@ export function BillFormView({ form, suppliers, loadingLines, match, checking, m
         <label htmlFor="bill-ref">Supplier&apos;s invoice number</label>
         <input id="bill-ref" value={form.supplierRef} maxLength={60} onChange={(e) => onChange({ ...form, supplierRef: e.target.value })} />
         <DateField id="bill-date" label="Invoice date" value={form.billDate} onChange={(v) => onChange({ ...form, billDate: v })} />
+        {askDay && <CheckDay day={form.billDate} />}
         <DateField id="bill-due" label="Due on" value={form.dueDate} onChange={(v) => onChange({ ...form, dueDate: v })} />
         <label htmlFor="bill-total">Invoice total, as printed</label>
         <MoneyAmountInput id="bill-total" value={form.total} onChange={(v) => onChange({ ...form, total: v })} />
@@ -179,11 +184,11 @@ export function SupplierBillNewPage() {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const navigate = useNavigateHere();
-  const { key, draft, setDraft, finish, discard } = usePersistedDraft<BillForm>(`supplier-bill:${me.user_id ?? ''}`, blankBill(businessToday()));
+  const { key, draft, finish, discard, sending, filled, keep, dayNow, askDay } = useDayDraft<'billDate', BillForm>(`supplier-bill:${me.user_id ?? ''}`, 'billDate', blankBill(''));
   const suppliers = useSuppliers(draft.supplierId);
   const unbilled = useQuery({ queryKey: ['retail', 'unbilled-receipts', draft.supplierId], queryFn: () => retail.unbilledReceipts(draft.supplierId), enabled: draft.supplierId !== '' });
   // Until the person ticks or types, the lines are the supplier's own unbilled goods; the first change keeps the whole form.
-  const form: BillForm = draft.lines.length === 0 && unbilled.data && draft.supplierId !== '' ? { ...draft, lines: billLinesFrom(unbilled.data.items ?? []) } : draft;
+  const form = filled(draft.lines.length === 0 && unbilled.data && draft.supplierId !== '' ? { ...draft, lines: billLinesFrom(unbilled.data.items ?? []) } : draft);
   const key2 = matchReady(form) ? matchKey(form) : '';
   const settledKey = useSettled(key2, 400);
   const match = useQuery({
@@ -195,21 +200,24 @@ export function SupplierBillNewPage() {
   });
   const checking = key2 !== '' && (key2 !== settledKey || match.isFetching);
   const shown = key2 === '' ? undefined : match.data;
-  const save = useMutation({
+  const what = `The invoice${form.supplierRef.trim() ? ` ${form.supplierRef.trim()}` : ''} from ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}`;
+  const save = useOnTime(useMutation({
+    onMutate: sending,
     mutationFn: () => retail.createSupplierBill(buildBillRequest(form), key),
     onSuccess: (bill) => {
       finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/supplier-bills/$billId', params: { billId: bill.id ?? '' } });
     },
-    meta: { success: (bill: { bill_no?: string }) => (bill?.bill_no ? `Supplier invoice ${bill.bill_no} saved` : 'Supplier invoice saved'), what: `The invoice${form.supplierRef.trim() ? ` ${form.supplierRef.trim()}` : ''} from ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}`, key },
-  });
+    meta: { success: (bill: { bill_no?: string }) => (bill?.bill_no ? `Supplier invoice ${bill.bill_no} saved` : 'Supplier invoice saved'), what, key },
+  }), { dayNow, what });
   return (
     <Gate screen="supplierBills" title="New supplier invoice">
       <SentEarlier formKey={key} />
       <Hint>Record an invoice against goods you have already received. Use the number, the dates and the total printed on the invoice.</Hint>
       <BillFormView
         form={form}
+        askDay={askDay}
         suppliers={suppliers}
         loadingLines={unbilled.isFetching && draft.supplierId !== '' && !unbilled.data}
         match={shown}
@@ -217,7 +225,7 @@ export function SupplierBillNewPage() {
         matchError={match.error}
         busy={save.isPending}
         error={save.error}
-        onChange={(f) => setDraft(() => f)}
+        onChange={keep}
         onSubmit={() => save.mutate()}
       />
       {ticked(form).length > 0 && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}

@@ -9,9 +9,10 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { EmptyState } from '../../../components/states';
 import { useStaff } from '../context';
 import { PdfButton, openDocumentPdf } from './documents-ui';
-import { blankConvert, blankQuotation, buildConvertRequest, buildQuotationRequest, convertProblem, quotationProblem, type ConvertForm, type QuotationDraft } from './documents-state';
+import { blankConvert, blankQuotation, buildConvertRequest, buildQuotationRequest, convertProblem, quotationProblem, quotedUntil, type ConvertForm, type QuotationDraft } from './documents-state';
 import { ClearForm, SentEarlier } from './clear-form';
-import { newIdempotencyKey, usePersistedDraft } from './idempotency';
+import { CheckDay } from './cash-ui';
+import { newIdempotencyKey, useDayDraft } from './idempotency';
 import { showDate } from './maths';
 import { DOCUMENTS, DOCUMENT_ISSUE, PRICE_LISTS, PRICE_OVERRIDE, SALE_CREATE, UNITS, capabilityOn, holdsAt } from './permissions';
 import { hasNoPrice, pricedLines } from './price-state';
@@ -37,6 +38,7 @@ import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useOnTime } from '../../../app/ui/useOnTime';
 
 // Quotations (documents capability, ADR-033, issue #197): prices offered to a buyer until a date. A quotation reserves no stock and
 // posts nothing; it is numbered and its PDF stored like every document, and it can be made into a sale (and its invoice) once,
@@ -209,7 +211,8 @@ export function QuotationCard({ q: listed, branchName, made, onConverted, bare =
 export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved: (q: Quotation) => void }) {
   const { me } = useStaff();
   const today = useBusinessToday();
-  const { key, draft, setDraft, finish, discard } = usePersistedDraft<QuotationDraft>(`quotation:${me.user_id ?? ''}:${branchId}`, blankQuotation(branchId, today));
+  const { key, draft: typed, setDraft, finish, discard, sending, filled, chooseDay, dayNow, askDay } = useDayDraft<'validUntil', QuotationDraft>(`quotation:${me.user_id ?? ''}:${branchId}`, 'validUntil', { ...blankQuotation(branchId, today), validUntil: '' }, undefined, { from: quotedUntil });
+  const draft = filled(typed);
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   const reasonsAsked = useChangeReasons();
   const customers = useQuery({ queryKey: ['retail', 'customers'], queryFn: () => retail.listCustomers() });
@@ -239,14 +242,18 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
   const total = resolved
     ? shown.lines.reduce((sum, l, i) => sum + (l.typed ? (lineFigures(l)?.totalMinor ?? 0) : (lineFigures(l) === null ? 0 : resolved[i]?.line_total_minor ?? 0)), 0)
     : draftTotal(shown.lines);
-  const save = useMutation({
-    mutationFn: () => retail.createQuotation(buildQuotationRequest(shown, pricing), key),
+  const what = 'The new quotation';
+  const save = useOnTime(useMutation({
+    mutationFn: () => {
+      sending();
+      return retail.createQuotation(buildQuotationRequest(shown, pricing), key);
+    },
     onSuccess: (q) => {
       finish();
       onSaved(q);
     },
-    meta: { success: (saved: { number?: string }) => (saved?.number ? `Quotation ${saved.number} saved` : 'Quotation saved'), what: 'The new quotation', key },
-  });
+    meta: { success: (saved: { number?: string }) => (saved?.number ? `Quotation ${saved.number} saved` : 'Quotation saved'), what, key },
+  }), { blocked: () => problem !== null, dayNow, what });
   const newCustomers = useNewCustomers(key);
   const update = (patch: Partial<QuotationDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setLine = (i: number, patch: { qty?: string; price?: string; typed?: boolean; reason?: string }) => setDraft((d) => ({ ...d, lines: d.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));
@@ -275,7 +282,8 @@ export function QuotationForm({ branchId, onSaved }: { branchId: string; onSaved
             <input id="quote-contact" inputMode="tel" value={draft.buyerContact} maxLength={100} onChange={(e) => update({ buyerContact: e.target.value })} />
           </>
         )}
-        <DateField id="quote-valid" label="Prices are offered until" min={today} value={draft.validUntil} onChange={(validUntil) => update({ validUntil })} />
+        <DateField id="quote-valid" label="Prices are offered until" min={today} value={draft.validUntil} onChange={chooseDay} />
+        {askDay && <CheckDay day={draft.validUntil} words="The prices are offered until" />}
         <label htmlFor="quote-notes">Notes (optional, printed on the quotation)</label>
         <input id="quote-notes" value={draft.notes} maxLength={300} onChange={(e) => update({ notes: e.target.value })} />
       </fieldset>

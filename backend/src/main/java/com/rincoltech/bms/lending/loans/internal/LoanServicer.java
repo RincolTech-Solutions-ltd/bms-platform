@@ -583,9 +583,8 @@ class LoanServicer implements LoanServicing {
             throw new RequestSupersededException(
                     "collateral_facts_changed",
                     "Collateral changed since the request",
-                    "The reopened loan would also go without " + unlisted
-                            + ", which the request did not list. This request is closed; request the reversal"
-                            + " again to approve the current list.",
+                    "An item that secured this loan can no longer be put back on it, which the request did not say, so"
+                            + " nothing was reversed.",
                     Map.of(
                             "collateral_not_restored_on_reopen",
                             notRestored.stream().map(UUID::toString).toList()));

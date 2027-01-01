@@ -17,6 +17,8 @@ All sales opens on this week: the total at the top, then today's sales, then eac
 6. To go by shop, year, month, salesperson, item and more, tap **Day by day** and choose. Tap a row to go one level down, and a name in the line at the top to go back up. **Day by day** in the same place brings the days back. With up to 31 days chosen you see those days at once, newest first; the year and the month come only with more days.
 7. To find one buyer or one item, tap **Filter**.
 
+> Do you want All sales to open by shop, then year, month and day, one step on each screen? An administrator chooses it under **Retail settings**, **How reports open**. Credit sales, Past purchases, Past usage and the Cash book then open the same way. Expenses, Banking and the other money lists open as before for now; they follow later. It counts for everyone in the business, on every phone. **Day by day** is then still there, one tap away.
+
 > If you set your own order of levels, All sales opens on it, on every day, with **All** first on every level. Choose **Day by day** if you would rather open on the days: that is kept too.
 
 > In **Profit**, by shop, year or month, each row also shows the share of the sales that was profit, such as **28% of sales**. The row with the best share is tagged as the best, and the one with the least as the lowest. **Sort**, under **Filter**, puts the biggest profit or the best share first.
@@ -25,6 +27,6 @@ All sales opens on this week: the total at the top, then today's sales, then eac
 
 > To see every item sold in the days shown, one line each with how many were sold, the amount and the profit, tap **Day by day** and choose **All items**. The big amount stays the same as on the days. Every item is there, so the item search is not offered on this view. To see one person's sales only, tap **Filter** and choose them under **Salesperson**.
 
-> When something was sold at a price list in these days, **Sold as** shows what went at your normal prices, **Retail**, and what went at each list, such as **Wholesale**, with the profit of each. Tap one to see its items. Together they make the big amount. A sale with both kinds counts in both rows. An item the list has no price for counts as Retail, also in a wholesale sale. In the list of sales, the small word **Wholesale** marks a sale at that list.
+> When something was sold at a price list in these days, **Sold as** shows what went at your normal prices, **Retail**, and what went at each list, such as **Wholesale**, with the profit of each. Tap one to see its items. Together they make the big amount. A sale with both kinds counts in both rows. A customer's order counts by the prices it was taken at. An item the list has no price for counts as Retail, also in a wholesale sale. In the list of sales, the small word **Wholesale** marks a sale at that list.
 
 > The profit and the share show only to someone who may see profit. Who sold shows only to someone who sees every seller's sales.

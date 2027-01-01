@@ -16,4 +16,4 @@ An order tells a supplier what you want and at what cost. Nothing comes into sto
 4. Tap **Save draft order**. A draft orders nothing yet, so you can still change it.
 5. When it is right, tap **Send to the supplier**. The order then waits for the goods.
 
-> Your business may ask a second person to agree to a large order. It then says **Waits for approval**, and it is sent once an administrator approves it. If they say no, you can change it and send it again.
+> Your business may ask a second person to agree to a large order. It then says **Waits for approval**, and it is sent once an administrator approves it. If they say no, the order says who and why, and you can change it and send it again.

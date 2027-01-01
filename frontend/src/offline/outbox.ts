@@ -74,7 +74,8 @@ export interface OutboxEntry {
   /** What it is in a few plain words, for the list and the toasts: "Expense, Transport, Fuel". */
   words: string;
   /** Where to fix a refused entry: the form's route, and its draft as it was saved, put back under the form's draft name. */
-  fix?: { to: string; search?: Record<string, string>; draftName: string; draft: unknown };
+  /** `dayChosen` (issue #1842): whether a person chose the day in the draft, or the form filled it in. An entry of an older version does not say. */
+  fix?: { to: string; search?: Record<string, string>; draftName: string; draft: unknown; dayChosen?: boolean };
   /** Sent online first and its answer lost: the server may record it under its key yet, so a first refusal is not final. */
   lost?: boolean;
   /**
@@ -301,8 +302,9 @@ export const refusedPayment = (item: OutboxItem): boolean =>
 /** How the server's words for such a refusal end, for one that was refused before the phone kept `time`. */
 const AS_TODAY = 'to save it as an entry of today.';
 /** A payment refused for when it was made: with the same time it is refused for ever, so the changed one is an entry of now (issue #1829). */
-export const refusedForItsTime = (item: OutboxItem): boolean =>
-  refusedPayment(item) && (item.error?.time === true || item.error?.message.includes(AS_TODAY) === true);
+export const refusedForItsTime = (item: OutboxItem): boolean => refusedPayment(item) && timeRefused(item);
+/** The server did not take the time of this entry, of any kind, and asks for it as an entry of today. */
+export const timeRefused = (item: OutboxItem): boolean => item.state === 'failed' && (item.error?.time === true || item.error?.message.includes(AS_TODAY) === true);
 /** Its maker may change it where it stands: the server has not got it, for certain. */
 export const mayChange = (item: OutboxItem): boolean => neverSent(item) || refusedPayment(item);
 

@@ -257,6 +257,8 @@ describe('a daily form with no network', () => {
 
   it('keeps the earlier day of savings offline, with that day\'s token kept on the phone (issue #1041)', async () => {
     seed(`savings:${uid}:${branch}`, 'k-chosen-savings', { date: yesterday, amount: '', reason: '', other: '' });
+    // A day that was chosen: the form marks such a draft as begun.
+    sessionStorage.setItem(`retail-draft-busy:savings:${uid}:${branch}`, '1');
     const offline = testOffline(manager, { online: false });
     mount(<SavingsForm branchId={branch} />, offline, (client) => client.setQueryData(['retail', 'savings-suggestion', branch, yesterday], { business_date: yesterday, suggestion_token: 'tok-yesterday', total_sold_minor: 0 }), manager);
     expect((document.getElementById('savings-date') as HTMLInputElement).value).toBe(yesterday);

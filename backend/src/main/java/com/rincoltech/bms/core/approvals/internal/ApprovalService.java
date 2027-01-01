@@ -207,6 +207,56 @@ class ApprovalService implements Approvals {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public Set<UUID> waitingSubjects(String actionType) {
+        return new HashSet<>(jdbc.sql(
+                        "SELECT subject_id FROM approval_requests WHERE action_type = ? AND status = 'pending' AND expires_at > ?")
+                .params(actionType, Timestamp.from(clock.now()))
+                .query(UUID.class)
+                .list());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Refusal> refused(String actionType, UUID subjectId, int subjectVersion) {
+        return jdbc.sql("""
+                        SELECT r.status, r.subject_version, r.decided_at, r.decision_note, u.full_name
+                          FROM approval_requests r LEFT JOIN users u ON u.id = r.decided_by
+                         WHERE r.action_type = ? AND r.subject_id = ? ORDER BY r.requested_at DESC, r.id DESC LIMIT 1
+                        """)
+                .params(actionType, subjectId)
+                .query((rs, n) -> "rejected".equals(rs.getString("status"))
+                                && Integer.valueOf(subjectVersion)
+                                        .equals(rs.getObject("subject_version", Integer.class))
+                        ? Optional.of(new Refusal(
+                                rs.getString("full_name"),
+                                rs.getTimestamp("decided_at").toInstant(),
+                                rs.getString("decision_note")))
+                        : Optional.<Refusal>empty())
+                .optional()
+                .flatMap(r -> r);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Closed> closed(String actionType, UUID subjectId) {
+        UUID me = CurrentPrincipal.require().userId();
+        return jdbc.sql("""
+                        SELECT requested_by, status, decided_at, decision_note FROM approval_requests
+                         WHERE action_type = ? AND subject_id = ? ORDER BY requested_at DESC, id DESC LIMIT 1
+                        """)
+                .params(actionType, subjectId)
+                .query((rs, n) -> "stale".equals(rs.getString("status"))
+                                && me.equals(rs.getObject("requested_by", UUID.class))
+                                && rs.getString("decision_note") != null
+                        ? Optional.of(
+                                new Closed(rs.getTimestamp("decided_at").toInstant(), rs.getString("decision_note")))
+                        : Optional.<Closed>empty())
+                .optional()
+                .flatMap(c -> c);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public Reader reader(UUID approvalId) {
         Principal principal = CurrentPrincipal.require();
         return find(approvalId)
@@ -217,7 +267,7 @@ class ApprovalService implements Approvals {
                 .orElse(new Reader(false, false, false));
     }
 
-    /** Whether an active member of staff, neither the maker nor in conflict, holds what a checker needs in the request's branch. */
+    /** Whether an active member of staff, neither the maker nor in conflict, holds what a checker needs in the request's branch: as at sign-in, a role given for a closed branch counts for nothing. */
     private boolean somebodyMayDecide(Row r) {
         ApprovalAction action = actions.get(r.actionType());
         if (action == null) {
@@ -235,7 +285,9 @@ class ApprovalService implements Approvals {
                                     FROM user_role_assignments a
                                     JOIN role_permissions rp ON rp.role_key = a.role_key AND rp.permission_key IN (:needed)
                                    WHERE a.tenant_id = u.tenant_id AND a.user_id = u.id AND a.revoked_at IS NULL
-                                     AND (a.branch_id IS NULL OR a.branch_id = CAST(:branch AS uuid))) = :count)
+                                     AND (a.branch_id IS NULL
+                                          OR (a.branch_id = CAST(:branch AS uuid)
+                                              AND EXISTS (SELECT 1 FROM branches b WHERE b.id = a.branch_id AND b.status = 'active')))) = :count)
                         """)
                 .param("excluded", excluded)
                 .param("needed", needed)
@@ -267,16 +319,52 @@ class ApprovalService implements Approvals {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean markStale(String actionType, UUID subjectId, String note) {
-        return endStale(actionType, subjectId, note, false);
+        return !endStale(actionType, subjectId, note, false).isEmpty();
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean endAsChanged(String actionType, UUID subjectId, String note) {
-        return endStale(actionType, subjectId, note, true);
+        List<Row> ended = endStale(actionType, subjectId, note, true);
+        ended.forEach(this::tellItEnded);
+        return !ended.isEmpty();
     }
 
-    private boolean endStale(String actionType, UUID subjectId, String note, boolean byCaller) {
+    /**
+     * Issue #1835: the approvers, the same audience as when it began to wait, hear that it no longer does, and whoever asked
+     * that it was not answered. Each once, the request being the event; never whoever changed it, who was told on the page.
+     */
+    private void tellItEnded(Row row) {
+        UUID by = CurrentPrincipal.require().userId();
+        String label = action(row.actionType()).label();
+        events.publishEvent(new PushNotice(
+                "core.approval_ended",
+                row.id().toString(),
+                new PushNotice.AllBut(
+                        checkers(action(row.actionType()), row.branchId(), row.requestedBy(), row.payload()), by),
+                Map.of("action_label", label, "path", "/staff/approvals")));
+        if (!row.requestedBy().equals(by)) {
+            tellAsker(row);
+        }
+    }
+
+    private void tellAsker(Row row) {
+        ApprovalAction action = action(row.actionType());
+        events.publishEvent(new PushNotice(
+                "core.approval_request_ended",
+                row.id().toString(),
+                new PushNotice.Users(Set.of(row.requestedBy())),
+                Map.of("action_label", action.label(), "path", action.page(row.subjectId()))));
+    }
+
+    /** Who is told of a request: whoever may decide such a one in its branch, without the maker. */
+    private static PushNotice.Audience checkers(
+            ApprovalAction action, UUID branchId, UUID makerId, Map<String, Object> payload) {
+        return new PushNotice.Holders(
+                action.checkerPermission(), branchId, makerId, action.extraCheckerPermissions(payload));
+    }
+
+    private List<Row> endStale(String actionType, UUID subjectId, String note, boolean byCaller) {
         List<Row> pending = jdbc.sql(
                         "SELECT " + COLUMNS
                                 + " FROM approval_requests r LEFT JOIN users u ON u.id = r.requested_by"
@@ -285,7 +373,11 @@ class ApprovalService implements Approvals {
                 .query(this::map)
                 .list();
         for (Row row : pending) {
-            setStatus(row, "stale", null, note, clock.now());
+            // Issue #1835: who changed it themselves needs no reason, so their own request is not listed to them as
+            // closed.
+            boolean own = byCaller
+                    && row.requestedBy().equals(CurrentPrincipal.require().userId());
+            setStatus(row, "stale", null, own ? null : note, clock.now());
             Map<String, Object> after = new LinkedHashMap<>();
             after.put("status", "stale");
             after.put("action_type", row.actionType());
@@ -304,7 +396,7 @@ class ApprovalService implements Approvals {
                 audit.record(entry, row.requestedBy(), "system");
             }
         }
-        return !pending.isEmpty();
+        return pending;
     }
 
     private static void checkAmount(ActionRequest request) {
@@ -349,11 +441,7 @@ class ApprovalService implements Approvals {
         events.publishEvent(new PushNotice(
                 "core.approval_waiting",
                 id.toString(),
-                new PushNotice.Holders(
-                        action.checkerPermission(),
-                        request.branchId(),
-                        makerId,
-                        action.extraCheckerPermissions(request.payload())),
+                checkers(action, request.branchId(), makerId, request.payload()),
                 Map.of("action_label", action.label(), "path", "/staff/approvals")));
         return id;
     }
@@ -410,6 +498,23 @@ class ApprovalService implements Approvals {
         STALE
     }
 
+    /** What a request is about, for the sentence that says it changed (issue #1835); by the subject types of the actions. */
+    private static final Map<String, String> SUBJECT_WORDS = Map.ofEntries(
+            Map.entry("lending.loan", "The loan"),
+            Map.entry("lending.loan_transaction", "The loan"),
+            Map.entry("lending.savings_account", "The savings account"),
+            Map.entry("lending.savings_transaction", "The savings account"),
+            Map.entry("lending.investment", "The investment"),
+            Map.entry("lending.investment_transaction", "The investment"),
+            Map.entry("lending.collateral", "The collateral"),
+            Map.entry("core.unallocated_receipt", "The held payment"),
+            Map.entry("core.payment_statement_row", "The statement line"),
+            Map.entry("core.payment_intent", "The payment or its account"),
+            Map.entry("core.import_run", "The import"),
+            Map.entry("retail.sale", "The sale"),
+            Map.entry("retail.sale_return", "The return"),
+            Map.entry("retail.purchase_order", "The order"));
+
     /** Thrown inside the approval transaction when the action itself fails; rolls it back. */
     private static final class ExecutionFailed extends RuntimeException {
         ExecutionFailed(String message, Throwable cause) {
@@ -458,7 +563,14 @@ class ApprovalService implements Approvals {
                 throw ApiException.rule("approval_expired", "The request expired and can no longer be approved.");
             case STALE ->
                 throw ApiException.rule(
-                        "subject_changed", "The subject changed since the request; the request is now stale.");
+                        "subject_changed",
+                        transactions.execute(status -> find(approvalId)
+                                .map(r -> !action(r.actionType()).askAgainWhenChanged()
+                                        ? r.decisionNote()
+                                        : r.decisionNote() + " Ask "
+                                                + (r.requestedByName() == null ? "whoever asked" : r.requestedByName())
+                                                + " to send it again.")
+                                .orElseThrow(ApiException::notFound)));
         };
     }
 
@@ -469,6 +581,7 @@ class ApprovalService implements Approvals {
             return;
         }
         setStatus(row, "stale", null, e.getMessage(), clock.now());
+        tellAsker(row);
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("status", "stale");
         after.put("action_type", row.actionType());
@@ -516,8 +629,16 @@ class ApprovalService implements Approvals {
             throw tryAgain();
         }
         if (current.isEmpty() || (row.subjectVersion() != null && !current.get().equals(row.subjectVersion()))) {
-            setStatus(row, "stale", null, null, now);
+            setStatus(
+                    row,
+                    "stale",
+                    null,
+                    SUBJECT_WORDS.getOrDefault(row.subjectType(), "The record")
+                            + " changed after approval was asked for, so "
+                            + action.notCarriedOut(row.subjectId(), row.payload()),
+                    now);
             audit.record(transition(row, "core.approval.stale", "stale"));
+            tellAsker(row);
             return Decided.STALE;
         }
         try {
@@ -532,7 +653,7 @@ class ApprovalService implements Approvals {
             // failing
             // on every approval until it expires. The lending actions keep FR-APR-06: pending, with the error shown.
             if (action.governedByRules() && e.status().is4xxClientError() && !transientRefusal(e)) {
-                throw new RequestSupersededException(e.code(), e.title(), e.getMessage(), e.extensions());
+                throw RequestSupersededException.because(e);
             }
             throw new ExecutionFailed(e.code() + ": " + e.getMessage(), e);
         } catch (org.springframework.dao.PessimisticLockingFailureException e) {
@@ -675,6 +796,33 @@ class ApprovalService implements Approvals {
                 : null;
         return new ApprovalPage(
                 page.stream().map(r -> response(principal, r, false)).toList(), next);
+    }
+
+    /**
+     * Issue #1835: the caller's own requests that were closed without an answer, because what they were about changed: the newest of
+     * the last days, with the reason, until they ask for the same record again. What was closed by themselves has no reason and is left
+     * out. Read by any member of staff, so nothing but their own may ever come out of it.
+     */
+    @Transactional(readOnly = true)
+    ApprovalPage closed() {
+        Principal principal = CurrentPrincipal.require();
+        return new ApprovalPage(
+                jdbc
+                        .sql("SELECT " + COLUMNS + """
+                                  FROM approval_requests r LEFT JOIN users u ON u.id = r.requested_by
+                                 WHERE r.requested_by = ? AND r.status = 'stale' AND r.decided_at > ? AND r.decision_note IS NOT NULL
+                                   AND NOT EXISTS (SELECT 1 FROM approval_requests n
+                                                    WHERE n.action_type = r.action_type AND n.subject_id = r.subject_id
+                                                      AND n.requested_by = r.requested_by AND n.requested_at > r.requested_at)
+                                 ORDER BY r.decided_at DESC, r.id DESC LIMIT ?
+                                """)
+                        .params(principal.userId(), Timestamp.from(clock.now().minus(VALIDITY)), DEFAULT_LIMIT)
+                        .query(this::map)
+                        .list()
+                        .stream()
+                        .map(r -> response(principal, r, false))
+                        .toList(),
+                null);
     }
 
     @Transactional(readOnly = true)

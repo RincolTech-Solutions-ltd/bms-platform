@@ -298,7 +298,7 @@ export function offlineSale(args: {
     provisionalNo: provisionalNumber(clientSaleId),
     state: 'queued',
     attempts: 0,
-    nextAttemptAt: now.getTime(),
+    nextAttemptAt: Math.min(now.getTime(), Date.now()),
     ...(sent ? { lost: true } : {}),
   };
 }

@@ -14,11 +14,12 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { EmptyState } from '../../../components/states';
 import { useStaff } from '../context';
 import { ClearForm, SentEarlier } from './clear-form';
-import { newIdempotencyKey, usePersistedDraft } from './idempotency';
+import { CheckDay } from './cash-ui';
+import { newIdempotencyKey, useDayDraft } from './idempotency';
 import { showDate } from './maths';
 import {
   SOURCES, blankDeliver, blankOrder, buildDeliverRequest, buildOrderRequest, deliverFigures, deliverProblem, feeOf, isOpen, itemsTotal,
-  lookupKey, nextSteps, notedTyped, orderProblem, PAY_CHOICES, payChoicesFor, pricingProblem, sourceLabel, stepOf, type DeliverForm, type OrderDraft,
+  lookupKey, nextSteps, notedTyped, orderProblem, PAY_CHOICES, payChoicesFor, pricingProblem, sourceLabel, stepOf, type DeliverForm, type OrderDraft, NO_DAY,
 } from './orders-state';
 import { PRICE_OVERRIDE, UNITS, capabilityOn, holdsAt } from './permissions';
 import { totalInstead, useOrderPrices } from './order-prices';
@@ -40,6 +41,7 @@ import { Figures } from '../../../app/ui/Figures';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 
 // Customer orders with delivery (issue #385, ADR-052): orders that come by WhatsApp, Instagram, Facebook, a phone call or at the
@@ -263,7 +265,8 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
   const { me } = useStaff();
   const delivering = (useContext(Delivering)?.id ?? null) !== null;
   const today = useBusinessToday();
-  const { key, draft, setDraft, finish, discard } = usePersistedDraft<OrderDraft>(`order:${me.user_id ?? ''}:${branchId}`, blankOrder(branchId, today));
+  const { key, draft: typed, setDraft, finish, discard, sending, filled, chooseDay, dayNow, askDay } = useDayDraft<'deliveryDate', OrderDraft>(`order:${me.user_id ?? ''}:${branchId}`, 'deliveryDate', blankOrder(branchId, ''), undefined, { none: NO_DAY });
+  const draft = filled(typed);
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   const phoneKey = lookupKey(draft.phone);
   const found = useQuery({
@@ -277,14 +280,18 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
   const prices = useOrderPrices(branchId, draft.customerId, lines);
   const reasonsAsked = useChangeReasons();
   const shown: OrderDraft = { ...draft, lines: pricedLines(lines, prices.pricing?.resolved) };
-  const save = useMutation({
-    mutationFn: () => retailOrders.create(buildOrderRequest(shown, prices.pricing, prices.unpriced), key),
+  const what = 'The new order';
+  const save = useOnTime(useMutation({
+    mutationFn: () => {
+      sending();
+      return retailOrders.create(buildOrderRequest(shown, prices.pricing, prices.unpriced), key);
+    },
     onSuccess: (o) => {
       finish();
       onSaved(o);
     },
-    meta: { success: (o: Order) => (o.order_no ? `Order ${o.order_no} saved` : 'Order saved'), what: 'The new order', key },
-  });
+    meta: { success: (o: Order) => (o.order_no ? `Order ${o.order_no} saved` : 'Order saved'), what, key },
+  }), { blocked: () => problem !== null, dayNow, what });
   const newCustomers = useNewCustomers(key);
   const update = (patch: Partial<OrderDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setLine = (i: number, patch: { qty?: string; price?: string; typed?: boolean; reason?: string }) => setDraft((d) => ({ ...d, lines: d.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));
@@ -369,7 +376,8 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         <legend>Delivery</legend>
         <label htmlFor="order-place">Deliver to (leave empty if the customer collects at the shop)</label>
         <input id="order-place" value={draft.place} maxLength={300} onChange={(e) => update({ place: e.target.value })} />
-        <DateField id="order-date" label="Delivery day" min={today} value={draft.deliveryDate} onChange={(deliveryDate) => update({ deliveryDate })} />
+        <DateField id="order-date" label="Delivery day" min={today} value={draft.deliveryDate} onChange={chooseDay} />
+        {askDay && <CheckDay day={draft.deliveryDate} words="The delivery is on" />}
         <label htmlFor="order-fee">Delivery fee (paid when the goods arrive)</label>
         <MoneyAmountInput id="order-fee" value={draft.fee} onChange={(v) => update({ fee: v })} />
         <label htmlFor="order-notes">Notes (optional, for example the colour or the time)</label>

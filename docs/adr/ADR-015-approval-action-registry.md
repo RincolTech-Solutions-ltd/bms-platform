@@ -85,6 +85,24 @@ a repayment the checker never saw, a sale voided after it moved. So every action
 it `FOR UPDATE` and takes its locks in the order `execute` takes them (the payment order before the loan, the
 account or the receipt), which adds no new order and so no new deadlock. The request itself is locked first, as
 before; whatever holds the subject and ends a request skips one that is being decided. Left without a lock,
-because `execute` refuses every such change under its own locks: the void of a return (its version moves only
-when it is voided), the allocation and the refund of a held payment (it moves only when it is settled), and the
-actions without a version (an expense, a stock correction, a statement line, a statement fee).
+because `execute` refuses every such change itself. Under its own locks: the void of a return (its version moves only
+when it is voided), the allocation and the refund of a held payment (it moves only when it is settled), a stock
+correction and a statement fee. Without a lock: a statement line, which takes none, a unique key refuses a second mark.
+An expense has no record before it is approved, so there is nothing that could change.
+
+A request that ends because its subject changed keeps the reason in `decision_note` (issue #1835): the checker
+reads it, and whoever asked reads it, on the record's own page (`ApprovalAction.page`) or on Approvals, for 7 days or
+until they ask for the same record again. Neither is told to ask again in general, since the thing may be done already:
+an expense is a new record each time, a receipt may be settled, a fee posted. Only an action that says so
+(`askAgainWhenChanged`: it is about one record, which refuses to be done twice) names whom to ask, and only to the checker.
+The kept reason itself says what happened and never what to do, and no savings or bank balance, for every action: a refusal
+written for a form carries its fact beside its advice (`ApiException.withFact`), and `RequestSupersededException.because`
+keeps the fact. A refusal without a declared fact loses its sentences with an amount, which may be a balance, and those that invite doing
+it again. `ApprovalReasonGuardTest` proves both, and that no declared fact uses the words again, another, enter, choose or
+pick; it cannot know advice in other words, so whoever adds a refusal on the approval path reads it as the reason it may become.
+The reason never says that nothing was done: a renewal takes its interest and fee when it is asked for, so
+`ApprovalAction.notCarriedOut` lets it say what stays, and its checker is not told to have it sent again. No other action moves
+money when it is asked for: bringing in a loan records the loan, outside the books, and a reversal the provider reported marks the
+payment as under review; the rest only store the request.
+When whoever asked made the change, no reason is kept on the request, only in the audit entry. Reading one's own closed
+requests needs no permission (`GET /approvals/closed`), because most who ask do not hold `core.approvals.read`.

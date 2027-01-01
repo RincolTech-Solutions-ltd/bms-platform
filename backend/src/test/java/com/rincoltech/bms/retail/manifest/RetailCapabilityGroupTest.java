@@ -217,6 +217,31 @@ class RetailCapabilityGroupTest {
                 .isInstanceOf(ApiException.class);
     }
 
+    /** Issue #1861 (ADR-259): the business says how its reports open, and every phone learns of it in /me. */
+    @Test
+    void theReportsOpenDayByDayUntilTheBusinessChoosesTheLevels() {
+        Map<String, Object> usual = group.normalise(Map.of(), Map.of());
+        assertThat(usual.get("reports_open")).isEqualTo("days");
+        assertThat(group.enabledCapabilities(usual)).doesNotContain("reports_by_levels");
+
+        Map<String, Object> levels = group.normalise(usual, Map.of("reports_open", "levels"));
+        assertThat(levels.get("reports_open")).isEqualTo("levels");
+        assertThat(group.enabledCapabilities(levels)).containsExactly("reports_by_levels");
+        // Another change, and another kind of business, leave it as it is.
+        assertThat(group.normalise(levels, Map.of("profile", "wholesale")).get("reports_open"))
+                .isEqualTo("levels");
+
+        Map<String, Object> days = group.normalise(levels, Map.of("reports_open", "days"));
+        assertThat(group.enabledCapabilities(days)).isEmpty();
+        // A stored word nobody knows reads as the default; a proposed one is refused.
+        assertThat(group.normalise(Map.of("reports_open", "weeks"), Map.of()).get("reports_open"))
+                .isEqualTo("days");
+        for (Object bad : new Object[] {"weeks", "", true, 1}) {
+            assertThatThrownBy(() -> group.normalise(usual, Map.of("reports_open", bad)))
+                    .isInstanceOf(ApiException.class);
+        }
+    }
+
     /** Issue #1540: a phone learns at the next renewal of its sign-in that other shops' stock is hidden. */
     @Test
     void meListsOwnShopStockOnlyWhileTheOwnerHidesOtherShopsStock() {

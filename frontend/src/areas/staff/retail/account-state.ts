@@ -28,7 +28,7 @@ export const METHOD_WORDS: Record<string, string> = { cash: 'Cash', mobile_money
 export const methodWords = (method: string | undefined): string => METHOD_WORDS[method ?? ''] ?? method ?? '';
 
 /** A statement shows the last 90 days unless asked otherwise, ending today in the business's time zone. */
-export function defaultStatementRange(now: Date = new Date()): { from: string; to: string } {
+export function defaultStatementRange(now?: Date): { from: string; to: string } {
   const to = businessToday(now);
   return lastDays(90, to);
 }

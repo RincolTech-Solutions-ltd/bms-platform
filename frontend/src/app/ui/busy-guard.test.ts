@@ -18,6 +18,7 @@ import { describe, expect, it } from 'vitest';
 //    A mutation that needs no busy button carries `// busy-exempt: <reason>` in the run of `//` comment
 //    lines directly above its `const ... = useMutation(` line (a comment with no reason does not count);
 //    anything else is an entry in ALLOWED below with its reason.
+//    `useOnTime(useMutation(...))` is the same mutation: its mutate waits for the server's time first, and its pending flag says so.
 // 2. No plain <button> is disabled by a pending or busy state: that button is a BusyButton, so it also
 //    shows the spinner. A button that only waits for the request (Cancel, Close) stays plain with
 //    `/* busy-exempt: <reason> */` in its tag.
@@ -68,7 +69,7 @@ function buttonTags(text: string): { tag: string; line: number }[] {
 /** The local hooks that return a mutation: `function useX(...) { ... return useMutation(`, or `const useX = () => useMutation(`. */
 function mutationHooks(text: string): string[] {
   const hooks: string[] = [];
-  for (const m of text.matchAll(/(?:return|=>)\s*useMutation\s*[<(]/g)) {
+  for (const m of text.matchAll(/(?:return|=>)\s*(?:useOnTime\()?useMutation\s*[<(]/g)) {
     const before = text.slice(0, m.index);
     const name = [...before.matchAll(/(?:function\s+(use\w+)|const\s+(use\w+)\s*=)/g)].at(-1);
     const hook = name?.[1] ?? name?.[2];
@@ -97,11 +98,11 @@ function mutations(text: string, hooks: string[]): Mutation[] {
   const callee = ['useMutation', ...hooks].join('|');
   const found: Mutation[] = [];
   const at = (index: number) => text.slice(0, index).split('\n').length;
-  for (const m of text.matchAll(new RegExp(`const\\s+(\\w+)\\s*=\\s*(?:${callee})\\s*[<(]`, 'g'))) {
+  for (const m of text.matchAll(new RegExp(`const\\s+(\\w+)\\s*=\\s*(?:useOnTime\\()?(?:${callee})\\s*[<(]`, 'g'))) {
     const name = m[1] ?? '';
     found.push({ name, line: at(m.index), index: m.index, sends: [`${name}.mutate`, `${name}.mutateAsync`], pending: `${name}.isPending`, exempt: exempted(text, m.index) });
   }
-  for (const m of text.matchAll(new RegExp(`const\\s*\\{([^}]*)\\}\\s*=\\s*(?:${callee})\\s*[<(]`, 'g'))) {
+  for (const m of text.matchAll(new RegExp(`const\\s*\\{([^}]*)\\}\\s*=\\s*(?:useOnTime\\()?(?:${callee})\\s*[<(]`, 'g'))) {
     const fields = new Map<string, string>();
     for (const part of (m[1] ?? '').split(',')) {
       const [key, alias] = part.split(':').map((s) => s.trim());
@@ -381,7 +382,7 @@ function silentByHand(text: string): string[] {
 
 /** The options of each local hook that returns a mutation, by the hook's name. */
 function hookOptions(text: string): [string, string][] {
-  return [...text.matchAll(/(?:return|=>)\s*useMutation\s*[<(]/g)].flatMap((m) => {
+  return [...text.matchAll(/(?:return|=>)\s*(?:useOnTime\()?useMutation\s*[<(]/g)].flatMap((m) => {
     const name = [...text.slice(0, m.index).matchAll(/(?:function\s+(use\w+)|const\s+(use\w+)\s*=)/g)].at(-1);
     const hook = name?.[1] ?? name?.[2];
     return hook ? [[hook, balanced(text, text.indexOf('(', m.index + m[0].length - 1))] as [string, string]] : [];
@@ -420,7 +421,7 @@ function restOfSend(text: string, from: number): string {
 
 /** The code that runs when a mutation works: its options, its hook's, each send to the end of its statement, and what they call. */
 function successCode(text: string, m: Mutation, hookOpts: Map<string, string>, successOnly = false): string {
-  const callee = /=\s*(\w+)/.exec(text.slice(m.index))?.[1] ?? '';
+  const callee = /=\s*(?:useOnTime\()?(\w+)/.exec(text.slice(m.index))?.[1] ?? '';
   const parts = [balanced(text, text.indexOf('(', m.index)), hookOpts.get(callee) ?? ''];
   for (const send of m.sends) {
     for (const call of text.matchAll(new RegExp(`(^|[^\\w.])${send.replace('.', '\\.')}\\s*\\(`, 'g'))) parts.push(restOfSend(text, call.index + call[0].length - 1));

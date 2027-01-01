@@ -102,7 +102,7 @@ class WaiverAction implements ApprovalAction {
                     throw x;
                 }
                 // What was asked can no longer be waived as it stands: the request goes stale with the reason.
-                throw new RequestSupersededException(x.code(), x.title(), x.getMessage(), x.extensions());
+                throw RequestSupersededException.because(x);
             }
             return;
         }
