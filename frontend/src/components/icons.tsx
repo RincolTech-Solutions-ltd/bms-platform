@@ -412,6 +412,14 @@ export const icons = {
       <path d="M18 14v6M15.5 17.5L18 20l2.5-2.5" />
     </Svg>
   ),
+  // A counter with money going both ways: agent banking and mobile money floats (issue #1878).
+  agency: (
+    <Svg>
+      <path d="M3 20h18M5 20v-6h14v6" />
+      <path d="M7 4h10M14 1.5L17 4l-3 2.5" />
+      <path d="M17 9H7M10 6.5L7 9l3 2.5" />
+    </Svg>
+  ),
   banking: (
     <Svg>
       <path d="M3 9l9-5 9 5" />
