@@ -295,8 +295,10 @@ export function ExportButton({ exportKey, params, what, about, staff = false }: 
   };
 
   const opener = (
-    <button type="button" className="btn-ghost report-tool" data-tour="report-export" aria-haspopup="dialog" aria-label="Export" title="Export" onClick={() => (bar && all.length > 1 ? setAsking(true) : setOpen(true))}>
+    <button type="button" className="btn-ghost report-tool" data-tour="report-export" aria-haspopup="dialog" aria-label="Export" onClick={() => (bar && all.length > 1 ? setAsking(true) : setOpen(true))}>
       {icons.export}
+      {/* Issue #1876: its word where there is room; in a phone's bar with too little room beside the shop's name, the sign alone (kit.css). */}
+      <span className="report-tool-word">Export</span>
     </button>
   );
   return (

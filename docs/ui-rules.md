@@ -725,8 +725,12 @@ back to what opened it.
     head is one row, the page's `PageTitle` (rule 67) with `Gate`'s `head` (`app/ui/ReportHead.tsx`) as its controls: the title, the days as one button that says them in words
     (`PeriodButton`, "Last 7 days"; `DayButton` for a report of one day), and every other choice behind the Filter button (`ListFilter`).
     The days open as the one-tap choices of rule 52, with More choices for any other days. A laptop has the same days button beside the title (ADR-230). Then the main figure with what it covers
-    (rule 54), at most 260px down with at most two controls over it; Export is in the bar, one icon however
-    many lists the page can export: it asks which. On All sales Filter, Cash or Profit and Group
+    (rule 54), at most 260px down with at most two controls over it; Export is in the bar, one button however
+    many lists the page can export: it asks which. **Filter and Export say their word where there is room, and
+    never at the cost of the shop's name** (issue #1876): in a phone's one-row bar Export is its word on a screen wider than 23.5rem (376px at
+    normal text; in rem so large text counts) and its sign below that, decided in CSS; elsewhere it is the sign and the word. Filter says
+    its word beside a report's title and in the search field, where a narrow field keeps the word and drops the sign; on a phone beside the days and the By shop or By day button both are
+    their sign alone, so the title and its controls stay on one row. Both keep their names for a screen reader. The account menu stays the round picture at the top right ("Menu for" the person), as other apps have it. On All sales Filter, Cash or Profit and Group
     by share the one row under the title, and a drill-down keeps its path (rule 50). Days that choose only one
     part of the report stand at that part, never over a figure they do not change.
     **Nothing is said about nothing:** a part with no rows is a name in one line at the end (`NothingIn`), a line of UGX 0 under a day is

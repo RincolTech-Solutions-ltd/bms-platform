@@ -645,8 +645,8 @@ describe('selling or buying in cartons (issue #630)', () => {
   it('puts in bold only labels the screens really show', () => {
     const cartons = articleById(CARTONS)!;
     const labels = boldIn([...cartons.steps.map((s) => s.text), ...cartons.notes]);
-    // Edit is the button on the item list.
-    for (const label of labels.filter((l) => l !== 'Edit')) expect(screens, label).toMatch(whole(label));
+    // Change is the button on the item list (issue #1876: it was Edit), so every label is found as it is.
+    for (const label of labels) expect(screens, label).toMatch(whole(label));
   });
 });
 
@@ -788,6 +788,19 @@ describe('How do I download my data to Excel? (issue #1241, FR-HLP-23)', () => {
     expect(article()?.needs).toContain('core.data_export.run');
     expect(article()?.screens).toContain('/staff/setup');
     for (const word of ['excel', 'export', 'backup', 'download']) expect(article()?.words, word).toContain(word);
+  });
+});
+
+// Issue #1876: a phone shows a page of the menu under More or a tab of the bar at the bottom, so a step that opens a page from the
+// menu says where it is on a phone in the same sentence.
+describe('a page opened from the menu', () => {
+  it('says where it is on a phone', () => {
+    const dir = new URL('./articles/', import.meta.url);
+    const bare = readdirSync(dir).filter((f) => f.endsWith('.md')).flatMap((f) =>
+      readFileSync(new URL(f, dir), 'utf8').split(/(?<=\.)\s+/)
+        .filter((s) => /\b(?:in|from) the menu\b/.test(s) && !/on a phone|at the bottom/.test(s) && !s.includes('!['))
+        .map((s) => `${f}: ${s.trim()}`));
+    expect(bare).toEqual([]);
   });
 });
 

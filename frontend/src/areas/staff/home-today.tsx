@@ -149,7 +149,7 @@ export function HomeToday({ parts, home, facts }: { parts: Parts; home: Summary;
         <NeedsYou parts={parts} home={home} />
         {/* The shop owner did not know Sell works with no data (issue #763): one short line says so to whoever may sell. */}
         {recordsSalesOffline(me) && <p className="hint"><Reach>Sell works offline too: your sales send when you are back online.</Reach></p>}
-        {showRetail(me) && <Card><RowList><ListRow to="/staff/retail" title="Open the shop" meta="Every shop page, and the figures of any days" /></RowList></Card>}
+        {showRetail(me) && <Card><RowList><ListRow to="/staff/retail" title="Open Retail" meta="Every shop page, and the figures of any days" /></RowList></Card>}
       </PageColumns>
     </section>
   );

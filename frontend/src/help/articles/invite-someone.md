@@ -8,7 +8,7 @@ words: invite, staff, add a person, new user, worker, cashier, seller, storekeep
 ---
 You invite a person with their phone number. BMS gives you a link to send them; they open it once to choose their password.
 
-1. Open **Staff** under Business in the menu, then tap **Invite someone**.
+1. Open **Staff** under Business in the menu (on a phone, tap **More** at the bottom), then tap **Invite someone**.
    ![Tap Invite someone](invite-someone-1.webp)
 2. Type the full name and the phone number. Pick the role: it decides what the person can see and do. Then tick where they work.
    ![Type the name, phone and role](invite-someone-2.webp)

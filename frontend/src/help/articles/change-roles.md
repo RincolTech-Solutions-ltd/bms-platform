@@ -8,7 +8,7 @@ words: role, roles, change role, branch, access, give access, permission, promot
 ---
 A person's role decides what they can see and do, and the ticked shops and stores decide where. An administrator changes both on the Staff page.
 
-1. Open **Staff** under Business in the menu, find the person and tap **Change roles** on their card.
+1. Open **Staff** under Business in the menu (on a phone, tap **More** at the bottom), find the person and tap **Change roles** on their card.
    ![Tap Change roles](change-roles-1.webp)
 2. Choose the role, then under **Where does this person work?** tick each shop and store they work in, or every one. Tap **Add another role** if they do two jobs.
    ![Tick where they work](change-roles-2.webp)

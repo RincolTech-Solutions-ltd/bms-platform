@@ -1726,3 +1726,37 @@ describe('a tick that acts at once', () => {
     expect(components.flatMap((path) => ticks(readFileSync(path, 'utf8')).filter(acts).map((words) => `${relative(SRC, path)}: ${words}`))).toEqual([]);
   });
 });
+
+// Issue #1876 (ui-rules rule 59): Filter and Export say their word where there is room, and never at the cost of the shop's name.
+describe('a control that says its word', () => {
+  const text = (file: string) => readFileSync(join(SRC, file), 'utf8');
+  it('draws the words in the buttons, and keeps their names for a screen reader', () => {
+    const exporting = text('app/ui/ExportButton.tsx');
+    expect(exporting).toContain('aria-label="Export"');
+    expect(exporting).toContain('<span className="report-tool-word">Export</span>');
+    expect(text('app/ui/ListHeader.tsx')).toContain('<span className="lh-filter-word">Filter</span>');
+  });
+  it('hides a word with display or visibility in one place only: Filter and Export on a phone, beside the days and the By shop or By day button', () => {
+    const third = /\.page-title:has\(\[data-tour='days-or-steps'\]\) :is\(\.lh-filter-word, \.report-tool-word\) \{[^}]*\}/g;
+    const styles = ['app/ui/list-header.css', 'app/ui/kit.css'].map(text).join('\n');
+    expect(styles.match(third)).toHaveLength(1);
+    const all = styles.replace(third, '');
+    for (const word of ['lh-filter-word', 'report-tool-word']) {
+      for (const m of all.matchAll(new RegExp(`\\.${word}(?:\\s*,[^{}]*)?\\s*\\{([^}]*)\\}`, 'g'))) expect(m[1], word).not.toMatch(/display:\s*none|visibility:\s*hidden/);
+    }
+  });
+  it("shows Export's word in the phone's bar only by a width in rem, so large text leaves the shop's name its room", () => {
+    const rule = (selector: string) => new RegExp(`${selector.replace(/[.()>:-]/g, (c) => `\\${c}`)}\\s*\\{([^}]*)\\}`).exec(text('app/ui/kit.css'))?.[1] ?? '';
+    const word = rule('.staff-bar-list .report-tool-word');
+    const sign = rule('.staff-bar-list .report-tool:has(> .report-tool-word) > svg');
+    expect(word).toMatch(/max-width:\s*clamp\(0px,\s*\(100vw - (\d+(?:\.\d+)?)rem\)/);
+    // The sign takes over at the same width, so one of the two is always drawn.
+    expect(sign).toContain(`(${/100vw - (\d+(?:\.\d+)?rem)/.exec(word)?.[1]} - 100vw)`);
+  });
+  it('keeps the account menu the round picture, as other apps have it', () => {
+    const bar = text('areas/staff/top-bar.tsx');
+    expect(bar).toContain('aria-label={`Menu for ');
+    expect(bar).toContain('<span className="avatar">{icons.user}</span>');
+    expect(bar).not.toContain('top-menu-word');
+  });
+});

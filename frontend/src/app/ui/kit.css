@@ -1224,6 +1224,34 @@ form > .date-field-day:first-child {
   height: 22px;
 }
 
+/* A tool that says its word beside its sign (Export, issue #1876): the room of the word, as Filter has it. */
+.report-tool:has(> .report-tool-word) {
+  gap: var(--space-1);
+  padding-inline: var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+}
+
+/* In a phone's one-row bar the word only where it leaves the shop's name its room: a screen wider than 23.5rem (376px at normal
+   text, 752px at twice the size, so large text counts), else the sign as before. One of the two is drawn, never both. A
+   container query on the bar would make it hold its fixed sheets (the sync sign's), so the switch is the screen's width in rem:
+   each clamp below is its largest value on one side of 23.5rem and 0 on the other. */
+.staff-bar-list .report-tool:has(> .report-tool-word) {
+  gap: 0;
+  padding-inline: clamp(0px, (100vw - 23.5rem) * 100, var(--space-3));
+}
+
+.staff-bar-list .report-tool-word {
+  max-width: clamp(0px, (100vw - 23.5rem) * 100, 8rem);
+  overflow: hidden;
+  font-size: clamp(0px, (100vw - 23.5rem) * 100, var(--text-sm)); /* no letters are left behind the edge */
+  white-space: nowrap;
+}
+
+.staff-bar-list .report-tool:has(> .report-tool-word) > svg {
+  width: clamp(0px, (23.5rem - 100vw) * 100 + 22px, 22px);
+}
+
 /* Export's two choices (issue #1243): the file's icon, the format and what it is for, the whole row a tap target. */
 .export-about {
   margin-top: 0;

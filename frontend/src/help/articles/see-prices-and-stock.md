@@ -19,6 +19,6 @@ words: minimum price, minimum profit, lowest price, cost price, buying price, se
 
 > Do you want to stop sales at a price that is too low? Tap **Set the minimum profit** above the list. It is there for people who may change prices and open **Retail settings**.
 
-> To see what the stock cost in total, open **Stock value** in the menu, under Stock. It is there for people who see buying prices.
+> To see what the stock cost in total, open **Stock value** in the menu, under Stock (on a phone, tap **Retail** at the bottom). It is there for people who see buying prices.
 
 > Prices are for one single unit, such as one piece. The buying price is the average you paid. Administrators see it, and anyone who was given **Can see buying prices** on the Staff page. The selling price is the same in every shop, but a carton or a customer on a price list can have a price of its own.

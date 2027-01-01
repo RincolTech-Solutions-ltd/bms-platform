@@ -238,12 +238,16 @@ describe('Buy stock on a phone starts with the item search (issue #1407)', () =>
     expect(before(day(), search())).toBe(true);
   });
 
-  it.each([['after the form on a phone', true], ['over it on a laptop', false]])('has Past purchases %s', async (_where, is) => {
+  // Issue #1876: moved, not added: one Past purchases, beside the title, over the form on a phone and on a laptop.
+  it.each([['on a phone', true], ['on a laptop', false]])('has Past purchases once, beside the title, %s', async (_where, is) => {
     phone(is);
     open(<StaffContext.Provider value={{ me: owner, branch }}><RestockPage /></StaffContext.Provider>);
-    const past = screen.getByRole('link', { name: /^Past purchases/ });
-    expect(before(saveButton(), past)).toBe(is);
-    expect(before(past, search())).toBe(!is);
+    const past = screen.getAllByRole('link', { name: /^Past purchases/ });
+    expect(past).toHaveLength(1);
+    expect(past[0]?.closest('.page-title')).not.toBeNull();
+    expect(past[0]?.getAttribute('href')).toBe('/staff/retail/restocks');
+    expect(before(past[0] as HTMLElement, search())).toBe(true);
+    expect(before(past[0] as HTMLElement, saveButton())).toBe(true);
   });
 
   it('leaves a laptop as it was', () => {
