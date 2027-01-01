@@ -219,7 +219,7 @@ export function ReportsOpenSetting({ read, onSaved }: { read: CapabilitiesRead; 
       <legend>How reports open</legend>
       <SettingRow type="radio" group="retail-reports-open" value="levels" title="By shop, year, month and day" hint="One step on each screen, over every day." checked={chosen === 'levels'} onChange={() => setChosen('levels')} />
       <SettingRow type="radio" group="retail-reports-open" value="days" title="Day by day, this week" hint="Money lists such as Expenses show the last 30 days." checked={chosen === 'days'} onChange={() => setChosen('days')} />
-      <Hint>For everyone in the business, on every phone. Each person can still change it while a report is open.</Hint>
+      <Hint>For everyone, on every phone.</Hint>
       <Problem error={save.error && new Error(changeFailureText(save.error))} />
       <p className="cluster">
         <BusyButton type="button" className="rt-primary" busy={save.isPending} disabled={chosen === saved} onClick={() => save.mutate()}>

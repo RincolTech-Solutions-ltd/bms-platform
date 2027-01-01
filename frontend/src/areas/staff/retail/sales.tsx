@@ -558,8 +558,12 @@ export function CreditSales() {
   });
   const phone = useIsPhone();
   const { nothing, ...figures } = useRootFigures(filter, {}, (all || branchId !== null) && !flat && owing !== 'buyers');
+  // Issue #1861: only the level on screen, the order of the levels and the search behind small buttons.
+  const plain = view.plain && owing === 'all';
+  const buyerSearch = <SearchBox id="credit-buyer" label="Buyer, phone or sale number" search={search} {...figures} />;
+  const groupBy = !nothing && <GroupBy icon={plain} chain={shown} levels={levels} onChange={view.setChain} />;
   return (
-    <Gate screen="creditSales" title={title ?? 'Credit sales'} tag={open ? saleTitle.tag : undefined} head={!open && <><PickMenu title="Show" tour="credit-owing" picks={OWING} value={owing} onPick={setOwing} />{!phone && <ReportToolsSlot />}</>}>
+    <Gate screen="creditSales" title={title ?? 'Credit sales'} tag={open ? saleTitle.tag : undefined} head={!open && <><PickMenu title="Show" tour="credit-owing" picks={OWING} value={owing} onPick={setOwing} />{plain && <>{groupBy}<ListFilter on={Number(search.term !== '')} done="Show the sales" onClear={search.clear}>{buyerSearch}</ListFilter></>}{(!phone || plain) && <ReportToolsSlot />}</>}>
       {open ? (
         <OpenSale key={open} id={open} onClose={() => setOpen(null)} titled leave={tapped.current === open ? undefined : 'See all credit sales'} />
       ) : owing === 'buyers' ? (
@@ -572,14 +576,15 @@ export function CreditSales() {
         </>
       ) : (
         <>
-          <SearchBox id="credit-buyer" label="Buyer, phone or sale number" search={search} {...figures} />
+          {!plain && buyerSearch}
+          {plain && search.term !== '' && <p className="hint">Showing: {filterWords({ from: '', to: today, today, buyer: search.term, method: '', item: '', byAmount: false })}</p>}
           {/* Issue #1319 (ADR-196): the debts on screen, every one, the search masked in the file. */}
           {flat && <ExportButton exportKey="retail.export.credit_sales" what="the credit sales on screen" params={creditExport(undefined, {})} />}
           {flat ? (
             <DaySales filter={{ ...filter, status: SUMMARY_STATUS }} today={today} credit onOpen={openHere} branchOf={all ? nameOf : undefined} term={search.term} action={(s, read) => <PaySaleAction compact sale={s} read={read} />} />
           ) : (
           <>
-            {!nothing && <GroupBy chain={shown} levels={levels} onChange={view.setChain} />}
+            {!plain && groupBy}
             <SalesChain
               rootLabel="Credit sales" credit filter={filter} range={{}} chain={chain} view={view} enabled={all || branchId !== null}
               exporting={{ key: 'retail.export.credit_sales', what: 'the credit sales on screen', params: creditExport }}
@@ -841,7 +846,9 @@ export function AllSales() {
   const sellers = useSellers(filter, daily && opened ? opened : from, daily && opened ? opened : to, canRankSellers(me, scope) && (all || branchId !== null));
   const sellerName = sellerId ? (sellers.find((p) => p.id === sellerId)?.name ?? 'One salesperson') : '';
   const filtersOn = [shopName, sellerName && `Sold by ${sellerName}`, filterWords({ from: '', to: today, today, buyer: search.term, method: method && !daily ? methodLabel(method) : '', item: allItems ? '' : productId ? ((products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch) : itemSearch, byAmount })].filter(Boolean).join(', ');
-  const groupBy = <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={setLevels} first={{ label: 'Day by day', on: daily, onPick: showDays }} also={{ label: 'All items', on: allItems, onPick: showItems }} />;
+  // Issue #1861: only the level on screen. The years and the months are the choice of days, and Sales or Profit is in the filter sheet.
+  const plain = groups.plain && by === 'levels';
+  const groupBy = <GroupBy icon={plain} chain={shown} levels={levels} usual={usualLevels(levels)} onChange={setLevels} first={{ label: 'Day by day', on: daily, onPick: showDays }} also={{ label: 'All items', on: allItems, onPick: showItems }} />;
   const cashOrProfit = offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />;
   // With nothing sold there is nothing to group and no profit to see, so the words that say so stand near the top. A way of paying keeps
   // both, for the other ways may have sales, and the levels keep Group by: it is the way back to Day by day.
@@ -889,17 +896,15 @@ export function AllSales() {
   );
   const clear = () => { search.clear(); itemBox.clear(); setMethod(''); setProductId(''); setByAmount(false); setSellerId(''); setSoldAs(''); if (daily || allItems) setShopPick({ key, id: null }); };
   const on = Number(search.term !== '') + Number(method !== '' && !daily) + Number(itemSearch !== '' && !allItems) + Number(byAmount && !allItems) + Number(shopName !== '') + Number(sellerId !== '');
-  // Issue #1861: only the level on screen. The years and the months are the choice of days, and Sales or Profit is in the filter sheet.
-  const plain = groups.plain && by === 'levels';
   const head = !(open && !router) && (
     <>
       {!(plain && from === '' && days.to === '') && <PeriodButton from={from} to={to} named={picked} openStart tour="sales-range" onChange={(range, name) => { setPicked(name); setRange(range, name); }} />}
-      {!phone && grouping}
+      {(!phone || plain) && grouping}
       <ListFilter tour="sales-filters" on={on} done="Show the sales" onClear={clear}>{plain && !bare && cashOrProfit}{sorting}{filters}</ListFilter>
-      {!phone && <ReportToolsSlot />}
+      {(!phone || plain) && <ReportToolsSlot />}
     </>
   );
-  const switches = <>{!bare && !plain && cashOrProfit}{phone && grouping}</>;
+  const switches = <>{!bare && !plain && cashOrProfit}{phone && !plain && grouping}</>;
   // What emptied the list has its way out in the list's place: the search, else the item or the shop.
   const none = search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" />
     : itemFilter || shopName || sellerId ? <EmptyState text="No sales with this filter in these days." action={{ label: 'Clear the filter', onClick: clear }} /> : undefined;
@@ -938,7 +943,7 @@ export function AllSales() {
           ) : (
             <>
               {/* Issue #1410: Sales or Profit and Group by in one row; the days and the filters are beside the title and Export is in the bar. */}
-              <div className="figure-choices">{switches}</div>
+              {!plain && <div className="figure-choices">{switches}</div>}
               {railShown ? (
                 <ShopRail shops={shops} view={view} state={shopsState} chosen={shop} onChoose={(id) => {
                   // One step for the tap: the shop joins the step the top of the list took, or takes its own when already there.

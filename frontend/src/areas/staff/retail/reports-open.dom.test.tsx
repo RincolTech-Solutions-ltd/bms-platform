@@ -228,6 +228,27 @@ describe('a business that opens its reports by shop, year, month and day (issue 
     expect((await rows())[1]).toMatch(/^2026/);
   });
 
+  it('offers Day by day on the Expenses report too, and the days with it', async () => {
+    show(<ExpensesReportScreen />, '/staff/retail/expenses-report');
+    await rows();
+    expect(screen.queryByRole('button', { name: /^Days: / })).toBeNull();
+    fireEvent.click(document.body.querySelector('[data-tour="list-group-by"]') as HTMLElement);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Day by day/ }));
+    expect(await screen.findByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
+    expect(document.querySelector('.rt-drill-list')).toBeNull();
+  });
+
+  it('keeps the flat list of Past purchases for the visit only', async () => {
+    const first = show(<RestocksPage />, '/staff/retail/restocks');
+    await rows();
+    fireEvent.click(document.body.querySelector('[data-tour="list-group-by"]') as HTMLElement);
+    fireEvent.click(within(screen.getByRole('dialog')).getByText('Flat list'));
+    await waitFor(() => expect(window.location.search).toContain('as=flat'));
+    first.unmount();
+    show(<RestocksPage />, '/staff/retail/restocks');
+    expect((await rows())[1]).toMatch(/^2026/);
+  });
+
   it('opens a link that names a day on that day', async () => {
     const sales = show(<AllSales />, '/staff/retail/sales?day=2026-10-21');
     await waitFor(() => expect(document.querySelector('.key-figure')?.textContent).toContain('Sold yesterday'));

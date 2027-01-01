@@ -36,6 +36,8 @@ import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { BranchRequired, Gate, Problem, money, useBranchName, useIsPhone, useSingleBranch, buttonAmount } from './ui';
 import { showDate } from './transfers';
 import { Hint } from '../../../app/ui/Hint';
+import { BesideTitle } from '../../../app/ui/PeriodPicker';
+import { PickMenu } from '../../../app/ui/PickMenu';
 import { EmptyChoice, showsEmptyChoice } from '../../../app/ui/EmptyChoice';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { newTimeWords, useChanging, useOwnDay } from '../../../offline/being-changed';
@@ -494,7 +496,8 @@ export function AdvanceList({ onOpen }: { onOpen: (id: string) => void }) {
   };
   return (
     <section aria-label={showing === 'repayments' ? 'Repayments' : 'Advances'}>
-      <CountChips label="Show" tour="advance-show" chips={SHOW} value={showing} onChange={pick} />
+      {/* Issue #1861: no row of choices over the levels; the same choice is beside the title. */}
+      {byLevels ? <BesideTitle><PickMenu title="Show" tour="advance-show" picks={SHOW} value={showing} onPick={pick} /></BesideTitle> : <CountChips label="Show" tour="advance-show" chips={SHOW} value={showing} onChange={pick} />}
       {showing === 'outstanding' && <Outstanding key="who" onOpen={onOpen} />}
       {showing === 'owing' && <StillOwing key="owing" onOpen={onOpen} />}
       {showing === 'all' && <AllAdvances key="all" onOpen={onOpen} onOwing={() => pick('owing')} />}

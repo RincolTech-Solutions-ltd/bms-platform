@@ -239,6 +239,7 @@ function CashTree({ rows, links, levels, within, oneDay, covers }: { rows: CashD
     // The shops of one day are added up nowhere else, so their All row says in, out, other changes and expected at every size.
     allFigures: (items, sel) => levelFigures(rowsIn(rows, sel), false, phone, phone && /^\d{4}-\d{2}-\d{2}$/.test(items[0]?.key ?? ''), plain),
     amountWords: cashPeriodTotals(rows).closingMinor === undefined ? 'cash expected' : 'cash in the shop',
+    covers: <Covers of={covers} days={showRange(within.from ?? '', within.to ?? '')} />,
     oneEach: true,
   };
   const exporting: ListExport<CashLevel> = {
@@ -327,7 +328,7 @@ export function CashSummary() {
   };
   return (
     <Gate screen="cashSummary" title="Cash book">
-      <PageDays from={days.from} to={days.to} tour="cash-window" extra={byLevels ? [{ label: LAST_YEAR, ...year }] : undefined} onChange={setDays} />
+      <PageDays from={days.from} to={days.to} named={picked === 'year' ? LAST_YEAR : undefined} tour="cash-window" extra={byLevels ? [{ label: LAST_YEAR, ...year }] : undefined} onChange={setDays} />
       <SavedReportNotice report="cash" />
       {nothingSaved(report, offline) ? <NothingSaved /> : (
         <>
@@ -337,7 +338,7 @@ export function CashSummary() {
       )}
       <div data-tour="cash-days">
         {/* A day says what it covers beside its own amount. */}
-        {report.data && !oneDay && <Covers of={report.data.covers} days={showRange(report.data.from ?? '', report.data.to ?? '')} />}
+        {report.data && !oneDay && !byLevels && <Covers of={report.data.covers} days={showRange(report.data.from ?? '', report.data.to ?? '')} />}
         {report.data && (oneDay && rows.length === 0
           ? <QuietDay day={days.from} onDays={setDays} />
           : <CashDays rows={rows} links={links} range={days} covers={report.data.covers} />)}
