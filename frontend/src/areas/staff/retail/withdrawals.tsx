@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { businessToday, retail, type Withdrawal } from '../../../api/retail';
+import { retail, type Withdrawal } from '../../../api/retail';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, voidOffered, warningWords } from './cash-state';
 import { cashExport, DateField, Saved, VoidRow, Warnings, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
@@ -9,7 +10,7 @@ import { CashRecords, useCashDays } from './cash-records';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
-import { usePersistedDraft } from './idempotency';
+import { useDayDraft } from './idempotency';
 import { CASHBOOK_READ, holds, needsOf } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
@@ -33,13 +34,13 @@ interface WithdrawalDraft { date: string; dateReason?: string; amount: string; p
 export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Withdrawal) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<WithdrawalDraft>(`withdrawal:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), amount: '', purpose: '' });
+  const { key, draft, setDraft, finish, discard, sending, name, day, filled, chooseDay } = useDayDraft<'date', WithdrawalDraft>(`withdrawal:${me.user_id ?? ''}:${branchId}`, 'date', { date: '', amount: '', purpose: '' });
   const today = useBusinessToday();
   const minor = amountOrNull(draft.amount);
   const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
   const bad = draft.amount.trim() !== '' && minor === null;
   const wrong = left && bad;
-  const entry = useEntryDate(branchId, draft.date, draft.dateReason, false, useOwnDay(key));
+  const entry = useEntryDate(branchId, day, draft.dateReason, false, useOwnDay(key));
   // Issue #812: offline, or when the network drops, the withdrawal is kept on the phone.
   const entries = useEntrySave();
   useFromTheTop(entries.kept);
@@ -48,10 +49,13 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
   const again = sentAs<typeof built>(key, draft);
   const body = again ?? built;
   // success-screen: the Saved panel replaces the form
-  const save = useMutation({
-    onMutate: () => keepSent(key, draft, body),
+  const save = useOnTime(useMutation({
+    onMutate: () => {
+      sending();
+      keepSent(key, draft, body);
+    },
     mutationFn: () => entries.save(
-      { kind: 'withdrawal', body, key, branchId, detail: draft.purpose.trim() || undefined, amountMinor: body.amount_minor, fix: { to: ADD_WITHDRAWAL, draftName: name, draft } },
+      { kind: 'withdrawal', body, key, branchId, detail: draft.purpose.trim() || undefined, amountMinor: body.amount_minor, fix: { to: ADD_WITHDRAWAL, draftName: name, draft: filled(draft) } },
       () => retail.createWithdrawal(body, key),
     ),
     meta: { success: (saved: Withdrawal) => {
@@ -68,16 +72,16 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onSaved?.(saved);
     },
-  });
+  }), { blocked: () => blocked });
   // Offline the date is the phone's (issue #812), so the owner's earlier day and its reason are not asked.
-  const blocked = minor === null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
+  const blocked: boolean = minor === null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   const thisEntry = { save, formKey: key, onClear: () => { discard(); save.reset(); }, children: 'This is a new withdrawal' };
   return (
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="withdrawal" />}
-      {!entries.offlineMode && <DateField id="withdrawal-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => setDraft((d) => ({ ...d, date }))} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
+      {!entries.offlineMode && <DateField id="withdrawal-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={chooseDay} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />}
       <label htmlFor="withdrawal-amount">Amount withdrawn</label>
       <MoneyAmountInput id="withdrawal-amount" value={draft.amount} onChange={(v) => setDraft((d) => ({ ...d, amount: v }))} {...box} aria-invalid={wrong} data-needed={bad || undefined} />
       {wrong && <p role="alert" className="rt-flag">Enter the amount in whole shillings.</p>}
@@ -85,7 +89,7 @@ export function WithdrawalForm({ branchId, onSaved, onDone }: { branchId: string
       <input id="withdrawal-purpose" maxLength={200} value={draft.purpose} onChange={(e) => setDraft((d) => ({ ...d, purpose: e.target.value }))} />
       <p className="hint">The cash goes into this shop's till.</p>
       <Problem error={save.error} />
-      <UnsureEntry {...thisEntry} note={dayNote(body, draft.date, today, entries.offlineMode)} />
+      <UnsureEntry {...thisEntry} note={dayNote(body, day, today, entries.offlineMode)} />
       <ActionBar>
         <SaveButton {...thisEntry} button={
           <BusyButton type="submit" className="rt-primary" busy={save.isPending} notReady={blocked}>

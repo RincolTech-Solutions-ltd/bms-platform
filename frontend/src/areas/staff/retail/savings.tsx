@@ -9,13 +9,14 @@ import { showRange } from '../../../app/ui/PeriodPicker';
 import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { Covers } from '../covers';
+import { ANOTHER_DAY, useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { monthLabel, voidOffered } from './cash-state';
 import { cashExport, DateField, Saved, VoidRow, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { CashRecords, useCashDays } from './cash-records';
 import { keepSent, sentAs, sentForms } from '../../../api/sent-keys';
 import { SaveButton, SentEarlier, UnsureEntry } from './clear-form';
-import { usePersistedDraft } from './idempotency';
+import { useDayDraft } from './idempotency';
 import { CASHBOOK_READ, SALE_CREATE, SAVINGS_OVERWRITE, SAVINGS_RECORD, canSeeProfit, holds, savesAsSalesStaff } from './permissions';
 import { SAVINGS_REASONS, afterSavingsConflict, explainSuggestion, nowAboveWords, planSavings, reasonText, seesAmounts, type SavingsPlan } from './savings-state';
 import { dayName } from './sales-days-state';
@@ -86,12 +87,12 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   const { me } = useStaff();
   const shopName = useBranchName();
   const phone = useIsPhone();
-  const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<SavingsDraft>(`savings:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), ...EMPTY });
+  const { key, draft, setDraft, finish, discard, sending, name, day: shownDay, filled } = useDayDraft<'date', SavingsDraft>(`savings:${me.user_id ?? ''}:${branchId}`, 'date', { date: '', ...EMPTY });
   // A draft restored with an amount shows its problem at once; a fresh form waits for blur (rule 10).
   const { left: touched, setLeft: setTouched, box, form } = useLeftBox(draft.amount.trim() !== '');
   const [reasonOpen, setReasonOpen] = useState(false);
   // ADR-137: today or one of the last 7 days for anyone, any earlier day for the owner (ADR-120), with the figures of the chosen day.
-  const entry = useEntryDate(branchId, draft.date, draft.dateReason, true, useOwnDay(key));
+  const entry = useEntryDate(branchId, shownDay, draft.dateReason, true, useOwnDay(key));
   // Issue #799: a seller without the till goes through the sales staff routes while the owner's switch is on.
   const salesStaff = savesAsSalesStaff(me);
   // The sales staff route has its own cache entry, so a till answer (or a 403) cached under one is never served for the other.
@@ -119,20 +120,22 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   // Sent again while it may be recorded, it goes as it first went (issue #1737): the token of today's figures holds the minute they were read,
   // so after a reload it is another one for the same savings. An amount left for the suggestion is that suggestion: another one is other savings.
   const went = { ...draft, date: day, ...(draft.amount.trim() === '' ? { suggested: s?.suggested_minor } : {}) };
-  const body = sentAs<SavingsPlan['request']>(key, went) ?? plan?.request;
+  const again = sentAs<SavingsPlan['request']>(key, went);
+  const body = again ?? plan?.request;
 
   /** How often the figures changed under Save savings: the new amount is read before the same button saves it. */
   const [looks, setLooks] = useState(0);
   // success-screen: the Saved panel replaces the form
-  const save = useMutation({
+  const save = useOnTime(useMutation({
     mutationFn: () => {
       if (!body) throw new Error('The suggestion has not loaded');
+      sending();
       keepSent(key, went, body);
       return entries.save(
         {
           kind: 'savings', path: salesStaff ? '/api/v1/retail/savings/sales-staff' : undefined, body, key, branchId,
           ...(entry.earlier ? { detail: `for ${showDate(entry.day)}` } : {}),
-          amountMinor: body.amount_minor, fix: { to: ADD_SAVINGS, draftName: name, draft: { ...draft, suggested: draft.amount.trim() === '' && profitView ? s?.suggested_minor : undefined } },
+          amountMinor: body.amount_minor, fix: { to: ADD_SAVINGS, draftName: name, draft: { ...filled(draft), suggested: draft.amount.trim() === '' && profitView ? s?.suggested_minor : undefined } },
         },
         () => retail.createSavings(body, key, { salesStaff }),
       );
@@ -161,7 +164,8 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
         setDraft({ date: draft.date, dateReason: draft.dateReason, ...EMPTY });
       }
     },
-  });
+  }), { blocked: () => blocked, seen: body?.amount_minor ?? s?.suggested_minor });
+
 
   // Issue #1576: the days sent under this key that may be recorded. A day takes one savings only, so once the day it went for is recorded
   // nothing is unsure; a record of another day says nothing of it.
@@ -169,7 +173,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
   const sentFor = [...new Set((sentForms(key) as (string | { date: string })[]).map((f) => (typeof f === 'string' ? f : f.date)))];
   const settled = s?.existing_id != null && sentFor.length > 0 && sentFor.every((d) => d === day);
   const elsewhere = sentFor.filter((d) => d !== day);
-  const blocked = !s || !plan || plan.problem !== null || s.existing_id != null || entry.reasonMissing || save.isPending;
+  const blocked: boolean = !s || !plan || plan.problem !== null || s.existing_id != null || (entry.reasonMissing && !again) || save.isPending;
   const update = (patch: Partial<SavingsDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // Validation shows on blur (docs/ui-rules.md rule 10) or when Save is pressed; the cap never waits for the server.
   const bad = plan?.problem != null && draft.amount.trim() !== '' && !(plan.overwrite && !canOverwrite);
@@ -277,6 +281,7 @@ export function SavingsForm({ branchId, onSaved, onDone }: { branchId: string; o
           )}
         </>
       )}
+      {save.moved && <p role="alert" className="rt-flag">{ANOTHER_DAY}</p>}
       <Problem error={save.error} />
       {!settled && <UnsureEntry {...thisEntry} note={elsewhere.length > 0 ? `It was sent for ${elsewhere.map((d) => showDate(d)).join(' and ')}.` : undefined} />}
       {/* With no amount typed the suggested one is saved, so that is the amount on the button. */}

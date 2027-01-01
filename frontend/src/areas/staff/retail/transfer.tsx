@@ -1,12 +1,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useRouter } from '@tanstack/react-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { businessToday, retail, type Product, type Transfer } from '../../../api/retail';
+import { retail, type Product, type Transfer } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { ClearForm, SaveButton, SentEarlier, dayNote } from './clear-form';
-import { usePersistedDraft, useWhenRestored } from './idempotency';
+import { useDayDraft, useWhenRestored } from './idempotency';
 import { ToStock } from './analytics-ui';
 import { parseQty, showQty } from './maths';
 import { buildTransfer, lineMilli, linePack, transferLineHint, transferProblem, withPacks, type TransferDraft } from './transfer-state';
@@ -73,9 +74,9 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
   const { me, branch } = useStaff();
   const phone = useIsPhone();
   const label = useBranchLabel();
-  const { key, draft, setDraft, finish, discard, name } = usePersistedDraft<TransferDraft>(
-    `transfer:${me.user_id ?? ''}:${fromBranchId}`,
-    { toBranchId: '', transferDate: businessToday(), note: '', lines: [] },
+  const { key, draft, setDraft, finish, discard, sending, name, day, filled, chooseDay } = useDayDraft<'transferDate', TransferDraft>(
+    `transfer:${me.user_id ?? ''}:${fromBranchId}`, 'transferDate',
+    { toBranchId: '', transferDate: '', note: '', lines: [] },
   );
   // ADR-120: only the owner sees the date, at the source and, for a move that completes now, at the destination too; nothing
   // is sent for today and the server dates the move itself.
@@ -88,19 +89,22 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
   const outbox = useOutbox();
   const reasonsRequired = useChangeReasons();
   const today = useBusinessToday();
-  const dated = entryDate(ownersHere, entries.offlineMode ? today : draft.transferDate, draft.dateReason, today, false, reasonsRequired, useOwnDay(key));
+  const dated = entryDate(ownersHere, entries.offlineMode ? today : day, draft.dateReason, today, false, reasonsRequired, useOwnDay(key));
   const built = { ...buildTransfer(fromBranchId, { ...draft, transferDate: dated.sent?.date ?? '' }), ...dateFields(dated, 'transfer_date') };
   // Sent again while it may be recorded, it goes as it first went: after midnight the day would be in it too (issue #1576).
   const again = sentAs<typeof built>(key, draft);
   const body = again ?? built;
   // success-screen: Move stock shows the summary of the move in place of the form, and the toast says it too (#824)
-  const save = useMutation({
-    onMutate: () => keepSent(key, draft, body),
+  const save = useOnTime(useMutation({
+    onMutate: () => {
+      sending();
+      keepSent(key, draft, body);
+    },
     mutationFn: () => entries.save(
       {
         kind: 'transfer', body, key, branchId: fromBranchId,
         detail: `to ${label(draft.toBranchId)}, ${draft.lines.length} ${draft.lines.length === 1 ? 'item' : 'items'}`,
-        fix: { to: '/staff/retail/transfer', draftName: name, draft },
+        fix: { to: '/staff/retail/transfer', draftName: name, draft: filled(draft) },
       },
       () => retail.createTransfer(body, key),
     ),
@@ -116,7 +120,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onSaved?.(t);
     },
-  });
+  }), { blocked: () => problem !== null });
   const update = (patch: Partial<TransferDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // Every add says so (issue #498): a short toast with the quantity to move, and the line flashes once. The lines as of the
   // last add are kept, as on the sale, so a scan answered after a render, or two before one, sees the latest.
@@ -244,7 +248,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
       {/* Issue #1048: the next item is added right here; an item in packs takes its packs first. */}
       <AddItemBelow picker="transfer-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => (document.getElementById(`tq-${i}-packs`) ? `tq-${i}-packs` : `tq-${i}`)} />
 
-      {!entries.offlineMode && <DateField id="transfer-date" label="Date" entry={dated} value={dated.day} reason={draft.dateReason} onChange={(transferDate) => update({ transferDate })} onReason={(dateReason) => update({ dateReason })} />}
+      {!entries.offlineMode && <DateField id="transfer-date" label="Date" entry={dated} value={dated.day} reason={draft.dateReason} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />}
       {/* Issue #1508: what a move may need is one row each, as on Sell. */}
       <FoldedRows label="More about this move">
         <FoldedRow label="Note" value={draft.note.trim() || 'None'}>

@@ -8,6 +8,7 @@ import { FoldedRow, FoldedRows } from '../../../app/ui/FoldedRow';
 import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { ANOTHER_DAY, useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
@@ -18,7 +19,7 @@ import { CashRecords, useCashDays } from './cash-records';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
 import { earlierCash } from './close-day-state';
-import { usePersistedDraft } from './idempotency';
+import { useDayDraft } from './idempotency';
 import { CASHBOOK_READ, branchesWhere, holds, needsOf, sellingBranches } from './permissions';
 import { AddButton, BranchLink, ScreenLink } from './screen-link';
 import { useToast } from './toast';
@@ -110,8 +111,8 @@ function clearedAt(shop: string, now?: number): number {
 export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: string; /** From Close the day: the last day whose cash is not all banked. */ earlier?: string; onSaved?: (saved: Banking) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, finish, discard, putBack, name } = usePersistedDraft<BankingDraft>(`banking:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), amount: null, reference: '' });
-  const entry = useEntryDate(branchId, draft.date, draft.dateReason, false, useOwnDay(key));
+  const { key, draft, setDraft, finish, discard, sending, putBack, name, day, filled: withDay } = useDayDraft<'date', BankingDraft>(`banking:${me.user_id ?? ''}:${branchId}`, 'date', { date: '', amount: null, reference: '' });
+  const entry = useEntryDate(branchId, day, draft.dateReason, false, useOwnDay(key));
   const today = useBusinessToday();
   const expected = useQuery({ queryKey: ['retail', 'banking-expected', branchId, entry.day], queryFn: () => retail.bankingExpected({ branchId, date: entry.day }) });
   // Issue #1511: opened for the cash of earlier days, the form starts from that cash. It is read again here, never taken from the
@@ -146,9 +147,10 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
   const again = sentAs<typeof built>(key, filled);
   const body = again ?? built;
   // success-screen: the Saved panel replaces the form
-  const save = useMutation({
+  const save = useOnTime(useMutation({
     // The amount the form filled in by itself is kept as it was sent: the figures may be others by the next try, and one key is one entry.
     onMutate: () => {
+      sending();
       keepSent(key, filled, body);
       setDraft((d) => ({ ...d, amount: shown }));
       return { typed: draft.amount };
@@ -159,7 +161,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
     mutationFn: () => entries.save(
       { kind: 'banking', body, key, branchId, detail: draft.reference.trim() || undefined, amountMinor: body.amount_minor,
         // With the amount that the form filled in: the cash to bank may be another one when it is put right.
-        fix: { to: ADD_BANKING, draftName: name, draft: filled } },
+        fix: { to: ADD_BANKING, draftName: name, draft: withDay(filled) } },
       () => retail.createBanking(body, key),
     ),
     meta: { success: (saved: Banking) => {
@@ -176,7 +178,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onSaved?.(saved);
     },
-  });
+  }), { blocked: () => blocked, seen: shown });
   // Issue #1575: what was sent may be recorded, and the figures here may be from before it. Filled in from those the same cash would be banked
   // twice, so they are thrown away, any read under way with them, and nothing is filled in until a read that starts now is in.
   const startNew = () => {
@@ -188,7 +190,7 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
     void queryClient.resetQueries({ queryKey: ['retail', 'cash-daily', [branchId]] });
   };
   // Offline the date is the phone's (issue #812): the figures and the owner's earlier day wait for the network.
-  const blocked = minor === null || ((expected.isPending || (reading && draft.amount === null) || entry.reasonMissing) && !again && !entries.offlineMode) || save.isPending;
+  const blocked: boolean = minor === null || ((expected.isPending || (reading && draft.amount === null) || entry.reasonMissing) && !again && !entries.offlineMode) || save.isPending;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   const figures = (
     <>
@@ -218,8 +220,9 @@ export function BankingForm({ branchId, earlier, onSaved, onDone }: { branchId: 
       {phone && figures}
       <label htmlFor="banking-reference">Bank reference (optional)</label>
       <input id="banking-reference" maxLength={100} value={draft.reference} onChange={(e) => setDraft((d) => ({ ...d, reference: e.target.value }))} />
+      {save.moved && <p role="alert" className="rt-flag">{ANOTHER_DAY}</p>}
       <Problem error={save.error} />
-      <UnsureEntry {...thisEntry} note={dayNote(body, draft.date, today, entries.offlineMode)} />
+      <UnsureEntry {...thisEntry} note={dayNote(body, day, today, entries.offlineMode)} />
       <ActionBar>
         <SaveButton {...thisEntry} button={
           <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>

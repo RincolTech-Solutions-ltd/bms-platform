@@ -3304,10 +3304,14 @@ ADR-242, FR-RET-149.
 
 ## Today on a phone with the wrong date (issue #1842, ADR-257)
 
-- **Today** in every form, list and report is the business's day by the server's time, which each answer of the server tells. Only while that is not known does the phone's date count.
+- **Today** is the business's day by the server's time, which each answer of the server tells. Only while that is not known does the phone's date count.
   A payment taken on a phone that is a day behind or ahead is saved on the day its form shows, and a form that is open when the time is heard is drawn again.
 - **Offline with a wrong clock**, the note at the top of the form, and of Sell, ends with "The date or time on this phone is wrong. Set it right in the settings of the phone before you save."
   It shows only when it is certain: more than 2 minutes behind the server (now, or when it was last heard), or more than an hour ahead of it. It goes when the clock is put right.
 - An entry that already waits on the phone keeps its time and its day.
+- **A date nobody touched is today**, also when the server's time is heard after the form was opened, and past midnight. A day picked in the date box stays (`useDayDraft`, never `businessToday()` in the draft of a form).
+- **Save after the phone slept** waits up to 4 seconds for the server's time, with the button busy, and then saves without a second tap (`useOnTime`). On Savings and Banking, when the day turned and the amount filled in is
+  another one, nothing is sent: "It is another day now. Check the amount, then tap Save again."
+- A period that a report was opened with stays until it is chosen again.
 - In code: `businessToday()` and `useBusinessToday()` for the day, `businessNow()` for the time of a new entry, never `new Date()`. `phoneClockWrong()` for the words.
-- Tests: `offline/wrong-phone-date.dom.test.tsx` (a sale, an account, an advance; a day behind, a day ahead and right; online and offline).
+- Tests: `offline/wrong-phone-date.dom.test.tsx` (a sale, an account, an advance; a day behind, a day ahead and right; online and offline), `offline/untouched-day.dom.test.tsx` (every dated form, opened before the server is heard, after a sleep and over midnight).

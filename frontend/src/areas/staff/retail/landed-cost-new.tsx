@@ -6,11 +6,12 @@ import { DateField } from '../../../app/ui/DateField';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
-import { businessToday, retail, type GoodsReceipt, type LandedCostPreview } from '../../../api/retail';
+import { retail, type GoodsReceipt, type LandedCostPreview } from '../../../api/retail';
 import { SkeletonList } from '../../../components/states';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { ClearForm, SentEarlier } from './clear-form';
-import { newIdempotencyKey, usePersistedDraft } from './idempotency';
+import { newIdempotencyKey, useDayDraft } from './idempotency';
 import { AllocationTable } from './landed-costs';
 import {
   CHARGE_KINDS, SPREAD_METHODS, addReceipt, blankCharge, blankLanded, buildLandedRequest, chargeProblem, chargesTotal, landedProblem, lineProblem, methodWords, previewKey, removeReceipt,
@@ -240,7 +241,8 @@ export function LandedCostNewPage() {
   const navigate = useNavigateHere();
   const [reviewing, setReviewing] = useState(false);
   useFromTheTop(reviewing);
-  const { key, draft, setDraft, finish, discard } = usePersistedDraft<LandedForm>(`landed-cost:${me.user_id ?? ''}`, blankLanded(businessToday()));
+  const { key, draft, setDraft, finish, discard, sending, filled, keep } = useDayDraft<'costDate', LandedForm>(`landed-cost:${me.user_id ?? ''}`, 'costDate', blankLanded(''));
+  const form = filled(draft);
   // "Add landed cost" on a delivery arrives with that delivery already chosen.
   const params = useSearch({ strict: false }) as { receipt?: string };
   const wanted = typeof params.receipt === 'string' ? params.receipt : '';
@@ -253,29 +255,30 @@ export function LandedCostNewPage() {
   }, [wanted, setDraft]);
   const suppliers = useSuppliers(draft.supplierId);
   const preview = useQuery({
-    queryKey: ['retail', 'landed-preview', previewKey(draft)],
-    queryFn: () => retail.previewLandedCost(buildLandedRequest(draft)),
-    enabled: reviewing && landedProblem(draft) === null,
+    queryKey: ['retail', 'landed-preview', previewKey(form)],
+    queryFn: () => retail.previewLandedCost(buildLandedRequest(form)),
+    enabled: reviewing && landedProblem(form) === null,
     retry: false,
   });
-  const save = useMutation({
-    mutationFn: () => retail.createLandedCost(buildLandedRequest(draft), key),
+  const save = useOnTime(useMutation({
+    onMutate: sending,
+    mutationFn: () => retail.createLandedCost(buildLandedRequest(form), key),
     onSuccess: (made) => {
       finish();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       void navigate({ to: '/staff/retail/landed-costs/$landedCostId', params: { landedCostId: made.id ?? '' } });
     },
     meta: { success: (made: { landed_no?: string }) => (made?.landed_no ? `Landed cost ${made.landed_no} saved` : 'Landed cost saved'), what: 'The landed cost', key },
-  });
+  }));
   const picker = <GoodsPicker chosen={draft.receipts.map((r) => r.id)} onAdd={(receipt) => setDraft((d) => addReceipt(d, receipt))} />;
   return (
     <Gate screen="landedCosts" title="New landed cost">
       <SentEarlier formKey={key} />
       <Hint>Record freight, duty, clearing or insurance for goods you have received. You see the share of every line before anything is saved.</Hint>
       {!reviewing ? (
-        <LandedFormView form={draft} suppliers={suppliers} picker={picker} onChange={(f) => setDraft(() => f)} onReview={() => { save.reset(); setReviewing(true); }} />
+        <LandedFormView form={form} suppliers={suppliers} picker={picker} onChange={keep} onReview={() => { save.reset(); setReviewing(true); }} />
       ) : (
-        <ReviewPanel form={draft} payee={suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the payee'} preview={preview.data} busy={save.isPending} error={preview.error ?? save.error} onBack={() => setReviewing(false)} onSave={() => save.mutate()} />
+        <ReviewPanel form={form} payee={suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the payee'} preview={preview.data} busy={save.isPending} error={preview.error ?? save.error} onBack={() => setReviewing(false)} onSave={() => save.mutate()} />
       )}
       {!reviewing && draft.receipts.length > 0 && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
     </Gate>

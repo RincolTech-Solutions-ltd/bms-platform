@@ -54,6 +54,7 @@ const serverSays = (hours = 0) => act(() => hearServerTime(new Date(realNow() + 
 const lookedAt = () => act(() => void window.dispatchEvent(new Event('focus')));
 
 const product = { id: 'p1', code: 'P1', description: 'Test item', unit: 'pc', qty: '9.000', price_minor: 100, sell_minor: 100, cost_minor: 60, version: 3 };
+const CATEGORIES = [{ id: 'c1', name: 'Test Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Test Fuel', requires_explanation: false, active: true, version: 1 }] }];
 const sent = vi.fn();
 const takes = (id = 'x1') => async (...args: unknown[]) => { sent(args.find((a) => typeof a === 'object' && a !== null)); return { id }; };
 beforeEach(async () => {
@@ -68,6 +69,7 @@ beforeEach(async () => {
     savingsSuggestion: async ({ date }: { date: string }) => ({ business_date: date, suggestion_token: `t-${date}`, suggested_minor: 500, available_minor: 900, daily_profit_minor: 900, may_change_amount: true }),
     bankingExpected: async ({ date }: { date: string }) => ({ business_date: date, expected_minor: 900, banked_so_far_minor: 0 }),
     listAdvances: async () => [{ id: 'a1', advance_no: 'A-1', party_name: 'Test Owner 01', balance_minor: 900, principal_minor: 900 }],
+    listExpenseCategories: async () => CATEGORIES,
     listCashParties: async () => [{ id: 'y1', name: 'Test Owner 01', active: true }],
     listSuppliers: async () => [{ id: 's1', name: 'Test Supplier', active: true }],
     getSupplierBill: async () => ({ id: 'b1', bill_no: 'B-1', supplier_name: 'Test Supplier', status: 'posted', open_minor: 900, total_minor: 900, lines: [] }),
@@ -82,7 +84,7 @@ function open(page: ReactElement, to = '/staff/retail', online = true) {
   const phone = testOffline(me, { online })!;
   vi.spyOn(phone.engine, 'sync').mockResolvedValue(undefined as never);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  client.setQueryData(['retail', 'expense-categories', true], [{ id: 'c1', name: 'Test Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Test Fuel', requires_explanation: false, active: true, version: 1 }] }]);
+  client.setQueryData(['retail', 'expense-categories', true], CATEGORIES);
   const history = createMemoryHistory({ initialEntries: [to] });
   const around = (inside: ReactElement) => (
     <QueryClientProvider client={client}><OfflineProvider value={phone}>
@@ -281,7 +283,7 @@ describe('a draft that an older version left on the phone', () => {
 
 describe('Save just after a long sleep, before the server has answered', () => {
   const sale = { id: 'sale-1', sale_no: 'T-1', branch_id: branch, sale_date: dayBack(5), status: 'completed', payment_method: 'credit', total_minor: 900, balance_minor: 900, paid_minor: 0, lines: [] } as unknown as Sale;
-  const PAY: Form = { on: 'a payment', id: 'pay-date', name: payDraftOf(uid, 'sale-1', 'part'), date: 'paidOn', typed: { amount: '300', method: 'cash' }, at: () => <PayPanel sale={sale} full={false} onDone={() => undefined} />, body: 'paid_on' };
+  const PAY: Form = { on: 'a payment', id: 'pay-sale-1-date', name: payDraftOf(uid, 'sale-1', 'part'), date: 'paidOn', typed: { amount: '300', method: 'cash' }, at: () => <PayPanel sale={sale} full={false} onDone={() => undefined} />, body: 'paid_on' };
   const answers = (ms: number, headers: Record<string, string> = { 'Bms-Build': 'test' }) =>
     vi.stubGlobal('fetch', vi.fn((_: string, init?: RequestInit) => new Promise((done, fail) => {
       init?.signal?.addEventListener('abort', () => fail(new DOMException('Test', 'TimeoutError')));
@@ -301,6 +303,34 @@ describe('Save just after a long sleep, before the server has answered', () => {
     await submit();
     expect(sent).not.toHaveBeenCalled();
     expect(await waitFor(() => { expect(sent).toHaveBeenCalledTimes(1); return (sent.mock.calls[0]![0] as Record<string, unknown>).paid_on; })).toBe(TODAY);
+  });
+
+  const FILLED = ['savings-date', 'banking-date'];
+  it.each(FORMS.filter((f) => !FILLED.includes(f.id)))('$on: one tap, and it is saved on today', async (form) => {
+    await asleep(form);
+    answers(300);
+    await submit();
+    expect(sent).not.toHaveBeenCalled();
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    const b = sent.mock.calls[0]![0] as Record<string, unknown>;
+    expect([b[form.body!] ?? TODAY, b.date_reason]).toEqual([TODAY, undefined]);
+  });
+
+  it.each(FORMS.filter((f) => FILLED.includes(f.id)))('$on: one tap is enough where the figures stay the same', async (form) => {
+    await asleep(form);
+    answers(300);
+    await submit();
+    expect(sent).not.toHaveBeenCalled();
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+  });
+
+  it('with no internet nothing waits', async () => {
+    await asleep(FORMS[0]!, false);
+    const asks = vi.fn(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal('fetch', asks);
+    await submit();
+    expect(await screen.findByText(/saved on this phone/i)).toBeTruthy();
+    expect(asks).not.toHaveBeenCalled();
   });
 
   it('with no answer in its time it goes with what is known, still on one tap', async () => {
@@ -329,15 +359,22 @@ describe('Save just after a long sleep, before the server has answered', () => {
     await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
   });
 
-  it('cash filled in for another day is looked at first, and never sent unseen', async () => {
-    const BANK = { ...FORMS[2]!, typed: {} };
-    Object.assign(retail, { bankingExpected: async ({ date }: { date: string }) => ({ business_date: date, expected_minor: date === TODAY ? 700 : 900, banked_so_far_minor: 0 }) });
-    await asleep(BANK);
+  it.each(FORMS.filter((f) => FILLED.includes(f.id)))('$on: an amount filled in for another day is looked at first, and the next tap saves it', async (form) => {
+    Object.assign(retail, {
+      bankingExpected: async ({ date }: { date: string }) => ({ business_date: date, expected_minor: date === TODAY ? 700 : 900, banked_so_far_minor: 0 }),
+      savingsSuggestion: async ({ date }: { date: string }) => ({ business_date: date, suggestion_token: `t-${date}`, suggested_minor: date === TODAY ? 700 : 500, available_minor: 900, daily_profit_minor: 900, may_change_amount: true }),
+    });
+    await asleep({ ...form, typed: {} });
     lookedAt();
+    await waitFor(() => expect(box(form.id)?.value).not.toBe(TODAY));
     answers(300);
     await submit();
     expect(await screen.findByText(/It is another day now/)).toBeTruthy();
     expect(sent).not.toHaveBeenCalled();
+    expect((await body(form)).day).toBe(TODAY);
+    // Savings left at the suggestion name it by its token.
+    expect(sent.mock.calls[0]![0]).toMatchObject(form.id === 'savings-date' ? { suggestion_token: `t-${TODAY}` } : { amount_minor: 700 });
+    expect(screen.queryByText(/It is another day now/)).toBeNull();
   });
 
   it('believes the time of our own server alone: a sign-in page of a shop wifi says nothing', async () => {

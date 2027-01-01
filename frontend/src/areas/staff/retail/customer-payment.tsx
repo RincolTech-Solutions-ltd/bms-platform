@@ -24,6 +24,7 @@ import { FORM_NOT_HERE, PaymentNotSaved, useNotSaved, withoutChanged } from '../
 import { beingChanged } from '../../../offline/outbox';
 import { useOutbox } from '../../../offline/offline-context';
 import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { Covers, useSaysCovers } from '../covers';
 import { asOf } from '../covers-words';
@@ -210,7 +211,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   const sending = useRef(false);
   // Which sales the page said it pays, as it was pressed: the page may read them again before the answer comes.
   const shown = useRef<ReturnType<typeof oldestFirst>['parts']>([]);
-  const pay = useMutation({
+  const pay = useOnTime(useMutation({
     // Until the server refuses for certain, a second try sends the same day and shop, also ones nobody chose.
     onMutate: () => setDraft((d) => ({ ...d, tried: { paidOn: form.paidOn, branchId: form.branchId } })),
     mutationFn: (taken: PaymentForm) => {
@@ -247,6 +248,13 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
         isKept(r) ? keptWords(r.kept) : `${r.amount_minor !== undefined ? `Payment of ${money(r.amount_minor)}` : 'Payment'} saved${r.receipt_no ? `, receipt ${r.receipt_no}` : ''}`,
       what: `The payment of ${name ?? 'the customer'}`, key
     },
+  }), {
+    go: (pay) => {
+      if (sending.current) return;
+      sending.current = true;
+      pay.mutate(settledPayment(form, mine, today));
+    },
+    blocked: () => paymentProblem(settledPayment(form, mine, today), mine, today) !== null,
   });
   if (otherwise) return <SharedOtherwise parts={otherwise} shopOf={shopOf} onDone={onDone} />;
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} newLabel="Take another payment" onDone={onDone} />;
@@ -271,11 +279,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
       <PaymentPanel
         entry={thisEntry} form={form} open={mine} branches={branches} today={today} busy={pay.isPending} error={payFailureWords(pay.error, false)} shopOf={shopOf}
         onChange={(next) => setDraft((d) => withChoices(d, form, next))}
-        onSubmit={() => {
-          if (sending.current) return;
-          sending.current = true;
-          pay.mutate(settledPayment(form, mine, today));
-        }}
+        onSubmit={pay.mutate}
       />
     </>
   );

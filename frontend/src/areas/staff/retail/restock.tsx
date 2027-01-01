@@ -5,10 +5,11 @@ import { useRef, useState } from 'react';
 import { RETAIL_CURRENCY, RetailError, businessToday, retail, type Product, type Supplier, type Purchase, type PurchasePayment, type PurchaseRequest } from '../../../api/retail';
 import { branchLabel } from '../../../auth/branch';
 import { parseMinor } from '../../../components/money';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { keepSent, keyIsRecorded, sentAs } from '../../../api/sent-keys';
 import { ClearForm, SaveButton, SentEarlier, dayNote } from './clear-form';
-import { usePersistedDraft, useWhenRestored } from './idempotency';
+import { useDayDraft, useWhenRestored } from './idempotency';
 import { lineTotalMinor, milliOf, parseQty, qtyString, showDate, showQty } from './maths';
 import { chosenUnitHint, listIsStale, redraftOf } from './restock-correct-state';
 import { Gate, Money, Note, Problem, ProductPicker, money, useProfitAccess, buttonAmount } from './ui';
@@ -346,13 +347,12 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const queryClient = useQueryClient();
   const branches = (me.branches ?? []).filter((b) => b.id && b.stocks_goods !== false);
   // A restock entered again after a void (issue #351) has a draft of its own, so a restock in progress is never overwritten.
-  const { key, draft, setDraft, finish, discard } = usePersistedDraft<RestockDraft>(draftName ?? `restock:${me.user_id ?? ''}`, initial ? withoutTypedSupplier(initial) : {
-    supplierId: '', purchasedOn: businessToday(), method: 'cash', lines: [],
+  const { key, draft, setDraft, finish, discard, sending, day: purchasedOn, filled, chooseDay } = useDayDraft<'purchasedOn', RestockDraft>(draftName ?? `restock:${me.user_id ?? ''}`, 'purchasedOn', initial ? withoutTypedSupplier(initial) : {
+    supplierId: '', purchasedOn: '', method: 'cash', lines: [],
   }, withoutTypedSupplier);
-  const { supplierId, purchasedOn, method, lines } = draft;
+  const { supplierId, method, lines } = draft;
   const field = <K extends keyof RestockDraft>(k: K) => (v: RestockDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const setSupplierId = field('supplierId');
-  const setPurchasedOn = field('purchasedOn');
   // Issue #1407: read once, when the form opens, so the day never moves while it is edited.
   const [oldDay] = useState(() => purchasedOn < businessToday());
   const setMethod = field('method');
@@ -404,8 +404,11 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const typedLines = useRef(new Set<string>());
   const nextLineId = useRef(0);
   // success-screen: the purchase saved screen that replaces the form; an edited delivery goes back to Past purchases (issue #830)
-  const save = useMutation({
-    onMutate: () => keepSent(key, replaces ? asEdit(replaces) : editAgain ? asEdit(edited) : draft, body),
+  const save = useOnTime(useMutation({
+    onMutate: () => {
+      sending();
+      keepSent(key, replaces ? asEdit(replaces) : editAgain ? asEdit(edited) : draft, body);
+    },
     meta: { success: ({ saved }: { saved: Purchase }) => (replaces ? 'Delivery updated' : saved?.purchase_no ? `Purchase ${saved.purchase_no} saved` : 'Purchase saved'), what: replaces ? `The change to delivery ${replaces.purchase_no ?? ''}`.trim() : `The purchase from ${allSuppliers.find((x) => x.id === supplierId)?.name ?? 'the supplier'}`, key },
     mutationFn: async () => {
       const supplierName = allSuppliers.find((x) => x.id === supplierId)?.name ?? '';
@@ -432,7 +435,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
         {
           kind: 'purchase', body, key, branchId: here ?? branches[0]?.id ?? '',
           detail: [supplierName, `${lines.length} ${lines.length === 1 ? 'item' : 'items'}`].filter(Boolean).join(', '),
-          fix: { to: '/staff/retail/restock', ...(fixSearch ? { search: fixSearch } : {}), draftName: draftName ?? `restock:${me.user_id ?? ''}`, draft },
+          fix: { to: '/staff/retail/restock', ...(fixSearch ? { search: fixSearch } : {}), draftName: draftName ?? `restock:${me.user_id ?? ''}`, draft: filled(draft) },
         },
         () => retail.createPurchase(body, key),
       );
@@ -463,7 +466,8 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
       if (!replaced) onSaved?.(saved, context);
     },
     onError: (e) => { if (replaces && listIsStale(e)) void queryClient.invalidateQueries({ queryKey: ['retail'] }); },
-  });
+  }), { blocked: () => blocked });
+
 
   // A scan (issue #345): the item at 1 for this branch, or one more on its line in the pack the barcode is on.
   const here = branch && branches.some((b) => b.id === branch) ? branch : undefined;
@@ -559,7 +563,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   // Issue #1045 (review of #1046): a delivery kept on the phone, or the next one after it, starts with no message about the supplier.
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { setTried(false); setLeftLines(new Set()); entries.another(); }} newLabel="Record another delivery" note={photoLeft ? RECEIPT_KEPT_NOTE : null} />;
   // Issue #812: a delivery kept on the phone is dated when it was made, so no date is asked offline.
-  const boughtOn = !entries.offlineMode && <DateField id="bought-on" label="Bought on" entry={dated} value={dated.day} reason={draft.dateReason} onChange={setPurchasedOn} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />;
+  const boughtOn = !entries.offlineMode && <DateField id="bought-on" label="Bought on" entry={dated} value={dated.day} reason={draft.dateReason} onChange={chooseDay} onReason={(dateReason) => setDraft((d) => ({ ...d, dateReason }))} />;
   // Issue #1407: on a phone the first box is the first item, and the day, today already, stands with how it was paid. A purchase
   // edited or entered again keeps its own day at the top, over the warning about it, and so does a draft of an earlier day.
   const dateLater = phone && !again && !oldDay;
@@ -936,7 +940,7 @@ export function Again({ purchaseId, onSaved, edit = false, onEdited }: {
       const purchase = await retail.getPurchase(purchaseId);
       const products = await Promise.all((purchase.lines ?? []).map((l) => retail.getProduct(l.product_id ?? '')));
       // Edit keeps the delivery's own date, as the old app did; the date warning says when that day may be banked.
-      const draft = redraftOf(purchase, products, businessToday());
+      const draft = redraftOf(purchase, products);
       return { purchase, draft: edit && purchase.purchased_on ? { ...draft, purchasedOn: purchase.purchased_on } : draft };
     },
     gcTime: 0,

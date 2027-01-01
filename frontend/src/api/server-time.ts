@@ -2,6 +2,8 @@
 // the time is taken from the Date header of the server's own answers. Between two answers it is known only within bounds: `serverAtLeast` is the
 // earliest it can be, for the time written in a mark, and `serverNow` the latest, for its age. So no change of the phone's clock makes a save look young.
 
+import { notOurServer } from '../offline/reach';
+
 /** A moment by the phone's two clocks: the date, which can be moved, and the time the page has been open, which can stop while the phone sleeps. */
 export interface Both { date: number; page: number }
 export const bothNow = (): Both => ({ date: Date.now(), page: performance.now() });
@@ -79,7 +81,8 @@ const ASK_MS = 4_000;
 export async function learnServerTime(): Promise<void> {
   try {
     const answer = await fetch('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(ASK_MS) });
-    if (answer.ok) hearServerTime(answer.headers.get('Date'));
+    // A sign-in page of a shop's wifi, or a proxy, answers in its place with a time of its own.
+    if (answer.ok && !notOurServer(answer)) hearServerTime(answer.headers.get('Date'));
   } catch {
     // Not known, which counts as too old.
   }

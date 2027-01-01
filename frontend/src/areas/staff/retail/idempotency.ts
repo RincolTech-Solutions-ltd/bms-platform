@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import { businessToday } from '../../../api/retail';
 import { forgetKey, keyMayBeRecorded } from '../../../api/sent-keys';
 import { sentEarlierFrom, sentFromDraft, tabWork, type SentEarlier } from '../../../app/tab-work';
+import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { useUnsavedWork } from '../../../app/unsaved-work';
 
 /** A fresh key for one attempt at a money-moving write (chapter 7 section 7.8). */
@@ -248,7 +249,7 @@ export function usePersistedDraft<T>(
   initial: T,
   restore?: (saved: T) => T,
 ): {
-  key: string; draft: T; setDraft: Dispatch<SetStateAction<T>>; finish: () => void; discard: () => void; sending: () => void;
+  key: string; draft: T; setDraft: Dispatch<SetStateAction<T>>; finish: () => void; discard: () => void; /** `again`: what the server refused for certain went nowhere, so it may go on another day. */ sending: (again?: boolean) => void;
   /**
    * Hands what is typed here to the form under another name, as `next`, with its key: the person chose another record in the form, and
    * each record has a draft of its own (ADR-239). What that form already holds is never written over: then both stay where they are. What
@@ -261,7 +262,7 @@ export function usePersistedDraft<T>(
    * what the form filled in as it was sent would come back later as if it had been typed (issue #1576).
    */
   putBack: (next: (draft: T) => T) => void;
-  mended: boolean; unmend: () => void; sent: boolean; sentBefore: string | null; sentDraft: T | null;
+  mended: boolean; unmend: () => void; sent: boolean; /** The day `sending` stamped on it. */ sentDay?: string; sentBefore: string | null; sentDraft: T | null;
   /** The draft's name, so an entry kept on the phone can put its draft back here to be fixed (issue #812). */
   name: string;
 } {
@@ -345,8 +346,8 @@ export function usePersistedDraft<T>(
     }
     setSaved((s) => ({ ...s, draft: typeof next === 'function' ? (next as (d: T) => T)(s.draft) : next }));
   }, []);
-  const sending = useCallback(() => {
-    if (done.current || current.current.sent) return;
+  const sending = useCallback((again = false) => {
+    if (done.current || (current.current.sent && !(again && !keyMayBeRecorded(current.current.key)))) return;
     const sent = { ...current.current, sent: businessToday() };
     // Kept now, not on the next effect: the request goes out before React renders again.
     saveDraft(store, name, sent);
@@ -397,7 +398,39 @@ export function usePersistedDraft<T>(
     setSaved({ key: newIdempotencyKey(), draft: blank });
   }, [store, name, blank]);
   return {
-    key: saved.key, draft: saved.draft, setDraft, finish, discard, sending, handTo, putBack, mended, unmend, sent: saved.sent !== undefined, sentBefore,
+    key: saved.key, draft: saved.draft, setDraft, finish, discard, sending, handTo, putBack, mended, unmend, sent: saved.sent !== undefined, sentDay: saved.sent, sentBefore,
     sentDraft, name,
+  };
+}
+
+/**
+ * The draft of a form with a date (issue #1842). One rule for all of them: `field` of the draft holds a day only when the person chose it. A day nobody chose
+ * is empty there, and is worked out each time it is shown or sent: today, also when the server's time is heard after the form was opened, or midnight passes.
+ * Once sent, and for as long as it may be recorded, it is the day it was sent, since one key is one entry; for that the form calls `sending` as it saves.
+ *
+ * `initial` has the day empty, unless the form opens on a record that has one (an edit).
+ */
+export function useDayDraft<F extends string, T extends Record<F, string>>(named: string, field: F, initial: T, restore?: (saved: T) => T) {
+  const today = useBusinessToday();
+  const as = (draft: T, day: string): T => ({ ...draft, [field]: day });
+  const held = usePersistedDraft<T>(named, initial, (from) => {
+    const saved = restore ? restore(from) : from;
+    // An older version kept the day the form was opened on. In a form only looked at nobody chose it; in any other it may be chosen, so it stays.
+    const untouched = initial[field] === '' && !draftInProgress(named) && JSON.stringify(as(saved, '')) === JSON.stringify(initial);
+    return untouched ? as(saved, '') : saved;
+  });
+  const { draft, setDraft, key, sentDay } = held;
+  const day: string = draft[field] || (sentDay && keyMayBeRecorded(key) ? sentDay : today);
+  return {
+    ...held,
+    sending: () => held.sending(true),
+    /** The day the form is for, chosen or not. */
+    day,
+    /** A form with its day filled in, to show it, to send it, or to keep with an entry on the phone. */
+    filled: (form: T): T => (form[field] ? form : as(form, day)),
+    /** The day picked in the date box. */
+    chooseDay: (value: string) => setDraft((d) => as(d, value)),
+    /** Keeps the whole form as it was shown and changed, its day only when that was chosen. */
+    keep: (shown: T) => setDraft((d) => (shown[field] === day ? as(shown, d[field]) : shown)),
   };
 }

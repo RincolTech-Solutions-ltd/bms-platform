@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../api/client';
 import { retail, type Sale } from '../api/retail';
 import { createMockRetail, mockMe } from '../api/retail-mock';
-import { businessNow, hearServerTime, phoneClockWrong, serverTimeInDoubt } from '../api/server-time';
+import { forgetServerTime, businessNow, hearServerTime, phoneClockWrong, serverTimeInDoubt } from '../api/server-time';
 import { router as appRouter } from '../app/router';
 import { useBusinessToday } from '../app/ui/useBusinessToday';
 import { StaffContext } from '../areas/staff/context';
@@ -173,6 +173,26 @@ describe('offline, opened with no network: only the time of the last contact is 
     expect(shown()).toBe(TODAY);
     await save();
     expect(savedOn('sale-payment', await goes(phone))).toBe(TODAY);
+  });
+});
+
+// Issue #1842, review of #1843: the tap comes before the server has said how late it is.
+describe('Save just after a long sleep', () => {
+  it.each(EACH)('$on, phone a day behind: one tap waits for the server, and it is saved once, on today', async (what) => {
+    forgetServerTime();
+    phoneIs(-32);
+    act(() => hearServerTime(new Date(realNow() - 2 * HOUR).toUTCString()));
+    const phone = phoneOf(true);
+    await typeIn(phone, what);
+    phoneIs(-30);
+    const asks = vi.fn(() => new Promise((done) => setTimeout(() => done(new Response('{}', { status: 200, headers: { Date: new Date(realNow()).toUTCString(), 'Bms-Build': 'test' } })), 200)));
+    vi.stubGlobal('fetch', asks);
+    await save();
+    expect(asks).toHaveBeenCalled();
+    expect(sent).not.toHaveBeenCalled();
+    await waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    expect(savedOn(what.kind, sent.mock.calls[0]![1] as Record<string, unknown>)).toBe(TODAY);
+    vi.unstubAllGlobals();
   });
 });
 

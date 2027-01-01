@@ -11,10 +11,11 @@ import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
-import { businessToday, retail, type Advance, type AdvanceReport, type Repayment, type RepaymentListed } from '../../../api/retail';
+import { retail, type Advance, type AdvanceReport, type Repayment, type RepaymentListed } from '../../../api/retail';
 import { REPAYMENT_ORDER } from './list-chain-state';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, enteredBy, voidOffered } from './cash-state';
 import { cashExport, DateField, ImportedBadge, Saved, VoidRow, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
@@ -23,7 +24,7 @@ import { DrillTrail, useMissingChoice } from './drill-ui';
 import { dayName } from './sales-days-state';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { ClearForm, SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
-import { usePersistedDraft } from './idempotency';
+import { useDayDraft } from './idempotency';
 import { useRecordAddress } from './record-address';
 import { PartyPicker, useCashParties } from './party-picker';
 import { CASHBOOK_READ, canUse, holds } from './permissions';
@@ -99,14 +100,14 @@ interface AdvanceDraft { date: string; dateReason?: string; partyId: string; tak
 export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; onSaved?: (saved: Advance) => void; onDone?: () => void }) {
   const queryClient = useQueryClient();
   const { me } = useStaff();
-  const { key, draft, setDraft, putBack, finish, discard, name } = usePersistedDraft<AdvanceDraft>(`advance:${me.user_id ?? ''}:${branchId}`, { date: businessToday(), partyId: '', takenById: '', principal: '', purpose: '' });
+  const { key, draft, setDraft, putBack, finish, discard, sending, name, day, filled, chooseDay } = useDayDraft<'date', AdvanceDraft>(`advance:${me.user_id ?? ''}:${branchId}`, 'date', { date: '', partyId: '', takenById: '', principal: '', purpose: '' });
   const parties = useCashParties();
   const today = useBusinessToday();
   const minor = amountOrNull(draft.principal);
   const { left, box, form } = useLeftBox(draft.principal.trim() !== '');
   const bad = draft.principal.trim() !== '' && minor === null;
   const wrong = left && bad;
-  const entry = useEntryDate(branchId, draft.date, draft.dateReason, false, useOwnDay(key));
+  const entry = useEntryDate(branchId, day, draft.dateReason, false, useOwnDay(key));
   // Issue #1055 (ADR-152): offline, or when the network drops, the advance is kept on the phone and dated the day it was made.
   const entries = useEntrySave();
   useFromTheTop(entries.kept);
@@ -132,17 +133,20 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
     }
   };
   // success-screen: the Saved panel replaces the form
-  const save = useMutation({
+  const save = useOnTime(useMutation({
     meta: { success: (saved: Advance | Kept) => {
       // Kept on the phone (review of #1057): never "saved" as if the server had it.
       if (isKept(saved)) return keptWords(saved.kept);
       const amount = saved?.principal_minor ?? minor;
       return `Advance${amount != null ? ` of ${money(amount)}` : ''}${saved?.party_name ? ` to ${saved.party_name}` : ''} saved`;
     }, what: `The advance to ${partyName ?? 'the person'}`, key },
-    onMutate: () => keepSent(key, draft, body),
+    onMutate: () => {
+      sending();
+      keepSent(key, draft, body);
+    },
     mutationFn: () => entries.save(
       {
-        kind: 'advance', body, key, branchId, detail: partyName, amountMinor: body.principal_minor, fix: { to: ADD_ADVANCE, draftName: name, draft: { ...draft, clientRef: ref } },
+        kind: 'advance', body, key, branchId, detail: partyName, amountMinor: body.principal_minor, fix: { to: ADD_ADVANCE, draftName: name, draft: { ...filled(draft), clientRef: ref } },
         newRecord: { id: ref, name: `to ${partyName ?? 'unknown'}` },
       },
       () => retail.createAdvance(body, key),
@@ -164,9 +168,9 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onSaved?.(saved);
     },
-  });
+  }), { blocked: () => blocked });
   // Offline the date is the phone's (ADR-067 decision 13), so the owner's earlier day and its reason are not asked.
-  const blocked = draft.partyId === '' || minor === null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
+  const blocked: boolean = draft.partyId === '' || minor === null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
   const update = (patch: Partial<AdvanceDraft>) => setDraft((d) => ({ ...d, ...patch }));
   if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={entries.another} onDone={onDone} />;
   const thisEntry = { save, formKey: key, onClear: () => { discard(); save.reset(); }, children: 'This is a new advance' };
@@ -174,7 +178,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
     <form {...form} onSubmit={(e) => { e.preventDefault(); if (!blocked) save.mutate(); }}>
       <SentEarlier {...thisEntry} />
       {entries.offlineMode && <OfflineFormNote what="advance" />}
-      {!entries.offlineMode && <DateField id="advance-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
+      {!entries.offlineMode && <DateField id="advance-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />}
       <PartyPicker
         id="advance-party" keeps label="Who is the advance for?" parties={parties.data ?? []} loading={parties.data === undefined} load={parties} kinds={[...ADVANCE_KINDS]} listed={[...ADVANCE_KINDS]} value={draft.partyId}
         onChange={(partyId) => update({ partyId })} thing="person or company" things="people or companies" noneLabel="Choose who it is for"
@@ -190,7 +194,7 @@ export function AdvanceForm({ branchId, onSaved, onDone }: { branchId: string; o
       <input id="advance-purpose" maxLength={300} value={draft.purpose} onChange={(e) => update({ purpose: e.target.value })} />
       <p className="hint">The money is taken out of this shop's till.</p>
       <Problem error={save.error} />
-      <UnsureEntry {...thisEntry} note={dayNote(body, draft.date, today, entries.offlineMode)} />
+      <UnsureEntry {...thisEntry} note={dayNote(body, day, today, entries.offlineMode)} />
       <ActionBar>
         <SaveButton {...thisEntry} button={
           <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
@@ -213,7 +217,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const draftOf = (id: string | undefined) => `repayment:${me.user_id ?? ''}:${branchId}${id ? `:${id}` : ''}`;
-  const { key, draft, setDraft, finish, discard, sending, handTo, name } = usePersistedDraft<RepaymentDraft>(draftOf(advanceId), { date: businessToday(), advanceId: advanceId ?? '', method: 'cash', amount: '' });
+  const { key, draft, setDraft, finish, discard, sending, handTo, name, day, filled, chooseDay } = useDayDraft<'date', RepaymentDraft>(draftOf(advanceId), 'date', { date: '', advanceId: advanceId ?? '', method: 'cash', amount: '' });
   const today = useBusinessToday();
   // Issue #1055 (ADR-152): offline, or when the network drops, the repayment is kept on the phone and dated the day it was made.
   const entries = useEntrySave();
@@ -252,12 +256,12 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const { left, box, form } = useLeftBox(draft.amount.trim() !== '');
   const bad = draft.amount.trim() !== '' && problem !== null;
   const wrong = left && bad;
-  const entry = useEntryDate(branchId, draft.date, draft.dateReason, false, useOwnDay(key));
+  const entry = useEntryDate(branchId, day, draft.dateReason, false, useOwnDay(key));
   const newTime = newTimeWords(useChanging(key), entries.offlineMode ? today : entry.day, today);
   const built = { branch_id: branchId, amount_minor: amountOrNull(draft.amount) ?? 0, method: draft.method, ...(entries.offlineMode ? {} : dateFields(entry, 'paid_on')) };
   const again = sentAs<typeof built>(key, draft);
   // success-screen: the Saved panel replaces the form
-  const save = useMutation({
+  const save = useOnTime(useMutation({
     meta: { success: (saved: Repayment | Kept) => {
       if (isKept(saved)) return keptWords(saved.kept);
       const amount = saved?.amount_minor ?? amountOrNull(draft.amount);
@@ -270,7 +274,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       return entries.save(
         {
           kind: 'repayment', path: `/api/v1/retail/advances/${draft.advanceId}/repayments`, body, key, branchId,
-          detail: advance ? advanceLabel(advance) : undefined, amountMinor: body.amount_minor, fix: { to: REPAY_ADVANCE, ...(advanceId ? { search: { advance: advanceId } } : {}), draftName: name, draft },
+          detail: advance ? advanceLabel(advance) : undefined, amountMinor: body.amount_minor, fix: { to: REPAY_ADVANCE, ...(advanceId ? { search: { advance: advanceId } } : {}), draftName: name, draft: filled(draft) },
         },
         () => retail.createRepayment(draft.advanceId, body, key),
       );
@@ -285,8 +289,8 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
       onSaved?.(saved, advance ?? { id: draft.advanceId });
     },
-  });
-  const blocked = problem !== null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
+  }), { blocked: () => blocked });
+  const blocked: boolean = problem !== null || (entry.reasonMissing && !again && !entries.offlineMode) || save.isPending;
   const update = (patch: Partial<RepaymentDraft>) => setDraft((d) => ({ ...d, ...patch }));
   // Another advance chosen here is that advance's page: what is typed goes there with its key.
   const choose = (id: string) => {
@@ -329,10 +333,10 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       {advance && <p className="hint">Still owed on this advance: <Amounts>{money(advance.balance_minor ?? 0)}</Amounts>.</p>}
       {sent > 0 && <SentNotRead minor={sent} />}
       {wrong && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
-      {!entries.offlineMode && <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={(date) => update({ date })} onReason={(dateReason) => update({ dateReason })} />}
+      {!entries.offlineMode && <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />}
       <p className="hint">The money goes into this shop's till or account.</p>
       <Problem error={save.error} />
-      <UnsureEntry {...thisEntry} note={dayNote(again ?? built, draft.date, today, entries.offlineMode, 'paid_on')} />
+      <UnsureEntry {...thisEntry} note={dayNote(again ?? built, day, today, entries.offlineMode, 'paid_on')} />
       <ActionBar>
         <SaveButton {...thisEntry} button={
           <BusyButton busy={save.isPending} type="submit" className="rt-primary" notReady={blocked}>
