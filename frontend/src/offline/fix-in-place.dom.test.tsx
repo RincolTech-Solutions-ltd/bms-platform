@@ -165,7 +165,6 @@ describe('Fix on the page where the payment was just saved on the phone', () => 
 });
 
 const inForm = (name: string) => within(screen.getByTestId('being-changed')).getByRole('button', { name });
-const submit = (kind: Kind) => screen.getAllByRole('button', { name: kind.save }).find((b) => b.getAttribute('type') === 'submit')!;
 const back = async () => { act(() => window.history.back()); await settled(); };
 const [SALE, ACCOUNT] = KINDS as [Kind, Kind, Kind];
 
