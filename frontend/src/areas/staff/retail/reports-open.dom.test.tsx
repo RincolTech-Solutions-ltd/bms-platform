@@ -407,6 +407,18 @@ describe('until the choice of the business is known (issue #1861)', () => {
     expect(await rows()).toHaveLength(3);
   });
 
+  it('opens at once by the levels where the phone already knows of them', async () => {
+    render(draw(me, true));
+    expect(document.querySelector('h1')).toBeTruthy();
+    expect(await rows()).toHaveLength(3);
+  });
+
+  it('opens as the phone last knew it when the server does not answer', async () => {
+    render(draw(usual, true));
+    expect(screen.getByText('Loading')).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('.key-figure')?.textContent).toContain('Sold this week'), { timeout: 2_500 });
+  });
+
   it('uses the kept choice with no internet', async () => {
     render(draw(me, false));
     expect(await rows()).toHaveLength(3);

@@ -32,8 +32,9 @@ How the reports of a business open is not a habit of one phone. It is how that b
    stored before are neither read nor written. What a person changes (Day by day, another order, other days, the flat list) is for that visit: it is in
    the address (`by`, `show`, `order`, `days`, `as`), so Back and a reload find it, and opening the report again starts at the business's choice. An
    address that names no view means the levels, and the menu's link to the report already open starts it at its first level (`reportPage`).
-5. **The page waits until the choice is known.** While only the copy of the person's details kept on the phone is there and the server's is on its
-   way, a report shows that it is loading, and is never drawn by the days first. With no internet the kept choice counts.
+5. **The page waits a moment for the choice, never for long.** Where the phone already knows of the levels the report opens at once. Otherwise,
+   while the server's details are still on their way, it shows that it is loading for 1.5 seconds at most, so it is not drawn by the days first;
+   then it opens as the phone last knew it, for a server that hangs must not hold a report. With no internet the kept choice counts at once.
 6. **A link that names a day opens that day**, and a link to one customer or person opens them, as before.
 7. **Only the level is on the screen.** A row is a name and one amount; the counts, what was voided and what came from the old app are in the
    records below. Over the rows stands the level's name. Shops and days are said there only when the person

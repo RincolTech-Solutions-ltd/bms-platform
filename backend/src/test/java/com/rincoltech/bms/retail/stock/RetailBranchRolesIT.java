@@ -450,6 +450,6 @@ class RetailBranchRolesIT extends IntegrationTest {
                 SETTINGS,
                 "*",
                 Map.of("If-Match", levels.getHeaders().getETag()));
-        assertThat(wrong.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
+        assertThat(wrong.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 }
