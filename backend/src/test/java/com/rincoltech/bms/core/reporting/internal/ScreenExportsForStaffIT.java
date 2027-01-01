@@ -272,7 +272,7 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
         int same = indexOf(rows, TWO_ITEM);
         assertThat(changed).isLessThan(same);
         assertThat(rows.get(same).values()).noneMatch(v -> v.startsWith("Was "));
-        assertThat(about(book)).containsSubsequence("Past purchases", "All shops, 1 Oct 2026 to 8 Oct 2026");
+        assertThat(about(book)).containsSubsequence("Past purchases", "All shops, Oct 2026");
         assertThat(about(book))
                 .containsOnlyOnce("Quantities and selling prices are for each item's usual unit.")
                 .hasSize(5);
