@@ -517,8 +517,8 @@ describe('an entry that the server refused for its time, opened with Fix', () =>
   const refusal = { code: 'validation_failed', detail: 'Test.', errors: [{ field: 'offline.occurred_at', code: 'offline_clock_behind', message: 'Test clock.' }] };
 
   /** Saved in the form with no internet on a phone 30 hours behind, sent, refused, and opened with Fix once the server was heard. */
-  async function fixed(form: Form, typed: Record<string, unknown> = {}, kept: (item: OutboxItem) => OutboxItem = (i) => i) {
-    phoneIs(-30);
+  async function fixed(form: Form, typed: Record<string, unknown> = {}, kept: (item: OutboxItem) => OutboxItem = (i) => i, { made = -30, now = made }: { made?: number; now?: number } = {}) {
+    phoneIs(made);
     const phone = newPhone(false);
     const first = open(form.at(), form.to, false, { phone });
     await type(form, typed, false);
@@ -529,6 +529,7 @@ describe('an entry that the server refused for its time, opened with Fix', () =>
     await phone.store.putItem(applyOutcome(kept(item!), classifyEntry(422, refusal, kindOf(form)), Date.now()));
     await act(() => phone.engine.load());
     phone.connectivity.set(true);
+    phoneIs(now);
     serverSays();
     open(form.at(), form.to, true, { phone, list: true });
     await act(async () => void fireEvent.click(within(await screen.findByTestId(`row-${item!.id}`)).getByRole('button', { name: 'Fix' })));
@@ -578,6 +579,28 @@ describe('an entry that the server refused for its time, opened with Fix', () =>
     expect(screen.getAllByText(/Check the date before you save it/)).toHaveLength(1);
     fireEvent.change(box(form.id)!, { target: { value: TODAY } });
     expect(screen.queryByText(/Check the date before you save it/)).toBeNull();
+  });
+
+  // Fourth review of #1843: the phone is minutes behind, so the day it was made is right, and not today.
+  describe('made just after the phone was last online, on a phone that is five minutes behind', () => {
+    const LATE = 5 / 60;
+    const madeBack = (days: number) => {
+      rememberOnline(new Date(realNow() - days * 24 * HOUR).toUTCString());
+      return { made: -days * 24 - LATE, now: -LATE };
+    };
+    it.each(FORMS.flatMap((form) => [{ ...form, older: false }, { ...form, older: true }]))('$on, two days ago (kept by an older version: $older): it keeps that day, and the form says to check it', async ({ older, ...form }) => {
+      const at = await fixed(form, WHY, older ? byOlder : undefined, madeBack(2));
+      expect(box(form.id)?.value).toBe(dayBack(2));
+      expect(screen.getAllByText(/Check the date before you save it/)).toHaveLength(1);
+      expect(await dayOfSave(at, form)).toBe(dayBack(2));
+    });
+
+    it.each(FORMS)('$on, today: it is for today, with nothing to check', async (form) => {
+      const at = await fixed(form, {}, undefined, madeBack(0));
+      expect(box(form.id)?.value).toBe(TODAY);
+      expect(screen.queryByText(/Check the date/)).toBeNull();
+      expect(await dayOfSave(at, form)).toBe(TODAY);
+    });
   });
 
   it('an expense refused for another reason keeps the day it was made, and a later refusal for its time still finds that nobody chose it', async () => {
