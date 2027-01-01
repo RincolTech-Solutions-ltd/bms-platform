@@ -4,6 +4,150 @@
  */
 
 export interface paths {
+    "/api/v1/agency/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The morning or evening count, or a count put right (FR-AGB-02, FR-AGB-04, FR-AGB-05)
+         * @description Needs Idempotency-Key. A first count (revision 0) is for today, or for yesterday's evening while that day is open; 409 already_counted when somebody counted first. To put a count right send its current revision: the one who made it may on the same day, a holder of core.agency.read_all on any day (else 403 not_yours_to_correct). 422 morning_not_counted, day_not_open, floats_do_not_match
+         */
+        post: operations["createAgencyCount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agency/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The days of a month, with short, over and commission (FR-AGB-06, FR-AGB-07)
+         * @description Without core.agency.read_all only the days the caller counted or moved money on. A day opened and never closed is state open (Not closed)
+         */
+        get: operations["listAgencyDays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agency/days/{day_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One day opened: by line, every movement, who and when (FR-AGB-06)
+         * @description 404 for a day of somebody else without core.agency.read_all
+         */
+        get: operations["getAgencyDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agency/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The banks and mobile money networks (FR-AGB-01)
+         * @description An empty list means agent banking is off in this business: nobody added a line yet
+         */
+        get: operations["listAgencyLines"];
+        put?: never;
+        /**
+         * Add a bank or network (FR-AGB-01)
+         * @description 409 duplicate_line when a line in use has the same name, whatever its case and spaces
+         */
+        post: operations["createAgencyLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agency/lines/{line_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a line, stop using it, or start it again (FR-AGB-01)
+         * @description A line stopped with money on it is still counted the same evening where the morning counted it, and left out from the next morning; last_float_minor says what it held at its last count
+         */
+        patch: operations["updateAgencyLine"];
+        trace?: never;
+    };
+    "/api/v1/agency/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Money put into the counter or taken out of it (FR-AGB-02)
+         * @description Needs Idempotency-Key. Today, or yesterday while that day is open; a closed day takes one only from a holder of core.agency.read_all (else 422 day_closed). A float topped up from the counter's own cash is not one
+         */
+        post: operations["createAgencyMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agency/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One branch's counter today, or yesterday while its evening is still to count (FR-AGB-02)
+         * @description business_date may be today or yesterday; 403 outside the caller's branches
+         */
+        get: operations["getAgencyToday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approvals": {
         parameters: {
             query?: never;
@@ -10982,6 +11126,184 @@ export interface components {
             tokens_used_today?: number;
             /** Format: int32 */
             version?: number;
+        };
+        /** @description A morning or evening count; earlier holds what it said before it was put right */
+        AgencyCount: {
+            /** Format: int64 */
+            cash_minor?: number;
+            /** Format: date-time */
+            counted_at?: string;
+            /** Format: uuid */
+            counted_by?: string;
+            counted_by_name?: string;
+            earlier?: components["schemas"]["AgencyCount"][];
+            floats?: components["schemas"]["AgencyFloat"][];
+            /** Format: int32 */
+            revision?: number;
+            /** Format: int64 */
+            total_minor?: number;
+        };
+        AgencyCountRequest: {
+            /** Format: uuid */
+            branch_id: string;
+            /** Format: date */
+            business_date: string;
+            /** Format: int64 */
+            cash_minor: number;
+            floats: components["schemas"]["AgencyFloat"][];
+            kind: string;
+            /**
+             * Format: int32
+             * @description 0 for the first count of its kind that day; the current revision to put it right
+             */
+            revision: number;
+        };
+        AgencyDay: {
+            /** Format: uuid */
+            branch_id?: string;
+            /** Format: date */
+            business_date?: string;
+            currency?: string;
+            /** Format: uuid */
+            day_id?: string;
+            evening?: components["schemas"]["AgencyCount"];
+            hint?: components["schemas"]["AgencyHint"];
+            /** @description The lines to count: every line in use, and any line of the morning count stopped since */
+            lines?: components["schemas"]["AgencyLine"][];
+            may_correct_evening?: boolean;
+            may_correct_morning?: boolean;
+            morning?: components["schemas"]["AgencyCount"];
+            movements?: components["schemas"]["AgencyMovement"][];
+            /**
+             * Format: date
+             * @description Yesterday's day of this branch, when it was opened and never closed and today has not started
+             */
+            open_yesterday?: string;
+            /**
+             * Format: int64
+             * @description The start less the last evening count when they differ; null when they agree or nothing to compare
+             */
+            start_differs_minor?: number;
+            /** @enum {string} */
+            state?: "not_started" | "open" | "closed";
+            sums?: components["schemas"]["AgencySums"];
+        };
+        AgencyDayList: {
+            covers?: components["schemas"]["FiguresCover"];
+            currency?: string;
+            items?: components["schemas"]["AgencyDayRow"][];
+            totals?: components["schemas"]["AgencyMonthTotals"];
+        };
+        AgencyDayRow: {
+            /** Format: uuid */
+            branch_id?: string;
+            branch_name?: string;
+            /** Format: date */
+            business_date?: string;
+            closed_by_name?: string;
+            /** Format: uuid */
+            day_id?: string;
+            /** Format: int64 */
+            difference_minor?: number;
+            opened_by_name?: string;
+            result?: string;
+            /** @enum {string} */
+            state?: "open" | "closed";
+        };
+        AgencyFloat: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: uuid */
+            line_id: string;
+            readonly name?: string;
+        };
+        /** @description The last evening count of the branch, shown in the morning and never saved unless confirmed */
+        AgencyHint: {
+            /** Format: date */
+            business_date?: string;
+            /** Format: int64 */
+            cash_minor?: number;
+            floats?: components["schemas"]["AgencyFloat"][];
+            /** Format: int64 */
+            total_minor?: number;
+        };
+        /** @description A bank or mobile money network the counter holds a float on */
+        AgencyLine: {
+            active?: boolean;
+            /** Format: uuid */
+            id?: string;
+            /**
+             * Format: int64
+             * @description On a stop: the float on the line at its last count at any branch; null when never counted
+             */
+            last_float_minor?: number;
+            name?: string;
+        };
+        AgencyLineList: {
+            items?: components["schemas"]["AgencyLine"][];
+        };
+        /** @description A new name, or active false to stop using the line (true starts it again) */
+        AgencyLinePatch: {
+            active?: boolean;
+            name?: string;
+        };
+        AgencyLineRequest: {
+            name: string;
+        };
+        AgencyMonthTotals: {
+            /** Format: int64 */
+            commission_minor?: number;
+            /** Format: int32 */
+            not_closed?: number;
+            /** Format: int64 */
+            over_minor?: number;
+            /** Format: int64 */
+            short_minor?: number;
+        };
+        AgencyMovement: {
+            /** Format: int64 */
+            amount_minor?: number;
+            direction?: string;
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            made_at?: string;
+            /** Format: uuid */
+            made_by?: string;
+            made_by_name?: string;
+            note?: string;
+            purpose?: string;
+        };
+        AgencyMovementRequest: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: uuid */
+            branch_id: string;
+            /** Format: date */
+            business_date: string;
+            direction: string;
+            note?: string;
+            /** @enum {string} */
+            purpose: "own_money" | "from_bank" | "commission" | "to_owner" | "to_bank" | "expense" | "other";
+        };
+        AgencySums: {
+            /** Format: int64 */
+            counted_minor?: number;
+            /**
+             * Format: int64
+             * @description Counted less expected: below zero is short, above zero is over
+             */
+            difference_minor?: number;
+            /** Format: int64 */
+            expected_minor?: number;
+            /** Format: int64 */
+            put_in_minor?: number;
+            /** @enum {string} */
+            result?: "correct" | "short" | "over";
+            /** Format: int64 */
+            start_minor?: number;
+            /** Format: int64 */
+            taken_out_minor?: number;
         };
         AllocateReceiptRequest: {
             /**
@@ -28215,6 +28537,196 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    createAgencyCount: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgencyCountRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyDay"];
+                };
+            };
+        };
+    };
+    listAgencyDays: {
+        parameters: {
+            query: {
+                month: string;
+                branch_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyDayList"];
+                };
+            };
+        };
+    };
+    getAgencyDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                day_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyDay"];
+                };
+            };
+        };
+    };
+    listAgencyLines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyLineList"];
+                };
+            };
+        };
+    };
+    createAgencyLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgencyLineRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyLine"];
+                };
+            };
+        };
+    };
+    updateAgencyLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgencyLinePatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyLine"];
+                };
+            };
+        };
+    };
+    createAgencyMovement: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgencyMovementRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyDay"];
+                };
+            };
+        };
+    };
+    getAgencyToday: {
+        parameters: {
+            query: {
+                branch_id: string;
+                business_date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyDay"];
+                };
+            };
+        };
+    };
     listApprovals: {
         parameters: {
             query?: {

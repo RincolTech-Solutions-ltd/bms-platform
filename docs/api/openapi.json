@@ -527,6 +527,415 @@
           }
         }
       },
+      "AgencyCount" : {
+        "description" : "A morning or evening count; earlier holds what it said before it was put right",
+        "properties" : {
+          "cash_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "counted_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "counted_by" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "counted_by_name" : {
+            "type" : "string"
+          },
+          "earlier" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyCount"
+            },
+            "type" : "array"
+          },
+          "floats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyFloat"
+            },
+            "type" : "array"
+          },
+          "revision" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "AgencyCountRequest" : {
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "cash_minor" : {
+            "format" : "int64",
+            "maximum" : 1000000000000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "floats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyFloat"
+            },
+            "maxItems" : 50,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "kind" : {
+            "pattern" : "morning|evening",
+            "type" : "string"
+          },
+          "revision" : {
+            "description" : "0 for the first count of its kind that day; the current revision to put it right",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "branch_id", "business_date", "cash_minor", "floats", "kind", "revision" ]
+      },
+      "AgencyDay" : {
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "day_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "evening" : {
+            "$ref" : "#/components/schemas/AgencyCount"
+          },
+          "hint" : {
+            "$ref" : "#/components/schemas/AgencyHint"
+          },
+          "lines" : {
+            "description" : "The lines to count: every line in use, and any line of the morning count stopped since",
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyLine"
+            },
+            "type" : "array"
+          },
+          "may_correct_evening" : {
+            "type" : "boolean"
+          },
+          "may_correct_morning" : {
+            "type" : "boolean"
+          },
+          "morning" : {
+            "$ref" : "#/components/schemas/AgencyCount"
+          },
+          "movements" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyMovement"
+            },
+            "type" : "array"
+          },
+          "open_yesterday" : {
+            "description" : "Yesterday's day of this branch, when it was opened and never closed and today has not started",
+            "format" : "date",
+            "type" : "string"
+          },
+          "start_differs_minor" : {
+            "description" : "The start less the last evening count when they differ; null when they agree or nothing to compare",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "state" : {
+            "enum" : [ "not_started", "open", "closed" ],
+            "type" : "string"
+          },
+          "sums" : {
+            "$ref" : "#/components/schemas/AgencySums"
+          }
+        }
+      },
+      "AgencyDayList" : {
+        "properties" : {
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyDayRow"
+            },
+            "type" : "array"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/AgencyMonthTotals"
+          }
+        }
+      },
+      "AgencyDayRow" : {
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branch_name" : {
+            "type" : "string"
+          },
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "closed_by_name" : {
+            "type" : "string"
+          },
+          "day_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "difference_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "opened_by_name" : {
+            "type" : "string"
+          },
+          "result" : {
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "open", "closed" ],
+            "type" : "string"
+          }
+        }
+      },
+      "AgencyFloat" : {
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "maximum" : 1000000000000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "line_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "readOnly" : true,
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount_minor", "line_id" ]
+      },
+      "AgencyHint" : {
+        "description" : "The last evening count of the branch, shown in the morning and never saved unless confirmed",
+        "properties" : {
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "cash_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "floats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyFloat"
+            },
+            "type" : "array"
+          },
+          "total_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "AgencyLine" : {
+        "description" : "A bank or mobile money network the counter holds a float on",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "last_float_minor" : {
+            "description" : "On a stop: the float on the line at its last count at any branch; null when never counted",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AgencyLineList" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyLine"
+            },
+            "type" : "array"
+          }
+        }
+      },
+      "AgencyLinePatch" : {
+        "description" : "A new name, or active false to stop using the line (true starts it again)",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "maxLength" : 60,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        }
+      },
+      "AgencyLineRequest" : {
+        "properties" : {
+          "name" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ]
+      },
+      "AgencyMonthTotals" : {
+        "properties" : {
+          "commission_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "not_closed" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "over_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "short_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "AgencyMovement" : {
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "direction" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "made_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "made_by" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "made_by_name" : {
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "purpose" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AgencyMovementRequest" : {
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "maximum" : 1000000000000000,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "direction" : {
+            "pattern" : "in|out",
+            "type" : "string"
+          },
+          "note" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "purpose" : {
+            "enum" : [ "own_money", "from_bank", "commission", "to_owner", "to_bank", "expense", "other" ],
+            "pattern" : "own_money|from_bank|commission|to_owner|to_bank|expense|other",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount_minor", "branch_id", "business_date", "direction", "purpose" ]
+      },
+      "AgencySums" : {
+        "properties" : {
+          "counted_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "difference_minor" : {
+            "description" : "Counted less expected: below zero is short, above zero is over",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expected_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "put_in_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "result" : {
+            "enum" : [ "correct", "short", "over" ],
+            "type" : "string"
+          },
+          "start_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "taken_out_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
       "AllocateReceiptRequest" : {
         "properties" : {
           "purpose" : {
@@ -34885,6 +35294,271 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
+    "/api/v1/agency/counts" : {
+      "post" : {
+        "description" : "Needs Idempotency-Key. A first count (revision 0) is for today, or for yesterday's evening while that day is open; 409 already_counted when somebody counted first. To put a count right send its current revision: the one who made it may on the same day, a holder of core.agency.read_all on any day (else 403 not_yours_to_correct). 422 morning_not_counted, day_not_open, floats_do_not_match",
+        "operationId" : "createAgencyCount",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AgencyCountRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyDay"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The morning or evening count, or a count put right (FR-AGB-02, FR-AGB-04, FR-AGB-05)",
+        "tags" : [ "agency" ]
+      }
+    },
+    "/api/v1/agency/days" : {
+      "get" : {
+        "description" : "Without core.agency.read_all only the days the caller counted or moved money on. A day opened and never closed is state open (Not closed)",
+        "operationId" : "listAgencyDays",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyDayList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The days of a month, with short, over and commission (FR-AGB-06, FR-AGB-07)",
+        "tags" : [ "agency" ]
+      }
+    },
+    "/api/v1/agency/days/{day_id}" : {
+      "get" : {
+        "description" : "404 for a day of somebody else without core.agency.read_all",
+        "operationId" : "getAgencyDay",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "day_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyDay"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "One day opened: by line, every movement, who and when (FR-AGB-06)",
+        "tags" : [ "agency" ]
+      }
+    },
+    "/api/v1/agency/lines" : {
+      "get" : {
+        "description" : "An empty list means agent banking is off in this business: nobody added a line yet",
+        "operationId" : "listAgencyLines",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyLineList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The banks and mobile money networks (FR-AGB-01)",
+        "tags" : [ "agency" ]
+      },
+      "post" : {
+        "description" : "409 duplicate_line when a line in use has the same name, whatever its case and spaces",
+        "operationId" : "createAgencyLine",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AgencyLineRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyLine"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Add a bank or network (FR-AGB-01)",
+        "tags" : [ "agency" ]
+      }
+    },
+    "/api/v1/agency/lines/{line_id}" : {
+      "patch" : {
+        "description" : "A line stopped with money on it is still counted the same evening where the morning counted it, and left out from the next morning; last_float_minor says what it held at its last count",
+        "operationId" : "updateAgencyLine",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "line_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AgencyLinePatch"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyLine"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Rename a line, stop using it, or start it again (FR-AGB-01)",
+        "tags" : [ "agency" ]
+      }
+    },
+    "/api/v1/agency/movements" : {
+      "post" : {
+        "description" : "Needs Idempotency-Key. Today, or yesterday while that day is open; a closed day takes one only from a holder of core.agency.read_all (else 422 day_closed). A float topped up from the counter's own cash is not one",
+        "operationId" : "createAgencyMovement",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AgencyMovementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyDay"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Money put into the counter or taken out of it (FR-AGB-02)",
+        "tags" : [ "agency" ]
+      }
+    },
+    "/api/v1/agency/today" : {
+      "get" : {
+        "description" : "business_date may be today or yesterday; 403 outside the caller's branches",
+        "operationId" : "getAgencyToday",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "business_date",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyDay"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "One branch's counter today, or yesterday while its evening is still to count (FR-AGB-02)",
+        "tags" : [ "agency" ]
+      }
+    },
     "/api/v1/approvals" : {
       "get" : {
         "operationId" : "listApprovals",
