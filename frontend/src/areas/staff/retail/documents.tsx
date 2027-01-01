@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { retail, type DocumentType } from '../../../api/retail';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { DocumentCard, DocumentCards, SeriesPanel } from './documents-ui';
 import { Sheet } from '../../../app/ui/Sheet';
@@ -104,7 +105,7 @@ export function DocumentsPage() {
           <option value="">All documents</option>
           {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}s</option>)}
         </select>
-        {list.isPending && list.fetchStatus !== 'idle' && <p className="loading">Loading</p>}
+        {list.isPending && list.fetchStatus !== 'idle' && <Loading />}
         {problem}
         {list.data && (
           <SearchResults fetching={fetching}>

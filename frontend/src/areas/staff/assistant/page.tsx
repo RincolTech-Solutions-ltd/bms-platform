@@ -5,6 +5,7 @@ import { showWhen } from '../../../api/business-day';
 import { advisor, type AdvisorSettings, type AdvisorSettingsChange } from '../../../api/advisor';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { BusyButton } from '../../../app/ui/BusyButton';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { ASK_STATUS_KEY, useAskStatus } from '../insights/ask-business';
 import { SETTINGS_MANAGE } from '../insights/permissions';
@@ -181,7 +182,7 @@ export function AssistantSettingsPage() {
     <main className="rt ln stack settings-page">
       <PageTitle title="AI assistant" />
       {query.error && <p role="alert" className="alert alert-danger">{messageOf(query.error)}</p>}
-      {!saved && !query.error && <p className="loading">Loading</p>}
+      {!saved && !query.error && <Loading />}
       <div data-tour="assistant-switch">
         {saved && (
           <AssistantSwitch

@@ -14,6 +14,7 @@ import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { showRange } from '../../../app/ui/PeriodPicker';
 import { PageDays } from '../../../app/ui/ReportHead';
+import { Loading } from '../../../components/states';
 import { Covers } from '../covers';
 import { type FiguresCover } from '../covers-words';
 import { useOnTime } from '../../../app/ui/useOnTime';
@@ -520,7 +521,7 @@ export function EditFromAddress({ id, day, branch, onDone }: { id: string; day?:
     );
   }
   if (!day || found.isError) return <Problem error={found.error ?? new Error('Open the expense again from the expense records, then tap Edit.')} />;
-  return <p className="loading">Loading</p>;
+  return <Loading />;
 }
 
 /** A new expense: the form, then the done screen (or the line that it waits for an administrator). */
@@ -631,7 +632,7 @@ export function ExpensesReportScreen() {
             {/* Issue #1870: the totals are not narrowed to the cash drawer, so they say so; the list keeps the narrowing. */}
             {cashOnly && <Hint full>The totals count every expense, whatever it was paid from.</Hint>}
             {report.isError && <Problem error={report.error} />}
-            {report.isPending && <p className="loading">Loading</p>}
+            {report.isPending && <Loading />}
             {report.data && <ExpenseGroups groups={report.data.items ?? []} total={report.data.total_minor ?? 0} count={report.data.count ?? 0} by={by} days={showRange(report.data.from ?? '', report.data.to ?? '')} covers={report.data.covers} />}
           </>
         )}

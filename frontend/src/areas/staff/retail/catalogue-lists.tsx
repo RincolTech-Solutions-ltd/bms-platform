@@ -9,6 +9,7 @@ import type { HelpTipKey } from '../../../app/help-tips';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import { Field } from '../../../app/ui/Field';
 import { Segmented } from '../../../app/ui/Segmented';
+import { Loading } from '../../../components/states';
 import { AddPanel } from './catalogue';
 import { PURPOSES, type Purpose } from './catalogue-packs';
 import { NamingHints } from './naming-hints';
@@ -319,7 +320,7 @@ function NamedList({ noun, plural, list, create, update, withPrefix = false, sec
     <>
       {!sections && <div data-tour="named-add">{addPanel('', `Add a ${noun}`, `Name of the new ${noun}`, `Add ${noun}`)}</div>}
       <Problem error={failure && new Error(failure)} />
-      {rows.isPending && <p className="loading">Loading</p>}
+      {rows.isPending && <Loading />}
       <Problem error={rows.error} />
       {rows.data && rows.data.length === 0 && <p className="empty-state">No {plural} yet. {sections ? 'Add the first one below.' : `Add the first one with Add a ${noun}.`}</p>}
       {deletedCount > 0 && (

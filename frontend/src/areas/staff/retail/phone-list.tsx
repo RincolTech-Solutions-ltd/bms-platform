@@ -5,6 +5,7 @@ import { RowChevron } from '../../../app/ui/ListRow';
 import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { SearchBox } from '../../../app/ui/SearchBox';
 import type { LiveSearch } from '../../../app/ui/useLiveSearch';
+import { Loading } from '../../../components/states';
 import { waiting } from '../../../offline/outbox';
 import { useOnline, useOutbox } from '../../../offline/offline-context';
 import { useStaff } from '../context';
@@ -187,7 +188,7 @@ const NOT_ON_PHONE = 'This list is not on this phone yet. It shows when you are 
  * A list whose first answer has not come: loading, or offline (`paused`) with nothing kept, which never ends by itself. A read that dropped
  * as the phone went offline, or that waits for another one, is not paused and will not end either (issues #1391 and #1597).
  */
-export function ListPending({ paused, children = <p className="loading">Loading</p> }: { paused: boolean; children?: ReactNode }) {
+export function ListPending({ paused, children = <Loading /> }: { paused: boolean; children?: ReactNode }) {
   const online = useOnline();
   return paused || !online ? <p className="empty-state" role="status"><Reach>{NOT_ON_PHONE}</Reach></p> : <>{children}</>;
 }

@@ -7,7 +7,7 @@ import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type LandedCost, type LandedCostLine } from '../../../api/retail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
-import { SkeletonList } from '../../../components/states';
+import { Loading, SkeletonList } from '../../../components/states';
 import { useOptionalStaff, useStaff } from '../context';
 import { LANDED_STATUS, costEffectWords, hasProfitFigures, kindWords, lineQtyWords, methodWords } from './landed-state';
 import { PAYABLE_MANAGE, canUse, holdsAt } from './permissions';
@@ -62,7 +62,7 @@ export function LandedCostsPage() {
         <Link className="btn-sm" to="/staff/retail/goods-received">Goods received</Link>
         <Link className="btn-sm" to="/staff/retail/supplier-payments">Supplier payments</Link>
       </p>
-      {list.query.isPending && <p className="loading">Loading</p>}
+      {list.query.isPending && <Loading />}
       <Problem error={list.query.error} />
       <SearchBox id="search-landed" label="Search by our number, the invoice number or who is owed" search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage} />
       <label htmlFor="landed-status">Show</label>

@@ -32,7 +32,8 @@ import java.util.UUID;
  *
  * A date sent with the entry is not used: the person did not choose it, the phone did, when the entry was made. Expenses and
  * savings are the exception (issue #1041, ADR-137): an earlier day the person chose in the form travels with the entry and is
- * judged by the recent day rules, counted back from the day the entry was made.
+ * judged by the recent day rules, counted back from the day the entry was made. On every other form a date with its reason is the
+ * owner's choice: {@link #unlessChosen} drops the block, so the entry is judged and booked as the same one sent online (issue #1864).
  */
 @Schema(
         name = "RetailOfflineEntry",
@@ -40,7 +41,8 @@ import java.util.UUID;
                 "Sent only by an entry kept on the phone while offline (ADR-067 decision 13): it is dated by when it"
                         + " was made, and a date field sent with it is not used, except an earlier business_date the"
                         + " person chose on an expense or savings (ADR-137, issue #1041), judged by the recent day rules"
-                        + " counted back from the day it was made. Made more than 2 minutes before"
+                        + " counted back from the day it was made, and an earlier date sent with a non-blank date_reason,"
+                        + " which is judged as sent online (ADR-120, issue #1864). Made more than 2 minutes before"
                         + " online_as_of is refused (offline_clock_behind); made more than 7 days ago needs"
                         + " retail.entry.backdate at every branch it touches, else it is refused (offline_entry_too_old)")
 public record OfflineEntry(

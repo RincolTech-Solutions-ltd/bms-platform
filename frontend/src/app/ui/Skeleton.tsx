@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { CannotLoad } from '../../components/states';
 
 // The one loading state (#520, docs/ui-rules.md rule 14): nothing at all for the first second, so a quick load never flashes,
 // then grey rows in the shape of the list until it arrives. Once the content has been on the screen it stays there through
@@ -17,6 +18,7 @@ export function Skeleton({ loading, of, rows = 3, label = 'Loading', children }:
   label?: string;
   children?: ReactNode;
 }) {
+  const cannot = useContext(CannotLoad);
   const shown = useRef(false);
   const list = useRef(of);
   if (list.current !== of) {
@@ -41,6 +43,7 @@ export function Skeleton({ loading, of, rows = 3, label = 'Loading', children }:
   }, [waiting, id]);
 
   if (!waiting) return <>{children}</>;
+  if (cannot) return <>{cannot}</>;
   if (lateFor !== id) return null;
   return (
     <div className="skeleton-rows" role="status" aria-busy="true">

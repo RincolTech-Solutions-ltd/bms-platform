@@ -82,14 +82,14 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
   // is sent for today and the server dates the move itself.
   const receivedLater = capabilityOn(me, 'retail', TRANSFER_RECEIPT);
   const ownersHere = holdsAt(me, BACKDATE, fromBranchId) && (receivedLater || !draft.toBranchId || holdsAt(me, BACKDATE, draft.toBranchId));
-  // Issue #812: offline, or when the network drops, the move is kept on the phone and sent later. Offline the phone dates it
-  // and no date box shows, so a draft's earlier day never holds the save (second review of #839).
+  // Issue #812: offline, or when the network drops, the move is kept on the phone and sent later, dated when it was made
+  // or on the earlier day chosen here (issue #1864).
   const entries = useEntrySave();
   useFromTheTop(entries.kept);
   const outbox = useOutbox();
   const reasonsRequired = useChangeReasons();
   const today = useBusinessToday();
-  const dated = entryDate(ownersHere, entries.offlineMode ? today : day, draft.dateReason, today, false, reasonsRequired, useOwnDay(key));
+  const dated = entryDate(ownersHere, day, draft.dateReason, today, false, reasonsRequired, useOwnDay(key));
   const built = { ...buildTransfer(fromBranchId, { ...draft, transferDate: dated.sent?.date ?? '' }), ...dateFields(dated, 'transfer_date') };
   // Sent again while it may be recorded, it goes as it first went: after midnight the day would be in it too (issue #1576).
   const again = sentAs<typeof built>(key, draft);
@@ -249,7 +249,7 @@ export function TransferForm({ fromBranchId, onSaved, prefill }: { fromBranchId:
       {/* Issue #1048: the next item is added right here; an item in packs takes its packs first. */}
       <AddItemBelow picker="transfer-search" lines={draft.lines.map((l) => l.product.id ?? '')} focus={(i) => (document.getElementById(`tq-${i}-packs`) ? `tq-${i}-packs` : `tq-${i}`)} />
 
-      {!entries.offlineMode && <DateField id="transfer-date" label="Date" entry={dated} value={dated.day} reason={draft.dateReason} ask={askDay} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />}
+      <DateField id="transfer-date" label="Date" entry={dated} value={dated.day} reason={draft.dateReason} ask={askDay} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />
       {/* Issue #1508: what a move may need is one row each, as on Sell. */}
       <FoldedRows label="More about this move">
         <FoldedRow label="Note" value={draft.note.trim() || 'None'}>

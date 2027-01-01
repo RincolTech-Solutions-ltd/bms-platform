@@ -280,7 +280,12 @@ before today whose till was closed (the till is closed by banking the day's cash
 needs it at the branch too, at every branch a delivery stocks, else 422 `offline_day_closed`; these refusals are on
 `offline.occurred_at`, record nothing and say in plain words to fix the entry on the phone; a closed period is the ledger's
 `period_closed`; the date field of the route (`business_date`, `purchased_on`, `transfer_date`, `occurred_on`) is not used,
-nor a banking's or withdrawal's time: it is the judged time. Savings are the one exception (issue #957, ADR-130): savings
+nor a banking's or withdrawal's time: it is the judged time. On `/retail/bankings`, `/retail/withdrawals`, `/retail/advances`,
+`/retail/advances/{advance_id}/repayments` (`paid_on`), `/retail/transfers` and `/retail/purchases` a non-blank `date_reason`
+beside the block drops the block (`OfflineEntry.unlessChosen`; issue #1864, ADR-261 decision 6): the request is then judged as
+sent online, its date booked through ADR-120's check (403 `date_not_today` without `retail.entry.backdate`, 422 on
+`date_reason`, the future refused, `period_closed` for a closed month) and audited as `retail.entry.backdated`; without a reason
+the date is not used, whatever an older phone sent. Savings are the one exception (issue #957, ADR-130): savings
 whose `suggestion_token` is marked as read on its own day, for the day before or after the day made (never after today), and
 both read and made within the grace of the midnight between (30 minutes by default), so a form read in the afternoon never counts, are for that day, the form's, judged as an entry of that day (the 7 days, a
 closed till). Expenses and savings are also dated by an earlier day their maker chose (issue #1041, ADR-137 decision 8): a

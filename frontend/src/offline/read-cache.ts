@@ -72,6 +72,43 @@ const RETAIL_READS = new Set([
   'advances', // the advances list and the open advances a repayment chooses from
 ]);
 
+/**
+ * Every other money and stock report and list a shop reads (issue #1864, ADR-261), each for the period and shop it was loaded with. They are kept
+ * in a space of their own, so they never push out the reads above, which the daily work needs.
+ */
+const REPORT_PARTS = new Set([
+  'expenses', 'expenses-report', 'savings', 'savings-report', 'savings-groups', 'bankings', 'banking-report', 'withdrawals', 'repayments', 'advance', 'advances-report', // the cash book
+  'cash-why', 'evening-report', 'controls', // the day, and what was changed
+  'evaluation', 'valuation', 'profit-explain', 'margins', 'leakage', 'item-by-shop', // What my stock is worth, and profit
+  'stock-by-location', 'stock-health', 'in-flight', 'transfers', 'transfer', 'reorder', 'stock-history', // stock
+  'credit-control', 'account-statement', 'returns', // customers
+  'supplier-payables', 'supplier-statement', 'supplier-bills', 'supplier-payments', 'supplier-credits', 'goods-receipts', 'landed-costs', // suppliers
+]);
+/** The steps (year, month, day) of the cash lists and of Past usage: totals, so they are kept for any period. */
+const STEPS = new Set(['usage', ...['expenses', 'expensesReport', 'savings', 'bankings', 'withdrawals', 'advances', 'repayments'].map((list) => `cash-${list}`)]);
+/** The records of those lists: several years of them are thousands of rows, so they are kept for a period that starts inside the last days only. */
+const CASH_RECORDS = new Set(['expenses', 'savings', 'bankings', 'withdrawals', 'advances', 'repayments']);
+export const RECORD_DAYS = 92;
+
+/** Whether a read of a kept kind is left out because its period starts too long ago: whole or not at all, as the sales (ADR-133 decision 2). */
+export function neverKept([area, part, ...rest]: QueryKey, now: number): boolean {
+  if (area !== 'retail' || !CASH_RECORDS.has(String(part))) return false;
+  const from = rest.find((p): p is string => typeof p === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p));
+  return from !== undefined && from < daysBefore(businessToday(new Date(now)), RECORD_DAYS);
+}
+
+/** The most those reports may take beside {@link READ_CACHE_MAX_BYTES}. */
+export const REPORTS_MAX_BYTES = 1_000_000;
+
+/** Whether a read is one of {@link REPORT_PARTS}, or the fees and the cancelled orders of Orders report. */
+function keptReport([area, part, third]: QueryKey): boolean {
+  if (area !== 'retail' || typeof part !== 'string') return false;
+  // An evening report opened from its link is not this person's read.
+  if (part === 'evening-report') return third !== 'link';
+  if (STEPS.has(part)) return third === 'summary';
+  return REPORT_PARTS.has(part) || (part === 'orders' && (third === 'fees' || third === 'cancellations'));
+}
+
 /** The first business day whose sales are kept: a chosen period starting before it is not kept at all (issue #976, ADR-133). */
 export function keptFrom(now: number): string {
   return daysBefore(businessToday(new Date(now)), KEEP_DAYS);
@@ -85,7 +122,7 @@ export function keptForReading(key: QueryKey): boolean {
     // #1584): every form that adds an item asks for one, and a list not kept was empty on the next start with no internet.
     const catalogue = part === 'catalogue' && (third === 'buyers' || third === 'products' || third === 'categories' || third === 'units');
     // The orders board is the open orders count on Home for a session that cannot read the Home summary.
-    return typeof part === 'string' && (RETAIL_READS.has(part) || (part === 'orders' && third === 'board') || catalogue);
+    return typeof part === 'string' && (RETAIL_READS.has(part) || (part === 'orders' && third === 'board') || catalogue || keptReport(key));
   }
   // The reports already made: Download my data (every business), and the report runs of the Reports page.
   return area === 'data-export' || (area === 'reports' && (part === 'runs' || part === 'catalogue'));
@@ -152,7 +189,7 @@ export function trimmed(key: QueryKey, data: unknown, now: number): unknown {
 
 /** A kept read of a query just fetched from the server, or null when it is not kept. */
 export function entryOf(query: Query, now: number): ReadEntry | null {
-  if (!keptForReading(query.queryKey) || query.state.data === undefined) return null;
+  if (!keptForReading(query.queryKey) || neverKept(query.queryKey, now) || query.state.data === undefined) return null;
   const data = trimmed(query.queryKey, query.state.data, now);
   if (data === undefined) return null;
   return {
@@ -177,8 +214,8 @@ export function entryOf(query: Query, now: number): ReadEntry | null {
   };
 }
 
-/** The kept reads with the fresh ones in, newest first, those older than 30 days left out, cut to the size cap. */
-export function merged(before: ReadEntry[], fresh: ReadEntry[], now: number, maxBytes = READ_CACHE_MAX_BYTES, size: (e: ReadEntry) => number = (e) => JSON.stringify(e).length): ReadEntry[] {
+/** The kept reads with the fresh ones in, newest first, those older than 30 days left out, cut to the size cap: one for the daily reads, one for the reports (issue #1864). */
+export function merged(before: ReadEntry[], fresh: ReadEntry[], now: number, maxBytes = READ_CACHE_MAX_BYTES, size: (e: ReadEntry) => number = (e) => JSON.stringify(e).length, maxReports = REPORTS_MAX_BYTES): ReadEntry[] {
   const byHash = new Map(before.map((e) => [e.queryHash, e]));
   for (const e of fresh) {
     const old = byHash.get(e.queryHash);
@@ -188,11 +225,12 @@ export function merged(before: ReadEntry[], fresh: ReadEntry[], now: number, max
     .filter((e) => keptForReading(e.queryKey) && now - e.state.dataUpdatedAt <= KEEP_DAYS * DAY_MS)
     .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt);
   const kept: ReadEntry[] = [];
-  let bytes = 0;
+  const left = { daily: maxBytes, reports: maxReports };
   for (const e of newest) {
     const n = size(e);
-    if (bytes + n > maxBytes) continue;
-    bytes += n;
+    const space = keptReport(e.queryKey) ? 'reports' : 'daily';
+    if (n > left[space]) continue;
+    left[space] -= n;
     kept.push(e);
   }
   return kept;

@@ -327,16 +327,16 @@ describe('the second slice of entries kept on the phone (issue #1055)', () => {
     expect(document.getElementById('price-sell')).toBeNull();
   });
 
-  it('never sends an earlier day left in an advance draft when the date is hidden offline', async () => {
-    seed(`advance:${uid}:${branch}`, 'k-stale-day', { date: daysBefore(today, 3), dateReason: 'Test late entry', partyId: 'o1', takenById: '', principal: '50000', purpose: '' });
+  it('shows the earlier day left in an advance draft offline too, and sends it with its reason (issue #1864)', async () => {
+    const day = daysBefore(today, 3);
+    seed(`advance:${uid}:${branch}`, 'k-stale-day', { date: day, dateReason: 'Test late entry', partyId: 'o1', takenById: '', principal: '50000', purpose: '' });
     const offline = testOffline(admin, { online: false });
     mount(<AdvanceForm branchId={branch} />, offline);
-    expect(document.getElementById('advance-date')).toBeNull();
+    expect((document.getElementById('advance-date') as HTMLInputElement).value).toBe(day);
     submit('Save advance');
     await screen.findByTestId('kept-on-phone');
     const body = offline?.engine.snapshot().items[0]?.entry?.body as Record<string, unknown>;
-    expect(body.business_date).toBeUndefined();
-    expect(body.date_reason).toBeUndefined();
+    expect(body).toMatchObject({ business_date: day, date_reason: 'Test late entry' });
     expect((body.offline as { occurred_at?: string }).occurred_at).toBeTruthy();
   });
 

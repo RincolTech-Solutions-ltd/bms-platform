@@ -4,6 +4,7 @@ import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { RETAIL_CURRENCY, retail, type SupplierBill } from '../../../api/retail';
 import { useOnTime } from '../../../app/ui/useOnTime';
+import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { MIN_REASON } from './account-state';
 import {
@@ -44,6 +45,7 @@ export function InvoicePicker({ onPick }: { onPick: (bill: SupplierBill) => void
   return (
     <div className="stack" data-tour="credit-invoice">
       <SearchBox id="credit-bill-search" label="Find the supplier invoice" hint="Type our invoice number, the supplier's invoice number or the supplier." search={search} fetching={found.isFetching} count={found.data ? rows.length : undefined} />
+      {found.isPending && <Loading />}
       <Problem error={found.error} />
       <SearchResults fetching={found.isFetching}>
         <ul style={{ listStyle: 'none', padding: 0 }}>
@@ -145,7 +147,7 @@ export function CreditFormView({ form, askDay = false, bill, loadingLines, busy,
         ))}
       </fieldset>
       <h2>The lines</h2>
-      {loadingLines && <p className="loading">Loading</p>}
+      {loadingLines && <Loading />}
       {!loadingLines && form.lines.length === 0 && <p className="empty-state">This invoice has no lines to credit.</p>}
       <ul style={{ listStyle: 'none', padding: 0 }} data-tour="credit-lines">
         {form.lines.map((l, i) => <CreditLineCard key={l.billLineId} line={l} kind={form.kind} index={i} onChange={(x) => setLine(i, x)} />)}

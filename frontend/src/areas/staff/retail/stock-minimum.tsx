@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { type StockMinimum, type StockMinimumBranch, parseLevel, showLevel, stockMinimumApi } from '../../../api/stock-minimum';
+import { Loading } from '../../../components/states';
 import { Problem } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HelpTip } from '../../../app/ui/HelpTip';
@@ -31,7 +32,7 @@ export function StockMinimumEditor({ productId, item = 'the item', unit }: { pro
     },
     meta: { success: levelWords, what: `The minimum of ${item}` },
   });
-  if (level.isPending) return <p className="loading">Loading</p>;
+  if (level.isPending) return <Loading />;
   if (!level.data) return <Problem error={level.error} />;
   const data = level.data;
   const typed = every ?? showLevel(data.min_qty);

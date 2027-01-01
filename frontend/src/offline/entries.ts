@@ -65,9 +65,9 @@ export const ENTRY_NAMES: Record<EntryKind, string> = {
 };
 
 /**
- * The date fields a form may send. An entry made offline sends none of them: the server dates it by when it was made (the
- * date rule of #811, judged as an offline sale is). Buy stock's purchased_on is required by its route, so it is kept, and
- * the server does not use it for an entry made offline.
+ * The date fields a form may send. An entry made offline sends them only for an earlier day somebody chose: else the server dates it by
+ * when it was made (the date rule of #811, judged as an offline sale is). Buy stock's purchased_on is required by its route, so it is kept, and
+ * the server does not use it for an entry made offline without its reason (`bookedDay`).
  */
 export const DATE_FIELDS = ['business_date', 'occurred_on', 'transfer_date', 'date_reason', 'banked_at', 'withdrawn_at'];
 /** The field in which an entry names the day it is for. */
@@ -76,10 +76,33 @@ export const DAY_FIELDS = ['business_date', 'transfer_date', 'paid_on', 'purchas
 /**
  * Issue #1041 (ADR-137): an expense or savings carries the earlier day its maker chose in the form (the form sends
  * business_date only for a day before today), and its reason when one was typed, so the server judges that day by the
- * recent day rules and never dates it by the phone instead.
+ * recent day rules and never dates it by the phone instead. Issue #1864: every other form carries a day that has a reason, the
+ * owner's choice (ADR-120), which the server then judges as one chosen online.
  */
 const CHOSEN_DAY_KINDS: EntryKind[] = ['expense', 'savings'];
-const CHOSEN_DAY_FIELDS = ['business_date', 'date_reason'];
+const CHOSEN_DAY_FIELDS = [...DAY_FIELDS, 'date_reason'];
+/** The forms whose earlier day the server takes from an entry kept on the phone only with its reason (ADR-120, OfflineEntry.unlessChosen, issue #1864). */
+const REASONED_DAY_KINDS: EntryKind[] = ['banking', 'withdrawal', 'advance', 'repayment', 'transfer', 'purchase'];
+
+// JUSTIFICATION-A3: the review of PR 1885 asks that the day sent, the day said and the day booked come from one rule; these are that rule.
+/** An entry kept on the phone carries the day in `body` to the server: an expense or savings always, any other form only with its reason. */
+export function carriesDay(body: Record<string, unknown>, kind?: EntryKind): boolean {
+  const why = body.date_reason;
+  return (kind !== undefined && CHOSEN_DAY_KINDS.includes(kind)) || (typeof why === 'string' && why.trim() !== '');
+}
+
+/**
+ * The day the server books an entry of the phone on: the day it names when it carries it, else the day it was made. Buy stock always names its day,
+ * and a repayment its paid_on, yet without a reason the server dates either by when it was made. Every line that says an entry's day reads it here.
+ */
+export function bookedDay(item: OutboxItem): string {
+  const body = item.entry?.body ?? {};
+  const kind = item.entry?.kind;
+  const named = DAY_FIELDS.map((f) => body[f]).find((d): d is string => typeof d === 'string' && d !== '');
+  const made = businessToday(new Date(item.occurredAt));
+  if (named === undefined) return made;
+  return kind !== undefined && REASONED_DAY_KINDS.includes(kind) && body.offline !== undefined && !carriesDay(body, kind) ? made : named;
+}
 
 /**
  * Kinds that have no day (issue #1055): a new item is not an entry of a day, so it goes exactly as the form sends it online,
@@ -103,7 +126,7 @@ function block(occurredAt: string, onlineAsOf?: string): Record<string, unknown>
 
 /** The body of an entry made offline: the form's body without its dates (but a chosen day of `kind`), with when it was made. */
 export function offlineBody(body: Record<string, unknown>, occurredAt: string, onlineAsOf?: string, kind?: EntryKind): Record<string, unknown> {
-  const keep = kind && CHOSEN_DAY_KINDS.includes(kind) ? CHOSEN_DAY_FIELDS : [];
+  const keep = carriesDay(body, kind) ? CHOSEN_DAY_FIELDS : [];
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(body)) if (!DATE_FIELDS.includes(k) || keep.includes(k)) out[k] = v;
   out.offline = block(occurredAt, onlineAsOf);
@@ -289,7 +312,8 @@ export function changedEntry(old: OutboxItem, spec: EntrySpec & { scope: string 
   const made = offlineEntry({ ...spec, now: spec.madeAt ?? (same ? new Date(old.occurredAt) : now), onlineAsOf: spec.onlineAsOf ?? (same ? first : nowOnlineAsOf) });
   if (!made.entry || UNDATED_KINDS.includes(spec.kind)) return made;
   const dates = [...new Set([...DATE_FIELDS, ...DAY_FIELDS])];
-  const from = same ? was : spec.body;
+  // Another day chosen: only what the entry carries to the server, so its body never names a day the server does not book (review of PR 1885).
+  const from = same ? was : offlineBody(spec.body, made.occurredAt, undefined, spec.kind);
   const body = { ...Object.fromEntries(Object.entries(made.entry.body).filter(([k]) => !dates.includes(k))), ...Object.fromEntries(dates.filter((f) => from[f] !== undefined).map((f) => [f, from[f]])) };
   // The reason of a chosen day may be put right too.
   if (same && was.date_reason !== undefined && spec.body.date_reason) body.date_reason = spec.body.date_reason;

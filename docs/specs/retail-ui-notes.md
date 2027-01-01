@@ -2020,6 +2020,14 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   error under it for a read the network dropped, and the Refresh button says only **Offline**. The copy is per business and
   person, only as the server answered, capped, never lending, thrown away when the person's rights or branches change, and goes
   at sign-out.
+- **Every other report offline** (issue #1864, ADR-261): each money and stock report and list opens with the figures last seen on the phone for the
+  same period and shop. `Gate` draws the line under the title, "Saved at 28 Nov 2026 14:05, you are offline. These are the figures this phone saw
+  last." With nothing kept every `Loading` and `SkeletonList` says "There is no internet, and this is not saved on this phone yet. Open it once with
+  internet and it is here next time." A new screen uses those two and never a loading line of its own. When This month (or another named choice) is
+  not kept but older days are, the days button moves to those days and the line reads "Saved at 30 Nov 2026 18:05, you are offline. This shows 1 Nov
+  to 30 Nov 2026 as it was then, not this month, which is not on this phone." (ADR-261 decision 7). A page says once that it is offline: a later note
+  leaves out "You are offline." or "There is no internet, and" and keeps the rest; write a new note's offline words at its start and through `Reach`
+  so it follows this by itself (decision 8).
 - **Reports offline** (issue #976, ADR-133): All sales, Sales analysis, Daily profit and Cash book show the copy last loaded
   on this phone for the same period and shop, under one tinted line with the info icon at the top of the report: "Saved at
   28 Nov 2026 14:05, you are offline. You can read this but not change anything." Online, while the copy is still on
@@ -2141,8 +2149,9 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   edit's is.
 - **A closed till**: an expense, savings, banking, withdrawal or delivery paid in cash or by mobile money kept on the phone that lands on a day whose till was closed
   (its cash banked) reads, for anyone but the owner, "Not recorded: That day's till is closed. Ask the owner to enter it."
-- A draft left from an earlier day saves offline as an entry of the day it is kept on Banking, Withdrawals, Buy stock, Move
-  stock and Usage: they have no date box offline, so nothing about the date can hold the save. On Expenses and Savings the
+- A draft left from an earlier day saves offline as an entry of the day it is kept for who may not choose a date, and on Usage. Who may
+  (`retail.entry.backdate`) has the date box offline too on Banking, Withdrawals, Advances, Repayments, Buy stock and Move stock, and an earlier
+  day asks for its reason before it is saved (issue #1864, ADR-261). On Expenses and Savings the
   draft's day shows in the Date box and is the entry's day (issue #1041); one older than the 7 days is today again, with the
   note under the box, as online.
 - **A chosen day** (issue #1041): an expense or savings kept on the phone for an earlier day says so in what was kept

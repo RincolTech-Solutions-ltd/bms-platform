@@ -32,7 +32,7 @@ import { askable, buildSaleRequest, defaultPrice, draftProblem, draftTotal, line
 import { answeredPrice, hasNoPrice, pricedLines, receiptNote } from './price-state';
 import { ReasonField, useChangeReasons } from './change-reasons';
 import { chosenPack, enteredPriceMinor, enteredQty, sellingPacks } from './units-state';
-import { EmptyState } from '../../../components/states';
+import { EmptyState, Loading } from '../../../components/states';
 import { BranchRequired, Gate, NoStockHere, Note, ProductPicker, Problem, money, type NotFound, useBranchRoles, useProfitAccess, useStockingBranch, buttonAmount } from './ui';
 import { branchLabel } from '../../../auth/branch';
 import type { BranchRole } from '../../../api/retail';
@@ -1442,7 +1442,7 @@ export function RecordSale({ startItem, startBranch, onStarted }: { startItem?: 
       {branchId === null ? (
         <BranchRequired permissions={needsOf('sale')} stocking />
       ) : waiting ? (
-        <p role="status">Loading</p>
+        <Loading />
       ) : store ? (
         <StoreBranch branchName={branchName} roles={roles} />
       ) : queued ? (

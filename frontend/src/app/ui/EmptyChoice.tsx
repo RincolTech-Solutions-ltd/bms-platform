@@ -2,7 +2,7 @@ import { onlineManager } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { askConnection } from '../../offline/connectivity';
-import { notTheInternet, useNotTheInternet } from '../../offline/not-the-internet';
+import { Reach, notTheInternet, useNotTheInternet } from '../../offline/not-the-internet';
 import { BusyButton } from './BusyButton';
 import { useOnScreen } from './edit-form';
 import { Field } from './Field';
@@ -52,7 +52,7 @@ export const unreadWords = (things: string, online: boolean, failed: boolean) =>
 export function UnreadNote({ id, words, refetch }: { id: string; words: string; refetch?: () => unknown }) {
   return (
     <div className="empty-choice" data-testid={`${id}-unread`}>
-      <p role="status">{words}</p>
+      <p role="status"><Reach>{words}</Reach></p>
       {refetch && <TryAgain refetch={refetch} />}
     </div>
   );
@@ -301,7 +301,7 @@ export function EmptyChoice<T>({ id, label, text, ask, add, required = false, lo
       )}
       {noInternet !== undefined ? (
         <>
-          <p role="status">{noInternet}</p>
+          <p role="status"><Reach>{noInternet}</Reach></p>
           <TryAgain id={id} {...needed} refetch={load?.refetch} />
         </>
       ) : load?.isError ? (

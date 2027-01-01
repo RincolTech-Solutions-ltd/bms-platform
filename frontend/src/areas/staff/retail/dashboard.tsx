@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
 import { retail } from '../../../api/retail';
 import { retailAnalytics, type Dashboard } from '../../../api/retail-analytics';
-import { SkeletonList } from '../../../components/states';
+import { Loading, SkeletonList } from '../../../components/states';
 import { ReadWaiting } from '../../../offline/saved-report';
 import { HelpTip } from '../../../app/ui/HelpTip';
 import type { HelpTipKey } from '../../../app/help-tips';
@@ -64,7 +64,7 @@ export function CashBookCards({ from, to, branchIds }: { from: string; to: strin
     </p>
   );
   if (!short) return <><p className="hint">The cash book shows up to {CASH_CARD_DAYS} days here. Open the Cash book for longer.</p>{links}</>;
-  if (daily.isPending) return <p className="loading">Adding up the cash book</p>;
+  if (daily.isPending) return <Loading>Adding up the cash book</Loading>;
   if (daily.isError) return <><p className="hint">The cash book could not be loaded.</p>{links}</>;
   const rows = daily.data.items ?? [];
   const sum = (pick: (r: (typeof rows)[number]) => number | undefined) => {
@@ -159,7 +159,7 @@ export function DashboardView({ data, nameOf, choice = DEFAULT_RANGE, onChoice, 
       {todayCard}
       <h2 id="dash-title">{onPayment ? 'Sold' : 'Sales'}, {title}</h2>
       {picker}
-      {updating && <p className="loading">Loading the days you picked</p>}
+      {updating && <Loading>Loading the days you picked</Loading>}
       {withBefore && <CompareLine words={before} />}
       <Covers of={data.covers} days={showRange(range.from ?? '', range.to ?? data.date ?? '')} />
       <div className="rc-headline">

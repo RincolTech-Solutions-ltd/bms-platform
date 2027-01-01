@@ -4,6 +4,7 @@ import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { retail, type PurchaseOrder } from '../../../api/retail';
+import { Loading } from '../../../components/states';
 import { orderStateWords, orderWaits } from './purchasing-state';
 import { MoreButton, StatusBadge, useCursorList } from './purchasing-ui';
 import { showDate } from './transfers';
@@ -108,7 +109,7 @@ export function PurchaseOrdersPage() {
       </p>
       {/* Issue #1150: the items that run out before the next delivery, and one tap to order them. */}
       {reorder}
-      {list.query.isPending && <p className="loading">Loading</p>}
+      {list.query.isPending && <Loading />}
       <Problem error={list.query.error} />
       <SearchBox id="search-orders" label="Search by order number or supplier" search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage} />
       {/* Issue #1321 (ADR-196): every order under the search and status on screen; the search is kept masked. */}

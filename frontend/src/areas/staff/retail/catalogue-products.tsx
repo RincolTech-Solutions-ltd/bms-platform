@@ -9,6 +9,7 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { showWhen } from '../../../api/business-day';
 import { RETAIL_CURRENCY, retail, type Category, type PriceChange, type Product, type SimilarProduct } from '../../../api/retail';
 import { Field, FieldsNeededNote, focusFirstMissing } from '../../../app/ui/Field';
+import { Loading } from '../../../components/states';
 import { BeingChanged, LookFirst, withoutOwn } from '../../../offline/being-changed';
 import { useKeptRecords, useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
@@ -799,7 +800,7 @@ function PriceFields({ product, edit, onSaved, onCancel, typed, fixKey, replaced
       </form>
       <h2>Price history</h2>
       {history.isPending && entries.offlineMode && <p className="muted"><Reach>The price history shows when the phone is back online.</Reach></p>}
-      {history.isPending && !entries.offlineMode && <p className="loading">Loading</p>}
+      {history.isPending && !entries.offlineMode && <Loading />}
       {!entries.offlineMode && <Problem error={history.error} />}
       {history.data && <PriceHistory changes={history.data} />}
     </>
@@ -862,7 +863,7 @@ export function Editing({ id: asked, mode, onSaved, onCancel, onOpen }: { id: st
   const [round, setRound] = useState(0);
   const change = mode === 'edit' && <p className="cluster"><ChangeItem main productId={id} name="this item" branchId={branchId} label="Change quantity, name or price" onSaved={() => void product.refetch().then(() => setRound((n) => n + 1))} /> <span className="hint">What is saved there starts this form again, so save what you typed below first.</span></p>;
   if (onPhone.shown) return <ItemOnPhone saved={onPhone.shown} branchId={branchId} onChanging={onPhone.onChanging} />;
-  if (!shown && product.isPending && online) return <>{change}<p className="loading">Loading</p></>;
+  if (!shown && product.isPending && online) return <>{change}<Loading /></>;
   if (!shown && !online) return <p role="status" className="alert alert-warning" data-testid="item-offline-before"><Reach>{mode === 'price' ? PRICE_NOT_ON_PHONE : CHANGE_ITEM_OFFLINE}</Reach></p>;
   if (!shown) return <Problem error={product.error} />;
   return mode === 'edit' ? <>{change}<ProductForm key={`${shown.id}:${round}`} product={shown} onSaved={onSaved} onCancel={onCancel} onOpen={onOpen} /></> : <PriceForm key={shown.id} product={shown} onSaved={onSaved} onCancel={onCancel} />;

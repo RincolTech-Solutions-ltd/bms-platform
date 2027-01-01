@@ -11,6 +11,7 @@ import { PickMenu } from '../../../app/ui/PickMenu';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { Amounts } from '../../../components/Amounts';
 import { formatMinor } from '../../../components/money';
+import { NothingHere } from '../../../offline/nothing-here';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { Problem } from '../retail/ui';
@@ -19,7 +20,7 @@ import { answerWords, mayCount, maySeeAll, monthOf } from './state';
 
 // The days of agent banking (issue #1878, ADR-260, FR-AGB-06 and FR-AGB-07): a row a day with short or over and who closed, the month's
 // short, over and commission on top. The owner sees every person's days; a person who counts sees their own. A day opened and never
-// closed says Not closed.
+// closed says Not closed. Nothing of it is kept on the phone (ADR-260 decision 9): with no internet a page says so (issue #1864, ADR-261).
 
 function shiftMonth(month: string, by: number): string {
   const d = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + by, 1));
@@ -50,6 +51,7 @@ export function AgencyDays() {
         <PickMenu title="Month" picks={months} value={month} onPick={setMonth} tour="agency-month" />
       </PageTitle>
       <Problem error={read.error} />
+      {!list && read.fetchStatus === 'paused' && <NothingHere keeps={false} />}
       {list && <Covers of={list.covers as Parameters<typeof Covers>[0]['of']} days={monthWords(month)} />}
       {list && (
         <Figures
@@ -137,6 +139,7 @@ export function AgencyDayPage({ dayId }: { dayId: string }) {
     <main data-tour="agency-day">
       <PageTitle title={read.data ? showDate(read.data.business_date) : 'Agent banking day'} />
       <Problem error={read.error} />
+      {!read.data && read.fetchStatus === 'paused' && <NothingHere keeps={false} />}
       {read.data && <DayDetail day={read.data} owner={maySeeAll(me)} />}
     </main>
   );

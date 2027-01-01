@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { businessToday, daysBefore, retail, type SalesSummaryGroup } from '../../../api/retail';
 import { showRange } from '../../../app/ui/PeriodPicker';
+import { Loading } from '../../../components/states';
 import { Covers } from '../covers';
 import type { FiguresCover } from '../covers-words';
 import { useStaff } from '../context';
@@ -162,7 +163,7 @@ export function OwnSales() {
     <section className="rt-card stack" aria-label="Your sales" data-tour="own-sales">
       <h2>Your sales, {title}</h2>
       <RangePicker value={choice} onChange={pick} today={today} />
-      {now.isPending && <p className="loading">Adding up your sales</p>}
+      {now.isPending && <Loading>Adding up your sales</Loading>}
       {now.isError && <Hint full>Your figures could not be loaded. Open your sales below.</Hint>}
       {figures && (
         <>

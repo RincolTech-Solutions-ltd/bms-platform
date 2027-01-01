@@ -1,4 +1,5 @@
 import { hashKey, keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Loading } from '../../../components/states';
 import { isSavedCopy } from '../../../offline/read-cache';
 import { Link, createLazyRoute, useRouter } from '@tanstack/react-router';
 import { ListSwitches, SettingRow } from '../../../app/ui/SettingRow';
@@ -316,7 +317,7 @@ export function OpenSale({ id, onClose, page = false, titled = page, leave }: {
     <>
       {!titled && <button type="button" onClick={onClose}>Back to the list</button>}
       <SavedReportNotice report="sales" />
-      {noCopy ? <NothingSaved what="sale" /> : sale.isPending && <p className="loading">Loading</p>}
+      {noCopy ? <NothingSaved what="sale" /> : sale.isPending && <Loading />}
       {/* The server answers 404 for an unknown sale and for one at a branch this person may not read (SalesService.get). */}
       {sale.error instanceof RetailError && (sale.error.status === 404 || sale.error.status === 403) ? (
         <EmptyState text="This sale was not found. The link may be old, or the sale is at a branch you do not work at." />
@@ -374,7 +375,7 @@ function DaySales({ day, range, filter, today, credit, onOpen, branchOf, term, a
   if (nothingSaved({ ...query, data: query.isPlaceholderData ? undefined : query.data }, offline)) return <NothingSaved from={range ? range.from : day} />;
   return (
     <>
-      {query.isPending && <p className="loading">Loading</p>}
+      {query.isPending && <Loading />}
       <Problem error={shownError(query)} retry={() => void query.refetch()} />
       <SearchResults fetching={query.isPlaceholderData}>
       {query.data && (byAmount && items.length > 0 ? (
@@ -444,7 +445,7 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false, r
     : `Total${all} ${money(group.total_minor ?? 0)}`);
   return (
     <>
-      {(query.isPending || (incomplete && !isFetchNextPageError)) && <p className="loading">Loading</p>}
+      {(query.isPending || (incomplete && !isFetchNextPageError)) && <Loading />}
       {/* Older sales that did not come say why, with their Try again. */}
       <Problem error={shownError(query) ?? (isFetchNextPageError ? query.error : null)} retry={() => (isFetchNextPageError ? void fetchNextPage() : void query.refetch())} />
       {query.data && !incomplete && (rows.length === 0 && !hasNextPage ? <p className="empty-state">No sales here.</p> : (

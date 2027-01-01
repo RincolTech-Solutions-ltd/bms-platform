@@ -1,3 +1,4 @@
+import { Loading } from '../../../components/states';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { OnlineOnly } from '../../../offline/keep-entry';
 import { createLazyRoute } from '@tanstack/react-router';
@@ -160,6 +161,7 @@ export function StockMoves() {
         <TransferDetail key={open} id={open} onClose={closeMove} />
       ) : (
         <>
+          {page.isPending && <Loading />}
           {page.isError && <Problem error={page.error} />}
           {page.data && <TransferList items={items} onOpen={setOpen} resetKey={branchId ?? ''} more={page.hasNextPage} />}
           {page.hasNextPage && (
