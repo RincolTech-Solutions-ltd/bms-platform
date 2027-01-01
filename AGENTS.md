@@ -1523,7 +1523,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   build's list and checksums as `assets/offline-worker-<hash>.js`, the one script `sw.js` imports (`offlineFiles` in `frontend/vite.config.ts`).
   `public/offline-sw.js` copies, takes packs, then single files; an update cut short is kept; an earlier build comes back only when
   `/app-build.json` names it six times; only an install makes room on a full phone, and only after the workers in use said their build. `workerTookOver` says nothing for the page's own build. `keep-assets` keeps a pack one day. A new script the
-  worker needs goes into `WORKER_SOURCES`, never into `importScripts`. Tests: `offline/offline-sw.test.ts`, `auto-update.dom.test.tsx`,
+  worker needs goes into `WORKER_SOURCES`, never into `importScripts`; `inlineWorkboxRuntime` stays on, or a lost file leaves an empty worker installed (#1687). Tests: `offline/offline-sw.test.ts`, `auto-update.dom.test.tsx`,
   `layout/switch-by-itself.sw.test.ts`, `scripts/check-help-precache.mjs`, `deploy/tests/keep-assets-test.sh`.
 - **Built (the installed app opens with the data off, issue #1053, ADR-150, FR-RET-110, NFR-OFF-01, NFR-OFF-12, for the pilot shop):** PWA
   only, no migration, no endpoint, no permission. Every script, style, font and help picture of a build, its page too, is listed in
