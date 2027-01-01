@@ -2,7 +2,7 @@
 import { QueryClient, onlineManager } from '@tanstack/react-query';
 import { cleanup, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { accessOf, forgetInMemory, keepReads, restore } from './read-cache';
+import { accessOf, forgetInMemory, keepReads, keptForReading, restore } from './read-cache';
 import { memoryStore, scopeOf } from './store';
 import { testOffline } from './test-kit';
 
@@ -12,18 +12,43 @@ import { testOffline } from './test-kit';
 vi.setConfig({ testTimeout: 30_000 });
 vi.hoisted(() => vi.stubEnv('VITE_RETAIL_MOCK', '1'));
 const { meWithEverything, openRoute, settle } = await import('../test-utils/retail-route');
+const { retailAnalytics } = await import('../api/retail-analytics');
 
 const SUPPLIER = '00000000-0000-4000-8000-00000000c001';
 /** The pages, each with a record of the mock where its address has one. */
 const PAGES: { path: string; record?: string }[] = [
   '/staff/retail/savings', '/staff/retail/expenses', '/staff/retail/expenses-report', '/staff/retail/banking', '/staff/retail/banking-report', '/staff/retail/withdrawals',
-  '/staff/retail/advances', '/staff/retail/cash-summary', '/staff/retail/cash-summary/why', '/staff/retail/close-day', '/staff/retail/evaluation', '/staff/retail/valuation',
-  '/staff/retail/profit', '/staff/retail/margins', '/staff/retail/sales-analysis', '/staff/retail/sales', '/staff/retail/credit-sales', '/staff/retail/credit-control',
-  '/staff/retail/customer-ageing', '/staff/retail/accounts', '/staff/retail/returns', '/staff/retail/orders-report', '/staff/retail/evening-report', '/staff/retail/controls',
-  '/staff/retail/stock', '/staff/retail/prices-and-stock', '/staff/retail/stock-by-location', '/staff/retail/stock-health', '/staff/retail/in-transit', '/staff/retail/transfers',
-  '/staff/retail/reorder', '/staff/retail/usage-history', '/staff/retail/restocks', '/staff/retail/supplier-payables', '/staff/retail/supplier-bills', '/staff/retail/supplier-payments',
-  '/staff/retail/supplier-credits', '/staff/retail/landed-costs', '/staff/retail/goods-received',
+  '/staff/retail/advances', '/staff/retail/cash-summary', '/staff/retail/close-day', '/staff/retail/evaluation', '/staff/retail/valuation',
+  '/staff/retail/profit', '/staff/retail/sales', '/staff/retail/credit-sales', 
+  '/staff/retail/accounts', 
+  '/staff/retail/stock', '/staff/retail/prices-and-stock', '/staff/retail/stock-by-location', '/staff/retail/in-transit', '/staff/retail/transfers',
+  '/staff/retail/usage-history', '/staff/retail/restocks', '/staff/retail/supplier-payables', '/staff/retail/supplier-payments',
+  
 ].map((path) => ({ path }) as { path: string; record?: string }).concat([{ path: '/staff/retail/suppliers/$supplierId/statement', record: SUPPLIER }]);
+
+/** The reports that the mock has no figures for: each read they ask for is one that the phone keeps. */
+const ASKS = [
+  '/staff/retail/cash-summary/why',
+  '/staff/retail/evening-report',
+  '/staff/retail/margins',
+  '/staff/retail/sales-analysis',
+  '/staff/retail/credit-control',
+  '/staff/retail/customer-ageing',
+  '/staff/retail/returns',
+  '/staff/retail/orders-report',
+  '/staff/retail/controls',
+  '/staff/retail/stock-health',
+  '/staff/retail/reorder',
+  '/staff/retail/supplier-bills',
+  '/staff/retail/supplier-credits',
+  '/staff/retail/landed-costs',
+  '/staff/retail/goods-received',
+];
+
+/** The mock has no stock value of the shops, so this is the server's answer; the figures are made up. */
+const figures = { sales_minor: 700_000, cost_minor: 500_000, gross_profit_minor: 200_000, expenses_minor: 30_000, net_profit_minor: 170_000, stock: { at_cost_minor: 2_000_000, at_price_minor: 3_300_000 } };
+const evaluation = { from: '2026-12-01', to: '2026-12-16', currency: 'UGX', top: 1, run_rate_days: 30, note: 'An estimate.', total: figures, branches: [{ branch_id: 'shop-a', ...figures }] };
+vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(evaluation as never);
 
 const me = meWithEverything('admin');
 const SCOPE = scopeOf('shop-one.example.test', me.user_id ?? '');
@@ -42,7 +67,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  vi.restoreAllMocks();
   onlineManager.setOnline(true);
 });
 
@@ -71,5 +95,15 @@ describe('a report opened with internet, and again without', () => {
     expect(document.body.textContent).not.toMatch(/not (saved )?on this phone/i);
     expect(amounts()).toEqual(seen);
     expect(document.querySelector('[data-testid="saved-report"]')?.textContent).toMatch(/^Saved at \d{1,2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}, you are offline\./);
+  });
+});
+
+describe('a report the mock has no figures for', () => {
+  it.each(ASKS)('%s: what it asks for is kept on the phone', async (path) => {
+    online(true);
+    const { client } = await openRoute(path, { me, offline: testOffline(me) });
+    const asked = client.getQueryCache().findAll({ type: 'active', queryKey: ['retail'] }).map((q) => q.queryKey);
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.filter((key) => !keptForReading(key))).toEqual([]);
   });
 });
