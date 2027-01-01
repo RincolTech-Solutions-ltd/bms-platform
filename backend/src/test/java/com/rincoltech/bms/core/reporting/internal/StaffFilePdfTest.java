@@ -201,7 +201,7 @@ class StaffFilePdfTest {
                         "piece",
                         BigDecimal.valueOf(n % 5 + 1),
                         2_000L + n * 100L,
-                        n <= 2 ? "Was UGX 2,000, now UGX " + (2_000 + n * 100) : "");
+                        n <= 2 ? "Was UGX 2,000, now UGX 2," + n + "00" : "");
             }
             tables = out.finish();
         }
