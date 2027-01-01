@@ -1043,6 +1043,93 @@ class RetailTradePurchasingIT extends IntegrationTest {
         assertThat(order(id).has("refused")).isFalse();
     }
 
+    /** Why this person's own requests were closed, as they read it without any right to the approvals. */
+    List<String> closedFor(RetailTestSupport who) {
+        List<String> out = new ArrayList<>();
+        ResponseEntity<JsonNode> r = http.exchange(
+                "/api/v1/approvals/closed",
+                HttpMethod.GET,
+                new org.springframework.http.HttpEntity<>(who.headers(ADMIN, "*", Map.of())),
+                JsonNode.class);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        r.getBody().get("items").forEach(i -> out.add(i.get("decision_note").asString()));
+        return out;
+    }
+
+    /** Issue #1835: whoever asked reads on the order itself why it was not sent, when somebody else changed it; what they did themselves is not told to them. */
+    @Test
+    void whoeverAskedReadsOnTheOrderWhyItsRequestWasClosed() {
+        threshold(1_000);
+        RetailTestSupport editor = new RetailTestSupport(http, t);
+        UUID id = uuid(draft(hq, orderLine(product, "10", 100)), "id");
+        asked(id);
+        assertThat(order(id).has("request_closed")).isFalse();
+        // Changed by whoever asked: they know.
+        assertThat(change(
+                                api,
+                                id,
+                                api.get("/purchase-orders/" + id, BUYER)
+                                        .getHeaders()
+                                        .getETag())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(order(id).has("request_closed")).isFalse();
+        assertThat(closedFor(api)).isEmpty();
+        // Changed by a colleague: the order says so to whoever asked, and to nobody else.
+        anHourAgo(id);
+        asked(id);
+        assertThat(change(
+                                editor,
+                                id,
+                                api.get("/purchase-orders/" + id, BUYER)
+                                        .getHeaders()
+                                        .getETag())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        String why = "The order was changed after it was sent for approval.";
+        assertThat(order(id).get("request_closed").get("note").asString()).isEqualTo(why);
+        assertThat(order(id).get("request_closed").get("at").asString()).startsWith(UTC_DAY);
+        assertThat(orderAs(editor, id, BUYER).has("request_closed")).isFalse();
+        assertThat(rowAs(api, id, BUYER).has("request_closed"))
+                .as("not on the list")
+                .isFalse();
+        assertThat(closedFor(api)).containsExactly(why);
+        assertThat(closedFor(editor)).isEmpty();
+        // Sent again: gone. Cancelled by a colleague: what happened, and nothing to send again.
+        anHourAgo(id);
+        asked(id);
+        assertThat(order(id).has("request_closed")).isFalse();
+        assertThat(closedFor(api)).isEmpty();
+        assertThat(editor.postKeyed(
+                                "/purchase-orders/" + id + "/cancel",
+                                Map.of("reason", "Ordered twice"),
+                                BUYER,
+                                "*",
+                                key())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(order(id).has("request_closed")).isFalse();
+        assertThat(closedFor(api)).containsExactly("The order was cancelled.");
+    }
+
+    /** Issue #1835: who cancels their own waiting order is not told of it. */
+    @Test
+    void whoCancelsTheirOwnWaitingOrderIsNotToldOfIt() {
+        threshold(1_000);
+        UUID id = uuid(draft(hq, orderLine(product, "10", 100)), "id");
+        String approval = asked(id);
+        assertThat(api.postKeyed(
+                                "/purchase-orders/" + id + "/cancel",
+                                Map.of("reason", "Ordered twice"),
+                                BUYER,
+                                "*",
+                                key())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(status(approval)).isEqualTo("stale");
+        assertThat(closedFor(api)).isEmpty();
+    }
+
     /** The orders this filter lists, as the buyer reads them. */
     List<UUID> listed(String state) {
         List<UUID> out = new ArrayList<>();

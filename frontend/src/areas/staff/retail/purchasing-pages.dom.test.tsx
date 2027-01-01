@@ -281,7 +281,7 @@ describe('the purchase order pages', () => {
   async function refusedOrder(key: string, me: Me = ADMIN) {
     const draft = await largeDraft(key);
     const read = retail.getPurchaseOrder;
-    retail.getPurchaseOrder = async (id) => { const o = await read(id); return o.status === 'draft' && !o.pending_approval_id ? { ...o, refused: { by_name: 'Test Admin 01', at: '2026-10-08T09:00:00Z', note: 'Too many this month' } } : o; };
+    retail.getPurchaseOrder = async (id) => { const o = await read(id); return o.status === 'draft' && !o.pending_approval_id ? { ...o, refused: { by_name: 'Test Admin 01', at: '2026-10-08T22:30:00Z', note: 'Too many this month' } } : o; };
     mount('/purchase-orders/$orderId', PurchaseOrderPage, `/staff/retail/purchase-orders/${draft.id}`, me);
     await screen.findByTestId('purchase-order', undefined, wait);
   }
@@ -289,12 +289,25 @@ describe('the purchase order pages', () => {
   it('says on a refused order by whom and why, where Send is, until it is sent again (issue #1835)', async () => {
     await refusedOrder('k-said-no');
     const said = screen.getByTestId('order-refused');
-    expect(said.textContent).toMatch(/^This order was not approved\. Test Admin 01 refused it on .*2026: Too many this month$/);
+    expect(said.textContent).toMatch(/^This order was not approved\. Test Admin 01 refused it on 9 Oct 2026, 01:30: Too many this month$/);
     expect(said.closest('[data-tour="order-actions"]')).toBeTruthy();
     expect(send()).toBeTruthy();
     fireEvent.click(send() as HTMLElement);
     await screen.findByTestId('approval-waiting', undefined, wait);
     expect(screen.queryByTestId('order-refused')).toBeNull();
+  });
+
+  it('tells whoever asked why the request was closed, where Send is, until it is sent again (issue #1835)', async () => {
+    const draft = await largeDraft('k-closed');
+    const read = retail.getPurchaseOrder;
+    const request_closed = { at: '2026-10-08T22:30:00Z', note: 'The order was changed after it was sent for approval.' };
+    retail.getPurchaseOrder = async (id) => { const o = await read(id); return o.status === 'draft' && !o.pending_approval_id ? { ...o, request_closed } : o; };
+    mount('/purchase-orders/$orderId', PurchaseOrderPage, `/staff/retail/purchase-orders/${draft.id}`);
+    const said = await screen.findByTestId('order-request-closed', undefined, wait);
+    expect(said.textContent).toBe('This order was not sent. Your request for approval was closed on 9 Oct 2026, 01:30. The order was changed after it was sent for approval.');
+    fireEvent.click(send() as HTMLElement);
+    await screen.findByTestId('approval-waiting', undefined, wait);
+    expect(screen.queryByTestId('order-request-closed')).toBeNull();
   });
 
   it('says it once to somebody who may read the order and not send it (issue #1835)', async () => {

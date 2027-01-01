@@ -9,6 +9,7 @@ import com.rincoltech.bms.retail.cashbook.CashbookTestSupport;
 import com.rincoltech.bms.testsupport.HeldLocks;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -289,6 +290,76 @@ class RetailApprovalRulesIT extends IntegrationTest {
                 .isEqualTo("stale");
         assertThat(count("SELECT count(*) FROM retail_expenses WHERE tenant_id = ?", t.tenantId()))
                 .isZero();
+        assertThat(late.getBody().get("detail").asString()).doesNotContainIgnoringCase("again");
+    }
+
+    /** What somebody reads on a route of the approvals, with these permissions. */
+    ResponseEntity<JsonNode> approvals(String path, RetailTestSupport who, String perms) {
+        return http.exchange(
+                "/api/v1/approvals" + path,
+                HttpMethod.GET,
+                new HttpEntity<>(who.headers(perms, "*", Map.of())),
+                JsonNode.class);
+    }
+
+    /**
+     * Issue #1835: somebody who records expenses and may not open the approvals reads why their own request was closed, and
+     * nothing else there. An expense is a new record each time, so recording it again takes nothing away, and the words never
+     * say to record it again.
+     */
+    @Test
+    void whoeverAskedReadsWhyTheirOwnExpenseWasClosedAndNothingElse() {
+        rule("retail_expense", true, 0);
+        String seller = CashbookTestSupport.CASHIER;
+        assertThat(seller).doesNotContain("core.approvals.read");
+        UUID[] ci = cb.categoryWithItem("Repairs", "Door lock", false);
+        CashbookTestSupport colleague = new CashbookTestSupport(http, t);
+        RetailTestSupport checker = new RetailTestSupport(http, t);
+        String mine = cb.expense(hq, ci[0], ci[1], 20_000, null)
+                .getBody()
+                .get("approval_id")
+                .asString();
+        String theirs = colleague
+                .expense(hq, ci[0], ci[1], 30_000, null)
+                .getBody()
+                .get("approval_id")
+                .asString();
+        active(ci[0], false);
+        for (String id : List.of(mine, theirs)) {
+            assertThat(approve(id, checker, CHECKER).getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        }
+        active(ci[0], true);
+        JsonNode closed = approvals("/closed", cb.api, seller).getBody().get("items");
+        assertThat(closed).hasSize(1);
+        assertThat(closed.get(0).get("id").asString()).isEqualTo(mine);
+        assertThat(closed.get(0).get("decision_note").asString()).isNotBlank().doesNotContainIgnoringCase("again");
+        assertThat(closed.get(0).hasNonNull("payload")).isFalse();
+        // Recorded again and approved: still one line, which says what happened to that request and no more.
+        String again = cb.expense(hq, ci[0], ci[1], 20_000, null)
+                .getBody()
+                .get("approval_id")
+                .asString();
+        assertThat(approvals("/closed", cb.api, seller).getBody().get("items")).hasSize(1);
+        assertThat(approve(again, checker, CHECKER).getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(approvals("/closed", cb.api, seller).getBody().get("items")).hasSize(1);
+        // Nothing else of the approvals opens for them, their own request neither.
+        for (String path : List.of("", "?status=pending", "?closed=true", "/" + mine, "/" + theirs)) {
+            assertThat(approvals(path, cb.api, seller).getStatusCode()).as(path).isEqualTo(HttpStatus.FORBIDDEN);
+        }
+        // Who never asked reads an empty list, whatever they may decide, and so does another business.
+        assertThat(approvals("/closed", checker, CHECKER).getBody().get("items"))
+                .isEmpty();
+        RetailTestSupport elsewhere =
+                new RetailTestSupport(http, TestDatabase.tenant("retail-closed-other", false, true));
+        assertThat(approvals("/closed", elsewhere, CHECKER).getBody().get("items"))
+                .isEmpty();
+    }
+
+    void active(UUID category, boolean active) {
+        TestDatabase.owner()
+                .sql("UPDATE retail_expense_categories SET active = ? WHERE id = ?")
+                .params(active, category)
+                .update();
     }
 
     /**

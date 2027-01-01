@@ -829,6 +829,15 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         ResponseEntity<JsonNode> late = decide(refund, "approve");
         assertThat(late.getStatusCode().value()).as("%s", late.getBody()).isEqualTo(422);
         assertThat(late.getBody().get("code").asString()).isEqualTo("subject_changed");
+        // Issue #1835: the money is settled already, so nobody is told to ask for it again.
+        String settled = "The held payment changed after approval was asked for, so nothing was done.";
+        assertThat(late.getBody().get("detail").asString()).isEqualTo(settled);
+        JsonNode closedRequests = send(
+                        HttpMethod.GET, "/api/v1/approvals/closed", as(cashier, cashierPerms, "*", null), null)
+                .getBody()
+                .get("items");
+        assertThat(closedRequests).hasSize(1);
+        assertThat(closedRequests.get(0).get("decision_note").asString()).isEqualTo(settled);
         assertThat(receiptRow(receipt).get("status")).isEqualTo("allocated");
         assertThat(repayments(one)).hasSize(1);
         assertThat(repayments(two)).isEmpty();
@@ -1380,6 +1389,9 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         ResponseEntity<JsonNode> stale = decide(first, "approve");
         assertThat(stale.getStatusCode().value()).as("%s", stale.getBody()).isEqualTo(422);
         assertThat(stale.getBody().get("code").asString()).isEqualTo("subject_changed");
+        // Issue #1835: the payment system asked, so there is nobody to send it again.
+        assertThat(stale.getBody().get("detail").asString())
+                .isEqualTo("The payment or its account changed after approval was asked for, so nothing was done.");
         assertThat(row(intent).get("status")).isEqualTo("reversed_pending_review");
         reportReversed(intent);
         List<Map<String, Object>> requests = reversalRequests(intent);

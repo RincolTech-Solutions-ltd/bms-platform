@@ -449,6 +449,30 @@ class PushPublishersIT extends IntegrationTest {
         changed(editor, order, orderOf(supplier, product, "12"));
         assertThat(told("core.approval_ended")).hasSize(2);
         assertThat(told("core.approval_request_ended")).hasSize(1);
+        // Found changed by the approval itself: whoever asked is led to the order too, which they may open.
+        String found = askedToSend(order);
+        TestDatabase.owner()
+                .sql("UPDATE retail_purchase_orders SET version = version + 1 WHERE id = ?")
+                .param(order)
+                .update();
+        assertThat(http.exchange(
+                                "/api/v1/approvals/" + found + "/approve",
+                                HttpMethod.POST,
+                                new org.springframework.http.HttpEntity<>(
+                                        Map.of("note", "Checked"),
+                                        new RetailTestSupport(http, t)
+                                                .headers(BUYER + ",core.approvals.read", "*", Map.of())),
+                                JsonNode.class)
+                        .getBody()
+                        .get("code")
+                        .asString())
+                .isEqualTo("subject_changed");
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT params ->> 'path' FROM notification_outbox WHERE idempotency_key LIKE ?")
+                        .param("push:core.approval_request_ended:" + found + ":%")
+                        .query(String.class)
+                        .single())
+                .isEqualTo("/staff/retail/purchase-orders/" + order);
         // Cancelled by whoever asked: the approvers hear it, and they do not hear of their own act.
         device(dave);
         String second = askedToSend(order);

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Approval, Me } from '../../api/client';
 import { LendingApiContext } from '../../api/lending-context';
@@ -19,10 +19,14 @@ const requests: Record<string, Approval> = {
 let listed: Approval[] = [];
 /** The person's own requests that were closed. */
 let closed: Approval[] = [];
+const pendingAsked = vi.fn();
+/** What the server answers to a decision. */
+const decided = vi.fn();
 
 vi.mock('../../api/client', async (original) => ({
   ...(await original<typeof import('../../api/client')>()),
-  listPendingApprovals: async () => ({ items: listed }),
+  api: { POST: (...args: unknown[]) => decided(...args) },
+  listPendingApprovals: async () => { pendingAsked(); return { items: listed }; },
   listClosedApprovals: async () => ({ items: closed }),
   getApproval: async (id: string) => {
     const r = requests[id];
@@ -105,7 +109,7 @@ describe('a request opened from the record it is about (issue #1811)', () => {
     window.history.replaceState(null, '', `/staff/approvals${hash}`);
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <StaffContext.Provider value={{ me: { permissions: [] } as unknown as Me, branch: 'b1' }}><Approvals /></StaffContext.Provider>
+        <StaffContext.Provider value={{ me: { permissions: ['core.approvals.read'] } as unknown as Me, branch: 'b1' }}><Approvals /></StaffContext.Provider>
       </QueryClientProvider>,
     );
   };
@@ -136,24 +140,85 @@ describe('a request opened from the record it is about (issue #1811)', () => {
   });
 });
 
-describe('the person\'s own requests that were closed (issue #1835)', () => {
-  const page = () => render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <StaffContext.Provider value={{ me: { permissions: [] } as unknown as Me, branch: 'b1' }}><Approvals /></StaffContext.Provider>
-    </QueryClientProvider>,
-  );
-  afterEach(() => { closed = []; });
+const page = (me: Partial<Me> = { permissions: ['core.approvals.read'] }) => render(
+  <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <StaffContext.Provider value={{ me: me as Me, branch: 'b1' }}><Approvals /></StaffContext.Provider>
+  </QueryClientProvider>,
+);
 
-  it('says why nothing was done and what to do', async () => {
-    closed = [{ id: 'x1', action_type: 'loan_write_off', status: 'stale', currency: 'UGX', amount_minor: 120_000, decided_at: '2026-10-08T09:00:00Z', decision_note: 'The loan changed after approval was asked for, so nothing was done.' }];
+describe('the person\'s own requests that were closed (issue #1835)', () => {
+  const one = (over: Partial<Approval>): Approval => ({ id: 'x1', status: 'stale', currency: 'UGX', amount_minor: 120_000, decided_at: '2026-10-08T22:30:00Z', ...over });
+  const region = () => screen.findByRole('region', { name: 'Your requests that were closed' });
+  afterEach(() => { closed = []; pendingAsked.mockClear(); });
+
+  // Each may be done already, so the page never says to ask for it again.
+  it.each([
+    ['an expense', 'retail_expense', 'Record an expense', 'This category is switched off.'],
+    ['a cancelled order', 'retail_purchase_order', 'Send a purchase order', 'The order was cancelled.'],
+    ['a receipt refunded already', 'unallocated_allocation', 'Use a held payment', 'This receipt was refunded by another request. This request is closed.'],
+    ['a fee posted already', 'statement_fee', 'Record a provider fee', 'The fee of this payment was already posted from another statement line, so this request was closed.'],
+  ])('says of %s what happened and nothing else', async (_, action_type, words, decision_note) => {
+    closed = [one({ action_type, decision_note })];
     page();
-    const said = await screen.findByRole('region', { name: 'Your requests that were closed' });
-    expect(said.textContent).toContain('Write off a loan, UGX 120,000');
-    expect(said.textContent).toContain('The loan changed after approval was asked for, so nothing was done. Send it again if it is still needed.');
+    const said = await region();
+    expect(said.textContent).toContain('Nothing was done on these requests.');
+    expect(said.textContent).toContain(`${words}, UGX 120,000, 9 Oct 2026, 01:30. ${decision_note}`);
+    expect(said.textContent).not.toMatch(/again/i);
+  });
+  it('is all that somebody without the approvals sees, and the queue is not asked for', async () => {
+    closed = [one({ action_type: 'retail_expense', decision_note: 'This category is switched off.' })];
+    page({ permissions: [] });
+    await region();
+    expect(pendingAsked).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Nothing waiting|Could not load/)).toBeNull();
+    expect(document.querySelector('table')).toBeNull();
+    cleanup();
+    closed = [];
+    page({ permissions: [] });
+    expect(await screen.findByText(/^None of your requests was closed\./)).toBeTruthy();
+  });
+  it('leads to the order for whoever may open it', async () => {
+    closed = [one({ action_type: 'retail_purchase_order', subject_id: 'po-1', decision_note: 'The order was cancelled.' })];
+    page({ permissions: ['retail.purchase.create'], module_capabilities: { retail: { purchasing: true } } as unknown as Me['module_capabilities'] });
+    expect((await screen.findByText('Open the order')).closest('a')).toBeTruthy();
+    cleanup();
+    page({ permissions: [] });
+    await region();
+    expect(screen.queryByText('Open the order')).toBeNull();
   });
   it('is not there when none was', async () => {
     page();
     expect(await screen.findByText(/^Nothing waiting\./)).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Your requests that were closed' })).toBeNull();
+  });
+});
+
+describe('a decision that finds the request over (issue #1835)', () => {
+  const waiting: Approval = { id: 'd1', action_type: 'loan_write_off', status: 'pending', can_decide: true, currency: 'UGX', amount_minor: 120_000, requested_by_name: 'Test Officer 01' };
+  const why = 'The loan changed after approval was asked for, so nothing was done.';
+  const refusedWith = (code: string, detail: string) => decided.mockResolvedValue({ error: { code, detail } });
+  afterEach(() => { listed = []; delete requests.d1; decided.mockReset(); });
+
+  it('keeps the sentence and takes the note and both answers away', async () => {
+    listed = [waiting];
+    requests.d1 = { ...waiting, status: 'stale', can_decide: false };
+    refusedWith('subject_changed', why);
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(why);
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Reject' })).toBeNull();
+    expect(screen.queryByLabelText('Note')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe(why);
+  });
+  it('keeps them while the request still waits', async () => {
+    listed = [waiting];
+    requests.d1 = waiting;
+    refusedWith('try_again', 'Nothing was changed; try again.');
+    page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }));
+    await screen.findByRole('alert');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy();
   });
 });
