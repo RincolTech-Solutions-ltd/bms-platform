@@ -179,7 +179,7 @@ class GatewayReversalAction implements ApprovalAction {
             throw new RequestSupersededException(
                     "payment_not_in_review",
                     "The payment has changed",
-                    "The payment is now " + intent.status() + ". This request is closed.",
+                    "The payment no longer waits for a decision on its reversal.",
                     Map.of());
         }
         Target target = targets.of(intent);

@@ -999,8 +999,7 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         assertThat(late.getStatusCode().value()).as("%s", late.getBody()).isEqualTo(409);
         assertThat(late.getBody().get("code").asString()).isEqualTo("payment_not_held");
         assertThat(late.getBody().get("detail").asString())
-                .isEqualTo(
-                        "The payment changed after approval was asked for, so its money can no longer be used or refunded here.");
+                .isEqualTo("The payment is no longer held, so its money can no longer be used or refunded here.");
         assertThat(receiptRow(receipt).get("status")).isEqualTo("open");
         assertThat(repayments(target)).isEmpty();
     }
@@ -2080,7 +2079,10 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         assertThat(row(intent).get("refusal_code")).isNull();
         Map<String, Object> request = reversalRequests(intent).getFirst();
         assertThat(request.get("status")).isEqualTo("stale");
-        assertThat(request.get("decision_note").toString()).contains("completed again");
+        assertThat(request.get("decision_note").toString())
+                .isEqualTo(
+                        "The payment provider now reports this payment as completed, so it was not reversed. Nothing was"
+                                + " changed.");
         assertThat(counterToday("completed_after_reversal")).as("counted once").isEqualTo(counted + 1);
         // The checker can no longer approve it, and nothing moves.
         assertThat(decide(approval, "approve").getStatusCode().value()).isEqualTo(409);

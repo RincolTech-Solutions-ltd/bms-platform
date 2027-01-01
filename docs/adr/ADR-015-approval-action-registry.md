@@ -94,6 +94,9 @@ A request that ends because its subject changed keeps the reason in `decision_no
 reads it, and whoever asked reads it, on the record's own page (`ApprovalAction.page`) or on Approvals, for 7 days or
 until they ask for the same record again. Neither is told to ask again in general, since the thing may be done already:
 an expense is a new record each time, a receipt may be settled, a fee posted. Only an action that says so
-(`askAgainWhenChanged`: it is about one record, which refuses to be done twice) names whom to ask.
+(`askAgainWhenChanged`: it is about one record, which refuses to be done twice) names whom to ask, and only to the checker.
+The kept reason itself says what happened and never what to do, and no savings or bank balance, for every action: a refusal
+written for a form carries its fact beside its advice (`ApiException.withFact`), and `RequestSupersededException.because`
+keeps the fact. `ApprovalReasonGuardTest` reads every such sentence in the code and refuses words that invite doing it again.
 When whoever asked made the change, no reason is kept on the request, only in the audit entry. Reading one's own closed
 requests needs no permission (`GET /approvals/closed`), because most who ask do not hold `core.approvals.read`.

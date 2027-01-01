@@ -98,6 +98,9 @@ function OpenOrder({ item }: { item: Approval }) {
   return <>{' '}<Link className="nowrap" to="/staff/retail/purchase-orders/$orderId" params={{ orderId: item.subject_id }}>Open the order</Link></>;
 }
 
+/** What an answered request says, whoever answered it (issue #1835). */
+const ANSWERED: Record<string, string> = { approved: 'This request is approved.', rejected: 'This request is rejected.', cancelled: 'This request is cancelled.' };
+
 export function Row({ item, id }: { item: Approval; id: string }) {
   const online = useOnline();
   // No link to a page that would not open: the loan and the item need lending on and the right to read them (issue #1412).
@@ -105,8 +108,10 @@ export function Row({ item, id }: { item: Approval; id: string }) {
   const queryClient = useQueryClient();
   const [note, setNote] = useState('');
   const [message, setMessage] = useState<string | null>(null);
-  // The request ended meanwhile: the sentence stays, and nothing is offered that would be refused (issue #1835).
+  // The request ended meanwhile: the sentence stays, and nothing is offered that would be refused (issue #1835). Answered by this very
+  // tap whose answer was lost, or by somebody else: then what it is now is said, and never that the decision failed.
   const [over, setOver] = useState(false);
+  const [ended, setEnded] = useState<string | null>(null);
   const decide = useMutation({
     mutationFn: async (kind: 'approve' | 'reject' | 'cancel') => {
       const path = { params: { path: { approval_id: id } } };
@@ -126,9 +131,13 @@ export function Row({ item, id }: { item: Approval; id: string }) {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['approvals'] }),
     onError: (error) => {
       const problem = problemOf(error);
-      setMessage(problem.detail ?? 'The decision failed.');
-      if (problem.code === 'subject_changed') setOver(true);
-      else void getApproval(id).then((r) => setOver(r.status !== 'pending'), () => undefined);
+      if (problem.detail) setMessage(problem.detail);
+      if (problem.code === 'subject_changed') return setOver(true);
+      void getApproval(id).then((r) => {
+        setOver(r.status !== 'pending');
+        setEnded(ANSWERED[r.status ?? ''] ?? null);
+        if (!problem.detail) setMessage(r.status === 'pending' ? 'This request still waits, so the answer did not go through. Try again.' : r.decision_note ?? 'This request is closed.');
+      }, () => { if (!problem.detail) setMessage('No answer came back, so it is not known whether this went through. Open Approvals again to see it.'); });
     },
     meta: {
       success: (_: unknown, kind: 'approve' | 'reject' | 'cancel') =>
@@ -191,7 +200,7 @@ export function Row({ item, id }: { item: Approval; id: string }) {
             </BusyButton>
           )}
           {item.execution_error && <p role="alert" className="alert alert-danger">Last attempt failed: {item.execution_error}</p>}
-          {message && <p role="alert" className="alert alert-danger">{message}</p>}
+          {ended ? <p role="status" className="alert alert-info">{ended}</p> : message && <p role="alert" className="alert alert-danger">{message}</p>}
         </div>
       </td>
     </tr>

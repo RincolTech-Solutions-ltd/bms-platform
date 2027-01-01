@@ -10,6 +10,7 @@ import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.ApiException.FieldProblem;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
+import com.rincoltech.bms.kernel.Money;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.catalogue.RetailCatalogue.PackUnit;
@@ -239,9 +240,11 @@ class ReturnsServicer {
             BigDecimal baseQty = Quantities.toBase(l.qty(), factor).orElse(null);
             if (baseQty == null) {
                 throw ApiException.rule(
-                        "quantity_not_representable",
-                        l.qty() + (unitName == null ? "" : " " + unitName)
-                                + " does not convert exactly to thousandths of the base unit. Change the quantity.");
+                                "quantity_not_representable",
+                                l.qty() + (unitName == null ? "" : " " + unitName)
+                                        + " does not convert exactly to thousandths of the base unit. Change the quantity.")
+                        .withFact(l.qty() + (unitName == null ? "" : " " + unitName)
+                                + " does not convert exactly to the unit the item is counted in.");
             }
             BigDecimal sold = new BigDecimal(sl.qty());
             Done d = done.get(sl.id());
@@ -298,28 +301,33 @@ class ReturnsServicer {
         if (total > 0 && choice.equals("account")) {
             if (!s.paymentMethod().equals("credit")) {
                 throw ApiException.rule(
-                        "account_refund_unavailable",
-                        "Only a credit sale with an open balance can be credited to the account. Refund in money.");
+                                "account_refund_unavailable",
+                                "Only a credit sale with an open balance can be credited to the account. Refund in money.")
+                        .withFact("Only a credit sale with an open balance can be credited to the account.");
             }
             if (s.historical()) {
                 throw ApiException.rule(
-                        "account_refund_historical",
-                        "An imported credit sale cannot be credited to the account. Refund in money.");
+                                "account_refund_historical",
+                                "An imported credit sale cannot be credited to the account. Refund in money.")
+                        .withFact("An imported credit sale cannot be credited to the account.");
             }
             long open = s.totalMinor() - s.paidMinor();
             if (open <= 0) {
                 throw ApiException.rule(
-                        "account_refund_unavailable",
-                        "This credit sale has nothing left to pay, so there is no balance to take it off. Refund in money.");
+                                "account_refund_unavailable",
+                                "This credit sale has nothing left to pay, so there is no balance to take it off. Refund in money.")
+                        .withFact("This credit sale has nothing left to pay, so there is no balance to take it off.");
             }
             account = Math.min(total, open);
             money = total - account;
             if (money > 0) {
                 if (r.moneyMethod() == null) {
                     throw ApiException.rule(
-                            "refund_remainder_method_required",
-                            account + " can be taken off what the customer owes; the other " + money
-                                    + " is paid out in money. Choose how in money_method.");
+                                    "refund_remainder_method_required",
+                                    account + " can be taken off what the customer owes; the other " + money
+                                            + " is paid out in money. Choose how in money_method.")
+                            .withFact(Money.display(money, s.currency())
+                                    + " of this return is to be paid out in money, and the request does not say how.");
                 }
                 method = r.moneyMethod();
             }
@@ -336,9 +344,13 @@ class ReturnsServicer {
             long allowed = paidInMoney - repo.moneyRefunded(saleId);
             if (money > allowed) {
                 throw ApiException.rule(
-                        "refund_exceeds_paid",
-                        "Only " + Math.max(allowed, 0) + " of this credit sale was paid in money and not refunded, so "
-                                + money + " cannot be paid out. Credit the rest to the account.");
+                                "refund_exceeds_paid",
+                                "Only " + Math.max(allowed, 0)
+                                        + " of this credit sale was paid in money and not refunded, so " + money
+                                        + " cannot be paid out. Credit the rest to the account.")
+                        .withFact("Only " + Money.display(Math.max(allowed, 0), s.currency())
+                                + " of this credit sale was paid in money and not refunded, so "
+                                + Money.display(money, s.currency()) + " cannot be paid out.");
             }
         }
         UUID payBranch = refundBranch(principal, s, money > 0 ? r.refundBranchId() : null, money > 0);
@@ -383,19 +395,21 @@ class ReturnsServicer {
         }
         if (shops.isEmpty()) {
             throw new ApiException(
-                    HttpStatus.UNPROCESSABLE_CONTENT,
-                    "refund_branch_required",
-                    "No shop can pay this out",
-                    "No shop you work at can pay this out; credit the account or ask a shop.",
-                    List.of());
+                            HttpStatus.UNPROCESSABLE_CONTENT,
+                            "refund_branch_required",
+                            "No shop can pay this out",
+                            "No shop you work at can pay this out; credit the account or ask a shop.",
+                            List.of())
+                    .withFact("No shop can pay this out.");
         }
         throw new ApiException(
-                HttpStatus.UNPROCESSABLE_CONTENT,
-                "refund_branch_required",
-                "Choose where the money comes from",
-                "The sale was made at a store, and a store has no till. Choose the shop whose till pays the refund.",
-                List.of(new FieldProblem(
-                        "refund_branch_id", "refund_branch_required", "Choose the shop that pays the refund.")));
+                        HttpStatus.UNPROCESSABLE_CONTENT,
+                        "refund_branch_required",
+                        "Choose where the money comes from",
+                        "The sale was made at a store, and a store has no till. Choose the shop whose till pays the refund.",
+                        List.of(new FieldProblem(
+                                "refund_branch_id", "refund_branch_required", "Choose the shop that pays the refund.")))
+                .withFact("The sale was made at a store, and a store has no till to pay the refund from.");
     }
 
     /** {@code amount x part / whole}, rounded half up once. */

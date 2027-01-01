@@ -441,7 +441,7 @@ class ReceiptSettler {
             throw new RequestSupersededException(
                     "receipt_not_open",
                     "The receipt is settled",
-                    "This receipt was " + receipt.status() + " by another request. This request is closed.",
+                    "This held payment was " + receipt.status() + " already.",
                     Map.of());
         }
         return receipt;
@@ -454,9 +454,7 @@ class ReceiptSettler {
             throw new RequestSupersededException(
                     "payment_not_held",
                     "The payment has changed",
-                    "The payment is now " + intent.status()
-                            + ", so its money can no longer be allocated or refunded here."
-                            + " This request is closed.",
+                    "The payment is no longer held, so its money can no longer be used or refunded here.",
                     Map.of());
         }
         return intent;
@@ -470,7 +468,7 @@ class ReceiptSettler {
             throw new RequestSupersededException(
                     "receipt_changed",
                     "The receipt has changed",
-                    "The amount or currency is not the one requested. This request is closed.",
+                    "The amount or currency is not the one this request was made for.",
                     Map.of());
         }
     }

@@ -73,8 +73,8 @@ const BY_CODE: Record<string, string> = {
   renewal_term_out_of_range: 'That term is outside what the loan product allows.',
   renewal_rate_above_loan: 'The new rate can be the same or lower, never higher than the loan has now.',
   renewal_pending: 'A renewal of this loan is already waiting for approval.',
-  renewal_changed: 'The loan changed while the renewal waited. Ask for it again.',
-  renewal_fee_not_held: 'The renewal fee is no longer held on the loan. Ask for the renewal again.',
+  renewal_changed: 'The loan changed while the renewal waited.',
+  renewal_fee_not_held: 'The renewal fee is no longer held on the loan.',
   nothing_held: 'The loan holds no renewal fee to give back.',
   // Check mobile money (issue #1355, ADR-175): the lender's words, never the retail report's "range".
   statement_too_long: 'The statement covers more than two months. Paste up to two months at a time.',

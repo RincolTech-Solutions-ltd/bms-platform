@@ -652,7 +652,7 @@ class ApprovalService implements Approvals {
             // failing
             // on every approval until it expires. The lending actions keep FR-APR-06: pending, with the error shown.
             if (action.governedByRules() && e.status().is4xxClientError() && !transientRefusal(e)) {
-                throw new RequestSupersededException(e.code(), e.title(), e.getMessage(), e.extensions());
+                throw RequestSupersededException.because(e);
             }
             throw new ExecutionFailed(e.code() + ": " + e.getMessage(), e);
         } catch (org.springframework.dao.PessimisticLockingFailureException e) {

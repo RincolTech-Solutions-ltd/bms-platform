@@ -12,6 +12,7 @@ import com.rincoltech.bms.core.tenancy.TenantSequences;
 import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.DayWords;
+import com.rincoltech.bms.kernel.Money;
 import com.rincoltech.bms.kernel.Principal;
 import com.rincoltech.bms.lending.collateral.CollateralTimeline;
 import com.rincoltech.bms.lending.loans.internal.LoanBooks.Leg;
@@ -444,8 +445,8 @@ class RenewalService {
             throw new RequestSupersededException(
                     "renewal_changed",
                     "Renewal changed",
-                    "The principal to move is now " + principal + ", not what the request showed. This request is"
-                            + " closed; ask for the renewal again.",
+                    "The principal to move is now " + Money.display(principal, old.currency())
+                            + ", not what the request showed.",
                     Map.of());
         }
         LocalDate today = servicer.today();
