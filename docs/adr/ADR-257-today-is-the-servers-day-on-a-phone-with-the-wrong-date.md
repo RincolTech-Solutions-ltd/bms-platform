@@ -27,8 +27,10 @@ a day ahead the same payment was refused as one in the future. The server's time
    day behind is for that evening, also when the server is heard at 00:05. From then on nothing moves the day, neither a normal midnight nor a sleep: what was opened in the evening shows "Yesterday" after midnight, as
    before this record, and Savings keep the figures and the token of their evening (ADR-130). A day somebody chose never moves. One hook has the rule, `useDayDraft`: expenses, savings, banking, withdrawals,
    advances and their repayments, Buy stock, Move stock, supplier invoice, supplier credit note, goods received and landed cost; the day to pay off a loan follows it (`useOpeningDay`). A form with something typed in it that
-   is opened again is the same form and keeps its day. One that was only looked at is opened anew. Once sent, and for as long as it may be recorded, an untouched day is the day it went for: one key is one entry. A
-   draft that an older version left keeps its day, which may have been chosen, except where the form was only looked at. The payments of a sale, of an account and of a supplier are for today unless a day was chosen,
+   is opened again is the same form and keeps its day. One that was only looked at is opened anew. Once sent, and for as long as it may be recorded, an untouched day is the day it went for: one key is one entry.
+   **The moment of opening goes wherever the draft goes:** to the form of another advance or invoice chosen after midnight (`handTo`), to a new key, to another tab, and back from a shop that was left. **A settled day is never
+   later than today by the server:** where the phone's clock ran ahead as the form was opened, the next answer puts it right. **A draft that an older version left** does not say who chose its day. A day that is today on the
+   phone nobody chose, since no cash form takes a later one, so the form counts as opened now. Any other day stays, and the form says "It will be dated 24 Dec. Check the date before you save it." The payments of a sale, of an account and of a supplier are for today unless a day was chosen,
    also past midnight, as before (ADR-231 decision 6).
 7. **Save waits for the server when the time is in doubt.** After a long sleep and with the internet on, a tap on Save asks the server for its time and waits up to 4 seconds (`useOnTime`), then saves with what is known, without a second
    tap. When the answer changed an amount that the form fills in by itself (savings, banking), or the form now asks for more (why an earlier date), nothing is sent and every form says why where it shows its errors: "It is another
@@ -36,8 +38,8 @@ a day ahead the same payment was refused as one in the future. The server's time
    nothing is sent: the app says which entry was not saved and that it is another day now, and what was typed is still in the form. An app that is closed in those seconds has sent nothing, and the form keeps what was typed.
 8. **Only our own server tells the time.** The answer to that question is believed when it came from our server (`notOurServer`, ADR-222), never the sign-in page of a shop's wifi.
 9. **An entry kept on the phone remembers whether somebody chose its day** (`dayChosen` beside its draft). When the server refuses it for its time, Fix opens the form with a day nobody chose empty, so it is for today, as the
-   server's words ask; a chosen day stays. An entry refused for another reason keeps the day it has. An entry kept by an older version does not say whether its day was chosen: the day stays, and the form says "It will be
-   dated 24 Dec. Check the date before you save it."
+   server's words ask; a chosen day stays. An entry refused for another reason keeps the day it has. An entry kept by an older version does not say whether its day was chosen: one that was
+   today on the phone as it was made nobody chose, and any other day stays with the same words, "It will be dated 24 Dec. Check the date before you save it."
 
 ## Consequences
 

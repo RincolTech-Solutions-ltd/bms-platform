@@ -60,6 +60,9 @@ function dayWord(day: string, today: string): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
 }
 
+/** The day in a form came back from the phone, and nobody knows whether it was chosen (`askDay` of `useDayDraft`). */
+export const CheckDay = ({ day }: { day: string }) => <p role="status" className="rt-flag">It will be dated {showDayMonth(day)}. Check the date before you save it.</p>;
+
 /**
  * The date of a new entry, never after today. The owner chooses any earlier day with a reason (ADR-120); for an expense or savings
  * (`entry.reasonAsked` false, ADR-137) anyone chooses today or one of the last 7 days with no reason. The line under the box says
@@ -77,7 +80,7 @@ export function DateField({ id, label, entry, value, reason, onChange, onReason,
       <p className={folded ? 'visually-hidden' : 'entry-for'} role="status" aria-live="polite" data-testid={`${id}-for`}>
         <strong>Entry for {showDate(entry.day)}</strong> ({dayWord(entry.day, today)})
       </p>
-      {ask && entry.earlier && <p role="status" className="rt-flag">It will be dated {showDayMonth(entry.day)}. Check the date before you save it.</p>}
+      {ask && entry.earlier && <CheckDay day={entry.day} />}
       {entry.reasonAsked && entry.earlier && (
         <ReasonField id={`${id}-reason`} label="Why an earlier date" value={reason ?? ''} onChange={onReason} asked={!entry.reasonOptional} invalid={entry.reasonMissing}
           hint={<Hint>Say why in at least {MIN_DATE_REASON} characters. It is kept in the audit log.</Hint>} />

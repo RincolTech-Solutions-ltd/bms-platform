@@ -218,7 +218,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
   const queryClient = useQueryClient();
   const { me } = useStaff();
   const draftOf = (id: string | undefined) => `repayment:${me.user_id ?? ''}:${branchId}${id ? `:${id}` : ''}`;
-  const { key, draft, setDraft, finish, discard, sending, handTo, name, day, chooseDay, dayNow, forFix } = useDayDraft<'date', RepaymentDraft>(draftOf(advanceId), 'date', { date: '', advanceId: advanceId ?? '', method: 'cash', amount: '' });
+  const { key, draft, setDraft, finish, discard, sending, handTo, name, day, chooseDay, dayNow, forFix, askDay } = useDayDraft<'date', RepaymentDraft>(draftOf(advanceId), 'date', { date: '', advanceId: advanceId ?? '', method: 'cash', amount: '' });
   const today = useBusinessToday();
   // Issue #1055 (ADR-152): offline, or when the network drops, the repayment is kept on the phone and dated the day it was made.
   const entries = useEntrySave();
@@ -335,7 +335,7 @@ export function RepaymentForm({ branchId, onSaved, onDone, advanceId, goTo }: { 
       {advance && <p className="hint">Still owed on this advance: <Amounts>{money(advance.balance_minor ?? 0)}</Amounts>.</p>}
       {sent > 0 && <SentNotRead minor={sent} />}
       {wrong && <p role="alert" className="rt-flag"><Amounts>{problem}</Amounts></p>}
-      {!entries.offlineMode && <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />}
+      {!entries.offlineMode && <DateField id="repay-date" label="Date" entry={entry} value={entry.day} reason={draft.dateReason} ask={askDay && newTime === undefined} onChange={chooseDay} onReason={(dateReason) => update({ dateReason })} />}
       <p className="hint">The money goes into this shop's till or account.</p>
       <Problem error={save.error} />
       <UnsureEntry {...thisEntry} note={dayNote(again ?? built, day, today, entries.offlineMode, 'paid_on')} />
