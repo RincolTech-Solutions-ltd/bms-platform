@@ -900,8 +900,9 @@ class LoanRenewalIT extends LoanFixtures {
         String approval = asked(renew(old, cashier, cashierPerms, 100_000L, null));
         staleBehind(LOAN_CHANGED, old, approval, manager, managerPerms);
         assertThat(closedReason(approval))
-                .isEqualTo("The loan changed after approval was asked for, so it was not renewed."
-                        + " The repayment and the renewal fee already taken stay recorded on the loan.");
+                .isEqualTo(
+                        "The loan changed after approval was asked for, so it was not renewed."
+                                + " The repayment and the renewal fee already taken stayed recorded on the loan when the request was closed.");
         assertThat(txnOf(old, "repayment").get("amount_minor").asLong()).isEqualTo(100_000);
         assertThat(heldOn(old)).isEqualTo(20_000);
 
@@ -915,7 +916,28 @@ class LoanRenewalIT extends LoanFixtures {
         assertThat(decided.getBody().get("code").asString()).isEqualTo("subject_changed");
         assertThat(decided.getBody().get("detail").asString())
                 .isEqualTo("The loan changed after approval was asked for, so it was not renewed."
-                        + " The renewal fee already taken stays recorded on the loan.");
+                        + " The renewal fee already taken stayed recorded on the loan when the request was closed.");
+    }
+
+    /** The principal is another one than the checker saw, though the loan itself did not move: the reason says what became of it. */
+    @Test
+    void aRenewalOfAnotherPrincipalThanWasShownSaysWhatHappened() {
+        String old = activeLoan(bulletProduct("RNWOTHER", null), 34);
+        String approval = asked(renew(old, cashier, cashierPerms, 100_000L, null));
+        TestDatabase.owner()
+                .sql("UPDATE approval_requests SET payload = jsonb_set(payload, '{principal_moved_minor}', '900000')"
+                        + " WHERE id = ?::uuid")
+                .param(approval)
+                .update();
+        ResponseEntity<JsonNode> decided = approve(approval);
+        assertThat(decided.getStatusCode()).as("%s", decided.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(decided.getBody().get("code").asString()).isEqualTo("renewal_changed");
+        String reason =
+                "The principal to move had become UGX 1,000,000, not what the request showed. The loan was not renewed."
+                        + " The repayment already taken stayed recorded on the loan when the request was closed.";
+        assertThat(decided.getBody().get("detail").asString()).isEqualTo(reason);
+        assertThat(closedReason(approval)).isEqualTo(reason);
+        assertThat(get(LOANS + "/" + old).get("status").asString()).isEqualTo("active");
     }
 
     /** The repayment taken with the request was reversed since: then it does not stay, and is not said to. */

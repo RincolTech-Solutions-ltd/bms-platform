@@ -1,6 +1,7 @@
 package com.rincoltech.bms.core.approvals;
 
 import com.rincoltech.bms.kernel.ApiException;
+import com.rincoltech.bms.kernel.Money;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -23,7 +24,7 @@ public class RequestSupersededException extends ApiException {
     static final Pattern INVITES = Pattern.compile("\\b(again|another|enter|choose|pick)\\b", Pattern.CASE_INSENSITIVE);
 
     /** An amount of money, as {@code Money.display} writes it: it may be a balance, unless the thrower declared it a fact. */
-    private static final Pattern AMOUNT = Pattern.compile("\\b[A-Z]{3} -?\\d");
+    private static final Pattern AMOUNT = Pattern.compile("\\b(" + String.join("|", Money.currencies()) + ") -?\\d");
 
     /** Said when a refusal has no words of its own for somebody who is not at the form. */
     static final String NO_LONGER = "What was asked for can no longer be done, so the request was not carried out.";
