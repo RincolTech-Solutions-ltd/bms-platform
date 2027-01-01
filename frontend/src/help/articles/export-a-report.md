@@ -13,7 +13,9 @@ Most reports have a small **Export** button: All sales, the cash book, expenses,
 3. Tap **Excel** for a sheet, or **PDF** for a page to print or send.
 4. A small file downloads by itself. A big one comes with a notice when it is ready; tap the notice and then **Download**.
 
-> To send a report to your staff without the profit, turn on **For staff** before you tap Excel or PDF. It is on the Export of All sales and Past purchases. The file leaves out buying prices and profit, and says For staff at the top and in its name. For sales it starts with each item sold, with the quantity and the amount in each shop. For purchases it has each item that came in, the quantity in each shop, the unit and the selling price, with the old and the new price where a purchase changed it.
+> At the top of the file you see the shop and the days in one line, and when it was made. An Excel file opens on the figures; the last sheet, **About this file**, says the same in a few lines.
+
+> To send a report to your staff without the profit, turn on **For staff** before you tap Excel or PDF. It is on the Export of All sales and Past purchases. The file leaves out buying prices and profit. Its name says For staff, so you do not mix it up with your own file; the page itself does not. For sales it is one list of each item sold, with the quantity in each shop and the amount, and the total amount at the bottom. For purchases it has each item that came in, the quantity in each shop, the unit and the selling price, with the old and the new price where a purchase changed it.
 
 > With more than one shop, each shop has its own column and a **Total** column comes last. Buying prices and profit are in the file only for people who may see them on the screen.
 

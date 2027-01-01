@@ -120,7 +120,7 @@ abstract class ScreenExportsItSupport extends LendingBookSupport {
     /** Every sheet's name and cells as one text; with {@code parameters} the Parameters sheet, where the notes are. */
     static String text(XlsxReader book, boolean parameters) {
         return book.sheets.stream()
-                .filter(s -> parameters || !s.name().equals("Parameters"))
+                .filter(s -> parameters || !s.name().equals(XlsxWriter.ABOUT))
                 .flatMap(s -> Stream.concat(
                         Stream.of(s.name()),
                         s.rows().stream().flatMap(r -> r.values().stream()).map(c -> String.valueOf(c.value()))))

@@ -1,4 +1,4 @@
-<!-- A formal report (ADR-038, issue #217; ADR-034 quality bar): the shared letterhead and footer, the title, a parameters box on every report (FR-RPT-02), then each table of the report with its header repeated on every page, tinted rows, a totals row set off, and landscape when a table has more than seven columns. Every value reaches the page as text already formatted by the report renderer; this template only lays it out. -->
+<!-- A formal report (ADR-038, issue #217; ADR-034 quality bar): the shared letterhead and footer, the title, a parameters box on every report (FR-RPT-02; a screen export has instead one line of its shops and days, the filters chosen and when it was made, issue #1885), then each table of the report with its header repeated on every page, tinted rows, a totals row set off, and landscape when a table has more than seven columns. Every value reaches the page as text already formatted by the report renderer; this template only lays it out. -->
 <html xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
 <head th:replace="~{layout :: head}"></head>
 <body>
@@ -6,7 +6,14 @@
   <div th:replace="~{layout :: pagefoot}"></div>
   <h1 th:text="${doc.title}">PORTFOLIO AT RISK</h1>
 
-  <div class="box">
+  <div th:if="${report['head'] != null}" style="text-align: center; margin: -2mm 0 4mm 0;">
+    <div class="strong" style="font-size: 10.5pt;" th:text="${report['head']['line']}">Head Office, 3 Dec 2026 to 1 Jan 2027</div>
+    <div th:if="${report['head']['filters'] != ''}" th:text="${report['head']['filters']}">Payment method: Cash</div>
+    <div class="muted" style="font-size: 8pt;" th:text="${report['head']['made']}">Made 1 Jan 2027, 23:19</div>
+    <div class="muted" style="font-size: 8pt;" th:each="n : ${report.notes}" th:text="${n}">A short note.</div>
+  </div>
+
+  <div class="box" th:if="${report['head'] == null}">
     <table class="facts">
       <tr><td class="k" style="width: 16%;">As at</td><td class="strong" th:text="${report.asAt}">8 Oct 2026</td></tr>
       <tr th:each="p : ${report.parameters}"><td class="k" th:text="${p.label}">Group by</td><td th:text="${p.value}">Branch</td></tr>

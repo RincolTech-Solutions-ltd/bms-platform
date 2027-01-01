@@ -238,7 +238,7 @@ class ScreenExportsSlice3gIT extends ScreenExportsItSupport {
         assertThat(rowsWith(ScreenExportsSlice2IT.sheet(found, "Goods received"), SUPPLIER_ONE))
                 .isEqualTo(1);
         assertThat(text(found, false)).doesNotContain(SUPPLIER_TWO);
-        assertThat(text(ScreenExportsSlice2IT.sheet(found, "Parameters"))).doesNotContain(NOTE);
+        assertThat(text(ScreenExportsSlice2IT.sheet(found, XlsxWriter.ABOUT))).doesNotContain(NOTE);
         String run = TestDatabase.owner()
                 .sql("SELECT row_to_json(r)::text FROM report_runs r WHERE r.id = ?")
                 .param(UUID.fromString(file.get("id").asString()))

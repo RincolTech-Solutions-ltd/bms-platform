@@ -476,17 +476,21 @@ profit and Past purchases always has the buying price, so an owner could make no
 `retail.export.sales` and `retail.export.restocks` take `for_staff` (`true`). On, the file is made as for a person who may see no buying
 price, cost or profit, whatever the person asking may see: `profit` is frozen false in the scope, and Past purchases writes none of its
 own sheets (supplier, amount paid, buying price, totals). `for_staff` is in the parameters, the scope and the dedupe scope, so a file for
-staff and the owner's file of the same days are two files. The title and the file name say `<Report> for staff` (`ScreenExport.title(params)`,
-`ScreenExports.reportWords`), and the file's first note says what it leaves out. It adds no check at download: a file without profit is
+staff and the owner's file of the same days are two files. The file name says `<Report> for staff` (`ScreenExports.reportWords`), so the
+owner does not mix the two files up; the page never says it, nor that anything was left out, because the owner sends it to the staff
+(issue #1885: the title is `Sales`, `Past purchases`, or `Stock that came in` for one purchase). It adds no check at download: a file without profit is
 refused to nobody it was not refused to before. The right to ask is the owner's file's: the salesperson level still needs profit read in
-every shop shown, and is then made without the profit. Credit sales does not take it. (2) A sales file for staff opens on each item sold
-with its quantity and amount in each shop, whatever level is on screen; amounts add up down the columns, quantities only across a row
-(items are in their own units). (3) A purchases file for staff has each item that came in with its quantity in each shop, unit, selling
-price and, where a purchase changed the selling price, the old and the new one, changed prices first. **The old price is read from
+every shop shown, and is then made without the profit. Credit sales does not take it. (2) A sales file for staff is one table, **Items
+sold**, whatever level is on screen: each item sold with its quantity in each shop (a column per shop and a Total quantity when there are
+several) and the amount sold, the amounts added at the bottom (quantities are in each item's own unit, so only a row adds them). No list
+of sales, no buyer, nothing paid or owed, no table by day or by price list; an item whose every sale in those days was voided is not in
+it (issue #1885). (3) A purchases file for staff has each item that came in with its quantity in each shop, unit, selling
+price and, where a purchase changed the selling price, the old and the new one, changed prices first; the Price change column only when
+at least one price changed, and one short note (issue #1885). **The old price is read from
 `retail_price_history`**, where the purchase writes it (`source = purchase`, its id, no reason; a void, a landed cost or a supplier credit
 carries a reason): the purchase line keeps only the new price. An item the purchase left alone shows the last price set before the
 purchase, or the price it was made with when it was made with the purchase. Nothing is guessed: no price in the history prints blank, and
-the file says so. (4) `purchase_id`, with `for_staff` only (422 otherwise), makes the file of one purchase the caller may open (404
+the cell is left empty. (4) `purchase_id`, with `for_staff` only (422 otherwise), makes the file of one purchase the caller may open (404
 otherwise), the shop on screen only when one is chosen: **Send to staff** on the opened purchase, and on the page after Buy stock is
 saved (every shop of it), asks for it as a PDF and hands it to the phone's share options, else downloads it. (5) The page reads that PDF from the app's own address, `GET /exports/{run_id}/file`,
 not from the signed storage address: the Content-Security-Policy lets the page read only its own host and the bucket has no CORS rule,
@@ -498,3 +502,21 @@ without the margins, and the share options really open. **Worse:** the file pass
 10 MB, held in memory for the answer). **Watch for:** a new cost or profit column in either file must stay behind `profit` and out of the
 staff branch. No migration, no new permission; one new read route. **Verified:** `ScreenExportsForStaffIT`, `ExportFileIT`,
 `ScreenExportsTest`, `SuspendedTenantInterceptorTest`, `for-staff.dom.test.tsx`.
+
+## Addendum: the short head of a screen export (issue #1885, 2 Jan 2027)
+
+**Status:** Accepted. **Context:** A file sent in a WhatsApp chat is read on a cheap phone. The box of parameters repeated itself (From,
+To and Period; Shop, Scope and Branches), printed raw settings (Level, For staff, Data read, the time zone) and pushed the first table
+down, so the PDF of a staff sales file had one row on its first page. **Decision:** every screen export (`def instanceof ScreenExport`,
+`Presentation.Head`) prints under the business name and the title one line of its shops and days (`ScreenExport.headLine`:
+`Head Office, 3 Dec 2026 to 1 Jan 2027`; one purchase: `Purchase RP00000041, 31 Dec 2026`, after its shop when one was chosen), one line
+of the filters the person chose that the line does not say (none on a file for staff, and never an id), a small
+`Made 1 Jan 2027, 23:19` with no time zone, and its notes; the shop is not repeated in the letterhead. Its workbook opens on its first
+table, and a short **About this file** sheet (business, title, that line, the filters, Made, the notes) is the last. A PDF stays portrait
+unless a table has more than seven columns. Registers, formal reports and packs keep their box and their Parameters sheet unchanged, and
+what the owner's files hold is unchanged. The run's own record keeps every parameter, the scope and `for_staff` for the audit and the
+dedupe: only the paper changes. **Better:** the reader sees at once which shop, which days and the items. **Worse:** the requester's
+name, the business date and the time the data was read are no longer printed on a screen export (they stay in the run and its audit).
+**Watch for:** a new screen export whose shop words are not its `describeScope` must override `headLine`. No migration, no new
+permission, no API change. **Verified:** `XlsxWriterTest`, `StaffFilePdfTest` (writes `target/staff-file-samples/*.pdf`),
+`ScreenExportsForStaffIT`, `ScreenExportsTest`.

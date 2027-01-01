@@ -3,6 +3,7 @@ package com.rincoltech.bms.core.reporting.internal;
 import com.rincoltech.bms.core.reporting.ReportFailure;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
 import com.rincoltech.bms.core.reporting.ReportOutput.Kind;
+import com.rincoltech.bms.core.reporting.ScreenExports;
 import com.rincoltech.bms.core.reporting.internal.Renderers.Header;
 import com.rincoltech.bms.core.reporting.internal.Spool.Guard;
 import com.rincoltech.bms.core.reporting.internal.Spool.TableMeta;
@@ -31,7 +32,8 @@ import java.util.zip.ZipOutputStream;
  * from the spool as the rows are read, so memory does not grow with the table (one row, one buffer of 64 KiB).
  *
  * <p>The workbook: a {@code Parameters} sheet first (the report, the date it stands at, when the data was read and the file
- * made, by whom, the currency, the parameters in words and the notes), then a sheet for each table of the report. Money is a
+ * made, by whom, the currency, the parameters in words and the notes), then a sheet for each table of the report; a screen
+ * export (issue #1885) opens on its first table instead, and its short {@code About this file} sheet comes last. Money is a
  * numeric cell in whole currency units with a thousands format (the exact decimal text of the integer minor units, never a
  * floating point value); a rate is the exact fraction shown as a percentage to one decimal; a date is a real date; a count is
  * a number; a missing figure is an empty cell. The header row is frozen, filled in the tenant's brand colour, and repeated on
@@ -71,13 +73,25 @@ final class XlsxWriter {
     private static final int S_WRAP_Q = 18;
     private static final int S_TIME = 19;
 
+    /** The first sheet of a report's workbook. */
+    static final String PARAMETERS = "Parameters";
+
+    /** The last sheet of a screen export's workbook (issue #1885): what the file is, in four or five lines. */
+    static final String ABOUT = "About this file";
+
     private XlsxWriter() {}
 
     /** Writes the workbook of one run to {@code target}, stopping with {@code report_too_large} past {@code maxBytes}. */
     static void write(
             Path target, long maxBytes, Header h, Presentation p, List<TableMeta> tables, Spool spool, Guard guard) {
         int exponent = ReportFormats.exponent(h.currency());
-        List<String> names = sheetNames(tables);
+        // Issue #1885: a screen export opens on its first table, and its short About this file sheet is the last.
+        boolean aboutLast = p.head() != null;
+        List<String> names = sheetNames(tables, aboutLast ? ABOUT : PARAMETERS);
+        int first = aboutLast ? 0 : 1;
+        if (aboutLast) {
+            names.add(names.removeFirst());
+        }
         for (TableMeta t : tables) {
             if (t.rows() + 1 > MAX_ROWS) {
                 throw new ReportFailure("report_too_large", "A table has more rows than a sheet can hold.");
@@ -88,13 +102,18 @@ final class XlsxWriter {
             long stamp = h.generatedAt().toEpochMilli();
             part(zip, stamp, "[Content_Types].xml", contentTypes(tables.size()));
             part(zip, stamp, "_rels/.rels", rootRels());
-            part(zip, stamp, "xl/workbook.xml", workbook(names, tables));
+            part(zip, stamp, "xl/workbook.xml", workbook(names, tables, first));
             part(zip, stamp, "xl/_rels/workbook.xml.rels", workbookRels(tables.size()));
             part(zip, stamp, "xl/styles.xml", styles(p, exponent));
-            sheet(zip, stamp, "xl/worksheets/sheet1.xml", w -> parametersSheet(w, h, p, exponent));
+            if (!aboutLast) {
+                sheet(zip, stamp, "xl/worksheets/sheet1.xml", w -> parametersSheet(w, h, p, exponent));
+            }
             for (int i = 0; i < tables.size(); i++) {
                 TableMeta t = tables.get(i);
-                sheet(zip, stamp, "xl/worksheets/sheet" + (i + 2) + ".xml", w -> tableSheet(w, t, h, spool, guard));
+                sheet(zip, stamp, "xl/worksheets/sheet" + (i + 1 + first) + ".xml", w -> tableSheet(w, t, h, spool, guard));
+            }
+            if (aboutLast) {
+                sheet(zip, stamp, "xl/worksheets/sheet" + (tables.size() + 1) + ".xml", w -> aboutSheet(w, h, p));
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -135,7 +154,7 @@ final class XlsxWriter {
             long stamp = h.generatedAt().toEpochMilli();
             part(zip, stamp, "[Content_Types].xml", contentTypes(sheets.size()));
             part(zip, stamp, "_rels/.rels", rootRels());
-            part(zip, stamp, "xl/workbook.xml", workbook(names, sheets));
+            part(zip, stamp, "xl/workbook.xml", workbook(names, sheets, 1));
             part(zip, stamp, "xl/_rels/workbook.xml.rels", workbookRels(sheets.size()));
             part(zip, stamp, "xl/styles.xml", styles(p, exponent));
             sheet(zip, stamp, "xl/worksheets/sheet1.xml", w -> {
@@ -253,7 +272,8 @@ final class XlsxWriter {
                 + "</Relationships>";
     }
 
-    private static String workbook(List<String> names, List<TableMeta> tables) {
+    /** The workbook part; {@code first} is the place of the first table's sheet, after the Parameters sheet or first of all. */
+    private static String workbook(List<String> names, List<TableMeta> tables, int first) {
         StringBuilder sb = new StringBuilder(XML)
                 .append("<workbook xmlns=\"")
                 .append(MAIN)
@@ -274,16 +294,16 @@ final class XlsxWriter {
         for (int i = 0; i < tables.size(); i++) {
             // The header row repeats on every printed page.
             sb.append("<definedName name=\"_xlnm.Print_Titles\" localSheetId=\"")
-                    .append(i + 1)
+                    .append(i + first)
                     .append("\">'")
-                    .append(escape(names.get(i + 1).replace("'", "''")))
+                    .append(escape(names.get(i + first).replace("'", "''")))
                     .append("'!$1:$1</definedName>");
             // The filter's range, as a spreadsheet names it when someone switches a filter on.
             String[] range = filterRange(tables.get(i)).split(":");
             sb.append("<definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"")
-                    .append(i + 1)
+                    .append(i + first)
                     .append("\" hidden=\"1\">'")
-                    .append(escape(names.get(i + 1).replace("'", "''")))
+                    .append(escape(names.get(i + first).replace("'", "''")))
                     .append("'!")
                     .append(absolute(range[0]))
                     .append(':')
@@ -324,10 +344,15 @@ final class XlsxWriter {
 
     /** The sheet names: the Parameters sheet, then each table's title cleaned to what a sheet name may hold, made unique. */
     static List<String> sheetNames(List<TableMeta> tables) {
+        return sheetNames(tables, PARAMETERS);
+    }
+
+    /** As above, with {@code about} as the name of the sheet that says what the file is. */
+    static List<String> sheetNames(List<TableMeta> tables, String about) {
         List<String> names = new ArrayList<>();
         Set<String> used = new HashSet<>();
-        names.add("Parameters");
-        used.add("parameters");
+        names.add(about);
+        used.add(about.toLowerCase(Locale.ROOT));
         for (TableMeta t : tables) {
             String name = legalName(t.title(), 31);
             int n = 2;
@@ -505,6 +530,27 @@ final class XlsxWriter {
         }
         for (String note : h.notes()) {
             row = labelled(w, row, "Note", note);
+        }
+        sheetEnd(w, false);
+    }
+
+    // JUSTIFICATION-A3: issue #1885's short last sheet of a screen export; the Parameters sheet stays for the reports.
+    /**
+     * The last sheet of a screen export (issue #1885): the business, the title, the shops and days, the filters chosen, when it
+     * was made and the notes, one line each, with no labels and no settings.
+     */
+    private static void aboutSheet(Writer w, Header h, Presentation p) throws IOException {
+        sheetStart(w, false, List.of(90));
+        int row = 1;
+        row = textRow(w, row, S_LABEL, p.businessName());
+        row = textRow(w, row, S_TITLE, h.title());
+        row = textRow(w, row, S_TEXT, p.head().line());
+        for (Presentation.Line line : p.head().filters()) {
+            row = textRow(w, row, S_TEXT, line.label() + ": " + line.value());
+        }
+        row = textRow(w, row, S_TEXT, ScreenExports.madeWords(h.generatedAt(), p.zone()));
+        for (String note : h.notes()) {
+            row = textRow(w, row, S_TEXT, note);
         }
         sheetEnd(w, false);
     }

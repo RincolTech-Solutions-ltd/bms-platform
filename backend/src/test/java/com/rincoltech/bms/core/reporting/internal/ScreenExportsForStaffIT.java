@@ -3,7 +3,6 @@ package com.rincoltech.bms.core.reporting.internal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.rincoltech.bms.TestDatabase;
-import com.rincoltech.bms.core.reporting.ScreenExports;
 import com.rincoltech.bms.retail.RetailTestSupport;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,8 +19,9 @@ import tools.jackson.databind.JsonNode;
 /**
  * Files for staff (issue #1881, ADR-196 addendum For staff, FR-RPT-20): All sales and Past purchases with {@code for_staff} hold
  * no buying price, cost, purchase total, supplier or profit in any sheet, note, parameter or the stored scope, whatever the
- * person asking may see; the sales file opens on each item with its quantity and amount per shop, and the purchases file says
- * each item's selling price, with the old and the new where the purchase changed it, read from the price history. Every
+ * person asking may see, and never says they were left out (issue #1885); the sales file is one table, each item with its
+ * quantity in each shop and its amount, and the purchases file says each item's selling price, with the old and the new where
+ * the purchase changed it, read from the price history (the column only when a price changed). Every
  * business, item and figure is fabricated. Item ST-01 costs 1,234 and sold for 2,000 until one purchase set it to 2,500; item
  * ST-02 costs 567 and sells for 900, a price the purchase left alone.
  */
@@ -94,16 +94,29 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
         return new Biz(t, api, one, two, UUID.fromString(purchase.get("id").asString()));
     }
 
-    /** No cost or profit word outside the file's own line saying it leaves them out, and no secret figure in any cell. */
+    /**
+     * Issue #1885: no cost or profit word anywhere in the file, the last sheet included, not even to say they were left out, and
+     * no secret figure in any cell. The file opens on its items, and its short About this file sheet is the last.
+     */
     static void holdsNoCostOrProfit(XlsxReader book) {
-        String all = text(book, true).replace(ScreenExports.STAFF_NOTE, "");
-        assertThat(all.toLowerCase(java.util.Locale.ENGLISH)).doesNotContain("profit", "cost", "buying", "margin");
+        String all = text(book, true).toLowerCase(java.util.Locale.ENGLISH);
+        assertThat(all).doesNotContain("profit", "cost", "buying", "margin", "for staff", "left out");
         for (XlsxReader.Sheet sheet : book.sheets) {
             for (Map<String, String> row : rows(sheet)) {
                 assertThat(row.values()).as("a cell of %s", sheet.name()).doesNotContainAnyElementsOf(SECRET);
             }
         }
-        assertThat(text(book, true)).contains(ScreenExports.STAFF_NOTE);
+        assertThat(book.sheets.getFirst().name()).isNotEqualTo(XlsxWriter.ABOUT);
+        assertThat(book.sheets.getLast().name()).isEqualTo(XlsxWriter.ABOUT);
+        assertThat(book.sheets).noneMatch(s -> s.name().equals("Parameters"));
+    }
+
+    /** The About this file sheet's lines, one text each. */
+    static List<String> about(XlsxReader book) {
+        return rows(book.sheets.getLast()).stream()
+                .map(r -> r.get("A"))
+                .filter(java.util.Objects::nonNull)
+                .toList();
     }
 
     /** The stored parameters and scope of a run. */
@@ -116,34 +129,55 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
     }
 
     static XlsxReader.Sheet first(XlsxReader book) {
-        return book.sheets.stream()
-                .filter(s -> !s.name().equals("Parameters"))
-                .findFirst()
-                .orElseThrow();
+        return book.sheets.getFirst();
     }
 
     @Test
-    void anOwnersSalesFileForStaffOpensOnItemsByShopAndHoldsNoCostOrProfitWhateverTheView() throws Exception {
+    void anOwnersSalesFileForStaffIsOneTableOfItemsByShopWithNoBuyerDebtOrProfitWhateverTheView() throws Exception {
         Biz b = biz();
         UUID owner = UUID.randomUUID();
+        // A third item sold once and voided: it is not in the file.
+        UUID voided = b.api().product("ST-03", 4_321, 7_000);
+        b.api().stockUp(b.t().headOffice(), voided, "5");
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("branch_id", b.t().headOffice());
+        body.put("payment_method", "cash");
+        body.put("lines", List.of(Map.of("product_id", voided, "qty", "1")));
+        ResponseEntity<JsonNode> sold = b.api()
+                .postKeyed("/sales", body, RetailTestSupport.ADMIN, "*", UUID.randomUUID().toString());
+        assertThat(sold.getStatusCode().value()).as("%s", sold.getBody()).isEqualTo(201);
+        ResponseEntity<JsonNode> undone = b.api()
+                .post(
+                        "/sales/" + sold.getBody().get("id").asString() + "/void",
+                        Map.of("reason", "Rang up twice"),
+                        RetailTestSupport.ADMIN);
+        assertThat(undone.getStatusCode().is2xxSuccessful()).as("%s", undone.getBody()).isTrue();
         for (String level : new String[] {"day", "month", "item", "branch"}) {
             JsonNode made = made(b.t(), owner, OWNER, SALES, params("level", level, "for_staff", "true"));
             assertThat(made.get("file_name").asString()).contains("Sales for staff");
             XlsxReader book = workbook(b.t(), owner, OWNER, made);
             holdsNoCostOrProfit(book);
+            // One table only, then the About this file sheet: no list of sales, no day or price list table.
+            assertThat(book.sheets).extracting(XlsxReader.Sheet::name).containsExactly("Items sold", XlsxWriter.ABOUT);
+            String all = text(book, true).toLowerCase(java.util.Locale.ENGLISH);
+            assertThat(all).doesNotContain("buyer", "customer", "paid", "owed", "owing", "voided", "test product st-03");
+            // The About this file sheet: the business, the title, the shops and days, when it was made; nothing else.
+            List<String> about = about(book);
+            assertThat(about).as(level).hasSize(4).noneMatch(l -> l.contains("Africa/Kampala"));
+            assertThat(about.get(1)).isEqualTo("Sales");
+            assertThat(about.get(2)).isEqualTo("All shops, All days");
+            assertThat(about.get(3)).startsWith("Made ");
             XlsxReader.Sheet items = first(book);
-            assertThat(items.name()).as(level).startsWith("Items sold by shop");
-            // Each shop's quantity and amount add up to the row's totals, and the amounts down the columns.
-            assertThat(figure(items, ONE, SHOP_TWO + " quantity")).isEqualByComparingTo("1");
+            // A quantity column per shop and their total; one amount, added at the bottom.
+            assertThat(figure(items, ONE, SHOP_TWO)).isEqualByComparingTo("1");
+            assertThat(figure(items, ONE, "Head Office")).isEqualByComparingTo("1");
             assertThat(figure(items, ONE, "Total quantity")).isEqualByComparingTo("2");
-            assertThat(figure(items, ONE, "Total amount (UGX)")).isEqualByComparingTo("5000");
-            assertThat(figure(items, TWO_ITEM, SHOP_TWO + " quantity")).isEqualByComparingTo("0");
+            assertThat(figure(items, ONE, "Amount sold (UGX)")).isEqualByComparingTo("5000");
+            assertThat(figure(items, TWO_ITEM, SHOP_TWO)).isEqualByComparingTo("0");
             assertThat(figure(items, TWO_ITEM, "Total quantity")).isEqualByComparingTo("3");
-            assertThat(figure(items, TWO_ITEM, "Total amount (UGX)")).isEqualByComparingTo("2700");
-            assertThat(figure(items, TWO_ITEM, "Head Office amount (UGX)")).isEqualByComparingTo("2700");
-            assertThat(figure(items, "Total", "Head Office amount (UGX)")).isEqualByComparingTo("5200");
-            assertThat(figure(items, "Total", SHOP_TWO + " amount (UGX)")).isEqualByComparingTo("2500");
-            assertThat(figure(items, "Total", "Total amount (UGX)")).isEqualByComparingTo("7700");
+            assertThat(figure(items, TWO_ITEM, "Amount sold (UGX)")).isEqualByComparingTo("2700");
+            assertThat(figure(items, "Total", "Amount sold (UGX)")).isEqualByComparingTo("7700");
+            assertThat(rows(items)).hasSize(4);
             Map<String, Object> run = stored(made);
             assertThat(String.valueOf(run.get("params"))).contains("\"for_staff\": \"true\"");
             assertThat(String.valueOf(run.get("scope")))
@@ -196,9 +230,11 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
         XlsxReader book = workbook(b.t(), seller, NO_PROFIT, SALES, params("level", "item"));
         String text = text(book, true);
         assertThat(text)
-                .doesNotContain("Profit", "for staff", "Items sold by shop")
+                .doesNotContain("Profit", "for staff", "Items sold")
                 .contains("Sales by item");
+        // Issue #1885: the owner's own screen export opens on its first table too, its About this file sheet last.
         assertThat(first(book).name()).startsWith("Sales by item");
+        assertThat(book.sheets.getLast().name()).isEqualTo(XlsxWriter.ABOUT);
     }
 
     @Test
@@ -230,6 +266,10 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
         int same = indexOf(rows, TWO_ITEM);
         assertThat(changed).isLessThan(same);
         assertThat(rows.get(same).values()).noneMatch(v -> v.startsWith("Was "));
+        assertThat(about(book)).containsSubsequence("Past purchases", "All shops, 1 Oct 2026 to 8 Oct 2026");
+        assertThat(about(book))
+                .containsOnlyOnce("Quantities and selling prices are for each item's usual unit.")
+                .hasSize(5);
         Map<String, Object> run = stored(made);
         assertThat(String.valueOf(run.get("scope")))
                 .contains("\"for_staff\": true")
@@ -251,6 +291,34 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
         String text = text(book, false);
         assertThat(text).contains(ONE, "Was UGX 2,000, now UGX 2,500").doesNotContain(TWO_ITEM);
         assertThat(figure(first(book), ONE, "Quantity")).isEqualByComparingTo("1");
+        // Issue #1885: its own title and one line of its shop, number and day; the title says nothing of staff.
+        List<String> lines = about(book);
+        assertThat(lines.get(1)).isEqualTo("Stock that came in");
+        assertThat(lines.get(2)).startsWith(SHOP_TWO + ", Purchase").endsWith(", 8 Oct 2026");
+
+        // JUSTIFICATION-A3: issue #1885's Price change column needs a purchase that changed no price to prove it absent.
+        Map<String, Object> plain = new LinkedHashMap<>();
+        plain.put("purchased_on", "2026-10-08");
+        plain.put("payment_method", "cash");
+        plain.put(
+                "lines",
+                List.of(Map.of(
+                        "product_id",
+                        b.two(),
+                        "cost_minor",
+                        567,
+                        "qty_by_branch",
+                        List.of(Map.of("branch_id", b.t().headOffice(), "qty", "2")))));
+        JsonNode same = ScreenExportsSlice3gIT.keyed(b.api(), "/purchases", plain, RetailTestSupport.ADMIN);
+        XlsxReader unchanged = workbook(
+                b.t(),
+                owner,
+                OWNER,
+                RESTOCKS,
+                params("purchase_id", same.get("id").asString(), "for_staff", "true"));
+        holdsNoCostOrProfit(unchanged);
+        assertThat(text(unchanged, true)).contains(TWO_ITEM).doesNotContain("Price change", "Was UGX");
+        assertThat(about(unchanged).get(2)).startsWith("Purchase").endsWith(", 8 Oct 2026");
 
         // One purchase is for staff only, and only for someone who may open it.
         assertThat(ask(

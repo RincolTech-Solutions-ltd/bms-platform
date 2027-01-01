@@ -105,16 +105,17 @@ final class StaffPurchases {
             heads.add(new Column("qty", "Total quantity", Kind.QUANTITY));
         }
         heads.add(new Column("sell_minor", "Selling price", Kind.MONEY));
-        heads.add(new Column("price_change", "Price change", Kind.TEXT));
+        List<Item> ordered = new ArrayList<>(
+                items.values().stream().filter(item -> !item.qty.isEmpty()).toList());
+        // Issue #1885: the Price change column only when a price changed.
+        boolean anyChange = ordered.stream().anyMatch(Item::changed);
+        if (anyChange) {
+            heads.add(new Column("price_change", "Price change", Kind.TEXT));
+        }
         ReportOutput.Table table = out.table("staff_items", "Items that came in", heads);
-        List<Item> ordered = new ArrayList<>(items.values());
         // Changed prices first, then the rest, each in the order they came in.
         ordered.sort((a, b) -> Boolean.compare(b.changed(), a.changed()));
-        boolean unknown = false;
         for (Item item : ordered) {
-            if (item.qty.isEmpty()) {
-                continue;
-            }
             List<Object> cells = new ArrayList<>(List.of(item.name, item.code, item.unit));
             BigDecimal all = BigDecimal.ZERO;
             for (UUID shop : columns) {
@@ -126,16 +127,12 @@ final class StaffPurchases {
                 cells.add(all);
             }
             cells.add(item.sell);
-            cells.add(item.changed() ? changeWords(item) : "");
-            unknown |= item.sell == null;
+            if (anyChange) {
+                cells.add(item.changed() ? changeWords(item) : "");
+            }
             table.row(cells.toArray());
         }
-        out.note(
-                "Quantities are in each item's usual unit. The selling price is for that unit, as it was when the goods came"
-                        + " in. Voided purchases are left out.");
-        if (unknown) {
-            out.note("An item with no selling price in its price history shows none.");
-        }
+        out.note("Quantities and selling prices are for each item's usual unit.");
     }
 
     /** "Was UGX 1,000, now UGX 1,200". */

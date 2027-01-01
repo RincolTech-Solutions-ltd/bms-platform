@@ -324,11 +324,15 @@ class SalesExport implements ScreenExport {
         List<Group> shopGroups = whole(summaries.groups(spec(run, "branch", branches, profit)));
         Map<UUID, String> shopNames = new LinkedHashMap<>();
         shopGroups.forEach(g -> shopNames.put(UUID.fromString(g.key()), g.label()));
-        // Issue #1881: a file for staff opens on each item sold with its quantity and amount in each shop, whatever the
-        // view.
+        // Issue #1881, #1885: a file for staff is one table, each item sold with its quantity in each shop and its amount,
+        // whatever the view: no list of sales, no buyer, nothing owed.
         if (Boolean.TRUE.equals(run.scope().get(ScreenExports.FOR_STAFF))) {
-            out.note(ScreenExports.STAFF_NOTE);
-            writeStaffItems(run, out, branches, shopNames);
+            Map<UUID, String> selling = new LinkedHashMap<>();
+            shopGroups.stream()
+                    .filter(g -> g.salesCount() > 0)
+                    .forEach(g -> selling.put(UUID.fromString(g.key()), g.label()));
+            writeStaffItems(run, out, branches, selling);
+            return;
         }
 
         // Issue #1817: Retail and each price list used; nothing in the file speaks of it when no list was.
@@ -425,14 +429,16 @@ class SalesExport implements ScreenExport {
         writeSales(run, out, branches, profit, shopNames, lists);
     }
 
-    // JUSTIFICATION-A3: issue #1881's new table; ShopColumns holds one figure per shop and this one holds two
-    // (quantity, amount).
+    // JUSTIFICATION-A3: issue #1881's table, made plainer by #1885; ShopColumns sums money, this sums quantities across.
     /**
-     * Issue #1881: each item sold, with its quantity and amount in each shop and in all, under every filter of the file. The
-     * amounts add up down the columns; quantities are in each item's own unit, so only each row adds them across the shops.
+     * Issue #1881, #1885: each item sold under every filter of the file, with its quantity in each shop (and in all when there
+     * are several) and the amount sold, the amounts added at the bottom. Quantities are in each item's own unit, so they have no
+     * total down the column. An item whose every sale was voided is not in it.
      */
     private void writeStaffItems(Prepared run, ReportOutput out, List<UUID> branches, Map<UUID, String> shops) {
-        List<Group> items = whole(summaries.groups(spec(run, "item", branches, false)));
+        List<Group> items = whole(summaries.groups(spec(run, "item", branches, false))).stream()
+                .filter(g -> g.salesCount() > 0)
+                .toList();
         Map<String, Map<UUID, Group>> byShop = new LinkedHashMap<>();
         for (UUID shop : shops.keySet()) {
             out.checkpoint();
@@ -444,51 +450,35 @@ class SalesExport implements ScreenExport {
         List<Column> columns = new ArrayList<>(List.of(new Column("item", "Item", Kind.TEXT)));
         int i = 0;
         for (String name : shops.values()) {
-            i++;
-            columns.add(new Column("qty_" + i, several ? name + " quantity" : "Quantity sold", Kind.QUANTITY));
-            columns.add(new Column("amount_" + i, several ? name + " amount" : "Amount sold", Kind.MONEY));
+            columns.add(new Column("qty_" + ++i, several ? name : "Quantity sold", Kind.QUANTITY));
         }
         if (several) {
             columns.add(new Column("quantity", "Total quantity", Kind.QUANTITY));
-            columns.add(new Column("total_minor", "Total amount", Kind.MONEY));
         }
-        ReportOutput.Table table = out.table("items_by_shop", "Items sold by shop", columns);
-        long[] shopTotals = new long[shops.size()];
+        columns.add(new Column("total_minor", "Amount sold", Kind.MONEY));
+        ReportOutput.Table table = out.table("items_sold", "Items sold", columns);
         long total = 0;
         for (Group item : items) {
             Map<UUID, Group> each = byShop.getOrDefault(item.key(), Map.of());
             List<Object> cells = new ArrayList<>(List.of(title("item", item)));
             BigDecimal qty = BigDecimal.ZERO;
-            long amount = 0;
-            int s = 0;
             for (UUID shop : shops.keySet()) {
                 Group g = each.get(shop);
                 BigDecimal q = g == null || g.quantity() == null ? BigDecimal.ZERO : new BigDecimal(g.quantity());
-                long a = g == null ? 0 : g.totalMinor();
                 cells.add(q);
-                cells.add(a);
                 qty = qty.add(q);
-                amount += a;
-                shopTotals[s++] += a;
             }
             if (several) {
                 cells.add(qty);
-                cells.add(amount);
             }
-            total += amount;
+            cells.add(item.totalMinor());
+            total += item.totalMinor();
             table.row(cells.toArray());
         }
-        List<Object> totals = new ArrayList<>(List.of("Total"));
-        for (long t : shopTotals) {
-            totals.add(null);
-            totals.add(t);
-        }
-        if (several) {
-            totals.add(null);
-            totals.add(total);
-        }
+        List<Object> totals = new ArrayList<>(java.util.Collections.nCopies(columns.size() - 1, null));
+        totals.set(0, "Total");
+        totals.add(total);
         table.total(totals.toArray());
-        out.note("Items sold by shop: quantities are in each item's own unit, so they have no total down the column.");
     }
 
     private static boolean usesAList(List<Group> ways) {
