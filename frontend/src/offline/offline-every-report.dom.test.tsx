@@ -46,7 +46,12 @@ const ASKS = [
 ];
 
 /** The mock has no stock value of the shops, so this is the server's answer; the figures are made up. */
-const figures = { sales_minor: 700_000, cost_minor: 500_000, gross_profit_minor: 200_000, expenses_minor: 30_000, net_profit_minor: 170_000, stock: { at_cost_minor: 2_000_000, at_price_minor: 3_300_000 } };
+const figures = {
+  period: { sales_minor: 900_000, profit_minor: 200_000 },
+  today: { sales_minor: 30_000, profit_minor: 10_000 },
+  stock: { at_cost_minor: 2_000_000, at_price_minor: 3_300_000, expected_profit_minor: 1_300_000, over_cost_bp: 6_500 },
+  run_rate: { sales_minor: 0, profit_minor: 0, avg_daily_sales_minor: 30_000, avg_daily_profit_minor: 10_000, days_of_stock_capped: false },
+};
 const evaluation = { from: '2026-12-01', to: '2026-12-16', currency: 'UGX', top: 1, run_rate_days: 30, note: 'An estimate.', total: figures, branches: [{ branch_id: 'shop-a', ...figures }] };
 vi.spyOn(retailAnalytics, 'evaluation').mockResolvedValue(evaluation as never);
 
