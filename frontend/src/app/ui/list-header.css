@@ -552,6 +552,13 @@
   font-weight: var(--weight-semibold);
 }
 
+/* A page beside this one, drawn as the days button is (Past purchases beside Buy stock's title, issue #1876). */
+.rh-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 .rh-days > svg {
   width: 16px;
   height: 16px;
