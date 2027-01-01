@@ -11,6 +11,8 @@ export function readMadeSoFar(): string[] {
     return range.getBoundingClientRect();
   };
   const over = (a: DOMRect, b: DOMRect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+  // Lines under each other: the empty room a font keeps over and under its letters may meet, the letters may not.
+  const letters = (r: DOMRect) => new DOMRect(r.x, r.y + r.height / 5, r.width, (r.height * 3) / 5);
   const rows = [...document.querySelectorAll('.lp-made .list-row')];
   if (rows.length < 2) wrong.push('no rows to read');
   for (const row of rows) {
@@ -21,7 +23,7 @@ export function readMadeSoFar(): string[] {
     if (made.length < 4) wrong.push(`${name}: no interest and fees to read`);
     const [amount, arrow] = [words(row.querySelector('.list-row-amount')), (row.querySelector('.list-row-chevron') as Element).getBoundingClientRect()];
     const parts = [words(row.querySelector('.list-row-title')), ...made];
-    if (parts.some((p, i) => over(p, amount) || parts.slice(i + 1).some((q) => over(p, q)))) wrong.push(`${name}: the amount is over the words`);
+    if (parts.some((p, i) => over(letters(p), letters(amount)) || parts.slice(i + 1).some((q) => over(letters(p), letters(q))))) wrong.push(`${name}: the amount is over the words`);
     if (over(arrow, amount) || parts.some((p) => over(arrow, p))) wrong.push(`${name}: the arrow is over the words`);
     if (Math.abs((arrow.top + arrow.bottom) / 2 - (box.top + box.bottom) / 2) > 2) wrong.push(`${name}: the arrow is not in the middle of the row`);
     if (box.right - arrow.right > 24) wrong.push(`${name}: the arrow is not at the right`);

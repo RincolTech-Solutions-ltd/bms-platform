@@ -357,7 +357,7 @@ tfoot td {
 
 /* A link under the name stands clear of the name's own room, so a finger never meets two at once. */
 .phone-row-line:has(> .phone-row-note .figure-link) > :is(.phone-row-note, .phone-row-state) {
-  margin-top: var(--space-2);
+  margin-top: var(--space-3);
 }
 
 /* And the first name of a group stands clear of the heading that opens it. */
@@ -448,6 +448,15 @@ tfoot td {
 
 .phone-row-below {
   padding-bottom: var(--space-2);
+}
+
+/* A way on after a sentence (Move 8) is a line of its own with a finger's room, clear of a link in the words over it. */
+.phone-row-below .hint > .btn-sm {
+  display: flex;
+  align-items: center;
+  width: fit-content;
+  min-height: var(--tap);
+  padding-left: 0;
 }
 
 /* A quiet button's words start where the words over it start. */
