@@ -148,9 +148,16 @@ class AgencyService {
         } catch (DuplicateKeyException e) {
             throw duplicate();
         }
+        // What every branch last counted on it, added up: each branch holds its own float.
         Long lastFloat = jdbc.sql("""
-                        SELECT f.amount_minor FROM agency_count_floats f JOIN agency_counts c ON c.id = f.count_id
-                         WHERE f.line_id = ? ORDER BY c.counted_at DESC LIMIT 1
+                        SELECT sum(last.amount_minor)::bigint
+                          FROM (SELECT DISTINCT ON (d.branch_id) f.amount_minor
+                                  FROM agency_count_floats f
+                                  JOIN agency_counts c ON c.id = f.count_id
+                                  JOIN agency_days d ON d.id = c.day_id
+                                 WHERE f.line_id = ?
+                                 ORDER BY d.branch_id, d.business_date DESC, (c.kind = 'evening') DESC, c.revision DESC) last
+                        HAVING count(*) > 0
                         """).param(id).query(Long.class).optional().orElse(null);
         audit.record(new AuditLog.Entry(
                 active == before.active()
@@ -318,7 +325,9 @@ class AgencyService {
 
     private static ApiException floatsWrong() {
         return ApiException.validation(List.of(new FieldProblem(
-                "floats", "do_not_match", "Type the float of every bank and network on the page, once each.")));
+                "floats",
+                "do_not_match",
+                "The banks and networks have changed. Reload the page, then type the float of each one.")));
     }
 
     /**

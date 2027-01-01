@@ -41,7 +41,7 @@ function LineRow({ line }: { line: AgencyLine }) {
       </div>
       {left !== null && left > 0 && (
         <p className="alert alert-info" role="status">
-          <Amounts>{`${formatMinor(left, currency)} was on it at the last count. It is still counted this evening, and left out from tomorrow morning.`}</Amounts>
+          <Amounts>{`${formatMinor(left, currency)} was on it at the last count. If it was in this morning's count, count it once more this evening. After that it is left out.`}</Amounts>
         </p>
       )}
       <Problem error={change.error} />

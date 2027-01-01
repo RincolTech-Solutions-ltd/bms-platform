@@ -18,6 +18,7 @@ let lines: AgencyLine[] = [];
 let today: AgencyDay;
 const counted = vi.fn();
 const added = vi.fn();
+const moved = vi.fn();
 
 vi.mock('../../../api/agency', () => ({
   agencyApi: {
@@ -26,7 +27,7 @@ vi.mock('../../../api/agency', () => ({
     changeLine: vi.fn(),
     today: async () => today,
     count: async (body: unknown, key: string) => { counted(body, key); return { ...today, morning: { revision: 1, cash_minor: 100000, floats: [], total_minor: 150000, counted_at: '', earlier: [] }, state: 'open', sums: { ...today.sums, start_minor: 150000 } }; },
-    move: vi.fn(),
+    move: async (body: unknown) => { moved(body); return today; },
     days: vi.fn(),
     day: async () => today,
   },
@@ -147,6 +148,40 @@ describe('agent banking Today', () => {
     open(counter, '/staff/agency/days/d1');
     expect(await screen.findByText('Evening')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /count right/ })).toBeNull();
+  });
+
+  it('FR-AGB-03: after the evening the owner still adds money nobody typed, from Today and from the Day page; a counter is not offered it', async () => {
+    const c = { revision: 1, cash_minor: 100000, floats: [{ line_id: 'l1', amount_minor: 0 }], total_minor: 100000, counted_at: '2026-12-16T05:00:00Z', earlier: [] };
+    today = day({ day_id: 'd1', state: 'closed', morning: c, evening: c, sums: { start_minor: 100000, put_in_minor: 0, taken_out_minor: 0, expected_minor: 100000, counted_minor: 100000, difference_minor: 0, result: 'correct' } });
+    for (const at of ['/staff/agency', '/staff/agency/days/d1']) {
+      moved.mockClear();
+      open(owner, at);
+      fireEvent.click(await screen.findByRole('button', { name: 'Money put in or taken out' }));
+      fireEvent.change(screen.getByLabelText(/Amount/), { target: { value: '20000' } });
+      fireEvent.click(screen.getByText('Own money'));
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(moved).toHaveBeenCalledTimes(1));
+      expect(moved.mock.calls[0]?.[0]).toMatchObject({ business_date: '2026-12-16', direction: 'in', amount_minor: 20000, purpose: 'own_money' });
+      cleanup();
+      open(counter, at);
+      await screen.findByText('All correct');
+      expect(screen.queryByRole('button', { name: 'Money put in or taken out' })).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('FR-AGB-01: the only line stopped after the morning is still counted that evening, and the next day asks for a line', async () => {
+    lines = [{ id: 'l1', name: 'Test Bank A', active: false }];
+    const c = { revision: 1, cash_minor: 100000, floats: [{ line_id: 'l1', amount_minor: 0 }], total_minor: 100000, counted_at: '2026-12-16T05:00:00Z', earlier: [] };
+    today = day({ day_id: 'd1', state: 'open', lines, morning: c, sums: { start_minor: 100000, put_in_minor: 0, taken_out_minor: 0 } });
+    open(counter);
+    expect(await screen.findByRole('button', { name: 'Count the evening' })).toBeTruthy();
+    expect(screen.queryByText(/has not added a bank/)).toBeNull();
+    cleanup();
+    today = day({ lines: [] });
+    open(counter);
+    expect(await screen.findByText(/has not added a bank/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Save the morning count/ })).toBeNull();
   });
 
   it('FR-AGB-01: the morning after a line was stopped says its float is no longer counted, not missing', async () => {

@@ -12,7 +12,7 @@ import { formatMinor } from '../../../components/money';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { Problem } from '../retail/ui';
-import { Answer, CountForm } from './today';
+import { Answer, CountForm, MoveMoney } from './today';
 import { answerWords, mayCount, maySeeAll, monthOf, purposeWords } from './state';
 
 // The days of agent banking (issue #1878, ADR-260, FR-AGB-06 and FR-AGB-07): a row a day with short or over and who closed, the month's
@@ -96,19 +96,17 @@ function FixLink({ kind, show, onFix }: { kind: 'morning' | 'evening'; show: boo
   return <button type="button" className="btn-link" data-tour="agency-day-fix" onClick={() => onFix(kind)}>{`Put the ${kind} count right`}</button>;
 }
 
-function DayDetail({ day }: { day: AgencyDay }) {
+function DayDetail({ day, owner }: { day: AgencyDay; owner: boolean }) {
   const queryClient = useQueryClient();
   const [fixing, setFixing] = useState<'morning' | 'evening' | null>(null);
   const m = (v: number) => formatMinor(v, day.currency);
   const fixed = fixing && day[fixing];
-  if (fixing && fixed) {
-    const done = (d: AgencyDay) => {
-      queryClient.setQueryData(['agency', 'day-page', day.day_id], d);
-      void queryClient.invalidateQueries({ queryKey: ['agency'] });
-      setFixing(null);
-    };
-    return <CountForm day={day} kind={fixing} revision={fixed.revision} onDone={done} />;
-  }
+  const done = (d: AgencyDay) => {
+    queryClient.setQueryData(['agency', 'day-page', day.day_id], d);
+    void queryClient.invalidateQueries({ queryKey: ['agency'] });
+    setFixing(null);
+  };
+  if (fixing && fixed) return <CountForm day={day} kind={fixing} revision={fixed.revision} onDone={done} />;
   return (
     <div className="stack">
       {day.evening ? <Answer day={day} /> : <p className="alert alert-info" role="status">Not closed: the evening was never counted.</p>}
@@ -127,6 +125,7 @@ function DayDetail({ day }: { day: AgencyDay }) {
           </ul>
         </section>
       )}
+      {owner && <MoveMoney day={day} onDone={done} tour="agency-day-move" />}
       {day.evening && <CountBlock title="Evening" count={day.evening} currency={day.currency} />}
       <FixLink kind="evening" show={!!day.evening && day.may_correct_evening} onFix={setFixing} />
     </div>
@@ -141,7 +140,7 @@ export function AgencyDayPage({ dayId }: { dayId: string }) {
     <main data-tour="agency-day">
       <PageTitle title={read.data ? showDate(read.data.business_date) : 'Agent banking day'} />
       <Problem error={read.error} />
-      {read.data && <DayDetail day={read.data} />}
+      {read.data && <DayDetail day={read.data} owner={maySeeAll(me)} />}
     </main>
   );
 }

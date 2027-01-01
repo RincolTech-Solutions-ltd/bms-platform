@@ -13,6 +13,10 @@ If your counter takes deposits and pays withdrawals for banks or mobile money ne
 3. During the day, tap **Money put in or taken out** for money from your own pocket or the bank, an expense, or commission paid in. A float topped up from the counter's own cash changes nothing, so leave it out.
 4. In the evening, tap **Count the evening** and type the cash and each float again. The page says **All correct**, or how much is missing or extra, with the sums under it.
 
-> Typed a count wrong? Tap **Put the morning count right** during the day, or **Put the count right** after the evening, and change what is wrong. The one who counted may do it on the day they counted; later the owner can, from the day under **Days**. What it said before is kept. The owner sees every day under **Days**, short or over and who closed it, with the month's short, over and commission. This count is kept apart from the books, the cash book, savings and loans.
+> Typed a count wrong? Tap **Put the morning count right** during the day, or **Put the count right** after the evening, and change what is wrong. The one who counted may do it on the day they counted; later the owner can, from the day under **Days**. What it said before is kept.
+>
+> Forgot money put in or taken out, and the evening is already counted? The owner can still add it: tap **Money put in or taken out** under the answer, or on that day under **Days**. The answer is worked out again.
+>
+> The owner sees every day under **Days**, short or over and who closed it, with the month's short, over and commission. This count is kept apart from the books, the cash book, savings and loans.
 >
 > A bank or network you stopped is left out from the next morning. The morning form says so, so its float does not count as money missing.

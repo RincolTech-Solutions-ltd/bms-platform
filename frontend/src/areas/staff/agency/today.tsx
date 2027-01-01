@@ -174,6 +174,17 @@ export function MovementSheet({ day, open, onClose, onDone }: { day: AgencyDay; 
   );
 }
 
+/** The button and its sheet. While the day is open for whoever counts; once it is closed, or later, for the owner (FR-AGB-03). */
+export function MoveMoney({ day, onDone, tour }: { day: AgencyDay; onDone: (d: AgencyDay) => void; tour?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="btn" data-tour={tour} onClick={() => setOpen(true)}>Money put in or taken out</button>
+      <MovementSheet day={day} open={open} onClose={() => setOpen(false)} onDone={(d) => { setOpen(false); onDone(d); }} />
+    </>
+  );
+}
+
 /** The evening's answer in big words, with the sums under it. */
 export function Answer({ day }: { day: AgencyDay }) {
   const s = day.sums;
@@ -210,15 +221,13 @@ function Movements({ day }: { day: AgencyDay }) {
 }
 
 /** The day at one step: the form or the answer it needs next. */
-function DayNow({ day, today }: { day: AgencyDay; today: string }) {
+function DayNow({ day, today, owner }: { day: AgencyDay; today: string; owner: boolean }) {
   const queryClient = useQueryClient();
-  const [moving, setMoving] = useState(false);
   const [evening, setEvening] = useState(false);
   const [fixing, setFixing] = useState<'morning' | 'evening' | null>(null);
   const done = (d: AgencyDay) => {
     queryClient.setQueryData(dayKey(d.branch_id, d.business_date === today ? undefined : d.business_date), d);
     void queryClient.invalidateQueries({ queryKey: ['agency'] });
-    setMoving(false);
     setEvening(false);
     setFixing(null);
   };
@@ -238,6 +247,8 @@ function DayNow({ day, today }: { day: AgencyDay; today: string }) {
     return (
       <>
         <Answer day={day} />
+        <Movements day={day} />
+        {owner && <MoveMoney day={day} onDone={done} />}
         {day.may_correct_evening && <button type="button" className="btn-ghost" onClick={() => setFixing('evening')}>Put the count right</button>}
       </>
     );
@@ -248,8 +259,7 @@ function DayNow({ day, today }: { day: AgencyDay; today: string }) {
       <Figures rows={[{ label: 'Started with', value: money(day.sums.start_minor, day.currency) }]} />
       {day.may_correct_morning && <button type="button" className="btn-link" onClick={() => setFixing('morning')}>Put the morning count right</button>}
       <Movements day={day} />
-      <button type="button" className="btn" onClick={() => setMoving(true)}>Money put in or taken out</button>
-      <MovementSheet day={day} open={moving} onClose={() => setMoving(false)} onDone={done} />
+      <MoveMoney day={day} onDone={done} />
       <ActionBar>
         <button type="button" className="btn rt-primary" onClick={() => setEvening(true)}>Count the evening</button>
       </ActionBar>
@@ -262,24 +272,28 @@ export function AgencyToday() {
   const today = useBusinessToday(me.tenant_timezone ?? undefined);
   const lines = useAgencyLines(me);
   const [skipYesterday, setSkipYesterday] = useState(false);
-  const hasLines = (lines.data ?? []).some((l) => l.active);
-  const now = useQuery({ queryKey: dayKey(branch), queryFn: () => agencyApi.today(branch ?? ''), enabled: !!branch && hasLines });
+  // A line stopped after the morning is still counted that evening, also when it was the only one: the day is read while any line exists.
+  const anyLine = (lines.data ?? []).length > 0;
+  const inUse = (lines.data ?? []).some((l) => l.active);
+  const now = useQuery({ queryKey: dayKey(branch), queryFn: () => agencyApi.today(branch ?? ''), enabled: !!branch && anyLine });
   const yesterday = now.data?.open_yesterday && !skipYesterday ? now.data.open_yesterday : null;
   const before = useQuery({ queryKey: dayKey(branch, yesterday ?? ''), queryFn: () => agencyApi.today(branch ?? '', yesterday ?? undefined), enabled: !!yesterday });
   if (!mayCount(me)) return <NoAccess what={AGENCY_NAME} />;
   const owner = maySeeAll(me);
   const day = yesterday ? before.data : now.data;
+  const hasLines = inUse || (!!day && day.state !== 'not_started');
+  const settled = !!lines.data && (inUse || !anyLine || !branch || !!day);
   return (
     <main data-tour="agency-today">
       <PageTitle title={AGENCY_NAME}>
         <Link to="/staff/agency/days" className="btn-sm" data-tour="agency-days-link">Days</Link>
-        {owner && hasLines && <Link to="/staff/agency/lines" className="btn-sm" data-tour="agency-lines-link">Banks and networks</Link>}
+        {owner && anyLine && <Link to="/staff/agency/lines" className="btn-sm" data-tour="agency-lines-link">Banks and networks</Link>}
       </PageTitle>
       <NeedsInternet what="Counting" />
       <Problem error={lines.error ?? now.error ?? before.error} />
-      {lines.data && !hasLines && (owner ? <LinesEditor first /> : <EmptyState text="The owner has not added a bank or mobile money network yet." />)}
+      {settled && !hasLines && (owner ? <LinesEditor first /> : <EmptyState text="The owner has not added a bank or mobile money network yet." />)}
       {hasLines && !branch && <EmptyState text="Choose a branch at the top to count its cash and floats." />}
-      {day && <DayNow key={`${day.business_date}-${day.state}`} day={day} today={today} />}
+      {day && hasLines && <DayNow key={`${day.business_date}-${day.state}`} day={day} today={today} owner={owner} />}
       {yesterday && day && <button type="button" className="btn-link" onClick={() => setSkipYesterday(true)}>Leave it Not closed and start today</button>}
       {hasLines && <p className="hint">{APART}</p>}
     </main>

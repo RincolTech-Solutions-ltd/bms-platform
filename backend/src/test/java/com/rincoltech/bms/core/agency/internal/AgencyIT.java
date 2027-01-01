@@ -278,10 +278,15 @@ class AgencyIT extends IntegrationTest {
     @Test
     void fr_agb_01_aLineStoppedWithMoneyOnItIsStillCountedTheSameEveningAndLeftOutTheNextMorning() {
         count(counter, "morning", 100_000, Map.of(bank, 50_000L, network, 0L), 0);
+        ResponseEntity<JsonNode> elsewhere = countCall(
+                owner, BOTH, t.secondBranch(), "morning", today(), 0, 10_000, Map.of(bank, 30_000L, network, 0L), null);
+        assertThat(elsewhere.getStatusCode()).isEqualTo(HttpStatus.OK);
         ResponseEntity<JsonNode> stopped =
                 call(t, HttpMethod.PATCH, BASE + "/lines/" + bank, owner, BOTH, "*", null, Map.of("active", false));
         assertThat(stopped.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(stopped.getBody().get("last_float_minor").asLong()).isEqualTo(50_000);
+        assertThat(stopped.getBody().get("last_float_minor").asLong())
+                .as("what each branch last counted on it, added up")
+                .isEqualTo(80_000);
 
         clock.set(EVENING);
         JsonNode evening = count(counter, "evening", 150_000, Map.of(bank, 0L, network, 0L), 0);

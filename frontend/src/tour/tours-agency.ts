@@ -37,6 +37,7 @@ export const agencyDayPage: Tour = {
   page: '/staff/agency/days/$dayId',
   steps: [
     { id: 'day', target: 'agency-day', title: 'The whole day', body: 'The answer, the morning count, the money put in or taken out, and the evening count, each with who and when. A count put right keeps the earlier one under it.' },
+    { id: 'move', target: 'agency-day-move', optional: true, title: 'Add money nobody typed', body: 'Money put in or taken out that was left out on the day. The owner adds it here, and the answer is worked out again.' },
     { id: 'fix', target: 'agency-day-fix', optional: true, title: 'Put a count right', body: 'Tap here to change the morning or the evening count. The one who counted may on the day they counted; after that the owner.' },
   ],
 };
