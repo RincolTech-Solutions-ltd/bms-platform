@@ -38,6 +38,7 @@ import { WORDS } from '../../../app/glossary';
 import { ElsewhereNote, allBranchesKey, elsewhereWords, noneHere, shopsOf, useStockElsewhere, type Elsewhere } from './stock-elsewhere';
 import { stockScope, type Scope } from '../../../offline/item-figures';
 import { UnfinishedCounts } from './unfinished-counts';
+import { LowStockLine } from './stock-minimum';
 import { WaitingCounts } from './stocktake-waiting';
 import { NotSellingList, SuggestedMinimums } from './not-selling';
 import { Amounts } from '../../../components/Amounts';
@@ -650,6 +651,8 @@ export function StockPage() {
       )}
       {!all && branchId === null && <BranchRequired permissions={needsOf('stock')} />}
       {/* Issue #1289: the quiet items and the suggested minimums are a shop's own; All branches asks for one. */}
+      {/* Issue #1866: the business's low stock number where the low items are, changed in place. */}
+      {level === 'low' && !oneItem && <LowStockLine />}
       {(quiet || level === 'low') && all && <p className="hint" data-testid="choose-a-shop">Choose a shop to see {quiet ? 'what is not selling there' : 'suggested minimums'}.</p>}
       {quiet && !all && branchId !== null && <NotSellingList branchId={branchId} />}
       {!quiet && grouped && (all || branchId !== null) && (

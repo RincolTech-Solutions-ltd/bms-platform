@@ -33,8 +33,9 @@ export type BranchRole = S['RetailBranchRole'];
 export type EntryDistance = S['RetailEntryDistance'];
 export type ShopLocation = S['RetailShopLocation'];
 export type DeviceLocation = S['RetailDeviceLocation'];
-export type RetailCapabilities = S['RetailCapabilities'];
-export type CapabilityChange = S['UpdateRetailCapabilitiesRequest'];
+// Issue #1866: the two fields are in the server's contract; the intersection keeps this compiling until schema.d.ts is made again.
+export type RetailCapabilities = S['RetailCapabilities'] & { low_stock_own_levels?: number };
+export type CapabilityChange = S['UpdateRetailCapabilitiesRequest'] & { low_stock_level_for_all?: boolean };
 /** The capabilities with the settings version they were read at, the If-Match of the next change. */
 export interface CapabilitiesRead { capabilities: RetailCapabilities; version: number }
 /** Issue #1065 (ADR-080 decision 7): the Owner's share of profit to save and what it is taken from, with the settings version. */

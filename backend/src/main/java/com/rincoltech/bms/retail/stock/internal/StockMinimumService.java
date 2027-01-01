@@ -156,7 +156,10 @@ class StockMinimumService {
         return view(productId);
     }
 
-    /** Issue #1866: how many items have a level of their own, for every branch or for one. */
+    /**
+     * Issue #1866: how many items have a level of their own, for every branch or for a branch, typed or an accepted suggestion;
+     * each comes before the business's low stock level.
+     */
     @Transactional(readOnly = true)
     int itemsWithOwnLevel() {
         return jdbc.sql("SELECT count(DISTINCT product_id) FROM retail_stock_minimums")

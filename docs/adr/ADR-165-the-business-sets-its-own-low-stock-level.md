@@ -5,7 +5,16 @@
 Accepted (issue #1125, owner ask; the issue's decisions are the owner's and are not re-decided here). Amends ADR-029 (the fixed
 level of 10, from issue #830, becomes the default of a business setting, as ADR-029 planned) and ADR-077 (the shared low stock
 SQL binds the setting). Builds on ADR-033 (the retail settings group) and ADR-057 (an item's own level). Requirement FR-RET-120.
-No migration.
+No migration. Amended 2027-01-02 by issue #1866, below.
+
+> **Amendment of issue #1866 (2 January 2027).** The number is changed where it is seen: My stock's Low stock says "Low at 10 or
+> fewer" with Change, then the number and Done, for whoever may change the settings; on Retail settings each of the card's numbers
+> is saved when it is changed, with no Save button. An item with its own level keeps it (decision 1 stands). Only when some items
+> have one, a catalogue manager of every branch is offered "Also for the N items with their own level": in the same change it takes
+> every item's own level off (typed or an accepted suggestion, for every branch and for a branch), so the business's number counts
+> for all of them. It is never ticked by itself. What was taken off is kept in one audit row, `retail.stock_minimum.cleared`, each
+> item and branch with its number, so it can be put back by hand; there is no undo button. Decision 6 is unchanged: nothing sets a
+> level on items that have none.
 
 ## Context
 

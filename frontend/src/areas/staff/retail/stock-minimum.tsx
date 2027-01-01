@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { type StockMinimum, type StockMinimumBranch, parseLevel, showLevel, stockMinimumApi } from '../../../api/stock-minimum';
-import { Problem } from './ui';
+import { retail, type CapabilitiesRead, type CapabilityChange } from '../../../api/retail';
+import { useStaff } from '../context';
+import { canUse, holds } from './permissions';
+import { Problem, changeFailureText, reloadIfStale } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { HelpTip } from '../../../app/ui/HelpTip';
 
@@ -76,6 +79,85 @@ export function StockMinimumEditor({ productId, item = 'the item', unit }: { pro
         </ul>
       )}
     </fieldset>
+  );
+}
+
+// JUSTIFICATION-A3: issue #1866 asks for the business number on My stock; no existing component changes it outside Retail settings.
+/** A whole number typed from 0 to `max`, or null. Digits only (review of #1128): Number() would also take "1e3" or "0x10". */
+export const wholeUpTo = (typed: string, max: number): number | null => (/^[0-9]+$/.test(typed.trim()) && Number(typed.trim()) <= max ? Number(typed.trim()) : null);
+
+/**
+ * Issue #1866: one change of the retail settings. The changes of one phone run one after the other (the mutation scope), each
+ * against the settings version the one before left, so saving two numbers in a row never meets its own conflict.
+ */
+export function useCapabilityChange({ onSaved, success }: { onSaved?: () => void; success?: string } = {}) {
+  const queryClient = useQueryClient();
+  // toast-exempt: said elsewhere: meta.success, or the Settings screen's toast through onSaved
+  return useMutation({
+    meta: { what: 'The change to the settings', ...(success ? { success } : {}) },
+    scope: { id: 'retail-capabilities' },
+    mutationFn: (body: CapabilityChange) => retail.changeCapabilities(body, queryClient.getQueryData<CapabilitiesRead>(['retail', 'capabilities'])?.version ?? 0),
+    onSuccess: (next) => {
+      queryClient.setQueryData(['retail', 'capabilities'], next);
+      // My stock, Home, the dashboard and the item search all count low stock by it.
+      void queryClient.invalidateQueries({ queryKey: ['retail'] });
+      onSaved?.();
+    },
+    onError: (error) => reloadIfStale(error, queryClient),
+  });
+}
+
+const CATALOGUE = 'retail.catalogue.manage';
+const items = (n: number) => (n === 1 ? 'the 1 item' : `the ${n} items`);
+
+/**
+ * Issue #1866: the business's low stock number where the low items are shown, My stock's Low stock, for whoever may change the
+ * settings: "Low at 10 or fewer" and Change, then the number and Done. An item with its own level keeps it; only when some have one,
+ * a catalogue manager of every shop is offered the number for all of them too (the server takes their own levels off, ADR-165).
+ */
+export function LowStockLine() {
+  const { me } = useStaff();
+  const may = canUse(me, 'settings');
+  const read = useQuery({ queryKey: ['retail', 'capabilities'], queryFn: () => retail.capabilities(), enabled: may });
+  const [typed, setTyped] = useState<string | null>(null);
+  const [forAll, setForAll] = useState(false);
+  // toast-exempt: said elsewhere: the hook's meta.success says Low stock number saved in the app's toast
+  const save = useCapabilityChange({ success:'Low stock number saved', onSaved: () => { setTyped(null); setForAll(false); } });
+  if (!may || !read.data) return null;
+  const level = read.data.capabilities.low_stock_level ?? 10;
+  const own = read.data.capabilities.low_stock_own_levels ?? 0;
+  const everywhere = holds(me, CATALOGUE) && (!me.permission_scopes || me.permission_scopes[CATALOGUE]?.all_branches === true);
+  if (typed === null) {
+    return (
+      <p className="cluster" data-testid="low-at">
+        <span>{level === 0 ? 'Low when none are left' : `Low at ${level} or fewer`}</span>
+        <button type="button" className="btn-sm btn-ghost" onClick={() => setTyped(String(level))}>Change</button>
+      </p>
+    );
+  }
+  const value = wholeUpTo(typed, 100_000);
+  const done = () => {
+    if (value === null) return;
+    if (value === level && !forAll) setTyped(null);
+    else save.mutate({ low_stock_level: value, ...(forAll ? { low_stock_level_for_all: true } : {}) });
+  };
+  return (
+    <form className="stack" data-testid="low-at" onSubmit={(e) => { e.preventDefault(); done(); }}>
+      <p className="cluster">
+        <label htmlFor="low-at-number">Low at</label>
+        <input
+          id="low-at-number" inputMode="numeric" pattern="[0-9]*" enterKeyHint="done" autoComplete="off" autoFocus value={typed}
+          onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setTyped(null); }} aria-invalid={value === null}
+        />
+        <span>or fewer</span>
+        <BusyButton type="submit" className="btn-sm" busy={save.isPending} disabled={value === null}>Done</BusyButton>
+      </p>
+      {value === null && <p className="field-error" role="alert">Use a whole number from 0 to 100000.</p>}
+      {own > 0 && (everywhere
+        ? <label><input type="checkbox" checked={forAll} onChange={(e) => setForAll(e.target.checked)} /> Also for {items(own)} with their own level</label>
+        : <p className="hint">{own === 1 ? 'The 1 item with its own level keeps it.' : `The ${own} items with their own level keep it.`}</p>)}
+      <Problem error={save.error && new Error(changeFailureText(save.error))} />
+    </form>
   );
 }
 
