@@ -1,7 +1,7 @@
 import { businessToday, showDayMonth } from '../../../api/business-day';
 import { RETAIL_CURRENCY } from '../../../api/retail';
 import { formatMinor } from '../../../components/money';
-import { DAY_FIELDS } from '../../../offline/entries';
+import { bookedDay } from '../../../offline/entries';
 import type { EntryKind, OutboxItem } from '../../../offline/outbox';
 
 // Issue #1734: what an entry is, for the note that says how it stands. With a noun a person knows what to look for in the lists.
@@ -30,6 +30,6 @@ export function sentEarlierWords(form: string | undefined, sentAt: number | null
 
 /** "A sale of UGX 45,000 from 22 Dec": the day only when it is another one than today. */
 export function whatItIs(item: OutboxItem): string {
-  const day = DAY_FIELDS.map((f) => item.entry?.body[f]).find((d): d is string => typeof d === 'string') ?? businessToday(new Date(item.occurredAt));
+  const day = bookedDay(item);
   return `${item.entry ? KIND_NOUNS[item.entry.kind] ?? 'An entry' : 'A sale'}${item.totalMinor > 0 ? ` of ${formatMinor(item.totalMinor, RETAIL_CURRENCY)}` : ''}${day === businessToday() ? '' : ` from ${showDayMonth(day)}`}`;
 }

@@ -1,7 +1,7 @@
 import { useRouter } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { RETAIL_CURRENCY } from '../api/retail';
-import { businessToday, showDate } from '../api/business-day';
+import { showDate } from '../api/business-day';
 import { retailMessage } from '../api/retail-errors';
 import { leaveOverlayStep } from '../app/back';
 import { Answers } from '../app/ui/ActionBar';
@@ -17,7 +17,7 @@ import type { SettledHow } from './store';
 import { BEING_CHANGED_WORDS, emptyForm, formHas, leaveAsItWas, leaveWords } from './being-changed';
 import { beingSaved, draftInProgress, dropHeldDraft, formOpen, holdDraft, keepForFix, newIdempotencyKey, savesEnded, sayRestored } from '../areas/staff/retail/idempotency';
 import { useSayDone } from '../areas/staff/retail/toast';
-import { DAY_FIELDS, fixOf } from './entries';
+import { bookedDay, fixOf } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
 import { beingChanged, KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, neverSent, newItemRef, refusedPayment, recordNoun, sinceWords, usedBy, waitsOnWords, type OutboxItem } from './outbox';
 import { Reach } from './not-the-internet';
@@ -39,7 +39,7 @@ export function serverHasWords(item: OutboxItem): string {
   const server = item.recorded?.server;
   if (item.state !== 'sent' || !server) return '';
   const amount = server.amountMinor !== undefined && item.totalMinor > 0 && server.amountMinor !== item.totalMinor ? formatMinor(server.amountMinor, RETAIL_CURRENCY) : '';
-  const mine = DAY_FIELDS.map((f) => item.entry?.body[f]).find(Boolean) ?? businessToday(new Date(item.occurredAt));
+  const mine = bookedDay(item);
   const day = server.day !== undefined && server.day !== mine ? showDate(server.day) : '';
   if (!amount && !day) return '';
   return ` The server has it${amount ? ` as ${amount}` : ''}${day ? ` on ${day}` : ''}.`;

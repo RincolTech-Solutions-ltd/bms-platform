@@ -40,7 +40,12 @@ decision 13), so only the phone stood in the way.
    the second sentence above, never a blank page.
 6. **The date box stays.** Banking, Withdrawals, Advances, Repayments, Buy stock and Move stock show offline the date box they show online, to the
    same people (`retail.entry.backdate`). An earlier day asks for its reason before it is saved, and goes with it in the outbox; the server judges it
-   as chosen online. A day with no reason is not sent, and the entry is of the day it was made, as before. Who may not choose sees no box.
+   as chosen online (`OfflineEntry.unlessChosen`, then the one check of ADR-120, `EntryDates.check`): who may backdate, the reason kept and audited,
+   the future and a closed month refused, and the entry, its journal and what reads its day booked on that day (ADR-067 decision 13, proven per form
+   by `RetailOfflineChosenDayIT`). A day with no reason is not used, also from an older phone, and the entry is of the day it was made, as before.
+   A refusal stays in the queue of entries in plain words and nothing is lost. The queue, the form's note and the server always name the same day:
+   the phone says an entry's day by the rule it sends it by (`carriesDay` and `bookedDay` in `offline/entries.ts`; review of PR 1885). Who may not
+   choose sees no box.
 7. **An older period, said as such.** A copy is of its own days, and a choice such as "This month" ends today, so the copy made yesterday is of other
    days. With no internet, when the days of a named choice are not kept but older days of the same report and shop are, the page moves to the
    newest of those: the days button says them ("1 to 30 Nov", or "Last month"), and the line at the top says "Saved at 30 Nov 2026 18:05, you are

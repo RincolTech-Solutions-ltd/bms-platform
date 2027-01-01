@@ -30,7 +30,8 @@ import tools.jackson.databind.JsonNode;
 /**
  * Entries kept on the phone with no network and sent later (issue #812, ADR-067 decision 13): an expense, savings, banking,
  * a withdrawal, Buy stock, Move stock and usage carry {@code offline.occurred_at} and are dated the day they were made,
- * judged as an offline sale is; a date sent with them is not used; the same key sent again records nothing more. A phone
+ * judged as an offline sale is; a date sent with them without its reason is not used (with its reason it is judged as sent
+ * online, {@link RetailOfflineChosenDayIT}); the same key sent again records nothing more. A phone
  * clock ahead of the server dates the entry now; one behind the time it was last online is refused; older than 7 days is
  * the owner's only. Fabricated names and amounts.
  */

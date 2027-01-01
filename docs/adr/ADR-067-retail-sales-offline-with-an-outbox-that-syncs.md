@@ -269,12 +269,19 @@ left, the branch, the period, the person's roles.
     anyone else it is refused (422 `offline_entry_too_old`) with "Only the owner can save it on its own day. Fix it on the
     phone to save it as an entry of today." and nothing is recorded. A closed accounting period stays refused by the ledger
     (`period_closed`) as for an offline sale: retail has no daily close (decision 6). A date field sent with the entry is
-    not used (but an earlier day chosen on an expense or savings, ADR-137 decision 8): within the 7 days the person never
+    not used unless it has its reason (below; and an earlier day chosen on an expense or savings, ADR-137 decision 8): within the 7 days the person never
     chooses the day, the phone's clock does, so the backdate check of #831 does
     not apply to it; past them it is the owner's. Within the 7 days a stock move or usage may land on a day already banked,
     as an offline sale may; it shows in that day's records. Offline the forms show the date box to whoever has it online, and an
-    earlier day goes with its reason (issue #1864, ADR-261 decision 6; until then only Expenses and Savings, ADR-137 decision 8). Buy stock's
-    `purchased_on` is still required by its route and not used for such an entry. A banking's or withdrawal's time sent with
+    earlier day goes with its reason (issue #1864, ADR-261 decision 6; until then only Expenses and Savings, ADR-137 decision 8). On Banking,
+    Withdrawals, Advances, Repayments, Move stock and Buy stock a body with `date_reason` drops its `offline` block on arrival
+    (`OfflineEntry.unlessChosen`, in each request's constructor), so the server judges the day exactly as the same entry sent online, through the one
+    check of ADR-120 (`EntryDates.check`): the backdate permission at every branch it touches (403 `date_not_today` otherwise), the reason kept and
+    audited as `retail.entry.backdated`, the future refused, a closed month refused by the ledger (`period_closed`), and the entry, its journal,
+    its cash book and stock rows booked on that day. Without a reason, also from an older phone that sends a date and none, it is the day it was
+    made, as before. What is refused stays in the queue of entries with plain words (`period_closed` says that the books of that month are
+    closed), and the queue, the form's note and the server name one day (`bookedDay` in `offline/entries.ts`). Proven by
+    `RetailOfflineChosenDayIT`. Buy stock's `purchased_on` is still required by its route and not used for such an entry without its reason. A banking's or withdrawal's time sent with
     it is not used either: the server sets it, which means the server judges it (the lead's decision on the third review of
     #839): the phone's `occurred_at`, a time ahead of the server made now and one behind refused, as above; a `banked_at`
     or `withdrawn_at` from the client is never trusted for an entry kept offline. **A closed day** (the lead's decision on the second review of #839: a day

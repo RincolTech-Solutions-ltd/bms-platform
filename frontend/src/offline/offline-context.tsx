@@ -115,12 +115,12 @@ export function OfflineProvider({ value, children }: { value: Offline | null; ch
   return <OfflineContext.Provider value={value}><WhileCutOff>{children}</WhileCutOff></OfflineContext.Provider>;
 }
 
-/** With no internet every loading state says so instead (issue #1864), once the phone's own copy has been read. */
+/** With no internet every loading state says so instead (issue #1864), once the phone's own copies (the figures and the items) have been read. */
 function WhileCutOff({ children }: { children: ReactNode }) {
   const offline = useOffline();
   const device = useDeviceOnline();
   const reachable = useOnline();
-  const cut = !(device && reachable) && !offline?.readsLoading;
+  const cut = !(device && reachable) && !offline?.readsLoading && !offline?.catalogueLoading;
   const keeps = offline !== null;
   const words = useMemo(() => (cut ? <NothingHere keeps={keeps} /> : null), [cut, keeps]);
   return <CannotLoad.Provider value={words}>{children}</CannotLoad.Provider>;

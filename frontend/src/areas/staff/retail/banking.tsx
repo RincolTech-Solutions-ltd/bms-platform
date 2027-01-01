@@ -33,6 +33,7 @@ import { ActionBar, ActionWords } from '../../../app/ui/ActionBar';
 import { Hint } from '../../../app/ui/Hint';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useOwnDay, withoutOwn } from '../../../offline/being-changed';
+import { bookedDay } from '../../../offline/entries';
 import { KeptOnPhone, OfflineFormNote, isKept, mayForget, useEntrySave } from '../../../offline/keep-entry';
 import { notInRead } from '../../../offline/kept-money';
 import { useOthersWaiting, useOutbox } from '../../../offline/offline-context';
@@ -86,7 +87,7 @@ function BankingsNotCounted({ items, others }: { items: readonly OutboxItem[]; o
     <div role="status" className="alert alert-warning" data-testid="banking-waits">
       <div className="stack">
         {items.map((i) => (
-          <p key={i.id}>A banking of <strong><Amounts>{money(i.totalMinor)}</Amounts></strong> for {showDate(String(i.entry?.body.business_date ?? businessToday(new Date(i.occurredAt))))} {waitsWords(i)}</p>
+          <p key={i.id}>A banking of <strong><Amounts>{money(i.totalMinor)}</Amounts></strong> for {showDate(bookedDay(i))} {waitsWords(i)}</p>
         ))}
         {others > 0 && <p>Someone else&apos;s banking of this shop waits on this phone until they sign in here.</p>}
         <p>It is not in the figures here, so no amount is filled in. Type one only for other cash you banked.</p>

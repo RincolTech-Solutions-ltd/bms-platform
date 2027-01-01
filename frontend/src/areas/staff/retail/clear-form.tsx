@@ -5,6 +5,7 @@ import { ListRow } from '../../../app/ui/ListRow';
 import { SENT_EARLIER, sentOn, sentTooLongAgo } from '../../../api/sent-keys';
 import { KEY_REUSED_CODE, SETTLED_WORDS, entryStateWords, mayBeRecorded, serverHasWords } from '../../../offline/entry-state';
 import { BeingChanged, LookFirst } from '../../../offline/being-changed';
+import { carriesDay } from '../../../offline/entries';
 import { mayForget } from '../../../offline/keep-entry';
 import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { beingChanged, type OutboxItem } from '../../../offline/outbox';
@@ -231,8 +232,9 @@ const wasReused = (error: unknown): boolean => (error as { code?: string } | nul
  */
 export function dayNote(body: object, day: string, today: string, offline: boolean, field = 'business_date'): string | undefined {
   if (day >= today) return undefined;
-  const { [field]: chosen, date_reason: why } = body as Record<string, string | undefined>;
-  if (!chosen || (offline && !why?.trim())) return 'If it was not saved before, it is recorded for today.';
+  const chosen = (body as Record<string, unknown>)[field];
+  // The same rule as what the phone sends (carriesDay), so the note and the day booked agree (review of PR 1885).
+  if (typeof chosen !== 'string' || chosen === '' || (offline && !carriesDay(body as Record<string, unknown>))) return 'If it was not saved before, it is recorded for today.';
   return offline ? `It is for ${showDate(chosen)}.` : undefined;
 }
 
