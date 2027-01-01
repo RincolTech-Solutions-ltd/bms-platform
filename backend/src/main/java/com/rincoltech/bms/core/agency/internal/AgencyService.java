@@ -240,12 +240,12 @@ class AgencyService {
                         "The count changed",
                         "Somebody put this count right while you typed. Open the page again to see it.");
             }
-            if (!mayCorrect(current, r.branchId(), date, today)) {
+            if (!mayCorrect(current, r.branchId(), today)) {
                 throw new ApiException(
                         HttpStatus.FORBIDDEN,
                         "not_yours_to_correct",
                         "Not yours to put right",
-                        "Only the one who counted may put it right, on the same day. After that the owner can.");
+                        "Only the one who counted may put it right, on the day they counted. After that the owner can.");
             }
         }
         CountRecord morningCount = morning ? current : currentCount(day.id(), "morning");
@@ -321,9 +321,20 @@ class AgencyService {
                 "floats", "do_not_match", "Type the float of every bank and network on the page, once each.")));
     }
 
-    private boolean mayCorrect(CountRecord current, UUID branchId, LocalDate date, LocalDate today) {
+    /**
+     * The owner may put any count right; the one who counted may, on the day they made it (FR-AGB-05). That is the day of the
+     * count, not the business day: yesterday's evening counted at 00:30 may be put right until the next midnight.
+     */
+    private boolean mayCorrect(CountRecord current, UUID branchId, LocalDate today) {
         Principal me = CurrentPrincipal.require();
-        return me.may(READ_ALL, branchId) || (current.countedBy().equals(me.userId()) && date.equals(today));
+        if (me.may(READ_ALL, branchId)) {
+            return true;
+        }
+        return current.countedBy().equals(me.userId())
+                && current.countedAt()
+                        .atZone(tenant.profile().timezone())
+                        .toLocalDate()
+                        .equals(today);
     }
 
     // ---- Movements -------------------------------------------------------------------------------
@@ -503,12 +514,13 @@ class AgencyService {
 
     // ---- The day and its view --------------------------------------------------------------------
 
-    /** The current revision of each count, with its total: the first part of the history query. */
+    /** The current revision of each count of the month asked, with its total: the first part of the history query. */
     private static final String CURRENT = """
             WITH current_counts AS (
                 SELECT DISTINCT ON (c.day_id, c.kind) c.day_id, c.kind,
                        c.cash_minor + coalesce((SELECT sum(f.amount_minor) FROM agency_count_floats f WHERE f.count_id = c.id), 0) AS total
                   FROM agency_counts c
+                  JOIN agency_days cd ON cd.id = c.day_id AND cd.business_date BETWEEN :from AND :to
                  ORDER BY c.day_id, c.kind, c.revision DESC)
             """;
 
@@ -661,8 +673,8 @@ class AgencyService {
                         sums.difference(),
                         sums.result()),
                 openYesterday,
-                morning != null && mayCorrect(morning, branchId, date, today),
-                evening != null && mayCorrect(evening, branchId, date, today));
+                morning != null && mayCorrect(morning, branchId, today),
+                evening != null && mayCorrect(evening, branchId, today));
     }
 
     private static Count count(List<CountRecord> revisions, Map<UUID, Line> lines) {

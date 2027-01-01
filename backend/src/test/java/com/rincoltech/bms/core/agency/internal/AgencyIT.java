@@ -175,10 +175,37 @@ class AgencyIT extends IntegrationTest {
         assertThat(closed.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(closed.getBody().get("business_date").asString()).isEqualTo("2026-12-16");
         assertThat(closed.getBody().get("state").asString()).isEqualTo("closed");
+        // FR-AGB-05: the count was made on the 17th, so its maker may put it right on the 17th.
+        assertThat(closed.getBody().get("may_correct_evening").asBoolean()).isTrue();
+        ResponseEntity<JsonNode> fixed = countCall(
+                counter,
+                COUNT,
+                t.headOffice(),
+                "evening",
+                "2026-12-16",
+                1,
+                90_000,
+                Map.of(bank, 0L, network, 0L),
+                null);
+        assertThat(fixed.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(fixed.getBody().get("evening").get("revision").asInt()).isEqualTo(2);
         // Two days back is no longer open for counting: that day stays Not closed.
         ResponseEntity<JsonNode> tooOld = countCall(
                 counter, COUNT, t.headOffice(), "evening", "2026-12-15", 0, 1, Map.of(bank, 0L, network, 0L), null);
         assertThat(tooOld.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        // 00:30 on the 18th the count is a day old: only the owner may put it right now.
+        clock.set(Instant.parse("2026-12-17T21:30:00Z"));
+        ResponseEntity<JsonNode> late = countCall(
+                counter,
+                COUNT,
+                t.headOffice(),
+                "evening",
+                "2026-12-16",
+                2,
+                80_000,
+                Map.of(bank, 0L, network, 0L),
+                null);
+        assertThat(late.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     @Test
