@@ -74,6 +74,15 @@ knows: whether anything ever left it. Three things make that hard to say:
    again, and what stands in the place of a form (the last one is saved, or waits on this phone, or the two buttons of a sale) makes way for it (`useWhenRestored`).
    **While a save of that form has no answer yet, Fix does not open it.** The entry says so ("Wait a moment, then tap Fix again."), and nothing is marked, switched or taken off (`beingSaved`); a save that begins while Fix is at work ends before the form opens (`savesEnded`).
 14. **To the one who just discarded it, "Discarded. It is not sent." (issue #1815)** "This was discarded already" is for an entry that another tab or an earlier visit discarded.
+15. **A refused payment is changed where it stands too (issue #1829).** Its form is there only while something is owed, so an entry that left the list with Fix could end where nobody saw it. A payment of a sale, a
+   payment on account and a repayment that the server refused for certain (`refusedPayment` in `offline/outbox.ts`) is therefore marked by Fix as in 5, and stays until its change is saved or it is discarded. While it is
+   marked no tab with this version sends it, also not by Send again, which judges in one step on the phone. A tab that still has an older version does not know this and can send it again. Then the mark counts no more: Save in the form is refused
+   with "It was already on its way, so it was not changed", and nothing goes twice. **Leave as it was** takes the mark off and sends nothing. One that may already be recorded cannot be marked, so it is never opened under a new
+   key. Whether its form shows is worked out from the entry as it is now and from what is owed now, never kept from the tap on Fix. With no form, the page names the payment and offers Discard. Other refused entries leave the list with Fix as before: their form is always there.
+   **Its time.** The changed payment keeps the time of the first one (11), so money taken yesterday is not moved to today without a word. The exception is a payment refused for that time: the phone's clock was behind
+   (`offline_clock_behind`), it was kept for too long (`offline_entry_too_old`), or the phone had never been online before (no `online_as_of`). With the same time it would be refused for ever, so its change is an entry of now, with a
+   fresh `online_as_of` (`refusedForItsTime`, from the codes of the server). Online, "now" is not before the time of the server, because the clock of the phone may still be behind. The form says "It will be saved as an entry of today.", or, when it gives an
+   earlier day, "It will be dated 7 Dec. Check the date before you save it."; for a repayment that day asks its reason again. A day whose till is closed (`offline_day_closed`) is not such a refusal: that time is right, and stays.
 
 ## Consequences
 

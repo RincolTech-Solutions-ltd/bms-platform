@@ -8,7 +8,7 @@ import { mockMe } from '../src/api/retail-mock';
 import { setAccessToken } from '../src/auth/session';
 import { StaffContext } from '../src/areas/staff/context';
 import { ExpenseForm } from '../src/areas/staff/retail/expenses';
-import { PayPanel, payDraftOf } from '../src/areas/staff/retail/sale-actions';
+import { PayPanel, PaySaleAction, payDraftOf } from '../src/areas/staff/retail/sale-actions';
 import { SavingsForm } from '../src/areas/staff/retail/savings';
 import { offlineEntry } from '../src/offline/entries';
 import { OfflineProvider } from '../src/offline/offline-context';
@@ -25,7 +25,9 @@ import { layoutRouter } from './router';
 // behind them, and the first of those that wait is being changed; with `&elsewhere` another shop is in use, and Sell holds it; with `&gone`
 // too the shop of the entries is not one of this owner's any more.
 // `?mode=payment` and `?mode=savings`: the form of an entry of yesterday, or of another suggestion, that is being changed (issue #1815). With `&staff` the person
-// may not enter earlier days, and with `&old` the payment is of three days ago. The lists are in the query cache. Every name and amount is invented.
+// may not enter earlier days, with `&refused` it was refused, and with `&old` the payment is of three days ago. The lists are in the query cache. Every name and amount is invented.
+// `?mode=closed`: the page of a sale, beside the list, with a refused payment that has no form (issue #1829): the sale owes nothing, with `&covered` another
+// payment that waits covers it, and with `&marked` it is being changed in another tab. `&font=1.5`: larger text.
 
 const params = new URLSearchParams(window.location.search);
 const mode = params.get('mode') ?? 'offline';
@@ -76,6 +78,7 @@ if (mode === 'sheet' && offline) {
   });
 }
 
+document.documentElement.style.fontSize = `${16 * Number(params.get('font') ?? '1')}px`;
 const daysAgo = params.has('old') ? 3 : 1;
 const takenOn = daysBefore(businessToday(), daysAgo);
 const sale = { id: 'sale-1', sale_no: 'T-1', branch_id: branch, sale_date: takenOn, status: 'completed', payment_method: 'credit', total_minor: 90000, balance_minor: 90000, paid_minor: 0, counted_when_paid: true, lines: [] } as unknown as Sale;
@@ -84,20 +87,33 @@ const changed = mode === 'payment'
   : mode === 'savings'
     ? { kind: 'savings' as const, name: `savings:${me.user_id ?? ''}:${branch}`, body: { branch_id: branch, suggestion_token: 't-1' }, draft: { date: businessToday(), amount: '', reason: '', other: '', suggested: 4000 } }
     : null;
+const refusal = { state: 'failed' as const, attempts: 1, error: { code: 'validation_failed', message: 'The amount is more than what this sale owes.' } };
 if (changed && offline) {
   const { name, draft, ...rest } = changed;
   client.setQueryData(['retail', 'savings-suggestion', branch, businessToday()], { branch_id: branch, business_date: businessToday(), suggestion_token: 't-2', suggested_minor: 9000, available_minor: 40000, daily_profit_minor: 45000, day_expenses_minor: 5000, total_sold_minor: 120000, may_change_amount: true });
   sessionStorage.setItem(`retail-draft:${name}`, JSON.stringify({ key: 'form-1', draft }));
   sessionStorage.setItem(`retail-draft-busy:${name}`, '1');
   const entry = offlineEntry({ ...rest, key: 'k-1', scope: offline.scope, branchId: branch, branchName: 'Test Shop A', now: new Date(Date.now() - (mode === 'payment' ? daysAgo * 86_400_000 : 0)), fix: { to: '/staff/retail/expenses', draftName: name, draft } });
-  void offline.store.putItem({ ...entry, fixing: ['form-1'] }).then(() => offline.engine.load());
+  void offline.store.putItem({ ...entry, ...(params.has('refused') ? refusal : {}), fixing: ['form-1'] }).then(() => offline.engine.load());
+}
+
+if (mode === 'closed' && offline) {
+  const paid = (key: string, way: 'part' | 'full', amount: number) => offlineEntry({
+    kind: 'sale-payment', path: '/api/v1/retail/sales/sale-1/payments', key, scope: offline.scope, branchId: branch, branchName: 'Test Shop A', now: new Date(), detail: 'sale T-1', amountMinor: amount,
+    body: { amount_minor: amount, method: 'mobile_money' }, fix: { to: '/staff/retail/sales/sale-1', draftName: payDraftOf(me.user_id, 'sale-1', way), draft: { amount: String(amount), method: 'mobile_money' } },
+  });
+  void offline.store.putItem({ ...paid('k-refused', 'part', 30000), ...refusal, ...(params.has('marked') ? { fixing: ['form-of-another-tab'] } : {}) })
+    .then(() => (params.has('covered') ? offline.store.putItem(paid('k-waits', 'full', 90000)) : undefined))
+    .then(() => offline.engine.load());
 }
 
 function Page() {
   const [saved, setSaved] = useState(false);
   return (
     <div className="app-shell"><div className="app-content"><main>
-      {mode === 'sheet' ? <SyncStatus /> : mode === 'payment' ? <PayPanel sale={sale} full={false} onDone={() => undefined} /> : mode === 'savings' ? <SavingsForm branchId={branch} /> : saved ? <p data-testid="saved-online">Expense saved</p> : <ExpenseForm branchId={branch} onSaved={() => setSaved(true)} onDone={params.has('done') ? () => undefined : undefined} />}
+      {mode === 'sheet' ? <SyncStatus /> : mode === 'closed' ? (
+        <><SyncStatus /><PaySaleAction sale={params.has('covered') || params.has('marked') ? sale : { ...sale, balance_minor: 0 }} read={{ dataUpdatedAt: Date.now() } as never} /></>
+      ) : mode === 'payment' ? <PayPanel sale={sale} full={false} onDone={() => undefined} /> : mode === 'savings' ? <SavingsForm branchId={branch} /> : saved ? <p data-testid="saved-online">Expense saved</p> : <ExpenseForm branchId={branch} onSaved={() => setSaved(true)} onDone={params.has('done') ? () => undefined : undefined} />}
     </main></div></div>
   );
 }

@@ -11,11 +11,12 @@ import { Amounts } from '../components/Amounts';
 import { exponentOf, formatMinor, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
 import type { SettledHow } from './store';
-import { BEING_CHANGED_WORDS, LEAVE_IT, emptyForm, formHas, leaveAsItWas } from './being-changed';
+import { BEING_CHANGED_WORDS, emptyForm, formHas, leaveAsItWas, leaveWords } from './being-changed';
 import { beingSaved, draftInProgress, dropHeldDraft, holdDraft, keepForFix, newIdempotencyKey, savesEnded, sayRestored } from '../areas/staff/retail/idempotency';
+import { useSayDone } from '../areas/staff/retail/toast';
 import { DAY_FIELDS, fixDraftOf } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
-import { beingChanged, KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, neverSent, newItemRef, recordNoun, sinceWords, usedBy, waitsOnWords, type OutboxItem } from './outbox';
+import { beingChanged, KEY_REUSED_CODE, RENAMED_KINDS, VERSION_CONFLICT, heldWords, mayBeRecorded, neverSent, newItemRef, refusedPayment, recordNoun, sinceWords, usedBy, waitsOnWords, type OutboxItem } from './outbox';
 import { Reach } from './not-the-internet';
 
 // The state of an entry kept on the phone that is not a sale (issue #812, ADR-067 decision 13), as the sync sheet and the
@@ -79,7 +80,7 @@ export function entryStateWords(item: OutboxItem, name?: string): string {
   if (item.state === 'sent') return item.recorded?.waiting ? 'Sent. It waits for an administrator to approve it.' : 'Sent. It is recorded.';
   if (item.state === 'failed' && item.error?.code === KEY_REUSED_CODE) return retailMessage({ code: KEY_REUSED_CODE }, 422);
   if (mayBeRecorded(item)) return SEND_AGAIN_WORDS;
-  if (item.state === 'failed') return `Not recorded: ${item.error?.message ?? ''}`;
+  if (item.state === 'failed') return `Not recorded: ${item.error?.message ?? ''}${beingChanged(item) ? ` ${BEING_CHANGED_WORDS}` : ''}`;
   if (item.state === 'sending') return 'Sending';
   if (beingChanged(item)) return BEING_CHANGED_WORDS;
   if (neverSent(item)) return 'Waiting to be sent';
@@ -140,6 +141,8 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
   const [shopNot, setShopNot] = useState<'held' | 'gone' | null>(null);
   const [fixing, setFixing] = useState(false);
   const online = useOnline();
+  const say = useSayDone();
+  const saving = item.entry?.kind === 'stocktake' ? 'Your count' : 'The last entry from that form';
   const busy = useRef(false);
   // Issue #1055: an entry that uses a new item added on the phone says which one it waits for, and why.
   const waits = item.state === 'queued' && !beingChanged(item) ? waitsOnWords(item, outbox.items) : '';
@@ -213,8 +216,16 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
     setNotChanged(false);
     setShopNot(null);
     // Another entry of that form is on its way (fifth review of #1818): nothing is marked, switched or taken off until it has its answer.
-    setStillSaving(beingSaved(fix.draftName));
-    if (beingSaved(fix.draftName)) return;
+    if (beingSaved(fix.draftName)) {
+      setStillSaving(true);
+      void savesEnded(fix.draftName).then(() => setStillSaving(false));
+      return;
+    }
+    /** For a save that began in the form since. The row may be gone by then, so the app says why no form opens yet (issue #1829). */
+    const otherSaves = async () => {
+      if (beingSaved(fix.draftName)) say(`${saving} is still being saved. The one you are fixing opens after it.`, undefined, 'info');
+      await savesEnded(fix.draftName);
+    };
     /** False when a screen holds the shop since it was asked: said here, and Fix opens the form once the shop can be switched. */
     const inItsShop = (): boolean => {
       const held = elsewhere && staff.chooseBranch?.(item.branchId) === false;
@@ -241,12 +252,13 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
     const draft = reused && item.entry?.kind === 'advance' ? { ...(fix.draft as object), clientRef: undefined } : fixDraftOf(item);
     // One that was never sent stays here, not sent, until its form saves the changed one: nothing of it is lost by a sign-out or a closed app. It is marked
     // before its form has the draft, so an app that dies in between leaves no filled form beside an entry that still goes (issue #1741).
-    if (waiting) {
+    // A refused payment stays in the same way (issue #1829): nothing may be owed any more, and then its form does not open.
+    if (waiting || refusedPayment(item)) {
       busy.current = true;
       setNotChanged(false);
       const form = newIdempotencyKey();
       const begun = await offline?.engine.change(item.id, form).catch(() => undefined);
-      if (begun) await savesEnded(fix.draftName);
+      if (begun) await otherSaves();
       const kept = begun ? keepForFix(fix.draftName, draft, undefined, form) : null;
       // No room for the draft: the entry waits as it did.
       if (begun && kept === null) await offline?.engine.leaveAsItWas(item.id).catch(() => undefined);
@@ -269,7 +281,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
     const there = settled !== undefined || inItsShop();
     const back = there ? await takeOff('fixed') : undefined;
     // A save that began in the form meanwhile ends there first; the draft is in the tab, held.
-    if (back) await savesEnded(fix.draftName);
+    if (back) await otherSaves();
     busy.current = false;
     if (back) return open(true);
     dropHeldDraft(fix.draftName);
@@ -297,7 +309,7 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       {noCostAccess && !maybeRecorded && <p className="muted" data-testid="needs-cost-discard">Ask the owner to add this item, then Discard it here.</p>}
       {stalePrice && !maybeRecorded && !online && <p className="muted" data-testid="stale-price-online"><Reach>Fix it when the phone is back online: the price is then read again.</Reach></p>}
       {formInUse && <p role="alert">That form has other work in it. Save or clear it first, then tap {reused ? 'This is a new entry' : 'Fix'} again.</p>}
-      {stillSaving && <p role="alert">{`${item.entry?.kind === 'stocktake' ? 'Your count' : 'The last entry from that form'} is still being saved. Wait a moment, then tap ${reused ? 'This is a new entry' : 'Fix'} again.`}</p>}
+      {stillSaving && <p role="alert">{`${saving} is still being saved. Wait a moment, then tap ${reused ? 'This is a new entry' : 'Fix'} again.`}</p>}
       {notChanged && <p role="alert">{NOT_CHANGED_WORDS}</p>}
       {shopNot === 'gone' && (
         <p role="alert">
@@ -331,13 +343,13 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
       ) : (
         <div className={`cluster entry-actions${beingChanged(item) ? ' entry-actions-three' : ''}`}>
           {(fix || fixHere) && !noCostAccess && (
-            <button type="button" className="btn-sm" onClick={() => (reused ? setAskingNew(true) : void fixIt())}>
+            <button type="button" className="btn-sm" onClick={() => (reused && !beingChanged(item) ? setAskingNew(true) : void fixIt())}>
               {reused ? 'This is a new entry' : 'Fix'}
             </button>
           )}
-          {beingChanged(item) && <button type="button" className="btn-sm" onClick={() => void leave()}>{LEAVE_IT}</button>}
+          {beingChanged(item) && <button type="button" className="btn-sm" onClick={() => void leave()}>{leaveWords(item)}</button>}
           {/* While it may be recorded this is the only button there is, so no refusal takes it away: the next answer brings the others back. */}
-          {!waiting && (maybeRecorded || (!stalePrice && !noCostAccess && !reused)) && (
+          {!waiting && !beingChanged(item) && (maybeRecorded || (!stalePrice && !noCostAccess && !reused)) && (
             <button type="button" className="btn-sm" onClick={() => void offline?.engine.sendAgain(item.id)}>
               Send again
             </button>

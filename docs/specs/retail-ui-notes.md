@@ -2063,6 +2063,26 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   **When the page of the form is open already**, the form takes the place of what stood there: the line that the last one is saved, Saved on this
   phone, or the two buttons of a sale. Count stock and the price of an item open again with what the entry holds.
   When something was typed in the price form, it says "You now see the price change that you are fixing, in place of what you had typed."
+  **While a save of that form has no answer yet**, Fix does not open it. The entry says "The last entry from that form is still being saved. Wait a moment,
+  then tap Fix again." (a count: "Your count is still being saved. ..."), and the line goes when that save has ended. When the save began just after the
+  tap, the app's message says "The last entry from that form is still being saved. The one you are fixing opens after it.", and the form opens then (issue #1829).
+  **Fix never takes a payment off the list** (issue #1829): a refused payment of a sale, payment on account or repayment stays there, marked as being changed,
+  as one that waits does. The list says "Not recorded: ... You are changing this entry. It is not sent until you save the change.", with **Fix**, **Leave as it
+  was** and **Discard**. The note in its form says "You are changing a payment of UGX 300 that was not recorded. It is not sent until you save the change.",
+  with **Leave as it was**: it is then refused as before, and only **Send again** sends it. Saving puts the changed one in its place in one step.
+  A payment refused for when it was made (the phone's clock was behind, it was kept for too long, or the phone was never online before) is saved as an entry of
+  now, or it would be refused again. The note says "It will be saved as an entry of today.", or, when the form gives an earlier day, "It will be dated 7 Dec. Check
+  the date before you save it." After any other refusal the change keeps the time of the first one, with no such line.
+  **A payment that has no form** is named in the place of the form, with **Discard** ("Discard this payment?", **Discard it**, **Keep it**;
+  `offline/not-saved.tsx`): "A payment of UGX 300 (cash) is not saved. This sale owes nothing more." The page works it out each time from what is on the phone
+  and what is owed now, so it is the same in every tab and after the app was closed. A payment that is being changed does not count against what is owed. Other reasons:
+  "Another payment that waits on this phone covers what this sale owes."; on account, "This customer owes nothing more."; with customer accounts switched off,
+  "Payments are taken on one sale at a time now. Enter it again on its sale."; when the figures cannot be read, "It can be put right here once ... is read
+  again."; and for one whose form was closed, or is in another tab, "It is being changed, and its form is not open here. Tap Fix in the list of what waits to go on."
+  For what was only typed when the form closed: "The payment of UGX 300 (cash) you typed is not saved. This sale owes nothing more." One that was sent and has no
+  answer: "A payment of UGX 300 (cash) was sent and may already be recorded. Check the payments before you enter it again."
+  **Repay an advance**: after **Record another repayment** the form is empty; an advance chosen in it, or a waiting repayment opened by Fix, shows in it as
+  on that advance's own page (issue #1829). When that advance is repaid by now, the form says "The advance it is for is not one that still owes."
 - **What a change cannot keep is said first** (issue #1815). A payment of an earlier day on a sale counted when the buyer pays: "The money was taken on
   30 Dec. If you save the change, the payment is dated today. To keep the first day, tap Send as it was.", in the note at the top. Someone who may not
   enter earlier days reads after it "It must be sent today: tomorrow that day is too far back.", and for a day further back, in the place of both, "Send

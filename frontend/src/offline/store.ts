@@ -1,6 +1,6 @@
 import type { Me } from '../api/client';
 import type { Customer, Product } from '../api/retail';
-import { changedBy, discardedIn, mayLeave, neverSent, newItemRef, type OutboxItem } from './outbox';
+import { changedBy, discardedIn, mayChange, mayLeave, newItemRef, type OutboxItem } from './outbox';
 import type { SavedPriceList } from './price-lists';
 import type { ReadCache } from './read-cache';
 
@@ -113,7 +113,7 @@ function added(item: OutboxItem, all: OutboxItem[], signs: Signs = {}): { old?: 
   const ref = discardedIn(item, signs);
   if (ref) return { error: new DiscardedHere(ref) };
   const old = changedBy(all, item.id);
-  if (old ? !neverSent(old) : own) return { error: new WentMeanwhile('The entry was sent as it was.') };
+  if (old ? !mayChange(old) : own) return { error: new WentMeanwhile('The entry was sent as it was.') };
   // It makes the list after all.
   const { [listOf(item) ?? '']: _made, ...rest } = signs;
   const { [item.id]: _own, ...others } = old ? signed(rest, old, { how: 'fixed' }, all) : rest;

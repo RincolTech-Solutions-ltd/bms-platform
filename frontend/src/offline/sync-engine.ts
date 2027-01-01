@@ -1,4 +1,4 @@
-import { FORM_SLACK_MS, applyOutcome, beingChanged, formMayHold, classify, classifyEntry, dueAt, expired, inOrder, markDiscarded, mayLeave, changedBy, neverSent, newItemRef, nextToSend, requeue, sendable, usedBy, type OutboxEntry, type OutboxItem, type SendOutcome } from './outbox';
+import { FORM_SLACK_MS, applyOutcome, beingChanged, mayChange, formMayHold, classify, classifyEntry, dueAt, expired, inOrder, markDiscarded, mayLeave, changedBy, neverSent, newItemRef, nextToSend, requeue, sendable, usedBy, type OutboxEntry, type OutboxItem, type SendOutcome } from './outbox';
 import { SENT_FOR_MS } from '../app/tab-work';
 import { DiscardedHere, WentMeanwhile, type OfflineStore, type Settled, type SettledHow } from './store';
 import { ITEMS_SKIPPED_CODE, itemsSkipped } from './entries';
@@ -278,7 +278,7 @@ export class SyncEngine {
   }
 
   /**
-   * Its maker changes an entry that was never sent (issue #1741), in the form whose Idempotency-Key is `key`. It stays on the phone as it was, so it is
+   * Its maker changes an entry that was never sent (issue #1741), or a payment that was refused (issue #1829), in the form whose Idempotency-Key is `key`. It stays on the phone as it was, so it is
    * as safe as while it waited, and it is not sent until the form saves it or it is left as it was. False when it went, is used, or was taken off.
    */
   async change(id: string, key: string): Promise<boolean> {
@@ -286,7 +286,7 @@ export class SyncEngine {
     // Another tab may have made a sale of it.
     await this.load();
     const free = this.items.some((i) => i.id === id && i.entry && (beingChanged(i) || usedBy(i, this.items).length === 0));
-    const item = free ? await this.deps.store.changeItem(this.deps.scope, id, (now) => (neverSent(now) ? { ...now, fixing: [...(now.fixing ?? []), key] } : undefined)) : undefined;
+    const item = free ? await this.deps.store.changeItem(this.deps.scope, id, (now) => (mayChange(now) ? { ...now, fixing: [...(now.fixing ?? []), key] } : undefined)) : undefined;
     return this.changed(id, item);
   }
 
@@ -452,9 +452,16 @@ export class SyncEngine {
 
   /** A failed item sent again now, by its seller or because a manager asked. */
   async sendAgain(id: string): Promise<void> {
-    const item = await this.stillFailed(id);
-    if (!item) return;
-    await this.save(requeue(item, this.deps.now()));
+    if (!(await this.stillFailed(id))) return;
+    // In one step on the phone: one that is being changed, in any tab, is not sent (issue #1829).
+    const item = await this.deps.store.changeItem(this.deps.scope, id, (now) => (now.state === 'failed' && !beingChanged(now) ? requeue(now, this.deps.now()) : undefined));
+    if (!item) {
+      // Another tab was first: the list shows what it did, or says that the entry is gone.
+      if (await this.stillFailed(id)) await this.load();
+      return;
+    }
+    this.items = this.items.map((i) => (i.id === id ? item : i));
+    this.emit();
     await this.sync();
   }
 
