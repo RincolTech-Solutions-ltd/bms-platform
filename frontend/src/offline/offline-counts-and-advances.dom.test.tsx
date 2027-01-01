@@ -161,7 +161,8 @@ describe('Count stock with no network (issue #1055, ADR-154)', () => {
     expect(screen.queryByTestId('count-phone-review')).toBeNull();
     expect(screen.queryByText('System')).toBeNull();
     const [item] = offline?.engine.snapshot().items ?? [];
-    expect(item?.entry?.body).toMatchObject({ branch_id: branch, commit: true, acknowledged: [], lines: [{ product_id: 'p1', counted_qty: '8.000' }] });
+    // Issue #1874: no commit is asked for, so a right to save gained before it is sent brings the review back.
+    expect(item?.entry?.body).toMatchObject({ branch_id: branch, commit: false, acknowledged: [], lines: [{ product_id: 'p1', counted_qty: '8.000' }] });
     expect(online).not.toHaveBeenCalled();
   });
 

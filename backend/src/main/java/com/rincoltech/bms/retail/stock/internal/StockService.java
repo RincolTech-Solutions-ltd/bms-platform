@@ -572,8 +572,17 @@ class StockService {
                                 : " (" + m.qty().abs().stripTrailingZeros().toPlainString()
                                         + (m.qty().signum() < 0 ? " out)" : " in)"));
         List<String> theirs = moved.stream().filter(m -> !m.own()).map(named).toList();
+        // Issue #1874: a carried line is judged against its own first save too, which is a count and no sale.
         List<String> yours = moved.stream()
-                .filter(StockRepository.MovedSince::own)
+                .filter(m -> m.own() && m.sales())
+                .map(named)
+                .toList();
+        List<String> countedBefore = moved.stream()
+                .filter(m -> m.own() && m.counted())
+                .map(named)
+                .toList();
+        List<String> otherOwn = moved.stream()
+                .filter(m -> m.own() && !m.sales() && !m.counted())
                 .map(named)
                 .toList();
         // Review of #1059: said as it happened, so a counter whose own later sale arrived first knows to count again.
@@ -583,6 +592,12 @@ class StockService {
         }
         if (!yours.isEmpty()) {
             what.add("your own sale of " + firstNames(yours) + " made after the count reached the server first");
+        }
+        if (!countedBefore.isEmpty()) {
+            what.add("a count you saved earlier, of " + firstNames(countedBefore) + ", went in first");
+        }
+        if (!otherOwn.isEmpty()) {
+            what.add("your own entry of " + firstNames(otherOwn) + " reached the server first");
         }
         throw new ApiException(
                 HttpStatus.CONFLICT,

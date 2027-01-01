@@ -26,7 +26,7 @@ Count what is on the shelf and enter it. Nothing changes until the count is save
 
 > A count far from what the records hold is asked about first: tap **Confirm** if it is right, or **Change** to fix it.
 
-> Staff, branch managers and supervisors who may count but not save to stock tap **Send to the owner** instead. Their count says **Waiting for the owner** and stock does not change. Branch managers and supervisors see "In the app" too; Sales count without it.
+> Staff, branch managers and supervisors who may count but not save to stock tap **Send to the owner** instead. Their count says **Waiting for the owner** and stock does not change. If you were allowed to save counts after you opened the page, you see the difference first and tap **Save the count**. If the send ends in an error, tap it again: the same count is not sent twice. Branch managers and supervisors see "In the app" too; Sales count without it.
 
 > Counts waiting for you show on My stock and at the top of Count stock, for every branch you approve. On a phone they are one row: tap it to see them. Each shows the branch, who counted, when and how many items differ. Tap **Open** to see each item: what the app holds, what was counted, the difference and who counted it. For each item that differs choose **Use the count** or **Keep the app number**, then tap **Approve** to update stock for the items you took. Each item says what it does to today's stock, for example "Takes away 2 from today's stock". If an item was counted again or moved since, it keeps the app number: check it and tap **Approve** again. Tap **Send back** and write a note to have it counted again; the person who counted sees your note at the top of Count stock.
 

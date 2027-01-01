@@ -388,7 +388,10 @@ class RetailOfflineCountsAndAdvancesIT extends IntegrationTest {
                 .contains("CNT-SOAP8")
                 .contains("CNT-SALT8")
                 .contains("(in and out)")
-                .doesNotContain("(0");
+                .doesNotContain("(0")
+                // Issue #1874: the first save is a count, so it is said as one, never as a sale.
+                .contains("a count you saved earlier, of CNT-SALT8 (in and out), CNT-SOAP8 (in and out), went in first")
+                .doesNotContain("your own sale of");
         assertThat(balance(soap)).isEqualByComparingTo("10");
         assertThat(balance(salt)).isEqualByComparingTo("10");
         assertThat(counts()).isEqualTo(before);

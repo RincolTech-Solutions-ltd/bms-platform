@@ -41,7 +41,7 @@ import { UnfinishedCounts, savingCount, unfinishedKey } from './unfinished-count
 import { NextSteps, mayCountAt } from './next-steps';
 import { branchLabel } from '../../../auth/branch';
 import { COUNT_FIX_DRAFT, PHONE_REVIEW, PHONE_REVIEW_WORDS, carriedWindows, changeWords, clearCount, countChanges, countKey, keptCountBody, mergeCounts, recountNamed, otherTabWords, phoneReview, readCount, savedAt, saveWords, setCountChanges, useCountSave, whenSaved, type CountFix, type CountState, type CountWindow } from './count-save-state';
-import { countSaves, forgetSave, keepSave, markSave, stillThere, typedAt, wentIn, type CountSave } from './count-saves';
+import { countSaves, forgetSave, keepSave, markSave, stillThere, typedAt, unsettledSend, wentIn, type CountSave } from './count-saves';
 import { useOnScreen } from '../../../app/ui/edit-form';
 import { useStillHere } from '../../../app/ui/still-here';
 import { formMayHold } from '../../../offline/outbox';
@@ -507,7 +507,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       const ids = [...valid.map((l) => l.product_id), ...Object.keys(totals).filter(keptAtApp)];
       const taken = { at: typedAt(saveKey, ids), items: valid.length };
       reviewMark.current = saving.heardCommit();
-      const found = await askSaves(true);
+      // Issue #1874: the same numbers sent to the owner before with no answer that settled it are that send again, under its key.
+      const again = commits ? undefined : unsettledSend(saveKey, taken.at);
+      const found = await askSaves(true, again);
       if (found || markMoved()) {
         // Found by the sheet's own question, or by another tab: these numbers have gone in. Only a tab that has not heard of it has to say so.
         if (saving.catchUp() && !found) show(CHANGED_ELSEWHERE, 'info');
@@ -521,7 +523,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       const lastSeen = lastOnline(offline?.catalogue?.pricesAsOf);
       const now = { occurred_at: new Date(businessNow()).toISOString(), ...(lastSeen ? { online_as_of: lastSeen } : {}) };
       savingNow.current = { ...taken, ...(now.online_as_of ? { window: { ...now, online_as_of: now.online_as_of } } : {}) };
-      phoneKey.current = newIdempotencyKey();
+      phoneKey.current = again ?? newIdempotencyKey();
+      resending.current = again ?? null;
       reviewedAt.current = null;
       // Issue #1055 (ADR-154): offline the difference is worked out on the phone, against its copy of the sheet; nothing is
       // sent until Save the count keeps the whole count.
@@ -580,6 +583,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   const savingNow = useRef<CountSave>({ at: {}, items: 0 });
   // One key for one review on the phone, so Save the count tapped again after an answer that says nothing is the same count.
   const phoneKey = useRef('');
+  /** The key of a send to the owner that goes again as it was (issue #1874). */
+  const resending = useRef<string | null>(null);
   const keyOfPhone = () => (changing && fixKey ? fixKey : phoneKey.current || newIdempotencyKey());
   /** Whether the box of an item still holds the number that `from` sent for it. */
   const stillSent = (from: Stocktake) => {
@@ -597,9 +602,10 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
    * What became of the saves without an answer: the numbers of one that went in leave the sheet, and that is said. With `deciding`, before the same
    * numbers go again, one that did not go in is ended on the server, so it never goes in later; the numbers of one that cannot be asked about keep the
    * time they were counted, so the server judges them against whatever moved since, the first save included (ADR-154). True when the numbers must
-   * not go now: a save went in, also when somebody else took its numbers off the sheet meanwhile, or is still on its way.
+   * not go now: a save went in, also when somebody else took its numbers off the sheet meanwhile, or is still on its way. `resending`: the save
+   * that goes again under its own key, which needs no time of its own (issue #1874).
    */
-  const askSaves = async (deciding: boolean): Promise<boolean> => {
+  const askSaves = async (deciding: boolean, resending?: string): Promise<boolean> => {
     let gone = false;
     for (const [id, save] of Object.entries(countSaves(saveKey))) {
       if (!save.sent) continue;
@@ -634,8 +640,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         // It never goes in, so its numbers need its time no more.
         for (const item of Object.keys(save.at)) if (sameWindow(carried.current[item], save.window)) delete carried.current[item];
         forgetSave(saveKey, id);
-      } else if (became === 'unknown' && deciding) {
-        if (!save.window) throw new Error(NEVER_ONLINE);
+      } else if (became === 'unknown' && deciding && id !== resending) {
+        // Issue #1874: a phone that has been online was not told to connect; it did not know the time of its last contact when it sent.
+        if (!save.window) throw new Error(lastOnline(offline?.catalogue?.pricesAsOf) || !entries.offlineMode ? NO_TIME : NEVER_ONLINE);
         for (const item of stillThere(saveKey, save)) carried.current[item] ??= save.window;
       }
     }
@@ -766,13 +773,19 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // count's do; Fix of a refusal brings them back.
   // success-screen: Saved on this phone (kept), or Stock updated for N items (sent at once), replaces the review
   const keep = useMutation({
-    meta: { success: (answer: Stocktake | Kept) => (isKept(answer) ? keptWords(answer.kept) : answer.status === 'waiting' ? ownerWords(answer) : stockWords(answer.lines?.length ?? 0)), what: 'The stock count', key: (sent: { key: string }) => sent.key },
+    meta: { success: (answer: Stocktake | Kept) => (isKept(answer) ? keptWords(answer.kept) : answer.status === 'waiting' ? ownerWords(answer) : answer.status === 'draft' ? null : stockWords(answer.lines?.length ?? 0)), what: 'The stock count', key: (sent: { key: string }) => sent.key },
     mutationFn: ({ acknowledged, from, key }: { acknowledged: string[]; from: Stocktake; key: string }) => {
       const lines = (from.lines ?? []).map((l) => {
         const since = carried.current[l.product_id ?? ''];
         return { product_id: l.product_id ?? '', counted_qty: l.counted_qty ?? '0', ...(since ? { since } : {}) };
       });
-      const body = keptCountBody(branchId, lines, acknowledged);
+      // Issue #1874: a send to the owner that no answer settled goes again with the body it had, under its key, and with the time it was sent, which
+      // the key leaves out: answered as it was if it went in, judged from then if not. Someone who may not save asks for no commit, so a right
+      // gained since the page opened brings the review back rather than saving unseen.
+      const before = key === resending.current ? countSaves(saveKey)[key] : undefined;
+      const resent = before?.phone && before.sent && before.body ? before : undefined;
+      const body = resent?.body ?? keptCountBody(branchId, lines, acknowledged, commits);
+      const sentAt = resent ? resent.offline ?? resent.window ?? null : reviewedAt.current;
       const counted = new Set(lines.map((l) => l.product_id));
       const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => counted.has(id)));
       const fix: CountFix = {
@@ -782,10 +795,10 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         ...(reviewedAt.current?.online_as_of ? { onlineAsOf: reviewedAt.current.online_as_of } : {}),
         since: Object.fromEntries(lines.flatMap((l) => (l.since ? [[l.product_id, l.since]] : []))),
       };
-      keepSave(saveKey, key, { ...savingNow.current, sent: true, phone: true });
+      if (!resent) keepSave(saveKey, key, { ...savingNow.current, sent: true, phone: true, body, ...(sentAt ? { offline: sentAt } : {}) });
       return entries.save(
-        { kind: 'stocktake', body, key, branchId, ...(reviewedAt.current ? { madeAt: new Date(reviewedAt.current.occurred_at), ...(reviewedAt.current.online_as_of ? { onlineAsOf: reviewedAt.current.online_as_of } : {}) } : {}), detail: `${lines.length} ${lines.length === 1 ? 'item' : 'items'}`, fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: fix } },
-        () => retail.createStocktake({ ...body, ...(reviewedAt.current ? { offline: reviewedAt.current } : {}) } as unknown as Parameters<typeof retail.createStocktake>[0], key),
+        { kind: 'stocktake', body, key, branchId, ...(sentAt ? { madeAt: new Date(sentAt.occurred_at), ...(sentAt.online_as_of ? { onlineAsOf: sentAt.online_as_of } : {}) } : {}), detail: `${lines.length} ${lines.length === 1 ? 'item' : 'items'}`, fix: { to: '/staff/retail/stocktake', draftName: COUNT_FIX_DRAFT, draft: fix } },
+        () => retail.createStocktake({ ...body, ...(sentAt ? { offline: sentAt } : {}) } as unknown as Parameters<typeof retail.createStocktake>[0], key),
       ).catch((e: unknown) => {
         if (refusedForCertain(e)) forgetSave(saveKey, key);
         throw e;
@@ -805,6 +818,17 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       setDraft(null);
     },
     onSuccess: (answer, { from, key }) => {
+      // Issue #1874: they may save the count now, which they could not when the page opened. Nothing was saved: the count is open on the server,
+      // and they review it as anyone who saves does. Its numbers stay on the sheet until it is saved.
+      if (!isKept(answer) && answer.status === 'draft') {
+        forgetSave(saveKey, key);
+        keepSave(saveKey, answer.id ?? '', savingNow.current);
+        madeHere.current.add(answer.id ?? '');
+        reviewedAt.current = null;
+        commit.reset();
+        setDraft(answer);
+        return;
+      }
       const t = wentIn(saveKey, key, onScreen());
       saving.committed(t);
       changes(null);
@@ -929,7 +953,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
           saving.catchUp();
           setDraft(null);
           show(CHANGED_ELSEWHERE, 'info');
-        }} units={units} packs={packOf} saveLabel={commits ? undefined : SEND_TO_OWNER} />
+        }} units={units} packs={packOf} saveLabel={commits || draft.id !== PHONE_REVIEW ? undefined : SEND_TO_OWNER} />
         <Problem error={commit.error ?? keep.error} />
         {draft.status === 'draft' && !commit.isPending && !keep.isPending && <button type="button" onClick={backToCount}>Back to the count</button>}
       </>
@@ -1262,6 +1286,8 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
  */
 /** Review of #1059, round 4: a phone never online with this app cannot say when it last was, so a count is not judged. */
 export const NEVER_ONLINE = 'This phone has not been online with this app yet, so the count cannot be reviewed here. Connect once, then review the difference.';
+/** Issue #1874: said to a phone that has been online, about a count that got no answer and was sent before the phone knew when it was last online. */
+export const NO_TIME = 'Your last count got no answer, and this phone did not note when it was counted, so it cannot be sent again. Tap Start again, then count again.';
 
 export const COUNT_OFFLINE_BEFORE =
   'You are offline. Your counts are kept on this phone as you type them. Review the difference and save the count here: it is kept on this phone and saved when the phone is back online.';

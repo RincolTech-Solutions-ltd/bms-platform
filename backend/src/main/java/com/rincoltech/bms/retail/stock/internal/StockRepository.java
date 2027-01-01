@@ -609,7 +609,11 @@ class StockRepository {
     // ---- Stock-takes -------------------------------------------------------------------
 
     /** A counted item someone else moved since a count kept on the phone was made: its name and the net quantity moved. */
-    record MovedSince(String code, String description, BigDecimal qty, boolean own) {}
+    /**
+     * {@code counted}: a count is among the movements, such as the first save of the same count (issue #1874); {@code sales}:
+     * every one of them is a sale.
+     */
+    record MovedSince(String code, String description, BigDecimal qty, boolean own, boolean counted, boolean sales) {}
 
     /**
      * Issue #1055 (ADR-154): the items among {@code productIds} whose stock at {@code branchId} moved, net of what came back,
@@ -645,7 +649,9 @@ class StockRepository {
             return List.of();
         }
         return jdbc.sql("""
-                        SELECT p.code, p.description, sum(m.qty) AS qty, (m.recorded_by = :by) IS TRUE AS own
+                        SELECT p.code, p.description, sum(m.qty) AS qty, (m.recorded_by = :by) IS TRUE AS own,
+                               bool_or(m.source_type = 'retail.stocktake') AS counted,
+                               bool_and(m.source_type = 'retail.sale') AS sales
                         FROM retail_stock_movements m
                         JOIN retail_products p ON p.id = m.product_id
                         WHERE m.branch_id = :branch AND m.product_id = ANY(:ids)
@@ -667,7 +673,13 @@ class StockRepository {
                 .param("by", by)
                 .param("carried", carried)
                 .query((rs, n) ->
-                        new MovedSince(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getBoolean(4)))
+                        new MovedSince(
+                                rs.getString(1),
+                                rs.getString(2),
+                                rs.getBigDecimal(3),
+                                rs.getBoolean(4),
+                                rs.getBoolean(5),
+                                rs.getBoolean(6)))
                 .list();
     }
 
