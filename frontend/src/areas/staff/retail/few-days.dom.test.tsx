@@ -1,0 +1,368 @@
+// @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { useState, type ReactElement } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { takeDays } from '../../../app/ui/days-kit';
+import { mockMe } from '../../../api/retail-mock';
+import { salesByLevels } from '../../../test-utils/sales-levels';
+import { StaffContext } from '../context';
+import { RecordsByShop, type RecordLike } from './cash-ui';
+import { CashDays } from './cash-summary';
+import { writeDrillPath } from './drill-ui';
+import { REPAYMENT_ORDER, EXPENSE_ORDER, writeChainOf, writeView, type CashLevel, type CashList } from './list-chain-state';
+import { writeChain } from './sales-chain-state';
+import { keep } from './remembered';
+
+// Issue #1837: on the 1st of a month "Last 7 days" opened on today alone, and the other days were three taps away. Few days (up to 31) are
+// the days themselves, newest first, on every list that opens by levels. Fabricated shops, names and amounts.
+
+configure({ asyncUtilTimeout: 5000 });
+vi.setConfig({ testTimeout: 20_000 });
+
+interface Row { day: string; seller: string; category: string; item: string; supplier: string; amount: number }
+interface Ask { level: string; chain?: string[]; from?: string; to?: string; sellerId?: string; supplierId?: string; categoryId?: string; itemId?: string }
+
+/** One record on each of these days. */
+const DAYS = ['2027-01-01', '2026-12-31', '2026-12-30', '2026-12-29', '2026-12-28', '2026-12-27', '2026-12-26', '2026-12-10', '2026-12-02', '2026-12-01', '2026-11-20'];
+let data: Row[] = [];
+const asked: Ask[] = [];
+/** The server's own grouping, in short: the groups of one level under what was opened above it. */
+const groups = async (q: Ask) => {
+  asked.push(q);
+  if (q.from && q.to && q.from > q.to) throw new Error('The first day is after the last day.');
+  const key = (r: Row) => ({ branch: 'b1', year: r.day.slice(0, 4), month: r.day.slice(0, 7), day: r.day, seller: r.seller, supplier: r.supplier, category: r.category, item: r.item, variant: r.item })[q.level] ?? '';
+  const last = (m: string) => `${m}-${new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 0)).getUTCDate()}`;
+  const period = (k: string) => (q.level === 'year' ? { from: `${k}-01-01`, to: `${k}-12-31` } : q.level === 'month' ? { from: `${k}-01`, to: last(k) } : q.level === 'day' ? { from: k, to: k } : {});
+  const sums = new Map<string, { n: number; total: number }>();
+  for (const r of data) {
+    if ((q.from && r.day < q.from) || (q.to && r.day > q.to) || (q.sellerId && r.seller !== q.sellerId) || (q.supplierId && r.supplier !== q.supplierId) || (q.categoryId && r.category !== q.categoryId) || (q.itemId && r.item !== q.itemId)) continue;
+    const at = sums.get(key(r)) ?? { n: 0, total: 0 };
+    sums.set(key(r), { n: at.n + 1, total: at.total + r.amount });
+  }
+  const items = [...sums].sort(([a], [b]) => b.localeCompare(a)).map(([k, s]) => ({ key: k, label: k, ...period(k), total_minor: s.total, cost_minor: s.total, sales_count: s.n, purchases_count: s.n, records_count: s.n, used_count: s.n }));
+  return { group_by: q.level, levels: q.chain ?? [q.level], currency: 'UGX', has_more: false, items };
+};
+
+vi.mock('@tanstack/react-router', async (original) => {
+  const real = await original<typeof import('@tanstack/react-router')>();
+  return { ...real, useNavigate: () => vi.fn(), Link: ({ children, to }: { children: unknown; to: string }) => <a href={to}>{children as never}</a> };
+});
+vi.mock('../../../api/retail', async (original) => {
+  const real = await original<typeof import('../../../api/retail')>();
+  const none = async () => ({ items: [] });
+  return {
+    ...real,
+    retail: {
+      ...real.retail, salesSummary: (q: Ask) => groups(q), purchasesSummary: (q: Ask) => groups(q), usageSummary: (q: Ask) => groups(q),
+      listSales: none, listPurchases: none, usageHistory: none, listSuppliers: async () => [], listProducts: async () => [],
+    },
+  };
+});
+
+const { AllSales } = await import('./sales');
+const { RestocksPage } = await import('./restocks');
+const { UsageHistoryPage } = await import('./usage-history');
+
+const me = mockMe('admin');
+const user = me.user_id ?? 'staff';
+const shop = me.branches?.[0]?.id ?? '';
+const SEVEN = ['Friday 1 Jan', 'Thu 31 Dec 2026', 'Wed 30 Dec 2026', 'Tue 29 Dec 2026', 'Mon 28 Dec 2026', 'Sun 27 Dec 2026', 'Sat 26 Dec 2026'];
+
+const inApp = (node: ReactElement, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) => (
+  <QueryClientProvider client={client}><StaffContext.Provider value={{ me, branch: shop }}>{node}</StaffContext.Provider></QueryClientProvider>
+);
+const titles = () => [...document.querySelectorAll('.rt-drill-list .list-row-title')].map((t) => t.textContent ?? '');
+const shows = (...rows: string[]) => waitFor(() => expect(titles()).toEqual(rows));
+const row = (name: string) => [...document.querySelectorAll('.rt-drill-list .list-row')].find((r) => r.querySelector('.list-row-title')?.textContent === name) as HTMLElement;
+const crumbs = () => {
+  const nav = screen.queryByRole('navigation', { name: 'Where you are' });
+  return nav ? within(nav).getAllByRole('listitem').map((li) => li.textContent) : [];
+};
+const drill = () => (JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]') as [string, string][]).at(-1)?.[0] ?? '';
+const still = () => act(() => new Promise<void>((done) => { setTimeout(done, 120); }));
+const go = async (way: 'back' | 'forward') => {
+  window.history[way]();
+  await still();
+};
+/** The address as another person's link, or this one's own from before: the levels with the year and the month. */
+const linkTo = (path: [string, string][], rest = '') => {
+  let parent = '';
+  const whole = path.map(([step, label]) => [(parent = `${parent}/${step}`), label]);
+  return `/?drill=${encodeURIComponent(JSON.stringify(whole))}${rest}`;
+};
+const at = (day: string) => vi.setSystemTime(new Date(`${day}T09:00:00Z`));
+let entry = 0;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  at('2027-01-01');
+  localStorage.clear();
+  asked.length = 0;
+  data = DAYS.map((day, i) => ({ day, seller: i % 2 ? 'Test Seller 02' : 'Test Seller 01', category: 'Test Cables', item: 'Test Cable 2m', supplier: 'Test Supplier 01', amount: 1000 * (i + 1) }));
+  // Every test on an entry of its own, so Back never lands on a place of the test before.
+  window.history.pushState({ __TSR_index: (entry += 1) * 100 }, '', '/');
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+/** The pages that ask the server level by level, opened on their levels with these days. */
+const PAGES: { name: string; open: (days: string) => ReactElement; order: string[] }[] = [
+  { name: 'All sales', order: ['day', 'seller', 'category', 'item'], open: (days) => { salesByLevels(me); keep(user, 'sales.days', days); return <AllSales />; } },
+  { name: 'Past purchases', order: ['day', 'supplier', 'category', 'item'], open: (days) => { writeView(user, 'restocks', 'grouped'); keep(user, 'restocks.days', days); return <RestocksPage />; } },
+];
+
+describe.each(PAGES)('$name on the 1st of January', ({ open, order }) => {
+  it('lists the last 7 days at once, newest first, across the turn of the year', async () => {
+    render(inApp(open('Last 7 days')));
+    await shows('All', ...SEVEN);
+    expect(crumbs()).toEqual([]);
+    expect(row('All').textContent).toContain('UGX 28,000');
+    expect(asked.filter((q) => q.level === 'day').at(-1)).toMatchObject({ chain: order, from: '2026-12-26', to: '2027-01-01' });
+    // One tap to a day, and Back returns to the seven days.
+    fireEvent.click(row('Wed 30 Dec 2026'));
+    await waitFor(() => expect(crumbs()).toEqual(['All', 'Wed 30 Dec 2026']));
+    expect(drill()).toBe('/day:2026-12-30');
+    await still();
+    expect(asked.at(-1)).toMatchObject({ from: '2026-12-30', to: '2026-12-30' });
+    await go('back');
+    await shows('All', ...SEVEN);
+    await go('forward');
+    expect(crumbs()).toEqual(['All', 'Wed 30 Dec 2026']);
+  });
+
+  it('keeps the year and the month for longer days', async () => {
+    render(inApp(open('Every day')));
+    await shows('All', '2027', '2026');
+  });
+
+  it('one day chosen asks for no day again', async () => {
+    render(inApp(open('Today')));
+    await waitFor(() => expect(titles()).toHaveLength(2));
+    expect(titles()).not.toContain('Friday 1 Jan');
+    expect(asked.filter((q) => q.chain?.length === order.length - 1).at(-1)).toMatchObject({ chain: order.slice(1), from: '2027-01-01', to: '2027-01-01' });
+  });
+});
+
+describe('All sales: a place from before', () => {
+  const YEAR: [string, string] = ['year:2026', '2026'];
+  const MONTH: [string, string] = ['month:2026-12', 'December 2026'];
+  const SELLER: [string, string] = ['seller:Test Seller 02', 'Test Seller 02'];
+  const week = '&by=levels&days=2026-12-26~2027-01-01';
+
+  it('a link to a day by year and month opens that day, in the address too', async () => {
+    window.history.replaceState({ __TSR_index: entry * 100 }, '', linkTo([YEAR, MONTH, SELLER, ['day:2026-12-31', 'Thursday 31 December 2026']], week));
+    render(inApp(<AllSales />));
+    await shows('Test Cables');
+    expect(crumbs()).toEqual(['All', 'Thursday 31 December 2026', 'Test Seller 02']);
+    await waitFor(() => expect(drill()).toBe('/day:2026-12-31/seller:Test Seller 02'));
+    expect(asked.at(-1)).toMatchObject({ from: '2026-12-31', to: '2026-12-31', sellerId: 'Test Seller 02' });
+  });
+
+  it('a link to a month is the days', async () => {
+    window.history.replaceState({ __TSR_index: entry * 100 }, '', linkTo([YEAR, MONTH], week));
+    render(inApp(<AllSales />));
+    await shows('All', ...SEVEN);
+    await waitFor(() => expect(drill()).toBe(''));
+    expect(crumbs()).toEqual([]);
+  });
+
+  it('a remembered place opens the same, and Back from it is the days', async () => {
+    const path = new Map([['/year:2026', '2026'], ['/year:2026/month:2026-12', 'December 2026'], ['/year:2026/month:2026-12/day:2026-12-30', 'Wednesday 30 December 2026']]);
+    writeChain(user, 'all', ['year', 'month', 'day', 'item']);
+    writeDrillPath(user, 'all', path);
+    salesByLevels(me);
+    keep(user, 'sales.days', 'Last 7 days');
+    render(inApp(<AllSales />));
+    await waitFor(() => expect(crumbs()).toEqual(['All', 'Wednesday 30 December 2026']));
+    await still();
+    expect(drill()).toBe('/day:2026-12-30');
+    await go('back');
+    await shows('All', ...SEVEN);
+  });
+
+  it('with the days made longer an opened day stays open, under its year and month', async () => {
+    writeChain(user, 'all', ['year', 'month', 'day', 'item']);
+    salesByLevels(me);
+    keep(user, 'sales.days', 'Last 7 days');
+    render(inApp(<AllSales />));
+    await shows('All', ...SEVEN);
+    fireEvent.click(row('Wed 30 Dec 2026'));
+    await waitFor(() => expect(crumbs()).toHaveLength(2));
+    takeDays('Every day');
+    await waitFor(() => expect(crumbs()).toEqual(['All', '2026', 'December 2026', 'Wed 30 Dec 2026']));
+    await still();
+    expect(drill()).toBe('/year:2026/month:2026-12/day:2026-12-30');
+    // The days are a step of their own: one Back is the seven days with the day open, the next the seven days.
+    await go('back');
+    expect(crumbs()).toEqual(['All', 'Wed 30 Dec 2026']);
+    await go('back');
+    await shows('All', ...SEVEN);
+  });
+
+  it('by salesperson the days come under each person', async () => {
+    writeChain(user, 'all', ['seller', 'branch', 'year', 'month', 'day', 'category', 'item']);
+    salesByLevels(me);
+    keep(user, 'sales.days', 'Last 7 days');
+    render(inApp(<AllSales />));
+    await shows('All', 'Test Seller 02', 'Test Seller 01');
+    fireEvent.click(row('Test Seller 01'));
+    await shows('All', 'Friday 1 Jan', 'Wed 30 Dec 2026', 'Mon 28 Dec 2026', 'Sat 26 Dec 2026');
+  });
+});
+
+describe('Past usage', () => {
+  it('opens its last 30 days as days, and a month opened in longer days becomes them', async () => {
+    render(inApp(<UsageHistoryPage />));
+    await shows('All', ...SEVEN, 'Thu 10 Dec 2026');
+    takeDays('Every day');
+    await shows('All', '2027', '2026');
+    await still();
+    fireEvent.click(row('2026'));
+    await shows('All', 'December 2026', 'November 2026');
+    fireEvent.click(row('December 2026'));
+    await waitFor(() => expect(crumbs()).toEqual(['All', '2026', 'December 2026']));
+    takeDays('Last 7 days');
+    await shows('All', ...SEVEN);
+    await still();
+    expect(drill()).toBe('');
+    expect(crumbs()).toEqual([]);
+    expect(asked.filter((q) => q.from && q.to && q.from > q.to)).toEqual([]);
+  });
+});
+
+type Entry = RecordLike & { amount: number };
+const entries = (): Entry[] => data.map((r, i) => ({ id: `r${i}`, branch_id: shop, business_date: r.day, by_name: 'Test Seller 01', amount: r.amount }));
+
+function Cash({ list, from, to, levels, rows = entries(), report }: { list: CashList; from: string; to: string; levels?: readonly CashLevel[]; rows?: Entry[]; report?: boolean }) {
+  return (
+    <RecordsByShop<Entry>
+      rows={rows} empty="Nothing" what="record" list={list} levels={levels} range={{ from, to }} fromTop={report}
+      figures={{ amount: (r) => r.amount, category: () => ({ id: 'c1', name: 'Test Lunch' }), person: () => ({ id: 'u1', name: 'Test Person' }) }}
+      renderRow={(r) => <li key={r.id} data-testid="record">{r.business_date}</li>}
+    />
+  );
+}
+const records = () => screen.queryAllByTestId('record').map((r) => r.textContent);
+
+describe('the cash lists', () => {
+  const LISTS: [CashList, readonly CashLevel[] | undefined][] = [['bankings', undefined], ['savings', undefined], ['withdrawals', undefined], ['advances', undefined], ['expenses', EXPENSE_ORDER], ['expensesReport', EXPENSE_ORDER]];
+
+  it.each(LISTS)('%s: seven days at once on 1 January, one tap to a day, Back to the seven', async (list, levels) => {
+    render(inApp(<Cash list={list} levels={levels} from="2026-12-26" to="2027-01-01" report={list === 'expensesReport'} />));
+    await shows('All', ...SEVEN);
+    expect(crumbs()).toEqual([]);
+    expect(row('All').textContent).toContain('UGX 28,000');
+    fireEvent.click(row('Thu 31 Dec 2026'));
+    expect(crumbs()).toEqual(['All', 'Thu 31 Dec 2026']);
+    if (!levels) expect(records()).toEqual(['2026-12-31']);
+    await go('back');
+    await shows('All', ...SEVEN);
+    await go('forward');
+    expect(crumbs()).toEqual(['All', 'Thu 31 Dec 2026']);
+  });
+
+  it('repayments have their days under each person', async () => {
+    render(inApp(<Cash list="repayments" levels={REPAYMENT_ORDER} from="2026-12-26" to="2027-01-01" />));
+    // One person: opened, as before.
+    await shows('All', ...SEVEN);
+    expect(crumbs()).toEqual(['All', 'Test Person']);
+    fireEvent.click(row('Thu 31 Dec 2026'));
+    expect(records()).toEqual(['2026-12-31']);
+  });
+
+  it('31 days are days, 32 days are the newest month', async () => {
+    const { unmount } = render(inApp(<Cash list="bankings" from="2026-12-02" to="2027-01-01" />));
+    await shows('All', ...SEVEN, 'Thu 10 Dec 2026', 'Wed 2 Dec 2026');
+    unmount();
+    window.history.pushState({ __TSR_index: entry * 100 + 50 }, '', '/');
+    render(inApp(<Cash list="bankings" from="2026-12-01" to="2027-01-01" />));
+    await waitFor(() => expect(crumbs().slice(0, 3)).toEqual(['All', '2027', 'January 2027']));
+  });
+
+  it('one day chosen is its records; one day with records in the chosen days is still a list of days, said once', async () => {
+    data = data.slice(0, 1);
+    const { unmount } = render(inApp(<Cash list="bankings" from="2027-01-01" to="2027-01-01" />));
+    expect(records()).toEqual(['2027-01-01']);
+    unmount();
+    window.history.pushState({ __TSR_index: entry * 100 + 50 }, '', '/');
+    render(inApp(<Cash list="bankings" from="2026-12-26" to="2027-01-01" />));
+    await shows('Friday 1 Jan');
+    expect(records()).toEqual([]);
+  });
+
+  it('days that arrive late join the list, and an opened day stays open', async () => {
+    let arrive: (rows: Entry[]) => void = () => undefined;
+    function Late() {
+      const [rows, setRows] = useState(() => entries().slice(0, 2));
+      arrive = setRows;
+      return <Cash list="bankings" rows={rows} from="2026-12-26" to="2027-01-01" />;
+    }
+    render(inApp(<Late />));
+    await shows('All', 'Friday 1 Jan', 'Thu 31 Dec 2026');
+    act(() => arrive(entries().slice(0, 4)));
+    await shows('All', ...SEVEN.slice(0, 4));
+    fireEvent.click(row('Thu 31 Dec 2026'));
+    act(() => arrive(entries()));
+    await still();
+    expect(records()).toEqual(['2026-12-31']);
+    await go('back');
+    await shows('All', ...SEVEN);
+  });
+
+  it('a month open in longer days is the days themselves once few are chosen, and Back never meets the same screen twice', async () => {
+    let choose: (days: [string, string]) => void = () => undefined;
+    function Days() {
+      const [[from, to], set] = useState<[string, string]>(['2026-10-01', '2027-01-01']);
+      choose = set;
+      return <Cash list="expensesReport" from={from} to={to} report levels={EXPENSE_ORDER} />;
+    }
+    render(inApp(<Days />));
+    await shows('All', '2027', '2026');
+    const top = (window.history.state as { __TSR_index?: number }).__TSR_index;
+    fireEvent.click(row('2026'));
+    fireEvent.click(row('December 2026'));
+    await waitFor(() => expect(crumbs()).toEqual(['All', '2026', 'December 2026']));
+    act(() => choose(['2026-12-26', '2027-01-01']));
+    await shows('All', ...SEVEN);
+    await still();
+    await still();
+    expect(drill()).toBe('');
+    expect((window.history.state as { __TSR_index?: number }).__TSR_index).toBe(top);
+  });
+
+  it('an address with a closed month opens the days, and one with a day inside opens it', async () => {
+    window.history.replaceState({ __TSR_index: entry * 100 }, '', linkTo([['year:2026', '2026'], ['month:2026-11', 'November 2026']]));
+    const { unmount } = render(inApp(<Cash list="bankings" from="2026-12-26" to="2027-01-01" />));
+    await shows('All', ...SEVEN);
+    await still();
+    expect(drill()).toBe('');
+    unmount();
+    window.history.pushState({ __TSR_index: entry * 100 + 50 }, '', linkTo([['year:2026', '2026'], ['month:2026-12', 'December 2026'], ['day:2026-12-30', 'Wednesday 30 December 2026']]));
+    render(inApp(<Cash list="bankings" from="2026-12-26" to="2027-01-01" />));
+    expect(records()).toEqual(['2026-12-30']);
+    await waitFor(() => expect(drill()).toBe('/day:2026-12-30'));
+  });
+
+  it('a person who saved their own order still has it', async () => {
+    writeChainOf(user, 'expenses', ['category', 'year', 'month', 'day']);
+    render(inApp(<Cash list="expenses" levels={EXPENSE_ORDER} from="2026-12-26" to="2027-01-01" />));
+    await shows('All', ...SEVEN);
+    expect(crumbs()).toEqual(['All', 'Test Lunch']);
+    expect(localStorage.getItem(`bms.listChain.expenses.${user}`)).toBe(JSON.stringify(['category', 'year', 'month', 'day']));
+  });
+});
+
+describe('the Cash book over some days', () => {
+  it('is those days, newest first, on 1 January', async () => {
+    const rows = DAYS.slice(0, 7).map((business_date) => ({ branch_id: shop, business_date, ledger_basis: true, cash_takings_minor: 1000, cash_expected_minor: 1000, opening_minor: 0, closing_minor: 1000, other_movements_minor: 0 }));
+    render(inApp(<CashDays rows={rows} range={{ from: '2026-12-26', to: '2027-01-01' }} />));
+    await shows('All', ...SEVEN);
+    fireEvent.click(row('Sat 26 Dec 2026'));
+    await waitFor(() => expect(document.querySelector('.cash-day')).toBeTruthy());
+    await go('back');
+    await shows('All', ...SEVEN);
+  });
+});
