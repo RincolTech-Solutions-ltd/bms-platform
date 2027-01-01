@@ -561,7 +561,7 @@
 
 /* Beside the days and By shop a phone has no room for a third word: the title would stand alone on a row and a record less be seen. */
 @media (max-width: 719px) {
-  .page-title:has([data-tour='days-or-steps']) .lh-filter-word {
+  .page-title:has([data-tour='days-or-steps']) :is(.lh-filter-word, .report-tool-word) {
     display: none;
   }
 }

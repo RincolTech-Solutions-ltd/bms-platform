@@ -1736,8 +1736,8 @@ describe('a control that says its word', () => {
     expect(exporting).toContain('<span className="report-tool-word">Export</span>');
     expect(text('app/ui/ListHeader.tsx')).toContain('<span className="lh-filter-word">Filter</span>');
   });
-  it('hides a word with display or visibility in one place only: Filter on a phone, beside the days and By shop', () => {
-    const third = /\.page-title:has\(\[data-tour='days-or-steps'\]\) \.lh-filter-word \{[^}]*\}/g;
+  it('hides a word with display or visibility in one place only: Filter and Export on a phone, beside the days and the By shop or By day button', () => {
+    const third = /\.page-title:has\(\[data-tour='days-or-steps'\]\) :is\(\.lh-filter-word, \.report-tool-word\) \{[^}]*\}/g;
     const styles = ['app/ui/list-header.css', 'app/ui/kit.css'].map(text).join('\n');
     expect(styles.match(third)).toHaveLength(1);
     const all = styles.replace(third, '');
