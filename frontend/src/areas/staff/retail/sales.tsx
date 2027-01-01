@@ -30,6 +30,7 @@ import { ShareReceipt } from './receipt-share';
 import { useRootFigures } from './sales-grouped';
 import { saleTime } from './sales-grouped-state';
 import { SalesChain, useChainView } from './sales-chain';
+import { withinAMonth } from './few-days';
 import { chainUser, effectiveChain, hasOwnChain, readChain, usableChain, usableLevels, usualLevels, type ChainLevel, type OpenGroups, type Selection } from './sales-chain-state';
 import { clearDrillPath } from './drill-ui';
 import { keep, opensOnLevels, opensWide, readKept } from './remembered';
@@ -467,12 +468,6 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false }:
 }
 
 const salesCount = (n: number) => (n === 1 ? '1 sale' : `${n} sales`);
-
-/** Whether a range is closed and at most 31 days long: only then are its sale lines read whole before they show. */
-export function withinAMonth(from: string | undefined, to: string | undefined): boolean {
-  if (!from || !to) return false;
-  return (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000 < 31;
-}
 
 /** The sales list's filters for the group a person opened: the screen's own, narrowed by what was chosen above it (issue #341). */
 function salesFor<F extends Omit<SalesQuery, 'cursor' | 'signal' | 'from' | 'to'>>(filter: F, sel: Selection): F {

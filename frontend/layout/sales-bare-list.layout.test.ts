@@ -88,7 +88,7 @@ describe.each([[360, 640], [412, 732]])('All sales on a phone %ipx wide and %ipx
   it('shows a 60 character item name whole beside its amount at the items of a day, All first without scrolling (#1062)', async () => {
     const page = await open(width, height);
     // Down the chain as the owner taps it: a shop, the year, the month, the salesperson, the day, the category.
-    for (const name of [/^Test Shop North /, /^2026 /, /^October 2026 /, /^Test Seller One /, /^[A-Z][a-z]+ 19 October 2026 /, /^Test Cables and wires /]) {
+    for (const name of [/^Test Shop North /, /^2026 /, /^October 2026 /, /^Test Seller One /, /^[A-Z][a-z]+ 19 Oct /, /^Test Cables and wires /]) {
       await page.locator('.rt-drill-list .list-row', { hasText: name }).first().click();
     }
     const long = page.locator('.rt-drill-list .list-row', { hasText: LONG_ITEM });
