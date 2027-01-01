@@ -17,6 +17,9 @@ Amended by ADR-159 (issue #1075, 12 Dec 2026): the open path is the `drill` sear
 (`useDrillOpen` replaces `useDrillHistory` of decision 1), so a reload lands on the same level; the header's back arrow and a
 drill-down's own Back take the same step.
 
+Amended by the amendment of ADR-168 (issue #1837, 1 Jan 2027): with up to 31 days chosen the year and the month are not drawn, and the
+remembered place is read as the days chosen draw it.
+
 ## Context
 
 Sales (`sales-grouped.tsx`, `sales-chain.tsx`) and the other dated record lists (Savings, Expenses, Purchases, Stock, Usage, all

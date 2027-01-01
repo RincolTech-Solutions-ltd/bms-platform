@@ -73,27 +73,22 @@ describe.each(PAGES)('the %s list at 412 by 900 (#1159)', (name) => {
   });
 });
 
-// Issue #1832: on the 1st the newest month has one day, so these lists open on the records of that day (issue #1142: a level with one group is
-// not a step). The days before it are of other months, and of another year on 1 January: each is reached by taps from the line at the top.
-describe.each([['2026-12-01', '2026', 'November 2026', /30 November 2026/], ['2027-01-01', '2026', 'December 2026', /31 December 2026/]] as const)('the first day of a month, %s', (day, year, month, before) => {
-  it.each([412, 360])('opens on its records, and the days before it are reached from the top at %i wide', async (width) => {
+// Issue #1837: on the 1st the newest month has one day, and the last 30 days are of other months, and of another year on 1 January. They are
+// all on the screen at once, one line each.
+describe.each([['2026-12-01', 'Mon 30 Nov'], ['2027-01-01', 'Thu 31 Dec']] as const)('the first day of a month, %s', (day, before) => {
+  it.each([412, 360])('lists the days of every month in the chosen days, each name on one line, at %i wide', async (width) => {
     const page = await browser.newPage({ viewport: { width, height: HEIGHT }, hasTouch: true, isMobile: true });
     await onDay(page, day);
-    await openLayout(page, 'layout/compact-header.html?page=banking&by=levels', page.locator('main .row-list .list-row'));
+    await openLayout(page, 'layout/compact-header.html?page=banking&by=levels', page.locator('main .rt-drill-list .list-row'));
     await settle(page.locator('main'));
-    const trail = page.locator('main .rt-group-trail');
-    expect(await trail.innerText()).toMatch(new RegExp(day.endsWith('01-01') ? '1 January 2027' : '1 December 2026'));
-    expect(await page.locator('main .row-list .list-row').allInnerTexts()).toHaveLength(1);
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-of-${day}-${width}.png` });
+    expect(await page.locator('main .rt-group-trail').count(), 'nothing opened').toBe(0);
+    const names = page.locator('main .rt-drill-list .list-row-title');
+    expect((await names.allInnerTexts()).slice(0, 3)).toEqual(['All', expect.stringMatching(/ 1 (Dec|Jan)$/), before]);
+    expect(await names.evaluateAll((all) => all.filter((t) => t.getBoundingClientRect().height > parseFloat(getComputedStyle(t).lineHeight) * 1.5).map((t) => t.textContent)), 'names over two lines').toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    // All, then the year, the month and its days.
-    await trail.locator('li:first-child button').click();
-    for (const step of [year, month]) {
-      await page.locator('main .rt-drill-list .list-row').filter({ hasText: step }).first().click();
-      await settle(page.locator('main'));
-    }
-    await page.locator('main .rt-drill-list .list-row').filter({ hasText: before }).waitFor();
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-of-${day}-${width}-days.png` });
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-of-${day}-${width}.png` });
+    await page.locator('main .rt-drill-list .list-row').filter({ hasText: before }).click();
+    expect(await page.locator('main .rt-group-trail').innerText()).toContain(before);
     await page.close();
   });
 });

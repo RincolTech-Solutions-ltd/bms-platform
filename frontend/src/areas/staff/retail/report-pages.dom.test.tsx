@@ -11,7 +11,8 @@ import { retailControls } from '../../../api/retail-controls';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { StaffContext } from '../context';
-import { CashDays, CashSummary, shortDay } from './cash-summary';
+import { CashDays, CashSummary } from './cash-summary';
+import { dayTitle } from './few-days';
 import { ControlsPage } from './controls';
 import { EveningReportView, besideTotalWords, noSalesWords, salesOfDay, stillTrue } from './evening-report';
 import { BarToolsSlot } from '../../../app/ui/bar-tools';
@@ -128,7 +129,9 @@ describe('a report on a phone', () => {
     fireEvent.click(row);
     const card = document.querySelector('.cash-day')?.textContent ?? '';
     for (const line of [/Money in\s*UGX 9,000/, /Money out\s*UGX 2,000/, /Cash expected\s*UGX 7,000/]) expect(card).toMatch(line);
-    expect(shortDay('2025-12-31', { from: '2025-12-30', to: '2026-01-02' })).toBe('Wed 31 Dec 2025');
+    expect(dayTitle('2025-12-31', { from: '2025-11-30', to: '2026-01-02' })).toBe('Wed 31 Dec 2025');
+    // Few days name each day once (issue #1837): no year, so the name keeps its one line.
+    expect(dayTitle('2025-12-31', { from: '2025-12-30', to: '2026-01-02' })).toBe('Wed 31 Dec');
   });
 
   it('Evening report says No sales yet today only for a fresh answer with nothing waiting on the phone', () => {

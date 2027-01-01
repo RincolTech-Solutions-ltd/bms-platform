@@ -316,7 +316,8 @@ back to what opened it.
     rule 28 allows: where a level has one above it, All reads that level's own already-summed figure; only the first
     screen, with none above it, sums the groups already asked for, and only once every page of them is in hand, showing no
     total rather than an undercounted one. The place is remembered per person; the breadcrumb's first crumb, All, goes back to the
-    top (issue #1159, rule 50, in place of the Start again link). One shared
+    top (issue #1159, rule 50, in place of the Start again link). With up to 31 days chosen the days stand where the year stood, with no year
+    and no month, and one day chosen has no step for it (issue #1837, `few-days.ts`). One shared
     engine, `drill-ui.tsx`, built into `ListChain` and `SalesChain`.
 
 ## A field error that needs a round trip (issue #1022)

@@ -63,12 +63,12 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
     // lists that month's days, never one day picked for the person. No record is on screen until a day is chosen.
     expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026', 'October 2026']);
     expect(document.body.textContent).not.toContain('Test item 0');
-    expect(head(/^Wednesday 7 October 2026/).textContent).toContain('UGX 10,000');
+    expect(head(/^Wed 7 Oct/).textContent).toContain('UGX 10,000');
     // A day with only a voided record counts nothing and shows no total.
-    const sixth = head(/^Tuesday 6 October 2026/);
+    const sixth = head(/^Tue 6 Oct/);
     expect(sixth.textContent).toContain('Nothing counted, 1 voided (not counted)');
     expect(sixth.querySelector('.list-row-amount')).toBeNull();
-    const fifth = head(/^Monday 5 October 2026/);
+    const fifth = head(/^Mon 5 Oct/);
     expect(fifth.textContent).toContain('UGX 5,000');
     expect(fifth.textContent).toContain('2 expenses');
 
@@ -129,7 +129,7 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
       </QueryClientProvider>,
     );
     // The newest month of the new period has one day only: it opens too, as there is nothing else to choose there.
-    expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026', 'September 2026', 'Sunday 20 September 2026']);
+    expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026', 'September 2026', 'Sun 20 Sep']);
     expect(document.body.textContent).toContain('Test item 05');
   });
 
@@ -150,7 +150,7 @@ describe('cash book totals at every level (issue #816), one screen at a time (is
     await waitFor(() => expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026']));
     fireEvent.click(head(/^September 2026/));
     expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026', 'September 2026']);
-    rerender(page({ from: '2026-10-01', to: '2026-10-31' }));
+    rerender(page({ from: '2026-10-01', to: '2026-11-30' }));
     expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026']);
     expect(head(/^October 2026/)).toBeTruthy();
     await waitFor(() => expect((JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]') as unknown[]).length).toBe(2));
@@ -278,7 +278,7 @@ describe('the period at the top limits the drill-down (issue #1139)', () => {
   );
 
   it('shows only the months and days of a custom range, with their totals for that range alone', () => {
-    draw({ from: '2026-11-16', to: '2026-12-16' });
+    draw({ from: '2026-11-16', to: '2026-12-17' });
     // A report opens at the top: the shop, with only what is in the range counted.
     expect(document.body.querySelector('nav[aria-label="Where you are"]')).toBeNull();
     const shop = head(/^Test Branch A/);
@@ -292,23 +292,23 @@ describe('the period at the top limits the drill-down (issue #1139)', () => {
     expect(head(/^November 2026/).textContent).toContain('UGX 2,000');
     expect(head(/^December 2026/).textContent).toContain('UGX 3,500');
     fireEvent.click(head(/^November 2026/));
-    expect(within(document.body).queryAllByRole('button', { name: /^Tuesday 10 November 2026/ })).toHaveLength(0);
-    fireEvent.click(head(/^Friday 20 November 2026/));
+    expect(within(document.body).queryAllByRole('button', { name: /^Tue 10 Nov/ })).toHaveLength(0);
+    fireEvent.click(head(/^Fri 20 Nov/));
     expect(document.body.textContent).toContain('Test item 13');
     expect(document.body.textContent).not.toContain('Test item 12');
   });
 
   it('goes year, month, day and straight onto that day\'s records', () => {
-    draw({ from: '2026-12-01', to: '2026-12-31' });
+    draw({ from: '2026-12-01', to: '2027-01-01' });
     fireEvent.click(head(/^Test Branch A/));
     fireEvent.click(head(/^2026/));
     fireEvent.click(head(/^December 2026/));
-    const day = head(/^Tuesday 15 December 2026/);
+    const day = head(/^Tue 15 Dec/);
     expect(day.textContent).toContain('UGX 3,500');
     fireEvent.click(day);
     expect(document.body.textContent).toContain('Test item 14');
     expect(document.body.textContent).toContain('Test item 15');
-    expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026', 'December 2026', 'Tuesday 15 December 2026']);
+    expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026', 'December 2026', 'Tue 15 Dec']);
   });
 
   it('says the period is empty when no record falls in it', () => {
@@ -319,15 +319,15 @@ describe('the period at the top limits the drill-down (issue #1139)', () => {
   it('opens the newest month of the range on a list, never a month after it', () => {
     draw({ from: '2026-10-01', to: '2026-11-30' }, false);
     expect(trailNames()).toEqual(['All', 'Test Branch A (BR1)', '2026', 'November 2026']);
-    expect(head(/^Friday 20 November 2026/)).toBeTruthy();
-    expect(head(/^Tuesday 10 November 2026/)).toBeTruthy();
+    expect(head(/^Fri 20 Nov/)).toBeTruthy();
+    expect(head(/^Tue 10 Nov/)).toBeTruthy();
   });
 
   it('leaves the shop out when one shop is chosen at the top of the page', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
         <StaffContext.Provider value={{ me: admin, branch: a ?? null }}>
-          <RecordsByShop list="expensesReport" levels={CASH_ORDER} range={{ from: '2026-11-16', to: '2026-12-16' }} fromTop figures={FIGURES} totalWord="Spent" rows={spread} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
+          <RecordsByShop list="expensesReport" levels={CASH_ORDER} range={{ from: '2026-11-16', to: '2026-12-17' }} fromTop figures={FIGURES} totalWord="Spent" rows={spread} empty="No expenses." what="expense" renderRow={(r) => <span>{r.item_name}</span>} />
         </StaffContext.Provider>
       </QueryClientProvider>,
     );
@@ -348,7 +348,7 @@ describe('a records list and its Export (issue #1243, ADR-196)', () => {
       </QueryClientProvider>
     );
     render(list());
-    expect(head(/^Wednesday 7 October 2026/)).toBeTruthy();
+    expect(head(/^Wed 7 Oct/)).toBeTruthy();
     expect(within(document.body).queryByRole('button', { name: 'Export' })).toBeNull();
     cleanup();
 

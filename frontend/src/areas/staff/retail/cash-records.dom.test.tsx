@@ -225,7 +225,7 @@ describe('a cash list of a person who saved their own order of levels (issue #16
     expect(rows[0]).toMatch(/^All/);
     // The levels in the saved order, opened on the newest month as a cash list does (issue #816), with All first on that level.
     expect(screen.getByRole('navigation', { name: 'Where you are' }).textContent).toContain(today.slice(0, 4));
-    expect(rows.slice(1).every((r) => /^\w+day \d+ \w+ \d{4} /.test(r))).toBe(true);
+    expect(rows.slice(1).every((r) => /^\w{3} \d+ \w{3} /.test(r))).toBe(true);
     // The same money as the day view: every record not voided, once, on the All row.
     expect(rows[0]).toContain('UGX 16,000');
   });
@@ -279,7 +279,7 @@ describe('a cash list of a person who saved their own order of levels (issue #16
     expect(shown[0]).toMatch(/^All.*UGX 7,000/);
     expect(shown.slice(1).length).toBeGreaterThan(0);
     // Repayments have no day level (REPAYMENT_ORDER): the person who repaid is saved under the month instead.
-    const under = list === 'repayments' ? /^Test Owner 0\d/ : /^\w+day \d+ \w+ \d{4} /;
+    const under = list === 'repayments' ? /^Test Owner 0\d/ : /^\w{3} \d+ \w{3} /;
     expect(shown.slice(1).every((r) => under.test(r))).toBe(true);
   });
 

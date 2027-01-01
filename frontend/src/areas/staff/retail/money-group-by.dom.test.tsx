@@ -82,8 +82,8 @@ describe('Expenses open shop, year, month, category, day (issue #1142)', () => {
     fireEvent.click(fuelRow);
     // Below a category the day level keeps its All row: a record has one category, so All is exactly that share.
     expect(rowTitles()[0]).toBe('All');
-    expect(head(/^Monday 5 October 2026/).textContent).toContain('UGX 5,000');
-    fireEvent.click(head(/^Monday 5 October 2026/));
+    expect(head(/^Mon 5 Oct/).textContent).toContain('UGX 5,000');
+    fireEvent.click(head(/^Mon 5 Oct/));
     expect(document.body.textContent).toContain('Test item 01');
     expect(document.body.textContent).toContain('Test item 02');
     expect(document.body.textContent).not.toContain('Test item 03');
@@ -168,7 +168,7 @@ describe('Group by on the money lists (issue #1142)', () => {
     expect(head(/^Test Fuel/).textContent).toContain('UGX 6,000');
     fireEvent.click(head(/^Test Fuel/));
     expect(allRow().textContent).toContain('UGX 6,000');
-    expect(head(/^Sunday 20 September 2026/).textContent).toContain('UGX 1,000');
+    expect(head(/^Sun 20 Sep/).textContent).toContain('UGX 1,000');
   });
 
   it('offers the cash lists shop, year, month and day only, and draws a stored order', () => {

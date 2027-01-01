@@ -3025,6 +3025,20 @@ going back jumped straight to Home, and asked for one step at a time on all scre
 - **Pictures.** 412px phone screenshots of the sales drill-down from the shop to an item's sale lines, fixture data, with the
   arrow: `docs/ui/back-arrow-1075/` (`frontend/scripts/back-arrow-screenshots.mjs`).
 
+## Few days are the days themselves (issue #1837, ADR-168 as amended)
+
+With at most 31 days chosen (Last 7 days, This month, Last 30 days) every list that opens by levels shows those days, newest first, with no year
+and no month over them, also on the 1st of a month or of a year. One tap opens a day, Back returns to the days. Today or any one day opens on its
+records. Longer days keep the levels below.
+
+- `few-days.ts` is the whole rule, pure: `spanOf` (one day, few, long), `levelsFor` (what is drawn of an order) and `fitPath` (a place written for
+  other days, read as these draw it). `ListChain` and `SalesChain` apply it; a page passes its whole order and its days and does nothing else.
+- Drawn with one shop chosen: the cash lists and the Cash book, days; expenses, day then category; repayments, person then day; past purchases, day,
+  supplier, category, item; past usage, day, category, item; all sales, day, salesperson, category, item. By salesperson or by item, the days
+  come under each. With every shop shown the shop stays first.
+- A day's row is "Wed 30 Dec" (`dayTitle`), one line at 360 beside any amount; its year is said only where the list is longer than a month
+  and of several years. A level's search still finds "december 2026".
+
 ## Every report opens by year, month and day (issue #1139, ADR-168)
 
 The owner (16 Dec 2026, with a screenshot of the Expenses report) asked that the Expenses report, Savings and every other

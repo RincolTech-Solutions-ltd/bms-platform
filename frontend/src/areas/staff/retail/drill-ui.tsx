@@ -4,7 +4,8 @@ import { businessToday, daysBefore } from '../../../api/retail';
 import { matchesSearch, type LiveSearch } from '../../../app/ui/useLiveSearch';
 import { SearchBox } from '../../../app/ui/SearchBox';
 import { ReportTool } from '../../../app/ui/PeriodPicker';
-import { periodTitle } from './sales-grouped-state';
+import type { DrillOpen } from './drill-path';
+import { dayTitle, pathInOrder } from './few-days';
 import { icons } from '../../../components/icons';
 
 // The one drill-down shared by Sales, Savings, Expenses and Purchases (issue #1019): the owner's complaint was that the
@@ -16,11 +17,7 @@ import { icons } from '../../../components/icons';
 // All row's key, the per-level search and the Today and Yesterday shortcuts. This is "one shared component for the
 // drill-down" in the sense the issue asks for: the one screen behaviour, not a second copy of it.
 
-/** The open groups, a path from the root down, each key built by pathOf/pathKey as `${parent}/${level}:${key}`. */
-export type DrillOpen = ReadonlyMap<string, string>;
-
-/** The key of the All row at a level: never a real group's id, so it can never collide with one. */
-export const ALL_KEY = '\u0000all';
+export { ALL_KEY, pathFollowsChain, pathUsesLevels, type DrillOpen } from './drill-path';
 
 /** The key of the one group open under `parent` at `level`, if any; there is at most one, since once a level has an open
  * child its own row list stops being drawn (nothing else there can be tapped to open a second one). */
@@ -31,36 +28,8 @@ export function openChildKey(open: DrillOpen, parent: string, level: string): st
   return undefined;
 }
 
-/** The deepest group open: the last one inserted, since a path is always built one level under the one before it. */
-export function deepestKey(open: DrillOpen): string | undefined {
-  return [...open.keys()].at(-1);
-}
-
 /** How many levels deep the open path reaches: 0 at the top (the first screen), one more for every level chosen. */
 export const depthOf = (open: DrillOpen): number => open.size;
-
-const levelOf = (key: string) => key.split(':')[0] ?? '';
-
-/** The levels an open path names, from the root down (not what was chosen at each, just which level it was). */
-function pathLevels(open: DrillOpen): string[] {
-  const last = deepestKey(open);
-  return last ? last.split('/').slice(1).map(levelOf) : [];
-}
-
-/** True when a remembered path's levels are exactly a prefix of the chain in use now; a changed Group by order, or a
- * level taken out of it, discards an old remembered path rather than show it somewhere that no longer matches. */
-export function pathFollowsChain<L extends string>(open: DrillOpen, chain: readonly L[]): boolean {
-  const levels = pathLevels(open);
-  return levels.length > 0 && levels.length <= chain.length && levels.every((level, i) => level === chain[i]);
-}
-
-/** True when every level a path in the address names is one the list knows, each once (issue #1075): the screen may leave
- * a level out (one shop chosen at the top) or add one (the item under a fixed chain), so the address is not held to the
- * stored Group by order the way a remembered path is; a level the list does not have is a link that is not this list's. */
-export function pathUsesLevels<L extends string>(open: DrillOpen, known: readonly L[]): boolean {
-  const levels = pathLevels(open);
-  return levels.every((level) => known.includes(level as L)) && new Set(levels).size === levels.length;
-}
 
 const drillStoreKey = (user: string, list: string) => `bms.drillPath.${list}.${user}`;
 
@@ -94,7 +63,7 @@ export function readDrillPath<L extends string>(user: string, list: string, chai
     for (const entry of path) {
       if (Array.isArray(entry) && entry.length === 2 && typeof entry[0] === 'string' && typeof entry[1] === 'string') open.set(entry[0], entry[1]);
     }
-    return pathFollowsChain(open, chain) ? open : new Map();
+    return pathInOrder(open, chain) ? open : new Map();
   } catch {
     return new Map();
   }
@@ -119,6 +88,14 @@ export function clearDrillPath(user: string, list: string): void {
   } catch {
     // Ditto.
   }
+}
+
+/** What the days chosen leave of a path (few-days.ts, fitPath). */
+export type Fit = (open: DrillOpen) => DrillOpen;
+
+/** A list's view as its days show it: the path fitted, and every step taken from there. */
+export function fittedView<V extends { open: DrillOpen; toggle: (key: string, label: string, fit?: Fit) => void; shut: (key: string, fit?: Fit) => void; trim: (key: string, fit?: Fit) => void }>(view: V, fit: Fit): V {
+  return { ...view, open: fit(view.open), toggle: (key, label) => view.toggle(key, label, fit), shut: (key) => view.shut(key, fit), trim: (key) => view.trim(key, fit) };
 }
 
 const sameDrill = (a: DrillOpen, b: DrillOpen) => drillToParam(a) === drillToParam(b);
@@ -373,8 +350,8 @@ export function DayShortcuts({ from, to, onPick }: { from?: string; to?: string;
   if (!inRange(today) && !inRange(yesterday)) return null;
   return (
     <div className="rt-amounts-controls">
-      {inRange(today) && <button type="button" onClick={() => onPick(today, periodTitle('day', today))}>Today</button>}
-      {inRange(yesterday) && <button type="button" onClick={() => onPick(yesterday, periodTitle('day', yesterday))}>Yesterday</button>}
+      {inRange(today) && <button type="button" onClick={() => onPick(today, dayTitle(today, { from, to }))}>Today</button>}
+      {inRange(yesterday) && <button type="button" onClick={() => onPick(yesterday, dayTitle(yesterday, { from, to }))}>Yesterday</button>}
     </div>
   );
 }

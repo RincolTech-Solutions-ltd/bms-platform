@@ -7,6 +7,7 @@ time for every dated record list) and ADR-155 (bare lists) only in the order of 
 Expenses report shows first; the drill-down itself (one level at a time, All first, breadcrumb, Today and Yesterday at a day
 level, place remembered, the path in the address of ADR-159) is unchanged. One API change: the past usage and damage summary
 (`GET /retail/usage/summary`) accepts the levels `year` and `day`. No migration, no permission added.
+Decisions 1, 2, 4 and 5 are amended by issue #1837 (1 January 2027): days of up to 31 are the days themselves; see the amendment at the end.
 Decisions 1 and 6 are amended by ADR-169 (issue #1142): the expense lists open shop, year, month, category, day as the owner's
 old app did, and every money list has Group by with its chain read back from the browser.
 Amended by ADR-236 (issue #1511): the Cash book opens on today, and one day of one shop is the day itself, with no levels over it.
@@ -76,3 +77,38 @@ that every report open the same way as the sales: year, month, day, then that da
 - Advances "All advances" now shows the last 30 days by default instead of every advance ever, like its sibling lists.
 - To watch: a report period of many months loads every expense record of it into the browser for the Expenses report's drill-down,
   as the Expense records list already did; a server summary for long Custom ranges is follow-up issue #1141.
+
+## Amendment of 2027-01-01 (issue #1837): few days are the days themselves
+
+Every one of these lists opened on the newest month. On the 1st of a month "Last 7 days" and "Last 30 days" therefore opened on today alone,
+and the other days were three taps away: All, the year, the month. Who chooses seven days wants to see seven days.
+
+1. **Up to 31 days have no year and no month.** Where the chosen days are closed (a first and a last day) and at most 31, the day stands
+   where the first of the year, the month and the day stood in the order, and the list is those days, newest first, across the turn of a
+   month or a year. From 32 days, or with no first day (Every day), the levels are as decision 1 says. 31 is the longest month, so This month
+   and Last month are always days, and it is as many days as the server sends at once, so the list is whole and its All row has its total.
+2. **The person's order stays.** What was chosen before the time stays before it: by salesperson or by item, the days come under each person
+   or item. What stood between the month and the day (the salesperson of All sales, the category of the expenses) comes after the day, since
+   the days are what was asked for; All on the days gives it over all of them. An order with a month and no day (the repayments) shows
+   days too. Group by lists and keeps the whole order as the person made it, and longer days draw all of it again.
+3. **One day chosen has no step for it.** Today, Yesterday or any one day opens on that day's records, or on what comes after the day in the
+   order, never on a list of one row. But **days of which only one has records are still the list of the days**, with that one row: the
+   person chose seven days, and the one row says that the other six have none; opened by itself it would look as if they had chosen that day,
+   and Back would lead to a screen they had not seen. All is left out there, as it would say the same (as with the only year, issue #1410).
+4. **A place written for other days still opens.** A link, a remembered place or a step of the history that names a year and a month is read
+   as the days draw it (`fitPath`): an opened day stays opened, a month alone is the list of the days, a salesperson with no day is that
+   person over all the days, and a period with none of the days is closed first (issues #1758, #1814). With longer days the year and the month
+   come back from the opened day. The address is then written the same way, and a step that would show the same screen is taken off the history
+   (issue #1816), now on All sales too. So the rows, the totals, the export and the address are always of one place.
+5. **A day's row is short**: "Wed 30 Dec", as the Cash book already said on a phone, so it keeps one line on a 360 wide phone beside any amount. Its
+   year is said only where the list is longer than a month and of several years: few days name each day once. It never says Today: the address and the phone keep a crumb past midnight.
+
+It holds for every list on `ListChain` and `SalesChain`: the Cash book, Banking, Expenses, the Expenses report, Shop savings, Cash withdrawals,
+Advances, Repayments, All sales, Past purchases, and Past usage and damage. The other drill-downs are left as they are, on purpose: the profit of
+Business evaluation (ADR-194) and the lending income (ADR-199) have no chosen days, they always start at every year; Controls has no year and no
+month among its levels. Frontend only: no migration, no API change, no permission.
+
+- Better: the 1st of a month is a day like any other. Most visits are three taps shorter, as Last 30 days is what these lists start with.
+- Worse: an order of levels draws differently for short and long days; the sheet of Group by still names the year and the month.
+- Watch for: a new list with levels of time passes its whole order to `ListChain` or `SalesChain` and never shortens it itself.
+- Reversible: make `spanOf` (`few-days.ts`) answer `long`.
