@@ -7,8 +7,21 @@ import { chainUser } from '../areas/staff/retail/sales-chain-state';
 /** All sales opens by its levels for this person, as after they chose a level in Group by. */
 export const salesByLevels = (me: Parameters<typeof chainUser>[0]) => keep(chainUser(me), 'sales.by', 'levels');
 
-/** Credit sales opens on All credit sales, by its levels. */
-export const creditByLevels = () => window.history.replaceState(null, '', '/?show=all');
+/** Credit sales opens on All credit sales, by its levels; an order of the steps the address names stays in it. */
+export function creditByLevels() {
+  const order = new URLSearchParams(window.location.search).get('order');
+  window.history.replaceState(null, '', `/?show=all${order ? `&order=${order}` : ''}`);
+}
+
+/**
+ * The order of the steps for this visit, in the address (issue #1868), the rest of the address kept. All sales and All credit sales
+ * stand on their steps for everyone (issue #1873), and the steps never read an order a phone kept.
+ */
+export function stepsInOrder(levels: readonly string[]) {
+  const at = new URL(window.location.href);
+  at.searchParams.set('order', levels.join('.'));
+  window.history.replaceState(window.history.state, '', `${at.pathname}${at.search}`);
+}
 
 /** Another choice in the Show menu of Credit sales, named as it is now. */
 export function pickShow(now: string, next: string) {

@@ -66,7 +66,6 @@ vi.mock('../api/retail', async (original) => {
 });
 
 const { router: appRouter } = await import('./router');
-const { writeChain } = await import('../areas/staff/retail/sales-chain-state');
 const { ALL_BRANCHES, saveBranch } = await import('../auth/branch');
 const { saveLayout } = await import('../areas/staff/layout-choice');
 const { Sheet } = await import('./ui/Sheet');
@@ -90,13 +89,17 @@ const row = (name: RegExp) => screen.findByRole('button', { name });
 const arrow = () => screen.findByTestId('back-arrow');
 const trail = async () => within(await screen.findByRole('navigation', { name: 'Where you are' })).getAllByRole('listitem').map((li) => li.textContent);
 const at = (router: ReturnType<typeof app>, path: string) => waitFor(() => expect(router.state.location.pathname).toBe(path));
+/**
+ * The order of the steps for the visit, in the address (issue #1868): All sales stands on its steps for everyone (issue #1873), which
+ * never read an order the phone kept.
+ */
+const ORDER = 'branch.year.month.day.category.item';
 const drillParam = () => JSON.parse(new URLSearchParams(window.location.search).get('drill') ?? '[]') as [string, string][];
 
 beforeEach(() => {
   localStorage.clear();
   // All sales by its levels, as a person who chose them in Group by opens it (issue #1509).
   localStorage.setItem(`bms.report1410.sales.by.${MOCK_USER}`, 'levels');
-  writeChain(MOCK_USER, 'all', ['branch', 'year', 'month', 'day', 'category', 'item']);
   // Every shop at the top of the page, so the shop is the drill-down's first level.
   saveBranch(MOCK_USER, ALL_BRANCHES);
 });
@@ -111,7 +114,7 @@ describe('the header back arrow (issue #1075)', () => {
   it('walks the sales drill-down back one level per press, item to shop, then back to the screen it came from', async () => {
     const router = app('/staff/retail/catalogue');
     await arrow();
-    await router.navigate({ to: '/staff/retail/sales' });
+    await router.navigate({ to: '/staff/retail/sales', search: { order: ORDER } as never });
     await at(router, '/staff/retail/sales');
     fireEvent.click(await row(/^Test Branch Gayaza /));
     fireEvent.click(await row(/^2026 /));
@@ -145,7 +148,7 @@ describe('the header back arrow (issue #1075)', () => {
 
   it('opens on the deep level a reload lands on, and Back from there goes up one level in place with no earlier step', async () => {
     const drill = JSON.stringify([['branch:b1', 'Test Branch Gayaza'], ['year:2026', '2026'], ['month:2026-10', 'October 2026']]);
-    const router = app(`/staff/retail/sales?drill=${encodeURIComponent(drill)}`);
+    const router = app(`/staff/retail/sales?order=${ORDER}&drill=${encodeURIComponent(drill)}`);
     expect(await row(/^Mon 19 Oct /)).toBeTruthy();
     expect(await trail()).toEqual(['All', 'Test Branch Gayaza', '2026', 'October 2026']);
     fireEvent.click(await arrow());
@@ -494,10 +497,9 @@ describe('the item picker over a sheet (review of 3b52dde)', () => {
 describe('a literal Back to All sales whose step still names its views (issue #1079)', () => {
   it('finds the shop, Group by amount and the way of paying the address of that step names', async () => {
     // Shop out of the Group by order, so the shop is the rail's choice (`shop=`), not a level.
-    writeChain(MOCK_USER, 'all', ['year', 'month', 'day']);
     const router = app('/staff/retail/catalogue');
     await arrow();
-    await router.navigate({ to: '/staff/retail/sales' });
+    await router.navigate({ to: '/staff/retail/sales', search: { order: 'year.month.day' } as never });
     await at(router, '/staff/retail/sales');
     const rail = async () => within(await screen.findByRole('group', { name: 'Shops' }));
     fireEvent.click(await (await rail()).findByRole('button', { name: /^Test Branch Gayaza/ }));

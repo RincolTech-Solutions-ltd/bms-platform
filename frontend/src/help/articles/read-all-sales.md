@@ -17,7 +17,7 @@ All sales opens on this week: the total at the top, then today's sales, then eac
 6. To go by shop, then year, month, salesperson, day and item, tap **By shop** at the top. Tap a row to go one step down, and a name in the line at the top to go back up. **By day** in the same place brings the days back. If you see one shop only, the words say **By year**.
 7. To find one buyer or one item, or to group another way, tap **Filter**.
 
-> The one you tap last, **By day** or **By shop**, is how All sales opens next time on this phone. Past purchases, the Cash book, Expenses and the other reports with days have the same button and keep your choice the same way.
+> The one you tap last, **By day** or **By shop**, is how All sales opens next time on this phone. The Cash book, Expenses and the other lists of money have the same button and keep your choice the same way. On Past purchases and Past usage, **By shop** is the first choice beside Flat list and Grouped. On the steps of a list of money, **Day by day** is the first choice under the group icon.
 
 > In **Profit**, by shop, year or month, each row also shows the share of the sales that was profit, such as **28% of sales**. The row with the best share is tagged as the best, and the one with the least as the lowest. **Sort**, under **Filter**, puts the biggest profit or the best share first.
 

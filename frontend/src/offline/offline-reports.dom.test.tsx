@@ -141,7 +141,8 @@ describe('the reports with no internet (#976)', () => {
   it('All sales shows the saved groups with the time they were saved', async () => {
     const { AllSales } = await import('../areas/staff/retail/sales');
     routes['/api/v1/retail/sales/summary'] = { items: [{ key: '2026', label: '2026', sales_count: 3, total_minor: 150_000 }], has_more: false };
-    await openOffline(<AllSales />, '3 sales');
+    // On the steps a row says its amount and no count (issue #1861).
+    await openOffline(<AllSales />, 'UGX 150,000');
   });
 
   it('All sales day by day shows the saved days and the sales of the newest one (issue #1509)', async () => {
@@ -282,7 +283,7 @@ describe('the reports with no internet (#976)', () => {
     const { AllSales } = await import('../areas/staff/retail/sales');
     const store = memoryStore();
     routes['/api/v1/retail/sales/summary'] = { items: [{ key: '2026', label: '2026', sales_count: 3, total_minor: 150_000 }], has_more: false };
-    const client = await openOffline(<AllSales />, '3 sales', store);
+    const client = await openOffline(<AllSales />, 'UGX 150,000', store);
     restore(client, await store.readCache(SCOPE), Date.now(), accessOf(me));
     expect((await screen.findByTestId('saved-report')).textContent).toMatch(SAVED);
     forgetInMemory(client);
@@ -444,9 +445,9 @@ describe('the reports with no internet (#976)', () => {
 
   it('opens a day older than 30 days in saved All sales and says it is never saved, through the chain (third review of #977)', async () => {
     const { AllSales } = await import('../areas/staff/retail/sales');
-    const { chainUser, writeChain } = await import('../areas/staff/retail/sales-chain-state');
     const old = daysBefore(TODAY, 40);
-    writeChain(chainUser(me), 'all', ['day']);
+    // The order of the steps for the visit is in the address (issues #1868, #1873), as is the place opened.
+    window.history.replaceState(null, '', '/?order=day');
     routes['/api/v1/retail/sales/summary'] = { items: [{ key: old, from: old, to: old, sales_count: 2, total_minor: 90_000 }], has_more: false };
     routes['/api/v1/retail/sales'] = { items: [{ id: 's-5', sale_date: old, status: 'completed', payment_method: 'cash', total_minor: 90_000, paid_minor: 90_000, balance_minor: 0, branch_id: branch, lines: [] }], next_cursor: null };
     const store = memoryStore();
@@ -454,7 +455,7 @@ describe('the reports with no internet (#976)', () => {
     const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
     show(first, <AllSales />, true);
     // Online: the day's group, opened, lists its sale.
-    fireEvent.click(await screen.findByRole('button', { name: notAllRow(/2 sales/) }));
+    fireEvent.click(await screen.findByRole('button', { name: notAllRow(/^(?!.*, sales ).*UGX 90,000/) }));
     expect((await screen.findAllByRole('button', { name: /^Open the sale of/ })).length).toBe(1);
     await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[2] === 'summary') ?? false).toBe(true));
     keeper.stop();
@@ -462,8 +463,8 @@ describe('the reports with no internet (#976)', () => {
     expect((await store.readCache(SCOPE))?.entries.some((e) => e.queryKey[1] === 'sales' && typeof e.queryKey[2] === 'object')).toBe(false);
     cleanup();
 
-    // Offline: the saved groups show (the chain's LevelList), and the day opened says it is never saved. The remembered
-    // place (issue #1019) already has it open from the first click, with nothing further to click here for it.
+    // Offline: the saved groups show (the chain's LevelList), and the day opened says it is never saved. The address
+    // (issue #1075) already has it open from the first click, with nothing further to click here for it.
     online = false;
     onlineManager.setOnline(false);
     const second = newClient();
@@ -471,7 +472,6 @@ describe('the reports with no internet (#976)', () => {
     show(second, <AllSales />, false);
     expect((await screen.findByTestId('nothing-saved')).textContent).toBe('You are offline. Sales older than 30 days are not saved on this phone, so these open when you are back online.');
     expect(screen.queryByText('Open it once with internet', { exact: false })).toBeNull();
-    writeChain(chainUser(me), 'all', []);
     localStorage.clear();
   });
 
@@ -549,10 +549,9 @@ describe('the reports with no internet (#976)', () => {
   it('offline with every shop, the shop totals say Not saved, never Loading for ever (fifth review of #977)', async () => {
     const { AllSales } = await import('../areas/staff/retail/sales');
     const { SalesAnalysisPage } = await import('../areas/staff/retail/sales-analysis');
-    const { chainUser, writeChain } = await import('../areas/staff/retail/sales-chain-state');
     // The row of shop chips shows on All sales only once Shop is out of the Group by order (issue #1060): with it in,
-    // the shops are the list's own first level, which says Nothing saved the same way.
-    writeChain(chainUser(me), 'all', ['year']);
+    // the shops are the list's own first level, which says Nothing saved the same way. The order is in the address (issue #1868).
+    window.history.replaceState(null, '', '/?order=year');
     online = false;
     onlineManager.setOnline(false);
     for (const ui of [<AllSales key="s" />, <SalesAnalysisPage key="a" />]) {
@@ -563,14 +562,12 @@ describe('the reports with no internet (#976)', () => {
       expect(screen.getAllByTestId('nothing-saved').length).toBeGreaterThan(0);
       cleanup();
     }
-    writeChain(chainUser(me), 'all', []);
     localStorage.clear();
   });
 
   it('offline, All sales grouped by amount offers no Record payment inside the groups (fifth review of #977)', async () => {
     const { AllSales } = await import('../areas/staff/retail/sales');
-    const { chainUser, writeChain } = await import('../areas/staff/retail/sales-chain-state');
-    writeChain(chainUser(me), 'all', ['day']);
+    window.history.replaceState(null, '', '/?order=day');
     const sale = { id: 's-8', sale_no: 'S-000108', branch_id: branch, sale_date: TODAY, status: 'completed', payment_method: 'credit', total_minor: 70_000, paid_minor: 20_000, balance_minor: 50_000, lines: [] };
     routes['/api/v1/retail/sales/summary'] = { items: [{ key: TODAY, from: TODAY, to: TODAY, sales_count: 1, total_minor: 70_000 }], has_more: false };
     routes['/api/v1/retail/sales'] = { items: [sale], next_cursor: null };
@@ -582,7 +579,8 @@ describe('the reports with no internet (#976)', () => {
       const byAmount = screen.getByLabelText('Group by amount') as HTMLInputElement;
       if (!byAmount.checked) fireEvent.click(byAmount);
       await shutFilters();
-      if (fresh) fireEvent.click(await screen.findByRole('button', { name: notAllRow(/1 sale/) }));
+      // The day's row: on the steps its amount alone (issue #1861).
+      if (fresh) fireEvent.click(await screen.findByRole('button', { name: notAllRow(/^(?!.*, sales ).*UGX 70,000/) }));
       const expand = await screen.findByRole('button', { name: 'Expand all' }).catch(() => null);
       if (expand && !(expand as HTMLButtonElement).disabled) fireEvent.click(expand);
       else {
@@ -611,20 +609,20 @@ describe('the reports with no internet (#976)', () => {
     expect((await screen.findAllByText(says(/still owes UGX 50,000/))).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mark as paid' })).toBeNull();
-    writeChain(chainUser(me), 'all', []);
     localStorage.clear();
   });
 
   it('offline, choosing a shop never saved says so instead of keeping every shop\'s groups (fifth review of #977)', async () => {
     const { AllSales } = await import('../areas/staff/retail/sales');
-    const { chainUser, writeChain } = await import('../areas/staff/retail/sales-chain-state');
-    writeChain(chainUser(me), 'all', ['day']);
+    window.history.replaceState(null, '', '/?order=day');
     routes['/api/v1/retail/sales/summary'] = { items: [{ key: TODAY, label: 'Test Shop Group', from: TODAY, to: TODAY, sales_count: 4, total_minor: 120_000 }], has_more: false };
+    // The rows of the level on screen (on the steps a row has no count, issue #1861).
+    const levelRows = () => document.querySelectorAll('.rt-drill-list .list-row');
     const store = memoryStore();
     const first = newClient();
     const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
     show(first, <AllSales />, true, 'all');
-    expect((await screen.findAllByRole('button', { name: /4 sales/ })).length).toBeGreaterThan(0);
+    await waitFor(() => expect(levelRows().length).toBeGreaterThan(0));
     await waitFor(async () => expect((await store.readCache(SCOPE))?.entries.length ?? 0).toBeGreaterThan(0));
     keeper.stop();
     cleanup();
@@ -634,15 +632,14 @@ describe('the reports with no internet (#976)', () => {
     const second = newClient();
     restore(second, await store.readCache(SCOPE), Date.now(), accessOf(me));
     show(second, <AllSales />, false, 'all');
-    expect((await screen.findAllByRole('button', { name: /4 sales/ })).length).toBeGreaterThan(0);
+    await waitFor(() => expect(levelRows().length).toBeGreaterThan(0));
     // One shop of the list, never opened online on its own.
     const chips = screen.getByRole('group', { name: 'Shops' }).querySelectorAll('button');
     const one = [...chips].find((b) => b.getAttribute('aria-pressed') === 'false');
     expect(one).toBeTruthy();
     fireEvent.click(one!);
     expect(await screen.findByTestId('nothing-saved')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /4 sales/ })).toBeNull();
-    writeChain(chainUser(me), 'all', []);
+    expect(levelRows()).toHaveLength(0);
     localStorage.clear();
   });
 });

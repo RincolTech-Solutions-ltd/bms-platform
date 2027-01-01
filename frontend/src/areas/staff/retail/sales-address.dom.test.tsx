@@ -3,13 +3,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterContextProvider, createMemoryHistory, createRouter } from '@tanstack/react-router';
 import { cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openFilters, salesByLevels, shutFilters } from '../../../test-utils/sales-levels';
+import { openFilters, salesByLevels, shutFilters, stepsInOrder } from '../../../test-utils/sales-levels';
 import { businessToday, type Sale, type SalesSummary, type SalesSummaryGroup, type SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { router as appRouter } from '../../../app/router';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
-import { chainUser, writeChain } from './sales-chain-state';
 
 // All sales opens a sale at its own address (issue #933, ticket 1, rule 2 of docs/ui/ux-rules.md): /staff/retail/sales/<id>,
 // so the address is the record and can be shared. Back to the list finds the same groups open and the same search typed,
@@ -80,7 +79,9 @@ beforeEach(() => {
   // Issue #1019: this test is about the sale page's own address and Back behaviour, not the category breakdown, so
   // the chain stops at day (the levels this fixture actually mocks); day is then the last level, and choosing it
   // opens straight onto the sales (the same shape the old "Show the sales of this day" button used to reach).
-  writeChain(chainUser(me), 'all', ['branch', 'year', 'month', 'seller', 'day']);
+  // On the steps the order is for the visit, in the address (issues #1868, #1873).
+  window.history.replaceState(null, '', '/staff/retail/sales');
+  stepsInOrder(['branch', 'year', 'month', 'seller', 'day']);
   summary.mockImplementation(async (q) => {
     const chain = q.chain ?? [q.level];
     const next = chain[chain.indexOf(q.level) + 1];
@@ -237,7 +238,7 @@ describe('a sale opened from All sales', () => {
   // Review of 01ace95: a filter the sale page kept fills the list when the address names none (See all sales opening anew);
   // set back to its empty value there it stays empty, never jumping back to the kept one when the address next changes.
   it('keeps All, Group by amount off and Any way of paying once chosen after a handback, never the kept filter again (issue #1075)', async () => {
-    writeChain(chainUser(me), 'all', ['year', 'month', 'seller', 'day']);
+    stepsInOrder(['year', 'month', 'seller', 'day']);
     const router = show();
     const rail = async () => within(await screen.findByRole('group', { name: 'Shops' }));
     fireEvent.click((await rail()).getAllByRole('button').find((b) => /^Test Branch/.test(b.getAttribute('aria-label') ?? '')) as HTMLElement);
@@ -252,8 +253,8 @@ describe('a sale opened from All sales', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(`/staff/retail/sales/${SALE}`));
     cleanup();
     await back(router);
-    // All sales opened anew, its address naming no filter: what the sale page kept fills it.
-    window.history.replaceState(null, '', '/staff/retail/sales');
+    // All sales opened anew, its address naming no filter: what the sale page kept fills it (the order of the visit stays).
+    window.history.replaceState(null, '', '/staff/retail/sales?order=year.month.seller.day');
     show(router);
     const chosen = async () => (await rail()).getAllByRole('button').find((b) => b.getAttribute('aria-pressed') === 'true')?.getAttribute('aria-label') ?? '';
     expect(await chosen()).toMatch(/^Test Branch/);

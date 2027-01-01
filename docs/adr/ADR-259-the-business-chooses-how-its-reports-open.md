@@ -10,8 +10,11 @@ Accepted (issue #1861; amended 2027-01-01 by issue #1868, the cash lists, and is
 > owner: the day view stays what every dated report opens on, exactly as it was, Sales or Profit included. One button with words leads
 > to the steps: **By shop** (**By year** for a person who may see one shop), in the look of the old Group by button without its arrow.
 > On the steps the same button says **By day** and brings the days back. On All sales it stands where "Day by day" and its list stood
-> (beside the amount on a phone, beside the days on a laptop; on the steps where the icon stood); on Past purchases, Past usage, the Cash
-> book and the money lists it stands with the report's tools beside the days, where their own Group by stood. Credit sales keeps Show.
+> (beside the amount on a phone, beside the days on a laptop; on the steps where the icon stood); on the Cash book, which had no way to
+> group, and the money lists' day view it stands with the report's tools beside the days. No report has more controls at the top than
+> before: on Past purchases and Past usage **By shop** (on the steps **By day**) is the first choice of the view, beside Flat list and
+> Grouped, where that choice already was; on the money lists' steps **Day by day** stays the first choice of their Group by. The steps
+> are the plain view for everyone, for good. Credit sales keeps Show.
 > What a person taps is kept for that report on that phone (`<report>.by`) until they tap the other, and the menu's link opens that view;
 > everybody starts on the days. So `reports_open`, its card on Retail settings, `reports_by_levels` in `/me` and the wait for it before a
 > report draws are gone; a value already stored is ignored, with no migration. The steps themselves (decisions 4 to 6) are unchanged. The

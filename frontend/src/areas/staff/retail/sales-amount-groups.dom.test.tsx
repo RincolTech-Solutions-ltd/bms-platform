@@ -2,12 +2,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, configure, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { openFilters, salesByLevels, shutFilters } from '../../../test-utils/sales-levels';
+import { openFilters, salesByLevels, shutFilters, stepsInOrder } from '../../../test-utils/sales-levels';
 import type { Sale, SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../../../api/retail';
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
-import { chainUser, writeChain } from './sales-chain-state';
 import { AMOUNTS_OPEN_UP_TO, AmountGroups } from './sales-amount-groups';
 
 // Group by amount on All sales (issue #983): the choice groups the sales under an opened group by their sale amount, or by their
@@ -69,7 +68,8 @@ beforeEach(() => {
   salesByLevels(me);
   summary.mockImplementation(answer);
   listSales.mockImplementation(async () => ({ items: SALES }));
-  writeChain(chainUser(me), 'all', ['month']);
+  window.history.replaceState(null, '', '/');
+  stepsInOrder(['month']);
 });
 afterEach(() => {
   cleanup();
@@ -106,7 +106,10 @@ describe('Group by amount on All sales (issue #983)', () => {
 
   it('groups by profit in the profit view, the sales with no profit figure last with no total', async () => {
     show(<AllSales />);
+    // Sales or Profit is behind Filter on the steps (issue #1861).
+    await openFilters();
     fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    await shutFilters();
     await openFilters();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Group by amount' }));
     await shutFilters();
