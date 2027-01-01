@@ -1,7 +1,7 @@
 import { api } from './client';
 import { guarded, unwrapForm } from './lending-forms';
 
-// Agent banking and mobile money counted every morning and evening (issue #1878, ADR-257, chapter 7 section 7.11.29). The types are
+// Agent banking and mobile money counted every morning and evening (issue #1878, ADR-260, chapter 7 section 7.11.29). The types are
 // written here to the server's answers (AgencyApi.java) until the next `make openapi` brings them into schema.d.ts; the calls go through
 // the one client, its sign-in and its retry of a keyed write included.
 

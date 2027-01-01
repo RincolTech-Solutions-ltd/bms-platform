@@ -1,0 +1,5 @@
+{
+  "text": "Agent banking and mobile money: count the cash and floats morning and evening.",
+  "to": "/staff/agency",
+  "needs": ["core.agency.read_all"]
+}

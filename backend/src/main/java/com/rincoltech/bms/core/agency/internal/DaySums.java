@@ -1,7 +1,7 @@
 package com.rincoltech.bms.core.agency.internal;
 
 /**
- * How one counter's day adds up (ADR-257 decision 3): start is the morning's cash and floats, expected is start plus what was put in
+ * How one counter's day adds up (ADR-260 decision 3): start is the morning's cash and floats, expected is start plus what was put in
  * less what was taken out, and counted less expected is short (below zero) or over. A deposit or a withdrawal for a customer, and a float
  * topped up from the counter's own cash, only move money between cash and a float, so they change none of these. Whole amounts in the
  * business's currency; null where a count is missing.

@@ -52,9 +52,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The lines, the day of a branch's counter and its counts and movements (ADR-257). The day row is locked for every write, so two
+ * The lines, the day of a branch's counter and its counts and movements (ADR-260). The day row is locked for every write, so two
  * people counting at once make one count and the other is told (409 already_counted). Counts are append only: a count put right is
- * a new revision. Nothing here posts to the ledger or the cash book (ADR-257 decision 6).
+ * a new revision. Nothing here posts to the ledger or the cash book (ADR-260 decision 6).
  */
 @Service
 class AgencyService {

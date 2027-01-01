@@ -1,4 +1,4 @@
--- V210: agent banking and mobile money, counted every morning and evening (issue #1878, ADR-257). V209 is the highest version on main
+-- V210: agent banking and mobile money, counted every morning and evening (issue #1878, ADR-260). V209 is the highest version on main
 -- (1 January 2027); the open pull requests could not be listed from the builder's machine, so the number is checked again at merge
 -- (ADR-206).
 --
@@ -9,7 +9,7 @@
 --
 -- A line is a bank or a mobile money network the counter holds a float on. A day is one branch's counter on one business day: the
 -- morning count, the money put in or taken out during the day, and the evening count. Counted less expected is short or over. Nothing
--- here touches the books, the cash book, savings or loan money (ADR-257 decision 6).
+-- here touches the books, the cash book, savings or loan money (ADR-260 decision 6).
 --
 --   core.agency.count      tenant_admin, demo_shop, cashier, retail_till: count today at a branch, see one's own days
 --   core.agency.read_all   tenant_admin, demo_shop: see every day of every person, and set up the lines

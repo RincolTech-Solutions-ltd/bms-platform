@@ -1420,6 +1420,23 @@ form) and `/staff/lending/existing-loans/import` (the CSV), and the go-live date
 | FR-EXL-08 | An approved bring-in shall be reversed only through the maker-checker action `loan_bring_in_reversal` (maker `lending.loans.bring_in`, checker `lending.disbursements.authorise`, never the maker), with a reason, and only while the loan has no transaction made in the app and no penalty charge: the opening entry is mirrored today, each historic transaction is marked reversed on its own value date with its allocations netted, and the loan is cancelled with no balance, freeing its register number (ADR-071 decision 9). | 202 with the pending request; the maker's own decision is 422 `self_approval_forbidden`; 422 `bring_in_has_activity` after a repayment or a penalty in the app; 409 `invalid_status_transition` for a loan not active or closed; audited `lending.loan.bring_in_reversed` (`ExistingLoansIT`). | MVP |
 | FR-EXL-09 | The nightly run shall queue no arrears SMS for a brought-in loan until seven days after its bring-in date (due reminders still go), and the approvals inbox shall say so beside a `loan_bring_in` request; the check, a waiting loan and each import row shall carry a warning, never a refusal, when a live loan of the same member for the same principal and disbursement date exists, unless both loans carry register numbers and they differ (ADR-071 decision 10). | No `lending_loan_notices` row on the bring-in day for a loan 1 day past due, one once seven days have passed; `warnings` names the other loan, also when only one of the two has a register number (a loan entered by the form, then imported with `REG-7`, is warned on the import row and to the checker), and is empty when both have different ones (`ExistingLoansIT`). | MVP |
 
+## 3.37.1 Agent banking and mobile money (AGB)
+
+Issue #1878, ADR-260, migration `V210`, module `core.agency`, endpoints in chapter 7 section 7.11.29. A counter that also pays out and takes in
+for banks or mobile money networks counts its cash and each float every morning and evening; the app says short or over. It works with lending,
+retail or both, and never touches the books.
+
+| ID | Requirement | Acceptance criteria | Phase |
+|---|---|---|---|
+| FR-AGB-01 | The owner shall type the banks or networks (a name each) and later rename, stop or start them again in the same place. Agent banking is off until the first line exists. A line stopped with money on it is still counted that evening and left out from the next morning. | `AgencyIT.fr_agb_01_*`, `today.dom.test.tsx` | Pilot |
+| FR-AGB-02 | Today shall offer one thing to do next: the morning count (cash and each float, filled from last evening's count and saved only when confirmed), then money put in or taken out (in or out, amount, where from or what for, an optional note), then the evening count. Yesterday's open evening comes first until today's morning is counted. Each entry is sent once whatever is pressed again. | `AgencyIT.fr_agb_02_*`, `state.test.ts`, `today.dom.test.tsx` | Pilot |
+| FR-AGB-03 | The evening shall say in big plain words All correct, UGX N missing or UGX N extra, with start, put in, taken out, expected and counted under it. Start is the morning's cash plus floats; expected is start plus put in less taken out. A day across midnight is closed on the day it started. | `DaySumsTest`, `AgencyIT.fr_agb_03_*`, `today.dom.test.tsx` | Pilot |
+| FR-AGB-04 | Two people closing at once shall make one count; the other is told it was counted. | `AgencyIT.fr_agb_04_*` | Pilot |
+| FR-AGB-05 | A count shall be put right the same day by the one who made it, later by the owner; what it said before is kept and shown. | `AgencyIT.fr_agb_05_*` | Pilot |
+| FR-AGB-06 | A day shall open by line, with every movement, who and when. Another branch is refused and another business sees nothing. | `AgencyIT.fr_agb_06_*`, `RlsIsolationIT` | Pilot |
+| FR-AGB-07 | The owner shall see a row a day with short or over and who closed, and the month's short, over and commission; a day not closed says Not closed. A person who counts sees today and their own days. | `AgencyIT.fr_agb_07_*`, `today.dom.test.tsx` | Pilot |
+| FR-AGB-08 | It shall work the same in a business with lending only, retail only, or both. | `AgencyIT.fr_agb_08_*` | Pilot |
+
 ## 3.38 The demo business for prospects (DEMO)
 
 Issue #1106, ADR-163, migration `V168`, runbook `docs/runbooks/demo-tenant.md`. A fabricated retail business, Demo Shop, that a

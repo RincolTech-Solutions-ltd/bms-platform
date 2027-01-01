@@ -117,7 +117,7 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false, agency = fa
         shopRow(me, 'supplierPayables', ['supplierPayables']),
         shopRow(me, 'savings', ['savings']),
         shopRow(me, 'advances', ['advances']),
-        // Issue #1878 (ADR-257): agent banking and mobile money floats, in a business with lending, retail or both.
+        // Issue #1878 (ADR-260): agent banking and mobile money floats, in a business with lending, retail or both.
         agencyRow && { ...agencyRow, icon: icons.agency },
       ],
     },

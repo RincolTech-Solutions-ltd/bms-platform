@@ -29,7 +29,7 @@ import org.springframework.http.ResponseEntity;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Agent banking and mobile money counted every morning and evening (issue #1878, ADR-257, FR-AGB-01 to FR-AGB-08), through the real
+ * Agent banking and mobile money counted every morning and evening (issue #1878, ADR-260, FR-AGB-01 to FR-AGB-08), through the real
  * application and PostgreSQL, on a clock the test moves. Fabricated businesses, people and round amounts only.
  */
 @Import(MovableClockConfig.class)

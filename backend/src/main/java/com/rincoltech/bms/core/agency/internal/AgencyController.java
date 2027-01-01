@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Agent banking and mobile money counted every morning and evening (issue #1878, ADR-257, chapter 7 section 7.11.29). Every route
+ * Agent banking and mobile money counted every morning and evening (issue #1878, ADR-260, chapter 7 section 7.11.29). Every route
  * needs core.agency.count; core.agency.read_all widens it to every person's days and sets up the lines.
  */
 @RestController

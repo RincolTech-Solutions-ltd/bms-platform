@@ -1,0 +1,16 @@
+---
+title: How do I count agent banking and mobile money?
+job: money
+order: 60
+needs: core.agency.count
+screens: /staff/agency, /staff/agency/days, /staff/agency/lines
+words: agent banking, bank agent, float, mobile money, mobile money agent, deposits, withdrawals, cash and float, short, over, missing, extra, commission, morning count, evening count
+---
+If your counter takes deposits and pays withdrawals for banks or mobile money networks, count its cash and each float every morning and evening. The app says if anything is missing.
+
+1. The owner opens **Agent banking** under **Money** and types each bank or network the counter holds a float on. This switches it on.
+2. In the morning, type the cash in hand and the float of each bank or network. The amounts start from last evening's count: change what is different, then tap **Save the morning count**.
+3. During the day, tap **Money put in or taken out** for money from your own pocket or the bank, an expense, or commission paid in. A float topped up from the counter's own cash changes nothing, so leave it out.
+4. In the evening, tap **Count the evening** and type the cash and each float again. The page says **All correct**, or how much is missing or extra, with the sums under it.
+
+> A count made by mistake can be put right the same day by the one who made it, and later by the owner. What it said before is kept. The owner sees every day under **Days**, with the month's short, over and commission. This count is kept apart from the books, the cash book, savings and loans.

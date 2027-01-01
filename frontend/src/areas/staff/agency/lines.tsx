@@ -13,7 +13,7 @@ import { useStaff } from '../context';
 import { Problem } from '../retail/ui';
 import { LINES_KEY, maySeeAll, useAgencyLines } from './state';
 
-// The banks and mobile money networks (issue #1878, ADR-257, FR-AGB-01): a name each, added, renamed, stopped or started again in one
+// The banks and mobile money networks (issue #1878, ADR-260, FR-AGB-01): a name each, added, renamed, stopped or started again in one
 // place. The first line switches agent banking on; there is no setting.
 
 function LineRow({ line }: { line: AgencyLine }) {

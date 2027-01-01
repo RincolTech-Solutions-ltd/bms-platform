@@ -3,7 +3,7 @@ import type { AgencyDay } from '../../../api/agency';
 import type { Me } from '../../../api/client';
 import { answerWords, maySeeAll, nextStep, showAgency, startingAmounts, totalOf } from './state';
 
-// Agent banking (issue #1878, ADR-257, FR-AGB-02 to FR-AGB-07): what the pages decide. Fabricated lines and round amounts.
+// Agent banking (issue #1878, ADR-260, FR-AGB-02 to FR-AGB-07): what the pages decide. Fabricated lines and round amounts.
 
 const day = (over: Partial<AgencyDay> = {}): AgencyDay => ({
   branch_id: 'b1',

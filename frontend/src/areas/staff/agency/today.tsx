@@ -33,13 +33,13 @@ import {
   useAgencyLines,
 } from './state';
 
-// Agent banking and mobile money, Today (issue #1878, ADR-257, FR-AGB-02 to FR-AGB-05): one branch's counter, one thing to do next.
+// Agent banking and mobile money, Today (issue #1878, ADR-260, FR-AGB-02 to FR-AGB-05): one branch's counter, one thing to do next.
 // Morning: cash and every float. During the day: money put in or taken out. Evening: cash and every float, then the answer in big
-// words. Entries need the internet (ADR-257 decision 9); the page says so when the phone is offline.
+// words. Entries need the internet (ADR-260 decision 9); the page says so when the phone is offline.
 
 const dayKey = (branch: string | null, date?: string) => ['agency', 'day', branch, date ?? 'today'] as const;
 
-/** The one quiet line: this count is kept apart from the books (ADR-257 decision 6). */
+/** The one quiet line: this count is kept apart from the books (ADR-260 decision 6). */
 export const APART = 'Kept apart: this does not go into the books, the cash book, savings or loans.';
 
 const money = (minor: number | null | undefined, currency: string) => (minor === null || minor === undefined ? '' : formatMinor(minor, currency));

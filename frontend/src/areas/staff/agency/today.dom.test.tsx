@@ -10,7 +10,7 @@ import { StaffContext } from '../context';
 import { staffMenu } from '../menu';
 import { moneyLinks } from '../tabs';
 
-// Agent banking Today (issue #1878, ADR-257, FR-AGB-01 to FR-AGB-05): off until the owner adds a line, one thing to do next, the morning
+// Agent banking Today (issue #1878, ADR-260, FR-AGB-01 to FR-AGB-05): off until the owner adds a line, one thing to do next, the morning
 // filled from last evening and saved only on the press, and the answer in big words. Fabricated lines and round amounts; the day is the
 // fixed test day, 16 December 2026.
 

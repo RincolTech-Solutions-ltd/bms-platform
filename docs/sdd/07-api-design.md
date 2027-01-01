@@ -2076,6 +2076,22 @@ included), empty, locked or unreadable. A provider problem is never an error: 20
 `daily_cap` or `unreadable` and no rows (FR-SET-01 to FR-SET-05).
 | GET | `/help/setup` | authenticated staff | `SetupHelperStatus`: `enabled` (the setup helper may read a list for this business: it is named in `BMS_SETUP_AI_TENANTS` and a provider is set) and `photos` (a provider that reads pictures is set). The two import screens draw Let the app read your list only while `enabled` (issue #626, ADR-102) |
 
+### 7.11.29 Agent banking and mobile money (`/agency`, ADR-260, issue #1878)
+
+Every route asks `core.agency.count` at the branch; `core.agency.read_all` widens it to every person's days and sets up the lines. Amounts are
+whole units of the business's currency. The writes take `Idempotency-Key` (chapter 7 section 7.8).
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/agency/lines` | `core.agency.count` | `AgencyLineList`; empty means off |
+| POST | `/agency/lines` | `core.agency.read_all` | `{name}`; 201 `AgencyLine`; 409 `duplicate_line` |
+| PATCH | `/agency/lines/{line_id}` | `core.agency.read_all` | `{name?, active?}`; a stop answers `last_float_minor` |
+| GET | `/agency/today?branch_id=&business_date=` | `core.agency.count` | `AgencyDay`: state, lines to count, hint, counts with earlier revisions, movements, sums, `open_yesterday`, who may put right; the date is today or yesterday |
+| POST | `/agency/counts` | `core.agency.count` | `{branch_id, business_date, kind, revision, cash_minor, floats[]}`; 409 `already_counted`, `count_changed`; 403 `not_yours_to_correct`; 422 `day_not_open`, `morning_not_counted`, `no_lines`, `floats` `do_not_match` |
+| POST | `/agency/movements` | `core.agency.count` | `{branch_id, business_date, direction, amount_minor, purpose, note?}`; 422 `day_closed`, `day_not_open`, `purpose` `not_for_direction` |
+| GET | `/agency/days?month=&branch_id=` | `core.agency.count` | `AgencyDayList`: rows, totals (short, over, commission, not closed), `covers`; own days only without `read_all` |
+| GET | `/agency/days/{day_id}` | `core.agency.count` | `AgencyDay`; 404 for somebody else's day without `read_all` |
+
 ## 7.12 Example: record a repayment
 
 ```http

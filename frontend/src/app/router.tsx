@@ -106,7 +106,7 @@ const staffMyRequestsRoute = createRoute({ getParentRoute: () => staffRoute, pat
   screenFile(() => import('../areas/staff/my-requests')).then((m) => m.Route),
 );
 
-// Agent banking and mobile money (issue #1878, ADR-257): Today, the lines, the days and one day.
+// Agent banking and mobile money (issue #1878, ADR-260): Today, the lines, the days and one day.
 const agencyScreen = <P extends string>(path: P, crumb: string) => createRoute({ getParentRoute: () => staffRoute, path, staticData: { crumb } });
 const staffAgencyRoute = agencyScreen('/agency', 'Agent banking').lazy(() => screenFile(() => import('../areas/staff/agency/today')).then((m) => m.Route));
 const staffAgencyLinesRoute = agencyScreen('/agency/lines', 'Banks and networks').lazy(() => screenFile(() => import('../areas/staff/agency/lines')).then((m) => m.Route));

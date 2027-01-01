@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
 
-/** How one counter's day adds up (issue #1878, ADR-257, FR-AGB-03). Round fabricated amounts. */
+/** How one counter's day adds up (issue #1878, ADR-260, FR-AGB-03). Round fabricated amounts. */
 class DaySumsTest {
 
     @Test

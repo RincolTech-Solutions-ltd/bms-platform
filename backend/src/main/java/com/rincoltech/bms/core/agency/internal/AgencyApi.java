@@ -14,7 +14,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
-/** The bodies of the agent banking routes (chapter 7 section 7.11.29, ADR-257). Amounts are whole units of the business's currency. */
+/** The bodies of the agent banking routes (chapter 7 section 7.11.29, ADR-260). Amounts are whole units of the business's currency. */
 final class AgencyApi {
 
     static final long MAX_MINOR = 1_000_000_000_000_000L;

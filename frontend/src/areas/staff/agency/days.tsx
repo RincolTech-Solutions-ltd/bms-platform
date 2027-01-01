@@ -15,7 +15,7 @@ import { Problem } from '../retail/ui';
 import { Answer } from './today';
 import { answerWords, mayCount, maySeeAll, monthOf, purposeWords } from './state';
 
-// The days of agent banking (issue #1878, ADR-257, FR-AGB-06 and FR-AGB-07): a row a day with short or over and who closed, the month's
+// The days of agent banking (issue #1878, ADR-260, FR-AGB-06 and FR-AGB-07): a row a day with short or over and who closed, the month's
 // short, over and commission on top. The owner sees every person's days; a person who counts sees their own. A day opened and never
 // closed says Not closed.
 

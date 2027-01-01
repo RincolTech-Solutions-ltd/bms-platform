@@ -3,7 +3,7 @@ import { agencyApi, type AgencyDay, type AgencySums, type Purpose } from '../../
 import type { Me } from '../../../api/client';
 import { formatMinor } from '../../../components/money';
 
-// What the agent banking pages decide without drawing anything (issue #1878, ADR-257): who may do what, the one thing to do next, and
+// What the agent banking pages decide without drawing anything (issue #1878, ADR-260): who may do what, the one thing to do next, and
 // the answer of a day in plain words. The server decides the same; this only chooses what to show.
 
 export const COUNT = 'core.agency.count';
