@@ -451,9 +451,12 @@ export function phoneReview(lines: { product_id: string; counted_qty: string }[]
   } as Stocktake;
 }
 
-/** The body of a count kept on the phone (ADR-154): every counted line, the big drops ticked, committed in one request. */
-export function keptCountBody(branchId: string, lines: { product_id: string; counted_qty: string; since?: CountWindow }[], acknowledged: string[]): Record<string, unknown> {
-  return { branch_id: branchId, lines, commit: true, acknowledged };
+/**
+ * The body of a count kept on the phone (ADR-154): every counted line, the big drops ticked, committed in one request. `commit` false for someone
+ * who may not save the count (issue #1874): it waits for the owner as before, and one who gained the right since gets the review back, not a saved count.
+ */
+export function keptCountBody(branchId: string, lines: { product_id: string; counted_qty: string; since?: CountWindow }[], acknowledged: string[], commit = true): Record<string, unknown> {
+  return { branch_id: branchId, lines, commit, acknowledged };
 }
 
 /** Said under the review worked out on the phone, so its maker knows whose figures System holds and what happens next. */

@@ -2003,9 +2003,10 @@ class CatalogueService {
     void changePrices(Product locked, long cost, long sell, String source, UUID sourceId, String reason) {
         UUID by = CurrentPrincipal.require().userId();
         repo.setPrices(locked.id(), cost, sell);
+        UUID historyId = UUID.randomUUID();
         repo.insertHistory(
                 new PriceChange(
-                        UUID.randomUUID(),
+                        historyId,
                         null,
                         by,
                         source,
@@ -2020,6 +2021,18 @@ class CatalogueService {
         Map<String, Object> was = new LinkedHashMap<>();
         Map<String, Object> now = new LinkedHashMap<>();
         diff(was, now, "sell_minor", locked.sellMinor(), sell);
+        // Issue #1872: which prices changed, the buying price too, by name. Its figures stay in the price history this
+        // row names: no audit row carries a cost, since whoever reads the audit may not see profit (ADR-247,
+        // RetailCostVisibilityIT).
+        List<String> changed = new ArrayList<>();
+        if (!java.util.Objects.equals(locked.costMinor(), cost)) {
+            changed.add("buying_price");
+        }
+        if (!java.util.Objects.equals(locked.sellMinor(), sell)) {
+            changed.add("selling_price");
+        }
+        now.put("prices_changed", changed);
+        now.put("price_history_id", historyId);
         now.put("source", source);
         if (sourceId != null) {
             now.put("source_id", sourceId);

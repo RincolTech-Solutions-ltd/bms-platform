@@ -10,7 +10,7 @@ import { OfflineProvider } from '../../../offline/offline-context';
 import { testOffline } from '../../../offline/test-kit';
 import { StaffContext } from '../context';
 import { countKey, readCount } from './count-save-state';
-import { StocktakePage } from './stocktake';
+import { NO_TIME, StocktakePage } from './stocktake';
 import { DoneToast, doneToasts } from './toast';
 
 // Issue #1828: the person leaves Count stock while a count is being saved and comes back. What went in must leave the sheet they come back to,
@@ -32,14 +32,14 @@ type Line = { product_id: string; counted_qty: string; since?: { occurred_at: st
 type Take = { id: string; branch_id: string; status: string; created_at: string; lines: (Line & { expected_qty: string; variance_qty: string; description: string })[] };
 const q = (n: number) => n.toFixed(3);
 
-/** The stock of one shop, moved by counts and sales alone. */
-function shop(me: Me) {
+/** The stock of one shop, moved by counts and sales alone. `mayCommit`: what the server says now, which may be more than the page was opened with. */
+function shop(me: Me, mayCommit = me === owner) {
   const stock: Record<string, number> = { p1: 10, p2: 4 };
   const names: Record<string, string> = { p1: 'Test Soap', p2: 'Test Rice' };
   const takes = new Map<string, Take>();
   const keys = new Map<string, string>();
   const moved: { id: string; at: number; by: number; what: 'sale' | 'count' }[] = [];
-  const commits = me === owner;
+  const commits = mayCommit;
   const move = (id: string, by: number, what: 'sale' | 'count') => {
     if (by !== 0) moved.push({ id, at: Date.now(), by, what });
     stock[id] = (stock[id] ?? 0) + by;
@@ -105,8 +105,8 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function start(me: Me = owner, online = true) {
-  const server = shop(me);
+function start(me: Me = owner, online = true, mayCommit = me === owner) {
+  const server = shop(me, mayCommit);
   Object.assign(retail, createMockRetail(), {
     listStock: async () => Object.entries(server.stock).map(([id, n]) => ({ product_id: id, code: id.toUpperCase(), description: id === 'p1' ? 'Test Soap' : 'Test Rice', unit: 'pc', qty: q(n) })),
     createStocktake: server.create, commitStocktake: server.commit, discardStocktake: server.discard, getStocktake: server.get,
@@ -600,6 +600,58 @@ describe('a count sent to the owner', () => {
     await second('answer');
     expect(box('p1')?.value).toBe('6');
     expect(keptOf(counter)).toEqual({ p1: '6' });
+    // Issue #1874: the same send under its key, judged from when it was first sent, so the sale since is never counted back.
+    expect(server.create.mock.calls[1]?.[1]).toBe(server.create.mock.calls[0]?.[1]);
+    expect(server.takes.size).toBe(0);
+  });
+
+  // JUSTIFICATION-A3: three new tests of issue #1874, one for each point of the count sent to the owner.
+  it('that the server kept and answered with an error that says nothing goes again under its key, so the owner gets it once (#1874)', async () => {
+    const { server, items } = start(counter);
+    await count('p1', '8');
+    const first = slow(server.create);
+    await review('Send to the owner');
+    await waitFor(() => expect(server.create).toHaveBeenCalledTimes(1));
+    await first(new RetailError('Bad gateway', 502));
+    expect(box('p1')?.value).toBe('8');
+    expect(items()).toHaveLength(0);
+    await review('Send to the owner');
+    await waitFor(() => expect(server.create).toHaveBeenCalledTimes(2));
+    expect(server.create.mock.calls[1]?.[1]).toBe(server.create.mock.calls[0]?.[1]);
+    await screen.findByRole('heading', { name: 'Sent to the owner' });
+    expect(server.takes.size).toBe(1);
+    // With the time it was first sent, which the key leaves out, so one that had not gone in is judged from then.
+    expect(server.create.mock.calls[1]?.[0]).toMatchObject({ offline: { online_as_of: expect.any(String) } });
+    expect(said()).toMatch(/sent to the owner/i);
+  });
+
+  it('never tells a phone that has been online to connect once, when its send had no time of the last contact (#1874)', async () => {
+    localStorage.clear();
+    const { server } = start(counter);
+    await count('p1', '8');
+    await count('p2', '3');
+    const first = slow(server.create, false);
+    await review('Send to the owner');
+    await waitFor(() => expect(server.create).toHaveBeenCalledTimes(1));
+    await first(new RetailError('Bad gateway', 502));
+    await count('p1', '7');
+    await review('Send to the owner');
+    expect(await screen.findByText(NO_TIME)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Connect once');
+    expect(server.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('by someone who may save it since the page opened shows the review, and moves no stock before it (#1874)', async () => {
+    const { server } = start(counter, true, true);
+    await count('p1', '8');
+    await review('Send to the owner');
+    await screen.findByRole('heading', { name: 'Review the difference' });
+    expect(server.create.mock.calls[0]?.[0]).toMatchObject({ commit: false });
+    expect(server.stock.p1).toBe(10);
+    expect(said()).not.toMatch(/Stock updated|sent to the owner/i);
+    await press('Save the count');
+    await screen.findByRole('heading', { name: 'Stock updated for 1 item' });
+    expect(server.stock.p1).toBe(8);
   });
 
   it('waits while a send that the app was closed in, or another tab, may still be on its way', async () => {

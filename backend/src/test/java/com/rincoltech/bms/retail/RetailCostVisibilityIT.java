@@ -107,9 +107,13 @@ class RetailCostVisibilityIT extends IntegrationTest {
                 UUID.randomUUID().toString()));
 
         List<String> actions = new ArrayList<>();
+        List<String> priceRows = new ArrayList<>();
         for (UUID entity : List.of(product, sale, usage, stocktake, purchase)) {
             for (JsonNode event : auditEvents(entity).getBody().get("items")) {
                 actions.add(event.get("action").asString());
+                if (event.get("action").asString().equals("retail.product.price_changed")) {
+                    priceRows.add(event.toString());
+                }
                 List<String> keys = new ArrayList<>();
                 collectKeys(event, keys);
                 assertThat(keys)
@@ -128,6 +132,13 @@ class RetailCostVisibilityIT extends IntegrationTest {
                         "retail.usage.reported",
                         "retail.stocktake.committed",
                         "retail.purchase.created");
+        // Issue #1872: a change of the buying price alone says what changed, by name, and the price history row with
+        // its figures.
+        assertThat(priceRows)
+                .anyMatch(row -> row.contains("prices_changed")
+                        && row.contains("buying_price")
+                        && !row.contains("selling_price")
+                        && row.contains("price_history_id"));
 
         ResponseEntity<String> csv = http.exchange(
                 "/api/v1/audit-events/export",

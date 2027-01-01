@@ -367,7 +367,7 @@ export const adminWelcome: Tour = {
       needs: ['retail.sale.read', 'retail.credit.write_off'],
       optional: true,
       title: 'A buyer who will never pay',
-      body: 'Open the credit sale and tap Write off. The debt becomes a loss on that day. The sale stays on record and reads Written off.',
+      body: 'Open the credit sale and tap Write off. The debt becomes a loss on that day. The sale stays on record and reads Written off. If your business asks for reasons, say why.',
     },
     {
       id: 'sales-grouping',
@@ -407,7 +407,7 @@ export const adminWelcome: Tour = {
       needs: [RESTOCK],
       optional: true,
       title: 'Fix a purchase entered wrongly',
-      body: 'Open Past purchases, tap Correct this purchase, then Void and enter it again. The stock, the books and the prices go back. The purchase stays in the list as Voided, and you enter it with the right quantity.',
+      body: 'Open Past purchases, tap Correct this purchase, then Void and enter it again. The stock, the books and the prices go back. The purchase stays in the list as Voided, and you enter it with the right quantity. If your business asks for reasons, say why you void it.',
     },
     {
       id: 'controls',

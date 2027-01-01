@@ -609,7 +609,12 @@ class StockRepository {
     // ---- Stock-takes -------------------------------------------------------------------
 
     /** A counted item someone else moved since a count kept on the phone was made: its name and the net quantity moved. */
-    record MovedSince(String code, String description, BigDecimal qty, boolean own) {}
+    /**
+     * The person's own movements stand apart by what they were (issue #1874), so each is said with its own quantity: {@code
+     * counted} their counts, such as the first save of the same count, {@code sales} their sales, neither their other entries.
+     * Somebody else's are one sum.
+     */
+    record MovedSince(String code, String description, BigDecimal qty, boolean own, boolean counted, boolean sales) {}
 
     /**
      * Issue #1055 (ADR-154): the items among {@code productIds} whose stock at {@code branchId} moved, net of what came back,
@@ -645,7 +650,9 @@ class StockRepository {
             return List.of();
         }
         return jdbc.sql("""
-                        SELECT p.code, p.description, sum(m.qty) AS qty, (m.recorded_by = :by) IS TRUE AS own
+                        SELECT p.code, p.description, sum(m.qty) AS qty, (m.recorded_by = :by) IS TRUE AS own,
+                               CASE WHEN m.recorded_by = :by THEN m.source_type = 'retail.stocktake' ELSE false END AS counted,
+                               CASE WHEN m.recorded_by = :by THEN m.source_type = 'retail.sale' ELSE false END AS sales
                         FROM retail_stock_movements m
                         JOIN retail_products p ON p.id = m.product_id
                         WHERE m.branch_id = :branch AND m.product_id = ANY(:ids)
@@ -656,7 +663,7 @@ class StockRepository {
                                 WHERE s.id = m.source_id
                                   AND CASE WHEN s.recorded_offline THEN s.occurred_at > :own
                                            ELSE m.created_at > :others END)))
-                        GROUP BY 1, 2, 4
+                        GROUP BY 1, 2, 4, 5, 6
                         HAVING sum(m.qty) <> 0 OR :carried OR bool_or(m.source_type = 'retail.stocktake')
                         ORDER BY p.code
                         """)
@@ -666,8 +673,13 @@ class StockRepository {
                 .param("own", java.sql.Timestamp.from(ownSince))
                 .param("by", by)
                 .param("carried", carried)
-                .query((rs, n) ->
-                        new MovedSince(rs.getString(1), rs.getString(2), rs.getBigDecimal(3), rs.getBoolean(4)))
+                .query((rs, n) -> new MovedSince(
+                        rs.getString(1),
+                        rs.getString(2),
+                        rs.getBigDecimal(3),
+                        rs.getBoolean(4),
+                        rs.getBoolean(5),
+                        rs.getBoolean(6)))
                 .list();
     }
 

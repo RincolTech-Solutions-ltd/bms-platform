@@ -512,7 +512,8 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
       )}
       {mayCost && (
         <BuyingPrice product={from} average={average} shopName={shop === '' ? '' : shopName} offline={offline}>
-          <label htmlFor={`${id}-cost`}>{WORDS.buyingPrice} ({RETAIL_CURRENCY})</label>
+          {/* Issue #1872: for one of the unit, so the price of a roll never goes in the box of a metre. */}
+          <label htmlFor={`${id}-cost`}>{`${WORDS.buyingPrice} for one ${unitWord(unit) || 'item'} (${RETAIL_CURRENCY})`}</label>
           <MoneyAmountInput id={`${id}-cost`} autoComplete="off" disabled={waitsOnPhone} readOnly={fixed('sell')} value={cost} onChange={typing('sell', setCost)} aria-invalid={problems.cost !== null} />
           {said(problems.cost)}
         </BuyingPrice>

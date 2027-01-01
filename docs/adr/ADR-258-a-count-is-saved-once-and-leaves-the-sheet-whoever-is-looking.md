@@ -27,7 +27,8 @@ what the app holds. When something was sold between the two, the second save put
 5. **When the server cannot be asked, the numbers carry the time of the first save** (`since`, ADR-154), so the server judges them against everything
    that moved since, the first save included. What moved is refused with `stock_changed_since_count` and counted again. For such a line any movement
    is a clash, also when the movements add up to nothing: one more counted and one sold since is 0 in the sum, and the piece is gone all the same.
-   The server names it "(in and out)". Other lines go by the sum as before, except when a count is among the movements (somebody else counted one more
+   The server says each of the person's own entries as what it was, with its own quantity (a sale, a count saved earlier, another entry; issue #1874),
+   and somebody else's as one sum, "(in and out)" when it is 0. Other lines go by the sum as before, except when a count is among the movements (somebody else counted one more
    and then sold one): a count puts the app right and moves nothing on the shelf, so it cannot cancel a sale out. This amends ADR-154 decision 3.
 6. **A save tapped again is the same save.** A commit answered `stocktake_committed` is read and shown as saved. A count kept on the phone has one key per
    review. A count sent to the owner goes under such a key online too, so a lost answer never puts the same count before the owner twice.

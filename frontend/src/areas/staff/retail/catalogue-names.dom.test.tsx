@@ -143,6 +143,18 @@ describe('the same name', () => {
     expect(screen.queryByRole('button', { name: 'Use this name anyway' })).toBeNull();
   });
 
+  it('turns from another refusal into a taken name in the same place without breaking (#1872)', () => {
+    const taken = new RetailError('x', 422, 'duplicate_product_name', { existing_id: 'p9', existing_code: 'P009', existing_name: 'Test shirt', may_add_anyway: true });
+    const inside = (error: unknown) => (
+      <QueryClientProvider client={new QueryClient()}>
+        <StaffContext.Provider value={{ me: admin, branch }}><NameTaken error={error} busy={false} onAnyway={vi.fn()} /></StaffContext.Provider>
+      </QueryClientProvider>
+    );
+    const view = render(inside(new RetailError('Not saved. Try again.', 503)));
+    view.rerender(inside(taken));
+    expect(screen.getByTestId('item-name-taken').textContent).toContain('Test shirt (P009) has this name already.');
+  });
+
   it('shows the server\'s refusal if the name was taken a moment after the check', async () => {
     similarProducts.mockResolvedValue({ exact: [], similar: [] });
     createProduct.mockRejectedValue(new RetailError('x', 422, 'duplicate_product_name', {

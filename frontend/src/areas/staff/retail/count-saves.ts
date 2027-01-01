@@ -15,6 +15,9 @@ export interface CountSave {
   phone?: boolean;
   /** When its numbers were counted, for a server that has to judge what moved since (ADR-154). */
   window?: CountWindow;
+  /** What a send to the owner sent (issue #1874): the body and the times of the request, so it goes again as it was. */
+  body?: Record<string, unknown>;
+  offline?: { occurred_at: string; online_as_of?: string };
 }
 
 const nameOf = (saveKey: string) => `${saveKey}.saves`;
@@ -50,6 +53,16 @@ export function countSaves(saveKey: string): Saves {
 export function typedAt(saveKey: string, ids: readonly string[]): Record<string, number> {
   const at = readCount(saveKey)?.at ?? {};
   return Object.fromEntries(ids.map((id) => [id, at[id] ?? 0]));
+}
+
+/**
+ * Issue #1874: the send to the owner of exactly the numbers typed at `at` that no answer has settled (a 502, say). Sent again, those numbers go
+ * under its key with the body it first had, so the owner never gets the same count twice, and the answer says what became of it. Only one with
+ * its time: one that did not go in is judged from then (ADR-258 decision 5), so a sale since is never counted back.
+ */
+export function unsettledSend(saveKey: string, at: Record<string, number>): string | undefined {
+  const same = (s: CountSave) => Object.keys(s.at).length === Object.keys(at).length && Object.entries(at).every(([id, t]) => s.at[id] === t);
+  return Object.entries(countSaves(saveKey)).find(([, s]) => s.phone === true && s.sent === true && s.body !== undefined && (s.offline ?? s.window) !== undefined && same(s))?.[0];
 }
 
 export const keepSave = (saveKey: string, id: string, save: CountSave): void => write(saveKey, { ...countSaves(saveKey), [id]: save });
