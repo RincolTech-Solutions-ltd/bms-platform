@@ -48,7 +48,7 @@ export const agencyLinesPage: Tour = {
   autoStart: false,
   page: '/staff/agency/lines',
   steps: [
-    { id: 'list', target: 'agency-line-list', title: 'Your banks and networks', body: 'Change a name and tap Save the name. Tap Stop using it for one you no longer use: it is still counted that evening, and left out from the next morning.' },
+    { id: 'list', target: 'agency-line-list', title: 'Your banks and networks', body: 'Change a name and tap Save the name. Tap Stop using it for one you no longer use. It is still counted that evening, then left out.' },
     { id: 'add', target: 'agency-line-add', title: 'Add one', body: 'Type the name of a bank or mobile money network your counter holds a float on, then tap Add.' },
   ],
 };

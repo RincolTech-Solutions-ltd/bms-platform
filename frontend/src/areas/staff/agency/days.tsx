@@ -55,7 +55,7 @@ export function AgencyDays() {
           ]}
         />
       )}
-      {list && list.items.length === 0 && <EmptyState text={`No day was counted in ${monthWords(month)}.`} />}
+      {list && list.items.length === 0 && <EmptyState text={`No agent banking day in ${monthWords(month)}.`} />}
       {list && list.items.length > 0 && (
         <ul className="row-list" aria-label="Days">
           {list.items.map((d) => {

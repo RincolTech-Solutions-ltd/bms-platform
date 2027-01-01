@@ -63,7 +63,7 @@ export function CountForm({ day, kind, revision, onDone }: { day: AgencyDay; kin
       floats: day.lines.map((l) => ({ line_id: l.id, amount_minor: floats[l.id] ?? 0 })),
     }, key),
     onSuccess: onDone,
-    meta: { success: () => (kind === 'morning' ? 'Morning count saved' : 'Evening count saved'), what: 'Saving the count' },
+    meta: { success: () => (kind === 'morning' ? 'Morning count saved' : 'Evening count saved'), what: 'Saving the count', key },
   });
   const hint = kind === 'morning' && revision === 0 ? day.hint : null;
   const differs = hint && total !== null && total !== hint.total_minor ? total - hint.total_minor : null;
@@ -139,7 +139,7 @@ export function MovementSheet({ day, open, onClose, onDone }: { day: AgencyDay; 
       setKey(crypto.randomUUID());
       onDone(d);
     },
-    meta: { success: () => (direction === 'in' ? 'Money put in saved' : 'Money taken out saved'), what: 'Saving the money' },
+    meta: { success: () => (direction === 'in' ? 'Money put in saved' : 'Money taken out saved'), what: 'Saving the money', key },
   });
   const ready = amount !== null && amount > 0 && purpose !== null;
   return (
