@@ -86,7 +86,8 @@ class RetailOfflineChosenDayIT extends IntegrationTest {
         adv.put("principal_minor", 100_000);
         adv.put("business_date", far.toString());
         adv.put("date_reason", "Test advance entered late");
-        ResponseEntity<JsonNode> made = cb.api.postKeyed("/advances", adv, OWNER, "*", UUID.randomUUID().toString());
+        ResponseEntity<JsonNode> made =
+                cb.api.postKeyed("/advances", adv, OWNER, "*", UUID.randomUUID().toString());
         assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
         advance = RetailTestSupport.id(made);
     }
@@ -169,7 +170,8 @@ class RetailOfflineChosenDayIT extends IntegrationTest {
     }
 
     ResponseEntity<JsonNode> send(String form, Map<String, Object> body, String permissions) {
-        return cb.api.postKeyed(path(form), body, permissions, "*", UUID.randomUUID().toString());
+        return cb.api.postKeyed(
+                path(form), body, permissions, "*", UUID.randomUUID().toString());
     }
 
     /** The days of the journal entries a record posted. */
@@ -219,9 +221,12 @@ class RetailOfflineChosenDayIT extends IntegrationTest {
                 .update();
         long before = rows(form);
         ResponseEntity<JsonNode> r = send(form, body(form, far, "Test slip found late"), OWNER);
-        assertThat(r.getStatusCode().is4xxClientError()).as("%s %s", form, r.getBody()).isTrue();
+        assertThat(r.getStatusCode().is4xxClientError())
+                .as("%s %s", form, r.getBody())
+                .isTrue();
         if (!form.equals("transfer") && !form.equals("purchase")) {
-            // Move stock and Buy stock may first be refused for stock that had not come in by then; either way nothing is written.
+            // Move stock and Buy stock may first be refused for stock that had not come in by then; either way nothing
+            // is written.
             assertThat(r.getBody().toString()).as(form).contains("period_closed");
         }
         assertThat(rows(form)).as(form).isEqualTo(before);
