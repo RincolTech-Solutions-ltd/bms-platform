@@ -169,16 +169,68 @@ const back = async () => { act(() => window.history.back()); await settled(); };
 const [SALE, ACCOUNT] = KINDS as [Kind, Kind, Kind];
 
 describe('after Fix', () => {
-  it.each(KINDS)('$on: Leave as it was stays on the page, and the entry waits as it did', async (kind) => {
+  // Issue #1824: a fresh form ready to save looked like the last step, and a second payment was one tap away.
+  it.each(KINDS.flatMap((kind) => ['300', '900'].map((text) => ({ ...kind, text }))))('$on, of $text: Send as it was goes back to Saved on this phone, with Fix, Discard and Done, and no form to save', async ({ text, ...kind }) => {
+    const opened = await pageFrom('the list', kind);
+    await keep(opened, kind, false, text);
+    await fixOnPage();
+    await formIsThere(kind, text);
+    await act(async () => void fireEvent.click(inForm('Send as it was')));
+    await settled();
+    expect(where()).toBe(kind.page.split('?')[0]);
+    const panel = within(screen.getByTestId('kept-on-phone'));
+    expect(panel.getByRole('heading', { name: 'Saved on this phone' })).toBeTruthy();
+    expect(screen.getByTestId('kept-on-phone').textContent).toContain(`UGX ${text}`);
+    for (const name of ['Fix', 'Discard', 'Done']) expect(panel.getByRole('button', { name })).toBeTruthy();
+    expect(screen.queryByLabelText(/^Amount/)).toBeNull();
+    expect(screen.queryAllByRole('button', { name: kind.save })).toEqual([]);
+    expect(opened.phone.engine.snapshot().items.map((i) => [i.state, i.totalMinor, i.fixing])).toEqual([['queued', Number(text), undefined]]);
+    // Fix again opens the same payment, and Done leaves the page.
+    await fixOnPage();
+    await formIsThere(kind, text);
+    await act(async () => void fireEvent.click(inForm('Send as it was')));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await settled();
+    expect(where()).toBe(LIST);
+  });
+
+  it.each(KINDS)('$on: so does Send as it was in the list behind the dot', async (kind) => {
     const opened = await pageFrom('the list', kind);
     await keep(opened, kind, false);
     await fixOnPage();
     await formIsThere(kind);
-    await act(async () => void fireEvent.click(inForm('Send as it was')));
+    fireEvent.click(screen.getByTestId('sync-dot').closest('button')!);
+    await act(async () => void fireEvent.click(within(document.querySelector<HTMLElement>('.sync-sheet')!).getByRole('button', { name: 'Send as it was' })));
     await settled();
-    expect(where()).toBe(kind.page.split('?')[0]);
-    expect((await amount()).value).not.toBe('300');
-    expect(opened.phone.engine.snapshot().items.map((i) => [i.state, i.totalMinor])).toEqual([['queued', 300]]);
+    expect(within(screen.getByTestId('kept-on-phone')).getByRole('button', { name: 'Done' })).toBeTruthy();
+    expect(screen.queryByLabelText(/^Amount/)).toBeNull();
+  });
+
+  it.each(KINDS)('$on, refused by the server: Leave as it was goes back to the payment too, which is still refused', async (kind) => {
+    const opened = await pageFrom('the list', kind);
+    await keep(opened, kind, false);
+    const { phone } = opened;
+    await phone.store.putItem({ ...phone.engine.snapshot().items[0]!, state: 'failed', attempts: 1, error: { code: 'payment_exceeds_balance', message: 'Test refusal.' } });
+    await act(() => phone.engine.load());
+    await fixOnPage();
+    await formIsThere(kind);
+    await act(async () => void fireEvent.click(inForm('Leave as it was')));
+    await settled();
+    const panel = within(screen.getByTestId('kept-on-phone'));
+    expect(panel.getByText(/Test refusal\./)).toBeTruthy();
+    for (const name of ['Fix', 'Send again', 'Discard', 'Done']) expect(panel.getByRole('button', { name })).toBeTruthy();
+    expect(screen.queryByLabelText(/^Amount/)).toBeNull();
+  });
+
+  it.each(KINDS)('$on: when the phone cannot leave it, the form stays as it is and says so', async (kind) => {
+    const opened = await pageFrom('the list', kind);
+    await keep(opened, kind, false);
+    await fixOnPage();
+    await formIsThere(kind);
+    vi.spyOn(opened.phone.engine, 'leaveAsItWas').mockRejectedValueOnce(new Error('full'));
+    await act(async () => void fireEvent.click(inForm('Send as it was')));
+    await formIsThere(kind);
+    expect(screen.getByText('This could not be done. Try again.')).toBeTruthy();
   });
 
   it.each(KINDS)('$on: Discard in the list stays on the page, with the form empty', async (kind) => {
@@ -225,9 +277,9 @@ describe('Fix in the list behind the dot, tapped on another page', () => {
     await fixInList();
     await formIsThere(SALE);
     expect(listIsOpen()).toBe(false);
-    // Cancel leaves the page: the only sale there is never opened a second time behind it.
+    // Done leaves the page: the only sale there is never opened a second time behind it.
     await act(async () => void fireEvent.click(inForm('Send as it was')));
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     await settled();
     expect(where()).toBe(LIST);
   });
