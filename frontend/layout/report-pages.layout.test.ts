@@ -41,9 +41,9 @@ const first = (page: Page, words = '') =>
   }, words);
 
 // The first figure of Stock health is how many items to buy. Over All sales stand its days, Filter, Cash or Profit and Group by, in two rows;
-// the Cash book opens on today (issue #1511), so over its answer stand only its days.
+// the Cash book opens on today (issue #1511), so over its answer stand only its days and, on their row, By shop (issue #1873).
 const REPORTS = [
-  { name: 'sales', controls: 5 }, { name: 'credit-sales', controls: 1 }, { name: 'purchases', controls: 2 }, { name: 'cash', controls: 1 }, { name: 'profit', controls: 1 }, { name: 'evening', controls: 1 }, { name: 'analysis', controls: 2 }, { name: 'margins', controls: 2 },
+  { name: 'sales', controls: 5 }, { name: 'credit-sales', controls: 1 }, { name: 'purchases', controls: 2 }, { name: 'cash', controls: 2 }, { name: 'profit', controls: 1 }, { name: 'evening', controls: 1 }, { name: 'analysis', controls: 2 }, { name: 'margins', controls: 2 },
   { name: 'health', controls: 1, words: 'To buy now' }, { name: 'credit', controls: 1 }, { name: 'controls', controls: 2 }, { name: 'orders', controls: 1 }, { name: 'insights', controls: 2 },
 ];
 

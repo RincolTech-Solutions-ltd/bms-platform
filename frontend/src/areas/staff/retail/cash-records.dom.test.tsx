@@ -250,6 +250,15 @@ describe('a cash list of a person who saved their own order of levels (issue #16
     expect(screen.queryByText('Earlier days')).toBeNull();
   });
 
+  // Issue #1873: no record in the days shown is no reason to hide the way to the steps, which count every shop and every day.
+  it('offers By shop on Savings with no record in the days shown, and it opens the steps', () => {
+    draw(<SavingsRecords />, (c) => c.setQueryData(['retail', 'savings', [branch], from, today], []), me, '/staff/retail/savings');
+    expect(screen.getByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^By shop:/ }));
+    expect(readKept(user, 'savings.by')).toBe('levels');
+    expect(screen.getByRole('button', { name: /^By day:/ })).toBeTruthy();
+  });
+
   // The other cash lists share CashRecords; each is drawn with its own saved order and its own every-day records.
   const day = { branch_id: branch, business_date: today, voided: false };
   // Two records a list each, on two days of the newest month, so the All row is more than one record and the days stand under it.

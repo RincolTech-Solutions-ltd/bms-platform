@@ -21,6 +21,7 @@ import { SavingsScreen } from '../src/areas/staff/retail/savings';
 import { WithdrawalsScreen } from '../src/areas/staff/retail/withdrawals';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
+import { stubCashSteps } from './cash-steps-stub';
 import { layoutRouter } from './router';
 
 // The page compact-header.layout.test.ts lays out in a real browser (issue #1159): each of the eight drill-down lists as it
@@ -59,6 +60,8 @@ client.setQueryData(['retail', 'bankings', scope, from, today], bankings);
 client.setQueryData(['retail', 'withdrawals', scope, from, today], withdrawals);
 client.setQueryData(['retail', 'advances', scope, false, from, today], advances);
 client.setQueryData(['retail', 'advances', scope, true, undefined, undefined], advances);
+// The steps (by=levels, issue #1873) are added up on the server: its stand-in adds up these same records.
+stubCashSteps({ expenses, savings, bankings, withdrawals, advances });
 
 // All sales and Past purchases: one stand-in group per level (the stand-in does not narrow by what was chosen), so a tap on
 // the first group always goes one level down, to the records at the end.

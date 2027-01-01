@@ -357,12 +357,13 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
     <>
       {daysButton}
       {failed}
-      {(rows.length > 0 || days === undefined) && (byLevels && byDays ? (
-        // Issue #1873: where Group by and its Day by day stood, one button that opens the steps; their order is chosen on them.
+      {byLevels && byDays ? (
+        // Issue #1873: where Group by and its Day by day stood, one button that opens the steps; their order is chosen on them. Also on days
+        // with no record here: the steps count every shop the person may see, and other days.
         <ReportTool><DaysOrSteps days first={firstStep} onChange={() => toSteps(chain)} /></ReportTool>
-      ) : (
+      ) : (rows.length > 0 || days === undefined) && (
         <ListGroupBy chain={chain} order={known} usual={levels} names={CASH_NAMES} hidden={branchId ? ['branch'] : []} first={first} onChange={toSteps} />
-      ))}
+      )}
       {exporting && rows.length > 0 && <ExportButton exportKey={exporting.key} what={exporting.what} params={exporting.params(on || owing ? undefined : 'day', on ? { from: on, to: on } : range)} />}
       {on && <DrillTrail crumbs={[{ key: on, label: dayName(on, today) }]} onRoot={closeDay} onJump={() => undefined} backButton={false} />}
       <KeyFigure

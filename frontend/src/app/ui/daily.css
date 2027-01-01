@@ -461,6 +461,15 @@
   background: var(--color-surface);
 }
 
+/* Issue #1873: By shop or By day in words stands where the small Group by icon stood. On a phone it and the days beside it take less
+   room at their sides, so the days, the words and Export stay on the title's row as they did, and the rows start as high as before. */
+@media (max-width: 719px) {
+  .page-title .pick-menu[data-tour='days-or-steps'],
+  .page-title:has([data-tour='days-or-steps']) .rh-days {
+    padding-inline: var(--space-2);
+  }
+}
+
 /* Above a list with no one amount (All sales by year). */
 .rt > .figure-choices {
   margin-bottom: var(--space-3);
