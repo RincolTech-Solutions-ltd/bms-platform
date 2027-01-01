@@ -288,8 +288,8 @@ const appBuild: Middleware = {
   },
 };
 
-/** The reads that fetch a file rather than figures (ADR-146 decision 1): photos, receipt PDFs, CSVs, screenshots. */
-export const FILE_READ = /(\/pdf|\.csv|-photo|\/photos\/[^/]+|\/screenshot)$/;
+/** The reads that fetch a file rather than figures (ADR-146 decision 1): photos, receipt PDFs, CSVs, screenshots, an export's file. */
+export const FILE_READ = /(\/pdf|\.csv|-photo|\/photos\/[^/]+|\/screenshot|\/exports\/[^/]+\/file)$/;
 
 // JUSTIFICATION-A3: issue #1032 needs the client's own fetch replaced so every request carries a deadline; there is
 // no smaller existing hook in openapi-fetch's Middleware (onResponse and onError only fire once a call has settled).

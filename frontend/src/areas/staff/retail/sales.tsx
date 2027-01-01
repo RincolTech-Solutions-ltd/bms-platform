@@ -819,6 +819,8 @@ export function AllSales() {
         // Issue #1243 (ADR-196): the level on screen, what was opened above it and the list's filters.
         key: 'retail.export.sales',
         what: 'the sales on screen',
+        // Issue #1881: For staff, where the file would otherwise hold the profit.
+        staff: offerProfit,
         params: (level, sel) => ({
           level,
           branch_id: sel.branchId ?? filter.branchId ? [sel.branchId ?? filter.branchId] : undefined,
@@ -963,7 +965,7 @@ export function AllSales() {
                 view={view} byAmount={byAmount} sellers={canRankSellers(me, scope)} branchOf={all && shop === null ? nameOf : undefined} onOpen={openSale}
                 shops={all && shop === null && !opened && !method && shopsState === 'ready' ? shops : []} onShop={(id) => setShopPick({ key, id })}
                 switches={switches} empty={none} onSoldAs={showSoldAs} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
-                exporting={<ExportButton exportKey="retail.export.sales" what="the sales on screen" params={{
+                exporting={<ExportButton exportKey="retail.export.sales" what="the sales on screen" staff={offerProfit} params={{
                   level: opened ? undefined : 'day', branch_id: filter.branchId ? [filter.branchId] : undefined, from: opened || from || undefined, to: opened || to,
                   buyer: filter.buyer || undefined, payment_method: filter.paymentMethod, product_id: filter.productId || undefined, seller_id: filter.sellerId,
                 }} />}
@@ -974,7 +976,7 @@ export function AllSales() {
               <SalesItems
                 filter={filter} from={from} to={to} picked={picked} view={view} switches={switches} empty={none} onSoldAs={showSoldAs} onEveryDay={() => setRange({ from: '', to: today }, 'Every day')}
                 shops={all && shop === null && shopsState === 'ready' ? shops : []} onShop={(id) => setShopPick({ key, id })}
-                exporting={<ExportButton exportKey="retail.export.sales" what="the items on screen" params={{
+                exporting={<ExportButton exportKey="retail.export.sales" what="the items on screen" staff={offerProfit} params={{
                   level: 'item', sold_as: filter.soldAs, branch_id: filter.branchId ? [filter.branchId] : undefined, from: from || undefined, to,
                   buyer: filter.buyer || undefined, payment_method: filter.paymentMethod, product_id: filter.productId || undefined, seller_id: filter.sellerId,
                 }} />}

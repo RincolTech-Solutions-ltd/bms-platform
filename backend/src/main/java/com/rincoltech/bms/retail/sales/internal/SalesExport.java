@@ -132,7 +132,8 @@ class SalesExport implements ScreenExport {
                         new Param("seller_id", "text", false, "The salesperson opened above."),
                         new Param("category_id", "text", false, "The category opened above."),
                         new Param("item_id", "text", false, "The item opened above."),
-                        new Param(SOLD_AS, "text", false, "How it was sold: retail, or a price list's id.")));
+                        new Param(SOLD_AS, "text", false, "How it was sold: retail, or a price list's id."),
+                        ScreenExports.forStaffParam()));
     }
 
     @Override
@@ -141,7 +142,12 @@ class SalesExport implements ScreenExport {
         String level = ScreenExports.level(params, SalesSummaryRepository.LEVELS);
         List<UUID> asked = ReportParams.uuids(params, ScreenExports.BRANCHES);
         List<UUID> filter = principal.branchFilter(PERMISSION, asked.isEmpty() ? null : asked);
-        boolean profit = SalesSummaryService.profitVisible(principal, filter);
+        boolean mayProfit = SalesSummaryService.profitVisible(principal, filter);
+        // Issue #1881: a file for staff is made as for a person who may see no profit, whatever the caller may see. All
+        // sales
+        // only; Credit sales keeps its file as it is.
+        boolean staff = !credit() && ScreenExports.forStaff(params);
+        boolean profit = mayProfit && !staff;
         UUID sellerAsked = uuid(params, "seller_id");
         String owing = credit() ? ReportParams.choice(params, OWING, OWING_CHOICES, null) : null;
         String due = credit() ? ReportParams.choice(params, DUE, DUE_CHOICES, null) : null;
@@ -153,7 +159,8 @@ class SalesExport implements ScreenExport {
         UUID own = SalesSummaryService.debtsOnly(owing)
                 ? null
                 : SalesSummaryService.ownSellerOnly(principal, filter, sellerAsked);
-        if ("seller".equals(level) && (!profit || own != null)) {
+        // The caller's own access decides: an owner's file for staff of this level is made, without its profit.
+        if ("seller".equals(level) && (!mayProfit || own != null)) {
             throw new ApiException(
                     HttpStatus.FORBIDDEN,
                     "permission_denied",
@@ -189,6 +196,7 @@ class SalesExport implements ScreenExport {
         putIf(normal, "category_id", uuid(params, "category_id"));
         putIf(normal, "item_id", uuid(params, "item_id"));
         putIf(normal, SOLD_AS, SalesSummaryService.soldAs(text(params, SOLD_AS)));
+        putIf(normal, ScreenExports.FOR_STAFF, staff ? "true" : null);
         List<String> names = filter == null ? List.of() : summaries.branchNames(filter);
         ScreenExports.stamp(
                 normal,
@@ -202,6 +210,7 @@ class SalesExport implements ScreenExport {
                 filter == null ? null : filter.stream().map(UUID::toString).toList());
         scope.put("profit", profit);
         scope.put("own_seller", own == null ? null : own.toString());
+        scope.put(ScreenExports.FOR_STAFF, staff);
         if (buyer != null) {
             Prepared found = new Prepared(normal, scope, today);
             scope.put("matches", ids(matches(found, filter, Search.parse(buyer))));
@@ -217,6 +226,7 @@ class SalesExport implements ScreenExport {
         out.put("profit", run.scope().get("profit"));
         out.put("own_seller", run.scope().get("own_seller"));
         out.put("matches", run.scope().get("matches"));
+        out.put(ScreenExports.FOR_STAFF, run.scope().get(ScreenExports.FOR_STAFF));
         return out;
     }
 
@@ -314,6 +324,12 @@ class SalesExport implements ScreenExport {
         List<Group> shopGroups = whole(summaries.groups(spec(run, "branch", branches, profit)));
         Map<UUID, String> shopNames = new LinkedHashMap<>();
         shopGroups.forEach(g -> shopNames.put(UUID.fromString(g.key()), g.label()));
+        // Issue #1881: a file for staff opens on each item sold with its quantity and amount in each shop, whatever the
+        // view.
+        if (Boolean.TRUE.equals(run.scope().get(ScreenExports.FOR_STAFF))) {
+            out.note(ScreenExports.STAFF_NOTE);
+            writeStaffItems(run, out, branches, shopNames);
+        }
 
         // Issue #1817: Retail and each price list used; nothing in the file speaks of it when no list was.
         List<Group> ways = whole(summaries.groups(spec(run, SOLD_AS, branches, profit)));
@@ -407,6 +423,72 @@ class SalesExport implements ScreenExport {
             }
         }
         writeSales(run, out, branches, profit, shopNames, lists);
+    }
+
+    // JUSTIFICATION-A3: issue #1881's new table; ShopColumns holds one figure per shop and this one holds two
+    // (quantity, amount).
+    /**
+     * Issue #1881: each item sold, with its quantity and amount in each shop and in all, under every filter of the file. The
+     * amounts add up down the columns; quantities are in each item's own unit, so only each row adds them across the shops.
+     */
+    private void writeStaffItems(Prepared run, ReportOutput out, List<UUID> branches, Map<UUID, String> shops) {
+        List<Group> items = whole(summaries.groups(spec(run, "item", branches, false)));
+        Map<String, Map<UUID, Group>> byShop = new LinkedHashMap<>();
+        for (UUID shop : shops.keySet()) {
+            out.checkpoint();
+            for (Group g : whole(summaries.groups(spec(run, "item", List.of(shop), false)))) {
+                byShop.computeIfAbsent(g.key(), k -> new LinkedHashMap<>()).put(shop, g);
+            }
+        }
+        boolean several = shops.size() > 1;
+        List<Column> columns = new ArrayList<>(List.of(new Column("item", "Item", Kind.TEXT)));
+        int i = 0;
+        for (String name : shops.values()) {
+            i++;
+            columns.add(new Column("qty_" + i, several ? name + " quantity" : "Quantity sold", Kind.QUANTITY));
+            columns.add(new Column("amount_" + i, several ? name + " amount" : "Amount sold", Kind.MONEY));
+        }
+        if (several) {
+            columns.add(new Column("quantity", "Total quantity", Kind.QUANTITY));
+            columns.add(new Column("total_minor", "Total amount", Kind.MONEY));
+        }
+        ReportOutput.Table table = out.table("items_by_shop", "Items sold by shop", columns);
+        long[] shopTotals = new long[shops.size()];
+        long total = 0;
+        for (Group item : items) {
+            Map<UUID, Group> each = byShop.getOrDefault(item.key(), Map.of());
+            List<Object> cells = new ArrayList<>(List.of(title("item", item)));
+            BigDecimal qty = BigDecimal.ZERO;
+            long amount = 0;
+            int s = 0;
+            for (UUID shop : shops.keySet()) {
+                Group g = each.get(shop);
+                BigDecimal q = g == null || g.quantity() == null ? BigDecimal.ZERO : new BigDecimal(g.quantity());
+                long a = g == null ? 0 : g.totalMinor();
+                cells.add(q);
+                cells.add(a);
+                qty = qty.add(q);
+                amount += a;
+                shopTotals[s++] += a;
+            }
+            if (several) {
+                cells.add(qty);
+                cells.add(amount);
+            }
+            total += amount;
+            table.row(cells.toArray());
+        }
+        List<Object> totals = new ArrayList<>(List.of("Total"));
+        for (long t : shopTotals) {
+            totals.add(null);
+            totals.add(t);
+        }
+        if (several) {
+            totals.add(null);
+            totals.add(total);
+        }
+        table.total(totals.toArray());
+        out.note("Items sold by shop: quantities are in each item's own unit, so they have no total down the column.");
     }
 
     private static boolean usesAList(List<Group> ways) {

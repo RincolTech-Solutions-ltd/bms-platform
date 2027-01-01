@@ -1,0 +1,6 @@
+{
+  "text": "Export sales or purchases for staff, without buying prices or profit.",
+  "to": "/staff/retail/sales",
+  "module": "retail",
+  "needs": ["retail.profit.read"]
+}

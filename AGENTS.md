@@ -1944,6 +1944,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`exporting`), on All sales, the Cash summary, Expenses, the Expenses report and grouped My stock. Not built (slice 2): the
   other reports and lists, the lending registers, the evening WhatsApp report's signed link and its "excel"/"pdf" reply.
   Tests: `ScreenExportsTest`, `ShopColumnsTest`, `ExportsIT`, `export-button.dom.test.tsx`.
+- **Built (For staff, issue #1881, ADR-196 addendum For staff, FR-RPT-25):** no migration, no new permission, one new read route
+  `GET /exports/{run_id}/file` (a ready export from the app's own address, `Documents.serveReportFile`). `for_staff` on `retail.export.sales` and `retail.export.restocks` (`ScreenExports.forStaff`, `reportWords`; `ReportDefinition.title(params)`
+  names the run) freezes no profit and writes a file without buying price, cost, supplier, amount paid or profit: the sales file opens on
+  items by shop, the purchases file is `StaffPurchases` (selling prices and changes from `retail_price_history`,
+  `PurchasingRepository.sellAround`); `purchase_id` is one purchase. PWA: the For staff switch of `ExportButton` (`staff`) on All sales and
+  Past purchases, and Send to staff on an opened purchase and on the page after Buy stock is saved (`send-to-staff.tsx`). Tests: `ScreenExportsForStaffIT`, `for-staff.dom.test.tsx`.
 - **Built (Export, slice 2 of issue #1243, ADR-196 addendum, FR-RPT-20, FR-RPT-21):** no migration, no new permission, no
   new module dependency. Exports `retail.export.banking`, `.savings`, `.withdrawals`, `.advances` (`retail.cashbook`, the shared
   abstract `CashRecordsExport`), `retail.export.profit`, `.sales_analysis`, `.margins`, `.item_by_shop`, `.credit_control`
@@ -2444,7 +2450,9 @@ and delete it later: a commit is permanent.
   (typed by hand until the next `make openapi`), the Money row through `agencyLink` and `useAgencyOn`. A count is put right by its maker on the
   day the count was made, later by `read_all`; Today and the Day page offer it only when `may_correct_*` says so. Page tours in
   `tour/tours-agency.ts`. Tests: `AgencyIT`, `DaySumsTest`, `state.test.ts`, `today.dom.test.tsx`, `tours-agency.test.tsx`,
-  `layout/agency.layout.test.ts`.
+  `layout/agency.layout.test.ts`. First use (the review on a phone): the answer is a `KeyFigure` with a sign (`.agency-answer*` in
+  `daily.css`); the first page stays until Start counting (`settingUp` in `AgencyToday`, never stored); the Days month is a `PickMenu`;
+  quiet corrections are `btn btn-ghost` (`btn-link` has no style in the app).
 
 - **Built (what is new, issue #1623, ADR-244, FR-UXN-43):** PWA only, no API, no migration. A pull request with something a person can newly see
   or do adds one file to `frontend/src/whats-new/entries/` (`entries.test.ts` says what is wrong with it). `entries.ts` (the list, `forPerson`,

@@ -34,7 +34,7 @@ type Held = { key: string; pdf: File; refused: number };
 
 const nameOf = (e: unknown) => (typeof e === 'object' && e !== null && 'name' in e ? String((e as { name: unknown }).name) : '');
 
-function download(file: File) {
+export function download(file: File) {
   const url = URL.createObjectURL(file);
   const a = document.createElement('a');
   a.href = url;

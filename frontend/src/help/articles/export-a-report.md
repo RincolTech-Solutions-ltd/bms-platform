@@ -4,7 +4,7 @@ job: money
 order: 36
 module: retail
 screens: /staff/retail/sales, /staff/retail/cash-summary, /staff/retail/expenses-report, /staff/retail/stock, /staff/retail/banking, /staff/retail/savings, /staff/retail/withdrawals, /staff/retail/advances, /staff/retail/evaluation, /staff/retail/sales-analysis, /staff/retail/margins, /staff/retail/credit-control, /staff/retail/stock-health, /staff/retail/customer-ageing, /staff/retail/supplier-payables, /staff/retail/evening-report, /staff/retail/profit, /staff/retail/valuation, /staff/retail/credit-sales, /staff/retail/restocks, /staff/retail/goods-received, /staff/retail/purchase-orders, /staff/retail/supplier-bills, /staff/retail/supplier-payments, /staff/retail/catalogue/suppliers, /staff/retail/catalogue/buyers, /staff/retail/catalogue/products, /staff/lending/performance, /staff/lending/savings, /staff/lending/investments
-words: export, excel, pdf, download, print, send, sheet, spreadsheet, file, report, shops as columns, total column
+words: export, excel, pdf, download, print, send, sheet, spreadsheet, file, report, shops as columns, total column, send report to staff, for staff, without profit, hide buying price, hide profit, report for workers
 ---
 Most reports have a small **Export** button: All sales, the cash book, expenses, stock, banking, savings, withdrawals, advances, What my stock is worth, sales analysis, profit by item, credit control, stock health, customer ageing, what you owe suppliers, the evening report, daily profit, stock value, credit sales, past purchases, goods received, purchase orders, supplier invoices, supplier payments, suppliers, customers who owe and items. On My stock, the Not selling list has it too, and on stock health the damage and use part has its own, for its own days. In lending, the loans, members, savings accounts and investments lists and How my lending is doing have it too, and on Advances the Repaid list has its own. It makes a file of what is on the screen: the same shop, days, level, status and search.
 
@@ -12,6 +12,8 @@ Most reports have a small **Export** button: All sales, the cash book, expenses,
 2. Tap the **Export** icon. On a phone it is at the top of the screen; on a computer it is beside the title or the days.
 3. Tap **Excel** for a sheet, or **PDF** for a page to print or send.
 4. A small file downloads by itself. A big one comes with a notice when it is ready; tap the notice and then **Download**.
+
+> To send a report to your staff without the profit, turn on **For staff** before you tap Excel or PDF. It is on the Export of All sales and Past purchases. The file leaves out buying prices and profit, and says For staff at the top and in its name. For sales it starts with each item sold, with the quantity and the amount in each shop. For purchases it has each item that came in, the quantity in each shop, the unit and the selling price, with the old and the new price where a purchase changed it.
 
 > With more than one shop, each shop has its own column and a **Total** column comes last. Buying prices and profit are in the file only for people who may see them on the screen.
 
