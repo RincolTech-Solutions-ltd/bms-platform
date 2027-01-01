@@ -41,6 +41,11 @@ describe('minimum profit bands (issue #1022)', () => {
     expect(screen.queryByRole('form', { name: 'Minimum profit bands' })).toBeNull();
   });
 
+  it('is a section that a link and the app\'s search can open (issue #1865)', () => {
+    open();
+    expect(document.getElementById('minimum-profit')?.getAttribute('data-tour')).toBe('profit-bands-settings');
+  });
+
   it('starts empty, says today\'s rule applies, and adds and saves a band', async () => {
     open();
     await screen.findByRole('form', { name: 'Minimum profit bands' });

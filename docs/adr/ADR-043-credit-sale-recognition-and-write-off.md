@@ -139,7 +139,7 @@ balance today and every closed period.
 
 10. **Write-off (a loss for a buyer who never pays).** A holder of the new permission `retail.credit.write_off` (its own, administrators
     only, kept apart from `retail.credit.manage` which sets limits and terms) can write off the unpaid part of a live
-    credit sale, with a reason. It never deletes: the sale stays, reads "Written off", and leaves the owing and overdue lists and
+    credit sale, with a reason (typed only while the business asks for reasons, ADR-148 as amended on 1 January 2027). It never deletes: the sale stays, reads "Written off", and leaves the owing and overdue lists and
     On credit. It is audited and recorded in the append-only `retail_sale_writeoffs` (one per sale, never reversed in this
     release). The journal entry clears the buyer's trade debtors for the unpaid amount `U`. Under `on_payment` the loss is the cost of the goods that no payment has carried into the profit yet (with no
     return, the unpaid share of the cost of goods, `cost x U / total`; with returns, what the sale still holds after them less the

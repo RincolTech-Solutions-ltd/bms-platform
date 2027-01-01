@@ -11,7 +11,7 @@ A purchase is never deleted. You correct it, and then enter it again with the ri
 
 1. On **Buy stock**, tap **Past purchases, to correct a mistake**. On a phone it is at the end of the page. On a computer it is at the top.
    ![Open Past purchases](fix-a-purchase-1.webp)
-2. Choose the days beside the title, tap the purchase, then tap **Correct this purchase** and give the reason. The stock, the books and the prices go back. The purchase stays in the list as voided.
+2. Choose the days beside the title, tap the purchase, then tap **Correct this purchase**. Add a note if you like; you need a reason only if the owner turned on **Ask for a reason when something changes**. Tap **Void and enter it again**. The stock, the books and the prices go back. The purchase stays in the list as voided.
    ![Tap Correct this purchase](fix-a-purchase-2.webp)
 3. Enter the purchase again on **Buy stock** with the right quantity, unit or price.
    ![Enter it again with the right figures](fix-a-purchase-3.webp)

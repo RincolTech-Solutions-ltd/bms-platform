@@ -37,8 +37,8 @@ import { WholesaleRow, useWholesale } from './wholesale-fields';
 import { forOtherList, pricesToSend, typedFor, unitsOfItem, wholesaleHold, wholesaleUnitsOf, type ListName, type TypedPrices } from './wholesale-state';
 import { Reach, reachWords, useBackWords } from '../../../offline/not-the-internet';
 
-// Change an item in one sheet: how many are in stock here, its name, its selling price and its wholesale prices (issue #1628), each filled in
-// with what is there now, and the buying price with where it comes from. Only what was changed is sent, by the routes there always were: a stock correction with its reason
+// Change an item in one sheet: how many are in stock here, its name, its selling and buying price (issue #1865) and its wholesale prices (issue
+// #1628), each filled in with what is there now. Only what was changed is sent, by the routes there always were: a stock correction with its reason
 // and trail (ADR-044), the item's own change and its price change (ADR-221), each over the record as the sheet opened on it and under a key
 // of its own, and the wholesale prices in their list (ADR-243), which never touch the item. They are up to four saves, so one may go through and another not: the sheet then says which is which and keeps the rest.
 //
@@ -46,8 +46,9 @@ import { Reach, reachWords, useBackWords } from '../../../offline/not-the-intern
 // there now: still the old value, it was not saved; something else, the same request goes again under its own key, which the server answers
 // as it did the first time; no answer to that either, it is not known yet, and the part keeps what was typed, unchanged, until it is.
 //
-// The buying price is the shop's average of what was paid (ADR-079). It moves with purchases only, so stock value and past profit stay
-// right; here it is shown, with the way to the purchase that would change it.
+// The buying price typed here is the last price paid for one, as on the price form, and goes with the selling price as one change with one line
+// in the price history. The shop's average of what was paid moves with purchases only (ADR-079), so stock value and past profit stay right:
+// it is said under the box, with the way to the purchase that would change it.
 
 const COUNT = 'retail.stocktake.commit';
 const MANAGE = 'retail.catalogue.manage';
@@ -137,6 +138,20 @@ const savedPrices = (saved: WholesaleSaved): string => {
   return `${saved.price_list} price${prices.length === 1 ? '' : 's'}, ${each.join(', ')}`;
 };
 
+/** The prices that were changed, "Selling price, UGX 5,500, and buying price, UGX 3,200" or the one of them. */
+const changedPrices = (p: { sell_minor?: number; cost_minor?: number }): string => {
+  const both = p.sell_minor !== undefined && p.cost_minor !== undefined;
+  const sell = p.sell_minor === undefined ? '' : `${WORDS.sellingPrice}, ${money(p.sell_minor)}`;
+  const cost = p.cost_minor === undefined ? '' : `${both ? WORDS.buyingPrice.toLowerCase() : WORDS.buyingPrice}, ${money(p.cost_minor)}`;
+  return both ? `${sell}, and ${cost}` : sell || cost;
+};
+
+/** What those prices are on a record: the amount of the one that was changed, or both by name. */
+const pricesNow = (p: { sell_minor?: number; cost_minor?: number }): string =>
+  p.sell_minor !== undefined && p.cost_minor !== undefined
+    ? `${money(p.sell_minor)} to sell and ${money(p.cost_minor)} to buy`
+    : money(p.sell_minor ?? p.cost_minor ?? 0);
+
 /** Whether the server never answered a request, so what became of it is not known. Any other error is its answer. */
 const noAnswer = (error: unknown) => droppedConnection(error) || !(error instanceof RetailError) || error.status === 0 || error.status >= 500 || error.code === 'idempotency_in_progress';
 
@@ -184,6 +199,8 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const mayCount = !offline && shop !== '' && holdsAt(me, COUNT, shop);
   const mayName = !offline && holds(me, MANAGE) && !from.variant;
   const mayPrice = holds(me, PRICE);
+  // As on the price form: whoever may change prices and sees profit, on an item that came with its buying price.
+  const mayCost = mayPrice && profit && from.cost_minor !== undefined;
   // What each shop held when the sheet opened: the server compares it with the shelf, so nothing sold meanwhile is lost.
   const [shelf, setShelf] = useState<Record<string, string>>(() => Object.fromEntries((stock?.shops ?? []).map((s) => [s.branch_id ?? '', s.qty ?? '0'])));
   const held = shelf[shop] ?? '0';
@@ -193,6 +210,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const [reason, setReason] = useState('');
   const [name, setName] = useState(from.description ?? '');
   const [sell, setSell] = useState(String(from.sell_minor ?? 0));
+  const [cost, setCost] = useState(String(from.cost_minor ?? 0));
   const [why, setWhy] = useState('');
   // Issue #1628 (ADR-243): the wholesale prices, by the rules of Quick add and Buy stock; what the item sells for itself is another part.
   const unitsOn = capabilityOn(me, 'retail', UNITS);
@@ -226,17 +244,21 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const nameChanged = mayName && name.trim() !== (from.description ?? '');
   const sellMinor = parseMinor(sell, RETAIL_CURRENCY);
   const sellChanged = mayPrice && !waitsOnPhone && sellMinor !== from.sell_minor;
+  const costMinor = mayCost ? parseMinor(cost, RETAIL_CURRENCY) : null;
+  const costChanged = mayCost && !waitsOnPhone && costMinor !== from.cost_minor;
+  const pricesChanged = sellChanged || costChanged;
   const problems = {
     qty: qtyChanged ? quantityProblem(qty, held) : null,
     reason: qtyChanged && milli !== null && !reasonGiven(reasonsAsked, reason.trim() !== '') ? 'Say why the quantity changes.' : null,
     name: nameChanged && name.trim() === '' ? 'Type the name.' : null,
     sell: sellChanged && sellMinor === null ? 'Type the selling price.' : null,
-    why: sellChanged && !reasonGiven(reasonsAsked, why.trim() !== '') ? 'Say why the price changes.' : null,
+    cost: costChanged && costMinor === null ? 'Type the buying price.' : null,
+    why: pricesChanged && !reasonGiven(reasonsAsked, why.trim() !== '') ? 'Say why the price changes.' : null,
     // The row says why, and opens on it.
     wholesale: wholesaleHeld ? 'Check the wholesale prices.' : null,
   };
-  const changed = qtyChanged || nameChanged || sellChanged || wholesaleHeld || wholesalePrices.length > 0;
-  const hint = sellChanged ? belowCostHint(sellMinor, profit ? (from.cost_minor ?? null) : null) : null;
+  const changed = qtyChanged || nameChanged || pricesChanged || wholesaleHeld || wholesalePrices.length > 0;
+  const hint = pricesChanged ? belowCostHint(sellMinor, costMinor) : null;
   // Opened with the internet and the phone lost it: the form stays, and Save waits.
   const waitsForNet = !offline && !online;
   // A part that is being sent, or whose answer is not known yet, stays as it was sent.
@@ -325,19 +347,23 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
         if (now) { base = now; moved('name', words, `"${now.description}"`, now.description ?? ''); setName(now.description ?? ''); } else failed('name', words, `"${base.description}"`, typed, error);
       }
     }
-    if (sellChanged && sellMinor !== null) {
-      const words = `Selling price, ${money(sellMinor)}`;
-      const body = { sell_minor: sellMinor, reason: why.trim() };
+    if (pricesChanged) {
+      // One change of the item's prices, with only what was typed in it: an untouched price of when the sheet opened would undo a newer one.
+      const body = { ...(sellChanged ? { sell_minor: sellMinor ?? 0 } : {}), ...(costChanged ? { cost_minor: costMinor ?? 0 } : {}), reason: why.trim() };
+      const words = changedPrices(body);
+      /** The same prices of a record of the item. */
+      const ofThese = (p: Product) => ({ ...(sellChanged ? { sell_minor: p.sell_minor ?? 0 } : {}), ...(costChanged ? { cost_minor: p.cost_minor ?? 0 } : {}) });
+      const typed = JSON.stringify(ofThese({ sell_minor: sellMinor ?? 0, cost_minor: costMinor ?? 0 }));
       const key = keyFor('sell', body);
       try {
         const saved = await answered(() => saveOver(base, {
-          fields: (p) => p.sell_minor, already: (p) => p.sell_minor === sellMinor,
-          ...priceOver({ product: base, body, key, entries, userId: me.user_id ?? '', branchId: branch ?? me.branches?.[0]?.id ?? '', draft: { sell, reason: why } }),
+          fields: ofThese, already: (p) => JSON.stringify(ofThese(p)) === typed,
+          ...priceOver({ product: base, body, key, entries, userId: me.user_id ?? '', branchId: branch ?? me.branches?.[0]?.id ?? '', draft: { ...(sellChanged ? { sell } : {}), ...(costChanged ? { cost } : {}), reason: why } }),
         }, wanted), versionMoved);
         delete lost.current.sell;
         if (isKept(saved)) {
           done.push({ of: 'sell', as: 'kept', words });
-          base = { ...base, sell_minor: sellMinor };
+          base = { ...base, ...ofThese({ sell_minor: sellMinor ?? 0, cost_minor: costMinor ?? 0 }) };
         } else {
           base = saved;
           done.push({ of: 'sell', as: 'saved', words });
@@ -345,7 +371,12 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
         setWhy('');
       } catch (error) {
         const now = error instanceof ChangedByOther ? (error.now as Product | undefined) : undefined;
-        if (now) { base = now; moved('sell', words, money(now.sell_minor ?? 0), String(now.sell_minor ?? 0)); setSell(String(now.sell_minor ?? 0)); } else failed('sell', words, money(base.sell_minor ?? 0), String(sellMinor), error);
+        if (now) {
+          base = now;
+          moved('sell', words, pricesNow(ofThese(now)), JSON.stringify(ofThese(now)));
+          if (sellChanged) setSell(String(now.sell_minor ?? 0));
+          if (costChanged) setCost(String(now.cost_minor ?? 0));
+        } else failed('sell', words, pricesNow(ofThese(base)), typed, error);
       }
     }
     if (wholesalePrices.length > 0) {
@@ -413,11 +444,12 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   const openOther = (id: string) => { onClose(); void router?.navigate({ to: '/staff/retail/items/$productId', params: { productId: id } }); };
   const [saved, now, notSaved, notKnown, onPhone, waits] = (['saved', 'now', 'refused', 'unknown', 'kept', 'waits'] as const).map((as) => inOrder(parts, as)) as [string[], string[], string[], string[], string[], string[]];
   const wrong = notSaved.length + notKnown.length > 0;
+  const average = (stock?.shops ?? []).find((s) => s.branch_id === shop)?.avg_cost_minor;
   const id = `change-${productId}`;
   return (
     <form className="stack change-item" noValidate onSubmit={(e) => { e.preventDefault(); press(); }}>
       {offline && online && <p role="status" className="alert alert-info" data-testid="change-offline"><strong>{back}</strong> Close this and open it again to change the {wholesale.on ? 'quantity, the name or wholesale prices' : 'quantity or the name'}.</p>}
-      {offline && !online && <p role="status" className="alert alert-warning" data-testid="change-offline"><strong><Reach>You are offline.</Reach></strong> {mayPrice ? <><Reach>A new selling price is kept on this phone and sent when it is back online.</Reach> </> : 'Changing an item needs the internet.'}{mayPrice && (wholesale.on ? 'The quantity, the name and wholesale prices need the internet.' : 'The quantity and the name need the internet.')}</p>}
+      {offline && !online && <p role="status" className="alert alert-warning" data-testid="change-offline"><strong><Reach>You are offline.</Reach></strong> {mayPrice ? <><Reach>{`A new selling ${mayCost ? 'or buying ' : ''}price is kept on this phone and sent when it is back online.`}</Reach> </> : 'Changing an item needs the internet.'}{mayPrice && (wholesale.on ? 'The quantity, the name and wholesale prices need the internet.' : 'The quantity and the name need the internet.')}</p>}
       {waitsForNet && <p role="status" className="alert alert-warning" data-testid="change-offline"><strong><Reach>You are offline.</Reach></strong> What you typed stays here. <Reach>Save works again when the internet is back.</Reach></p>}
       {parts.length > waits.length && (
         <div role={wrong ? 'alert' : 'status'} className={`alert ${wrong ? 'alert-warning' : 'alert-info'}`} data-testid="change-parts">
@@ -473,9 +505,16 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
           {waitsOnPhone && <p role="status" className="hint">{PRICE_WAITS}</p>}
           {said(problems.sell)}
           {hint && <p role="note" className="hint"><Amounts>{hint}</Amounts></p>}
-          {sellChanged && reasonsAsked && <><ReasonField id={`${id}-why`} label="Why is the price changing?" value={why} onChange={typing('sell', setWhy)} asked />{said(problems.why)}</>}
         </div>
       )}
+      {mayCost && (
+        <BuyingPrice product={from} average={average} shopName={shop === '' ? '' : shopName} offline={offline}>
+          <label htmlFor={`${id}-cost`}>{WORDS.buyingPrice} ({RETAIL_CURRENCY})</label>
+          <MoneyAmountInput id={`${id}-cost`} autoComplete="off" disabled={waitsOnPhone} readOnly={fixed('sell')} value={cost} onChange={typing('sell', setCost)} aria-invalid={problems.cost !== null} />
+          {said(problems.cost)}
+        </BuyingPrice>
+      )}
+      {pricesChanged && reasonsAsked && <div><ReasonField id={`${id}-why`} label="Why is the price changing?" value={why} onChange={typing('sell', setWhy)} asked />{said(problems.why)}</div>}
       {mayWholesale && (
         <ul className="row-list fold-rows line-fold">
           <WholesaleRow
@@ -493,7 +532,7 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
           />
         </ul>
       )}
-      {profit && <BuyingPrice product={from} average={(stock?.shops ?? []).find((s) => s.branch_id === shop)?.avg_cost_minor} shopName={shop === '' ? '' : shopName} offline={offline} />}
+      {profit && !mayCost && <BuyingPrice product={from} average={average} shopName={shop === '' ? '' : shopName} offline={offline} />}
       <Problem error={save.error} />
       <div className="change-save"><BusyButton type="submit" className="btn-primary btn-block" busy={save.isPending} disabled={waitsForNet && changed}>{parts.length > 0 && !changed ? 'Close' : 'Save'}</BusyButton></div>
       <More product={from} shop={offline ? '' : shop} unit={unit} />
@@ -501,8 +540,8 @@ function ChangeForm({ productId, product, stock, branchId, offline = false, onli
   );
 }
 
-/** The buying price, which purchases make and nobody types: what it is, where it comes from, and the way to change it. */
-function BuyingPrice({ product, average, shopName, offline }: { product: Product; average: number | null | undefined; shopName: string; offline: boolean }) {
+/** The buying price: the box of whoever may change the last price paid (`children`), or what it is; then the average, which purchases alone move, and the way to one. */
+function BuyingPrice({ product, average, shopName, offline, children }: { product: Product; average: number | null | undefined; shopName: string; offline: boolean; children?: ReactNode }) {
   const { me } = useStaff();
   // From the purchases that still stand, by the day each was made: the price history also has a line for a purchase that was voided, with
   // the price from before it (review of #1474). Goods received against an order are not in that list, so with orders on no day is said.
@@ -512,13 +551,16 @@ function BuyingPrice({ product, average, shopName, offline }: { product: Product
   const paid = last?.lines?.filter((l) => l.product_id === product.id).at(-1)?.cost_minor;
   const shown = average ?? product.cost_minor;
   if (shown === undefined) return null;
+  const about = children
+    ? `What you paid last for one. Profit uses the average${average != null ? ` at ${shopName}, ${money(average)}` : ' of what you paid'}.`
+    : average != null ? `The average of what you paid for the stock at ${shopName}.` : 'What you paid last.';
   return (
     <div data-testid="change-cost">
-      <p className="change-shown"><span>{WORDS.buyingPrice}</span> <strong><Amounts>{shown > 0 ? money(shown) : 'None yet'}</Amounts></strong></p>
+      {children ?? <p className="change-shown"><span>{WORDS.buyingPrice}</span> <strong><Amounts>{shown > 0 ? money(shown) : 'None yet'}</Amounts></strong></p>}
       <p className="hint">
-        <Amounts>{average != null ? `The average of what you paid for the stock at ${shopName}.` : 'What you paid last.'}</Amounts>
+        <Amounts>{about}</Amounts>
         <Amounts>{last && paid !== undefined ? ` Last bought ${showDate(last.purchased_on)} at ${money(paid)}.` : ''}</Amounts>
-        {' '}To change it, correct the purchase{canUse(me, 'restock') ? <> in <Link to="/staff/retail/restocks">{WORDS.pastPurchases}</Link></> : ''}.
+        {' '}{children ? 'Only purchases change the average' : 'To change it, correct the purchase'}{canUse(me, 'restock') ? <>{children ? '. Correct one in ' : ' in '}<Link to="/staff/retail/restocks">{WORDS.pastPurchases}</Link></> : ''}.
       </p>
     </div>
   );
@@ -533,7 +575,7 @@ function More({ product, shop, unit }: { product: Product; shop: string; unit?: 
   return (
     <Folded on label="More">
       {holds(me, MANAGE) && row('/staff/retail/catalogue/products', 'Category, unit, other names, sizes and photo', { item: `edit:${id}` })}
-      {holds(me, PRICE) && row('/staff/retail/catalogue/products', 'Last paid, and the history of its prices', { item: `price:${id}` })}
+      {holds(me, PRICE) && row('/staff/retail/catalogue/products', 'The history of its prices', { item: `price:${id}` })}
       {shop !== '' && canUse(me, 'stock') && <button type="button" className="btn-sm" aria-expanded={history} onClick={() => setHistory(!history)}>See its history here</button>}
       {history && <StockHistory productId={id} unit={unit} branchId={shop} />}
       <Hint full>

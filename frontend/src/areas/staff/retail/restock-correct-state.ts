@@ -9,12 +9,6 @@ import type { RestockDraft, RestockLine } from './restock';
 /** The shortest reason the server takes. */
 export const MIN_VOID_REASON = 5;
 
-/** The reason typed, trimmed, or null while it is too short. */
-export function voidReasonOf(text: string): string | null {
-  const reason = text.trim();
-  return reason.length >= MIN_VOID_REASON ? reason : null;
-}
-
 /**
  * "Entered in metres but this item is kept in rolls?" for a unit that is not the item's usual one. Issue #1083: only the Buy stock
  * form asks it (chosenUnitHint). The past purchases card no longer does: the server names a saved line's unit only through the pack

@@ -646,6 +646,11 @@ figure. An item switched off, or a package not sold any more, stays as it was or
 the lines says why, and Put it back as it was ordered does that. A price typed stays when the customer is chosen or changed: the line says "Changed from UGX 4,400." and offers Use the list price.
 With no network the lines say "Price not known", and Check the prices again asks once more.
 
+Issue #1865: the Change sheet has the buying price in a box under the selling price, for whoever may change prices and sees profit. It is the
+last price paid. Under it stand the average of the shop, which profit uses and only buying changes, the last purchase, and the link to
+Past purchases. Someone who sees profit and may not change prices reads the average with no box. Both prices go in one change, and one
+reason is asked for both where the business asks for reasons.
+
 Issues #1628 and #1625: the Change sheet of an item has the same row under the selling price, one line high and with no edge of its own, saved by the sheet's Save as a part of
 its own ("Saved. Wholesale price, UGX 900 for one piece."). A price too low is said under its field once the typing rests (300 ms): "Too low to sell at: the lowest
 price allowed is UGX 950.", or without the figure for someone who may not see profit. A unit priced only from 10 says "Under 10 pieces sell at the retail price; from 10
@@ -908,7 +913,7 @@ again under the sale's lock; the screens only save a round trip and say each ref
 
 ## Write off a debt (#340, ADR-043)
 
-- **Write off** on an opened credit sale that still owes (`retail.credit.write_off` at the sale's branch; not on an imported, voided, paid or already written off sale). The form asks why the buyer will not pay (at least five characters), says in plain words that the amount is treated as lost, that the sale stays on record and reads Written off, that it leaves the owing and overdue lists and that it cannot be undone, and has one button, Write off, and one way back, Keep the debt. The answer is "Sent to a second administrator to approve" when the business has a limit and the debt reaches it, or, with no limit set, whenever two or more administrators count; a business with one administrator writes off at once, and the screen says it was done without a second person. The Idempotency-Key is kept with the draft like the payment form's.
+- **Write off** on an opened credit sale that still owes (`retail.credit.write_off` at the sale's branch; not on an imported, voided, paid or already written off sale). The form asks why the buyer will not pay (at least five characters where the business asks for reasons, else Add a note, issue #1865), says in plain words that the amount is treated as lost, that the sale stays on record and reads Written off, that it leaves the owing and overdue lists and that it cannot be undone, and has one button, Write off, and one way back, Keep the debt. The answer is "Sent to a second administrator to approve" when the business has a limit and the debt reaches it, or, with no limit set, whenever two or more administrators count; a business with one administrator writes off at once, and the screen says it was done without a second person. The Idempotency-Key is kept with the draft like the payment form's.
 - The opened sale reads Written off with the day, the amount and the reason; a written off sale offers no payment, void or return. The customer statement lists the write-off as a credit. Daily profit shows a Debts written off column once there is one.
 - Tests: `write-off.dom.test.tsx`, `sale-actions-state` helpers; the mock answers with the server's rules.
 
@@ -991,8 +996,8 @@ shows an action only to someone who may take it; the server decides again.
 
 - **One name per item (#352).** On the Items form (add and change), pressing Save first asks the server for similar names
   (`GET /retail/products/similar`). The same name in the same unit shows "This product already exists: <name> (code). Open it?" with Open it,
-  Change the name and, for an administrator (`core.settings.manage`) only, Add anyway: it asks "Why is this a different item?" (5 characters at
-  least), keeps the reason with the item and saves. Anyone else sees no Add anyway. A close name shows "An item with a similar name exists. Check you
+  Change the name and, for an administrator (`core.settings.manage`) only, Add anyway: one tap, with Add a note under it, or, where the business
+  asks for reasons, "Why is this a different item?" (5 characters at least). What was said is kept with the item (issue #1865). Anyone else sees no Add anyway. A close name shows "An item with a similar name exists. Check you
   are not adding the same item twice." with each neighbour, an Open button on each, "This is a different item, save it" and Change the name; the
   same name in another unit is listed there as "the same name in another unit". Editing the description or unit clears the panels and asks
   again; an edit that leaves both alone saves at once. If the server refuses at the moment of saving (someone else added the name), the same
@@ -1003,7 +1008,7 @@ shows an action only to someone who may take it; the server decides again.
   number, date, supplier, payment, total and each line with its quantity; a line entered in a unit that is not the item's usual one adds "Entered in
   metre but this item is kept in roll? If that is wrong, correct this restock and enter it again in the right unit." **Correct this restock**
   (for someone who holds `retail.purchase.create` at every branch it touched; otherwise a line says why not) opens a form with what a void does
-  in plain words, a reason (5 characters at least) and three buttons: **Void and enter it again**, **Void only** and Keep the restock. The reason
+  in plain words, a reason (5 characters at least where the business asks for reasons, else Add a note) and three buttons: **Void and enter it again**, **Void only** and Keep the restock. The reason
   and the `Idempotency-Key` are kept per restock in the tab (`usePersistedDraft`), so a lost answer and a retry send the same key; one request
   however often a button is pressed. A refusal shows the server's words (stock sold or moved, paid, imported). Void and enter it again goes to
   `/staff/retail/restock?again=<id>`: the restock form opens with the same supplier, date, payment and lines (quantities in the unit they were
@@ -1535,7 +1540,7 @@ stock list shows it on its own row.
   keeps its name and category). Each item keeps its code, price, stock and history. Tour `page-sizes-join` version 4 follows the
   steps; `page-products` is version 3 with a Join step.
 - **A name another item has** (on Add an item with sizes and colours and on Join) is refused in plain words naming the one that
-  exists; an administrator may use it anyway with a reason.
+  exists; an administrator may use it anyway, with a reason only where the business asks for reasons.
 - **A size's own edit form** shows its name, category and unit as the item's, with a link to change them on the item's page, and lets
   the size, colour, code and on sale change. A card in the Items list shows the size and colour and **All sizes and colours**.
 - **All sales, Credit sales and Past restocks (grouped)**: the Item level shows an item with sizes once, every size and colour
@@ -2562,6 +2567,10 @@ below it, with no way to see every item sold that day in one list, the way "View
 
 ## Minimum profit by cost band (issue #1022, ADR-020 decision 5 as amended)
 
+Found from two more places since issue #1865: the app's search (minimum price, minimum profit, lowest price) and **Set the minimum profit** on
+Prices and stock, beside the note on price lists so that the first screen keeps its 6 items. Both open this part of Retail settings
+(`#minimum-profit`) for whoever may open the settings and change prices.
+
 The pilot shop's owner showed the app side by side with AppSheet, which warns under the Selling price box at once; the new app only
 refused at Record sale, and only against cost. Sell and Edit this sale now call a small server check (`price-floor-state.ts`,
 `useFloorChecks`), debounced about 300ms after the last key, while the price, quantity or pack changes: it answers only yes or
@@ -2823,8 +2832,9 @@ server writes "Sold at another price", "Price changed", "Edited", "Voided" and s
 price floor's red line and every permission line stay exactly as they were. Delete this sale already had an optional reason
 with a default; with reasons off it sends only what is typed, so the server keeps "Voided" for every delete. A credit sale over the
 buyer's limit is still stopped once: with reasons off the red box says "This sale is over the buyer's limit by UGX X.
-Sell anyway?" with one Sell anyway button, nothing to type; with reasons on it asks why, as before. The new order and new quotation forms never had a reason box. The bad-debt write-off, the offline discard and the duplicate item name keep their required
-words (ADR-148 decision 4). An earlier date with no note sends "Earlier date", so an entry kept offline still says the day was
+Sell anyway?" with one Sell anyway button, nothing to type; with reasons on it asks why, as before. The new order and new quotation forms never had a reason box. The offline discard keeps its required words (ADR-148 decision 4); the
+bad-debt write-off, the second item with the same name and Correct this purchase follow the setting since issue #1865, and the last
+of the three was only ever asked by the page. An earlier date with no note sends "Earlier date", so an entry kept offline still says the day was
 chosen. Tests: `change-reasons.dom.test.tsx`.
 
 ## Add an item right under the last line (issue #1048, pilot shop owner, ADR-149, FR-RET-109)
@@ -2893,8 +2903,8 @@ wrapped hint keep every line the height it landed with).
   stock, orders, quotations, labels and the purchasing screens do not list one. Online, Sell and Buy stock list only a new item
   the server already has. A sale or delivery saved online that still names one not sent yet is kept on the phone and goes after
   it; a credit sale of one says "This sale has a new item that is not sent yet. Wait a moment for it to be sent, or choose cash,
-  mobile money or bank." An administrator fixing an item refused for a name already in the list sees "Or add it anyway: why it
-  is a different item" under the price.
+  mobile money or bank." An administrator fixing an item refused for a name already in the list sees the tick "Add it
+  anyway, it is a different item" under the price, or, where the business asks for reasons, "Or add it anyway: why it is a different item".
 - **Said before anything is typed:** offline, Add it here on Count stock reads "Not in the list? You are offline, and adding a
   new item on this screen needs the internet. Connect, then add it here."; Quick add and Items show at the top "You are
   offline. Quick add needs the internet. To add an item now, use Not in the list? Add it here on Sell or Buy stock: it is kept

@@ -386,6 +386,44 @@ describe('a daily form with no network', () => {
     expect(screen.getByRole('button', { name: 'Discard' })).toBeTruthy();
   });
 
+  // JUSTIFICATION-A3: issue #1865 takes the forced reason off this form too; one test of both settings.
+  it('adds a new item whose name is taken on a tick while no reasons are asked for, and only with words while they are', async () => {
+    const { EntryState } = await import('./entry-state');
+    const { offlineEntry } = await import('./entries');
+    const taken = (offline: ReturnType<typeof testOffline>, key: string) => ({
+      ...offlineEntry({ kind: 'quick-add', key, scope: offline?.scope ?? '', branchId: branch, branchName: 'Test Shop A', body: { description: 'Test Kept Lamp', sell_minor: 3000, cost_minor: 2000, category_id: 'c1', branch_id: branch, client_ref: key }, detail: 'Test Kept Lamp', now: new Date() }),
+      state: 'failed' as const,
+      error: { code: 'duplicate_product_name', message: 'This product already exists: Test Kept Lamp (P009).' },
+    });
+    const fixOf = async (asks: boolean, key: string) => {
+      const offline = testOffline(admin, { online: false });
+      const item = taken(offline, key);
+      await offline?.engine.queue(item);
+      mount(<EntryState item={item} />, offline, undefined, { ...admin, require_change_reasons: asks });
+      fireEvent.click(screen.getByRole('button', { name: 'Fix' }));
+      const fix = within(await screen.findByTestId('new-item-fix'));
+      return { fix, send: () => fireEvent.click(fix.getByRole('button', { name: 'Send it again' })), sent: () => offline?.engine.snapshot().items[0] };
+    };
+    const easy = await fixOf(false, 'k-same');
+    fireEvent.click(easy.fix.getByRole('checkbox', { name: 'Add it anyway, it is a different item' }));
+    easy.send();
+    await waitFor(() => expect(easy.sent()?.entry?.body).toMatchObject({ duplicate_reason: 'Same name, different item' }));
+    cleanup();
+
+    const unticked = await fixOf(false, 'k-plain');
+    unticked.send();
+    await waitFor(() => expect(unticked.sent()?.state).not.toBe('failed'));
+    expect(unticked.sent()?.entry?.body).not.toHaveProperty('duplicate_reason');
+    cleanup();
+
+    const asked = await fixOf(true, 'k-asked');
+    expect(asked.fix.queryByRole('checkbox')).toBeNull();
+    fireEvent.change(asked.fix.getByLabelText(/why it is a different item/), { target: { value: 'red' } });
+    asked.send();
+    expect(asked.fix.getByText(/at least 5 characters/)).toBeTruthy();
+    expect(asked.sent()?.state).toBe('failed');
+  });
+
   // JUSTIFICATION-A3: the third review of #839 asks for the closed till's words and for no Fix on an entry the server may hold.
   it('shows a closed till refusal in the server words, and offers no Fix when the server may have recorded it', async () => {
     const { EntryState } = await import('./entry-state');
