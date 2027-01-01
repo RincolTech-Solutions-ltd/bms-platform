@@ -48,10 +48,12 @@ class CapabilitiesController {
 
     private final RetailCapabilities capabilities;
     private final Approvals approvals;
+    private final StockMinimumService minimums;
 
-    CapabilitiesController(RetailCapabilities capabilities, Approvals approvals) {
+    CapabilitiesController(RetailCapabilities capabilities, Approvals approvals, StockMinimumService minimums) {
         this.capabilities = capabilities;
         this.approvals = approvals;
+        this.minimums = minimums;
     }
 
     @Schema(name = "RetailCapabilities")
@@ -128,7 +130,12 @@ class CapabilitiesController {
                             "FR-RET-139 (issue #1289, ADR-203): an item counts as low on the My stock badge, Home, the"
                                     + " dashboard and the Low filter only when it also sold at that branch in this many days;"
                                     + " 0 to 365, default 30; 0 switches the selling rule off")
-            int lowStockSellingDays) {}
+            int lowStockSellingDays,
+
+            @Schema(
+                    description =
+                            "Read only (issue #1866): how many items have a level of their own, which comes before low_stock_level")
+            int lowStockOwnLevels) {}
 
     /** Omitted fields are unchanged; choosing a profile first writes its preset of the flags. */
     @Schema(name = "UpdateRetailCapabilitiesRequest")
@@ -173,7 +180,14 @@ class CapabilitiesController {
                             "A whole number from 0 to 365, the days of the selling window of the low stock count; 0 is off"
                                     + " (FR-RET-139). A fraction or a quoted number is refused (422)")
             @JsonDeserialize(using = WholeNumber.class)
-            Integer lowStockSellingDays) {}
+            Integer lowStockSellingDays,
+
+            @Schema(
+                    description =
+                            "Issue #1866: true takes off every item's own level in the same change, so low_stock_level counts"
+                                    + " for all of them. Needs retail.catalogue.manage in every branch (403). Absent or false"
+                                    + " leaves them")
+            Boolean lowStockLevelForAll) {}
 
     /**
      * Review of #1128: reads only a JSON whole number, so 2.5 or "4" is never coerced into an int before the settings group
@@ -249,7 +263,10 @@ class CapabilitiesController {
         put(proposed, RetailCatalogue.LOW_STOCK_SELLING_DAYS, r.lowStockSellingDays());
         // Switching transfer_receipt off while stock is on its way is refused inside the change
         // (TransferService.check).
-        CapabilitiesResponse saved = response(capabilities.change(proposed, expected));
+        CapabilitiesResponse saved = response(
+                Boolean.TRUE.equals(r.lowStockLevelForAll())
+                        ? minimums.changeForEveryItem(proposed, expected)
+                        : capabilities.change(proposed, expected));
         return ResponseEntity.ok().eTag(String.valueOf(capabilities.version())).body(saved);
     }
 
@@ -278,7 +295,8 @@ class CapabilitiesController {
                 g.get("slow_mover_min_sold") instanceof Number n ? n.intValue() : 0,
                 !Boolean.FALSE.equals(g.get(RetailCapabilities.OTHER_SHOPS_STOCK)),
                 RetailCatalogue.lowStockLevel(g),
-                RetailCatalogue.lowStockSellingDays(g));
+                RetailCatalogue.lowStockSellingDays(g),
+                minimums.itemsWithOwnLevel());
     }
 
     private static boolean flag(Map<String, Object> g, String key) {

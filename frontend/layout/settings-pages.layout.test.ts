@@ -127,7 +127,7 @@ describe.each([[412, 915, 1], [390, 844, 1], [360, 760, 1.5], [320, 700, 1.5]])(
   });
 });
 
-it.each([['approvals', 'rule-retail_sale_return'], ['setup', 'reports'], ['setup', 'change-reasons'], ['setup', 'your-data'], ['setup', 'plan'], ['retail', 'cap-returns']])('a link to %s#%s lands right under the bar, its name in sight', async (name, id) => {
+it.each([['approvals', 'rule-retail_sale_return'], ['setup', 'reports'], ['setup', 'change-reasons'], ['setup', 'your-data'], ['setup', 'plan'], ['retail', 'cap-returns'], ['retail', 'low-stock']])('a link to %s#%s lands right under the bar, its name in sight', async (name, id) => {
   const page = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true, isMobile: true });
   await openLayout(page, `layout/settings-pages.html?page=${name}#${id}`, page.locator(`[id="${id}"]`));
   await expect.poll(() => page.evaluate((at) => document.activeElement?.closest(`[id="${at}"]`)?.id, id)).toBe(id);

@@ -318,3 +318,12 @@ legend {
     background: none;
   }
 }
+
+/* Issue #1866: the number stands in its sentence, "Low at 10 or fewer". */
+input.low-at-number:not([type='radio'], [type='checkbox'], [type='range'], [type='color'], [type='file']) {
+  width: 6rem;
+}
+
+.low-at {
+  padding-top: 12px;
+}

@@ -44,9 +44,11 @@ const USES: Record<string, number> = {
   'staff/retail/purchasing-settings.tsx': 1,
   'staff/retail/receipt-share.tsx': 1,
   'staff/retail/savings-settings.tsx': 1,
-  'staff/retail/settings.tsx': 4,
+  'staff/retail/settings.tsx': 2,
   'staff/retail/shop-setup-state.ts': 2,
   'staff/retail/slow-movers.tsx': 1,
+  // Issue #1866: one number on screen, saved against the version it was read at; the changes of one phone run in turn.
+  'staff/retail/stock-minimum.tsx': 1,
   'staff/retail/change-item.tsx': 3,
   'staff/retail/suppliers.tsx': 1,
   'staff/retail/unit-usual-pack.tsx': 1,

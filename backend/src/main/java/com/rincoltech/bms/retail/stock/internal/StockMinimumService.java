@@ -11,6 +11,7 @@ import com.rincoltech.bms.retail.catalogue.RetailCatalogue;
 import com.rincoltech.bms.retail.stock.LowStockRule;
 import com.rincoltech.bms.retail.stock.Quantities;
 import com.rincoltech.bms.retail.stock.RetailBranchContext;
+import com.rincoltech.bms.retail.stock.RetailCapabilities;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Positive;
@@ -44,12 +45,19 @@ class StockMinimumService {
     private final RetailCatalogue catalogue;
     private final RetailBranchContext branches;
     private final AuditLog audit;
+    private final RetailCapabilities capabilities;
 
-    StockMinimumService(JdbcClient jdbc, RetailCatalogue catalogue, RetailBranchContext branches, AuditLog audit) {
+    StockMinimumService(
+            JdbcClient jdbc,
+            RetailCatalogue catalogue,
+            RetailBranchContext branches,
+            AuditLog audit,
+            RetailCapabilities capabilities) {
         this.jdbc = jdbc;
         this.catalogue = catalogue;
         this.branches = branches;
         this.audit = audit;
+        this.capabilities = capabilities;
     }
 
     @Schema(name = "RetailStockMinimumBranch")
@@ -146,6 +154,59 @@ class StockMinimumService {
         }
         write(productId, branchId, r.minQty());
         return view(productId);
+    }
+
+    /**
+     * Issue #1866: how many items have a level of their own, for every branch or for a branch, typed or an accepted suggestion;
+     * each comes before the business's low stock level.
+     */
+    @Transactional(readOnly = true)
+    int itemsWithOwnLevel() {
+        return jdbc.sql("SELECT count(DISTINCT product_id) FROM retail_stock_minimums")
+                .query(Integer.class)
+                .single();
+    }
+
+    /**
+     * Issue #1866: the change of the business's settings together with every item's own level taken off, so that its low stock
+     * level counts for all of them. Both or neither. One audit row keeps what each item had.
+     */
+    @Transactional
+    Map<String, Object> changeForEveryItem(Map<String, Object> proposed, int expectedVersion) {
+        boolean everywhere = CurrentPrincipal.require()
+                .scopeOf(CATALOGUE)
+                .map(Principal.BranchScope::all)
+                .orElse(false);
+        if (!everywhere) {
+            throw new ApiException(
+                    HttpStatus.FORBIDDEN,
+                    "permission_denied",
+                    "Permission denied",
+                    "Only someone who manages the catalogue in every branch can set the level for every item.");
+        }
+        Map<String, Object> changed = capabilities.change(proposed, expectedVersion);
+        List<Map<String, Object>> had = jdbc.sql(
+                        "DELETE FROM retail_stock_minimums RETURNING product_id, branch_id, min_qty")
+                .query((rs, n) -> {
+                    Map<String, Object> level = new LinkedHashMap<>();
+                    level.put("product_id", rs.getString("product_id"));
+                    if (rs.getString("branch_id") != null) {
+                        level.put("branch_id", rs.getString("branch_id"));
+                    }
+                    level.put("min_qty", Quantities.format(rs.getBigDecimal("min_qty")));
+                    return level;
+                })
+                .list();
+        if (!had.isEmpty()) {
+            audit.record(new AuditLog.Entry(
+                    "retail.stock_minimum.cleared",
+                    "retail.settings",
+                    null,
+                    null,
+                    Map.of("levels", had),
+                    Map.of("low_stock_level", RetailCatalogue.lowStockLevel(changed))));
+        }
+        return changed;
     }
 
     static boolean mayAt(Principal principal, UUID branchId) {

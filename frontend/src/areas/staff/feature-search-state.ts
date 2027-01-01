@@ -3,7 +3,7 @@ import { foldText } from '../../app/ui/fold';
 import { mayCreateMember } from './lending/member-permissions';
 import { mayApply, showPerformance } from './lending/permissions';
 import { staffAreas } from './menu';
-import { CATALOGUE_LINKS, MINIMUM_PROFIT, canUse, maySetMinimumProfit, screensFor, showRetail } from './retail/permissions';
+import { CATALOGUE_LINKS, LOW_STOCK, MINIMUM_PROFIT, canUse, maySetMinimumProfit, screensFor, showRetail } from './retail/permissions';
 import { moneyLinks } from './tabs';
 import { canManageUsers } from './users/state';
 
@@ -143,6 +143,8 @@ export const ACTIONS: { to: string; hash?: string; label: string; hint: string; 
   { to: '/staff/retail/advances/repay', label: 'Repay an advance', hint: 'Take money back on an advance', may: (me) => showRetail(me) && canUse(me, 'repayAdvance'), synonyms: ['repay', 'repayment', 'pay back'] },
   // Issue #1865: no menu row; a part of Retail settings, which asks for its own permission on top, and a link on Prices and stock.
   { ...MINIMUM_PROFIT, hint: 'The least a sale may bring, by what the item cost', may: (me) => showRetail(me) && maySetMinimumProfit(me), synonyms: ['minimum price', 'lowest price', 'least price', 'least profit', 'smallest profit', 'price floor', 'too low'] },
+  // Issue #1866: no menu row; a part of Retail settings, whose permission it shares, and a line on My stock's Low stock.
+  { ...LOW_STOCK, hint: 'When an item counts as low', may: (me) => showRetail(me) && canUse(me, 'settings'), synonyms: ['low stock', 'running out', 'reorder', 'reorder level', 'minimum stock', 'stock alert', 'low'] },
   // Issue #1145 (ADR-171): no menu row; a step of Margins (its link row), which its two permissions always open, and of a delivery's note.
   { to: '/staff/retail/prices-to-check', label: 'Prices to check', hint: 'Items selling below cost or the minimum profit', may: (me) => showRetail(me) && canUse(me, 'pricesToCheck'), synonyms: ['below cost', 'loss', 'cost went up', 'new price', 'minimum profit'] },
   // Issue #1150 (ADR-177): no menu row; a link row on Purchase orders, whose permission and switch it shares.
