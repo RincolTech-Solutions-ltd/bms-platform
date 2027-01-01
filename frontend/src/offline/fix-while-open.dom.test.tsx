@@ -18,14 +18,16 @@ import { CustomerPaymentScreen } from '../areas/staff/retail/customer-payment';
 import { RecordExpenseScreen } from '../areas/staff/retail/expenses';
 import { saveDraft, sayRestored } from '../areas/staff/retail/idempotency';
 import { RestockPage } from '../areas/staff/retail/restock';
-import { PaySaleAction, payDraftOf } from '../areas/staff/retail/sale-actions';
+import { PaySaleAction, PaymentsNotSaved, payDraftOf } from '../areas/staff/retail/sale-actions';
 import { AddSavingsScreen } from '../areas/staff/retail/savings';
 import { StocktakePage } from '../areas/staff/retail/stocktake';
 import { MoveStock } from '../areas/staff/retail/transfer';
+import { DoneToast } from '../areas/staff/retail/toast';
 import { UsagePage } from '../areas/staff/retail/usage';
 import { AddWithdrawalScreen } from '../areas/staff/retail/withdrawals';
 import { ENTRY_ANSWER_MS, NoAnswer, rememberOnline } from './connectivity';
 import { offlineEntry, type EntrySpec } from './entries';
+import { applyOutcome, classifyEntry } from './outbox';
 import { EntryState } from './entry-state';
 import { OfflineProvider, useOutbox } from './offline-context';
 import { testOffline } from './test-kit';
@@ -79,21 +81,25 @@ function Shell({ page, at, chosen }: { page: ReactElement; at: string; chosen: (
     <StaffContext.Provider value={{ me, branch: inUse, chooseBranch: (id) => { if (chosen(id) === false) return false; setInUse(id); return true; } }}>
       <Waiting />
       <div data-testid="page">{page}</div>
+      <DoneToast />
     </StaffContext.Provider>
   );
 }
-function open(phone: Phone, page: ReactElement, at = branch, chosen = vi.fn((_: string): boolean | void => undefined)) {
+let router: ReturnType<typeof createRouter>;
+function open(phone: Phone, page: ReactElement, at = branch, chosen = vi.fn((_: string): boolean | void => undefined), address = '/staff/retail/stock') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   client.setQueryData(['retail', 'expense-categories', true], [{ id: 'c1', name: 'Test Transport', active: true, version: 1, items: [{ id: 'i1', name: 'Test Fuel', requires_explanation: false, active: true, version: 1 }] }]);
   client.setQueryData(['retail', 'cash-parties'], [{ id: 'o1', name: 'Test Owner 01', kind: 'owner', active: true }, { id: 'o2', name: 'Test Owner 02', kind: 'owner', active: true }]);
   client.setQueryData(['retail', 'advances', 'open'], [{ id: 'a1', advance_no: 'A-1', party_name: 'Test Owner 01', balance_minor: 900, principal_minor: 900 }]);
-  const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail/stock'] }) });
+  router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: [address] }) }) as never;
   render(
-    <RouterContextProvider router={router}><QueryClientProvider client={client}><OfflineProvider value={phone}><Shell page={page} at={at} chosen={chosen} /></OfflineProvider></QueryClientProvider></RouterContextProvider>,
+    <RouterContextProvider router={router as never}><QueryClientProvider client={client}><OfflineProvider value={phone}><Shell page={page} at={at} chosen={chosen} /></OfflineProvider></QueryClientProvider></RouterContextProvider>,
   );
   return chosen;
 }
 const page = () => within(screen.getByTestId('page'));
+/** What the app says, whichever page is open. */
+const toasts = () => [...document.querySelectorAll('.toast-words')].map((t) => t.textContent).join(' ');
 const rowOf = (id: string) => screen.queryByTestId(`row-${id}`);
 const fixOf = (id: string) => act(async () => void fireEvent.click(within(screen.getByTestId(`row-${id}`)).getByRole('button', { name: 'Fix' })));
 const typed = (name: string, draft: object, key = 'k-typed') => {
@@ -180,6 +186,15 @@ async function anotherOf(phone: Phone, { kind, name, draft, to }: Pick<Form, 'ki
   await act(() => phone.engine.load());
 }
 
+/** A payment that waits on the phone, or that the server refused. */
+async function paymentOf(phone: Phone, { kind, name, draft, to }: Pick<Form, 'kind' | 'name' | 'draft' | 'to'>, refused: boolean, key = 'k-wait') {
+  const { amount, method } = draft as { amount: string; method: string };
+  const path = kind === 'sale-payment' ? '/api/v1/retail/sales/sale-1/payments' : kind === 'account-payment' ? '/api/v1/retail/customers/c1/payments' : '/api/v1/retail/advances/a1/repayments';
+  const entry = offlineEntry({ kind, key, path, scope: phone.scope, branchId: branch, branchName: 'Test Shop A', body: { branch_id: branch, amount_minor: Number(amount), method }, amountMinor: Number(amount), now: new Date(), fix: { to, draftName: name, draft } });
+  await phone.store.putItem(refused ? { ...entry, state: 'failed', attempts: 1, error: { code: 'payment_exceeds_balance', message: 'Test refusal.' } } : entry);
+  await act(() => phone.engine.load());
+}
+
 describe('Fix while the page of the form is open and something else stands in the place of the form', () => {
   it.each(FORMS)('$form: the page still says that the last one is saved', async (f) => {
     const phone = phoneOf(true);
@@ -255,6 +270,527 @@ describe('Fix while the page of the form is open and something else stands in th
     await submit(/^Save payment/);
     await act(async () => void fireEvent.click(within(await page().findByTestId('kept-on-phone')).getByRole('button', { name: 'Fix' })));
     expect(await page().findByTestId('being-changed')).toBeTruthy();
+  });
+
+  // Issue #1829: the panel stayed the one of the other way of paying, with its own draft and key, so saving sent that one.
+  it.each([['part', 'full'], ['full', 'part']] as const)('a payment of a sale (%s), with the other form (%s) open: the form shows the payment that Fix was tapped on, and saving changes that one', async (way, before) => {
+    const phone = phoneOf();
+    const draft = { amount: way === 'part' ? '300' : '900', method: 'mobile_money', paidOn: today };
+    await anotherOf(phone, { kind: 'sale-payment', name: payDraftOf(uid, 'sale-1', way), draft, to: '/staff/retail/sales/sale-1' });
+    open(phone, <PaySaleAction sale={sale} read={{ dataUpdatedAt: Date.now() } as never} />);
+    fireEvent.click(page().getByRole('button', { name: before === 'part' ? 'Record payment' : 'Mark as paid' }));
+    const formOf = (which: 'part' | 'full') => page().queryByRole('form', { name: which === 'part' ? 'Record a payment' : 'Mark as paid' });
+    expect(formOf(before)).toBeTruthy();
+    if (before === 'part') fireEvent.change(page().getByLabelText(/^Amount/), { target: { value: '70' } });
+    await fixOf('k-wait');
+    expect(await page().findByTestId('being-changed')).toBeTruthy();
+    expect(formOf(way)).toBeTruthy();
+    expect(formOf(before)).toBeNull();
+    expect(page().getByRole('radio', { name: 'Mobile money' }).getAttribute('aria-checked')).toBe('true');
+    if (way === 'part') expect(page().getByLabelText(/^Amount/)).toHaveProperty('value', '300');
+    // What was typed in the other form is still that form's.
+    if (before === 'part') expect(sessionStorage.getItem(`retail-draft:${payDraftOf(uid, 'sale-1', 'part')}`)).toContain('"70"');
+    await submit(way === 'part' ? /^Save payment/ : /^Mark as paid/);
+    await waitFor(() => expect(phone.items().map((i) => i.id)).not.toContain('k-wait'));
+    expect(phone.items().map((i) => i.entry?.body)).toEqual([expect.objectContaining({ amount_minor: way === 'part' ? 300 : 900, method: 'mobile_money' })]);
+  });
+
+  // The form is closed by what the other way paid, and the page says why the payment that was being changed is not there any more.
+  it('a payment of a sale being changed, and then the sale owes nothing more: the page says why the form went, until that payment is discarded', async () => {
+    const COVERED = 'A payment of UGX 300 (cash) is not saved. Another payment that waits on this phone covers what this sale owes.';
+    const CLOSED = 'A payment of UGX 300 (cash) is not saved. This sale owes nothing more.';
+    const says = () => page().queryByTestId('payment-not-saved')?.querySelector('p')?.textContent ?? '';
+    const phone = phoneOf();
+    const read = { dataUpdatedAt: Date.now() } as never;
+    const pay = { kind: 'sale-payment' as const, name: payDraftOf(uid, 'sale-1', 'part'), draft: { amount: '300', method: 'cash', paidOn: today }, to: '/staff/retail/sales/sale-1' };
+    open(phone, <PaySaleAction sale={sale} read={read} />);
+    fireEvent.click(page().getByRole('button', { name: 'Mark as paid' }));
+    await submit(/^Mark as paid/);
+    await waitFor(() => expect(phone.items()).toHaveLength(1));
+    // Nothing is being changed yet, so nothing is said of it.
+    expect(says()).toBe('');
+    await paymentOf(phone, pay, false);
+    expect(says()).toBe('');
+    await fixOf('k-wait');
+    expect(says()).toBe(COVERED);
+    expect(page().queryByRole('form')).toBeNull();
+    // The same when the server says that nothing is owed.
+    cleanup();
+    open(phone, <PaySaleAction sale={{ ...sale, balance_minor: 0 }} read={read} />);
+    expect(says()).toBe(CLOSED);
+    // While the sale owes, the form is there and the line is not.
+    cleanup();
+    await act(async () => void await phone.engine.takeBack(phone.items().find((i) => i.id !== 'k-wait')!.id, 'discarded'));
+    open(phone, <PaySaleAction sale={sale} read={read} />);
+    expect(says()).toBe('');
+    cleanup();
+    open(phone, <PaySaleAction sale={{ ...sale, balance_minor: 0 }} read={read} />);
+    fireEvent.click(page().getByRole('button', { name: 'Discard' }));
+    await act(async () => void fireEvent.click(page().getByRole('button', { name: 'Discard it' })));
+    await waitFor(() => expect(phone.items()).toEqual([]));
+    expect(says()).toBe('');
+  });
+
+  // Review of #1830: a refused payment left the list with Fix, and its form could not open. The page held it nowhere anybody could see.
+  describe('a payment whose form cannot open, because nothing is owed any more', () => {
+    const salePay = (way: 'part' | 'full', method: string) => ({
+      kind: 'sale-payment' as const, name: payDraftOf(uid, 'sale-1', way), draft: { amount: way === 'part' ? '300' : '900', method, paidOn: today }, to: '/staff/retail/sales/sale-1',
+    });
+    const line = () => page().queryAllByTestId('payment-not-saved').map((e) => e.querySelector('p')?.textContent);
+    const read = (more: object = {}) => ({ dataUpdatedAt: Date.now(), ...more }) as never;
+    const paid = { ...sale, balance_minor: 0 };
+    const press = (name: string) => act(async () => void fireEvent.click(page().getByRole('button', { name })));
+    const said = (amount: number, way: string, why = 'This sale owes nothing more.') => `A payment of UGX ${amount} (${way}) is not saved. ${why}`;
+
+    const CASES = (['part', 'full'] as const).flatMap((form) => ([['cash', 'cash'], ['mobile_money', 'mobile money'], ['bank', 'bank']] as const).flatMap(([method, way]) => [true, false].map((refused) => ({ form, method, way, refused }))));
+    it.each(CASES)('sale ($form, $method, refused: $refused): Fix leaves it in the list and the page says so, also after a reload, until it is discarded', async ({ form, method, way, refused }) => {
+      const phone = phoneOf();
+      await paymentOf(phone, salePay(form, method), refused);
+      open(phone, <PaySaleAction sale={paid} read={read()} />);
+      await fixOf('k-wait');
+      expect(phone.items().map((i) => i.id)).toEqual(['k-wait']);
+      expect(rowOf('k-wait')).toBeTruthy();
+      expect(page().queryByRole('form')).toBeNull();
+      expect(line()).toEqual([said(form === 'part' ? 300 : 900, way)]);
+      // The app was closed: what the tab held is gone, and the phone has it all the same.
+      cleanup();
+      sessionStorage.clear();
+      open(phone, <PaySaleAction sale={paid} read={read()} />);
+      expect(line()).toEqual([said(form === 'part' ? 300 : 900, way)]);
+      await press('Discard');
+      expect(phone.items()).toHaveLength(1);
+      await press('Discard it');
+      await waitFor(() => expect(phone.items()).toEqual([]));
+      expect(line()).toEqual([]);
+    });
+
+    it('sale: with two of them each is named, and one that is only waiting its turn is not', async () => {
+      const phone = phoneOf();
+      await paymentOf(phone, salePay('part', 'cash'), true, 'k-1');
+      await paymentOf(phone, salePay('full', 'bank'), true, 'k-2');
+      await paymentOf(phone, salePay('part', 'mobile_money'), false, 'k-3');
+      open(phone, <PaySaleAction sale={paid} read={read()} />);
+      expect(line().sort()).toEqual([said(300, 'cash'), said(900, 'bank')]);
+    });
+
+    it.each(['part', 'full'] as const)('sale (%s): while it owes, the form of the refused one opens and the payment stays in the list, also while the sale is read again', async (form) => {
+      const phone = phoneOf();
+      await paymentOf(phone, salePay(form, 'bank'), true);
+      let done = () => {};
+      const Reading = () => {
+        const [fetching, setFetching] = useState(true);
+        done = () => setFetching(false);
+        return <PaySaleAction sale={sale} read={read({ isFetching: fetching })} />;
+      };
+      open(phone, <Reading />);
+      await fixOf('k-wait');
+      await act(async () => done());
+      expect(phone.items().map((i) => [i.id, i.state])).toEqual([['k-wait', 'failed']]);
+      expect(await page().findByRole('form', { name: form === 'part' ? 'Record a payment' : 'Mark as paid' })).toBeTruthy();
+      expect(page().getByRole('radio', { name: 'Bank' }).getAttribute('aria-checked')).toBe('true');
+      expect(line()).toEqual([]);
+    });
+
+    it('sale: a payment typed in its form is said too when the sale is paid meanwhile, and goes with Discard', async () => {
+      const phone = phoneOf();
+      typed(payDraftOf(uid, 'sale-1', 'part'), { amount: '300', method: 'cash' });
+      open(phone, <PaySaleAction sale={paid} read={read()} />);
+      expect(line()).toEqual(['The payment of UGX 300 (cash) you typed is not saved. This sale owes nothing more.']);
+      await press('Discard');
+      await press('Discard it');
+      expect(line()).toEqual([]);
+      expect(sessionStorage.getItem(`retail-draft:${payDraftOf(uid, 'sale-1', 'part')}`)).toBeNull();
+    });
+
+    it('sale: on the copy saved on the phone nothing opens, and the refused payment is still in the list', async () => {
+      const phone = phoneOf();
+      await paymentOf(phone, salePay('part', 'cash'), true);
+      open(phone, <PaymentsNotSaved saleId="sale-1" />);
+      await fixOf('k-wait');
+      expect(phone.items()).toHaveLength(1);
+      expect(line()).toEqual([said(300, 'cash', 'It can be put right here once the phone is online and the sale is read again.')]);
+    });
+
+    it.each([true, false])('a payment on account (refused: %s): the same', async (refused) => {
+      Object.assign(retail, { customerBalance: async () => ({ customer_id: 'c1', balance_minor: 0, open_sales: [] }), customerAccount: async () => ({ customer_id: 'c1', name: 'Test Buyer', as_of: today, lines: [] }) });
+      const phone = phoneOf(true);
+      await paymentOf(phone, { kind: 'account-payment', name: `account-payment:${uid}:c1`, draft: { amount: '300', method: 'mobile_money', paidOn: today, branchId: branch, manual: false, rows: [] }, to: '/staff/retail/credit-sales/pay/c1' }, refused);
+      open(phone, <CustomerPaymentScreen customerId="c1" />);
+      await page().findByText('Nothing is left to pay here.', { selector: '.empty-line *' });
+      await fixOf('k-wait');
+      expect(phone.items()).toHaveLength(1);
+      expect(line()).toEqual([said(300, 'mobile money', 'This customer owes nothing more.')]);
+      await press('Discard');
+      await press('Discard it');
+      await waitFor(() => expect(phone.items()).toEqual([]));
+      expect(line()).toEqual([]);
+    });
+
+    it('a refused repayment of an advance that is repaid by now stays in the list, and the page says so; of one that owes it opens', async () => {
+      const phone = phoneOf(true);
+      const repay = (advanceId: string) => ({ kind: 'repayment' as const, name: `repayment:${uid}:${branch}`, draft: { date: today, advanceId, method: 'bank', amount: '300' }, to: '/staff/retail/advances/repay' });
+      await paymentOf(phone, repay('gone'), true, 'k-gone');
+      open(phone, <RepayAdvanceScreen />, branch, undefined, '/staff/retail/advances/repay');
+      await waitFor(() => expect(page().getByRole('option', { name: /A-1/ })).toBeTruthy());
+      await fixOf('k-gone');
+      expect(phone.items().map((i) => i.id)).toEqual(['k-gone']);
+      // Its form is there for any advance, and says why this one cannot be saved.
+      expect((await page().findByTestId('advance-repaid')).textContent).toContain('The advance it is for is not one that still owes. What you typed is not saved.');
+      expect(line()).toEqual([]);
+      await paymentOf(phone, repay('a1'), true, 'k-owes');
+      // The form holds the change of the first, so that one is left as it was before the other can be changed.
+      await act(async () => void fireEvent.click(within(screen.getByTestId('row-k-gone')).getByRole('button', { name: 'Leave as it was' })));
+      await fixOf('k-owes');
+      await waitFor(() => expect(page().getByLabelText('Advance being repaid')).toHaveProperty('value', 'a1'));
+      expect(phone.items().map((i) => i.id).sort()).toEqual(['k-gone', 'k-owes']);
+      expect(line()).toEqual(['A repayment of UGX 300 (bank) is not saved. The advance it is for is not one that still owes.']);
+      expect((page().getByLabelText('Amount repaid') as HTMLInputElement).value).toBe('300');
+      expect((page().getByLabelText('Advance being repaid') as HTMLSelectElement).value).toBe('a1');
+    });
+
+    it('a repayment being changed, of an advance that is repaid by now: its form says why it cannot be saved', async () => {
+      const phone = phoneOf(true);
+      await paymentOf(phone, { kind: 'repayment', name: `repayment:${uid}:${branch}`, draft: { date: today, advanceId: 'gone', method: 'bank', amount: '300' }, to: '/staff/retail/advances/repay' }, false);
+      open(phone, <RepayAdvanceScreen />, branch, undefined, '/staff/retail/advances/repay');
+      await fixOf('k-wait');
+      expect((await page().findByTestId('advance-repaid')).textContent).toContain('The advance it is for is not one that still owes. What you typed is not saved.');
+      expect((page().getByLabelText('Amount repaid') as HTMLInputElement).value).toBe('300');
+      expect(phone.items()).toHaveLength(1);
+    });
+  });
+
+  // Second review of #1830. A payment never leaves the list by Fix: it stays, marked as being changed, until the change is saved or it is discarded.
+  describe('Fix never takes a payment off the list', () => {
+    const SALE = { kind: 'sale-payment' as const, to: '/staff/retail/sales/sale-1' };
+    const ACCOUNT = { kind: 'account-payment' as const, name: `account-payment:${uid}:c1`, to: '/staff/retail/credit-sales/pay/c1' };
+    const draftOf = (kind: string, amount: string) => (kind === 'sale-payment' ? { amount, method: 'cash', paidOn: today } : { amount, method: 'cash', paidOn: today, branchId: branch, manual: false, rows: [] });
+    const wholeOf = { ...SALE, name: payDraftOf(uid, 'sale-1', 'full') };
+    const partOf = { ...SALE, name: payDraftOf(uid, 'sale-1', 'part') };
+    const lines = () => page().queryAllByTestId('payment-not-saved').map((e) => e.querySelector('p')?.textContent ?? '');
+    const salePage = () => <PaySaleAction sale={sale} read={{ dataUpdatedAt: Date.now() } as never} />;
+    const accountPage = () => <CustomerPaymentScreen customerId="c1" />;
+    const amount = async () => ((await page().findByLabelText(/^Amount/)) as HTMLInputElement).value;
+    /** The same phone, seen by another tab: its own list and its own tab storage. */
+    const secondTab = async (phone: Phone) => {
+      const tab = testOffline(me, { online: false, store: phone.store });
+      if (!tab) throw new Error('they work offline');
+      vi.spyOn(tab.engine, 'sync').mockResolvedValue(undefined as never);
+      await tab.engine.load();
+      return tab;
+    };
+    const ids = (phone: Phone) => phone.items().map((i) => i.id).sort();
+    beforeEach(() => {
+      const open = [{ sale_id: 'sale-1', sale_no: 'T-1', branch_id: branch, sale_date: sale.sale_date, total_minor: 900, balance_minor: 900 }];
+      Object.assign(retail, { customerBalance: async () => ({ customer_id: 'c1', balance_minor: 900, open_sales: open }), customerAccount: async () => ({ customer_id: 'c1', name: 'Test Buyer', as_of: today, lines: [] }) });
+    });
+
+    // The sale owes 900. A payment of 900 waits and is being changed, and one of 300 was refused.
+    const BOTH = [{ on: 'a sale', first: wholeOf, second: partOf, at: salePage }, { on: 'an account', first: ACCOUNT, second: ACCOUNT, at: accountPage }];
+    it.each(BOTH.flatMap((b) => (['this tab', 'another tab'] as const).map((where) => ({ ...b, where }))))('on $on, with another one being changed in $where that covers all that is owed: its form opens, and both are still there', async ({ first, second, at, where }) => {
+      const phone = phoneOf();
+      await paymentOf(phone, { ...first, draft: draftOf(first.kind, '900') }, false, 'k-900');
+      await paymentOf(phone, { ...second, draft: draftOf(second.kind, '300') }, true, 'k-300');
+      if (where === 'another tab') await (await secondTab(phone)).engine.change('k-900', 'k-other-tab');
+      await act(() => phone.engine.load());
+      open(phone, at());
+      if (where === 'this tab') {
+        await fixOf('k-900');
+        // On an account the form has no Cancel: its draft goes with the tab.
+        if (first === wholeOf) fireEvent.click(await page().findByRole('button', { name: 'Cancel' }));
+        else { cleanup(); sessionStorage.clear(); open(phone, at()); }
+      }
+      await fixOf('k-300');
+      expect(ids(phone)).toEqual(['k-300', 'k-900']);
+      expect(await amount()).toBe('300');
+      expect(page().getByTestId('being-changed')).toBeTruthy();
+      expect(lines()).toHaveLength(1);
+      expect(lines()[0]).toContain('A payment of UGX 900 (cash) is not saved.');
+      // The page is opened again: the same.
+      cleanup();
+      open(phone, at());
+      expect(await amount()).toBe('300');
+      expect(lines()).toHaveLength(1);
+      // The app was closed, so the tab holds nothing: no form of either, and both are named.
+      cleanup();
+      const held = new Map(Object.entries(sessionStorage));
+      sessionStorage.clear();
+      open(phone, at());
+      await waitFor(() => expect(lines().map((l) => l.slice(0, 28)).sort()).toEqual(['A payment of UGX 300 (cash) ', 'A payment of UGX 900 (cash) ']));
+      expect(ids(phone)).toEqual(['k-300', 'k-900']);
+      // Saved, the changed one takes the place of the refused one in one step.
+      cleanup();
+      held.forEach((v, k) => sessionStorage.setItem(k, v));
+      open(phone, at());
+      await submit(/^Save payment/);
+      await waitFor(() => expect(ids(phone)).not.toContain('k-300'));
+      expect(phone.items().map((i) => [i.state, i.totalMinor]).sort()).toEqual([['queued', 300], ['queued', 900]]);
+    });
+
+    const EACH = [{ on: 'a sale', what: partOf, at: salePage }, { on: 'an account', what: ACCOUNT, at: accountPage }, { on: 'an advance', what: { kind: 'repayment' as const, name: `repayment:${uid}:${branch}`, to: '/staff/retail/advances/repay' }, at: () => <RepayAdvanceScreen /> }];
+    const drafted = (what: (typeof EACH)[number]['what']) => ({ ...what, draft: what.kind === 'repayment' ? { date: today, advanceId: 'a1', method: 'cash', amount: '300' } : draftOf(what.kind, '300') });
+    /** The server gave up answering: it may have the payment. */
+    const gaveUp = async (phone: Phone, id = 'k-wait') => {
+      await phone.store.putItem({ ...(await phone.store.outbox(phone.scope)).find((i) => i.id === id)!, state: 'failed', fixing: undefined, error: { code: 'not_taken_after_retries', message: 'Test no answer.' } });
+      await act(() => phone.engine.load());
+    };
+    it.each(EACH)('on $on: a Fix that found no page is no question for later. One that may be recorded by then keeps its key, and has only Send again', async ({ what, at }) => {
+      const phone = phoneOf();
+      await paymentOf(phone, drafted(what), true);
+      open(phone, <p>No sale here</p>);
+      await fixOf('k-wait');
+      expect(ids(phone)).toEqual(['k-wait']);
+      // Left as it was, sent again, and no answer came.
+      await gaveUp(phone);
+      for (const reload of [false, true]) {
+        cleanup();
+        if (reload) sessionStorage.clear();
+        open(phone, at(), branch, undefined, what.to);
+        await act(async () => void await new Promise((done) => setTimeout(done, 60)));
+        expect(phone.items().map((i) => [i.id, i.state])).toEqual([['k-wait', 'failed']]);
+        const row = within(screen.getByTestId('row-k-wait'));
+        expect(row.getAllByRole('button').map((b) => b.textContent)).toEqual(['Send again']);
+        expect(page().queryByTestId('being-changed')).toBeNull();
+      }
+    });
+
+    it.each(EACH)('on $on: sent again in another tab, it cannot be changed here; changed here, it is not sent again there', async ({ what, at }) => {
+      const phone = phoneOf();
+      await paymentOf(phone, drafted(what), true);
+      const tab = await secondTab(phone);
+      open(phone, at(), branch, undefined, what.to);
+      await fixOf('k-wait');
+      expect(await page().findByTestId('being-changed')).toBeTruthy();
+      await tab.engine.sendAgain('k-wait');
+      expect((await phone.store.outbox(phone.scope)).map((i) => [i.id, i.state])).toEqual([['k-wait', 'failed']]);
+      // Left as it was there, and sent again from there: the form here saves nothing more.
+      await tab.engine.leaveAsItWas('k-wait');
+      await tab.engine.sendAgain('k-wait');
+      await submit(/^Save (payment|repayment)/);
+      await act(async () => void await new Promise((done) => setTimeout(done, 60)));
+      expect((await phone.store.outbox(phone.scope)).map((i) => i.id)).toEqual(['k-wait']);
+    });
+
+    it.each([true, false])('on an account, with customer accounts switched off since (refused: %s): one line says so, with Discard', async (refused) => {
+      const phone = phoneOf();
+      await paymentOf(phone, { ...ACCOUNT, draft: draftOf('account-payment', '300') }, refused);
+      const off = { ...me, module_capabilities: { retail: [] } } as Me;
+      open(phone, <StaffContext.Provider value={{ me: off, branch, chooseBranch: () => true }}>{accountPage()}</StaffContext.Provider>);
+      await fixOf('k-wait');
+      await waitFor(() => expect(lines()).toEqual(['A payment of UGX 300 (cash) is not saved. Payments are taken on one sale at a time now. Enter it again on its sale.']));
+      expect(ids(phone)).toEqual(['k-wait']);
+      fireEvent.click(page().getByRole('button', { name: 'Discard' }));
+      expect(page().getByText('Discard this payment?')).toBeTruthy();
+      await act(async () => void fireEvent.click(page().getByRole('button', { name: 'Discard it' })));
+      await waitFor(() => expect(phone.items()).toEqual([]));
+      expect(lines()).toEqual([]);
+    });
+
+    // Third review of #1830: with the time of the first one the change was refused again, for ever.
+    describe('a payment refused for its time', () => {
+      const HOUR = 3_600_000;
+      const AS_TODAY = 'It will be saved as an entry of today.';
+      const before = (hours: number) => new Date(Date.now() - hours * HOUR);
+      const problem = (field: string, code: string, message: string) => ({ code: 'validation_failed', detail: 'Test refusal.', errors: [{ field, code, message }] });
+      const BEHIND = { why: 'the clock of the phone was behind', made: 5, asOf: 2, body: problem('offline.occurred_at', 'offline_clock_behind', 'Test clock.') };
+      const OLD = { why: 'it was kept for 9 days', made: 9 * 24, asOf: 9 * 24 + 1, body: problem('offline.occurred_at', 'offline_entry_too_old', 'Test age.') };
+      const NEVER = { why: 'the phone was never online before it', made: 5, asOf: undefined, body: problem('offline.online_as_of', 'invalid', 'Test never online.') };
+      const CLOSED = { why: 'the till of its day is closed', made: 20, asOf: 21, body: problem('offline.occurred_at', 'offline_day_closed', 'Test closed.') };
+      const OTHER = { why: 'the amount is too much', made: 20, asOf: 21, body: problem('amount_minor', 'payment_exceeds_balance', 'Test amount.') };
+      type Why = typeof BEHIND | typeof NEVER;
+      const dayOf = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Kampala' }).format(at);
+      const seller = { ...me, permissions: me.permissions?.filter((p) => p !== 'retail.entry.backdate') } as Me;
+      /** Kept offline at that time, sent, and refused by the server with that answer. */
+      const refusedFor = async (phone: Phone, what: (typeof EACH)[number]['what'], { made, asOf, body }: Why, old = false) => {
+        const { draft } = drafted(what);
+        const day = dayOf(before(made));
+        const dated = what.kind === 'repayment' ? { ...draft, date: day } : { ...draft, paidOn: day };
+        const path = what.kind === 'sale-payment' ? '/api/v1/retail/sales/sale-1/payments' : what.kind === 'account-payment' ? '/api/v1/retail/customers/c1/payments' : '/api/v1/retail/advances/a1/repayments';
+        const entry = offlineEntry({
+          kind: what.kind, path, key: 'k-wait', scope: phone.scope, branchId: branch, branchName: 'Test Shop A', amountMinor: 300, now: before(made), onlineAsOf: asOf === undefined ? undefined : before(asOf).toISOString(),
+          body: { amount_minor: 300, method: 'cash', ...(what.kind === 'repayment' ? { branch_id: branch } : { paid_on: day }) }, fix: { to: what.to, draftName: what.name, draft: dated },
+        });
+        const failed = applyOutcome(entry, classifyEntry(422, body, what.kind), Date.now());
+        expect(failed.state).toBe('failed');
+        // As the version before kept it: with the words of the server and nothing else.
+        await phone.store.putItem(old ? { ...failed, error: { code: 'validation_failed', message: 'Test. Fix it on the phone to save it as an entry of today.' } } : failed);
+        await act(() => phone.engine.load());
+        return entry;
+      };
+      const pageAs = (who: Me, page: ReactElement) => <StaffContext.Provider value={{ me: who, branch, chooseBranch: () => true }}>{page}</StaffContext.Provider>;
+      const note = async () => (await page().findByTestId('being-changed')).textContent;
+      const saveIt = async (phone: Phone) => {
+        await submit(/^Save (payment|repayment)/);
+        await waitFor(() => expect(ids(phone)).not.toContain('k-wait'));
+        expect(phone.items()).toHaveLength(1);
+        const [item] = phone.items();
+        return { item: item!, offline: item!.entry?.body.offline as { occurred_at: string; online_as_of?: string } };
+      };
+      /** As the server judges the two times (OfflineEntry.java). */
+      const taken = ({ occurred_at, online_as_of }: { occurred_at: string; online_as_of?: string }) =>
+        online_as_of !== undefined && Date.parse(occurred_at) >= Date.parse(online_as_of) - 120_000 && Date.parse(occurred_at) > Date.now() - 7 * 24 * HOUR;
+      const olderSale = { ...sale, sale_date: daysBefore(today, 20) };
+      const pageOf = (what: (typeof EACH)[number]['what'], at: () => ReactElement) => (what.kind === 'sale-payment' ? <PaySaleAction sale={olderSale} read={{ dataUpdatedAt: Date.now() } as never} /> : at());
+      beforeEach(() => {
+        const open = [{ sale_id: 'sale-1', sale_no: 'T-1', branch_id: branch, sale_date: olderSale.sale_date, total_minor: 900, balance_minor: 900 }];
+        Object.assign(retail, { customerBalance: async () => ({ customer_id: 'c1', balance_minor: 900, open_sales: open }) });
+      });
+
+      const CASES = EACH.flatMap((e) => [BEHIND, OLD, NEVER].flatMap((w) => [true, false].map((net) => ({ ...e, w, why: w.why, net }))));
+      it.each(CASES)('$on, $why, online: $net: the change is an entry of now', async ({ what, at, w, net }) => {
+        const phone = phoneOf(net);
+        const first = await refusedFor(phone, what, w);
+        const heard = new Date(Date.now() - 60_000);
+        rememberOnline(heard.toUTCString());
+        open(phone, pageAs(seller, pageOf(what, at)), branch, undefined, what.to);
+        await fixOf('k-wait');
+        // Nobody sees a date in the form of a repayment, so the form says the day. A payment shows its date, and says so when it is an earlier one.
+        const earlier = what.kind !== 'repayment' && w === OLD;
+        expect(await note()).toContain(earlier ? 'It will be dated 7 Dec. Check the date before you save it.' : AS_TODAY);
+        if (what.kind === 'repayment') expect(page().queryByText('Date')).toBeNull();
+        const from = Date.now();
+        const { item, offline } = await saveIt(phone);
+        expect(Date.parse(offline.occurred_at)).toBeGreaterThanOrEqual(from);
+        expect(item.occurredAt).toBe(offline.occurred_at);
+        expect(offline.online_as_of).toBe(new Date(Math.floor(heard.getTime() / 1000) * 1000).toISOString());
+        expect(taken(offline)).toBe(true);
+        expect(taken(first.entry?.body.offline as never)).toBe(false);
+        expect(item.entry?.body.paid_on).toBe(what.kind === 'repayment' ? undefined : dayOf(before(w.made)));
+        expect(item.nextAttemptAt).toBeLessThanOrEqual(Date.now());
+      });
+
+      it.each(EACH)('$on, with a phone clock that is still behind: online it is saved by the time of the server, and may go at once', async ({ what, at }) => {
+        const phone = phoneOf(true);
+        await refusedFor(phone, what, BEHIND);
+        const server = Math.floor(Date.now() / 1000) * 1000 + 3 * HOUR;
+        rememberOnline(new Date(server).toUTCString());
+        open(phone, pageAs(seller, pageOf(what, at)), branch, undefined, what.to);
+        await fixOf('k-wait');
+        const { item, offline } = await saveIt(phone);
+        expect([offline.occurred_at, offline.online_as_of]).toEqual([new Date(server).toISOString(), new Date(server).toISOString()]);
+        expect(item.nextAttemptAt).toBeLessThanOrEqual(Date.now());
+      });
+
+      it.each(EACH)('$on, refused by the version before: its words are enough', async ({ what, at }) => {
+        const phone = phoneOf();
+        await refusedFor(phone, what, BEHIND, true);
+        open(phone, pageAs(seller, pageOf(what, at)), branch, undefined, what.to);
+        await fixOf('k-wait');
+        expect(await note()).toContain(AS_TODAY);
+        expect(taken((await saveIt(phone)).offline)).toBe(true);
+      });
+
+      it.each(EACH.flatMap((e) => [CLOSED, OTHER].flatMap((w) => [true, false].map((net) => ({ ...e, w, why: w.why, net })))))('$on, $why, online: $net: the change keeps its own time', async ({ what, at, w, net }) => {
+        const phone = phoneOf(net);
+        const first = await refusedFor(phone, what, w);
+        open(phone, pageAs(seller, pageOf(what, at)), branch, undefined, what.to);
+        await fixOf('k-wait');
+        expect(await note()).not.toMatch(/entry of today|Check the date/);
+        const { item, offline } = await saveIt(phone);
+        expect(offline).toEqual(first.entry?.body.offline);
+        expect(item.occurredAt).toBe(first.occurredAt);
+        expect(item.entry?.body.paid_on).toBe(first.entry?.body.paid_on);
+      });
+
+      it('a repayment, by someone who may enter earlier days: the old day is asked a reason, as for a new one, and today needs none', async () => {
+        const phone = phoneOf(true);
+        const { what, at } = EACH[2]!;
+        await refusedFor(phone, what, OLD);
+        open(phone, at(), branch, undefined, what.to);
+        await fixOf('k-wait');
+        expect(await note()).toContain('It will be dated 7 Dec. Check the date before you save it.');
+        const why = page().getByLabelText(/^Why an earlier date/);
+        fireEvent.change(why, { target: { value: 'Test reason' } });
+        const { item } = await saveIt(phone);
+        expect(item.entry?.body).toMatchObject({ paid_on: dayOf(before(OLD.made)), date_reason: 'Test reason' });
+        expect(taken(item.entry?.body.offline as never)).toBe(true);
+      });
+    });
+
+    it('on an account whose figures cannot be read: the payment is named all the same', async () => {
+      Object.assign(retail, { customerBalance: async () => { throw new RetailError('Test down.', 500, 'internal', {}); } });
+      const phone = phoneOf();
+      await paymentOf(phone, { ...ACCOUNT, draft: draftOf('account-payment', '300') }, true);
+      open(phone, accountPage());
+      await fixOf('k-wait');
+      await waitFor(() => expect(lines()).toEqual(['A payment of UGX 300 (cash) is not saved. It can be put right here once what they owe is read again.']));
+    });
+
+    it.each(EACH)('on $on: left as it was, it is refused as before, and is sent again only on purpose', async ({ what, at }) => {
+      const phone = phoneOf();
+      await paymentOf(phone, drafted(what), true);
+      open(phone, at(), branch, undefined, what.to);
+      await fixOf('k-wait');
+      const note = within(await page().findByTestId('being-changed'));
+      expect(note.getByRole('status').textContent).toContain('that was not recorded. It is not sent until you save the change.');
+      await act(async () => void fireEvent.click(note.getByRole('button', { name: 'Leave as it was' })));
+      expect(phone.items().map((i) => [i.id, i.state, i.fixing])).toEqual([['k-wait', 'failed', undefined]]);
+      expect(within(screen.getByTestId('row-k-wait')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Fix', 'Send again', 'Discard']);
+    });
+  });
+
+  describe('a repayment, where the address names the advance', () => {
+    const REPAY = '/staff/retail/advances/repay';
+    const base = `repayment:${uid}:${branch}`;
+    const draftFor = (advanceId: string, amount: string) => ({ date: today, advanceId, method: 'mobile_money', amount });
+    beforeEach(() => {
+      Object.assign(retail, { listAdvances: async () => ['a1', 'a2'].map((id, n) => ({ id, advance_no: `A-${n + 1}`, party_name: `Test Owner 0${n + 1}`, balance_minor: 900, principal_minor: 900 })) });
+    });
+    /** A repayment that waits, started from the page of `advanceId`. */
+    async function waits(phone: Phone, advanceId: string, amount: string) {
+      await phone.store.putItem(offlineEntry({
+        kind: 'repayment', key: `k-${advanceId}`, scope: phone.scope, branchId: branch, branchName: 'Test Shop A', body: { branch_id: branch, amount_minor: Number(amount) }, now: new Date(), path: `/api/v1/retail/advances/${advanceId}/repayments`,
+        fix: { to: REPAY, search: { advance: advanceId }, draftName: `${base}:${advanceId}`, draft: draftFor(advanceId, amount) },
+      }));
+      await act(() => phone.engine.load());
+    }
+    /** The address has changed, as the app's router tells its pages. */
+    const arrives = () => act(async () => {
+      await router.load();
+      const at = router.state.location;
+      router.emit({ type: 'onResolved', fromLocation: at, toLocation: at, pathChanged: false, hrefChanged: true, hashChanged: false });
+      await new Promise((done) => setTimeout(done, 20));
+    });
+    const advance = () => (page().getByLabelText('Advance being repaid') as HTMLSelectElement).value;
+    const amount = () => (page().getByLabelText('Amount repaid') as HTMLInputElement).value;
+    /** One is saved, from the page of an advance or not, and the next one is asked for. */
+    async function another(phone: Phone, from: 'an advance' | 'no advance') {
+      typed(from === 'an advance' ? `${base}:a1` : base, draftFor('a1', '300'));
+      open(phone, <RepayAdvanceScreen />, branch, undefined, from === 'an advance' ? `${REPAY}?advance=a1` : REPAY);
+      await submit(/^Save repayment/);
+      await act(async () => void fireEvent.click(await page().findByRole('button', { name: 'Record another repayment' })));
+      await arrives();
+    }
+    const FROM = ['an advance', 'no advance'] as const;
+
+    it.each(FROM)('Record another repayment starts empty, and keeps the advance chosen then (opened from %s)', async (from) => {
+      await another(phoneOf(true), from);
+      expect([advance(), amount()]).toEqual(['', '']);
+      expect(page().queryByTestId('being-changed')).toBeNull();
+      expect(router.state.location.search).toEqual({});
+      await waitFor(() => expect(page().getByRole('option', { name: /A-2/ })).toBeTruthy());
+      fireEvent.change(page().getByLabelText('Advance being repaid'), { target: { value: 'a2' } });
+      await arrives();
+      expect(router.state.location.search).toEqual({ advance: 'a2' });
+      expect([advance(), amount()]).toEqual(['a2', '']);
+    });
+
+    it.each(FROM)('Fix after Record another repayment opens the form with that entry, one advance after the other, and saving changes that one (opened from %s)', async (from) => {
+      const phone = phoneOf(true);
+      await another(phone, from);
+      await waits(phone, 'a1', '270');
+      await waits(phone, 'a2', '150');
+      for (const [id, owed] of [['a1', '270'], ['a2', '150'], ['a1', '270']] as const) {
+        await fixOf(`k-${id}`);
+        await arrives();
+        expect([advance(), amount()]).toEqual([id, owed]);
+        expect(page().getByTestId('being-changed')).toBeTruthy();
+      }
+      await fixOf('k-a2');
+      await arrives();
+      await submit(/^Save repayment/);
+      await waitFor(() => expect(phone.items().map((i) => i.id)).not.toContain('k-a2'));
+      expect(phone.items().map((i) => [i.entry?.path, i.entry?.body.amount_minor])).toEqual([['/api/v1/retail/advances/a1/repayments', 270], ['/api/v1/retail/advances/a2/repayments', 150]]);
+    });
   });
 
   it('a payment on account: the page still says which sales the last one paid', async () => {
@@ -493,6 +1029,7 @@ describe('Fix while a save of that form has no answer yet', () => {
     expect(page().queryByTestId('kept-on-phone')).toBeNull();
   }
 
+  const PAY: Form = { form: 'a payment of a sale', kind: 'sale-payment', name: payDraftOf(uid, 'sale-1', 'part'), draft: { amount: '300', method: 'cash', paidOn: today }, to: '/staff/retail/sales/sale-1', page: () => <PaySaleAction sale={sale} read={{ dataUpdatedAt: Date.now() } as never} />, button: /^Save payment/ };
   const WAIT = 'The last entry from that form is still being saved. Wait a moment, then tap Fix again.';
   const rowSays = (id: string) => within(screen.getByTestId(`row-${id}`)).queryByRole('alert')?.textContent ?? '';
 
@@ -531,8 +1068,27 @@ describe('Fix while a save of that form has no answer yet', () => {
     expect(phone.items().find((i) => i.id === 'k-wait')).toEqual(before[0]);
     expect(switched).not.toHaveBeenCalled();
     await end('it is saved');
+    // It goes by itself, once it is not so any more (issue #1829).
+    expect(rowSays('k-wait')).toBe('');
     await fixOf('k-wait');
     expect(await page().findByTestId('being-changed')).toBeTruthy();
+  });
+
+  it.each(ENDS)('a payment of a sale, while the other way of paying has no answer yet: its form stays as Fix opened it when %s', async (how) => {
+    const phone = phoneOf(true);
+    await anotherOf(phone, PAY);
+    open(phone, PAY.page());
+    fireEvent.click(page().getByRole('button', { name: 'Mark as paid' }));
+    const end = held();
+    await submit(/^Mark as paid/);
+    await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+    await fixOf('k-wait');
+    expect(page().getByRole('form', { name: 'Record a payment' })).toBeTruthy();
+    await end(how);
+    // One that is on the phone now comes off what the sale still owes, so there is nothing to pay in the form.
+    expect(inDraft(PAY)).toContain('"300"');
+    expect(page().queryByTestId('kept-on-phone')).toBeNull();
+    if (how !== ENDS[1]) expect(page().getByRole('form', { name: 'Record a payment' })).toBeTruthy();
   });
 
   it('a save that never gets an answer gives up by itself, and Fix works then', async () => {
@@ -638,6 +1194,7 @@ describe('Fix while a save of that form has no answer yet', () => {
       await takeOff(false);
       expect(page().queryByRole('button', { name: /Review the count/ })).toBeNull();
       expect(phone.items()).toEqual([]);
+      expect(toasts()).toContain('Your count is still being saved. The one you are fixing opens after it.');
       await end('it is saved');
       await counted();
       expect(stored()).toEqual(['p1']);
@@ -654,8 +1211,11 @@ describe('Fix while a save of that form has no answer yet', () => {
     const end = held();
     await submit(f.button);
     await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
-    // It opens once the save has its answer.
+    // It opens once the save has its answer. Its row is gone by then, so that is said by the app (issue #1829).
+    expect(toasts()).toBe('');
     await takeOff(false);
+    expect(rowOf('k-wait')).toBeNull();
+    expect(toasts()).toContain('The last entry from that form is still being saved. The one you are fixing opens after it.');
     expect(page().queryByDisplayValue('270')).toBeNull();
     await end(how);
     await stands(f);
@@ -672,7 +1232,6 @@ describe('Fix while a save of that form has no answer yet', () => {
     expect(inDraft(f)).toBe('');
   });
 
-  const PAY: Form = { form: 'a payment of a sale', kind: 'sale-payment', name: payDraftOf(uid, 'sale-1', 'part'), draft: { amount: '300', method: 'cash', paidOn: today }, to: '/staff/retail/sales/sale-1', page: () => <PaySaleAction sale={sale} read={{ dataUpdatedAt: Date.now() } as never} />, button: /^Save payment/ };
   it.each([...FORMS, PAY].flatMap((f) => (['it is saved', ENDS[1]] as const).map((how) => ({ ...f, how }))))('$form: the end of a save leaves a draft that came in meanwhile where it is, when $how', async ({ how, ...f }) => {
     const phone = phoneOf(true);
     typed(f.name, f.draft);
