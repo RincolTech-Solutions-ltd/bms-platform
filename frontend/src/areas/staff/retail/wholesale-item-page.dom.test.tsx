@@ -390,7 +390,7 @@ describe('the wholesale prices on the page of an item', () => {
     const snapshot = { items: [], syncing: false, needsSignIn: false };
     const offline = { manager: false, othersWaiting: 0, catalogue: { products: { [branch]: [{ ...bulb, version: 1 }] } }, connectivity: { online: () => false, subscribe: () => () => undefined }, engine: { subscribe: () => () => undefined, snapshot: () => snapshot } } as unknown as Offline;
     const s = await open(owner, offline);
-    expect(s.getByTestId('change-offline').textContent).toBe('You are offline. A new selling price is kept on this phone and sent when it is back online. The quantity, the name and wholesale prices need the internet.');
+    expect(s.getByTestId('change-offline').textContent).toBe('You are offline. A new selling or buying price is kept on this phone and sent when it is back online. The quantity, the name and wholesale prices need the internet.');
     expect(s.queryByRole('button', { name: /^Wholesale prices/ })).toBeNull();
   });
 });

@@ -418,8 +418,9 @@ back to what opened it.
     business, so "not asked" is the usual screen). Asked, the box shows with its
     question and the screen's own rule decides when the action is ready (rule 6). Not asked, the box is not drawn: one small
     "Add a note" button opens it as "Note (optional)", nothing typed never holds the action, and the server keeps its fixed
-    reason. A box that is a rule rather than a reason (the bad-debt write-off, the second reason for discarding one's own
-    offline sale, the duplicate item name, an expense item's explanation) stays as it is and does not use `ReasonField`.
+    reason. Where the words also said "I mean it" (a second item with the same name, issue #1865) the tap says that. A box that is a
+    rule rather than a reason (the second reason for discarding one's own offline sale, an expense item's explanation) stays as it is
+    and does not use `ReasonField`.
 
 ## Add an item under the lines (issue #1048)
 

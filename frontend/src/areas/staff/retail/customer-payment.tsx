@@ -16,7 +16,7 @@ import { branchLabel } from '../../../auth/branch';
 import { Amounts } from '../../../components/Amounts';
 import { parseMinor } from '../../../components/money';
 import { SkeletonList } from '../../../components/states';
-import { formHas, newDayWords, newTimeWords, useChanging } from '../../../offline/being-changed';
+import { formHas, newDayWords, newTimeWords, useChanging, useWhenLeft } from '../../../offline/being-changed';
 import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { keptWords } from '../../../offline/entries';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
@@ -195,6 +195,7 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
   const form = paymentFormOf(draft, first, today);
   // Issue #1055 (ADR-152): offline, or when the network drops, the payment is kept on the phone and keeps the day it was taken.
   const entries = useEntrySave();
+  useWhenLeft(draftOf, entries.showKept);
   useKeptShown(entries.kept !== null, onKept);
   // One that is being changed, here or in another tab, does not count: it is not sent, and the page names it (issue #1829).
   const outbox = withoutChanged(useOutbox());

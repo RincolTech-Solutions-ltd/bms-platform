@@ -11,6 +11,8 @@ import { WORDS } from '../app/glossary';
 import { Amounts } from '../components/Amounts';
 import { exponentOf, formatMinor, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
+import { duplicateReasonOf } from '../areas/staff/retail/catalogue-names';
+import { ReasonField, useChangeReasons } from '../areas/staff/retail/change-reasons';
 import type { SettledHow } from './store';
 import { BEING_CHANGED_WORDS, emptyForm, formHas, leaveAsItWas, leaveWords } from './being-changed';
 import { beingSaved, draftInProgress, dropHeldDraft, formOpen, holdDraft, keepForFix, newIdempotencyKey, savesEnded, sayRestored } from '../areas/staff/retail/idempotency';
@@ -123,6 +125,9 @@ function usedWords(item: OutboxItem, users: number, here: boolean): string {
   return `${users === 1 ? '1 sale or entry on this phone uses' : `${users} sales and entries on this phone use`} this ${what}, so it cannot be ${here ? 'discarded' : 'changed'} before it is sent.`;
 }
 
+/** The form of the entry has its draft under the shop of the entry, so it opens only with that shop in use. */
+export const formIsOfShop = (item: OutboxItem): boolean => item.entry?.kind === 'stocktake' || item.entry?.fix?.draftName.split(':').includes(item.branchId) === true;
+
 /**
  * The state, and what its maker can do. A refused entry: Fix (its form opens on it, with a new key), Send again, or Discard (asked first). One that was
  * never sent (issue #1741): Fix or Discard, and any other one that waits says why not. While it is fixed it stays
@@ -203,7 +208,7 @@ export function EntryState({ item, onFixed, inPlace = false }: { item: OutboxIte
    * #1806). So it is asked before anything else whether its shop can be in use; when not, the entry says why and stays as it is (issue #1815). The shop is
    * switched only as the form opens, so a Fix that opens none leaves the person where they are.
    */
-  const ofShop = item.entry?.kind === 'stocktake' || fix?.draftName.split(':').includes(item.branchId) === true;
+  const ofShop = formIsOfShop(item);
   const elsewhere = ofShop && staff !== null && staff.branch !== item.branchId;
   const mayOpen = (): boolean => {
     const why = !elsewhere ? null : !(staff.me.branches ?? []).some((b) => b.id === item.branchId) ? 'gone' : staff.branchHeld?.() ? 'held' : null;
@@ -277,13 +282,14 @@ export function EntryState({ item, onFixed, inPlace = false }: { item: OutboxIte
       if (begun !== false) setNotChanged(true);
       return;
     }
+    const staysHere = item.entry?.kind === 'advance' && !reused;
     // The tab has it before it leaves the phone, so an app that dies in between, or a phone with no room, never loses it. No form reads it before `open`.
-    const key = keepForFix(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft, undefined, undefined, day);
+    const key = keepForFix(fix.draftName, item.entry?.kind === 'stocktake' ? { ...(fix.draft as object), why: reused ? entryStateWords(item) : item.error?.message } : draft, undefined, undefined, day, staysHere ? undefined : item.id);
     if (key === null) return setNotChanged(true);
     holdDraft(fix.draftName);
     // A refused advance stays in the outbox while it is fixed (ADR-154), so a repayment kept after it keeps waiting; its form
     // saves the fixed one under the same temporary id and takes this one off then.
-    if (item.entry?.kind === 'advance' && !reused) return inItsShop() ? open(true) : dropHeldDraft(fix.draftName);
+    if (staysHere) return inItsShop() ? open(true) : dropHeldDraft(fix.draftName);
     busy.current = true;
     // One put right or discarded in another tab opens no form, so the shop stays. The others leave the phone only once their shop is in use: after it there
     // is no row left to say why no form opened.
@@ -390,6 +396,9 @@ function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
   const staff = useOptionalStaff();
   const mayAddAnyway = item.error?.code === 'duplicate_product_name' && (staff?.me.permissions ?? []).includes('core.settings.manage');
   const [reason, setReason] = useState('');
+  // Issue #1865 (ADR-148): while the business asks for no reasons a tick says it is meant, with a note if they like.
+  const asked = useChangeReasons();
+  const [meant, setMeant] = useState(false);
   // Issue #1161 (ADR-174): an item kept with no buying price, refused for it once the rule applies to it, gets one here, from
   // someone who may see profit.
   const askCost = !(typeof body.cost_minor === 'number' && body.cost_minor > 0) && (staff?.me.permissions ?? []).includes('retail.profit.read');
@@ -399,15 +408,16 @@ function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
   const nameProblem = name.trim() === '' ? 'Type what the item is.' : null;
   const sellProblem = sellMinor === null ? `Type the price you sell one at, in ${RETAIL_CURRENCY}.` : null;
   const costProblem = askCost && (costMinor === null || costMinor <= 0) ? `Type what you paid for one, in ${RETAIL_CURRENCY}.` : null;
-  const reasonProblem = reason.trim() !== '' && reason.trim().length < 5 ? 'Say why in at least 5 characters, or change the name.' : null;
+  const reasonProblem = asked && reason.trim() !== '' && reason.trim().length < 5 ? 'Say why in at least 5 characters, or change the name.' : null;
   const save = () => {
     setTried(true);
     if (!item.entry || nameProblem || sellProblem || costProblem || reasonProblem || sellMinor === null) return;
     const description = name.trim();
     const rest = Object.fromEntries(Object.entries(body).filter(([k]) => k !== 'duplicate_reason'));
     const paid = askCost && costMinor !== null ? { cost_minor: costMinor } : {};
+    const anyway = mayAddAnyway && (asked ? reason.trim() !== '' : meant) ? duplicateReasonOf(asked, reason) : null;
     void offline?.engine.amendNewItem(item.id, {
-      body: { ...rest, description, sell_minor: sellMinor, ...paid, ...(mayAddAnyway && reason.trim() ? { duplicate_reason: reason.trim() } : {}) },
+      body: { ...rest, description, sell_minor: sellMinor, ...paid, ...(anyway ? { duplicate_reason: anyway } : {}) },
       words: `${item.entry.kind === 'quick-add' ? 'Quick add' : 'New item'}, ${description}`,
       newItem: shown ? { ...shown, description, sell_minor: sellMinor, ...paid } : undefined,
     });
@@ -435,7 +445,13 @@ function NewItemFix({ item, onDone }: { item: OutboxItem; onDone: () => void }) 
           control={(props) => <MoneyAmountInput {...props} value={cost} onChange={setCost} autoComplete="off" />}
         />
       )}
-      {mayAddAnyway && (
+      {mayAddAnyway && !asked && (
+        <>
+          <label><input type="checkbox" checked={meant} onChange={(e) => setMeant(e.target.checked)} /> Add it anyway, it is a different item</label>
+          {meant && <ReasonField id={`fix-${item.id}-reason`} label="Why it is a different item" value={reason} onChange={setReason} asked={false} />}
+        </>
+      )}
+      {mayAddAnyway && asked && (
         <Field id={`fix-${item.id}-reason`} label="Or add it anyway: why it is a different item" optional value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} error={reasonProblem} showError={tried} autoComplete="off" />
       )}
       <div className="cluster">

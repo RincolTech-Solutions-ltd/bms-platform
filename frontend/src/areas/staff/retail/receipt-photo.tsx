@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Hint } from '../../../app/ui/Hint';
 import { Sheet } from '../../../app/ui/Sheet';
 import { retail, type ReceiptKind } from '../../../api/retail';
 import { useOnline } from '../../../offline/offline-context';
+import { useWhenRestored } from './idempotency';
 import { PHOTO_TYPES, photoProblem } from './item-photo';
 import { Reach } from '../../../offline/not-the-internet';
 
@@ -123,6 +124,28 @@ export function ReceiptPhotoChoice({ id, file, onChange, onRefused }: { id: stri
     </div>
     </>
   );
+}
+
+/**
+ * The receipt photo of a form (issue #1827): it is one of the entry it was chosen for. `sending` keeps which one goes with a save. Once that save has its answer
+ * (`sent`), or the form holds another entry by then, as from Fix, that photo goes from the form, and one chosen since stays. `name`: the form's draft.
+ */
+export function useFormPhoto(name: string) {
+  const [photo, setPhoto] = useState<File | null>(null);
+  const going = useRef<File | null>(null);
+  const takeOff = (gone: File | null) => setPhoto((now) => (now === gone ? null : now));
+  useWhenRestored(name, () => takeOff(going.current));
+  return {
+    photo, setPhoto,
+    sending: () => { going.current = photo; },
+    /** The photo that went with the save. */
+    sent: (): File | null => {
+      const gone = going.current;
+      going.current = null;
+      takeOff(gone);
+      return gone;
+    },
+  };
 }
 
 /**

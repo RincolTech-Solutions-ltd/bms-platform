@@ -1,5 +1,5 @@
-import { useCallback, useState, type ReactNode } from 'react';
-import { draftKey, forgetDraft, sayRestored } from '../areas/staff/retail/idempotency';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { draftKey, forgetDraft, formNameOf, isToLookFirst, sayRestored } from '../areas/staff/retail/idempotency';
 import { businessToday, daysBefore, showDayMonth } from '../api/business-day';
 import { whatItIs } from '../areas/staff/retail/entry-nouns';
 import { Amounts } from '../components/Amounts';
@@ -36,11 +36,32 @@ export function emptyForm(item: OutboxItem): void {
   sayRestored(name);
 }
 
+/** The event a form hears when the change in it was left: the entry, as the phone has it. */
+const LEFT_AS_IT_WAS = 'retail-left-as-it-was';
+/**
+ * For a payment (issue #1824): the change in the form under `name` was left, in the form or in the list. What stands there then is the payment as it was, and
+ * never a fresh form, which looks like a last step and takes a second payment.
+ */
+export function useWhenLeft(name: string, then: (item: OutboxItem) => void): void {
+  const latest = useRef(then);
+  latest.current = then;
+  useEffect(() => {
+    const hear = (e: Event) => {
+      const item = (e as CustomEvent<OutboxItem>).detail;
+      if (item.entry?.fix?.draftName === name) latest.current(item);
+    };
+    window.addEventListener(LEFT_AS_IT_WAS, hear);
+    return () => window.removeEventListener(LEFT_AS_IT_WAS, hear);
+  }, [name]);
+}
+
 /** Leaves an entry as it was, and sends it when its turn comes. False when that could not be done. */
 export async function leaveAsItWas(offline: Offline, item: OutboxItem, online: boolean): Promise<boolean> {
+  const inForm = formHas(item);
   const left = await offline.engine.leaveAsItWas(item.id);
   if (!left) return false;
   emptyForm(item);
+  if (inForm) window.dispatchEvent(new CustomEvent(LEFT_AS_IT_WAS, { detail: { ...item, fixing: undefined } }));
   if (online && item.state !== 'failed') void offline.engine.sync();
   return true;
 }
@@ -73,6 +94,11 @@ export function newDayWords(changing: OutboxItem | undefined, todayOnly: boolean
 export function newTimeWords(changing: OutboxItem | undefined, day: string, today: string): string | undefined {
   if (!changing || !refusedForItsTime(changing)) return undefined;
   return day === today ? 'It will be saved as an entry of today.' : `It will be dated ${showDayMonth(day)}. Check the date before you save it.`;
+}
+
+/** What a form says whose entry left the phone in the middle of Fix, when nobody knows what became of it (issue #1824). `shown`: for a form that keeps no draft under its key. */
+export function LookFirst({ formKey, shown = isToLookFirst(formNameOf(formKey)) }: { formKey: string; shown?: boolean }) {
+  return shown ? <p role="status" className="alert alert-warning">The app closed while you were fixing this. Check the list before you save it: it may be recorded already.</p> : null;
 }
 
 /** At the top of a form that changes a waiting entry: which one, that it waits for Save, and the way to leave it. `onLeft`: for a form that keeps no draft; `note`: what else the change does. */

@@ -8,6 +8,7 @@ import { parseMinor } from '../../../components/money';
 import { MoneyAmountInput } from '../../../app/ui/MoneyInput';
 import { useStaff } from '../context';
 import { duplicateReasonOf, existingOf } from './catalogue-names';
+import { ReasonField, useChangeReasons } from './change-reasons';
 import { CategoryPicker } from './category-picker';
 import { ScreenToast } from './toast';
 import { Gate, ProductPicker, Problem, money, useProfitAccess, useToast } from './ui';
@@ -73,7 +74,7 @@ export function VariantNote({ product }: { product: Product }) {
 
 /**
  * The refusal of a name another item of the same unit has (ADR-044, one level up), in the owner's words; an administrator may
- * use it anyway with a reason, which `onAnyway` sends.
+ * use it anyway, with a reason where the business asks for reasons and else a note if they like (issue #1865); `onAnyway` sends it.
  */
 export function NameTaken({ error, busy, onAnyway }: { error: unknown; busy: boolean; onAnyway: (reason: string) => void }) {
   const { me } = useStaff();
@@ -81,14 +82,14 @@ export function NameTaken({ error, busy, onAnyway }: { error: unknown; busy: boo
   const found = existingOf(error);
   if (!found) return <Problem error={error} />;
   const admin = found.mayAddAnyway && (me.permissions ?? []).includes('core.settings.manage');
-  const why = duplicateReasonOf(reason);
+  const asked = useChangeReasons();
+  const why = duplicateReasonOf(asked, reason);
   return (
     <div role="alert" className="alert alert-warning" data-testid="item-name-taken">
-      <p>{found.name} ({found.code}) has this name already. Choose another name{admin ? ', or say why both are needed' : ''}.</p>
+      <p>{found.name} ({found.code}) has this name already. Choose another name{admin ? (asked ? ', or say why both are needed' : ', or use it anyway') : ''}.</p>
       {admin && (
         <>
-          <label htmlFor="item-name-reason">Why both are needed</label>
-          <input id="item-name-reason" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} autoComplete="off" />
+          <ReasonField id="item-name-reason" label="Why both are needed" value={reason} onChange={setReason} asked={asked} />
           <BusyButton busy={busy} type="button" disabled={why === null} onClick={() => why && onAnyway(why)}>Use this name anyway</BusyButton>
         </>
       )}

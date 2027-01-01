@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BeingChanged, useChanging } from '../../../offline/being-changed';
+import { BeingChanged, LookFirst, useChanging } from '../../../offline/being-changed';
 import { useOffline, useOnline, useOutbox } from '../../../offline/offline-context';
 import { createLazyRoute, useRouter } from '@tanstack/react-router';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -48,7 +48,7 @@ import { KeptOnPhone, isKept, refusedForCertain, useEntrySave } from '../../../o
 import { keptWords, type Kept } from '../../../offline/entries';
 import { lastOnline } from '../../../offline/connectivity';
 import { newItemsOf } from '../../../offline/catalogue';
-import { beingSaved, draftKey, forgetDraft, newIdempotencyKey, restoredDraft, savesEnded, useWhenRestored, whileSaved } from './idempotency';
+import { beingSaved, draftKey, forgetDraft, isToLookFirst, newIdempotencyKey, restoredDraft, savesEnded, useWhenRestored, whileSaved } from './idempotency';
 import { Reach } from '../../../offline/not-the-internet';
 
 // Stock-take (FR-RET-08): count the products of a branch, review the variance the server works
@@ -236,6 +236,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   });
   // Issue #1741: a count that waited on the phone stays there, not sent, until this one is saved in its place. This device keeps which one it is.
   const [fixKey, setFixKey] = useState(() => (fixed ? draftKey(COUNT_FIX_DRAFT) : countChanges(saveKey)));
+  const [lookFirst] = useState(() => fixed !== null && isToLookFirst(COUNT_FIX_DRAFT));
   const changing = useChanging(fixKey ?? '');
   // One that the server refused is off the phone already.
   const [refused] = useState(fixed !== null && changing === undefined);
@@ -1109,6 +1110,7 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   return (
     <>
       {!only && <>
+      {fixKey && <LookFirst formKey={fixKey} shown={lookFirst} />}
       {fixKey && <BeingChanged formKey={fixKey} onLeft={leftAsItWas} />}
       {countedAnew}
       <WaitingCounts folded={phone} />

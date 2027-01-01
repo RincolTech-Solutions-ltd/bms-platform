@@ -2974,7 +2974,7 @@
             "type" : "integer"
           },
           "duplicate_reason" : {
-            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name",
+            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
@@ -3076,7 +3076,7 @@
             "type" : "string"
           },
           "duplicate_reason" : {
-            "description" : "Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason of at least 5 characters, stored on the product. Without it that is refused with 422 duplicate_product_name.",
+            "description" : "Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason, stored on the product: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name.",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
@@ -19704,7 +19704,7 @@
             "type" : "string"
           },
           "duplicate_reason" : {
-            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name",
+            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
@@ -20420,7 +20420,7 @@
             "type" : "array"
           },
           "duplicate_reason" : {
-            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name",
+            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
@@ -31425,13 +31425,12 @@
       "RetailWriteOffRequest" : {
         "properties" : {
           "reason" : {
-            "description" : "Why the debt is written off; at least 5 characters, kept with the write-off and in the audit",
+            "description" : "Why the debt is written off, kept with the write-off and in the audit. At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Written off' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 5,
+            "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "ReversalRequestOutcome" : {
         "properties" : {
@@ -34423,7 +34422,7 @@
             "type" : "string"
           },
           "duplicate_reason" : {
-            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name",
+            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
@@ -34468,7 +34467,7 @@
             "type" : "string"
           },
           "duplicate_reason" : {
-            "description" : "Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason of at least 5 characters, stored on the product. Without it that is refused with 422 duplicate_product_name.",
+            "description" : "Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason, stored on the product: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name.",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
