@@ -4,6 +4,8 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { businessToday, lastDays, retail, type EntryDistance, type StockMovement, type UsageLevel, type UsageSummaryGroup } from '../../../api/retail';
 import { ListChain, ListGroupBy, ViewSwitch, timeTitle, useListView, type TreeKind } from './list-chain';
+import { ReportTool } from '../../../app/ui/PeriodPicker';
+import { DaysOrSteps } from './shop-rail';
 import { reportPage } from './report-page';
 import { keepSteps, useFirstStep, useOpensOnSteps, useReportShops } from './reports-open';
 import { USAGE_NAMES, USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
@@ -223,8 +225,6 @@ export function UsageHistoryPage() {
   // category and item, as All sales opens, the shop left out when one is chosen at the top of the page.
   const view = useListView<UsageLevel>(listUser(me), 'usage', USAGE_ORDER, USAGE_ORDER, undefined, undefined, undefined, steps);
   const firstStep = useFirstStep('retail.stock.read', USAGE_ORDER, USAGE_NAMES);
-  // Issue #1873: By shop (By year with one shop) on the days and By day on the steps, the first choice of the view, no control added.
-  const switchFirst = { label: steps ? 'By day' : `By ${firstStep}`, onPick: () => choose(!steps) };
   const grouped = view.view === 'grouped' && kind === undefined;
   // Issue #1861: on the levels the shops are the first step, whichever is chosen at the top; a link that names a shop keeps to it.
   const shops = useReportShops('retail.stock.read', steps && grouped && askedBranch === undefined);
@@ -272,8 +272,12 @@ export function UsageHistoryPage() {
     <Gate screen="stock" title="Past usage and damage">
       {!plain && <Hint>Every item taken out of stock as used in the shop or damaged. Choose the days, the branch at the top, or one item. An entry undone stays here marked Undone and counts in no total.</Hint>}
       <PageDays from={from} to={to} named="Last 30 days" openStart={steps} bare={plain && from === '' && to === today} tour="usage-history-days" onChange={takeDays} />
+      {/* Issue #1873: one button with words beside the days, By shop (By year with one shop) on the days and By day on the steps, one tap each
+          way. One kind asked by a link is a list of its own, with its own way out. */}
+      {kind === undefined && <ReportTool><DaysOrSteps days={!steps} first={firstStep} onChange={choose} /></ReportTool>}
+      {/* On the steps the Show icon stays: the item search and the flat list have no other place there. */}
       {plain ? (
-        <ListGroupBy<UsageLevel> label="Show" chain={shown} order={USAGE_ORDER} names={USAGE_NAMES} onChange={view.setChain} levels={false} before={<><ViewSwitch view={view.view} onChange={view.setView} first={switchFirst} />{itemSearchBox}</>} />
+        <ListGroupBy<UsageLevel> label="Show" chain={shown} order={USAGE_ORDER} names={USAGE_NAMES} onChange={view.setChain} levels={false} before={<><ViewSwitch view={view.view} onChange={view.setView} />{itemSearchBox}</>} />
       ) : itemSearchBox}
       {plain && productId !== '' && <p className="hint">Only: {(products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch}</p>}
       {unknownBranch !== null && <p className="hint" data-testid="branch-not-yours">That branch cannot be opened here (it is closed, or not one you work at), so this is the branch you are using.</p>}
@@ -284,7 +288,7 @@ export function UsageHistoryPage() {
           <button type="button" className="btn-sm" onClick={() => { setKind(undefined); go('/staff/retail/usage-history', { from, to }, true); }}>Show used and damaged</button>
         </div>
       )}
-      {kind === undefined && !plain && <ViewSwitch view={view.view} onChange={view.setView} first={switchFirst} />}
+      {kind === undefined && !plain && <ViewSwitch view={view.view} onChange={view.setView} />}
       {/* Issue #1139: grouped is how the page opens (year, month, day, as All sales); the tour's list step points at either view. */}
       {grouped && ready && (
         <div data-tour="usage-history-list">

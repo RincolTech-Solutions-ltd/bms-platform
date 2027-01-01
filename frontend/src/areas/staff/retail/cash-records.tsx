@@ -169,7 +169,10 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   const steps = byLevels && by === 'levels' && props.read !== undefined;
   const { passed } = useReportShops(CASHBOOK_READ, steps);
   const [visitOrder, setVisitOrder] = useVisitOrder(known, levels);
-  const firstStep = useFirstStep(CASHBOOK_READ, levels, CASH_NAMES);
+  // The words name the step the tap opens on: the order in the address (else the usual one), the shops left out where a link names one
+  // (useCashScope: the steps read that shop alone).
+  const linkedShop = useLinkedShop();
+  const firstStep = useFirstStep(CASHBOOK_READ, linkedShop ? visitOrder.filter((l) => l !== 'branch') : visitOrder, CASH_NAMES);
   const [on, openDay, closeDay] = useAddressRecord('on');
   const [id, openRecord, closeRecord] = useAddressRecord('record');
   const range = days ? { from: days.from, to: days.to } : {};
@@ -271,7 +274,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
         {daysButton}
         <CashSteps<T>
           list={list} scope={props.scope} cashOnly={props.cashOnly !== undefined} oneShop={branchId !== null || passed} levels={levels} known={known} what={what} totalWord={totalWord} empty={empty} figures={figures}
-          range={{ ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) }} exporting={exporting} first={first} read={props.read} row={(row, several) => rowOf(row, 'dated', several)} record={(row) => <CashRecordView key={row.id} row={row} {...props} />}
+          range={{ ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) }} exporting={exporting} first={first} report={report} read={props.read} row={(row, several) => rowOf(row, 'dated', several)} record={(row) => <CashRecordView key={row.id} row={row} {...props} />}
         />
       </>
     );

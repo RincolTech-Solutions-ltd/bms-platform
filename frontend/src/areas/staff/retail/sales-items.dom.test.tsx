@@ -113,7 +113,7 @@ describe('All items on All sales (issue #1616)', () => {
     expect(asked('item').at(-1)).toMatchObject({ level: 'item', from: presetRange('week', today).from, to: today, branchId: shopA });
     expect(asked('item').at(-1)?.chain).toBeUndefined();
     // Issue #1873: the button where Day by day stood brings the days back.
-    expect(screen.getByRole('button', { name: 'By day' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^By day:/ })).toBeTruthy();
     // The same big amount as day by day, and the rows add up to it.
     expect(await figureAmount()).toBe(dayTotal);
     expect((await figure()).textContent).toContain('Sold this week');
@@ -171,7 +171,7 @@ describe('All items on All sales (issue #1616)', () => {
     await waitFor(() => expect(asked('item').at(-1)).toMatchObject({ sellerId: 'u1' }));
     expect(new URLSearchParams(window.location.search).get('seller')).toBe('u1');
     await shutFilters();
-    fireEvent.click(await screen.findByRole('button', { name: 'By day' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^By day:/ }));
     await waitFor(() => expect(asked('day').at(-1)).toMatchObject({ sellerId: 'u1' }));
     await waitFor(() => expect(listSales).toHaveBeenLastCalledWith(expect.objectContaining({ sellerId: 'u1' })));
   });
@@ -187,7 +187,7 @@ describe('All items on All sales (issue #1616)', () => {
     expect(document.getElementById('sales-item-search')).toBeNull();
     await shutFilters();
     // Day by day takes the item chosen again: it is still in the address.
-    fireEvent.click(await screen.findByRole('button', { name: 'By day' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^By day:/ }));
     await waitFor(() => expect(asked('day').at(-1)).toMatchObject({ productId: 'p2' }));
   });
 
@@ -366,7 +366,7 @@ describe('All items on All sales (issue #1616)', () => {
     show();
     expect((await figure()).textContent).toContain('Sold this week');
     expect(screen.queryByRole('list', { name: 'All items' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'By shop' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^By shop:/ })).toBeTruthy();
   });
 
   it('goes to the levels from Group by, as day by day does', async () => {

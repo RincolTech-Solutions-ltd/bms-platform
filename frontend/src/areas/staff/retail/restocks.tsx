@@ -32,7 +32,8 @@ import { useRestockVariantLevel } from './catalogue-variants';
 import { GroupedRestocks } from './restocks-grouped';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { WORDS } from '../../../app/glossary';
-import { ReportToolsSlot } from '../../../app/ui/PeriodPicker';
+import { ReportTool, ReportToolsSlot } from '../../../app/ui/PeriodPicker';
+import { DaysOrSteps } from './shop-rail';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Hint } from '../../../app/ui/Hint';
 import { useNavigateHere } from '../../../app/ui/still-here';
@@ -235,8 +236,6 @@ export function RestocksPage() {
   const [status, setStatus] = useAddressText<'all' | 'posted' | 'voided'>('show', 'all', (raw) => raw === 'posted' || raw === 'voided');
   const list = useListView(listUser(me), 'restocks', PURCHASE_ORDER, PURCHASE_ALL, undefined, undefined, undefined, steps);
   const firstStep = useFirstStep(PURCHASE_CREATE, PURCHASE_ORDER, PURCHASE_NAMES);
-  // The switch's words; Grouped on a phone does not offer the level of the same words again in the one sheet.
-  const switchWords = steps ? 'By day' : `By ${firstStep}`;
   // Issue #384: the Size and colour level is offered once the business has an item with sizes and colours.
   const variants = useRestockVariantLevel(list.view === 'grouped');
   const order = variants ? PURCHASE_ALL : PURCHASE_ORDER;
@@ -286,14 +285,16 @@ export function RestocksPage() {
     <Gate screen="restock" title={WORDS.pastPurchases} head={<>{!(plain && everyDay) && <PeriodButton from={from} to={to} named={name} openStart tour="restocks-filters" onChange={set} />}<ReportToolsSlot /></>}>
       {/* Issue #1321 (ADR-196): the days, shop and status on screen, every purchase and line. */}
       <ExportButton exportKey="retail.export.restocks" what="the purchases on screen" params={{ branch_id: branchId ? [branchId] : undefined, from, to, status: only }} />
-      {/* The list or its groups, which purchases, and the Group by order are in the one sheet of the small Show and group icon. Issue
-          #1873: By shop (By year with one shop) on the days and By day on the steps are the first choice of its view, no control added; on
-          the steps it stays, so the way back is there with nothing in the days chosen. */}
+      {/* Issue #1873: one button with words beside the days, By shop (By year with one shop) on the days and By day on the steps, one tap
+          each way; on the steps it stays, so the way back is there with nothing in the days chosen. */}
+      {(!(none && status === 'all') || steps) && <ReportTool><DaysOrSteps days={!steps} first={firstStep} onChange={choose} /></ReportTool>}
+      {/* The list or its groups, which purchases, and the Group by order are in the one sheet of the small Show and group icon. On the
+          steps the order is not changed there: the sheet is Show, for which purchases and the flat list have no other place. */}
       {(!(none && status === 'all') || steps) && <ListGroupBy
-        key={by} label="Show and group" chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} levels={grouped} taken={switchWords}
+        key={by} label={steps ? 'Show' : 'Show and group'} chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} levels={grouped && !steps}
         before={(
           <>
-            <ViewSwitch view={list.view} onChange={list.setView} first={{ label: switchWords, onPick: () => choose(!steps) }} />
+            <ViewSwitch view={list.view} onChange={list.setView} />
             <label htmlFor="restocks-status">Show</label>
             <select id="restocks-status" value={status} onChange={(e) => setStatus(e.target.value as 'all' | 'posted' | 'voided')}>
               <option value="all">All purchases</option>

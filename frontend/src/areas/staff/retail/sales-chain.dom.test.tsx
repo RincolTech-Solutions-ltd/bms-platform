@@ -1297,7 +1297,7 @@ describe('All sales as bare lists, the full chain, filters out of the way (issue
     await head(/^Test Branch Gayaza /);
     expect(screen.queryByLabelText('Buyer, phone or sale number')).toBeNull();
     // On the steps By day stays outside the filters; Sales or Profit and the other ways to group are inside them (issues #1861, #1873).
-    expect(screen.getByRole('button', { name: 'By day' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^By day:/ })).toBeTruthy();
     expect(screen.queryByRole('radio', { name: 'Profit' })).toBeNull();
     expect(screen.queryByText(/^Showing: /)).toBeNull();
 

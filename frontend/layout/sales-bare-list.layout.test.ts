@@ -39,19 +39,28 @@ describe.each([[360, '100%'], [360, '200%']])('By day and By shop on a phone %ip
   it('stands inside the phone on both views, with no arrow', async () => {
     const page = await open(width, 640);
     await page.addStyleTag({ content: `html { font-size: ${text}; }` });
-    const box = async (name: string) => page.getByRole('button', { name, exact: true }).evaluate((b) => {
+    // The button's name starts with its words and says what it does (review of #1880).
+    const box = async (name: RegExp) => page.getByRole('button', { name }).evaluate((b) => {
       const r = b.getBoundingClientRect();
       return { left: r.left, right: r.right, arrow: b.querySelector('svg') !== null };
     });
-    const steps = await box('By day');
+    const title = async () => page.locator('.page-title > h1').evaluate((h) => {
+      const r = h.getBoundingClientRect();
+      return { left: r.left, right: r.right };
+    });
+    const steps = await box(/^By day:/);
     expect(steps.left, 'inside the phone').toBeGreaterThanOrEqual(0);
     expect(steps.right, 'inside the phone').toBeLessThanOrEqual(width);
     expect(steps.arrow, 'no small arrow').toBe(false);
-    await page.getByRole('button', { name: 'By day', exact: true }).click();
+    expect((await title()).right, 'the title stays inside the phone').toBeLessThanOrEqual(width);
+    await page.getByRole('button', { name: /^By day:/ }).click();
     await page.locator('.key-figure').waitFor();
-    const days = await box('By shop');
+    const days = await box(/^By shop:/);
     expect(days.left, 'inside the phone').toBeGreaterThanOrEqual(0);
     expect(days.right, 'inside the phone').toBeLessThanOrEqual(width);
+    const head = await title();
+    expect(head.left, 'the title is not pushed off').toBeGreaterThanOrEqual(0);
+    expect(head.right, 'the title is not pushed off').toBeLessThanOrEqual(width);
     expect(await page.getByRole('radio', { name: 'By day' }).count(), 'no two-word switch').toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page never scrolls sideways').toBeLessThanOrEqual(width);
     await page.close();

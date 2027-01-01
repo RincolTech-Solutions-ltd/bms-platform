@@ -223,7 +223,7 @@ describe('a cash list of a person who saved their own order of levels (issue #16
     expect(screen.getByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
     expect(rowsOf('Earlier days').length).toBeGreaterThan(0);
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'By shop' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^By shop:/ })).toBeTruthy();
     expect(document.querySelector('[data-tour="list-group-by"]')).toBeNull();
   });
 
@@ -242,11 +242,11 @@ describe('a cash list of a person who saved their own order of levels (issue #16
 
   it('opens the steps over every day with one tap on By shop, and keeps that tap (issue #1873)', () => {
     draw(<BankingRecords />, (c) => { everyDay(c); seedBankings(c); });
-    fireEvent.click(screen.getByRole('button', { name: 'By shop' }));
+    fireEvent.click(screen.getByRole('button', { name: /^By shop:/ }));
     expect(readKept(user, 'bankings.by')).toBe('levels');
-    // On the steps the way back is Day by day, the first choice of Group by, as before: no button is added.
-    expect(screen.queryByRole('button', { name: 'By day' })).toBeNull();
-    expect(screen.getByRole('button', { name: /^Group by: / })).toBeTruthy();
+    // On the steps the way back is By day with words in the same place; the icon to change the grouping is not there.
+    expect(screen.getByRole('button', { name: /^By day:/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Group by/ })).toBeNull();
     expect(screen.queryByText('Earlier days')).toBeNull();
   });
 
@@ -268,7 +268,7 @@ describe('a cash list of a person who saved their own order of levels (issue #16
     draw(node, (c) => { c.setQueryData([...(key as unknown[]).slice(0, -2), from, today], rows); c.setQueryData(['retail', 'advances', [branch], true, undefined, undefined], []); });
     expect(screen.queryByRole('button', { name: 'Days: Every day' })).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'By shop' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^By shop:/ })).toBeTruthy();
   });
 
   // Review of #1615 (item B): Savings links to that day's expenses with `?day=`; the link names the day, so it opens on it.

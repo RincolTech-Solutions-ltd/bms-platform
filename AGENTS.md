@@ -3199,8 +3199,10 @@ Accepted (this list is the ADR index):
   report and Past purchases on those levels, on every day, never on the day view; Day by day chosen is kept (`opensOnLevels`,
   `opensWide` in `remembered.ts`, `hasOwnChain`, `hasOwnOrder`).
 - ADR-259 The business chooses how its dated reports open (Accepted, #1861; amends ADR-228 and 236; amended by #1873): no setting any
-  more; By day and By shop side by side at the top of every dated report, one tap each way, the last tap kept per report on the phone
-  (`useOpensOnSteps`, `keepSteps` in `reports-open.ts`, `DaysOrSteps` in `shop-rail.tsx`); on the steps All sales, Credit sales, Past
+  more; one button with words in the same place on every dated report, By shop (By year with one shop) on the days and By day on the
+  steps, never both at once, one tap each way, its accessible name starting with its words, the last tap kept per report on the phone
+  (`useOpensOnSteps`, `keepSteps` in `reports-open.ts`, `DaysOrSteps` in `shop-rail.tsx`; Credit sales keeps Show); its words name the
+  step the tap really opens on, never an order a phone saved; on the steps All sales, Credit sales, Past
   purchases, Past usage and the Cash book stand at their first level over every day; the seven cash lists too (#1868),
   their steps added up by `GET /retail/reports/cash/steps` and their records read only at the last step (`cash-steps.tsx`).
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,

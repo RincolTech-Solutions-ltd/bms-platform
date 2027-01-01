@@ -178,14 +178,14 @@ describe('All sales day by day (issue #1509)', () => {
     expect(await screen.findByText('No sales were paid this way in these days.')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: /^All/ }));
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('paid')).toBeFalsy());
-    expect(await screen.findByRole('button', { name: /^By (shop|year)$/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^By (shop|year):/ })).toBeTruthy();
   });
 
   it('keeps what there is to choose while the other days load after days with nothing sold', async () => {
     summary.mockImplementation(async (q) => (q.from ? { ...(await answer(q)), items: [] } : new Promise<never>(() => {})));
     show();
     fireEvent.click(await screen.findByRole('button', { name: 'See every day' }));
-    expect(await screen.findByRole('button', { name: /^By (shop|year)$/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^By (shop|year):/ })).toBeTruthy();
     expect(screen.getByRole('radiogroup', { name: 'How it was paid' })).toBeTruthy();
   });
 
@@ -222,7 +222,7 @@ describe('a person who saved their own order of levels (issue #1614, ADR-228 ame
     writeChain(user, 'all', ['year', 'month', 'seller', 'day', 'category', 'item']);
     show();
     expect((await figure()).textContent).toContain('Sold this week');
-    expect(await screen.findByRole('button', { name: /^By (shop|year)$/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^By (shop|year):/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Group by/ })).toBeNull();
     expect(new URLSearchParams(window.location.search).get('by')).toBeNull();
   });
@@ -231,7 +231,7 @@ describe('a person who saved their own order of levels (issue #1614, ADR-228 ame
     writeChain(user, 'all', OWN);
     show(ALL_BRANCHES);
     await figure();
-    fireEvent.click(screen.getByRole('button', { name: 'By shop' }));
+    fireEvent.click(screen.getByRole('button', { name: /^By shop:/ }));
     expect(await rowOf(/^Test Shop One /)).toBeTruthy();
     expect(asked('branch').find((q) => q.chain !== undefined)?.chain).toEqual(OWN);
   });
@@ -241,14 +241,14 @@ describe('a person who saved their own order of levels (issue #1614, ADR-228 ame
     keep(user, 'sales.by', 'days');
     show();
     expect((await figure()).textContent).toContain('Sold this week');
-    expect(screen.getByRole('button', { name: 'By shop' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^By shop:/ })).toBeTruthy();
     expect(new URLSearchParams(window.location.search).get('by')).toBeNull();
   });
 
   it('keeps the tap on By day made on the steps for the next visit', async () => {
     keep(user, 'sales.by', 'levels');
     show();
-    fireEvent.click(await screen.findByRole('button', { name: 'By day' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^By day:/ }));
     expect((await figure()).textContent).toContain('Sold this week');
     expect(readKept(user, 'sales.by')).toBe('days');
     cleanup();
@@ -269,8 +269,8 @@ describe('what All sales opens on (issue #1509)', () => {
   it('goes to the steps with one tap on By shop, on every day, and opens on them next time (issue #1873)', async () => {
     show();
     await figure();
-    fireEvent.click(screen.getByRole('button', { name: 'By shop' }));
-    expect(await screen.findByRole('button', { name: 'By day' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^By shop:/ }));
+    expect(await screen.findByRole('button', { name: /^By day:/ })).toBeTruthy();
     // The steps are asked for over every day: no first day.
     await waitFor(() => expect(summary.mock.calls.some(([q]) => q.chain !== undefined && !q.from)).toBe(true));
     expect(readKept(user, 'sales.by')).toBe('levels');
@@ -278,7 +278,7 @@ describe('what All sales opens on (issue #1509)', () => {
     window.history.replaceState(null, '', '/');
     show();
     // And back to the days with one tap in the same place.
-    fireEvent.click(await screen.findByRole('button', { name: 'By day' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^By day:/ }));
     expect((await figure()).textContent).toContain('Sold this week');
     expect(readKept(user, 'sales.by')).toBe('days');
   });
@@ -295,7 +295,7 @@ describe('what All sales opens on (issue #1509)', () => {
     keep(user, 'sales.by', 'levels');
     keep(user, 'sales.days', 'This week');
     show();
-    await screen.findByRole('button', { name: 'By day' });
+    await screen.findByRole('button', { name: /^By day:/ });
     await waitFor(() => expect(summary).toHaveBeenCalled());
     expect(summary.mock.calls[0]?.[0]?.from).toBeFalsy();
     expect(screen.queryByRole('button', { name: /^Days: / })).toBeNull();

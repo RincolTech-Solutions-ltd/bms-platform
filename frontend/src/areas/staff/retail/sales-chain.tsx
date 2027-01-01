@@ -65,9 +65,12 @@ export function useChainView(user: string, list: ChainList, initialOpen?: OpenGr
     chain,
     /** Each row is its name and one amount (issue #1861). */
     plain,
-    /** `push: false`: the tap already took its step (Day by day back to the levels). */
-    setChain: (next: ChainLevel[], options?: { push?: boolean }) => {
-      if (plain) setVisit(next, options);
+    /**
+     * `push: false`: the tap already took its step (Day by day back to the levels). `steps`: the same tap leaves the days for the steps, so the
+     * order is the visit's, in the address, and what this phone saved is left as it was (review of #1880).
+     */
+    setChain: (next: ChainLevel[], options?: { push?: boolean; steps?: boolean }) => {
+      if (plain || options?.steps) setVisit(next, options);
       else {
         setChainState(next);
         writeChain(user, list, next);

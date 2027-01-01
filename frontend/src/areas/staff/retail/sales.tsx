@@ -851,7 +851,7 @@ export function AllSales() {
       // Issue #1873: the next visit opens on the steps, on this phone, until By day is tapped.
       keepSteps(me, 'sales', true);
     }
-    groups.setChain(next, fromAnother ? { push: false } : undefined);
+    groups.setChain(next, fromAnother ? { push: false, steps: true } : undefined);
   };
   const showDays = () => {
     if (daily) return;
@@ -888,9 +888,11 @@ export function AllSales() {
   // Issue #1873: the other ways to group (the order of the steps, All items) are behind Filter.
   const groupBy = <GroupBy chain={shown} levels={levels} usual={usualLevels(levels)} onChange={setLevels} also={{ label: 'All items', on: allItems, onPick: showItems }} />;
   // The first step: the shops for whoever may see more than one, else the years.
-  const firstStep = effectiveChain(shown, linkedShop !== '' || branchesWhere(me, 'retail.sale.read').length < 2)[0] ?? 'year';
+  // Review of #1880: the order the tap really opens with (the address, else the usual one), never an order this phone saved earlier.
+  const stepsOrder = orderInAddress(ALL_LEVELS, DEFAULT_CHAIN);
+  const firstStep = effectiveChain(usableChain(stepsOrder, canRankSellers(me, scope), variants, true), linkedShop !== '' || branchesWhere(me, 'retail.sale.read').length < 2)[0] ?? 'year';
   // Issue #1873: where Day by day and its list stood, one button: By shop on the days, By day anywhere else.
-  const daysOrSteps = <DaysOrSteps days={daily} first={LEVEL_NAMES[firstStep].toLowerCase()} onChange={(steps) => (steps ? setLevels(groups.chain) : showDays())} />;
+  const daysOrSteps = <DaysOrSteps days={daily} first={LEVEL_NAMES[firstStep].toLowerCase()} onChange={(steps) => (steps ? setLevels(stepsOrder) : showDays())} />;
   const cashOrProfit = offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />;
   // With nothing sold there is nothing to group and no profit to see, so the words that say so stand near the top. A way of paying keeps
   // both, for the other ways may have sales, and the steps keep their button: it is the way back to the days.

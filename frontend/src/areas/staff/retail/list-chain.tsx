@@ -111,16 +111,10 @@ export type ListViewState<L extends string> = ReturnType<typeof useListView<L>>;
 
 const VIEWS: { value: ListView; label: string }[] = [{ value: 'flat', label: 'Flat list' }, { value: 'grouped', label: 'Grouped' }];
 
-const FIRST = 'first';
-
-/**
- * "Show: Flat list or Grouped", so the list people know stays the way it is until they choose to group it. `first`: the report's own
- * other view, the first choice in the same place (issue #1873: By shop on the days, By day on the steps), so no control is added.
- */
-export function ViewSwitch({ view, onChange, first }: { view: ListView; onChange: (view: ListView) => void; first?: { label: string; onPick: () => void } }) {
-  const options = first ? [{ value: FIRST, label: first.label }, ...VIEWS] : VIEWS;
+/** "Show: Flat list or Grouped", so the list people know stays the way it is until they choose to group it. */
+export function ViewSwitch({ view, onChange }: { view: ListView; onChange: (view: ListView) => void }) {
   return (
-    <Segmented<string> label="View" tour="list-view" options={options} value={view} onChange={(next) => (next === FIRST ? first?.onPick() : onChange(next as ListView))} />
+    <Segmented label="View" tour="list-view" options={VIEWS} value={view} onChange={onChange} />
   );
 }
 
@@ -135,12 +129,10 @@ export function ViewSwitch({ view, onChange, first }: { view: ListView; onChange
  * (the flat list has none). `label` names the button and the sheet for what they hold (review of #1162: Past purchases' holds
  * the view and which purchases too, so it is Show and group).
  */
-export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [], before, levels = true, label = 'Group by', first, taken }: {
+export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [], before, levels = true, label = 'Group by', first }: {
   chain: L[]; order: readonly L[]; usual?: readonly L[]; names: Record<L, string>; onChange: (next: L[]) => void; hidden?: readonly L[];
   before?: ReactNode; levels?: boolean; label?: string;
-  /** Words `before` already offers (GroupPick): that level is not a pick of its own too. */
-  taken?: string;
-  /** The list's own way of listing, the first choice (Day by day, issue #1513; By day on the steps, issue #1873): one tap chooses, on a laptop too. */
+  /** The list's own way of listing, the first choice (Day by day, issue #1513): one tap chooses, on a laptop too. */
   first?: { label: string; on: boolean; onPick: () => void };
 }) {
   const [open, setOpen] = useState(false);
@@ -192,7 +184,7 @@ export function ListGroupBy<L extends string>({ chain: whole, order, usual: usua
       <Sheet open={open} onClose={() => setOpen(false)} title={label} actions={oneTap ? undefined : <button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button>}>
         {before}
         {levels && oneTap && (
-          <GroupPick chain={chain} levels={order.filter((l) => !hidden.includes(l))} usual={usualOrder.filter((l) => !hidden.includes(l))} names={names} onPick={(next) => { setOpen(false); onChange(next); }} first={first && { ...first, onPick: () => { setOpen(false); first.onPick(); } }} taken={taken}>{full}</GroupPick>
+          <GroupPick chain={chain} levels={order.filter((l) => !hidden.includes(l))} usual={usualOrder.filter((l) => !hidden.includes(l))} names={names} onPick={(next) => { setOpen(false); onChange(next); }} first={first && { ...first, onPick: () => { setOpen(false); first.onPick(); } }}>{full}</GroupPick>
         )}
         {levels && !oneTap && (
           <div className="rt-groupby">{full}</div>
