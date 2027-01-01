@@ -137,7 +137,7 @@ export function OwnSales() {
   const userId = me?.user_id ?? '';
   const [choice, setChoice] = useState<RangeChoice>(() => readRange(userId));
   // The business's own day, as DashboardService counts it, so the two cards of the page cannot disagree about today.
-  const today = businessToday(new Date(), me?.tenant_timezone || undefined);
+  const today = businessToday(undefined, me?.tenant_timezone || undefined);
   const days = rangeDays(choice, today);
   const level = ownLevel(days);
   const now = useQuery({

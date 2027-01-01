@@ -1,6 +1,7 @@
+import { businessToday } from '../api/business-day';
 import type { WholesaleSaved } from '../api/retail';
 import { formatMinor } from '../components/money';
-import { provisionalNumber, refusedForItsTime, sinceWords, type EntryKind, type OutboxEntry, type OutboxItem } from './outbox';
+import { provisionalNumber, refusedForItsTime, sinceWords, timeRefused, type EntryKind, type OutboxEntry, type OutboxItem } from './outbox';
 import { reachWords } from './not-the-internet';
 
 // The other daily forms kept on the phone while offline (issue #812, ADR-067 decision 13): what route each goes to, its name
@@ -181,7 +182,8 @@ export function offlineEntry(spec: EntrySpec & { scope: string; now: Date; onlin
     provisionalNo: provisionalNumber(spec.key),
     state: 'queued',
     attempts: 0,
-    nextAttemptAt: spec.now.getTime(),
+    // By the clock of this phone, which the outbox goes by: it may be behind the time of the entry (issue #1842).
+    nextAttemptAt: Math.min(spec.now.getTime(), Date.now()),
   };
 }
 
@@ -233,6 +235,27 @@ export function fixDraftOf(item: OutboxItem): unknown {
   };
 }
 
+const FORM_DAYS = ['date', 'transferDate', 'purchasedOn', 'paidOn'];
+/**
+ * What Fix of `item` puts in its form, and what is known of its day (issue #1842). A day nobody chose is empty in the form: of an entry refused for its time, so it
+ * is saved as one of today, as the server asks; any other stays on the day it has (`opened`). An older version did not keep whether the day was chosen: then
+ * nobody chose one that was today on the phone as the entry was made, and any other stays, and the form asks to look at it (`askDay`). Payments always kept
+ * a chosen day alone.
+ */
+export function fixOf(item: OutboxItem): { draft: unknown; day: { opened?: { at: number; day?: string }; askDay?: string } } {
+  const draft = fixDraftOf(item);
+  const day = formDay(draft);
+  const field = FORM_DAYS.find((f) => (draft as Record<string, unknown> | undefined)?.[f] !== undefined);
+  const refused = timeRefused(item);
+  const onItsDay = field !== 'paidOn' && day !== undefined && day === businessToday(new Date(item.occurredAt));
+  const dayChosen = item.entry?.fix?.dayChosen ?? (onItsDay ? false : undefined);
+  // `opened` marks it as a draft of this version, whose day is known to be chosen or not.
+  const opened = { at: Date.now() };
+  if (dayChosen === undefined) return { draft, day: refused && day ? { opened, askDay: day } : {} };
+  if (dayChosen || !field || !day) return { draft, day: field ? { opened } : {} };
+  return { draft: { ...(draft as object), [field]: '' }, day: refused ? {} : { opened: { at: Date.parse(item.occurredAt), day } } };
+}
+
 /** The day that a form shows for its entry, by its draft; undefined for a form without one. */
 export function formDay(draft: unknown): string | undefined {
   const d = (draft ?? {}) as { date?: string; transferDate?: string; purchasedOn?: string; paidOn?: string };
@@ -250,12 +273,10 @@ export function changedEntry(old: OutboxItem, spec: EntrySpec & { scope: string 
   const was = old.entry?.body ?? {};
   const first = (was.offline as { online_as_of?: string } | undefined)?.online_as_of;
   const made = offlineEntry({ ...spec, now: spec.madeAt ?? (same ? new Date(old.occurredAt) : now), onlineAsOf: spec.onlineAsOf ?? (same ? first : nowOnlineAsOf) });
-  // It may go at once by the clock of this phone, which may be behind the time it is given.
-  const item = { ...made, nextAttemptAt: Math.min(made.nextAttemptAt, Date.now()) };
-  if (!item.entry || UNDATED_KINDS.includes(spec.kind)) return item;
+  if (!made.entry || UNDATED_KINDS.includes(spec.kind)) return made;
   const dates = [...new Set([...DATE_FIELDS, ...DAY_FIELDS])];
   const from = same ? was : spec.body;
-  const body = { ...Object.fromEntries(Object.entries(item.entry.body).filter(([k]) => !dates.includes(k))), ...Object.fromEntries(dates.filter((f) => from[f] !== undefined).map((f) => [f, from[f]])) };
+  const body = { ...Object.fromEntries(Object.entries(made.entry.body).filter(([k]) => !dates.includes(k))), ...Object.fromEntries(dates.filter((f) => from[f] !== undefined).map((f) => [f, from[f]])) };
   // The reason of a chosen day may be put right too.
   if (same && was.date_reason !== undefined && spec.body.date_reason) body.date_reason = spec.body.date_reason;
   // Stock used says where the phone was when it was made (ADR-122), as it says when.
@@ -263,7 +284,7 @@ export function changedEntry(old: OutboxItem, spec: EntrySpec & { scope: string 
     if (was.location) body.location = was.location;
     else delete body.location;
   }
-  return { ...item, entry: { ...item.entry, body } };
+  return { ...made, entry: { ...made.entry, body } };
 }
 
 /** What a form's save returns when the entry was kept on the phone instead of answered by the server. */

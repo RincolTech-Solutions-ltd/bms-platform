@@ -2,7 +2,9 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from '
 import { droppedConnection } from '../api/client';
 import { APP_UPDATING } from '../api/retail-errors';
 import { forgetKey, keyMayBeRecorded, refusedStatus, SENT_EARLIER, SENT_EARLIER_WORDS, sentTooLongAgo } from '../api/sent-keys';
-import { serverTimeNow } from '../app/tab-work';
+import { businessNow, phoneClockWrong, serverTimeNow } from '../api/server-time';
+import { useByClock } from '../app/ui/useBusinessToday';
+import { LookAgain } from '../app/ui/useOnTime';
 import { money, useBranchName } from '../areas/staff/retail/ui';
 import { ENTRY_ANSWER_MS, NoAnswer, answerWithin, lastOnline } from './connectivity';
 import { DATE_FIELDS, DAY_FIELDS, changedEntry, formDay, isKept, offlineEntry, type EntrySpec, type Kept } from './entries';
@@ -20,14 +22,14 @@ import { Amounts } from '../components/Amounts';
 // then shows `KeptOnPhone` in its place: what was kept and its state, plainly, until it is sent.
 
 /**
- * Now, for a payment that is changed and saved as a new one (issue #1829). It goes from the outbox, so with a time, also online. Online the server was heard just now, so by its
- * time too: with a phone clock that is still behind, the time of the phone would be refused again. Offline it is the phone's, as for any new entry.
+ * Now, for a payment that is changed and saved as a new one (issue #1829): the time of any new entry (`businessNow`). Online before that is known, the phone
+ * may be behind the last answer of the server, and its time would be refused again.
  */
 function savedNow(offline: Offline): Date {
-  const phone = Date.now();
-  if (!offline.connectivity.online()) return new Date(phone);
+  const now = businessNow();
+  if (serverTimeNow() !== undefined || !offline.connectivity.online()) return new Date(now);
   const heard = Date.parse(lastOnline(offline.catalogue?.pricesAsOf) ?? '');
-  return new Date(Math.max(phone, Number.isNaN(heard) ? 0 : heard, serverTimeNow() ?? 0));
+  return new Date(Math.max(now, Number.isNaN(heard) ? 0 : heard));
 }
 
 /** `formKey`: the key of the form's draft, for a form that sends its entry under another one. */
@@ -71,7 +73,7 @@ export class NotSaved extends Error {
  * a lost answer, a key still being worked on or a key sent with another body may hide a request that went through.
  */
 export function refusedForCertain(error: unknown): boolean {
-  if (error instanceof NotSaved || error instanceof NamesDiscarded) return true;
+  if (error instanceof NotSaved || error instanceof NamesDiscarded || error instanceof LookAgain) return true;
   // Every API error of the app carries the status and the code: a loan's and a savings account's as much as a sale's.
   const { status, code } = (error ?? {}) as { status?: unknown; code?: string };
   return error instanceof Error && typeof status === 'number' && refusedStatus(status, code);
@@ -216,7 +218,7 @@ export function useEntrySave(): EntrySave {
     async <T,>({ formKey, ...spec }: FormEntry, request: () => Promise<T>): Promise<T | Kept> => {
       last.current = { name: spec.fix?.draftName, key: formKey ?? spec.key };
       // When the save began: an entry kept on the phone is dated by it, even one whose online answer was lost (#839 review).
-      const madeAt = spec.madeAt ?? new Date();
+      const madeAt = spec.madeAt ?? new Date(businessNow());
       if (!offline) return request();
       // Issue #1741: it changes an entry that waits on the phone. That one was never sent, so it goes from the outbox now too, never from here: whatever
       // the answer, what was typed is in the list then, and the two change places in one step.
@@ -355,11 +357,17 @@ export function useRecordAdd(kind: EntryKind) {
   );
 }
 
+export const CLOCK_WRONG_WORDS = 'The date or time on this phone is wrong. Set it right in the settings of the phone before you save.';
+/** Said offline, where the phone's own clock dates what is saved: with a wrong one the server may refuse it (issue #1842). */
+export function ClockWrong() {
+  return useByClock(() => phoneClockWrong(lastOnline())) ? <span data-testid="phone-clock-wrong"> {CLOCK_WRONG_WORDS}</span> : null;
+}
+
 /** The note at the top of a form while offline. */
 export function OfflineFormNote({ what }: { what: string }) {
   return (
     <p role="status" className="alert alert-warning" data-testid="offline-form-note">
-      <strong>{useCutOffWords()}</strong> This {what} is kept on this phone and {useSentWhenWords()}
+      <strong>{useCutOffWords()}</strong> This {what} is kept on this phone and {useSentWhenWords()}<ClockWrong />
     </p>
   );
 }

@@ -219,7 +219,8 @@ describe('a second real entry of the same amount', () => {
 });
 
 describe('Add banking sent again', () => {
-  const banking = { date: today, amount: null, reference: '' };
+  // Nobody chose the day, so none is kept (issue #1842).
+  const banking = { date: '', amount: null, reference: '' };
 
   it('sends the amount it filled in the first time, whatever the figures say since', async () => {
     let expected = 700;

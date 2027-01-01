@@ -4,9 +4,8 @@ import { useState } from 'react';
 import { PAYMENT_METHODS, lending, type Loan, type LoanTransaction, type PaymentMethod, type RepaymentResult } from '../../../api/lending';
 import { useStaff } from '../context';
 import { ClearForm, SentEarlier, UnsureEntry } from '../retail/clear-form';
-import { usePersistedDraft } from '../retail/idempotency';
+import { useOpeningDay, usePersistedDraft } from '../retail/idempotency';
 import { Problem } from '../retail/ui';
-import { businessToday } from '../../../api/retail';
 import { allocationSummary, isIsoDate, money, onToday, parseAmount, words } from './loan-state';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { showDate } from '../../../app/ui/PeriodPicker';
@@ -217,7 +216,10 @@ export function DisburseForm({ loan }: { loan: Loan }) {
 
 export function PayoffQuotePanel({ loan }: { loan: Loan }) {
   const loanId = loan.id ?? '';
-  const [date, setDate] = useState(businessToday());
+  // A day nobody chose is the one this was opened on, by the time of the server (issue #1842).
+  const [chosen, setChosen] = useState('');
+  const opened = useOpeningDay();
+  const date = chosen || opened;
   const quote = useQuery({
     queryKey: ['lending', 'loan', loanId, 'payoff', date],
     queryFn: () => lending.payoffQuote(loanId, date),
@@ -227,7 +229,7 @@ export function PayoffQuotePanel({ loan }: { loan: Loan }) {
   const c = q?.currency ?? loan.currency;
   return (
     <section aria-label="Payoff quote">
-      <DateField id="payoff-date" label="Pay off on" value={date} onChange={setDate} />
+      <DateField id="payoff-date" label="Pay off on" value={date} onChange={setChosen} />
       {quote.isFetching && <p className="loading">Working out the payoff</p>}
       <Problem error={quote.error} />
       {q && (

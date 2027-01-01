@@ -178,7 +178,7 @@ for one could find the other's orders or credit buyer record.
 
 - **A line at a price agreed on an order needs no price in a strict list.** The list can lose its price for the item after the order was
   taken. Before, every change to the items and the delivery were then refused with `no_price_in_list`. Now the line keeps its price in a
-  change, and the sale has it as `order_agreed`, with the retail price as the resolved one, because the list has none; the sale calls that figure the retail price. A price typed
+  change, and the sale has it as `order_agreed`, with the retail price as the resolved one, because the list has none; the sale calls that figure the price of today (issue #1820). A price typed
   when the order was taken stays an `override`. The same holds with pack sizes turned off for a line ordered in a package.
 - **Only the stored line gives that right** (`SalesService.Agreement`, made from the order's own lines). A new line and a changed quantity
   are refused as before, also at a typed price. So is a stored price of 0, unless a list or a
@@ -205,7 +205,7 @@ for one could find the other's orders or credit buyer record.
 - **With pack sizes turned off since**, a line ordered in a package is sold in single units, so the price it was changed from and the break are
   worked out per single unit too, rounded as the price of the line itself is. Both are rounded to a whole shilling a unit, so a small
   discount on a package can vanish or grow: 10 off a carton of 24 is less than a shilling a piece, and counts as nothing or as 24.
-- **Any other agreed price is still compared with today's list** (`order_agreed`). Nobody changed it, so it is no discount and Controls does
+- **Any other agreed price is still compared with today's list** (`order_agreed`), and the line names the list it was agreed at, or none (issue #1820, ADR-255). Nobody changed it, so it is no discount and Controls does
   not count it. A price typed while price lists were off is one of these: the order line does not say what it was changed from.
 - **A stored price of 0 is an agreed one when the order line shows that a list held it or that a person changed the price to it.** Such a line
   needs no price in a strict list, like any other agreed line. An item's own price of 0 means not priced yet (ADR-126, ADR-171), so it is

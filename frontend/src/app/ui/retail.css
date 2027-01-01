@@ -661,6 +661,17 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   width: 0;
 }
 
+/* The number and a word such as "Held, not costed" left the name two letters on a small phone: without room for a readable part of it they go below.
+   The name takes what it needs of the line first, and what is left is for the shop. */
+.record-look {
+  flex-wrap: wrap;
+}
+
+.record-look > .record-name {
+  flex: 1000 1 6rem;
+  max-width: max-content;
+}
+
 /* Large text: the number goes under the name, which then has the line to itself. */
 @container (max-width: 18.5rem) {
   .record-title {

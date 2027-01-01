@@ -1,3 +1,4 @@
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute, getRouteApi, useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
@@ -9,7 +10,8 @@ import { SkeletonList } from '../../../components/states';
 import { useOptionalStaff, useStaff } from '../context';
 import { mayForget } from '../../../offline/keep-entry';
 import { ClearForm, SentEarlier, UnsureEntry } from './clear-form';
-import { newIdempotencyKey, usePersistedDraft } from './idempotency';
+import { CheckDay } from './cash-ui';
+import { newIdempotencyKey, useDayDraft } from './idempotency';
 import { UNITS, canUse, capabilityOn, forForm } from './permissions';
 import {
   blankReceipt, blindLineFor, buildReceiptRequest, isReceived, NONE_ARRIVED, overOrdered, receiptProblem, receiveFactor, receiveFormFor, receiveLineFlaw, receiveTotal,
@@ -136,7 +138,7 @@ function LineCard({ line, index, order, onChange, onRemove, said, onLeave, wante
 const RECEIVE_PICKER = 'receive-search';
 
 /** The whole form, controlled by the page so a draft survives a reload. `blind` means no order: the supplier is asked for, and items are picked. */
-export function ReceiveFormView({ form, blind, order, suppliers, branches, picker, busy, error, onChange, onSubmit }: {
+export function ReceiveFormView({ form, askDay = false, blind, order, suppliers, branches, picker, busy, error, onChange, onSubmit }: {
   form: ReceiveForm;
   blind: boolean;
   order?: PurchaseOrder;
@@ -145,6 +147,8 @@ export function ReceiveFormView({ form, blind, order, suppliers, branches, picke
   picker?: ReactNode;
   busy?: boolean;
   error?: unknown;
+  /** The form asks to look at its day (`useDayDraft`). */
+  askDay?: boolean;
   onChange: (form: ReceiveForm) => void;
   onSubmit: () => void;
 }) {
@@ -160,6 +164,7 @@ export function ReceiveFormView({ form, blind, order, suppliers, branches, picke
   const about = (
     <>
       <DateField id="receive-date" label="Received on" value={form.receivedOn} onChange={(receivedOn) => onChange({ ...form, receivedOn })} />
+      {askDay && <CheckDay day={form.receivedOn} />}
       <label htmlFor="receive-ref">Supplier&apos;s delivery note number (optional)</label>
       <input id="receive-ref" value={form.deliveryRef} maxLength={60} onChange={(e) => onChange({ ...form, deliveryRef: e.target.value })} />
     </>
@@ -219,11 +224,14 @@ export function ReceiveFormView({ form, blind, order, suppliers, branches, picke
 type SizesKept = { receiptId: string; notes: string[] };
 
 /** `filled`: puts what the form filled in by itself into the draft as it is sent, and answers how to take it out after a clear refusal. */
-function useSaveReceipt(key: string, finish: () => void, build: () => GoodsReceiptRequest, setKept: (kept: SizesKept) => void, what: string, filled?: () => () => void) {
+function useSaveReceipt(key: string, { sending, dayNow }: { sending: () => void; dayNow: () => string }, finish: () => void, build: () => GoodsReceiptRequest, setKept: (kept: SizesKept) => void, what: string, filled?: () => () => void) {
   const queryClient = useQueryClient();
   const navigate = useNavigateHere();
-  return useMutation({
-    onMutate: () => filled?.(),
+  return useOnTime(useMutation({
+    onMutate: () => {
+      sending();
+      return filled?.();
+    },
     onError: (error, _sent, takeOut) => { if (mayForget(error, key)) takeOut?.(); },
     mutationFn: () => retail.createGoodsReceipt(build(), key),
     onSuccess: (receipt) => {
@@ -235,7 +243,7 @@ function useSaveReceipt(key: string, finish: () => void, build: () => GoodsRecei
     },
     // A receipt with sizes kept opens the Goods received saved note instead, which says it.
     meta: { success: (r: Awaited<ReturnType<typeof retail.createGoodsReceipt>>) => ((r?.lines ?? []).some((l) => l.size_kept && l.size_kept_note) ? null : r?.receipt_no ? `Goods received ${r.receipt_no} saved` : 'Goods received saved'), what, key },
-  });
+  }), { dayNow, what });
 }
 
 /** Issue #624: goods received are saved, but a pack with its own price kept its usual size; said before moving on. */
@@ -262,9 +270,9 @@ export function ReceiveAgainstOrderPage() {
   const allowed = canUse(me, 'goodsReceived');
   const order = useQuery({ queryKey: ['retail', 'purchase-order', orderId], queryFn: () => retail.getPurchaseOrder(orderId), enabled: allowed });
   useCrumbLabel(order.data?.order_no ? `Receive ${order.data.order_no}` : undefined);
-  const { key, draft, setDraft, finish, discard, putBack } = usePersistedDraft<ReceiveForm>(`goods-received:${me.user_id ?? ''}:${orderId}`, blankReceipt(defaultBranch));
+  const { key, draft, finish, discard, sending, putBack, filled, keep, dayNow, askDay } = useDayDraft<'receivedOn', ReceiveForm>(`goods-received:${me.user_id ?? ''}:${orderId}`, 'receivedOn', blankReceipt(defaultBranch));
   // Until something is edited the form is the order's own: what is still to come, at the cost ordered. The first edit keeps the whole form.
-  const base = draft.lines.length === 0 && order.data ? { ...receiveFormFor(order.data, defaultBranch), ...(draft.branchId ? { branchId: draft.branchId } : {}) } : draft;
+  const base = filled(draft.lines.length === 0 && order.data ? { ...receiveFormFor(order.data, defaultBranch), ...(draft.branchId ? { branchId: draft.branchId } : {}) } : draft);
   // Issue #624: the order's lines carry no packs, so the items' packs are read to know which has its own selling price.
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   const productIds = [...new Set((order.data?.lines ?? []).flatMap((l) => (l.unit_id && l.product_id ? [l.product_id] : [])))];
@@ -272,9 +280,9 @@ export function ReceiveAgainstOrderPage() {
   const priced = new Set(packs.flatMap((q) => (q.data ?? []).filter((k) => hasOwnPrice(k)).map((k) => `${k.product_id}:${k.unit_id}`)));
   const form = priced.size === 0 ? base : { ...base, lines: base.lines.map((l) => (priced.has(`${l.productId}:${l.unitId}`) ? { ...l, packHasOwnPrice: true } : l)) };
   const [kept, setKept] = useState<SizesKept | null>(null);
-  const save = useSaveReceipt(key, finish, () => buildReceiptRequest(form, orderId), setKept, `What was received on ${order.data?.order_no ? `order ${order.data.order_no}` : 'the order'}`, () => {
+  const save = useSaveReceipt(key, { sending, dayNow }, finish, () => buildReceiptRequest(form, orderId), setKept, `What was received on ${order.data?.order_no ? `order ${order.data.order_no}` : 'the order'}`, () => {
     // Kept as it is sent: what is still to come may be less when it is sent again, and one key is one entry (issue #1576).
-    setDraft(() => form);
+    keep(form);
     return () => putBack(() => draft);
   });
   const open = order.data?.status === 'sent' || order.data?.status === 'partly_received';
@@ -290,7 +298,7 @@ export function ReceiveAgainstOrderPage() {
       {order.data && (open || checking) && !kept && (
         <>
           <SentEarlier formKey={key} />
-          <ReceiveFormView form={form} blind={false} order={order.data} suppliers={[]} branches={branches} busy={save.isPending} error={save.error} onChange={(f) => setDraft(() => f)} onSubmit={() => save.mutate()} />
+          <ReceiveFormView form={form} askDay={askDay} blind={false} order={order.data} suppliers={[]} branches={branches} busy={save.isPending} error={save.error} onChange={keep} onSubmit={() => save.mutate()} />
           <UnsureEntry save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />
         </>
       )}
@@ -305,10 +313,10 @@ export function ReceiveBlindPage() {
   const help = <Hint>Use this when goods arrive with no purchase order. Choose the supplier, add what arrived and what it cost.</Hint>;
   const { branches, defaultBranch } = useOrderBranches();
   const unitsOn = capabilityOn(me, 'retail', UNITS);
-  const { key, draft, setDraft, finish, discard } = usePersistedDraft<ReceiveForm>(`goods-received:${me.user_id ?? ''}:blind`, blankReceipt(defaultBranch));
+  const { key, draft, setDraft, finish, discard, sending, filled, keep, dayNow, askDay } = useDayDraft<'receivedOn', ReceiveForm>(`goods-received:${me.user_id ?? ''}:blind`, 'receivedOn', blankReceipt(defaultBranch));
   const suppliers = useSuppliers(draft.supplierId);
   const [kept, setKept] = useState<SizesKept | null>(null);
-  const save = useSaveReceipt(key, finish, () => buildReceiptRequest(draft), setKept, `What was received from ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}`);
+  const save = useSaveReceipt(key, { sending, dayNow }, finish, () => buildReceiptRequest(filled(draft)), setKept, `What was received from ${suppliers.find((s) => s.id === draft.supplierId)?.name ?? 'the supplier'}`);
   // A scan (issue #345): the item arrives at 1, or one more on its line in the pack the barcode is on.
   const scanAdd = (p: Product, unitId?: string) => {
     const fresh = blindLineFor(forForm(p, me), unitsOn, newIdempotencyKey());
@@ -333,7 +341,7 @@ export function ReceiveBlindPage() {
     <Gate screen="goodsReceived" title="Receive goods without an order">
       <SentEarlier formKey={key} />
       {!phone && help}
-      {kept ? <SizesKeptNote kept={kept} /> : <ReceiveFormView form={draft} blind suppliers={suppliers} branches={branches} picker={picker} busy={save.isPending} error={save.error} onChange={(f) => setDraft(() => f)} onSubmit={() => save.mutate()} />}
+      {kept ? <SizesKeptNote kept={kept} /> : <ReceiveFormView form={filled(draft)} askDay={askDay} blind suppliers={suppliers} branches={branches} picker={picker} busy={save.isPending} error={save.error} onChange={keep} onSubmit={() => save.mutate()} />}
       {!kept && draft.lines.length > 0 && <ClearForm className="btn-ghost" save={save} formKey={key} onClear={() => { discard(); save.reset(); }} />}
       {phone && help}
     </Gate>

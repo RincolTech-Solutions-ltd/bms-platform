@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals/closed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own requests, of any branch, that ended stale in the last 7 days because of somebody else and were not asked for again by them, with the reason in decision_note */
+        get: operations["listClosedApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approvals/{approval_id}": {
         parameters: {
             query?: never;
@@ -7981,7 +7998,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Purchase orders in the caller's branch scope, newest first, without lines (issue #198) */
+        /**
+         * Purchase orders in the caller's branch scope, newest first, without lines (issue #198)
+         * @description status is draft, waits_for_approval (a draft whose request waits for a checker, which draft leaves out), sent, partly_received, received or cancelled
+         */
         get: operations["listRetailPurchaseOrders"];
         put?: never;
         /** Raise a purchase order as a draft (issue #198); M */
@@ -22555,6 +22575,8 @@ export interface components {
              */
             pending_approval_id?: string;
             receipts?: components["schemas"]["RetailPurchaseOrderReceiptRef"][];
+            refused?: components["schemas"]["RetailPurchaseOrderRefused"];
+            request_closed?: components["schemas"]["RetailPurchaseOrderRequestClosed"];
             /** Format: date-time */
             sent_at?: string;
             /** Format: uuid */
@@ -22667,6 +22689,15 @@ export interface components {
             /** Format: int64 */
             total_minor?: number;
         };
+        /** @description The refusal of the last request to send this order, on one draft order that stands as it was refused; gone once it is sent again or changed */
+        RetailPurchaseOrderRefused: {
+            /** Format: date-time */
+            at: string;
+            /** @description The full name of whoever refused it */
+            by_name?: string;
+            /** @description Why, in the words of whoever refused it */
+            note?: string;
+        };
         RetailPurchaseOrderRequest: {
             /**
              * Format: uuid
@@ -22684,6 +22715,12 @@ export interface components {
             ordered_on?: string;
             /** Format: uuid */
             supplier_id: string;
+        };
+        /** @description Why the caller's own last request to send this order was closed without an answer, on one draft order; gone once it is sent again, and absent when they changed it themselves */
+        RetailPurchaseOrderRequestClosed: {
+            /** Format: date-time */
+            at: string;
+            note: string;
         };
         RetailPurchasePage: {
             items?: components["schemas"]["RetailPurchase"][];
@@ -23751,7 +23788,7 @@ export interface components {
              * @description What the system resolved, per sale unit (per base unit when no pack), before any override. For a price changed on a customer order: what was resolved when it was changed (issue #1660)
              */
             resolved_unit_price_minor?: number;
-            /** @description retail (the product's sell price), list (a price list item), override (the seller's price instead of the resolved one) or order_agreed (the price agreed on a customer order that the list of the delivery day prices otherwise or has no price for, issues #385 and #1656) */
+            /** @description retail (the product's sell price), list (a price list item), override (the seller's price instead of the resolved one) or order_agreed (the price agreed on a customer order that the list of the delivery day prices otherwise or has no price for, issues #385 and #1656; price_list_id is then the list it was agreed at, or absent for the normal price, issue #1820) */
             source?: string;
         };
         RetailSaleLineRequest: {
@@ -28084,6 +28121,26 @@ export interface operations {
                 limit?: number;
                 cursor?: string;
             };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPage"];
+                };
+            };
+        };
+    };
+    listClosedApprovals: {
+        parameters: {
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;

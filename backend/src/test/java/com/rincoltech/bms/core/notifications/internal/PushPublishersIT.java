@@ -40,6 +40,7 @@ import tools.jackson.databind.JsonNode;
 class PushPublishersIT extends IntegrationTest {
 
     static final String SETTINGS = "core.settings.manage";
+    static final String BUYER = ADMIN + ",retail.purchase.approve";
     static final String MANAGER = ADMIN + ",retail.credit.manage,retail.credit.write_off,retail.sale.return";
 
     @Autowired
@@ -100,7 +101,10 @@ class PushPublishersIT extends IntegrationTest {
      * with a device, so a test can prove the publisher leaves the actor out rather than finding nobody to leave out.
      */
     UUID retailActorWithADevice() {
-        UUID actor = retail.userId();
+        return adminWithADevice(retail.userId());
+    }
+
+    UUID adminWithADevice(UUID actor) {
         var owner = TestDatabase.owner();
         owner.sql(
                         "INSERT INTO users (id, tenant_id, kind, full_name, email, status) VALUES (?, ?, 'staff', ?, ?, 'active')")
@@ -365,6 +369,125 @@ class PushPublishersIT extends IntegrationTest {
                 new PushNotice.Holders("retail.stock.transfer", t.secondBranch(), makerId),
                 Map.of("action_label", "Test action", "path", "/staff/approvals")));
         assertThat(told("core.approval_waiting")).contains("user:" + alice).doesNotContain("user:" + scoped);
+    }
+
+    /** The order changed to this many of the item. */
+    void changed(RetailTestSupport who, UUID order, Map<String, Object> body) {
+        ResponseEntity<JsonNode> r = who.call(
+                HttpMethod.PUT,
+                "/purchase-orders/" + order,
+                body,
+                BUYER,
+                "*",
+                Map.of(
+                        "If-Match",
+                        who.get("/purchase-orders/" + order, BUYER).getHeaders().getETag()));
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+    }
+
+    Map<String, Object> orderOf(UUID supplier, UUID product, String qty) {
+        return Map.of(
+                "supplier_id", supplier,
+                "branch_id", t.headOffice(),
+                "lines", List.of(Map.of("product_id", product, "qty", qty, "cost_minor", 100)));
+    }
+
+    /** The request somebody made by sending a large order. */
+    String askedToSend(UUID order) {
+        ResponseEntity<JsonNode> r = retail.postKeyed(
+                "/purchase-orders/" + order + "/send",
+                Map.of(),
+                BUYER,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        return r.getBody().get("approval_id").asString();
+    }
+
+    /** Issue #1835: whoever was asked to decide, and whoever asked, hear once that a change or a cancel ended the request. */
+    @Test
+    void theApproversAndWhoeverAskedAreToldOnceThatTheRequestEnded() {
+        UUID product = stockedProduct();
+        assertThat(retail.call(
+                                HttpMethod.PUT,
+                                "/settings/capabilities",
+                                Map.of("purchasing", true),
+                                SETTINGS,
+                                "*",
+                                etagOfCapabilities())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        TestDatabase.owner()
+                .sql("UPDATE tenant_settings SET settings = settings || CAST(? AS jsonb) WHERE tenant_id = ?")
+                .params("{\"approval_thresholds_minor\": {\"retail_purchase_order\": 1000}}", t.tenantId())
+                .update();
+        UUID supplier = RetailTestSupport.id(retail.post("/suppliers", Map.of("name", "Test Supplier 01"), BUYER));
+        UUID asker = retailActorWithADevice();
+        RetailTestSupport editor = new RetailTestSupport(http, t);
+        adminWithADevice(editor.userId());
+        ResponseEntity<JsonNode> made = retail.postKeyed(
+                "/purchase-orders",
+                orderOf(supplier, product, "10"),
+                BUYER,
+                "*",
+                UUID.randomUUID().toString());
+        assertThat(made.getStatusCode()).as("%s", made.getBody()).isEqualTo(HttpStatus.CREATED);
+        UUID order = RetailTestSupport.id(made);
+        String first = askedToSend(order);
+        assertThat(told("core.approval_waiting:" + first))
+                .containsExactlyInAnyOrder("user:" + alice, "user:" + makerId, "user:" + editor.userId());
+        changed(editor, order, orderOf(supplier, product, "11"));
+        assertThat(told("core.approval_ended:" + first)).containsExactlyInAnyOrder("user:" + alice, "user:" + makerId);
+        assertThat(told("core.approval_request_ended:" + first)).containsExactly("user:" + asker);
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT params ->> 'path' FROM notification_outbox WHERE idempotency_key LIKE ?")
+                        .param("push:core.approval_request_ended:" + first + ":%")
+                        .query(String.class)
+                        .single())
+                .isEqualTo("/staff/retail/purchase-orders/" + order);
+        // Changed once more: that request is over, and nobody hears of it twice.
+        changed(editor, order, orderOf(supplier, product, "12"));
+        assertThat(told("core.approval_ended")).hasSize(2);
+        assertThat(told("core.approval_request_ended")).hasSize(1);
+        // Found changed by the approval itself: whoever asked is led to the order too, which they may open.
+        String found = askedToSend(order);
+        TestDatabase.owner()
+                .sql("UPDATE retail_purchase_orders SET version = version + 1 WHERE id = ?")
+                .param(order)
+                .update();
+        assertThat(http.exchange(
+                                "/api/v1/approvals/" + found + "/approve",
+                                HttpMethod.POST,
+                                new org.springframework.http.HttpEntity<>(
+                                        Map.of("note", "Checked"),
+                                        new RetailTestSupport(http, t)
+                                                .headers(BUYER + ",core.approvals.read", "*", Map.of())),
+                                JsonNode.class)
+                        .getBody()
+                        .get("code")
+                        .asString())
+                .isEqualTo("subject_changed");
+        assertThat(TestDatabase.owner()
+                        .sql("SELECT params ->> 'path' FROM notification_outbox WHERE idempotency_key LIKE ?")
+                        .param("push:core.approval_request_ended:" + found + ":%")
+                        .query(String.class)
+                        .single())
+                .isEqualTo("/staff/retail/purchase-orders/" + order);
+        // Cancelled by whoever asked: the approvers hear it, and they do not hear of their own act.
+        device(dave);
+        String second = askedToSend(order);
+        assertThat(retail.postKeyed(
+                                "/purchase-orders/" + order + "/cancel",
+                                Map.of("reason", "Ordered twice"),
+                                BUYER,
+                                "*",
+                                UUID.randomUUID().toString())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(told("core.approval_ended:" + second))
+                .contains("user:" + alice, "user:" + makerId, "user:" + dave)
+                .doesNotContain("user:" + asker);
+        assertThat(told("core.approval_request_ended:" + second)).isEmpty();
     }
 
     /** A request that needs two permissions to decide is announced only to those who hold both (a gateway reversal). */

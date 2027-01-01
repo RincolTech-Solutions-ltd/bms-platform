@@ -829,6 +829,15 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         ResponseEntity<JsonNode> late = decide(refund, "approve");
         assertThat(late.getStatusCode().value()).as("%s", late.getBody()).isEqualTo(422);
         assertThat(late.getBody().get("code").asString()).isEqualTo("subject_changed");
+        // Issue #1835: the money is settled already, so nobody is told to ask for it again.
+        String settled = "The held payment changed after approval was asked for, so the request was not carried out.";
+        assertThat(late.getBody().get("detail").asString()).isEqualTo(settled);
+        JsonNode closedRequests = send(
+                        HttpMethod.GET, "/api/v1/approvals/closed", as(cashier, cashierPerms, "*", null), null)
+                .getBody()
+                .get("items");
+        assertThat(closedRequests).hasSize(1);
+        assertThat(closedRequests.get(0).get("decision_note").asString()).isEqualTo(settled);
         assertThat(receiptRow(receipt).get("status")).isEqualTo("allocated");
         assertThat(repayments(one)).hasSize(1);
         assertThat(repayments(two)).isEmpty();
@@ -989,6 +998,8 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         ResponseEntity<JsonNode> late = decide(approval, "approve");
         assertThat(late.getStatusCode().value()).as("%s", late.getBody()).isEqualTo(409);
         assertThat(late.getBody().get("code").asString()).isEqualTo("payment_not_held");
+        assertThat(late.getBody().get("detail").asString())
+                .isEqualTo("The payment is no longer held, so its money can no longer be used or refunded here.");
         assertThat(receiptRow(receipt).get("status")).isEqualTo("open");
         assertThat(repayments(target)).isEmpty();
     }
@@ -1380,6 +1391,10 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         ResponseEntity<JsonNode> stale = decide(first, "approve");
         assertThat(stale.getStatusCode().value()).as("%s", stale.getBody()).isEqualTo(422);
         assertThat(stale.getBody().get("code").asString()).isEqualTo("subject_changed");
+        // Issue #1835: the payment system asked, so there is nobody to send it again.
+        assertThat(stale.getBody().get("detail").asString())
+                .isEqualTo(
+                        "The payment or its account changed after approval was asked for, so the request was not carried out.");
         assertThat(row(intent).get("status")).isEqualTo("reversed_pending_review");
         reportReversed(intent);
         List<Map<String, Object>> requests = reversalRequests(intent);
@@ -1652,6 +1667,8 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         ResponseEntity<JsonNode> r = decide(approval, "approve");
         assertThat(r.getStatusCode().value()).as("%s", r.getBody()).isEqualTo(409);
         assertThat(r.getBody().get("code").asString()).isEqualTo("receipt_changed");
+        assertThat(r.getBody().get("detail").asString())
+                .isEqualTo("The amount or currency is not the one this request was made for.");
         assertThat(receiptRow(receipt).get("status")).isEqualTo("open");
         assertThat(unallocatedLiability()).isEqualTo(520_000);
     }
@@ -2063,7 +2080,10 @@ class UnallocatedReceiptsIT extends LoanFixtures {
         assertThat(row(intent).get("refusal_code")).isNull();
         Map<String, Object> request = reversalRequests(intent).getFirst();
         assertThat(request.get("status")).isEqualTo("stale");
-        assertThat(request.get("decision_note").toString()).contains("completed again");
+        assertThat(request.get("decision_note").toString())
+                .isEqualTo(
+                        "The payment provider now reports this payment as completed, so it was not reversed. Nothing was"
+                                + " changed.");
         assertThat(counterToday("completed_after_reversal")).as("counted once").isEqualTo(counted + 1);
         // The checker can no longer approve it, and nothing moves.
         assertThat(decide(approval, "approve").getStatusCode().value()).isEqualTo(409);

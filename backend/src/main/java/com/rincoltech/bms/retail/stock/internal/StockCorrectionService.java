@@ -3,7 +3,6 @@ package com.rincoltech.bms.retail.stock.internal;
 import com.rincoltech.bms.core.approvals.ApprovalWaiting;
 import com.rincoltech.bms.core.approvals.Approvals;
 import com.rincoltech.bms.core.approvals.Approvals.ActionRequest;
-import com.rincoltech.bms.core.approvals.RequestSupersededException;
 import com.rincoltech.bms.core.audit.AuditLog;
 import com.rincoltech.bms.core.ledger.LedgerPosting.PostedEntry;
 import com.rincoltech.bms.core.operations.Idempotency;
@@ -216,24 +215,7 @@ class StockCorrectionService {
      * becomes stale with the reason, as a direct correction would get 409 {@code stock_moved}.
      */
     void correctApproved(UUID id, UUID branch, CorrectionRequest r, UUID makerId) {
-        Checked c;
-        try {
-            c = check(branch, r);
-        } catch (RequestSupersededException e) {
-            throw e;
-        } catch (ApiException e) {
-            // The one stale policy (ADR-091): any refusal (the quantity moved, the branch no longer stocks) goes stale
-            // with it.
-            if (!e.status().is4xxClientError()) {
-                throw e;
-            }
-            throw new RequestSupersededException(
-                    e.code(),
-                    e.title(),
-                    "The correction can no longer be made as it was asked for: " + e.getMessage(),
-                    e.extensions());
-        }
-        write(id, branch, r, c, makerId);
+        write(id, branch, r, check(branch, r), makerId);
     }
 
     private Checked check(UUID branch, CorrectionRequest r) {
@@ -249,32 +231,40 @@ class StockCorrectionService {
         BigDecimal old = ledger.lock(branch, product.id());
         if (old.compareTo(r.expectedQty()) != 0) {
             throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "stock_moved",
-                    "Stock moved",
-                    "The quantity changed while you were typing: it is " + plain(old) + " " + product.unit()
-                            + " now, not " + plain(r.expectedQty())
-                            + ". Look at the list again and type the right quantity.",
-                    List.of(),
-                    // Issue #370: the quantity now, so the form shows it at once instead of the one it was opened with.
-                    Map.of("current_qty", Quantities.format(old)));
+                            HttpStatus.CONFLICT,
+                            "stock_moved",
+                            "Stock moved",
+                            "The quantity changed while you were typing: it is " + plain(old) + " " + product.unit()
+                                    + " now, not " + plain(r.expectedQty())
+                                    + ". Look at the list again and type the right quantity.",
+                            List.of(),
+                            // Issue #370: the quantity now, so the form shows it at once instead of the one it was
+                            // opened with.
+                            Map.of("current_qty", Quantities.format(old)))
+                    .withFact("The quantity of " + product.description() + " is " + plain(old) + " " + product.unit()
+                            + " now, not " + plain(r.expectedQty()) + ".");
         }
         // A stock-take that is not committed yet measures its variance from the shelf as it stood when it was made, so
         // a correction now would be counted a second time when it is committed.
         if (repo.draftStocktakeCovers(branch, product.id())) {
             throw new ApiException(
-                    HttpStatus.CONFLICT,
-                    "stocktake_in_progress",
-                    "Stock count in progress",
-                    "A stock count of this branch that counts " + product.description()
-                            + " is not committed yet. Open Count stock and tap Commit the count first, then correct"
-                            + " the quantity.");
+                            HttpStatus.CONFLICT,
+                            "stocktake_in_progress",
+                            "Stock count in progress",
+                            "A stock count of this branch that counts " + product.description()
+                                    + " is not committed yet. Open Count stock and tap Commit the count first, then correct"
+                                    + " the quantity.")
+                    .withFact("A stock count of this branch that counts " + product.description()
+                            + " is not committed yet.");
         }
         BigDecimal difference = r.newQty().subtract(old);
         if (difference.signum() == 0) {
             throw ApiException.rule(
-                    "quantity_unchanged",
-                    "The quantity is " + plain(old) + " " + product.unit() + " already. Type the right quantity.");
+                            "quantity_unchanged",
+                            "The quantity is " + plain(old) + " " + product.unit()
+                                    + " already. Type the right quantity.")
+                    .withFact("The quantity of " + product.description() + " is " + plain(old) + " " + product.unit()
+                            + " already.");
         }
         // ADR-079: a correction moves stock at the branch's average, so the average stays as it is.
         // It is read under the balance lock taken above (ledger.lock): no delivery can change it first.

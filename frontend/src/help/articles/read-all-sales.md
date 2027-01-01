@@ -25,6 +25,6 @@ All sales opens on this week: the total at the top, then today's sales, then eac
 
 > To see every item sold in the days shown, one line each with how many were sold, the amount and the profit, tap **Day by day** and choose **All items**. The big amount stays the same as on the days. Every item is there, so the item search is not offered on this view. To see one person's sales only, tap **Filter** and choose them under **Salesperson**.
 
-> When something was sold at a price list in these days, **Sold as** shows what went at your normal prices, **Retail**, and what went at each list, such as **Wholesale**, with the profit of each. Tap one to see its items. Together they make the big amount. A sale with both kinds counts in both rows. An item the list has no price for counts as Retail, also in a wholesale sale. In the list of sales, the small word **Wholesale** marks a sale at that list.
+> When something was sold at a price list in these days, **Sold as** shows what went at your normal prices, **Retail**, and what went at each list, such as **Wholesale**, with the profit of each. Tap one to see its items. Together they make the big amount. A sale with both kinds counts in both rows. A customer's order counts by the prices it was taken at. An item the list has no price for counts as Retail, also in a wholesale sale. In the list of sales, the small word **Wholesale** marks a sale at that list.
 
 > The profit and the share show only to someone who may see profit. Who sold shows only to someone who sees every seller's sales.

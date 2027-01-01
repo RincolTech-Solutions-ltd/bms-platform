@@ -712,7 +712,11 @@ describe('Fix while the page of the form is open and something else stands in th
       it('a repayment, by someone who may enter earlier days: the old day is asked a reason, as for a new one, and today needs none', async () => {
         const phone = phoneOf(true);
         const { what, at } = EACH[2]!;
+        // Chosen by somebody. Of an entry that does not say so, a day that was today as it was made counts as chosen by nobody (third review of #1843).
         await refusedFor(phone, what, OLD);
+        const [waits] = phone.items();
+        await phone.store.putItem({ ...waits!, entry: { ...waits!.entry!, fix: { ...waits!.entry!.fix!, dayChosen: true } } });
+        await act(() => phone.engine.load());
         open(phone, at(), branch, undefined, what.to);
         await fixOf('k-wait');
         expect(await note()).toContain('It will be dated 7 Dec. Check the date before you save it.');

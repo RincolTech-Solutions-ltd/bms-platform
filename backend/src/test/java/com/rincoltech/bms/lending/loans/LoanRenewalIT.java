@@ -889,4 +889,76 @@ class LoanRenewalIT extends LoanFixtures {
                 LOAN_CHANGED, old, asked.getBody().get("approval_request_id").asString(), manager, managerPerms);
         assertThat(get(LOANS + "/" + old).get("status").asString()).isEqualTo("active");
     }
+
+    /**
+     * Third review of #1840: a renewal takes its money when it is asked for, so a request that is closed did do something. Both
+     * people read that the loan was not renewed and what stays recorded, and nobody is told to send it again.
+     */
+    @Test
+    void aClosedRenewalSaysWhatWasTakenStaysAndInvitesNothing() throws Exception {
+        String old = activeLoan(bulletProduct("RNWTOOK", Map.of("fee_minor", 20_000)), 32);
+        String approval = asked(renew(old, cashier, cashierPerms, 100_000L, null));
+        staleBehind(LOAN_CHANGED, old, approval, manager, managerPerms);
+        assertThat(closedReason(approval))
+                .isEqualTo("The loan changed after approval was asked for, so it was not renewed."
+                        + " The repayment and the renewal fee already taken stay recorded on the loan.");
+        assertThat(txnOf(old, "repayment").get("amount_minor").asLong()).isEqualTo(100_000);
+        assertThat(heldOn(old)).isEqualTo(20_000);
+
+        // The checker of a second one, with the fee of the first still held and nothing collected, reads only that.
+        String second = asked(renew(old, cashier, cashierPerms, null, null));
+        TestDatabase.owner()
+                .sql("UPDATE lending_loans SET version = version + 1 WHERE id = ?::uuid")
+                .param(old)
+                .update();
+        ResponseEntity<JsonNode> decided = approve(second);
+        assertThat(decided.getBody().get("code").asString()).isEqualTo("subject_changed");
+        assertThat(decided.getBody().get("detail").asString())
+                .isEqualTo("The loan changed after approval was asked for, so it was not renewed."
+                        + " The renewal fee already taken stays recorded on the loan.");
+    }
+
+    /** The repayment taken with the request was reversed since: then it does not stay, and is not said to. */
+    @Test
+    void aClosedRenewalDoesNotClaimARepaymentThatWasReversed() {
+        String old = activeLoan(bulletProduct("RNWBACK", null), 33);
+        String approval = asked(renew(old, cashier, cashierPerms, 100_000L, null));
+        String reversal = asked(send(
+                HttpMethod.POST,
+                LOANS + "/" + old + "/transactions/"
+                        + txnOf(old, "repayment").get("id").asString() + "/reverse",
+                withKey(as(cashier, cashierPerms, "*", null)),
+                Map.of("reason", "Test keying error")));
+        ResponseEntity<JsonNode> reversed = approve(reversal);
+        assertThat(reversed.getStatusCode()).as("%s", reversed.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(approve(approval).getBody().get("code").asString()).isEqualTo("subject_changed");
+        assertThat(closedReason(approval))
+                .isEqualTo("The loan changed after approval was asked for, so it was not renewed.");
+    }
+
+    private static String asked(ResponseEntity<JsonNode> r) {
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        return r.getBody().get("approval_request_id").asString();
+    }
+
+    private ResponseEntity<JsonNode> approve(String approval) {
+        return send(
+                HttpMethod.POST,
+                "/api/v1/approvals/" + approval + "/approve",
+                as(manager, managerPerms, "*", null),
+                Map.of("note", "Checked"));
+    }
+
+    /** What the cashier, who asked, reads of the request. */
+    private String closedReason(String approval) {
+        ResponseEntity<JsonNode> r =
+                send(HttpMethod.GET, "/api/v1/approvals/closed", as(cashier, cashierPerms, "*", null), null);
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.OK);
+        for (JsonNode item : r.getBody().get("items")) {
+            if (item.get("id").asString().equals(approval)) {
+                return item.get("decision_note").asString();
+            }
+        }
+        throw new AssertionError("not among the closed ones: " + r.getBody());
+    }
 }

@@ -21,6 +21,8 @@ import { ListFoot, ListPending, RecordHeader, RecordLines, chipsFor } from './ph
 const STATUSES: { value: string; label: string }[] = [
   { value: '', label: 'All' },
   { value: 'draft', label: 'Draft' },
+  // A draft sent to a second person: a state of its own, which Draft leaves out (issue #1835).
+  { value: 'waits_for_approval', label: 'Waits for approval' },
   { value: 'sent', label: 'Sent' },
   { value: 'partly_received', label: 'Partly received' },
   { value: 'received', label: 'Received' },

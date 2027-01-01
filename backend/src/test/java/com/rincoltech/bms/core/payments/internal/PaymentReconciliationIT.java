@@ -963,6 +963,14 @@ class PaymentReconciliationIT extends LoanFixtures {
                 Map.of("note", "Checked"));
         assertThat(ok.getStatusCode().value()).as("%s", ok.getBody()).isEqualTo(409);
         assertThat(ok.getBody().get("code").asString()).isEqualTo("fee_already_posted");
+        // Issue #1835: whoever asked reads that it was posted already, and nothing that invites a second one.
+        JsonNode closed = send(
+                        HttpMethod.GET, "/api/v1/approvals/closed", as(accountant, accountantPerms(), "*", null), null)
+                .getBody()
+                .get("items");
+        assertThat(closed).hasSize(1);
+        assertThat(closed.get(0).get("decision_note").asString())
+                .isEqualTo("The fee of this payment was already posted from a different statement line.");
         assertThat(TestDatabase.owner()
                         .sql("SELECT status FROM approval_requests WHERE id = ?")
                         .param(UUID.fromString(approval))

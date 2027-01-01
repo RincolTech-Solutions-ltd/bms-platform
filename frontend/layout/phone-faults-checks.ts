@@ -10,6 +10,7 @@ interface Shop {
     changeCapabilities: (change: Record<string, boolean>, version: number) => Promise<unknown>;
     listSuppliers: () => Promise<{ id?: string }[]>;
     listProducts: (query: object) => Promise<{ id?: string; description?: string }[]>;
+    listGoodsReceipts: (query: object) => Promise<{ items: object[] }>;
     createPurchaseOrder: (order: object, key: string) => Promise<{ id?: string }>;
   };
 }
@@ -115,6 +116,28 @@ export async function waitingOrder(page: Page, base: string, theme: string): Pro
   await page.getByText('Cancelled', { exact: true }).waitFor();
   if (await stays.count() > 0) wrong.push('a cancelled order still says that it waits');
   return wrong;
+}
+
+/** A delivery that waits for its costs (issue #1835): "Held, not costed" and the number are whole and leave the supplier's name a part that can be read. */
+export async function heldDelivery(page: Page, base: string, theme: string): Promise<string[]> {
+  await openShop(page, base, '/staff/retail/purchase-orders', theme);
+  await page.evaluate(async () => {
+    const { shopApi } = window as unknown as Shop;
+    await shopApi.changeCapabilities({ purchasing: true }, (await shopApi.capabilities()).version);
+    shopApi.listGoodsReceipts = () => Promise.resolve({ items: [{ id: 'held', receipt_no: 'GRTOWN-000001', status: 'posted', held_for_costing: true, supplier_name: 'Test Supplier of Cables and Lights 02', order_no: 'POTOWN-000001', received_on: '2026-12-21', total_minor: 145_000 }] });
+    await (window as unknown as Shop).appRouter.navigate({ to: '/staff/retail/goods-received' });
+  });
+  await page.locator('.record-flag').waitFor();
+  return page.evaluate(() => {
+    const [name, note] = [document.querySelector('.record-name') as Element, document.querySelector('.record-note') as Element];
+    const [a, b] = [name.getBoundingClientRect(), note.getBoundingClientRect()];
+    const wrong: string[] = [];
+    if (a.width < 95) wrong.push(`the supplier's name has ${Math.round(a.width)}px`);
+    if (a.right > b.left + 1 && a.bottom > b.top + 1) wrong.push('the name runs into the number');
+    const line = (document.querySelector('.record-title') as Element).getBoundingClientRect();
+    if (b.left < line.left - 1 || b.right > line.right + 1) wrong.push('the number and its word are cut');
+    return wrong;
+  });
 }
 
 /** Puts the shop's first item on the form by its search. */
