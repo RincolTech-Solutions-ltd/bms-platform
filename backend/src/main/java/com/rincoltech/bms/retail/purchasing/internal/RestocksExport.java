@@ -9,6 +9,7 @@ import com.rincoltech.bms.core.reporting.ScreenExport;
 import com.rincoltech.bms.core.reporting.ScreenExports;
 import com.rincoltech.bms.core.reporting.ShopColumns;
 import com.rincoltech.bms.core.tenancy.CurrentTenant;
+import com.rincoltech.bms.kernel.ApiException;
 import com.rincoltech.bms.kernel.BusinessClock;
 import com.rincoltech.bms.kernel.CurrentPrincipal;
 import com.rincoltech.bms.kernel.Principal;
@@ -20,6 +21,7 @@ import com.rincoltech.bms.retail.stock.RetailBranchContext;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,13 +47,18 @@ class RestocksExport implements ScreenExport {
     static final Map<String, String> PAID_BY =
             Map.of("cash", "Cash", "mobile_money", "Mobile money", "bank", "Bank", "credit", "On credit");
 
+    /** Issue #1881: one purchase only, in a file for staff. */
+    static final String PURCHASE = "purchase_id";
+
     private final PurchasingRepository repo;
     private final RetailBranchContext branches;
     private final CurrentTenant tenant;
     private final BusinessClock clock;
+    private final StaffPurchases staffFile;
 
     RestocksExport(PurchasingRepository repo, RetailBranchContext branches, CurrentTenant tenant, BusinessClock clock) {
         this.repo = repo;
+        this.staffFile = new StaffPurchases(repo);
         this.branches = branches;
         this.tenant = tenant;
         this.clock = clock;
@@ -87,8 +94,10 @@ class RestocksExport implements ScreenExport {
         return ScreenExports.common(
                 List.of(),
                 true,
-                List.of(new Param(
-                        STATUS, "enum", false, "Not voided or voided; every purchase when absent.", STATUSES)));
+                List.of(
+                        new Param(STATUS, "enum", false, "Not voided or voided; every purchase when absent.", STATUSES),
+                        ScreenExports.forStaffParam(),
+                        new Param(PURCHASE, "text", false, "One purchase only, for staff (Send to staff).")));
     }
 
     @Override
@@ -101,10 +110,32 @@ class RestocksExport implements ScreenExport {
         if (from != null && to != null && from.isAfter(to)) {
             throw ReportParams.invalid(ScreenExports.FROM, "from is after to.");
         }
+        // JUSTIFICATION-A3: issue #1881's two parameters, for staff and one purchase, each frozen and checked at the request.
+        boolean staff = ScreenExports.forStaff(params);
+        UUID purchaseId = purchaseOf(params);
+        if (purchaseId != null && !staff) {
+            throw ReportParams.invalid(PURCHASE, "One purchase is sent for staff only.");
+        }
         LocalDate today = clock.today(tenant.profile().timezone());
         Map<String, Object> normal = new LinkedHashMap<>();
         Map<String, Object> scope = new LinkedHashMap<>();
-        PurchaseExports.freeze(principal, branches, asked, normal, scope, from, to, today);
+        List<UUID> filter = PurchaseExports.freeze(principal, branches, asked, normal, scope, from, to, today);
+        if (purchaseId != null) {
+            // As the purchase's own page reads it: the caller's shops, and their own purchases without profit read.
+            UUID own = PurchaseExports.own(new Prepared(normal, scope, today));
+            Purchase one = repo.find(purchaseId, filter)
+                    .filter(p -> own == null || own.equals(p.createdBy()))
+                    .orElseThrow(ApiException::notFound);
+            normal.put(PURCHASE, purchaseId.toString());
+            normal.put(
+                    ScreenExports.PERIOD,
+                    ("Purchase " + PurchaseExports.nonNull(one.purchaseNo())).strip() + " "
+                            + ScreenExports.day(one.purchasedOn()));
+        }
+        if (staff) {
+            normal.put(ScreenExports.FOR_STAFF, "true");
+        }
+        scope.put(ScreenExports.FOR_STAFF, staff);
         if (from != null) {
             normal.put(ScreenExports.FROM, from.toString());
         }
@@ -124,7 +155,9 @@ class RestocksExport implements ScreenExport {
 
     @Override
     public Map<String, Object> dedupeScope(Prepared run) {
-        return PurchaseExports.dedupe(run);
+        Map<String, Object> out = PurchaseExports.dedupe(run);
+        out.put(ScreenExports.FOR_STAFF, run.scope().get(ScreenExports.FOR_STAFF));
+        return out;
     }
 
     @Override
@@ -141,6 +174,20 @@ class RestocksExport implements ScreenExport {
         LocalDate to = date(p.get(ScreenExports.TO));
         String status = (String) p.get(STATUS);
         UUID own = PurchaseExports.own(run);
+        if (Boolean.TRUE.equals(run.scope().get(ScreenExports.FOR_STAFF))) {
+            out.note(ScreenExports.STAFF_NOTE);
+            UUID one = purchaseOf(p);
+            if (one != null) {
+                List<Purchase> only = repo.find(one, filter)
+                        .filter(x -> own == null || own.equals(x.createdBy()))
+                        .map(List::of)
+                        .orElse(List.of());
+                staffFile.write(out, run, only);
+            } else {
+                staffFile.write(out, run, everyPurchase(out, filter, from, to, status, own));
+            }
+            return;
+        }
 
         // The report output streams one table at a time, so the restocks are read twice: once for their own sheet and
         // its total, once for their lines.
@@ -292,6 +339,28 @@ class RestocksExport implements ScreenExport {
             }
             after = page.getLast().createdAt();
             afterId = page.getLast().id();
+        }
+    }
+
+    // JUSTIFICATION-A3: issue #1881's reads for the file for staff: every purchase of the file, and the one asked for.
+    /** Every restock of the file, oldest first, for the file for staff. */
+    private List<Purchase> everyPurchase(
+            ReportOutput out, List<UUID> filter, LocalDate from, LocalDate to, String status, UUID own) {
+        List<Purchase> all = new ArrayList<>();
+        pages(out, filter, from, to, status, own, all::addAll);
+        return all;
+    }
+
+    /** The one purchase asked for, or null. */
+    static UUID purchaseOf(Map<String, Object> params) {
+        Object v = params.get(PURCHASE);
+        if (v == null || String.valueOf(v).isBlank()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(String.valueOf(v).strip());
+        } catch (IllegalArgumentException e) {
+            throw ReportParams.invalid(PURCHASE, "Give an id.");
         }
     }
 

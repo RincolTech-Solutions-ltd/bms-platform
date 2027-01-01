@@ -35,6 +35,7 @@ import { WORDS } from '../../../app/glossary';
 import { ReportTool, ReportToolsSlot } from '../../../app/ui/PeriodPicker';
 import { DaysOrSteps } from './shop-rail';
 import { ExportButton } from '../../../app/ui/ExportButton';
+import { SendToStaff } from './send-to-staff';
 import { Hint } from '../../../app/ui/Hint';
 import { useNavigateHere } from '../../../app/ui/still-here';
 
@@ -152,6 +153,8 @@ export function RestockCard({ purchase, supplier, onDone }: { purchase: Purchase
         </table></div>
       )}
       {worth === null && <p className="hint" data-testid="unpriced-note">Some items have no selling price yet.</p>}
+      {/* Issue #1881: the items, quantities and selling prices of this purchase as a PDF for the staff, no buying price. */}
+      {!voided && holdsAt(me, PURCHASE_CREATE, undefined) && <OnlineOnly what="Sending a purchase to staff"><SendToStaff purchase={purchase} /></OnlineOnly>}
       <ReceiptPhoto kind="delivery" recordId={purchase.id} has={purchase.has_receipt_photo} canAdd={!voided && holdsAt(me, PURCHASE_CREATE, undefined)} />
       {!voided && mayVoid && (
         <OnlineOnly what="Changing or correcting a saved delivery">
@@ -284,7 +287,8 @@ export function RestocksPage() {
   return (
     <Gate screen="restock" title={WORDS.pastPurchases} head={<>{!(plain && everyDay) && <PeriodButton from={from} to={to} named={name} openStart tour="restocks-filters" onChange={set} />}<ReportToolsSlot /></>}>
       {/* Issue #1321 (ADR-196): the days, shop and status on screen, every purchase and line. */}
-      <ExportButton exportKey="retail.export.restocks" what="the purchases on screen" params={{ branch_id: branchId ? [branchId] : undefined, from, to, status: only }} />
+      {/* Issue #1881: everyone who may export it gets the buying prices, so For staff is offered to all. */}
+      <ExportButton exportKey="retail.export.restocks" what="the purchases on screen" staff params={{ branch_id: branchId ? [branchId] : undefined, from, to, status: only }} />
       {/* Issue #1873: one button with words beside the days, By shop (By year with one shop) on the days and By day on the steps, one tap
           each way. It stays with nothing bought in the days chosen: the steps count every day, and on them it is the way back. */}
       <ReportTool><DaysOrSteps days={!steps} first={firstStep} onChange={choose} /></ReportTool>

@@ -45,7 +45,28 @@ public final class ScreenExports {
     public static final String PERIOD = "period";
     public static final String EXPORTED_ON = "exported_on";
 
-    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+    // JUSTIFICATION-A3: issue #1881 adds one shared parameter to the common ones of every Export; this is its one home.
+    /** Issue #1881: "true" makes the file as for a person who may see no buying price, cost or profit. */
+    public static final String FOR_STAFF = "for_staff";
+
+    /** The line a file for staff prints first with its parameters. */
+    public static final String STAFF_NOTE = "For staff: this file leaves out buying prices, costs and profit.";
+
+    public static Param forStaffParam() {
+        return new Param(FOR_STAFF, "enum", false, "true for a file to send to staff.", List.of("true", "false"));
+    }
+
+    /** Whether the request, or a run's normalised parameters, asks for a file for staff. */
+    public static boolean forStaff(Map<String, Object> params) {
+        return "true".equals(ReportParams.choice(params, FOR_STAFF, List.of("true", "false"), "false"));
+    }
+
+    /** The report's name as the title and the file name say it: {@code Sales for staff} for a file for staff. */
+    public static String reportWords(String report, Map<String, Object> params) {
+        return params != null && forStaff(params) ? report + " for staff" : report;
+    }
+
+    private static final DateTimeFormatter DAY =DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH);
 
     /** The longest file name, extension excluded: well inside what Windows, iOS and Android accept. */

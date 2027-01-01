@@ -543,7 +543,7 @@ class RunExecutor {
     private Rendered render(Run run, ReportDefinition def, Spool spool, Queried q, RunGuard guard) {
         Instant made = clock.now();
         Header header = new Header(
-                def.key(), def.title(), run.params(), run.asOf(), q.snapshotAt(), made, q.currency(), q.notes());
+                def.key(), def.title(run.params()), run.params(), run.asOf(), q.snapshotAt(), made, q.currency(), q.notes());
         long sizeCap = Math.min(run.sizeCapBytes(), limits.maxFileBytes);
         Path target = spool.dir().resolve("output");
         Rendered rendered = switch (run.format()) {

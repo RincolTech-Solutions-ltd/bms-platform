@@ -89,4 +89,17 @@ class ScreenExportsTest {
         assertThat(ScreenExports.periodKey("month", "2026-12-01")).isEqualTo("Dec 2026");
         assertThat(ScreenExports.periodKey("day", "2026-12-14")).isEqualTo("14 Dec 2026");
     }
+
+    @Test
+    void aFileForStaffSaysSoAfterItsReportName() {
+        // Issue #1881: the title and the file name of a file made for staff.
+        assertThat(ScreenExports.reportWords("Sales", java.util.Map.of("for_staff", "true")))
+                .isEqualTo("Sales for staff");
+        assertThat(ScreenExports.reportWords("Sales", java.util.Map.of())).isEqualTo("Sales");
+        assertThat(ScreenExports.reportWords("Sales", java.util.Map.of("for_staff", "false")))
+                .isEqualTo("Sales");
+        assertThat(ScreenExports.forStaff(java.util.Map.of("for_staff", true))).isTrue();
+        assertThat(ScreenExports.fileName("Mango Tree Shop", "Sales for staff", "Shop A", "2026", TODAY, "pdf"))
+                .isEqualTo("Mango Tree Shop Sales for staff Shop A 2026 (exported 18 Dec 2026).pdf");
+    }
 }

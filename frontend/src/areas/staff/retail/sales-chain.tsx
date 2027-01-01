@@ -128,6 +128,8 @@ export interface SalesExportSpec {
   key: string;
   what: string;
   params: (level: ChainLevel | undefined, sel: Selection) => Record<string, unknown>;
+  /** Offer For staff in the sheet (issue #1881). */
+  staff?: boolean;
 }
 
 /** Tells the chain where it stands, once per place (issue #1243). */
@@ -202,7 +204,7 @@ export function SalesChain({ range, rootLabel, empty, exporting, ...shared }: Sh
   const [here, setHere] = useState<{ level?: ChainLevel; sel: Selection }>({ level: drawn[0], sel: range });
   return (
     <div data-tour="sales-groups" className="rt-groups">
-      {exporting && <ExportButton exportKey={exporting.key} what={exporting.what} params={exporting.params(here.level, here.sel)} />}
+      {exporting && <ExportButton exportKey={exporting.key} what={exporting.what} staff={exporting.staff} params={exporting.params(here.level, here.sel)} />}
       <DrillTrail
         crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} backButton={false}
       />
