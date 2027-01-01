@@ -743,7 +743,7 @@ const READ_BY_THE_PAGE: Record<string, Record<string, string>> = {
   'areas/staff/insights/page.tsx': { grain: 'a filter', officer: 'a filter', product: 'a filter', range: 'a filter', rows: 'rows to read, no form', tab: 'a tab' },
   'areas/staff/page-menu.tsx': { item: 'which menu to show' },
   'areas/staff/retail/advances.tsx': { advance: 'a record: AdvanceDetail has it as its key, Repay an advance is in RECORD_IN_QUERY', show: 'an old link', tab: 'which list to show', who: 'the person whose advances are listed, no form' },
-  'areas/staff/retail/banking.tsx': { earlier: 'the day up to which cash is not banked, no record' },
+  'areas/staff/retail/banking.tsx': { day: 'a day to look at', earlier: 'the day up to which cash is not banked, no record' },
   'areas/staff/retail/cash-records.tsx': { by: 'how the list is grouped', day: 'a day to look at', on: 'a day to look at', paid: 'a filter: the cash of the drawer alone', record: 'a record: CashRecordView has it as its key' },
   'areas/staff/retail/cash-steps.tsx': { record: 'a record: CashRecordView has it as its key' },
   'areas/staff/retail/cash-summary.tsx': { day: 'a day to look at', days: 'a filter' },

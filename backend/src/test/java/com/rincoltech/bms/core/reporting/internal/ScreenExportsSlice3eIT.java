@@ -247,7 +247,7 @@ class ScreenExportsSlice3eIT extends ScreenExportsItSupport {
         CashbookTestSupport cb = new CashbookTestSupport(http, t);
         UUID item = api.product("SX3EC-01", 600, 1000);
         api.stockUp(t.headOffice(), item, "10");
-        assertThat(api.sell(t.headOffice(), "cash", item, "2").getStatusCode().is2xxSuccessful())
+        assertThat(api.sell(t.headOffice(), "cash", item, "5").getStatusCode().is2xxSuccessful())
                 .isTrue();
         UUID[] drawer = cb.categoryWithItem("Test Transport", "Test Drawer Fuel", false);
         UUID bankItem = RetailTestSupport.id(cb.post(
@@ -258,6 +258,10 @@ class ScreenExportsSlice3eIT extends ScreenExportsItSupport {
                         .getStatusCode()
                         .is2xxSuccessful())
                 .isTrue();
+        // The bank pays only from what was banked.
+        ResponseEntity<JsonNode> toBank = cb.post(
+                "/bankings", Map.of("branch_id", t.headOffice(), "amount_minor", 1_000), CashbookTestSupport.ALL);
+        assertThat(toBank.getStatusCode()).as("%s", toBank.getBody()).isEqualTo(HttpStatus.CREATED);
         Map<String, Object> bank = new LinkedHashMap<>();
         bank.put("branch_id", t.headOffice());
         bank.put("category_id", drawer[0]);
