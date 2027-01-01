@@ -22,7 +22,7 @@ import { keptWords } from '../../../offline/entries';
 import { keptEntries, notInRead, type Read } from '../../../offline/kept-money';
 import { FORM_NOT_HERE, PaymentNotSaved, useNotSaved, withoutChanged } from '../../../offline/not-saved';
 import { beingChanged } from '../../../offline/outbox';
-import { useOutbox } from '../../../offline/offline-context';
+import { useOffline, useOutbox } from '../../../offline/offline-context';
 import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
 import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
@@ -286,7 +286,8 @@ function AccountPayment({ customerId, name, open, read, nothing, onKept, onDone 
 }
 
 /** Without customer accounts the server takes a payment on one sale: the person taps the sale, the oldest first. A lone one is open at once. */
-function SalePayment({ sales, read, nothing, onKept, onDone }: {
+function SalePayment({ customerId, sales, read, nothing, onKept, onDone }: {
+  customerId: string;
   sales: readonly Sale[];
   /** The read the sales came with. */
   read: Read;
@@ -344,13 +345,20 @@ function SalePayment({ sales, read, nothing, onKept, onDone }: {
   const shops = new Set(payable.map((s) => s.branch_id));
   if (sale) {
     const others = payable.some((s) => s.id !== sale.id);
-    const back = () => (tapped !== null ? close() : others ? setLone(null) : onDone());
+    // Back to the sale that opened with the page is back to the same form, so that one is left at once.
+    const back = () => {
+      if (tapped !== null && tapped !== lone) return close();
+      if (!others) return onDone();
+      setLone(null);
+      if (tapped !== null) close();
+    };
     return (
       <>
         <p ref={(el) => { place.current = el; }} tabIndex={-1} data-testid="paying-sale">For {sale.sale_no ? `sale ${sale.sale_no}` : 'the sale'} of {showDate(sale.sale_date)}, {nameOf(sale.branch_id)}.</p>
         <PaymentNotSaved items={ofChosen.filter((i) => beingChanged(i) && !(formHas(i) && i.entry?.fix?.draftName === payDraftOf(me.user_id, sale.id, 'part')))} because={FORM_NOT_HERE} />
         <PayPanel
           key={sale.id} sale={sale} full={false} bar
+          page={{ to: `${CREDIT_SALES}/pay/${customerId}`, search: { sale: sale.id ?? '' } }}
           onDone={back}
           onKept={onKept}
           onFirstTry={() => { sentBefore.current[sale.id ?? ''] = outbox.items.filter((i) => i.state === 'sent').map((i) => i.id); }}
@@ -409,6 +417,9 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
   const accounts = canOpenAccount(me);
   // Fix of a payment on account leads here. There is no form for it while what they owe is not read, or when customer accounts were switched off since (issue #1829).
   const onAccount = useNotSaved((name) => name === `account-payment:${me.user_id ?? ''}:${customerId}`);
+  // So does Fix of a payment on one sale that was taken on this page (issue #1844).
+  const onSales = useNotSaved((_, item) => item.entry?.kind === 'sale-payment' && item.entry.fix?.to === `${CREDIT_SALES}/pay/${customerId}`);
+  const offlineCopy = useOffline()?.catalogue?.customers;
   const balance = useQuery({ queryKey: ['retail', 'account-balance', customerId], queryFn: () => retail.customerBalance(customerId), enabled: allowed });
   const account = useQuery({ queryKey: ['retail', 'account', customerId], queryFn: () => retail.customerAccount(customerId), enabled: allowed && accounts });
   const owingSales = { customerId, paymentMethod: 'credit', status: 'completed', owing: 'open' } as const;
@@ -433,7 +444,8 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
   const ready = !wait && balance.data && listed && (!accounts || account.data);
   const failed = shownError({ data: undefined, error: balance.error ?? (accounts ? account.error : sales.error) });
   const open = balance.data?.open_sales ?? [];
-  const name = account.data?.name ?? items[0]?.buyer_name;
+  // The sales of a customer on the list do not name them. What was read before the server said it here finds them in the phone's own list.
+  const name = account.data?.name ?? balance.data?.customer_name ?? offlineCopy?.find((c) => c.id === customerId)?.name ?? items.find((s) => s.buyer_name)?.buyer_name;
   const fees = balance.data?.delivery_fees_owed_minor ?? 0;
   const ids = open.map((s) => s.sale_id);
   const kept = keptForCustomer(keptEntries(outbox), customerId, ids);
@@ -450,7 +462,7 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
       <PageTitle title="Record payment" />
       {!ready ? (
         <>
-          {(failed || reads.some((r) => nothingSaved(r, offline))) && <PaymentNotSaved items={onAccount} because="It can be put right here once what they owe is read again." />}
+          {(failed || reads.some((r) => nothingSaved(r, offline))) && <PaymentNotSaved items={[...onAccount, ...onSales]} because="It can be put right here once what they owe is read again." />}
           {reads.some((r) => nothingSaved(r, offline)) ? <NothingSaved />
             : failed ? <Problem error={failed} retry={() => reads.forEach((r) => void r.refetch())} />
               : <SkeletonList label="Loading what they owe" />}
@@ -466,8 +478,8 @@ export function CustomerPaymentScreen({ customerId }: { customerId: string }) {
           {sent > 0 && <SentNotRead minor={sent} />}
           {offline && old && <p className="hint" data-testid="saved-since">These figures were loaded earlier. They may owe less now, so check before you take more.</p>}
           {accounts
-            ? <AccountPayment key={customerId} customerId={customerId} name={name} open={open} read={balance} nothing={nothing} onKept={setKeptShown} onDone={leave} />
-            : <><PaymentNotSaved items={onAccount} because="Payments are taken on one sale at a time now. Enter it again on its sale." /><SalePayment key={customerId} sales={items} read={sales} nothing={nothing} onKept={setKeptShown} onDone={leave} /></>}
+            ? <><PaymentNotSaved items={onSales} because="Payments are taken on the customer's account now. Enter it again here." /><AccountPayment key={customerId} customerId={customerId} name={name} open={open} read={balance} nothing={nothing} onKept={setKeptShown} onDone={leave} /></>
+            : <><PaymentNotSaved items={onAccount} because="Payments are taken on one sale at a time now. Enter it again on its sale." /><SalePayment key={customerId} customerId={customerId} sales={items} read={sales} nothing={nothing} onKept={setKeptShown} onDone={leave} /></>}
         </>
       )}
     </main>

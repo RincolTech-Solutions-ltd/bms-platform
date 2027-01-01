@@ -7,6 +7,7 @@ import { CategoryCard, ExpenseLists } from './expense-lists';
 import { ExpenseForm, ExpenseGroups, ExpenseRecords, ExpensesReportScreen } from './expenses';
 import { activeCategories, itemsOf, needsExplanation, planExpense } from './expenses-state';
 import { entryDate } from './cash-state';
+import { dayTitle } from './few-days';
 
 // The report screen's links are drawn as plain anchors here: these tests render with no router.
 vi.mock('@tanstack/react-router', async (original) => {
@@ -175,13 +176,14 @@ describe('expense records, report and lists', () => {
     const out = page('admin', <ExpensesReportScreen />, client);
     const picker = out.indexOf('<button type="button" class="btn-ghost rh-days"');
     const views = out.indexOf('aria-label="Totals"');
-    const year = out.indexOf(`list-row-title">${today.slice(0, 4)}<`);
+    const day = out.indexOf(`list-row-title">${dayTitle(today, { from: daysBefore(today, 29), to: today })}<`);
     // Nothing above the period (issue #1142: the h1 alone); then the one small Totals button, then the drill-down opened at the
-    // top (the years: one shop is chosen at the top of the page, so the shop level is left out), not the newest records.
+    // top (the days, as 30 days are few, issue #1837: one shop is chosen at the top of the page, so the shop level is left out), not the
+    // newest records.
     expect(picker).toBeGreaterThan(-1);
     expect(out.slice(out.indexOf('</h1>') + 5, picker)).not.toMatch(/<(a|button|p|form)\b/);
     expect(views).toBeGreaterThan(picker);
-    expect(year).toBeGreaterThan(views);
+    expect(day).toBeGreaterThan(views);
     // No entry form on the report: the form is on its own page (ADR-169).
     expect(out).not.toContain('<form');
     expect(out).not.toContain('Save expense');

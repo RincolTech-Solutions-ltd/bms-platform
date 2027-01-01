@@ -524,12 +524,12 @@ describe('the past restocks, grouped', () => {
   });
 
   // Issue #1509: Past purchases opens on the purchases of the days chosen; the groups, once chosen, stay as they were.
-  it('opens on its purchases until Grouped is chosen, then stays grouped by shop, year, month and day', async () => {
+  it('opens on its purchases until Grouped is chosen, then stays grouped by shop and day, the last 30 days being few (issue #1837)', async () => {
     show(<RestocksPage />);
     expect(await purchase()).toBeTruthy();
     await viewAs('Grouped');
     await head(/^Test Branch/);
-    expect(asked()[0]).toMatchObject({ chain: ['branch', 'year', 'month', 'day', 'supplier', 'category', 'item'] });
+    expect(asked()[0]).toMatchObject({ chain: ['branch', 'day', 'supplier', 'category', 'item'] });
     cleanup();
     listPurchases.mockClear();
     show(<RestocksPage />);
@@ -540,8 +540,9 @@ describe('the past restocks, grouped', () => {
   it('leaves the shop out with one shop chosen at the top, starting at the years of that shop (issue #1139)', async () => {
     writeView(user, 'restocks', 'grouped');
     show(<RestocksPage />, hq);
+    takeDays('Every day');
     await head(/^2026/);
-    expect(asked()[0]).toMatchObject({ level: 'year', chain: ['year', 'month', 'day', 'supplier', 'category', 'item'], branchId: hq });
+    expect(asked().at(-1)).toMatchObject({ level: 'year', chain: ['year', 'month', 'day', 'supplier', 'category', 'item'], branchId: hq });
     expect(screen.queryAllByRole('button', { name: /^Test Branch/ })).toHaveLength(0);
     // Group by still offers the shop: leaving it out here never drops it from the person's own order.
     await openGroupBy();
@@ -814,7 +815,7 @@ describe('the past restocks, one level at a time', () => {
     show(<RestocksPage />);
     await viewAs('Grouped');
     fireEvent.click(await head(/Test Category Cables/));
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026/));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct/));
     expect(await head(/Test Supplier 01/)).toBeTruthy();
     fireEvent.click(await head(/^All/));
     await waitFor(() => expect(purchasesSummary).toHaveBeenCalledWith(expect.objectContaining({ level: 'item', categoryId: 'c1' })));
@@ -866,12 +867,13 @@ describe('days chosen that leave out the opened period of Past purchases (issue 
     fireEvent.click(await head(new RegExp(`^${last}`)));
     await head(/^Test Supplier 01/);
     takeDays('Today');
-    await head(new RegExp(`^${now}`));
+    // One day has no years to go through (issue #1837): the suppliers of today, in the shop still open.
+    await waitFor(() => expect(asked()).toContainEqual(expect.objectContaining({ level: 'supplier', branchId: expect.any(String), from: today, to: today })));
+    await head(/^Test Supplier 01/);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(crumbs()).toContain('Test Branch');
     expect(crumbs()).not.toContain(last);
     expect(asked().filter((q) => q.from && q.to && q.from > q.to)).toEqual([]);
-    expect(asked()).toContainEqual(expect.objectContaining({ level: 'year', branchId: expect.any(String), from: today, to: today }));
     await waitFor(() => expect(new URLSearchParams(window.location.search).get('drill')).not.toContain(last));
     await waitFor(() => expect((window.history.state as { overlay?: number } | null)?.overlay).toBeUndefined());
     act(() => window.history.back());
@@ -895,7 +897,7 @@ describe('days chosen that leave out the opened period of Past purchases (issue 
     fireEvent.click(await head(/^2025/));
     await head(/^Test Supplier 01/);
     const opened = crumbs();
-    act(() => writeParams({ days: '2026-09-01~2026-09-05' }, true));
+    act(() => writeParams({ days: '2026-08-01~2026-09-05' }, true));
     await head(/^2026/);
     expect(crumbs()).not.toContain('2025');
     act(() => window.history.back());

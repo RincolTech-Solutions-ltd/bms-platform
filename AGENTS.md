@@ -532,6 +532,10 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   locked, so a change being saved is never sent on the old approval. `/staff/approvals#approval-<id>` stands on that request, of any branch (`requestAnchor`, `retail/ui.tsx`).
   With very large text a `LineTable` keeps the price under its quantity. Tests: `RetailTradePurchasingIT`, `purchasing-pages.dom.test.tsx`,
   `approvals.dom.test.tsx`, `layout/phone-faults.layout.test.ts`.
+- **Built (an approval is never carried out on something that changed at that moment, issue #1838, FR-APR-08, ADR-015 addendum):** no migration, no API
+  change. `ApprovalAction.subjectVersion` reads the version under the row's lock, in the order `execute` takes its locks: a new action with a version does
+  the same. Without a lock only where `execute` refuses every such change itself (return void, held payments, actions without a version). Tests: one race
+  of two transactions per kind, `HeldLocks.answeredAfter`.
 - **Built (slow movers on Stock health, issue #414, FR-RET-64):** reports only, no migration, no permission: `slow_movers` in
   `GET /retail/reports/stock-health` (items that sold in the branch in the last 90 days but would take more than the business's
   `slow_mover_months`, default 4, to sell at that pace, or sold under `slow_mover_min_sold`, default 0 meaning off; apart from dead
@@ -1898,6 +1902,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   feature search action; tour `page-credit-collector`). Not built (issue #1183): the evening report's promise lines, the
   reminder on the promise day, a Luganda reminder, the lending side. Tests: `RetailCreditCollectorIT`, `CollectorRulesTest`,
   `RlsIsolationIT`, `credit-collector.test.ts`, `credit-collector.dom.test.tsx`, `tours-retail-reports.test.tsx`.
+- **Built (few days are the days themselves, issue #1837, ADR-168 as amended, FR-RET-99):** frontend only. With at most 31 days chosen a list
+  by levels draws the day where the year stood, no year and no month; one day chosen has no step for it; longer days keep the levels.
+  `retail/few-days.ts` holds the rule (`spanOf`, `levelsFor`, `fitPath`, which reads a place written for other days); `ListChain` and
+  `SalesChain` apply it, so a page passes its whole order and its days. `drill-path.ts` holds the pure path rules of `drill-ui.tsx`.
+  Tests: `few-days.test.ts`, `few-days.dom.test.tsx`.
 - **Built (the Cash summary drills like the other reports, issue #1164, ADR-168 as amended, FR-RET-27, FR-RET-31):** no migration, no
   permission. `GET /retail/reports/cash/daily` adds `banking_flag` per day (the banking report's `CashFlag` with the tenant
   tolerance, profit readers only) and `banking_difference_minor` beside it (the banking report's own difference, so the page never

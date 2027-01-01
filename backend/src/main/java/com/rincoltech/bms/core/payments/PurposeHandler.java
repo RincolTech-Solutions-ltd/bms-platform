@@ -51,9 +51,10 @@ public interface PurposeHandler {
 
     /**
      * The version of the subject that holds the money a transaction booked (a loan's, an account's), compared on approval so a
-     * reversal request is stale (FR-APR-08) when anything moved on the subject since it was raised. Empty: unknown.
+     * reversal request is stale (FR-APR-08) when anything moved on the subject since it was raised. {@code lock}: read under the subject's own
+     * lock, which the approval holds until it ends (issue #1838). Empty: unknown.
      */
-    default java.util.Optional<Integer> subjectVersionOfTransaction(UUID transactionId) {
+    default java.util.Optional<Integer> subjectVersionOfTransaction(UUID transactionId, boolean lock) {
         return java.util.Optional.empty();
     }
 

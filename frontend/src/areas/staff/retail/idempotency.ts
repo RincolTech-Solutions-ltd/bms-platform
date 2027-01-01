@@ -157,6 +157,11 @@ export function useWhenRestored(mine: string | undefined | ((name: string) => bo
   }, []);
 }
 
+/** How many forms of each name are on the screen. */
+const openForms = new Map<string, number>();
+/** A form of this name is on the screen: what Fix puts back is read there (issue #1844). */
+export const formOpen = (name: string): boolean => (openForms.get(name) ?? 0) > 0;
+
 /** The form that has each key, so the parts it draws with its key find what went from it earlier. */
 const formOf = new Map<string, string>();
 export const formNameOf = (key: string): string | undefined => formOf.get(key);
@@ -286,6 +291,10 @@ export function usePersistedDraft<T>(
   formOf.set(saved.key, name);
   const current = useRef(saved);
   current.current = saved;
+  useEffect(() => {
+    openForms.set(name, (openForms.get(name) ?? 0) + 1);
+    return () => void openForms.set(name, (openForms.get(name) ?? 1) - 1);
+  }, [name]);
   const done = useRef(false);
   const [finished, setFinished] = useState(false);
   const changed = useMemo(() => JSON.stringify(saved.draft) !== JSON.stringify(blank), [saved.draft, blank]);

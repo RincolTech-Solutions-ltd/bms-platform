@@ -6,14 +6,16 @@ import { ExportButton } from '../../../app/ui/ExportButton';
 import { SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import {
-  ALL_LEVELS, LEVEL_PLURALS, emptyChainWords, isTimeLevel, outsideDays, overLines, pathKey, periodOf, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
+  ALL_LEVELS, LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, periodOf, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
   type ChainLevel, type ChainList, type OpenGroups, type Selection,
 } from './sales-chain-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, LevelSearch, clearDrillPath, filterByTitle, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath,
+  ALL_KEY, DayShortcuts, DrillTrail, LevelSearch, clearDrillPath, filterByTitle, fittedView, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath, type Fit,
 } from './drill-ui';
+import { fitPath, levelsFor, spanOf } from './few-days';
+import { searchTitle, timeTitle } from './list-chain';
 import { heldWhile } from './held-answer';
-import { periodTitle, salesWord, shareOf } from './sales-grouped-state';
+import { salesWord, shareOf } from './sales-grouped-state';
 import { Problem, money } from './ui';
 import { TAG_WORDS, marginPercent, marginTags, marginWords, sortByMargin, type MarginFigures, type MarginSort } from './sales-margin-state';
 import { NothingSaved, nothingSaved, shownError, useReportOffline } from '../../../offline/saved-report';
@@ -32,6 +34,8 @@ import { showRange } from '../../../app/ui/PeriodPicker';
 
 /** The list's own filters, passed on to every level. */
 export type ChainFilter = Omit<SalesSummaryQuery, 'level' | 'chain' | 'from' | 'to' | 'sellerId' | 'categoryId' | 'itemId' | 'offset' | 'signal'>;
+
+const whole: Fit = (open) => open;
 
 /** The chain this user chose and the groups that are open; changing the chain closes everything. */
 export function useChainView(user: string, list: ChainList, initialOpen?: OpenGroups) {
@@ -61,20 +65,22 @@ export function useChainView(user: string, list: ChainList, initialOpen?: OpenGr
       persists.current = true;
     },
     open,
-    toggle: (key: string, label: string) => {
+    toggle: (key: string, label: string, fit: Fit = whole) => {
       persists.current = true;
-      drill.go((o) => toggleGroup(o, key, label));
+      drill.go((o) => toggleGroup(fit(o), key, label));
     },
-    shut: (key: string) => {
+    shut: (key: string, fit: Fit = whole) => {
       persists.current = true;
-      drill.go((o) => shutGroup(o, key));
+      drill.go((o) => shutGroup(fit(o), key));
     },
     shutAll: () => {
       persists.current = true;
       drill.go(() => new Map());
     },
     /** Cuts the open path back above `key` in place: a choice the list no longer has (useMissingChoice). */
-    trim: (key: string) => drill.swap((o) => shutGroup(o, key)),
+    trim: (key: string, fit: Fit = whole) => drill.swap((o) => shutGroup(fit(o), key)),
+    /** Keeps the address and Back to what the days chosen draw (issues #1816, #1837). */
+    within: drill.within,
   };
 }
 export type ChainView = ReturnType<typeof useChainView>;
@@ -170,22 +176,24 @@ export function GroupTrail({ view, rootLabel }: { view: Pick<ChainView, 'open' |
 }
 
 export function SalesChain({ range, rootLabel, empty, exporting, ...shared }: Shared & { range: Selection; rootLabel: string; empty?: ReactNode; exporting?: SalesExportSpec }) {
-  // Issue #1758: other days were chosen and the opened year, month or day has none of them. It is closed at once, so the list of the new
-  // days is asked for and never days that end before they start; then the address is put right in place, so Back is still one step.
-  const outside = outsideDays(shared.view.open, range);
-  const view = outside === undefined ? shared.view : { ...shared.view, open: shutGroup(shared.view.open, outside) };
-  const trim = useRef(shared.view.trim);
-  trim.current = shared.view.trim;
-  useEffect(() => { if (outside !== undefined) trim.current(outside); }, [outside]);
+  // As ListChain: an opened period with none of the days is closed at once (issue #1758), few days draw no year and no month (issue #1837),
+  // and the address and Back follow. `chain` is the whole order; `drawn` is what these days show of it.
+  const drawn = levelsFor(shared.chain, spanOf(range));
+  const order = shared.chain.join();
+  const view = fittedView(shared.view, (open) => fitPath(open, shared.chain, { from: range.from, to: range.to }));
+  const { within } = shared.view;
+  useEffect(() => within((open) => fitPath(open, order.split(','), { from: range.from, to: range.to })), [within, order, range.from, range.to]);
   const crumbs = trailOf(view.open);
-  const [here, setHere] = useState<{ level?: ChainLevel; sel: Selection }>({ level: shared.chain[0], sel: range });
+  const [here, setHere] = useState<{ level?: ChainLevel; sel: Selection }>({ level: drawn[0], sel: range });
   return (
     <div data-tour="sales-groups" className="rt-groups">
       {exporting && <ExportButton exportKey={exporting.key} what={exporting.what} params={exporting.params(here.level, here.sel)} />}
       <DrillTrail
         crumbs={crumbs} rootLabel={rootLabel} onRoot={view.shutAll} onJump={view.shut} backButton={false}
       />
-      <LevelList index={0} sel={range} parent="" root empty={empty} onHere={exporting ? (level, sel) => setHere({ level, sel }) : undefined} {...shared} view={view} />
+      {drawn.length === 0
+        ? <><Here onHere={(level, sel) => setHere({ level, sel })} level={undefined} sel={range} />{shared.renderSales(range)}</>
+        : <LevelList index={0} sel={range} parent="" root empty={empty} onHere={exporting ? (level, sel) => setHere({ level, sel }) : undefined} {...shared} chain={drawn} view={view} />}
     </div>
   );
 }
@@ -256,8 +264,8 @@ function Row({ title, group, lines, levelTotal, profitView = false, tag, onClick
   return <ListRow title={title} meta={meta} amount={amount !== undefined ? money(amount) : undefined} onClick={onClick} />;
 }
 
-const titleOf = (level: ChainLevel, group: SalesSummaryGroup) =>
-  level === 'year' || level === 'month' || level === 'day' ? periodTitle(level, group.key ?? '') : (group.label ?? group.key ?? '');
+const titleOf = (level: ChainLevel, group: SalesSummaryGroup, sel: Selection) =>
+  timeTitle(level, group.key ?? '', sel) ?? group.label ?? group.key ?? '';
 
 /** The sales of a group, with a word when they are whole sales that include a category or an item (their totals can be more than the line). */
 function SalesUnder({ sel, renderSales }: { sel: Selection; renderSales: (sel: Selection) => ReactNode }) {
@@ -435,7 +443,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
       <Covers of={query.data?.pages[0]?.covers} days={showRange(sel.from ?? '', sel.to ?? '')} />
       <LevelPicker
         level={level} items={items} sel={sel} parent={parent} query={query} view={view}
-        levelTotal={levelTotal} profitView={profitView} marginSort={marginSort} above={above} allGroup={allGroup} offersAll={offersAll}
+        levelTotal={levelTotal} profitView={profitView} marginSort={marginSort} above={above} allGroup={allGroup} offersAll={offersAll} few={!chain.includes('year') && !chain.includes('month')}
       />
     </>
   );
@@ -443,7 +451,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
 
 /** The picker of one level: a search box on a long level, All first (issue #1019), then the rows of this level only,
  * each tapped to go one level down, and Today and Yesterday under a day level's rows. */
-function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profitView, marginSort = 'profit', above, allGroup, offersAll }: {
+function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profitView, marginSort = 'profit', above, allGroup, offersAll, few }: {
   level: ChainLevel;
   items: SalesSummaryGroup[];
   sel: Selection;
@@ -457,10 +465,12 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
   /** All's own figures; absent while they are not whole (a parent not in hand, a first screen with pages to come). */
   allGroup?: SalesSummaryGroup;
   offersAll: boolean;
+  /** No year and no month is drawn: the days are the first level of time. */
+  few: boolean;
 }) {
   const search = useLiveSearch();
-  const title = (g: SalesSummaryGroup) => titleOf(level, g);
-  const found = filterByTitle(items, title, search.term);
+  const title = (g: SalesSummaryGroup) => titleOf(level, g, sel);
+  const found = filterByTitle(items, (g) => searchTitle(level, g.key, title(g)), search.term);
   // Issue #1252: in the profit view the rows go by their profit or their margin, the best and lowest margin tagged among them
   // (All, the sum of them all, stays first and untagged). The periods (newest first, earlier ones loaded after them) and Paid
   // by (its fixed order) keep their own order under the default Sort by profit; only Sort by margin, asked for, reorders them.
@@ -476,8 +486,8 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
         <p className="empty-state">No {LEVEL_PLURALS[level]} match &quot;{search.term}&quot;.</p>
       ) : (
         <ul className="row-list rt-drill-list">
-          {/* Issue #1410: the only year there is says the same as All, so it is said once. */}
-          {offersAll && !(level === 'year' && items.length === 1 && !query.hasNextPage) && (
+          {/* Issue #1410: the only year there is says the same as All, so it is said once; so does the only day of a few (issue #1837). */}
+          {offersAll && !((level === 'year' || (level === 'day' && few)) && items.length === 1 && !query.hasNextPage) && (
             <Row
               title="All" group={allGroup} profitView={profitView}
               lines={above ? overLines(above.level, above.sel) : false}

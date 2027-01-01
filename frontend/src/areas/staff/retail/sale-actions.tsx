@@ -94,7 +94,7 @@ export const payDraftOf = (userId: string | undefined, saleId: string | undefine
  * Mounted only while the form is open. Each way of paying has its own draft and Idempotency-Key, so "Mark as paid" never reuses the key
  * of an earlier part payment whose answer was lost. A refusal that says the sale moved on reloads it; a reused key resets the form.
  */
-export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, onKept }: { sale: Sale; full: boolean; bar?: boolean; /** Closes the form: cancelled, or paid while it is still on the screen. */ onDone: () => void; /** Once the server has saved the payment, also when the form has left the screen since (issue #1568). */ onPaid?: (/** What the sale still owes, as the server answered. */ left?: number) => void; /** Just before a payment is sent for the first time. Not on a second try: the server may answer that with what it said to the first. */ onFirstTry?: () => void; /** Whether "Saved on this phone" is shown in the form's place. */ onKept?: (shown: boolean) => void }) {
+export function PayPanel({ sale, full, bar = false, page, onDone, onPaid, onFirstTry, onKept }: { sale: Sale; full: boolean; bar?: boolean; /** The page that the form stands on, when that is not the sale's own: Fix leads there, from the list too. */ page?: { to: string; search?: Record<string, string> }; /** Closes the form: cancelled, or paid while it is still on the screen. */ onDone: () => void; /** Once the server has saved the payment, also when the form has left the screen since (issue #1568). */ onPaid?: (/** What the sale still owes, as the server answered. */ left?: number) => void; /** Just before a payment is sent for the first time. Not on a second try: the server may answer that with what it said to the first. */ onFirstTry?: () => void; /** Whether "Saved on this phone" is shown in the form's place. */ onKept?: (shown: boolean) => void }) {
   const { me } = useStaff();
   const queryClient = useQueryClient();
   const saleId = sale.id ?? '';
@@ -127,7 +127,7 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
         {
           kind: 'sale-payment', path: `/api/v1/retail/sales/${saleId}/payments`, body: { ...body }, key, branchId: sale.branch_id ?? '',
           detail: sale.sale_no ? `sale ${sale.sale_no}` : undefined, amountMinor: body.amount_minor,
-          fix: { to: `/staff/retail/sales/${saleId}`, draftName: name, draft: taken },
+          fix: { to: `/staff/retail/sales/${saleId}`, ...page, draftName: name, draft: taken },
         },
         () => retail.paySale(saleId, body, key),
       );
@@ -165,7 +165,7 @@ export function PayPanel({ sale, full, bar = false, onDone, onPaid, onFirstTry, 
   });
   const settled = !draft.tried && mayForget(send.error, key);
   // An amount that was typed is never changed here, whatever the balance does: one above it is refused in words (`payProblem`).
-  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { entries.another(); onDone(); }} newLabel="Done" />;
+  if (entries.kept) return <KeptOnPhone item={entries.kept} onNew={() => { entries.another(); onDone(); }} onFix={entries.another} newLabel="Done" />;
   const thisEntry = { save: send, formKey: key, onClear: () => { discard(); send.reset(); }, children: 'This is a new payment' };
   return (
     <>

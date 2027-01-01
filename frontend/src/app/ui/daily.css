@@ -83,8 +83,9 @@
   text-align: right;
 }
 
-/* The arrow keeps its place at the right, in the middle of the row, wherever the amount stands: never alone on a line (issue #1778). */
-.row-list .list-row:has(> :is(.list-row-amount, .list-row-end)):has(> .list-row-chevron):not(:has(.rt-cash-figs)) {
+/* The arrow keeps its place at the right, in the middle of the row, wherever the amount stands: never alone on a line (issue #1778).
+   Every row of the Cash book keeps it beside the amount, with a line under the name or none, so the amounts end on one line (issue #1837). */
+.row-list .list-row:has(> :is(.list-row-amount, .list-row-end)):has(> .list-row-chevron):not(:has(.rt-cash-figs, .rt-cash-end)) {
   position: relative;
   padding-right: var(--space-7);
 

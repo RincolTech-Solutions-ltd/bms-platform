@@ -97,7 +97,7 @@ async function openTheDay() {
   fireEvent.click(await head(/^2026 /));
   fireEvent.click(await head(/^October 2026 /));
   fireEvent.click(await head(/^Test Seller One /));
-  fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+  fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct /));
 }
 
 /** The sale page as its route draws it, with its own way back. */
@@ -284,5 +284,5 @@ async function openTheDay2() {
   fireEvent.click(await head(/^2026 /));
   fireEvent.click(await head(/^October 2026 /));
   fireEvent.click(await head(/^Test Seller One /));
-  fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+  fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct /));
 }

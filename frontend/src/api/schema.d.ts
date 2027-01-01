@@ -18520,6 +18520,8 @@ export interface components {
             currency?: string;
             /** Format: uuid */
             customer_id?: string;
+            /** @description Issue #1844: a sale to a customer on the list does not carry their name */
+            customer_name?: string;
             delivery_fees?: components["schemas"]["RetailDeliveryFeeOwed"][];
             /**
              * Format: int64

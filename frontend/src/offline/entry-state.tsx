@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { RETAIL_CURRENCY } from '../api/retail';
 import { businessToday, showDate } from '../api/business-day';
 import { retailMessage } from '../api/retail-errors';
+import { leaveOverlayStep } from '../app/back';
 import { Answers } from '../app/ui/ActionBar';
 import { Field } from '../app/ui/Field';
 import { MoneyAmountInput } from '../app/ui/MoneyInput';
@@ -12,7 +13,7 @@ import { exponentOf, formatMinor, parseMinor } from '../components/money';
 import { useOptionalStaff } from '../areas/staff/context';
 import type { SettledHow } from './store';
 import { BEING_CHANGED_WORDS, emptyForm, formHas, leaveAsItWas, leaveWords } from './being-changed';
-import { beingSaved, draftInProgress, dropHeldDraft, holdDraft, keepForFix, newIdempotencyKey, savesEnded, sayRestored } from '../areas/staff/retail/idempotency';
+import { beingSaved, draftInProgress, dropHeldDraft, formOpen, holdDraft, keepForFix, newIdempotencyKey, savesEnded, sayRestored } from '../areas/staff/retail/idempotency';
 import { useSayDone } from '../areas/staff/retail/toast';
 import { DAY_FIELDS, fixDraftOf } from './entries';
 import { useOffline, useOnline, useOutbox, type Offline } from './offline-context';
@@ -126,9 +127,10 @@ function usedWords(item: OutboxItem, users: number, here: boolean): string {
  * The state, and what its maker can do. A refused entry: Fix (its form opens on it, with a new key), Send again, or Discard (asked first). One that was
  * never sent (issue #1741): Fix or Discard, and any other one that waits says why not. While it is fixed it stays
  * here, and can be sent as it was. No manager decides an entry: the server never recorded it.
- * `onFixed`: its form opens on it, so what stands in the place of that form goes.
+ * `onFixed`: its form opens on it, so what stands in the place of that form, or over it, goes. `inPlace`: that form is under it, so Fix moves to no other
+ * address (issue #1844).
  */
-export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () => void }) {
+export function EntryState({ item, onFixed, inPlace = false }: { item: OutboxItem; onFixed?: () => void; inPlace?: boolean }) {
   const offline = useOffline();
   const outbox = useOutbox();
   const router = useRouter({ warn: false });
@@ -234,10 +236,17 @@ export function EntryState({ item, onFixed }: { item: OutboxItem; onFixed?: () =
     };
     const open = (there = inItsShop()) => {
       if (!there) return;
-      onFixed?.();
-      sayRestored(fix.draftName);
-      const target = fixTarget(fix);
-      void router?.navigate({ to: target.to, ...(target.search ? { search: target.search } : {}) });
+      // The list behind the dot has a step of its own in the history: it goes first, or it would undo the step to the form (issue #1844).
+      busy.current = true;
+      (inPlace ? (now: () => void) => now() : leaveOverlayStep)(() => {
+        busy.current = false;
+        // Asked before anything closes: a form that is on the screen reads the draft where it stands.
+        const here = inPlace || formOpen(fix.draftName);
+        onFixed?.();
+        sayRestored(fix.draftName);
+        const target = fixTarget(fix);
+        if (!here) void router?.navigate({ to: target.to, ...(target.search ? { search: target.search } : {}) });
+      });
     };
     // Its form in this tab has the change already, with what was typed since.
     if (formHas(item)) return mayOpen() ? open() : undefined;

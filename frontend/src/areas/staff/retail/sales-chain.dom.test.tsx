@@ -188,10 +188,12 @@ describe('another choice while its answer loads (issue #1749)', () => {
     ['method', /^Cash /, '"payment_method":"cash"'],
   ];
   it.each(opened.flatMap((o) => [[...o, 'loads'], [...o, 'has failed']] as const))('exports the new days inside an opened %s (%s %s) while its list %s', async (level, row, chosen, state) => {
-    writeChain(chainUser(me), 'all', [level, 'day']);
+    // Today alone has no step for the day (issue #1837): what follows it in the order is the list.
+    const after = level === 'item' ? 'method' : 'item';
+    writeChain(chainUser(me), 'all', [level, 'day', after]);
     page(<AllSales />);
     fireEvent.click(await head(row));
-    await head(/19 October 2026/);
+    await head(/19 Oct/);
     const refuse: (() => void)[] = [];
     summary.mockImplementation(() => new Promise<never>((_, reject) => { refuse.push(() => reject(new Error('no answer'))); }));
     takeToday();
@@ -201,7 +203,7 @@ describe('another choice while its answer loads (issue #1749)', () => {
       await screen.findByRole('button', { name: 'Try again' });
     }
     const asked = await exported();
-    for (const words of [`"from":"${today}"`, `"to":"${today}"`, '"level":"day"', chosen]) expect(asked).toContain(words);
+    for (const words of [`"from":"${today}"`, `"to":"${today}"`, `"level":"${after}"`, chosen]) expect(asked).toContain(words);
   });
 
   it('keeps every choice of the open path in the export, not only the first', async () => {
@@ -354,14 +356,14 @@ describe('days chosen that leave out the opened period (issue #1758)', () => {
     await head(/^Test Product Cable 2m /);
     fireEvent.click(screen.getByRole('button', { name: /^Days: / }));
     fireEvent.click(screen.getByRole('button', { name: /^Today/ }));
-    // The shop stays open; only the year that ended before today is closed, so the years of today are the list.
-    await head(new RegExp(`^${today.slice(0, 4)} `));
+    // The shop stays open; only the year that ended before today is closed. One day has no years to go through (issue #1837): its items are the list.
+    await waitFor(() => expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'item', branchId: 'b1', from: today, to: today })));
+    await head(/^Test Product Cable 2m /);
     expect(screen.queryByRole('alert')).toBeNull();
     const crumbs = (await trail()).textContent;
     expect(crumbs).toContain('Test Branch Gayaza');
     expect(crumbs).not.toContain(last);
     expect(summary.mock.calls.filter(([q]) => q.from && q.to && q.from > q.to)).toEqual([]);
-    expect(summary).toHaveBeenCalledWith(expect.objectContaining({ level: 'year', branchId: 'b1', from: today, to: today }));
     // The address says the same place, and one step back is the year and the days as they were.
     expect(new URLSearchParams(window.location.search).get('drill')).not.toContain(last);
     window.history.back();
@@ -404,7 +406,7 @@ describe('the default chain, one level at a time', () => {
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^October 2026 /));
     fireEvent.click(await head(/^Test Seller One /));
-    fireEvent.click(await head(/^Saturday 19 October 2026 |^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^Sat 19 Oct |^[A-Z][a-z]+ 19 Oct /));
     fireEvent.click(await head(/^Test Category Cables /));
 
     const item = (await screen.findByText('Test Product Cable 2m')).closest('li') as HTMLElement;
@@ -453,7 +455,7 @@ describe('the default chain, one level at a time', () => {
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^October 2026 /));
     fireEvent.click(await head(/^Test Seller One /));
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct /));
     fireEvent.click(await head(/^Test Category Cables /));
     fireEvent.click(await head(/^Test Product Cable 2m /));
     expect(await screen.findByText(says('Total UGX 8,000'))).toBeTruthy();
@@ -652,7 +654,7 @@ describe('the default chain, one level at a time', () => {
       fireEvent.click(await head('Today'));
       // The crumb remembers the real date, not the shortcut word, so it still reads right on a later day.
       const nav = within(await trail());
-      expect(nav.getByText('Monday 19 October 2026')).toBeTruthy();
+      expect(nav.getByText('Mon 19 Oct')).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }
@@ -670,7 +672,7 @@ describe('the default chain, one level at a time', () => {
       fireEvent.click(await head(/^2026 /));
       fireEvent.click(await head(/^October 2026 /));
       fireEvent.click(await head(/^Test Seller One /));
-      expect(await head(/^[A-Z][a-z]+ 19 October 2026 /)).toBeTruthy();
+      expect(await head(/^[A-Z][a-z]+ 19 Oct /)).toBeTruthy();
       expect(screen.queryByRole('button', { name: 'Today' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Yesterday' })).toBeNull();
     } finally {
@@ -684,7 +686,7 @@ describe('the default chain, one level at a time', () => {
     show(<CreditSales />);
     fireEvent.click(await head(/^2026 /));
     // Day is the last level of this chain: choosing it (not All) already opens its sales directly.
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct /));
     await screen.findByText('Test Buyer One');
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Open the sale/ }));
@@ -727,7 +729,7 @@ describe('the default chain, one level at a time', () => {
     ));
     show(<AllSales />);
     fireEvent.click(await head(/^2026 /));
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct /));
     const all = await head(/^All .*UGX/);
     expect(all.textContent).toContain('UGX 9,000');
     // The day total's own 2 sales (sales_count), never the voided one too (voided_count is shown apart, not added).
@@ -775,7 +777,7 @@ describe('the default chain, one level at a time', () => {
     }));
     show(<AllSales />);
     fireEvent.click(await head(/^2026 /));
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct /));
     fireEvent.click(await head(/^All .*UGX/));
     const row = (await screen.findByText('Test Product Cable 2m')).closest('tr') as HTMLElement;
     const cells = [...row.querySelectorAll('td')].map((c) => c.textContent);
@@ -799,7 +801,7 @@ describe('the default chain, one level at a time', () => {
     expect(await head(/^Test Seller One /)).toBeTruthy();
     expect(levelTitles('Test Seller One')).toContain('All');
     fireEvent.click(await head(/^All /));
-    expect(await head(/^[A-Z][a-z]+ 19 October 2026 /)).toBeTruthy();
+    expect(await head(/^[A-Z][a-z]+ 19 Oct /)).toBeTruthy();
     // The day level of this chain, never the one-day probe that asks which levels the business offers.
     const last = summary.mock.calls.map(([q]) => q).find((q) => q.level === 'day' && (q.chain ?? []).length > 1);
     expect(last).toEqual(expect.objectContaining({ level: 'day', categoryId: 'c1' }));
@@ -824,7 +826,7 @@ describe('the default chain, one level at a time', () => {
   // JUSTIFICATION-A3: one test for the one guard (review of 3c64ecf, must-fix 1, scenario B): no re-sum for a missing parent.
   it('withholds the All total below a remembered day whose own group is not in hand, never summing the categories under it (review of 3c64ecf)', async () => {
     writeChain(chainUser(me), 'all', ['day', 'category']);
-    localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify([['/day:2026-10-05', 'Monday 5 October 2026']]));
+    localStorage.setItem(`bms.drillPath.all.${chainUser(me)}`, JSON.stringify([['/day:2026-10-05', 'Mon 5 Oct']]));
     show(<AllSales />);
     expect(await head(/^Test Category Cables /)).toBeTruthy();
     // The level's own All row, never the shop rail's own All shops button above the page.
@@ -853,7 +855,7 @@ describe('the default chain, one level at a time', () => {
     }));
     show(<AllSales />);
     fireEvent.click(await head(/^Cash /));
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct /));
     const all = await head(/^All .*UGX/);
     expect(all.textContent).toContain('UGX 6,000'); // the method-narrowed day total, not the generic 9,000.
     fireEvent.click(all);
@@ -888,7 +890,7 @@ describe('the default chain, one level at a time', () => {
     const option = await screen.findByRole('option', { name: 'Test Product Cable 2m (C-1)' });
     fireEvent.change(option.closest('select') as HTMLSelectElement, { target: { value: 'p1' } });
     fireEvent.click(await head(/^2026 /));
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct /));
     const all = await head(/^All .*UGX/);
     expect(all.textContent).toContain('UGX 6,000'); // the item-narrowed day total, not the generic 9,000.
     fireEvent.click(all);
@@ -912,7 +914,7 @@ describe('the default chain, one level at a time', () => {
     });
     show(<AllSales />);
     fireEvent.click(await head(/^2026 /));
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct /));
     fireEvent.click(await head(/^All .*UGX/));
     await screen.findByRole('button', { name: 'Try again' });
     expect(screen.queryByText(says(/^Total UGX/))).toBeNull();
@@ -979,16 +981,16 @@ describe('Credit sales: the sale cards with Record payment where a chain ends on
     show(<CreditSales />);
     fireEvent.click(await head(/^2026 /));
     fireEvent.click(await head(/^Test Category Cables /));
-    expect(await head(/^[A-Z][a-z]+ 19 October 2026 /)).toBeTruthy();
+    expect(await head(/^[A-Z][a-z]+ 19 Oct /)).toBeTruthy();
     expect(levelTitles('Test Category Cables').length).toBe(0);
     const days = await waitFor(() => {
-      const found = [...document.querySelectorAll('.rt-drill-list')].map(levelTitlesOf).find((t) => t.some((x) => /19 October 2026/.test(x)));
+      const found = [...document.querySelectorAll('.rt-drill-list')].map(levelTitlesOf).find((t) => t.some((x) => /19 Oct/.test(x)));
       if (!found) throw new Error('no day level');
       return found;
     });
     expect(days).not.toContain('All');
 
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct /));
     await screen.findByText('Test Buyer One');
     expect(screen.getByText('Whole sales that include this category.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Record payment' })).toBeTruthy();
@@ -1003,7 +1005,7 @@ describe('Credit sales: the sale cards with Record payment where a chain ends on
     creditByLevels();
     show(<CreditSales />);
     fireEvent.click(await head(/^2026 /));
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct /));
     fireEvent.click(await head(/^All /));
     fireEvent.click(await head(/^All /));
     expect(await screen.findByText(says('Total UGX 9,000'))).toBeTruthy();
@@ -1157,7 +1159,7 @@ describe('Credit sales', () => {
     creditByLevels();
     show(<CreditSales />);
     fireEvent.click(await head(/^Test Seller One /));
-    fireEvent.click(await head(/^[A-Z][a-z]+ 19 October 2026 /));
+    fireEvent.click(await head(/^[A-Z][a-z]+ 19 Oct /));
     const all = await head(/^All /);
     // The day's own server-summed figure (still unpaid), drawn through Figures exactly as every real row's own
     // summary is, not the bare total and count the All row fell back to by hand when this broke.
@@ -1240,7 +1242,7 @@ describe('All sales as bare lists, the full chain, filters out of the way (issue
     show(<AllSales />);
     const steps: [RegExp, string][] = [
       [/^Test Branch Gayaza /, 'branch'], [/^2026 /, 'year'], [/^October 2026 /, 'month'], [/^Test Seller One /, 'seller'],
-      [/^[A-Z][a-z]+ 19 October 2026 /, 'day'], [/^Test Category Cables /, 'category'],
+      [/^[A-Z][a-z]+ 19 Oct /, 'day'], [/^Test Category Cables /, 'category'],
     ];
     for (const [row, level] of steps) {
       const target = await head(row);
@@ -1261,7 +1263,7 @@ describe('All sales as bare lists, the full chain, filters out of the way (issue
 
   it('draws every level row as the catalogue draws an item: the name alone on its line, one muted line, one amount, a chevron (issue #1062)', async () => {
     show(<AllSales />);
-    for (const row of [/^Test Branch Gayaza /, /^2026 /, /^October 2026 /, /^Test Seller One /, /^[A-Z][a-z]+ 19 October 2026 /, /^Test Category Cables /]) {
+    for (const row of [/^Test Branch Gayaza /, /^2026 /, /^October 2026 /, /^Test Seller One /, /^[A-Z][a-z]+ 19 Oct /, /^Test Category Cables /]) {
       fireEvent.click(await head(row));
     }
     const item = await head(/^Test Product Cable 2m /);
@@ -1299,7 +1301,7 @@ describe('All sales as bare lists, the full chain, filters out of the way (issue
     listSales.mockImplementation(async () => ({ items: [sale('one', 'Test Buyer One', { payment_method: 'cash', total_minor: 8000, lines: [line('l1', 'p1', 'Test Product Cable 2m', 8000)] })] }));
     show(<AllSales />);
     fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
-    for (const row of [/^Test Branch Gayaza /, /^2026 /, /^October 2026 /, /^Test Seller One /, /^[A-Z][a-z]+ 19 October 2026 /, /^Test Category Cables /, /^Test Product Cable 2m /]) {
+    for (const row of [/^Test Branch Gayaza /, /^2026 /, /^October 2026 /, /^Test Seller One /, /^[A-Z][a-z]+ 19 Oct /, /^Test Category Cables /, /^Test Product Cable 2m /]) {
       fireEvent.click(await head(row));
     }
     expect(await screen.findByText(says('Sales UGX 8,000, profit UGX 2,000'))).toBeTruthy();

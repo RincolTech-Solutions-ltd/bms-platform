@@ -900,4 +900,68 @@ class InvestmentsIT extends LoanFixtures {
         assertThat(metrics.get("top_investors").get(0).get("share_bp").asInt()).isEqualTo(4_000);
         assertThat(metrics.get("products").get(0).get("share_bp").asInt()).isEqualTo(10_000);
     }
+
+    // ---- An approval and a change at the same moment (FR-APR-08, issue #1838) ----------------------------------
+
+    /** The member's choice at maturity changes while the approval arrives; the same for each of the three requests. */
+    static final String INVESTMENT_CHANGED = "UPDATE lending_investments SET version = version + 1 WHERE id = ?";
+
+    @Test
+    void frApr08_aFundingAnEarlyWithdrawalAndAReversalAreNotDoneOnTheApprovalOfTheInvestmentAsItWas() throws Exception {
+        String p = product(
+                "FDRACE",
+                Map.of(
+                        "early_withdrawal_allowed",
+                        true,
+                        "early_withdrawal_rule",
+                        "reduced_rate",
+                        "early_withdrawal_rate_bp",
+                        600));
+        String id = open(p, 1_000_000, 12);
+        staleBehind(
+                INVESTMENT_CHANGED,
+                id,
+                requestFunding(id, today, key())
+                        .getBody()
+                        .get("approval_request_id")
+                        .asString(),
+                manager,
+                managerPerms);
+        assertThat(inv(id).get("status").asString()).isEqualTo("pending_funding");
+
+        fund(id, today);
+        ResponseEntity<JsonNode> early = send(
+                HttpMethod.POST,
+                INV + "/" + id + "/early-withdrawal",
+                withKey(as(cashier, cashierPerms, "*", null), key()),
+                Map.of("payment_method_key", "cash", "reason", "Test"));
+        assertThat(early.getStatusCode()).as("%s", early.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        staleBehind(
+                INVESTMENT_CHANGED,
+                id,
+                early.getBody().get("approval_request_id").asString(),
+                manager,
+                managerPerms);
+        assertThat(inv(id).get("status").asString()).isEqualTo("active");
+
+        String funding = TestDatabase.owner()
+                .sql("SELECT id::text FROM lending_investment_transactions WHERE investment_id = ?::uuid")
+                .param(id)
+                .query(String.class)
+                .single();
+        ResponseEntity<JsonNode> back = send(
+                HttpMethod.POST,
+                INV + "/" + id + "/transactions/" + funding + "/reverse",
+                withKey(as(cashier, cashierPerms, "*", null), key()),
+                Map.of("reason", "Test counterfeit notes"));
+        assertThat(back.getStatusCode()).as("%s", back.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        staleBehind(
+                INVESTMENT_CHANGED,
+                id,
+                back.getBody().get("approval_request_id").asString(),
+                manager,
+                managerPerms);
+        assertThat(inv(id).get("status").asString()).isEqualTo("active");
+        booksAgree();
+    }
 }

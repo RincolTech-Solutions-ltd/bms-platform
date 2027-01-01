@@ -55,7 +55,7 @@ class BringInReversalAction implements ApprovalAction {
 
     @Override
     public Optional<Integer> subjectVersion(UUID subjectId) {
-        return loans.find(subjectId).map(Loan::version);
+        return loans.lock(subjectId).map(Loan::version);
     }
 
     @Override

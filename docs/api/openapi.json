@@ -16464,6 +16464,10 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "customer_name" : {
+            "description" : "Issue #1844: a sale to a customer on the list does not carry their name",
+            "type" : "string"
+          },
           "delivery_fees" : {
             "items" : {
               "$ref" : "#/components/schemas/RetailDeliveryFeeOwed"

@@ -2062,6 +2062,9 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   entry cannot be changed here. If it was closed, reopen it in Branches, then tap Fix again." When no form opens, the shop in use stays as it was.
   **When the page of the form is open already**, the form takes the place of what stood there: the line that the last one is saved, Saved on this
   phone, or the two buttons of a sale. Count stock and the price of an item open again with what the entry holds.
+  **Under Saved on this phone** Fix opens the entry in that same form, on the same page, with and without internet; only **Done** leaves the page. **In the
+  list behind the dot** Fix closes the list, and opens the page of the form when it is not on the screen: one Back from there is the page the person was on.
+  A payment taken on Record payment opens there again, with its sale (issue #1844).
   When something was typed in the price form, it says "You now see the price change that you are fixing, in place of what you had typed."
   **While a save of that form has no answer yet**, Fix does not open it. The entry says "The last entry from that form is still being saved. Wait a moment,
   then tap Fix again." (a count: "Your count is still being saved. ..."), and the line goes when that save has ended. When the save began just after the
@@ -2077,7 +2080,8 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   `offline/not-saved.tsx`): "A payment of UGX 300 (cash) is not saved. This sale owes nothing more." The page works it out each time from what is on the phone
   and what is owed now, so it is the same in every tab and after the app was closed. A payment that is being changed does not count against what is owed. Other reasons:
   "Another payment that waits on this phone covers what this sale owes."; on account, "This customer owes nothing more."; with customer accounts switched off,
-  "Payments are taken on one sale at a time now. Enter it again on its sale."; when the figures cannot be read, "It can be put right here once ... is read
+  "Payments are taken on one sale at a time now. Enter it again on its sale."; with them switched on, for a payment of one sale,
+  "Payments are taken on the customer's account now. Enter it again here."; when the figures cannot be read, "It can be put right here once ... is read
   again."; and for one whose form was closed, or is in another tab, "It is being changed, and its form is not open here. Tap Fix in the list of what waits to go on."
   For what was only typed when the form closed: "The payment of UGX 300 (cash) you typed is not saved. This sale owes nothing more." One that was sent and has no
   answer: "A payment of UGX 300 (cash) was sent and may already be recorded. Check the payments before you enter it again."
@@ -3044,6 +3048,23 @@ going back jumped straight to Home, and asked for one step at a time on all scre
   every screen it moves to.
 - **Pictures.** 412px phone screenshots of the sales drill-down from the shop to an item's sale lines, fixture data, with the
   arrow: `docs/ui/back-arrow-1075/` (`frontend/scripts/back-arrow-screenshots.mjs`).
+
+## Few days are the days themselves (issue #1837, ADR-168 as amended)
+
+With at most 31 days chosen (Last 7 days, This month, Last 30 days) every list that opens by levels shows those days, newest first, with no year
+and no month over them, also on the 1st of a month or of a year. One tap opens a day, Back returns to the days. Today or any one day opens on its
+records. Longer days keep the levels below.
+
+- `few-days.ts` is the whole rule, pure: `spanOf` (one day, few, long), `levelsFor` (what is drawn of an order) and `fitPath` (a place written for
+  other days, read as these draw it). `ListChain` and `SalesChain` apply it; a page passes its whole order and its days and does nothing else.
+- Drawn with one shop chosen: the cash lists and the Cash book, days; expenses, day then category; repayments, person then day; past purchases, day,
+  supplier, category, item; past usage, day, category, item; all sales, day, salesperson, category, item. By salesperson or by item, the days
+  come under each. With every shop shown the shop stays first.
+- A day's row is "Wed 30 Dec" (`dayTitle`), one line at 360 beside any amount; its year is said only where the list is longer than a month
+  and of several years. A level's search still finds "december 2026".
+- On a phone the Cash book's All row over days says the closing cash and, on one line under it, "In UGX 1,250,000, out UGX 980,000", with
+  one shop too, so five days stand on the first screen (issue #1406).
+- The amounts of a list end on one line, whichever lines a row has (`checkEnds` in `layout/amount-checks.ts` holds it).
 
 ## Every report opens by year, month and day (issue #1139, ADR-168)
 

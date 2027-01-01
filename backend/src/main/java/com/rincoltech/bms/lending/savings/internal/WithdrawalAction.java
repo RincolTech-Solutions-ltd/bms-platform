@@ -61,7 +61,7 @@ class WithdrawalAction implements ApprovalAction {
 
     @Override
     public Optional<Integer> subjectVersion(UUID subjectId) {
-        return repo.account(subjectId).map(AccountRow::version);
+        return repo.lock(subjectId).map(AccountRow::version);
     }
 
     @Override
