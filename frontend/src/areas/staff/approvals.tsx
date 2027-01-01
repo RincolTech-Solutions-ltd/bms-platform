@@ -124,11 +124,11 @@ export function Row({ item, id }: { item: Approval; id: string }) {
       if (error) throw error;
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['approvals'] }),
-    onError: async (error) => {
+    onError: (error) => {
       const problem = problemOf(error);
       setMessage(problem.detail ?? 'The decision failed.');
       if (problem.code === 'subject_changed') setOver(true);
-      else if (await getApproval(id).then((r) => r.status !== 'pending', () => false)) setOver(true);
+      else void getApproval(id).then((r) => setOver(r.status !== 'pending'), () => undefined);
     },
     meta: {
       success: (_: unknown, kind: 'approve' | 'reject' | 'cancel') =>
