@@ -118,8 +118,17 @@ class LoanRequestIT extends LoanFixtures {
         assertThat(one.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
         assertThat(other.getStatusCode()).isEqualTo(one.getStatusCode());
         assertThat(other.getBody()).isEqualTo(one.getBody());
-        assertThat(other.getHeaders().headerNames())
-                .containsExactlyInAnyOrderElementsOf(one.getHeaders().headerNames());
+        assertThat(answerHeaders(other)).containsExactlyInAnyOrderElementsOf(answerHeaders(one));
+    }
+
+    /**
+     * The headers of the answer itself. Connection and Keep-Alive are about the connection: the web server leaves Keep-Alive out of every
+     * hundredth answer on one, whatever was asked, so which answer lacks it depends on how many requests earlier tests sent.
+     */
+    private static List<String> answerHeaders(ResponseEntity<JsonNode> answer) {
+        return answer.getHeaders().headerNames().stream()
+                .filter(name -> !name.equalsIgnoreCase("Connection") && !name.equalsIgnoreCase("Keep-Alive"))
+                .toList();
     }
 
     // ---- The link ----------------------------------------------------------------------------------
