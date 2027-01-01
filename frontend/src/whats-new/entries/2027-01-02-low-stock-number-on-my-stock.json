@@ -1,0 +1,6 @@
+{
+  "text": "Say when an item counts as low right on My stock, where the low items are, in two taps.",
+  "to": "/staff/retail/stock",
+  "module": "retail",
+  "needs": ["core.settings.manage"]
+}

@@ -19,6 +19,8 @@ import { Hint } from '../../../app/ui/Hint';
 import { SettingBox, SettingRow } from '../../../app/ui/SettingRow';
 import { useHashSection } from '../../../app/ui/useHashSection';
 import { AboutApp } from '../../../app/about';
+import { LOW_STOCK } from './permissions';
+import { useCapabilityChange, wholeUpTo } from './stock-minimum';
 
 // Retail settings (ADR-033, trade slice 2, issue #192; issue #424, ADR-092): the administrator says what kind of business this
 // is, named by what the owner has, and switches each feature on or off. The kind is a preset of the switches, not a mode: after
@@ -198,44 +200,37 @@ export function OtherShopsSetting({ read, onSaved }: { read: CapabilitiesRead; o
  * stock, Home, the dashboard and the sale screen. 10 unless the owner chose; at 0 an item with no level of its own is low only
  * when out of stock. Saved with the settings version like every other retail setting. Issue #1289 (FR-RET-139, ADR-203): beside it
  * the selling window, the days within which an item must have sold to count as low; 30 unless the owner chose, 0 counts every item.
+ * Issue #1866: each number is saved when it is changed (on leaving the box, or Enter), with no Save button; search finds the card
+ * (LOW_STOCK) and My stock changes the same number in one line (LowStockLine).
  */
 export function LowStockLevelSetting({ read, onSaved }: { read: CapabilitiesRead; onSaved?: () => void }) {
-  const queryClient = useQueryClient();
-  const saved = read.capabilities.low_stock_level ?? 10;
-  const [typed, setTyped] = useState(String(saved));
-  // Digits only (review of #1128): Number() would also take "1e3" or "0x10" as whole numbers.
-  const digits = /^[0-9]+$/.test(typed.trim());
-  const level = digits ? Number(typed.trim()) : NaN;
-  const problem = !digits || level > 100_000 ? 'Use a whole number from 0 to 100000.' : null;
-  const savedDays = read.capabilities.low_stock_selling_days ?? 30;
-  const [typedDays, setTypedDays] = useState(String(savedDays));
-  const dayDigits = /^[0-9]+$/.test(typedDays.trim());
-  const days = dayDigits ? Number(typedDays.trim()) : NaN;
-  const daysProblem = !dayDigits || days > 365 ? 'Use a whole number of days from 0 to 365.' : null;
-  // toast-exempt: said elsewhere: the Settings screen shows the success toast through onSaved
-  const save = useMutation({
-    meta: { what: 'The change to the settings' },
-    mutationFn: () => retail.changeCapabilities({ ...(level !== saved ? { low_stock_level: level } : {}), ...(days !== savedDays ? { low_stock_selling_days: days } : {}) }, read.version),
-    onSuccess: (next) => {
-      queryClient.setQueryData(['retail', 'capabilities'], next);
-      // My stock, Home, the dashboard and the item search all count low stock by it.
-      void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      onSaved?.();
-    },
-    onError: (error) => reloadIfStale(error, queryClient),
-  });
+  const level = read.capabilities.low_stock_level ?? 10;
+  const days = read.capabilities.low_stock_selling_days ?? 30;
   return (
-    <fieldset className="stack" data-tour="retail-low-stock-level">
+    <fieldset className="stack" id={LOW_STOCK.hash} data-tour="retail-low-stock-level">
       <legend>Low stock</legend>
-      <SettingBox id="low-stock-level" title="Count an item as low at" hint="Count an item as low when this many or fewer are left. An item's own level comes first." problem={problem} inputMode="numeric" pattern="[0-9]*" value={typed} onChange={(e) => setTyped(e.target.value)} />
-      <SettingBox id="low-stock-selling-days" title="Only if it sold in the last (days)" hint="The rest are under Not selling on My stock. 0 counts every item." problem={daysProblem} inputMode="numeric" pattern="[0-9]*" value={typedDays} onChange={(e) => setTypedDays(e.target.value)} />
-      <Problem error={save.error && new Error(changeFailureText(save.error))} />
-      <p className="cluster">
-        <BusyButton type="button" className="rt-primary" busy={save.isPending} disabled={problem !== null || daysProblem !== null || (level === saved && days === savedDays)} onClick={() => save.mutate()}>
-          Save
-        </BusyButton>
-      </p>
+      {/* Each box is keyed by its own saved number, so saving one keeps what is typed in the other. */}
+      <SavedOnChange key={`level-${level}`} id="low-stock-level" title="Count an item as low at" hint="Count an item as low when this many or fewer are left. An item's own level comes first." field="low_stock_level" saved={level} max={100_000} problemText="Use a whole number from 0 to 100000." onSaved={onSaved} />
+      <SavedOnChange key={`days-${days}`} id="low-stock-selling-days" title="Only if it sold in the last (days)" hint="The rest are under Not selling on My stock. 0 counts every item." field="low_stock_selling_days" saved={days} max={365} problemText="Use a whole number of days from 0 to 365." onSaved={onSaved} />
     </fieldset>
+  );
+}
+
+function SavedOnChange({ id, title, hint, field, saved, max, problemText, onSaved }: { id: string; title: string; hint: string; field: 'low_stock_level' | 'low_stock_selling_days'; saved: number; max: number; problemText: string; onSaved?: () => void }) {
+  const [typed, setTyped] = useState(String(saved));
+  const value = wholeUpTo(typed, max);
+  const save = useCapabilityChange({ onSaved });
+  const commit = () => {
+    if (value !== null && value !== saved) save.mutate({ [field]: value });
+  };
+  return (
+    <>
+      <SettingBox
+        id={id} title={title} hint={hint} problem={value === null ? problemText : null} inputMode="numeric" pattern="[0-9]*" enterKeyHint="done" value={typed}
+        onChange={(e) => setTyped(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      />
+      <Problem error={save.error && new Error(changeFailureText(save.error))} />
+    </>
   );
 }
 
@@ -268,7 +263,7 @@ export function RetailSettings() {
           onSaved={() => show('Slow movers setting saved', 'success')}
         />
       )}
-      {read.data && <LowStockLevelSetting key={`low-${read.data.capabilities.low_stock_level ?? 10}-${read.data.capabilities.low_stock_selling_days ?? 30}`} read={read.data} onSaved={() => show('Low stock level saved', 'success')} />}
+      {read.data && <LowStockLevelSetting read={read.data} onSaved={() => show('Low stock level saved', 'success')} />}
       {read.data && <OtherShopsSetting key={`shops-${read.data.capabilities.other_shops_stock !== false}`} read={read.data} onSaved={() => show('Stock in other shops setting saved', 'success')} />}
       <ProfitBandsSettings />
       <SavingsSettings />

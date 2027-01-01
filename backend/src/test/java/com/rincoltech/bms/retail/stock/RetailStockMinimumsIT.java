@@ -120,6 +120,59 @@ class RetailStockMinimumsIT extends IntegrationTest {
         assertThat(put(product, t.headOffice(), "5", ADMIN, hq).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
+    /** Issue #1866: the shop-wide number in one change, and for every item when it is asked for. */
+    @Test
+    void theShopWideNumberCanReplaceEveryItemsOwnLevelInOneChange() {
+        String settings = ADMIN + ",core.settings.manage";
+        UUID one = api.product("MIN-6", 600, 1_000);
+        UUID two = api.product("MIN-7", 600, 1_000);
+        put(one, null, "4", ADMIN, "*");
+        put(one, t.headOffice(), "6", ADMIN, "*");
+        put(two, t.headOffice(), "3", ADMIN, "*");
+        ResponseEntity<JsonNode> read = api.get("/settings/capabilities", settings);
+        // Items, not levels: the first has two.
+        assertThat(read.getBody().get("low_stock_own_levels").asInt()).isEqualTo(2);
+
+        // The number alone leaves every item's own level.
+        ResponseEntity<JsonNode> number = change(Map.of("low_stock_level", 5), settings, "*");
+        assertThat(number.getStatusCode()).as("%s", number.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(number.getBody().get("low_stock_own_levels").asInt()).isEqualTo(2);
+
+        // A catalogue manager of one branch, or nobody of the catalogue, cannot clear the levels, and the number stays.
+        Map<String, Object> all = Map.of("low_stock_level", 7, "low_stock_level_for_all", true);
+        assertThat(change(all, "core.settings.manage", "*").getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(change(all, settings, t.headOffice().toString()).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        JsonNode still = api.get("/settings/capabilities", settings).getBody();
+        assertThat(still.get("low_stock_level").asInt()).isEqualTo(5);
+        assertThat(still.get("low_stock_own_levels").asInt()).isEqualTo(2);
+
+        ResponseEntity<JsonNode> done = change(all, settings, "*");
+        assertThat(done.getStatusCode()).as("%s", done.getBody()).isEqualTo(HttpStatus.OK);
+        assertThat(done.getBody().get("low_stock_level").asInt()).isEqualTo(7);
+        assertThat(done.getBody().get("low_stock_own_levels").asInt()).isZero();
+        assertThat(api.get("/products/" + one + "/stock-minimum", ADMIN)
+                        .getBody()
+                        .has("min_qty"))
+                .isFalse();
+        // The audit row keeps what each item had, so it can be put back.
+        String kept = TestDatabase.owner()
+                .sql(
+                        "SELECT (data -> 'before')::text FROM audit_log WHERE tenant_id = ? AND action = 'retail.stock_minimum.cleared'")
+                .param(t.tenantId())
+                .query(String.class)
+                .single();
+        assertThat(kept).contains(one.toString(), two.toString(), "4.000", "6.000", "3.000");
+    }
+
+    ResponseEntity<JsonNode> change(Map<String, Object> body, String permissions, String branches) {
+        String etag = api.get("/settings/capabilities", "core.settings.manage")
+                .getHeaders()
+                .getETag();
+        return api.call(
+                HttpMethod.PUT, "/settings/capabilities", body, permissions, branches, Map.of("If-Match", etag));
+    }
+
     long auditRows() {
         return TestDatabase.owner()
                 .sql("SELECT count(*) FROM audit_log WHERE tenant_id = ? AND action = 'retail.stock_minimum.changed'")

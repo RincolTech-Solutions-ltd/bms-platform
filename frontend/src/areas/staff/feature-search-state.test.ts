@@ -217,7 +217,8 @@ describe('feature search: the synonym table (issue #551)', () => {
       '/staff/retail/catalogue/categories',
       '/staff/retail/expenses/new', '/staff/retail/banking/new', '/staff/retail/savings/new', '/staff/retail/withdrawals/new',
       '/staff/retail/advances/new', '/staff/retail/advances/repay',
-      '/staff/retail/settings',
+      '/staff/retail/settings', // the minimum profit (#1865)
+      '/staff/retail/settings', // the low stock number (#1866)
       '/staff/retail/prices-to-check',
       '/staff/retail/reorder',
       '/staff/retail/credit-collector',
@@ -238,6 +239,14 @@ describe('feature search: the synonym table (issue #551)', () => {
     const noPrices = { ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'retail.price.edit') } as Me;
     const noSettings = { ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'core.settings.manage') } as Me;
     for (const me of [noPrices, noSettings]) expect(labels(me, 'minimum profit')).not.toContain('Minimum profit by cost');
+  });
+
+  it('finds the low stock number by the words people type for it, for whoever may change settings (issue #1866)', () => {
+    const owner = { ...everything, permissions: [...new Set([...(everything.permissions ?? []), 'core.settings.manage'])] } as Me;
+    const keys = (me: Me, term: string) => findFeatures(featuresFor(me, { sells: true }), term).map(featureKey);
+    for (const term of ['low stock', 'running out', 'reorder level']) expect(keys(owner, term), term).toContain('/staff/retail/settings#low-stock');
+    const noSettings = { ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'core.settings.manage') } as Me;
+    expect(keys(noSettings, 'low stock')).not.toContain('/staff/retail/settings#low-stock');
   });
 
   it('finds each money form on its own page by what people type (issue #1142)', () => {

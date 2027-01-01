@@ -742,13 +742,14 @@ export const stockPage: Tour = {
   // Version 8: on a phone Item by item, By category and By shop are a menu of their own (issue #1444).
   // Version 9: Change holds the quantity, the name and the price (issue #1472).
   // Version 10: All, Low and Out with their counts, and the menu beside the title (issue #1512).
-  version: 10,
+  // Version 11: under Low, the owner changes the low stock number in place (issue #1866).
+  version: 11,
   audience: (me) => held(me, 'retail.stock.read'),
   autoStart: false,
   page: '/staff/retail/stock',
   steps: [
     ...retailSales.steps.filter((s) => s.id === 'stock-search' || s.id === 'restock-ask' || s.id === 'correct-stock'),
-    { id: 'levels', target: 'stock-list', module: 'retail', title: 'See what is running out', body: 'Low and Out over the list say how many items are low and how many are finished. Tap one to see only those. An item that needs you has a colour and a word.' },
+    { id: 'levels', target: 'stock-list', module: 'retail', title: 'See what is running out', body: 'Low and Out over the list say how many items are low and how many are finished. Tap one to see only those. An item that needs you has a colour and a word. Under Low, the owner taps Change to say when an item counts as low.' },
     { id: 'filter', target: 'stock-search', module: 'retail', title: 'Filter the list', body: 'On a phone, tap Filter in the search for one category, the stock level and more. The list behind it changes as you choose. Each filter that is on shows under the search. Tap it to take it off. On a laptop the filters are on the page.' },
     { id: 'grouped-view', target: 'list-view', module: 'retail', title: 'See it by category', body: 'See what you paid for each category and what it sells for. On a phone, tap the menu beside the title and choose Item by item, By category or By shop. On a laptop, choose Grouped, then Group by for the order. Tap a line to open it. We remember your choice.' },
     { id: 'from-a-link', target: 'stock-list', module: 'retail', title: 'Come from a report', body: 'An item or shop name on a report opens its stock here. Show every item takes you back to the whole list.' },
