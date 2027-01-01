@@ -31,8 +31,7 @@ public interface Approvals {
 
     /**
      * Issue #1811: as {@link #markStale}, for a subject the caller changed or cancelled themselves: the audit entry names the
-     * caller, not the maker as the system. Issue #1835: whoever was told that the request waits, and whoever asked, hear once that
-     * it no longer does; the caller, who did it, does not.
+     * caller, not the maker as the system. Issue #1835: the approvers, and whoever asked, hear once that it no longer waits; the caller, who did it, does not.
      *
      * @param path the app route of the record, where the person who asked reads it
      */

@@ -312,8 +312,8 @@ class ApprovalService implements Approvals {
     }
 
     /**
-     * Issue #1835: those who were told that the request waits hear that it no longer does, and whoever asked that it was not
-     * answered. Each once, the request being the event; never whoever changed it, who was told on the page.
+     * Issue #1835: the approvers, the same audience as when it began to wait, hear that it no longer does, and whoever asked
+     * that it was not answered. Each once, the request being the event; never whoever changed it, who was told on the page.
      */
     private void tellItEnded(Row row, String path) {
         UUID by = CurrentPrincipal.require().userId();
@@ -321,7 +321,8 @@ class ApprovalService implements Approvals {
         events.publishEvent(new PushNotice(
                 "core.approval_ended",
                 row.id().toString(),
-                new PushNotice.ToldOf("core.approval_waiting", row.id().toString(), by),
+                new PushNotice.AllBut(
+                        checkers(action(row.actionType()), row.branchId(), row.requestedBy(), row.payload()), by),
                 Map.of("action_label", label, "path", "/staff/approvals")));
         if (!row.requestedBy().equals(by)) {
             events.publishEvent(new PushNotice(
@@ -330,6 +331,13 @@ class ApprovalService implements Approvals {
                     new PushNotice.Users(Set.of(row.requestedBy())),
                     Map.of("action_label", label, "path", path)));
         }
+    }
+
+    /** Who is told of a request: whoever may decide such a one in its branch, without the maker. */
+    private static PushNotice.Audience checkers(
+            ApprovalAction action, UUID branchId, UUID makerId, Map<String, Object> payload) {
+        return new PushNotice.Holders(
+                action.checkerPermission(), branchId, makerId, action.extraCheckerPermissions(payload));
     }
 
     private List<Row> endStale(String actionType, UUID subjectId, String note, boolean byCaller) {
@@ -405,11 +413,7 @@ class ApprovalService implements Approvals {
         events.publishEvent(new PushNotice(
                 "core.approval_waiting",
                 id.toString(),
-                new PushNotice.Holders(
-                        action.checkerPermission(),
-                        request.branchId(),
-                        makerId,
-                        action.extraCheckerPermissions(request.payload())),
+                checkers(action, request.branchId(), makerId, request.payload()),
                 Map.of("action_label", action.label(), "path", "/staff/approvals")));
         return id;
     }

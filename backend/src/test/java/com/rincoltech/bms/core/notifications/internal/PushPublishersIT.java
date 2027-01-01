@@ -436,8 +436,6 @@ class PushPublishersIT extends IntegrationTest {
         String first = askedToSend(order);
         assertThat(told("core.approval_waiting:" + first))
                 .containsExactlyInAnyOrder("user:" + alice, "user:" + makerId, "user:" + editor.userId());
-        // Dave gets a device only now: he was never told of the request, so he hears nothing of its end either.
-        device(dave);
         changed(editor, order, orderOf(supplier, product, "11"));
         assertThat(told("core.approval_ended:" + first)).containsExactlyInAnyOrder("user:" + alice, "user:" + makerId);
         assertThat(told("core.approval_request_ended:" + first)).containsExactly("user:" + asker);
@@ -452,6 +450,7 @@ class PushPublishersIT extends IntegrationTest {
         assertThat(told("core.approval_ended")).hasSize(2);
         assertThat(told("core.approval_request_ended")).hasSize(1);
         // Cancelled by whoever asked: the approvers hear it, and they do not hear of their own act.
+        device(dave);
         String second = askedToSend(order);
         assertThat(retail.postKeyed(
                                 "/purchase-orders/" + order + "/cancel",

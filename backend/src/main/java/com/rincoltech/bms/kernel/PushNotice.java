@@ -41,7 +41,7 @@ public record PushNotice(
     }
 
     /** Who is told. */
-    public sealed interface Audience permits Users, Holders, BranchStaff, ToldOf, AnyOf {}
+    public sealed interface Audience permits Users, Holders, BranchStaff, AllBut, AnyOf {}
 
     /** These people, when they have a device. */
     public record Users(Set<UUID> userIds) implements Audience {
@@ -83,11 +83,8 @@ public record PushNotice(
         }
     }
 
-    /**
-     * Whoever was told of an earlier notice, by its template and event reference, and is still active with a device: a notice
-     * that takes another back reaches exactly the people who had it (issue #1835), without the user who caused it when one is given.
-     */
-    public record ToldOf(String template, String eventRef, UUID exceptUserId) implements Audience {}
+    /** This audience without one person: whoever caused the event, where the audience already leaves somebody else out (issue #1835). */
+    public record AllBut(Audience of, UUID userId) implements Audience {}
 
     /** Everyone in any of these audiences, each person once (issue #412). */
     public record AnyOf(List<Audience> parts) implements Audience {
