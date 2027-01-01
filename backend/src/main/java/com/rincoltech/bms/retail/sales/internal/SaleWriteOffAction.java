@@ -2,6 +2,7 @@ package com.rincoltech.bms.retail.sales.internal;
 
 import com.rincoltech.bms.core.approvals.ApprovalAction;
 import com.rincoltech.bms.core.approvals.RequestSupersededException;
+import com.rincoltech.bms.kernel.Money;
 import com.rincoltech.bms.retail.sales.internal.WriteOffsServicer.Plan;
 import java.util.Optional;
 import java.util.UUID;
@@ -92,8 +93,10 @@ class SaleWriteOffAction implements ApprovalAction {
             throw new RequestSupersededException(
                     "write_off_changed",
                     "The debt changed",
-                    "The amount owed changed from " + n.longValue() + " to " + plan.unpaidMinor()
-                            + " since the write-off was asked for. Ask for it again.",
+                    "The amount owed changed from "
+                            + Money.display(n.longValue(), plan.sale().currency()) + " to "
+                            + Money.display(plan.unpaidMinor(), plan.sale().currency())
+                            + " after the write-off was asked for.",
                     java.util.Map.of("approved_minor", n.longValue(), "owed_minor", plan.unpaidMinor()));
         }
         if (e.approvalId() == null) {

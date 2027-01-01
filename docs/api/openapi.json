@@ -14682,6 +14682,11 @@
           "purchasing" : {
             "type" : "boolean"
           },
+          "reports_open" : {
+            "description" : "Issue #1861 (ADR-259): how All sales, Credit sales, Past purchases, Past usage and the Cash book open, for everyone in the business (the money lists follow): days (the default), day by day; levels, by shop, year, month and day. While it is levels, /me lists reports_by_levels",
+            "enum" : [ "days", "levels" ],
+            "type" : "string"
+          },
           "returns" : {
             "type" : "boolean"
           },
@@ -23876,6 +23881,12 @@
             },
             "type" : "array"
           },
+          "refused" : {
+            "$ref" : "#/components/schemas/RetailPurchaseOrderRefused"
+          },
+          "request_closed" : {
+            "$ref" : "#/components/schemas/RetailPurchaseOrderRequestClosed"
+          },
           "sent_at" : {
             "format" : "date-time",
             "type" : "string"
@@ -24077,6 +24088,24 @@
           }
         }
       },
+      "RetailPurchaseOrderRefused" : {
+        "description" : "The refusal of the last request to send this order, on one draft order that stands as it was refused; gone once it is sent again or changed",
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "by_name" : {
+            "description" : "The full name of whoever refused it",
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "Why, in the words of whoever refused it",
+            "type" : "string"
+          }
+        },
+        "required" : [ "at" ]
+      },
       "RetailPurchaseOrderRequest" : {
         "properties" : {
           "branch_id" : {
@@ -24112,6 +24141,19 @@
           }
         },
         "required" : [ "lines", "supplier_id" ]
+      },
+      "RetailPurchaseOrderRequestClosed" : {
+        "description" : "Why the caller's own last request to send this order was closed without an answer, on one draft order; gone once it is sent again, and absent when they changed it themselves",
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "at", "note" ]
       },
       "RetailPurchasePage" : {
         "properties" : {
@@ -34347,6 +34389,11 @@
           "purchasing" : {
             "type" : "boolean"
           },
+          "reports_open" : {
+            "description" : "How All sales, Credit sales, Past purchases, Past usage and the Cash book open; the money lists follow (issue #1861)",
+            "enum" : [ "days", "levels" ],
+            "type" : "string"
+          },
           "returns" : {
             "type" : "boolean"
           },
@@ -34808,6 +34855,25 @@
           }
         },
         "summary" : "Requests the caller may decide or made (FR-APR-05)",
+        "tags" : [ "approvals" ]
+      }
+    },
+    "/api/v1/approvals/closed" : {
+      "get" : {
+        "operationId" : "listClosedApprovals",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApprovalPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The caller's own requests, of any branch, that ended stale in the last 7 days because of somebody else and were not asked for again by them, with the reason in decision_note",
         "tags" : [ "approvals" ]
       }
     },
@@ -54451,6 +54517,7 @@
     },
     "/api/v1/retail/purchase-orders" : {
       "get" : {
+        "description" : "status is draft, waits_for_approval (a draft whose request waits for a checker, which draft leaves out), sent, partly_received, received or cancelled",
         "operationId" : "listRetailPurchaseOrders",
         "parameters" : [ {
           "in" : "query",

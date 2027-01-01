@@ -275,9 +275,11 @@ export function createPurchasingMock(env: PurchasingEnv): PurchasingMock {
 
   const emptyRow = (): SupplierPayablesRow => ({ not_due_minor: 0, days1_to30_minor: 0, days31_to60_minor: 0, days61_to90_minor: 0, over90_minor: 0, owed_minor: 0, unbilled_receipts_minor: 0 });
 
+  /** An order that waits is no draft in the filter (issue #1835). */
+  const stateOf = (r: { status?: string }): string | undefined => (r.status === 'draft' && (r as PurchaseOrder).pending_approval_id ? 'waits_for_approval' : r.status);
   const listed = <T extends { supplier_name?: string; status?: string }>(rows: T[], q: { query?: string; status?: string; supplierId?: string }, label: (r: T) => string): T[] => {
     const term = text(q.query).trim();
-    return [...rows].reverse().filter((r) => (!q.status || r.status === q.status) && (!q.supplierId || (r as { supplier_id?: string }).supplier_id === q.supplierId) && (term === '' || text(`${label(r)} ${r.supplier_name ?? ''}`).includes(term)));
+    return [...rows].reverse().filter((r) => (!q.status || stateOf(r) === q.status) && (!q.supplierId || (r as { supplier_id?: string }).supplier_id === q.supplierId) && (term === '' || text(`${label(r)} ${r.supplier_name ?? ''}`).includes(term)));
   };
   const withoutLines = <T extends { lines?: unknown }>(r: T): T => ({ ...r, lines: undefined });
 
@@ -422,6 +424,8 @@ export function createPurchasingMock(env: PurchasingEnv): PurchasingMock {
     delete o.may_approve;
     delete o.may_withdraw;
     delete o.approver_available;
+    delete o.refused;
+    delete o.request_closed;
   };
 
   return {
@@ -452,6 +456,8 @@ export function createPurchasingMock(env: PurchasingEnv): PurchasingMock {
           const o = orderOf(id);
           if (o.status !== 'draft') env.refuse(409, 'order_not_draft', 'This order has been sent already.');
           if (o.pending_approval_id) env.refuse(409, 'order_waits_for_approval', 'This order already waits for approval, so it was not sent again.');
+          delete o.refused;
+          delete o.request_closed;
           if ((o.total_minor ?? 0) >= MOCK_ORDER_APPROVAL_MINOR) {
             Object.assign(o, { pending_approval_id: env.nextId('approval'), may_approve: false, may_withdraw: true, approver_available: true });
             return { executed: false, approval_id: o.pending_approval_id };

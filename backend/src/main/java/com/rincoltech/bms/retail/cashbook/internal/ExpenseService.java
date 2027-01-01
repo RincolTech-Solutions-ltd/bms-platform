@@ -311,14 +311,17 @@ class ExpenseService {
                 .orElseThrow(() -> ApiException.validation(
                         List.of(new FieldProblem("item_id", "unknown_item", "No such expense item."))));
         if (!item.categoryId().equals(category.id())) {
-            throw ApiException.rule("item_not_in_category", "This item belongs to another category.");
+            throw ApiException.rule("item_not_in_category", "This item belongs to another category.")
+                    .withFact("This item is not in that category.");
         }
         if (!category.active() || !item.active()) {
-            throw ApiException.rule("category_inactive", "This category or item is switched off. Pick another one.");
+            throw ApiException.rule("category_inactive", "This category or item is switched off. Pick another one.")
+                    .withFact("This category or item is switched off.");
         }
         String explanation = CashbookSupport.blankToNull(r.explanation());
         if (item.requiresExplanation() && (explanation == null || explanation.length() < MIN_EXPLANATION)) {
-            throw ApiException.rule("explanation_required", "Say what this expense was for (at least 3 characters).");
+            throw ApiException.rule("explanation_required", "Say what this expense was for (at least 3 characters).")
+                    .withFact("This item needs a few words on what the money was for, and the request has none.");
         }
         PartyRow party = null;
         if (r.partyId() != null) {
@@ -386,17 +389,19 @@ class ExpenseService {
             String held = mayChoose(principal, from, branch) ? " " + support.money(Math.max(0, balance)) + "," : null;
             throw savings
                     ? ApiException.rule(
-                            "savings_too_small",
-                            (held == null
-                                            ? "The shop's savings hold less than this expense."
-                                            : "The shop's savings hold" + held + " less than this expense.")
-                                    + " Enter a smaller amount or choose Shop cash.")
+                                    "savings_too_small",
+                                    (held == null
+                                                    ? "The shop's savings hold less than this expense."
+                                                    : "The shop's savings hold" + held + " less than this expense.")
+                                            + " Enter a smaller amount or choose Shop cash.")
+                            .withFact("The shop's savings hold less than this expense.")
                     : ApiException.rule(
-                            "bank_too_small",
-                            (held == null
-                                            ? "The bank holds less than this expense."
-                                            : "The bank holds" + held + " less than this expense.")
-                                    + " Enter a smaller amount or choose Shop cash.");
+                                    "bank_too_small",
+                                    (held == null
+                                                    ? "The bank holds less than this expense."
+                                                    : "The bank holds" + held + " less than this expense.")
+                                            + " Enter a smaller amount or choose Shop cash.")
+                            .withFact("The bank holds less than this expense.");
         }
         return from;
     }
@@ -441,18 +446,20 @@ class ExpenseService {
                         .isPresent();
         if (!sender || waiting || repo.receiptTaken(documentId, d.subjectId())) {
             throw new ApiException(
-                    org.springframework.http.HttpStatus.CONFLICT,
-                    "receipt_taken",
-                    "Receipt photo taken",
-                    "This receipt photo belongs to another expense or was sent by someone else. Add the photo again.");
+                            org.springframework.http.HttpStatus.CONFLICT,
+                            "receipt_taken",
+                            "Receipt photo taken",
+                            "This receipt photo belongs to another expense or was sent by someone else. Add the photo again.")
+                    .withFact("This receipt photo is on a different expense.");
         }
         if (!documents.stored(documentId)) {
             // The lead's decision on the second review of #846: an expense is never recorded naming a photo whose
             // file is gone (a photo no expense named for a day loses it to the nightly sweep); 422 in words.
             throw ApiException.validation(List.of(new FieldProblem(
-                    "receipt_document_id",
-                    "receipt_gone",
-                    "This receipt photo is no longer kept. Add the photo again.")));
+                            "receipt_document_id",
+                            "receipt_gone",
+                            "This receipt photo is no longer kept. Add the photo again.")))
+                    .withFact("This receipt photo is no longer kept.");
         }
         return documentId;
     }

@@ -122,27 +122,30 @@ public class RetailBranchContext {
                 : branches.findActive(branch).orElse(null);
         if (found != null && !found.sellsGoods()) {
             throw new ApiException(
-                    HttpStatus.UNPROCESSABLE_CONTENT,
-                    "branch_does_not_sell",
-                    "This branch does not sell",
-                    found.name()
-                            + " is a store: it holds stock and takes transfers and purchases, but nothing is sold, paid or"
-                            + " refunded there. Choose a shop.",
-                    List.of(new FieldProblem(
-                            field, "branch_does_not_sell", "This branch is a store and does not sell.")));
+                            HttpStatus.UNPROCESSABLE_CONTENT,
+                            "branch_does_not_sell",
+                            "This branch does not sell",
+                            found.name()
+                                    + " is a store: it holds stock and takes transfers and purchases, but nothing is sold, paid or"
+                                    + " refunded there. Choose a shop.",
+                            List.of(new FieldProblem(
+                                    field, "branch_does_not_sell", "This branch is a store and does not sell.")))
+                    .withFact(found.name() + " is a store, and a store does not sell or pay anything back.");
         }
     }
 
     private static void refuseIfNotStocking(Branches.Branch found, String field) {
         if (!found.stocksGoods()) {
             throw new ApiException(
-                    HttpStatus.UNPROCESSABLE_CONTENT,
-                    "branch_not_stocking",
-                    "This branch does not stock goods",
-                    found.name()
-                            + " is marked as not stocking goods, so nothing can be sold, bought in, received or counted"
-                            + " there. Choose a shop or a store.",
-                    List.of(new FieldProblem(field, "branch_not_stocking", "This branch does not stock goods.")));
+                            HttpStatus.UNPROCESSABLE_CONTENT,
+                            "branch_not_stocking",
+                            "This branch does not stock goods",
+                            found.name()
+                                    + " is marked as not stocking goods, so nothing can be sold, bought in, received or counted"
+                                    + " there. Choose a shop or a store.",
+                            List.of(new FieldProblem(
+                                    field, "branch_not_stocking", "This branch does not stock goods.")))
+                    .withFact(found.name() + " is marked as not stocking goods.");
         }
     }
 

@@ -3,7 +3,7 @@ import { chromium, type Browser, type Page } from 'playwright';
 import { createServer, type ViteDevServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { helpCorpus } from '../vite.config';
-import { keptControls, keptOnShop, keptPlace, largeTextLines, profitRows, savedPurchase, savedSale, sentMessage, waitingOrder, wholeLines } from './phone-faults-checks';
+import { heldDelivery, keptControls, keptOnShop, keptPlace, largeTextLines, profitRows, savedPurchase, savedSale, sentMessage, waitingOrder, wholeLines } from './phone-faults-checks';
 import { SHOP_CAPS } from './shop-caps';
 
 // Issues #1783 and #1795 (docs/ui-rules.md rules 15, 53 and 67), in the whole shop on the retail mock, on a phone of 320, 360 and 412: a long message stays
@@ -40,6 +40,7 @@ afterAll(async () => {
 const CHECKS: [string, (page: Page, base: string, theme: string) => Promise<string[]>][] = [
   ['the message of an order just sent is said once, between the edges', sentMessage],
   ['an order that waits for approval says so where the person pressed, and when it is opened again', waitingOrder],
+  ['a delivery that waits for its costs leaves room for the name of the supplier', heldDelivery],
   ['the title is clear of the bar after a sale is saved', savedSale],
   ['the title is clear of the bar after a purchase is saved', savedPurchase],
   ['Made so far stays where the person tapped', keptPlace],

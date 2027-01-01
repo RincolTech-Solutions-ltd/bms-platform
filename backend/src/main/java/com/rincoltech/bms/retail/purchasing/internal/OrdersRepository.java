@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -229,10 +230,16 @@ class OrdersRepository {
                 .optional();
     }
 
+    /** Whether this state is told apart by the requests that wait (issue #1835), so {@link #page} needs to know them. */
+    static boolean filtersOnWaiting(String status) {
+        return OrdersService.WAITS.equals(status) || "draft".equals(status);
+    }
+
     List<OrderRow> page(
             List<UUID> branchIds,
             UUID supplierId,
             String status,
+            Set<UUID> waiting,
             LocalDate from,
             LocalDate to,
             Search.Query query,
@@ -259,8 +266,16 @@ class OrdersRepository {
             params.put("supplierId", supplierId);
         }
         if (status != null) {
+            boolean waits = status.equals(OrdersService.WAITS);
+            if (waits && waiting.isEmpty()) {
+                return List.of();
+            }
             sql.append(" AND o.status = :status");
-            params.put("status", status);
+            params.put("status", waits ? "draft" : status);
+            if (filtersOnWaiting(status) && !waiting.isEmpty()) {
+                sql.append(waits ? " AND o.id IN (:waiting)" : " AND o.id NOT IN (:waiting)");
+                params.put("waiting", waiting);
+            }
         }
         if (from != null) {
             sql.append(" AND o.ordered_on >= :from");

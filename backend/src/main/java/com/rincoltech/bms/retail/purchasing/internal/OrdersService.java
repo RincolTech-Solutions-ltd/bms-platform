@@ -23,6 +23,8 @@ import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.OrderList;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.OrderOutcome;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.OrderRequest;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.ReceiptRef;
+import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.Refused;
+import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.RequestClosed;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersRepository.LineRow;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersRepository.NewLine;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersRepository.NewOrder;
@@ -38,6 +40,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -62,7 +65,11 @@ class OrdersService {
     static final int DEFAULT_LIMIT = 50;
     static final int MAX_LIMIT = 200;
     static final int MIN_REASON = 5;
-    private static final List<String> STATUSES = List.of("draft", "sent", "partly_received", "received", "cancelled");
+    /** Issue #1835: a draft whose request waits for a checker: a state of the list and of Excel, never a stored status. */
+    static final String WAITS = "waits_for_approval";
+
+    /** The states a list is filtered on, in the order an order goes through them. */
+    static final List<String> STATES = List.of("draft", WAITS, "sent", "partly_received", "received", "cancelled");
 
     private final OrdersRepository repo;
     private final PurchasingRepository suppliers;
@@ -321,7 +328,7 @@ class OrdersService {
             Integer limit,
             String cursor) {
         capabilities.require(RetailCapabilities.PURCHASING);
-        if (status != null && !STATUSES.contains(status)) {
+        if (status != null && !STATES.contains(status)) {
             throw ApiException.validation(List.of(new FieldProblem("status", "invalid", "Not an order status.")));
         }
         List<UUID> filter = CurrentPrincipal.require().branchFilter(PERMISSION, branchIds);
@@ -333,6 +340,9 @@ class OrdersService {
                 filter,
                 supplierId,
                 status,
+                OrdersRepository.filtersOnWaiting(status)
+                        ? approvals.waitingSubjects(PurchaseOrderAction.TYPE)
+                        : Set.of(),
                 from,
                 to,
                 search,
@@ -433,6 +443,20 @@ class OrdersService {
 
     private Order view(OrderRow o, boolean detail, UUID waiting) {
         Approvals.Reader reader = detail && waiting != null ? approvals.reader(waiting) : null;
+        // Issue #1835: refused as it stands now, until it is sent again or changed.
+        Refused refused = detail && waiting == null && o.status().equals("draft")
+                ? approvals
+                        .refused(PurchaseOrderAction.TYPE, o.id(), o.version())
+                        .map(x -> new Refused(x.byName(), x.at(), x.note()))
+                        .orElse(null)
+                : null;
+        // Why the caller's own request was closed, when somebody else changed the order or it could not be sent.
+        RequestClosed requestClosed = detail && waiting == null && o.status().equals("draft")
+                ? approvals
+                        .closed(PurchaseOrderAction.TYPE, o.id())
+                        .map(x -> new RequestClosed(x.at(), x.note()))
+                        .orElse(null)
+                : null;
         List<OrderLine> ls = List.of();
         List<ReceiptRef> receipts = null;
         if (detail) {
@@ -471,6 +495,8 @@ class OrdersService {
                 reader == null ? null : reader.canDecide(),
                 reader == null ? null : reader.canCancel(),
                 reader == null ? null : reader.approverAvailable(),
+                refused,
+                requestClosed,
                 o.version());
     }
 

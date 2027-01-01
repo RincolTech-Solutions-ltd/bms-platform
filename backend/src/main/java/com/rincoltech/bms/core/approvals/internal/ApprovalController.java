@@ -1,5 +1,6 @@
 package com.rincoltech.bms.core.approvals.internal;
 
+import com.rincoltech.bms.kernel.AuthenticatedEndpoint;
 import com.rincoltech.bms.kernel.RequiresPermission;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,7 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * {@code /api/v1/approvals} (chapter 7 section 7.11.5). Every route declares
  * {@code core.approvals.read}; approving and rejecting then need the action's checker permission
- * in the request's branch, and cancelling needs to be its maker (chapter 8 section 8.4).
+ * in the request's branch, and cancelling needs to be its maker (chapter 8 section 8.4). Reading why one's own request was
+ * closed needs no permission (issue #1835).
  */
 @RestController
 @RequestMapping(path = "/api/v1/approvals", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -86,6 +88,18 @@ class ApprovalController {
             @RequestParam(name = "limit", required = false) Integer limit,
             @RequestParam(name = "cursor", required = false) String cursor) {
         return service.list(statuses, actionTypes, branchIds, limit, cursor);
+    }
+
+    /** Issue #1835: whoever may ask for something may read why it was closed, so no permission: only their own ever come out. */
+    @GetMapping("/closed")
+    @AuthenticatedEndpoint(kind = "staff")
+    @Operation(
+            summary =
+                    "The caller's own requests, of any branch, that ended stale in the last 7 days because of somebody else and were not"
+                            + " asked for again by them, with the reason in decision_note",
+            operationId = "listClosedApprovals")
+    ApprovalPage closed() {
+        return service.closed();
     }
 
     @GetMapping("/{approval_id}")

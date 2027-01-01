@@ -546,6 +546,11 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   rules live in the `retail` settings group (`/retail/settings/capabilities`). The PWA: the Slow movers section, a Move link that
   opens Move stock filled in (`from`, `to`, `product`, `code`, `qty` in the address), the Slow movers card on Retail settings;
   tours `page-stock-health` v2 and `page-retail-settings` v4 (`docs/specs/retail-ui-notes.md`).
+- **Built (what follows a waiting order, issue #1835, FR-RET-157):** no migration, no permission. `Approvals.refused` gives the last refusal of a record
+  while its version is still the refused one (`refused` on the order); `Approvals.waitingSubjects` lets a list filter on it (`waits_for_approval`, in the filter
+  and in Excel, never a stored status). `ApprovalAction.page` is where whoever asked reads why (`request_closed` on the order, else Approvals; `GET /approvals/closed` needs no permission), and
+  `askAgainWhenChanged` is true only where a second request cannot do the same twice. `Approvals.endAsChanged` tells the approvers and
+  whoever asked, once, never the person who did it (`PushNotice.AllBut`). `approver_available` counts a branch role only while its branch is active.
 - **Built (share a sale's receipt from the seller's phone, issue #439, FR-RET-66, ADR-061):** no migration and no permission. Two read routes, `GET /retail/sales/{sale_id}/receipt/pdf` and its facts `GET /retail/sales/{sale_id}/receipt` (`retail.sale.read`; without `retail.sale.all_sellers` only the caller's own sales, even of a credit sale they may read; 422 `sale_voided`, `sale_written_off`, `sale_fully_returned`), render the invoice layout titled RECEIPT (RECEIPT AFTER RETURNS with the credit notes and the net) under the sale's number, signed by the seller, with the balance the sale carries, never stored, laid out in its own render place apart from documents and reports (`Documents.renderSharedPdf`), with the documents capability on or off (`DocumentsService.receiptPdf`). The card Send the receipt (`receipt-share.tsx`, `receipt-share-state.ts`) on the saved sale and the opened sale: Share receipt hands the PDF to the phone's share sheet (download where a browser cannot share files; a cancel shows nothing), Save PDF (issue #993) downloads the receipt PDF and says where it went, so the seller attaches it with the paperclip; Open WhatsApp chat opens wa.me with the receipt's facts and the number normalised by the rules of ADR-061 (an ambiguous number is refused), and an unticked Save this number for the buyer uses the existing customer edit. Nothing is sent from a server and nothing new is audited. Tests: `SaleReceiptPdfIT`, `receipt-share-state.test.ts`, `receipt-share.dom.test.tsx`. Notes: `docs/specs/retail-ui-notes.md` (Share the receipt).
 - **Built (the Retail home range, issue #428, FR-RET-65, ADR-060):** reports only, no migration, no permission:
   `GET /retail/reports/dashboard` takes `period` (`today`, `7d`, `30d`, `ytd`, `1y`, `all`) or `period=custom` with `from` and
@@ -3187,6 +3192,9 @@ Accepted (this list is the ADR index):
 - ADR-228 amendment (2026-12-27, #1614): a person who saved their own order of levels opens All sales, the cash lists, the Expenses
   report and Past purchases on those levels, on every day, never on the day view; Day by day chosen is kept (`opensOnLevels`,
   `opensWide` in `remembered.ts`, `hasOwnChain`, `hasOwnOrder`).
+- ADR-259 The business chooses how its dated reports open (Accepted, #1861; amends ADR-228 and 236): `reports_open` in the retail settings
+  group, `days` or `levels`, told in `/me` as `reports_by_levels`; on `levels` All sales, Credit sales, Past purchases, Past usage and the
+  Cash book open at their first level over every day, and nothing a phone kept is read (`reports-open.ts`); the cash lists follow.
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.

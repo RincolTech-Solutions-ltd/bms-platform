@@ -1,5 +1,6 @@
 package com.rincoltech.bms.retail.purchasing.internal;
 
+import com.rincoltech.bms.core.approvals.Approvals;
 import com.rincoltech.bms.core.reporting.ReportDefinition.Param;
 import com.rincoltech.bms.core.reporting.ReportOutput;
 import com.rincoltech.bms.core.reporting.ReportOutput.Column;
@@ -38,9 +39,9 @@ class PurchaseOrdersExport implements ScreenExport {
 
     static final String KEY = "retail.export.purchase_orders";
     static final String STATUS = "status";
-    static final List<String> STATUSES = List.of("draft", "sent", "partly_received", "received", "cancelled");
 
     private final OrdersRepository repo;
+    private final Approvals approvals;
     private final RetailBranchContext branches;
     private final RetailCapabilities capabilities;
     private final CurrentTenant tenant;
@@ -49,12 +50,14 @@ class PurchaseOrdersExport implements ScreenExport {
 
     PurchaseOrdersExport(
             OrdersRepository repo,
+            Approvals approvals,
             RetailBranchContext branches,
             RetailCapabilities capabilities,
             CurrentTenant tenant,
             BusinessClock clock,
             @Value(ScreenExports.SEARCH_MATCHES_SETTING) int matchesHeld) {
         this.repo = repo;
+        this.approvals = approvals;
         this.branches = branches;
         this.capabilities = capabilities;
         this.tenant = tenant;
@@ -93,7 +96,12 @@ class PurchaseOrdersExport implements ScreenExport {
                 List.of(),
                 false,
                 List.of(
-                        new Param(STATUS, "enum", false, "The status on screen; every order when absent.", STATUSES),
+                        new Param(
+                                STATUS,
+                                "enum",
+                                false,
+                                "The status on screen; every order when absent.",
+                                OrdersService.STATES),
                         new Param(
                                 PurchaseExports.SEARCH, "text", false, "The order number or supplier searched for.")));
     }
@@ -103,7 +111,7 @@ class PurchaseOrdersExport implements ScreenExport {
         capabilities.require(RetailCapabilities.PURCHASING);
         Principal principal = CurrentPrincipal.require();
         List<UUID> asked = ReportParams.uuids(params, ScreenExports.BRANCHES);
-        String status = PurchaseExports.choice(params, STATUS, STATUSES);
+        String status = PurchaseExports.choice(params, STATUS, OrdersService.STATES);
         String q = PurchaseExports.search(params);
         LocalDate today = clock.today(tenant.profile().timezone());
         Map<String, Object> normal = new LinkedHashMap<>();
@@ -125,11 +133,12 @@ class PurchaseOrdersExport implements ScreenExport {
     /** The orders the search finds, as the caller would page through the list now; more than {@code limit} is refused. */
     private List<UUID> found(List<UUID> filter, String status, Search.Query search, UUID own, int limit) {
         List<UUID> out = new ArrayList<>();
+        Set<UUID> waiting = approvals.waitingSubjects(PurchaseOrderAction.TYPE);
         Instant after = null;
         UUID afterId = null;
         while (true) {
-            List<OrderRow> page =
-                    repo.page(filter, null, status, null, null, search, after, afterId, PurchaseExports.PAGE, own);
+            List<OrderRow> page = repo.page(
+                    filter, null, status, waiting, null, null, search, after, afterId, PurchaseExports.PAGE, own);
             page.forEach(o -> out.add(o.id()));
             if (out.size() > limit) {
                 throw PurchaseExports.tooWide("orders");
@@ -169,6 +178,8 @@ class PurchaseOrdersExport implements ScreenExport {
         List<UUID> matches = PurchaseExports.uuids(run, PurchaseExports.MATCHES);
         Set<UUID> wanted = matches == null ? null : new HashSet<>(matches);
         UUID own = PurchaseExports.own(run);
+        // Issue #1835: as the list says it, an order that waits for a second person is no longer a draft.
+        Set<UUID> waiting = approvals.waitingSubjects(PurchaseOrderAction.TYPE);
 
         ReportOutput.Table table = out.table(
                 "orders",
@@ -190,8 +201,8 @@ class PurchaseOrdersExport implements ScreenExport {
         UUID afterId = null;
         while (true) {
             out.checkpoint();
-            List<OrderRow> page =
-                    repo.page(filter, null, status, null, null, null, after, afterId, PurchaseExports.PAGE, own);
+            List<OrderRow> page = repo.page(
+                    filter, null, status, waiting, null, null, null, after, afterId, PurchaseExports.PAGE, own);
             for (OrderRow o : page) {
                 if (wanted != null && !wanted.contains(o.id())) {
                     continue;
@@ -203,7 +214,10 @@ class PurchaseOrdersExport implements ScreenExport {
                         PurchaseExports.nonNull(o.supplierName()),
                         o.expectedOn(),
                         (long) o.lineCount(),
-                        PurchaseExports.words(o.status()),
+                        PurchaseExports.words(
+                                "draft".equals(o.status()) && waiting.contains(o.id())
+                                        ? OrdersService.WAITS
+                                        : o.status()),
                         o.totalMinor());
                 if (!"cancelled".equals(o.status())) {
                     total += o.totalMinor();

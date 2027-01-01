@@ -755,6 +755,10 @@ need `core.settings.manage`. Each page has a breadcrumb and a live search where 
   is refused, taken back or past its expiry, when the page is next read. Whoever may decide it has **Approve or reject** in the bar, which opens that
   request on Approvals, whatever branch is in use; whoever asked has a link to see or cancel it; nobody else is led there. A second Send from a page
   read earlier is refused right above the bar. On Approvals the row of an order has **Open the order**.
+  A refused order says "This order was not approved.", who refused it, on which day and why, above Send, until it is sent again or changed (issue
+  #1835). When somebody else's change closed the request, whoever asked reads "This order was not sent." and why in that place. Somebody who may not open
+  the approvals finds on Approvals only why their own requests were closed; the page never says to ask again. The list has a chip **Waits for approval** beside Draft, which leaves those orders out. "Add a second administrator" leads whoever may manage staff to Staff.
+  On Goods received "Held, not costed" and the number go under the supplier's name where a phone has no room for a readable part of it.
   On the list of orders the number of items and the expected day are each whole or left out (`parts` of `RecordLine`), never cut.
 - **Receive goods** (`/purchase-orders/$orderId/receive`) and **Receive without an order** (`/goods-received/new`) are one form: the branch or store
   the goods go into (only branches in scope), the quantity of each line (pre-filled with what is still to come), its cost (pre-filled from the order)
@@ -3220,6 +3224,7 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **An edited expense** opens as it was saved: saving voids the old one, so Back never lands on it. Cancel goes back to the old one.
 - **Group by** has Day by day first (Largest first on Still owing). A person's own order of levels is kept, and so is the last choice.
   A person who saved an order and never chose the view opens on the levels, on every day (issue #1614); Day by day chosen is kept.
+  A business that opens its reports by the levels comes before both (issue #1861, below).
 - **Where each control went.** Void on Banking, Shop savings and Cash withdrawals: the row "Void this ..." at the end of the opened record.
   Edit and Delete on an expense: the rows "Edit this expense" and "Delete this expense" there. Open on an advance: the row itself. Repay:
   the bar of the opened advance. Void on an advance and on a repayment: rows at the end of the advance. The receipt photo: in the opened expense.
@@ -3353,3 +3358,14 @@ ADR-242, FR-RET-149.
 - A period that a report was opened with stays until it is chosen again.
 - In code: `businessToday()` and `useBusinessToday()` for the day, `businessNow()` for the time of a new entry, never `new Date()`. `phoneClockWrong()` for the words.
 - Tests: `offline/wrong-phone-date.dom.test.tsx` (a sale, an account, an advance; a day behind, a day ahead and right; online and offline), `offline/untouched-day.dom.test.tsx` (every dated form, opened before the server is heard, after a sleep and over midnight).
+
+## Reports that open by shop, year, month and day (issue #1861, ADR-259)
+
+- **The setting** is on Retail settings, How reports open: "By shop, year, month and day" or "Day by day, this week". It is the business's, for everyone.
+- **Which reports:** All sales, Credit sales, Past purchases, Past usage and damage, and the Cash book (the last 12 months; a row shows the
+  last closing, each shop's own added together, or Not counted). The cash lists open as before for now and follow once the server adds up their steps.
+- **The screen of a level** is the way back, the level's name with what it covers, All, and the rows, each a name and one amount. Counts are in the records.
+- **Behind the small buttons:** Group by (with Day by day), Filter (Sales or Profit too), Export, and on a long level the search. No days button while every day is shown.
+- **For the visit, in the address:** `by`, `show`, `order`, `days`, and `as=flat` for the flat list. Nothing is kept on the phone. An address with no view is the levels; the menu's link to the open report starts it at its first level.
+- **Until the choice is known** the report shows Loading, never the days first.
+- In code: `reports-open.ts` (`useReportsByLevels`, `useVisitOrder`, `useVisitView`), `reportPage` around the page of each report, and `plain` on a list's view.

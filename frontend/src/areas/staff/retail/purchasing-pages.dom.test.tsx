@@ -217,6 +217,11 @@ describe('the purchase order pages', () => {
     expect(note().textContent).toContain('Nobody else can approve it now. Add a second administrator. Or switch this approval off in Approval rules, cancel this request and send the order again.');
     expect(note().textContent).not.toContain('Nothing changes until');
     expect(screen.getByRole('link', { name: 'Approval rules' }).getAttribute('href')).toBe('/staff/setup/approvals');
+    expect(screen.queryByRole('link', { name: 'Add a second administrator' })).toBeNull();
+    cleanup();
+    // Whoever may manage staff gets there with one tap (issue #1835).
+    await waitingOrder('k-alone-staff', { approver_available: false }, { ...boss, permissions: [...boss.permissions, 'core.users.manage'] });
+    expect(screen.getByRole('link', { name: 'Add a second administrator' }).getAttribute('href')).toBe('/staff/users');
     cleanup();
     const clerk = { ...ADMIN, permissions: (ADMIN.permissions ?? []).filter((x) => x !== 'core.settings.manage') };
     await waitingOrder('k-alone-clerk', { approver_available: false }, clerk);
@@ -270,6 +275,57 @@ describe('the purchase order pages', () => {
     void client.invalidateQueries();
     expect(await screen.findByRole('link', { name: 'Receive goods' }, wait)).toBeTruthy();
     expect(screen.queryByTestId('approval-waiting')).toBeNull();
+  });
+
+  /** A large order that was refused, as it is read after that. */
+  async function refusedOrder(key: string, me: Me = ADMIN) {
+    const draft = await largeDraft(key);
+    const read = retail.getPurchaseOrder;
+    retail.getPurchaseOrder = async (id) => { const o = await read(id); return o.status === 'draft' && !o.pending_approval_id ? { ...o, refused: { by_name: 'Test Admin 01', at: '2026-10-08T22:30:00Z', note: 'Too many this month' } } : o; };
+    mount('/purchase-orders/$orderId', PurchaseOrderPage, `/staff/retail/purchase-orders/${draft.id}`, me);
+    await screen.findByTestId('purchase-order', undefined, wait);
+  }
+
+  it('says on a refused order by whom and why, where Send is, until it is sent again (issue #1835)', async () => {
+    await refusedOrder('k-said-no');
+    const said = screen.getByTestId('order-refused');
+    expect(said.textContent).toMatch(/^This order was not approved\. Test Admin 01 refused it on 9 Oct 2026, 01:30: Too many this month$/);
+    expect(said.closest('[data-tour="order-actions"]')).toBeTruthy();
+    expect(send()).toBeTruthy();
+    fireEvent.click(send() as HTMLElement);
+    await screen.findByTestId('approval-waiting', undefined, wait);
+    expect(screen.queryByTestId('order-refused')).toBeNull();
+  });
+
+  it('tells whoever asked why the request was closed, where Send is, until it is sent again (issue #1835)', async () => {
+    const draft = await largeDraft('k-closed');
+    const read = retail.getPurchaseOrder;
+    const request_closed = { at: '2026-10-08T22:30:00Z', note: 'The order was changed after it was sent for approval.' };
+    retail.getPurchaseOrder = async (id) => { const o = await read(id); return o.status === 'draft' && !o.pending_approval_id ? { ...o, request_closed } : o; };
+    mount('/purchase-orders/$orderId', PurchaseOrderPage, `/staff/retail/purchase-orders/${draft.id}`);
+    const said = await screen.findByTestId('order-request-closed', undefined, wait);
+    expect(said.textContent).toBe('This order was not sent. Your request for approval was closed on 9 Oct 2026, 01:30. The order was changed after it was sent for approval.');
+    fireEvent.click(send() as HTMLElement);
+    await screen.findByTestId('approval-waiting', undefined, wait);
+    expect(screen.queryByTestId('order-request-closed')).toBeNull();
+  });
+
+  it('says it once to somebody who may read the order and not send it (issue #1835)', async () => {
+    await refusedOrder('k-said-no-reader', { ...ADMIN, permission_scopes: { ...ADMIN.permission_scopes, 'retail.purchase.create': { all_branches: false, branch_ids: ['another-shop'] } } });
+    expect(screen.getAllByTestId('order-refused')).toHaveLength(1);
+    expect(send()).toBeNull();
+  });
+
+  it('filters on the orders that wait, which Draft leaves out (issue #1835)', async () => {
+    const draft = await largeDraft('k-state');
+    await retail.sendPurchaseOrder(draft.id ?? '', 'k-state-send');
+    mount('/purchase-orders', PurchaseOrdersPage, '/staff/retail/purchase-orders');
+    const row = () => screen.queryByTestId(`order-${draft.order_no}`);
+    await waitFor(() => expect(row()).toBeTruthy(), wait);
+    click('Draft');
+    await waitFor(() => expect(row()).toBeNull(), wait);
+    click('Waits for approval');
+    await waitFor(() => expect(row()).toBeTruthy(), wait);
   });
 
   it('says on the list which orders wait (issue #1811)', async () => {

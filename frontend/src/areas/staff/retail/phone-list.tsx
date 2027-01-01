@@ -113,7 +113,7 @@ export interface RecordLine {
   firstMinor?: number;
   second: string;
   amount?: number;
-  /** What needs a look, in a word or two beside the number, so the line stays as low as the others. */
+  /** What needs a look, in a word or two beside the number; a name left with no room beside both has the line to itself (issue #1835). */
   warning?: string;
 }
 
@@ -147,7 +147,7 @@ export function RecordLines({ label, heads, lines, to, onOpen }: {
           const body = (
             <>
               <span className="ps-name">
-                <span className="ps-title record-title">
+                <span className={l.warning ? 'ps-title record-title record-look' : 'ps-title record-title'}>
                   <span className="record-name">{l.name} </span>
                   <span className="ps-note record-note">
                     {l.more && <span className="record-more">{l.more} </span>}
