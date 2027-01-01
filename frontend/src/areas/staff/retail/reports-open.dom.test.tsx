@@ -76,7 +76,22 @@ const STEP_KEYS = ['sales', 'credit', 'restocks', 'usage', 'cashSummary', 'expen
 /** This person tapped By shop on every report, on this phone, before. */
 const onSteps = () => STEP_KEYS.forEach((name) => keep(user, `${name}.by`, 'levels'));
 /** The switch at the top, and one of its two words. */
-const tapSwitch = async (name: RegExp | string) => fireEvent.click(await screen.findByRole('button', { name }));
+/**
+ * The switch (issue #1873): a button of its own on All sales, the Cash book and the money lists' day view; on Past purchases and Past usage the
+ * first choice of the view, beside Flat list and Grouped, in the sheet where that is; on the money lists' steps Day by day, the first choice of
+ * Group by. None of them adds a control.
+ */
+async function tapSwitch(name: RegExp | string) {
+  const sheetButton = () => document.querySelector<HTMLElement>('[data-tour="list-group-by"]');
+  await waitFor(() => {
+    if (!screen.queryByRole('button', { name }) && !screen.queryByRole('radio', { name }) && !sheetButton()) throw new Error(`no ${String(name)} yet`);
+  });
+  const own = screen.queryByRole('button', { name }) ?? screen.queryByRole('radio', { name });
+  if (own) return fireEvent.click(own);
+  fireEvent.click(sheetButton()!);
+  const sheet = await screen.findByRole('dialog');
+  fireEvent.click(within(sheet).queryAllByRole('button', { name })[0] ?? within(sheet).getByRole('radio', { name }));
+}
 const shop = me.branches?.[0]?.id ?? '';
 /** A person who may see one shop: there is no shop to choose. */
 const solo = { ...me, all_branches: false, branches: me.branches?.slice(0, 1) } as Me;
@@ -412,19 +427,21 @@ describe('the menu opens the report that is already open (issue #1861)', () => {
   const daysNow = () => screen.queryByRole('button', { name: /^Days: / })?.getAttribute('aria-label') ?? null;
   /** The sheet of Group by (or Show and group, or All sales' behind Filter), and one choice in it; By day is the switch (issue #1873). */
   const choose = async (name: string | RegExp) => {
-    if (name === flatOrDays && screen.queryByRole('button', { name: 'By day' }) && !document.querySelector('[data-tour="list-group-by"]')?.textContent?.startsWith('Show')) return tapSwitch('By day');
+    if ((name === flatOrDays || name === flatOrDayByDay) && screen.queryByRole('button', { name: 'By day' }) && !document.querySelector('[data-tour="list-group-by"]')?.textContent?.startsWith('Show')) return tapSwitch('By day');
     const button = document.querySelector<HTMLElement>('[data-tour="list-group-by"]');
     if (!button) return groupBy(name as string);
     fireEvent.click(button);
     const sheet = await screen.findByRole('dialog');
-    fireEvent.click(within(sheet).queryByRole('button', { name }) ?? within(sheet).getByRole('radio', { name }));
+    // The first that matches: Day by day before the step By day in Group by; By day before Flat list in the view (issue #1873).
+    fireEvent.click(within(sheet).queryAllByRole('button', { name })[0] ?? within(sheet).getAllByRole('radio', { name })[0]!);
   };
   /** Credit sales (Show) and the Cash book have no Group by; Past purchases and Past usage have no order one tap away, only the flat list. */
   const NO_GROUP_BY = ['/staff/retail/credit-sales', '/staff/retail/cash-summary'];
   const NO_ORDER = [...NO_GROUP_BY, '/staff/retail/restocks', '/staff/retail/usage-history'];
   /** The Expenses report opens on its own levels, as it always did, and has no days to go back to (issue #1873). */
   const NO_DAYS = ['/staff/retail/expenses-report'];
-  const flatOrDays = /^(By day|Flat list)$/;
+  const flatOrDays = /^(By day|Day by day|Flat list)$/;
+  const flatOrDayByDay = /^(Day by day|Flat list)$/;
   /** Back, then the steps as they opened: every day, no days button, nothing read of fewer days. */
   const backToTheStart = async (route: string, opened: { days: string | null; froms: unknown[] }) => {
     const before = calls.list.length;
@@ -465,7 +482,8 @@ describe('the menu opens the report that is already open (issue #1861)', () => {
     let steps = 0;
     if (!daysNow()) {
       if (NO_GROUP_BY.includes(path) || NO_DAYS.includes(path)) return;
-      await choose(flatOrDays);
+      // Past purchases and Past usage: the flat list of the steps, whose days are a step of their own (issue #1868).
+      await choose(flatOrDayByDay);
       steps += 1;
     }
     fireEvent.click(await screen.findByRole('button', { name: /^Days: / }));
@@ -583,7 +601,7 @@ describe('the cash lists on the steps (issue #1868)', () => {
   it('keeps Day by day one tap away, counting the shop chosen at the top again', async () => {
     show(<WithdrawalRecords />, '/staff/retail/withdrawals');
     await rows();
-    await tapSwitch('By day');
+    await tapSwitch('Day by day');
     expect(await screen.findByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
     await waitFor(() => expect(calls.list.filter((c) => c.route === 'withdrawals').at(-1)?.q.branchIds).toEqual([shop]));
   });
@@ -680,7 +698,9 @@ describe('By day and By shop, one tap each way (issue #1873)', () => {
     await waitFor(() => expect(document.querySelector('.rt-level-head')).toBeNull());
     again.unmount();
     show(node, path);
-    await waitFor(() => expect(screen.getByRole('button', { name: 'By shop' })).toBeTruthy());
+    // On the days again: By shop is a button of its own, or the first choice of the view (in the sheet of Past purchases).
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'By shop' }) ?? screen.queryByRole('radio', { name: 'By shop' }) ?? document.querySelector('[data-tour="list-group-by"]')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'By day' }) ?? screen.queryByRole('radio', { name: 'By day' })).toBeNull();
     expect(document.querySelector('.rt-level-head')).toBeNull();
   });
 
@@ -694,10 +714,12 @@ describe('By day and By shop, one tap each way (issue #1873)', () => {
     show(node, path);
     await tapSwitch('By shop');
     expect(await rows()).toHaveLength(3);
-    expect(screen.getByRole('button', { name: 'By day' })).toBeTruthy();
+    // On the steps the way back is Day by day, the first choice of Group by, as before: no button is added.
+    expect(screen.queryByRole('button', { name: 'By day' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Group by: / })).toBeTruthy();
     const list = { Expenses: 'expenses', 'the Expenses report': 'expensesReport', Savings: 'savings', Banking: 'bankings', Withdrawals: 'withdrawals', Repayments: 'repayments' }[name];
     expect(kept(`${list}.by`)).toBe('levels');
-    await tapSwitch('By day');
+    await tapSwitch('Day by day');
     await waitFor(() => expect(document.querySelector('.rt-level-head')).toBeNull());
     expect(kept(`${list}.by`)).toBe('days');
   });

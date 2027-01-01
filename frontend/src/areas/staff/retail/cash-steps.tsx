@@ -10,9 +10,7 @@ import { cashFigures, cashTitle, type RecordLike } from './cash-ui';
 import { useMissingChoice } from './drill-ui';
 import { ListChain, ListGroupBy, useListView, type ListExport, type TreeKind } from './list-chain';
 import { CASH_NAMES, CASH_PLURALS, isTime, listUser, withoutShop, type CashLevel, type CashList, type ListSelection } from './list-chain-state';
-import { ReportTool } from '../../../app/ui/PeriodPicker';
 import { periodOf } from './sales-chain-state';
-import { DaysOrSteps } from './shop-rail';
 import { Problem, useBranchName } from './ui';
 
 // The cash lists of a business that opens its reports by the levels (issue #1868, the second part of #1861; ADR-259): each step is added
@@ -67,7 +65,7 @@ interface StepsProps<T extends RecordLike> {
   /** The days chosen: every day to start with. */
   range: ListSelection;
   exporting?: ListExport<CashLevel>;
-  /** The days: By day on the switch (issue #1873). */
+  /** Day by day, the first choice of Group by: the way back to the days (issue #1873). */
   first: { label: string; on: boolean; onPick: () => void };
   read: (at: StepRead, signal?: AbortSignal) => Promise<T[]>;
   /** One record as a row that opens it; `several`: the records read are of more than one shop, so the row names its own. */
@@ -97,9 +95,9 @@ export function CashSteps<T extends RecordLike>({ list, scope, oneShop, levels, 
   };
   return (
     <>
-      {/* Issue #1873: By day where By shop was, one tap back to the days; the order of the steps behind Group by, in words. */}
-      <ReportTool><DaysOrSteps days={false} onChange={() => first.onPick()} /></ReportTool>
-      <ListGroupBy words chain={view.chain} order={known} usual={levels} names={CASH_NAMES} hidden={oneShop ? ['branch'] : []} onChange={view.setChain} />
+      {/* Issue #1873: no more controls than before; Day by day, the way back to the days, is the first choice of Group by (not "By day",
+          which is the step of the days in the same list). */}
+      <ListGroupBy chain={view.chain} order={known} usual={levels} names={CASH_NAMES} hidden={oneShop ? ['branch'] : []} first={first} onChange={view.setChain} />
       <ListChain<CashLevel, CashGroup>
         exporting={exporting} kind={kind} filterKey={[list, scope ?? null]} chain={withoutShop(view.chain, oneShop)} enabled view={view} rootLabel="All records" range={range}
         renderRows={(sel) => <StepRecords list={list} sel={sel} scope={scope} figures={figures} empty={empty} read={read} row={row} record={record} />}

@@ -111,10 +111,16 @@ export type ListViewState<L extends string> = ReturnType<typeof useListView<L>>;
 
 const VIEWS: { value: ListView; label: string }[] = [{ value: 'flat', label: 'Flat list' }, { value: 'grouped', label: 'Grouped' }];
 
-/** "Show: Flat list or Grouped", so the list people know stays the way it is until they choose to group it. */
-export function ViewSwitch({ view, onChange }: { view: ListView; onChange: (view: ListView) => void }) {
+const FIRST = 'first';
+
+/**
+ * "Show: Flat list or Grouped", so the list people know stays the way it is until they choose to group it. `first`: the report's own
+ * other view, the first choice in the same place (issue #1873: By shop on the days, By day on the steps), so no control is added.
+ */
+export function ViewSwitch({ view, onChange, first }: { view: ListView; onChange: (view: ListView) => void; first?: { label: string; onPick: () => void } }) {
+  const options = first ? [{ value: FIRST, label: first.label }, ...VIEWS] : VIEWS;
   return (
-    <Segmented label="View" tour="list-view" options={VIEWS} value={view} onChange={onChange} />
+    <Segmented<string> label="View" tour="list-view" options={options} value={view} onChange={(next) => (next === FIRST ? first?.onPick() : onChange(next as ListView))} />
   );
 }
 
@@ -129,18 +135,15 @@ export function ViewSwitch({ view, onChange }: { view: ListView; onChange: (view
  * (the flat list has none). `label` names the button and the sheet for what they hold (review of #1162: Past purchases' holds
  * the view and which purchases too, so it is Show and group).
  */
-export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [], before, levels = true, label = 'Group by', first, words = false }: {
+export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [], before, levels = true, label = 'Group by', first }: {
   chain: L[]; order: readonly L[]; usual?: readonly L[]; names: Record<L, string>; onChange: (next: L[]) => void; hidden?: readonly L[];
   before?: ReactNode; levels?: boolean; label?: string;
-  /** The button says its label instead of showing the icon (issue #1873: the dated reports). */
-  words?: boolean;
-  /** The list's own way of listing, the first choice (Day by day, issue #1513): one tap chooses, on a laptop too. */
+  /** The list's own way of listing, the first choice (Day by day, issue #1513; By day on the steps, issue #1873): one tap chooses, on a laptop too. */
   first?: { label: string; on: boolean; onPick: () => void };
 }) {
   const [open, setOpen] = useState(false);
   const phone = useIsPhone();
-  // With words and nothing else in the sheet (the cash lists' steps, issue #1873), one tap chooses too; other choices keep Done.
-  const oneTap = phone || first !== undefined || (words && before === undefined);
+  const oneTap = phone || first !== undefined;
   const chain = whole.filter((l) => !hidden.includes(l));
   const onChange = (next: L[]) => {
     const merged = [...next];
@@ -177,20 +180,12 @@ export function ListGroupBy<L extends string>({ chain: whole, order, usual: usua
   return (
     <>
       <ReportTool>
-        {words ? (
-          // Issue #1873: on a dated report the button says what it holds; no icon alone.
-          <button type="button" className="btn-ghost pick-menu" data-tour="list-group-by" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-            <span>{label}</span>
-            {icons.chevron}
-          </button>
-        ) : (
-          <button
-            type="button" className="btn-ghost report-tool" data-tour="list-group-by" aria-haspopup="dialog"
-            aria-label={first?.on ? `${label}: ${first.label}` : levels ? `${label}: ${now}` : label} title={label} onClick={() => setOpen(true)}
-          >
-            {icons.groupBy}
-          </button>
-        )}
+        <button
+          type="button" className="btn-ghost report-tool" data-tour="list-group-by" aria-haspopup="dialog"
+          aria-label={first?.on ? `${label}: ${first.label}` : levels ? `${label}: ${now}` : label} title={label} onClick={() => setOpen(true)}
+        >
+          {icons.groupBy}
+        </button>
       </ReportTool>
       <Sheet open={open} onClose={() => setOpen(false)} title={label} actions={oneTap ? undefined : <button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button>}>
         {before}

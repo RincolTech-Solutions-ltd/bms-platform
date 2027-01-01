@@ -7,7 +7,6 @@ import type { SalesSummary, SalesSummaryGroup, SalesSummaryQuery } from '../../.
 import { mockMe } from '../../../api/retail-mock';
 import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
-import { chainUser, writeChain } from './sales-chain-state';
 
 // The margin of every row of All sales in the Profit view (issue #1252, ADR-190): the profit stays the row's amount, and
 // under it, beside the sale count, "28% of sales" as text with a thin neutral meter that has its own label; the best and the
@@ -86,6 +85,14 @@ const row = (name: RegExp) => waitFor(() => {
   if (!found) throw new Error(`No row ${String(name)}`);
   return found;
 });
+/** The Profit view, behind Filter on the steps (issue #1861). */
+async function pickProfit() {
+  await openFilters();
+  fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+  await shutFilters();
+}
+/** The order of the steps for this visit, in the address (issue #1868); what a phone kept is not read on the steps (issue #1873). */
+const inOrder = (levels: string) => window.history.replaceState(null, '', `/?order=${levels}`);
 const titles = () => [...document.querySelectorAll('.rt-drill-list .list-row-title')].map((t) => t.textContent);
 
 beforeEach(() => {
@@ -102,10 +109,11 @@ afterEach(() => {
 describe('the margin on every profit row', () => {
   it('keeps the profit as the amount and says the margin beside the count, with a labelled meter', async () => {
     show();
-    fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    await pickProfit();
     await waitFor(async () => expect((await row(/^Test Branch Gayaza /)).querySelector('.list-row-amount')?.textContent).toBe('UGX 2,800'));
     const gayaza = await row(/^Test Branch Gayaza /);
-    expect(gayaza.querySelector('.list-row-meta')?.textContent).toBe('4 sales, 28% of sales');
+    // On the steps a row has no count (issue #1861); the margin stays in the profit view.
+    expect(gayaza.querySelector('.list-row-meta')?.textContent).toBe('28% of sales');
     // The percent is real text, and the meter only repeats it, with its own label and value.
     expect(within(gayaza).getByText('28% of sales')).toBeTruthy();
     const meter = within(gayaza).getByRole('meter', { name: 'Margin 28% of sales' });
@@ -118,10 +126,10 @@ describe('the margin on every profit row', () => {
 
   it('tags the best and the lowest margin in words, and no other row', async () => {
     show();
-    fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    await pickProfit();
     const wampewo = await row(/^Test Branch Wampewo /);
     await waitFor(() => expect(wampewo.querySelector('.rt-margin-tag')?.textContent).toBe('best margin'));
-    expect(wampewo.querySelector('.list-row-meta')?.textContent).toBe('2 sales, 50% of sales, best margin');
+    expect(wampewo.querySelector('.list-row-meta')?.textContent).toBe('50% of sales, best margin');
     expect((await row(/^Test Branch Kasangati /)).querySelector('.rt-margin-tag')?.textContent).toBe('lowest');
     expect((await row(/^Test Branch Gayaza /)).querySelector('.rt-margin-tag')).toBeNull();
     expect((await row(/^Test Branch Empty /)).querySelector('.rt-margin-tag')).toBeNull();
@@ -130,7 +138,7 @@ describe('the margin on every profit row', () => {
 
   it('shows a hyphen and no meter where there were no sales', async () => {
     show();
-    fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    await pickProfit();
     const empty = await row(/^Test Branch Empty /);
     await waitFor(() => expect(empty.querySelector('.rt-margin')?.textContent).toBe('-'));
     expect(within(empty).queryByRole('meter')).toBeNull();
@@ -141,7 +149,7 @@ describe('the margin on every profit row', () => {
 
   it('sorts the rows by profit, or by margin when asked, with All still first', async () => {
     show();
-    fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    await pickProfit();
     await openFilters();
     const byProfit = await screen.findByRole('radio', { name: 'Sort by profit' });
     expect(byProfit.getAttribute('aria-checked')).toBe('true');
@@ -155,7 +163,8 @@ describe('the margin on every profit row', () => {
   it('says nothing of margin, and offers no Sort, in the Cash view', async () => {
     show();
     const gayaza = await row(/^Test Branch Gayaza /);
-    expect(gayaza.querySelector('.list-row-meta')?.textContent).toBe('4 sales');
+    // The money taken is the amount, and no margin line stands under it (on the steps a row has no count, issue #1861).
+    expect(gayaza.querySelector('.list-row-amount')?.textContent).toBe('UGX 10,000');
     expect(document.querySelector('.rt-margin')).toBeNull();
     expect(screen.queryByRole('meter')).toBeNull();
     await openFilters();
@@ -164,7 +173,7 @@ describe('the margin on every profit row', () => {
 
   it('carries the margin, the tags and the sort down to the next level', async () => {
     show();
-    fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    await pickProfit();
     fireEvent.click(await row(/^Test Branch Gayaza /));
     const year = await row(/^2026 /);
     await waitFor(() => expect(year.querySelector('.rt-margin')?.textContent).toBe('40% of sales'));
@@ -182,9 +191,9 @@ describe('the margin on every profit row', () => {
   });
 
   it('keeps the months newest first under the default Sort by profit, though their profit order differs', async () => {
-    writeChain(chainUser(me), 'all', ['month', 'day']);
+    inOrder('month.day');
     show();
-    fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    await pickProfit();
     await openFilters();
     expect((await screen.findByRole('radio', { name: 'Sort by profit' })).getAttribute('aria-checked')).toBe('true');
     await shutFilters();
@@ -194,9 +203,9 @@ describe('the margin on every profit row', () => {
   });
 
   it('keeps Paid by in its fixed order under the default Sort by profit', async () => {
-    writeChain(chainUser(me), 'all', ['method', 'day']);
+    inOrder('method.day');
     show();
-    fireEvent.click(await screen.findByRole('radio', { name: 'Profit' }));
+    await pickProfit();
     await waitFor(async () => expect((await row(/^Bank /)).querySelector('.rt-margin')?.textContent).toBe('30% of sales'));
     expect(titles().filter((t) => t !== 'All')).toEqual(['Cash', 'Mobile money', 'Bank']);
   });

@@ -244,7 +244,9 @@ describe('a cash list of a person who saved their own order of levels (issue #16
     draw(<BankingRecords />, (c) => { everyDay(c); seedBankings(c); });
     fireEvent.click(screen.getByRole('button', { name: 'By shop' }));
     expect(readKept(user, 'bankings.by')).toBe('levels');
-    expect(screen.getByRole('button', { name: 'By day' })).toBeTruthy();
+    // On the steps the way back is Day by day, the first choice of Group by, as before: no button is added.
+    expect(screen.queryByRole('button', { name: 'By day' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Group by: / })).toBeTruthy();
     expect(screen.queryByText('Earlier days')).toBeNull();
   });
 
