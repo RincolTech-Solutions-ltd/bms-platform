@@ -7,6 +7,9 @@ PWA, vite-plugin-pwa with `registerType: autoUpdate`), ADR-018 (the staging host
 the deploy runner, sign on the maintainer's Mac). Changes no signing, verification or pointer rule. Renumbered at merge if needed
 (pending ADR-077 is claimed by an open pull request).
 
+**Amended by issue #1687 (1 Jan 2027):** a build has no `workbox-<hash>.js` any more, its code stands in `sw.js` (ADR-150 decision 14). The rules for that name stay for
+the files of earlier releases.
+
 ## Context
 
 After each staging deploy, phones running the previous app copy failed with "Importing a module script failed". The web image

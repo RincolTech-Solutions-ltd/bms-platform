@@ -17,9 +17,10 @@ for (const need of ['theme-init.js', 'update-cover.css', 'icon.svg']) if (!preca
 const extra = precached.filter((u) => /^(assets|help)\//.test(u) || /^(index\.html|offline-.*|push-sw\.js)$/.test(u));
 if (extra.length > 0) problems.push(`the precache holds ${extra.length} file(s) that belong to the build's own cache: ${extra.slice(0, 5).join(', ')}`);
 
-// The worker: one import besides workbox's own, named by its content, so two web servers answering in a release cannot mix two builds.
-const imported = [...sw.matchAll(/importScripts\(([^)]*)\)/g)].flatMap((m) => [...m[1].matchAll(/["']([^"']+)["']/g)].map((n) => n[1]));
-const own = imported.filter((n) => !/workbox-[^/]+$/.test(n));
+// The worker: one import, named by its content, so two web servers answering in a release cannot mix two builds. Nothing is imported in a promise, as
+// workbox's loader does: a browser would install a worker whose own code was lost on the way (issue #1687, src/offline/worker-file.test.ts).
+const own = [...sw.matchAll(/importScripts\(([^)]*)\)/g)].flatMap((m) => [...m[1].matchAll(/["']([^"']+)["']/g)].map((n) => n[1]));
+if (/self\.define\b/.test(sw)) problems.push("sw.js loads its parts with workbox's loader (inlineWorkboxRuntime is off), so a part that is lost leaves an empty worker");
 let worker = null;
 if (own.length !== 1 || !/^assets\/offline-worker-[0-9a-f]{16}\.js$/.test(own[0])) problems.push(`sw.js imports ${own.join(', ') || 'nothing'}, not the one assets/offline-worker-<hash>.js`);
 else if (!existsSync(new URL(own[0], dist))) problems.push(`sw.js imports ${own[0]}, which the build does not have`);

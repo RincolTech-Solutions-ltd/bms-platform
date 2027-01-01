@@ -47,20 +47,30 @@ const stateOf = async (page: Page, shop: Shop) => {
   const now = await Promise.race([
     page.evaluate(async () => {
       const reg = await navigator.serviceWorker?.getRegistration();
+      const build = (worker: ServiceWorker | null | undefined) =>
+        worker &&
+        new Promise<string>((done) => {
+          const { port1, port2 } = new MessageChannel();
+          port1.onmessage = (event: MessageEvent<string>) => done(`${worker.state}, of build ${event.data}`);
+          setTimeout(() => done(`${worker.state}, and says nothing`), 1_000);
+          worker.postMessage({ type: 'BMS_WHICH_BUILD' }, [port2]);
+        });
+      // Only what can be seen: a cover that is hidden gives all its words, also those that are not true.
+      const cover = document.querySelector<HTMLElement>('.update-cover-on') ?? document.querySelector<HTMLElement>('#update-cover');
       const kept: Record<string, number> = {};
       for (const name of await caches.keys()) kept[name] = (await (await caches.open(name)).keys()).length;
       return {
         build: document.querySelector('meta[name="bms-build"]')?.getAttribute('content'),
         online: navigator.onLine,
-        cover: document.querySelector<HTMLElement>('.update-cover-on, #update-cover')?.innerText,
+        cover: cover && getComputedStyle(cover).display !== 'none' ? cover.innerText : '(none)',
         under: (document.getElementById('root')?.innerText || '(nothing)').slice(0, 100),
-        installing: reg?.installing?.state,
-        waiting: reg?.waiting?.state,
-        active: reg?.active?.state,
+        installing: await build(reg?.installing),
+        waiting: await build(reg?.waiting),
+        active: await build(reg?.active),
         kept,
       };
     }),
-    new Promise<string>((done) => setTimeout(() => done('the page did not answer'), 5_000)),
+    new Promise<string>((done) => setTimeout(() => done('the page did not answer'), 8_000)),
   ]).catch((e: unknown) => String(e));
   return `The page: ${JSON.stringify(now)}. The last files asked of the server: ${shop.served.filter((path) => !path.startsWith('/api/')).slice(-15).join(' ')}`;
 };
@@ -229,6 +239,18 @@ describe.each([
   };
   /** A file of the new build by itself: what the new worker asks for when a pack did not come. */
   const ofNext = (path: string) => path.startsWith('/assets/') && path.includes('-next.') && !path.includes('/offline-');
+
+  // A refused file and no cut line: while it waits for that file Chromium's worker does not answer the test's own word that the phone is offline.
+  it("the new worker's own code does not come the first time: no empty worker stays, and it ends on the new version", async () => {
+    const { shop, page, opened, end } = await tooOld();
+    let asked = 0;
+    shop.trouble = (path) => (path.includes('/offline-worker-') && ++asked === 1 ? 'lost' : null);
+    await opened();
+    await running(page, next, shop, 30_000);
+    expect(asked).toBeGreaterThan(1);
+    await figures(page);
+    await end();
+  });
 
   it('three failed answers while the new version is saved, with the internet there all along: it ends on the new version', async () => {
     const { shop, page, opened, end } = await tooOld();
