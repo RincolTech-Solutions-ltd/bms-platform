@@ -32,11 +32,11 @@ vi.mock('../../../api/retail', async (original) => {
   const keys = (): Record<string, [string, string][]> => ({
     branch: [[at(0), 'Test Shop One'], [at(1), 'Test Shop Two']], year: [['2026', '2026'], ['2025', '2025']], month: [['2026-10', '2026-10'], ['2026-09', '2026-09']],
     seller: [['u1', 'Test Seller One']], day: [['2026-10-22', '2026-10-22'], ['2026-10-21', '2026-10-21']], category: [['c1', 'Test Cables']], item: [['p1', 'Test Cable']], variant: [['p1', 'Test Cable']],
-    method: [['cash', 'cash']], supplier: [['s1', 'Test Supplier']],
+    method: [['cash', 'cash']], supplier: [['s1', 'Test Supplier']], person: [['p1', 'Test Owner']],
   });
   const groups = (q: { level: string; chain?: string[] }) => ({
     group_by: q.level, levels: q.chain ?? [q.level], currency: 'UGX', has_more: false,
-    items: (keys()[q.level] ?? []).map(([key, label]) => ({ key, label, sales_count: 2, purchases_count: 2, records_count: 2, used_count: 2, voided_count: 1, total_minor: 5000, profit_minor: 1200, cost_minor: 5000, quantity: '2' })),
+    items: (keys()[q.level] ?? []).map(([key, label]) => ({ key, label, sales_count: 2, purchases_count: 2, records_count: 2, used_count: 2, count: 2, voided_count: 1, total_minor: 5000, profit_minor: 1200, cost_minor: 5000, quantity: '2' })),
   });
   const two = (over: (n: number) => object) => async () => [1, 2].map((n) => ({ id: `r${n}`, branch_id: at(n - 1), business_date: n === 1 ? '2026-10-22' : '2025-10-21', voided: false, amount_minor: 2500, ...over(n) }));
   const list = (route: string, over: (n: number) => object = () => ({})) => asked(route, two(over));
@@ -44,7 +44,7 @@ vi.mock('../../../api/retail', async (original) => {
     ...real,
     retail: {
       ...real.retail,
-      salesSummary: asked('sales', groups), purchasesSummary: asked('purchases', groups), usageSummary: asked('usage', groups),
+      salesSummary: asked('sales', groups), purchasesSummary: asked('purchases', groups), usageSummary: asked('usage', groups), cashSteps: asked('steps', groups),
       listSales: asked('lines', () => ({ items: [1, 2].map((n) => ({ id: `s${n}`, sale_no: `S-${n}`, sale_date: '2026-10-22', created_at: `2026-10-22T0${n}:05:00Z`, branch_id: at(0), status: 'completed', payment_method: n === 1 ? 'cash' : 'credit', total_minor: 2500,
         lines: [{ id: `l${n}`, line_no: 1, product_id: 'p1', description: 'Test Cable', qty: '5', unit_price_minor: 500, line_total_minor: 2500 }] })) })), listPurchases: async () => ({ items: [] }), usageHistory: asked('usageList', () => ({ items: [] })),
       listProducts: async () => [], listSuppliers: async () => [], creditBuyers: async () => ({ items: [], has_more: false }),
@@ -58,11 +58,11 @@ vi.mock('../../../api/retail', async (original) => {
 });
 
 const { AllSales, CreditSales, CreditRoute, Route: SalesRoute } = await import('./sales');
-const { ExpenseRecords, ExpensesReportScreen } = await import('./expenses');
-const { SavingsRecords } = await import('./savings');
-const { BankingRecords } = await import('./banking');
-const { WithdrawalRecords } = await import('./withdrawals');
-const { AdvanceList } = await import('./advances');
+const { ExpenseRecords, ExpensesReportScreen, Route: ExpensesRoute, ReportRoute: ExpensesReportRoute } = await import('./expenses');
+const { SavingsRecords, Route: SavingsRoute } = await import('./savings');
+const { BankingRecords, Route: BankingRoute } = await import('./banking');
+const { WithdrawalRecords, Route: WithdrawalsRoute } = await import('./withdrawals');
+const { AdvanceList, Route: AdvancesRoute } = await import('./advances');
 const { RestocksPage, Route: RestocksRoute } = await import('./restocks');
 const { UsageHistoryPage, Route: UsageRoute } = await import('./usage-history');
 const { CashSummary, Route: CashRoute } = await import('./cash-summary');
@@ -84,15 +84,21 @@ const REPORTS: [name: string, node: ReactElement, path: string, route: string][]
   ['Past usage', <UsageHistoryPage />, '/staff/retail/usage-history', 'usage'],
   ['the Cash book', <CashSummary />, '/staff/retail/cash-summary', 'cash'],
 ];
-/** The cash lists: they open as before until the server adds up their steps. */
+/** The seven cash lists (issue #1868): their steps are added up on the server, and their records read only at the last one. */
 const CASH: typeof REPORTS = [
-  ['Expenses', <ExpenseRecords />, '/staff/retail/expenses', 'expenses'],
-  ['the Expenses report', <ExpensesReportScreen />, '/staff/retail/expenses-report', 'expenses'],
-  ['Savings', <SavingsRecords />, '/staff/retail/savings', 'savings'],
-  ['Banking', <BankingRecords />, '/staff/retail/banking', 'bankings'],
-  ['Withdrawals', <WithdrawalRecords />, '/staff/retail/withdrawals', 'withdrawals'],
-  ['Advances', <AdvanceList onOpen={nothing} />, '/staff/retail/advances', 'advances'],
+  ['Expenses', <ExpenseRecords />, '/staff/retail/expenses', 'steps'],
+  ['the Expenses report', <ExpensesReportScreen />, '/staff/retail/expenses-report', 'steps'],
+  ['Savings', <SavingsRecords />, '/staff/retail/savings', 'steps'],
+  ['Banking', <BankingRecords />, '/staff/retail/banking', 'steps'],
+  ['Withdrawals', <WithdrawalRecords />, '/staff/retail/withdrawals', 'steps'],
+  ['Advances', <AdvanceList onOpen={nothing} />, '/staff/retail/advances', 'steps'],
+  ['Repayments', <AdvanceList onOpen={nothing} />, '/staff/retail/advances?tab=repayments', 'steps'],
 ];
+/** The list each reads its records from, as the list itself does. */
+const RECORDS: Record<string, string> = {
+  Expenses: 'expenses', 'the Expenses report': 'expenses', Savings: 'savings', Banking: 'bankings', Withdrawals: 'withdrawals', Advances: 'advances', Repayments: 'repayments',
+};
+const EVERY = [...REPORTS, ...CASH];
 
 const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 let lastRouter: { navigate: unknown };
@@ -128,7 +134,7 @@ afterEach(() => {
 });
 
 describe('a business that opens its reports by shop, year, month and day (issue #1861)', () => {
-  it.each(REPORTS)('opens %s on the shops, every one with its total, also with one shop chosen at the top', async (_, node, path, route) => {
+  it.each(EVERY)('opens %s on the shops, every one with its total, also with one shop chosen at the top', async (_, node, path, route) => {
     show(node, path);
     const shown = await rows();
     expect(shown).toHaveLength(3);
@@ -142,7 +148,7 @@ describe('a business that opens its reports by shop, year, month and day (issue 
     expect(asked.every((c) => c.q.branchId === undefined && c.q.branchIds === undefined)).toBe(true);
   });
 
-  it.each(REPORTS)('passes the shops over in %s for a person who may see one: the years, over every day', async (name, node, path, route) => {
+  it.each(EVERY)('passes the shops over in %s for a person who may see one: the years, over every day', async (name, node, path, route) => {
     show(node, path, solo);
     const shown = await rows();
     expect(shown[0]).toMatch(/^All\b/);
@@ -153,7 +159,7 @@ describe('a business that opens its reports by shop, year, month and day (issue 
     else expect(askedFrom(route)).toContain('');
   });
 
-  it.each(REPORTS)('opens %s on the shops first with every shop chosen', async (_, node, path) => {
+  it.each(EVERY)('opens %s on the shops first with every shop chosen', async (_, node, path) => {
     show(node, path, me, ALL_BRANCHES);
     const shown = await rows();
     expect(shown).toHaveLength(3);
@@ -161,7 +167,7 @@ describe('a business that opens its reports by shop, year, month and day (issue 
     expect(trail()).toBeNull();
   });
 
-  it.each(REPORTS.flatMap((r) => [[r[0], 'one shop', r[1], r[2]], [r[0], 'several shops', r[1], r[2]]] as [string, string, ReactElement, string][]))('opens %s the same on a phone that kept another view, order and place, for a person with %s', async (_, shops, node, path) => {
+  it.each(EVERY.flatMap((r) => [[r[0], 'one shop', r[1], r[2]], [r[0], 'several shops', r[1], r[2]]] as [string, string, ReactElement, string][]))('opens %s the same on a phone that kept another view, order and place, for a person with %s', async (_, shops, node, path) => {
     for (const list of LISTS) {
       keep(user, `${list}.by`, 'days');
       keep(user, `${list}.days`, 'Yesterday');
@@ -183,7 +189,7 @@ describe('a business that opens its reports by shop, year, month and day (issue 
     expect(trail()).toBeNull();
   });
 
-  it.each(REPORTS)('says a name and an amount on each row of %s, and no count, days button, second line or words of what it covers', async (name, node, path) => {
+  it.each(EVERY)('says a name and an amount on each row of %s, and no count, days button, second line or words of what it covers', async (name, node, path) => {
     show(node, path, solo);
     const shown = await rows();
     // The level's name alone: the rows say the shop and the days.
@@ -192,6 +198,13 @@ describe('a business that opens its reports by shop, year, month and day (issue 
     expect(shown.every((r) => /^(All|20\d\d)\s+UGX [\d,]+$/.test(r))).toBe(true);
     expect(document.querySelector('.rt-drill-list .list-row-meta')).toBeNull();
     if (name !== 'the Cash book') expect(screen.queryByRole('button', { name: /^Days: / })).toBeNull();
+  });
+
+  it('says no buying price over the rows of Past usage to a person who may not see what the stock cost', async () => {
+    const counts = { ...solo, permissions: (solo.permissions ?? []).filter((p) => p !== 'retail.profit.read') } as Me;
+    show(<UsageHistoryPage />, '/staff/retail/usage-history', counts);
+    await rows();
+    expect(document.querySelector('.rt-level-head')?.textContent).toBe('Years');
   });
 
   it('walks All sales one level a screen: year, month, salesperson, day, category, item', async () => {
@@ -319,7 +332,11 @@ describe('a business that opens its reports by shop, year, month and day (issue 
 });
 
 describe('the menu opens the report that is already open (issue #1861)', () => {
-  const pages = { '/staff/retail/sales': SalesRoute, '/staff/retail/credit-sales': CreditRoute, '/staff/retail/restocks': RestocksRoute, '/staff/retail/usage-history': UsageRoute, '/staff/retail/cash-summary': CashRoute } as const;
+  const pages = {
+    '/staff/retail/sales': SalesRoute, '/staff/retail/credit-sales': CreditRoute, '/staff/retail/restocks': RestocksRoute, '/staff/retail/usage-history': UsageRoute, '/staff/retail/cash-summary': CashRoute,
+    '/staff/retail/expenses': ExpensesRoute, '/staff/retail/expenses-report': ExpensesReportRoute, '/staff/retail/savings': SavingsRoute, '/staff/retail/banking': BankingRoute,
+    '/staff/retail/withdrawals': WithdrawalsRoute, '/staff/retail/advances': AdvancesRoute,
+  } as const;
   /** The report at its own address in the browser's own history, with the menu's link beside it. */
   async function open(path: string, route: { options: { component?: unknown } }, who: Me = me, at = path) {
     window.history.replaceState(null, '', at);
@@ -458,19 +475,51 @@ describe('the cash in the shop on the steps of the Cash book (issue #1861)', () 
   });
 });
 
-describe('the cash lists of a business on the levels', () => {
-  it.each(CASH)('opens %s as it does for every business', async (_, node, path, route) => {
+describe('the cash lists on the steps (issue #1868)', () => {
+  const shopOne = me.branches?.[0]?.id ?? '';
+
+  it.each(CASH)('adds up the steps of %s on the server and reads none of its records there', async (name, node, path) => {
     show(node, path);
-    const drawn = () => waitFor(() => {
-      const main = document.body.textContent ?? '';
-      if (!/UGX/.test(main)) throw new Error('not drawn yet');
-      return [main, window.location.search, askedFrom(route)];
+    await rows();
+    expect(calls.list.filter((c) => c.route === RECORDS[name])).toEqual([]);
+    expect(calls.list.filter((c) => c.route === 'steps').every((c) => c.q.list === (name === 'the Expenses report' ? 'expenses' : RECORDS[name]))).toBe(true);
+  });
+
+  it('walks Expenses one step a screen, reads the records of the last one alone, and opens one of them', async () => {
+    show(<ExpenseRecords />, '/staff/retail/expenses', me, ALL_BRANCHES);
+    for (const next of [/^Test Shop One/, /^2026/, /^October/, /^Test Cables/, /^Thu 22 Oct/]) {
+      fireEvent.click(await screen.findByRole('button', { name: next }));
+      await waitFor(() => expect(trail()?.textContent).toMatch(new RegExp(next.source.slice(1))));
+    }
+    expect(calls.list.filter((c) => c.route === 'steps').map((c) => c.q.level)).toEqual(expect.arrayContaining(['branch', 'year', 'month', 'category', 'day']));
+    const read = await waitFor(() => {
+      const found = calls.list.filter((c) => c.route === 'expenses');
+      if (found.length === 0) throw new Error('not read yet');
+      return found;
     });
-    const now = await drawn();
-    cleanup();
-    calls.list.length = 0;
-    show(node, path, usual);
-    expect(now).toEqual(await drawn());
+    expect(read).toHaveLength(1);
+    expect(read[0]?.q).toMatchObject({ branchIds: [shopOne], from: '2026-10-22', to: '2026-10-22', categoryId: 'c1' });
+    fireEvent.click(await screen.findByRole('button', { name: /Test Fuel/ }));
+    expect(await screen.findByTestId('cash-record')).toBeTruthy();
+  });
+
+  it('opens the steps where the address no longer says Day by day', async () => {
+    show(<BankingRecords />, '/staff/retail/banking?by=days');
+    expect(await screen.findByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
+    act(() => {
+      window.history.pushState(null, '', '/staff/retail/banking');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(await rows()).toHaveLength(3);
+  });
+
+  it('keeps Day by day one tap away, counting the shop chosen at the top again', async () => {
+    show(<WithdrawalRecords />, '/staff/retail/withdrawals');
+    await rows();
+    fireEvent.click(screen.getByRole('button', { name: /^Group by: / }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Day by day' }));
+    expect(await screen.findByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
+    await waitFor(() => expect(calls.list.filter((c) => c.route === 'withdrawals').at(-1)?.q.branchIds).toEqual([shop]));
   });
 });
 
@@ -481,6 +530,13 @@ describe('a business that left its reports day by day', () => {
     sales.unmount();
     show(<BankingRecords />, '/staff/retail/banking', usual);
     expect(await screen.findByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
+  });
+
+  it.each(CASH)('opens %s as before, its records read, no step asked of the server', async (name, node, path) => {
+    show(node, path, usual);
+    await waitFor(() => expect(calls.list.some((c) => c.route === RECORDS[name])).toBe(true));
+    await waitFor(() => expect(document.body.textContent).toMatch(/UGX/));
+    expect(calls.list.filter((c) => c.route === 'steps')).toEqual([]);
   });
 });
 
