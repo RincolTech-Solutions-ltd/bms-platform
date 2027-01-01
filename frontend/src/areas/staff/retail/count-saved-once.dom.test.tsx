@@ -622,6 +622,7 @@ describe('a count sent to the owner', () => {
     await waitFor(() => expect(said()).toContain(SAVING));
     expect(items()).toHaveLength(1);
     await phone.store.putItem({ ...item, formUntil: undefined });
+    await act(async () => { await phone.engine.load(); });
     await review('Send to the owner');
     await waitFor(() => expect(box('p1')?.value).toBe(''));
     expect(items()).toHaveLength(1);

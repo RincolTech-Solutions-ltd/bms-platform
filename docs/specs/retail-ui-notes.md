@@ -1859,7 +1859,7 @@ the items show only while you search, and go away once one is picked. Every item
   while it runs sees "Your last count is still being saved." above the button, which waits (the Review link at the top is away). When the
   save ends, the numbers it took leave the sheet, which says "The count you saved has left this page"; on another page the app's own message says
   "Stock updated for N items". A number typed during the save stays. When no answer came, the page finds out by itself when it opens and before the
-  next review; the person does nothing. Items that moved since a save nobody could ask about come back empty, with the line that asks to count them again.
+  next review; the person does nothing. A number typed during that question is not reviewed unseen: "Your counts changed. Review them again." Items that moved since a save nobody could ask about come back empty, with the line that asks to count them again.
 - **Count stock: the server checks big drops too (issue #636).** **Commit the count** sends the product ids of the ticked lines,
   and the server refuses a commit that leaves out a big drop with 409 `big_drop_not_acknowledged`, naming the lines, so a draft
   committed from another tab or the API never writes one unasked. The screen shows the server's words under the button.

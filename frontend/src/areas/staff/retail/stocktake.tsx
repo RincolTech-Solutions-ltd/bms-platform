@@ -55,11 +55,14 @@ import { Reach } from '../../../offline/not-the-internet';
 
 /** The variance written at commit once committed, otherwise the draft's (counted less expected). */
 const variance = (l: StocktakeLine): string => l.committed_variance_qty ?? l.variance_qty ?? '0';
+const sameWindow = (a: CountWindow | undefined, b: CountWindow | undefined) => a !== undefined && a.occurred_at === b?.occurred_at && a.online_as_of === b.online_as_of;
 const itemsOf = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
 const stockWords = (n: number) => `Stock updated for ${itemsOf(n)}`;
 const ownerWords = (st: Stocktake) => `Count of ${itemsOf(st.lines?.length ?? 0)} sent to the owner`;
 /** Issue #1828: on the sheet the person came back to, until the save they left has ended. */
 export const STILL_SAVING = 'Your last count is still being saved.';
+/** Issue #1828: a number was typed while the page asked what became of an earlier save. */
+export const TYPED_MEANWHILE = 'Your counts changed. Review them again.';
 /** Said when another tab committed this count while this tab's review was on its way or open (review of #686). */
 export const CHANGED_ELSEWHERE = 'This count was just saved in another tab. Check what is left here, then review again.';
 
@@ -488,14 +491,26 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         return null;
       }
       // Issue #1828: nor is one made of numbers that a save without an answer took already, until it is known what became of them.
-      if (await askSaves(true)) return null;
-      const taken = { at: typedAt(saveKey, [...valid.map((l) => l.product_id), ...Object.keys(totals).filter(keptAtApp)]), items: valid.length };
+      // The numbers and when each was typed are taken at one moment, here; the asking may take a while, and the sheet stays open.
+      const ids = [...valid.map((l) => l.product_id), ...Object.keys(totals).filter(keptAtApp)];
+      const taken = { at: typedAt(saveKey, ids), items: valid.length };
+      reviewMark.current = saving.heardCommit();
+      const found = await askSaves(true);
+      if (found || markMoved()) {
+        // Found by the sheet's own question, or by another tab: these numbers have gone in. Only a tab that has not heard of it has to say so.
+        if (saving.catchUp() && !found) show(CHANGED_ELSEWHERE, 'info');
+        return null;
+      }
+      const typed = typedAt(saveKey, ids);
+      if (ids.some((id) => typed[id] !== taken.at[id])) {
+        show(TYPED_MEANWHILE, 'info');
+        return null;
+      }
       const lastSeen = lastOnline(offline?.catalogue?.pricesAsOf);
       const now = { occurred_at: new Date().toISOString(), ...(lastSeen ? { online_as_of: lastSeen } : {}) };
       savingNow.current = { ...taken, ...(now.online_as_of ? { window: { ...now, online_as_of: now.online_as_of } } : {}) };
       phoneKey.current = newIdempotencyKey();
       reviewedAt.current = null;
-      reviewMark.current = saving.heardCommit();
       // Issue #1055 (ADR-154): offline the difference is worked out on the phone, against its copy of the sheet; nothing is
       // sent until Save the count keeps the whole count.
       // A count with lines carried over by Fix is reviewed so too, online as well, so it is sent with their times.
@@ -554,6 +569,11 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   // One key for one review on the phone, so Save the count tapped again after an answer that says nothing is the same count.
   const phoneKey = useRef('');
   const keyOfPhone = () => (changing && fixKey ? fixKey : phoneKey.current || newIdempotencyKey());
+  /** Whether the box of an item still holds the number that `from` sent for it. */
+  const stillSent = (from: Stocktake) => {
+    const sent = new Map((from.lines ?? []).map((l) => [l.product_id ?? '', milliOf(l.counted_qty ?? '0')]));
+    return (id: string) => sent.has(id) && parseCount(totals[id] ?? '') === sent.get(id);
+  };
   const [stillSaving, setStillSaving] = useState(() => beingSaved(COUNT_FIX_DRAFT) && Object.values(countSaves(saveKey)).some((s) => s.sent));
   useEffect(() => {
     if (!stillSaving) return undefined;
@@ -564,15 +584,25 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
   /**
    * What became of the saves without an answer: the numbers of one that went in leave the sheet, and that is said. With `deciding`, before the same
    * numbers go again, one that did not go in is ended on the server, so it never goes in later; the numbers of one that cannot be asked about keep the
-   * time they were counted, so the server judges them against whatever moved since, the first save included (ADR-154). True when any went in.
+   * time they were counted, so the server judges them against whatever moved since, the first save included (ADR-154). True when the numbers must
+   * not go now: a save went in, also when somebody else took its numbers off the sheet meanwhile, or is still on its way.
    */
   const askSaves = async (deciding: boolean): Promise<boolean> => {
     let gone = false;
     for (const [id, save] of Object.entries(countSaves(saveKey))) {
       if (!save.sent) continue;
+      // Another tab's entry, or one of an app that was closed, is on the phone before this tab has read it.
+      if (save.phone) await offline?.engine.settledAs(id).catch(() => undefined);
       const waiting = save.phone ? outboxNow().items.find((i) => i.id === id) : undefined;
       if (waiting && !formMayHold(waiting, Date.now())) {
-        gone = wentIn(saveKey, id) !== null || gone;
+        wentIn(saveKey, id);
+        gone = true;
+        continue;
+      }
+      // Its form, in another tab or in an app that was closed, may still be sending it: seconds, and then it is known.
+      if (waiting) {
+        if (deciding) show(STILL_SAVING, 'info');
+        gone = true;
         continue;
       }
       if (save.phone ? outboxNow().settled?.[id] : false) {
@@ -584,12 +614,15 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
         (e: unknown) => (e instanceof RetailError && e.code === 'stocktake_committed' ? 'committed' : e instanceof RetailError && e.status === 404 ? 'discarded' : 'unknown'),
       );
       if (became === 'committed') {
-        if (wentIn(saveKey, id) === null) continue;
         gone = true;
+        if (wentIn(saveKey, id) === null) continue;
         tell(stockWords(save.items));
         void queryClient.invalidateQueries({ queryKey: ['retail'] });
-      } else if (became === 'discarded' || became === 'sent_back') forgetSave(saveKey, id);
-      else if (became === 'unknown' && deciding) {
+      } else if (became === 'discarded' || became === 'sent_back') {
+        // It never goes in, so its numbers need its time no more.
+        for (const item of Object.keys(save.at)) if (sameWindow(carried.current[item], save.window)) delete carried.current[item];
+        forgetSave(saveKey, id);
+      } else if (became === 'unknown' && deciding) {
         if (!save.window) throw new Error(NEVER_ONLINE);
         for (const item of stillThere(saveKey, save)) carried.current[item] ??= save.window;
       }
@@ -751,8 +784,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       if (!(e instanceof RetailError) || e.code !== 'stock_changed_since_count') return;
       const names = Object.fromEntries((from.lines ?? []).map((l) => [l.product_id ?? '', l.description ?? l.code ?? '']));
       const left = recountNamed({ branchId, counts: Object.fromEntries(Object.keys(names).map((id) => [id, ''])), packCounts: {}, listed: [], done: [], names, why: e.message });
-      const moved = new Set(Object.keys(names).filter((id) => !(id in left.counts)));
-      if (moved.size === 0) return;
+      const named = Object.keys(names).filter((id) => !(id in left.counts));
+      if (named.length === 0) return;
+      const moved = new Set(named.filter(stillSent(from)));
       const drop = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => !moved.has(id)));
       setRecount([...moved].map((id) => names[id] ?? ''));
       setCounts(drop(counts)); setPackCounts(drop(packCounts)); setDone(done.filter((id) => !moved.has(id)));
@@ -763,8 +797,9 @@ function CountSheet({ branchId, item, from, reopen }: { branchId: string; item?:
       saving.committed(t);
       changes(null);
       setRecount([]);
-      const sent = new Set((from.lines ?? []).map((l) => l.product_id ?? ''));
-      const left = (id: string) => !sent.has(id) && !keptAtApp(id);
+      // The sheet of someone who sends to the owner stays open during the send: a number typed again since stays (issue #1828).
+      const gone = stillSent(from);
+      const left = (id: string) => !gone(id) && !keptAtApp(id);
       const only = <T,>(m: Record<string, T>) => Object.fromEntries(Object.entries(m).filter(([id]) => left(id)));
       setCounts(only(counts)); setPackCounts(only(packCounts)); setListed(listed.filter(left)); setDone(done.filter(left));
       setKeptLine(false);
