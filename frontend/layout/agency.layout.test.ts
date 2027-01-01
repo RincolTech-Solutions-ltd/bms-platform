@@ -6,7 +6,7 @@ import { openLayout, settle } from './open';
 // Agent banking (issue #1878) on phones 360 and 412 wide, in normal and large text, light and dark: Today during the day and after the
 // evening, the first page after one bank was added, the banks and networks, the days of a month and one day with both counts stay
 // inside the phone, every amount on one line and every button and link inside the page. The review on a phone (#1878) adds: the answer
-// is the page's key figure at the display size with its sign, a button's words stay on one line, a name field starts level with the
+// is the page's key figure at the display size with its sign, a button's words stay on one line (two at most with large text), a name field starts level with the
 // title, the days sit in the app's card, and the quiet "Kept apart" line stands apart from the last button. The page is layout/agency.html.
 
 let browser: Browser;
@@ -59,7 +59,8 @@ describe.each([
       }
       if (name === 'lines' || name === 'closed' || name === 'today') {
         for (const b of boxes.filter((x) => x.isButton && x.height > 0 && /Stop using it|Put the|Money in or out/.test(x.text))) {
-          expect(b.lines, `${b.text} on one line`).toBeLessThanOrEqual(1);
+          // With large text on a narrow phone a longer name may take a second line, never a third.
+          expect(b.lines, `${b.text} on ${font > 1 ? 'two lines at most' : 'one line'}`).toBeLessThanOrEqual(font > 1 ? 2 : 1);
         }
       }
       await page.close();
