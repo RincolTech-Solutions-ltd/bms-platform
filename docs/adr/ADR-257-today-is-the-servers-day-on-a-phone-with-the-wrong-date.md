@@ -40,8 +40,10 @@ a day ahead the same payment was refused as one in the future. The server's time
 9. **An entry kept on the phone remembers whether somebody chose its day** (`dayChosen` beside its draft). When the server refuses it for its time, Fix opens the form with a day nobody chose empty, so it is for today, as the
    server's words ask; a chosen day stays. An entry refused for another reason keeps the day it has. An entry kept by an older version does not say whether its day was chosen: one that was
    today on the phone as it was made nobody chose, and any other day stays with the same words, "It will be dated 24 Dec. Check the date before you save it."
-   One more day stays, with those words: of an entry refused because the phone's clock was behind, made on the same business day on which the phone was last online before it. Such a clock is off by minutes and not by a day, so
-   the day it was made is a better guess than today. Made today it is for today, with nothing to check.
+   One more day stays, with those words: of an entry refused because the phone's clock was behind, made on the same business day on which the phone was last online before it, and **less than an hour before that by its
+   own clock**. Such a clock is most likely off by minutes, so the day it was made is a better guess than today. Made today it is for today, with nothing to check. The clock is behind by at least the time between the two, so with an hour
+   or more between them it is for today: a phone that is a day behind, online yesterday at 20:00 and used today at noon, writes yesterday 12:00. Such a phone used at nearly the same hour as it was last online cannot be told
+   from one that is minutes behind, and there the words to check the date are what helps.
 10. **The lending forms, a new order and a quotation follow decision 6 too** (issue #1846): a repayment, a disbursement, the funding of an investment, a renewal, the delivery day of an order, and the last day of a quotation,
    which is counted from the day the form was opened on (30 days later). Save waits as in decision 7, with the name of its own button in the words ("tap Record repayment again"). A renewal whose day turns out to be another is
    looked at first, since its interest and what is left are those of the day. A renewal fee handed back shows no date and is of today, so it waits too.

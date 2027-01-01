@@ -51,9 +51,10 @@ const settled = (o: Opened): Opened => ({ ...o, day: openedOn(o) });
 /**
  * `sent`: the business day the key first went to the server; from then on its body must not change under it (#670). Of a form with a day that nobody need choose
  * (`useDayDraft`): `opened`; `sentFor`, the day it was for as it went; `askDay`, a day that came back from the phone and may not be the right one.
- * `fixes`: the refused entry that Fix is taking off the phone (issue #1824). It goes from the draft as soon as that is done.
+ * `fixes`: the refused entry that Fix is taking off the phone (issue #1824). It goes from the draft as soon as that is done. `lookFirst`: nobody knows what became of
+ * that entry, so the form asks to look for it before it is saved.
  */
-interface Saved<T> { key: string; draft: T; sent?: string; opened?: Opened; sentFor?: string; askDay?: string; fixes?: string }
+interface Saved<T> { key: string; draft: T; sent?: string; opened?: Opened; sentFor?: string; askDay?: string; fixes?: string; lookFirst?: boolean }
 
 /**
  * The drafts that Fix has kept in the tab while their entries are still being taken off the phone (issue #1815). Until that is done no form reads one, writes
@@ -84,13 +85,13 @@ export function halfFixed(): { name: string; id: string }[] {
   }
 }
 /** The draft is its form's from now on. */
-function letGo(name: string): void {
+function letGo(name: string, lookFirst: boolean): void {
   leaving.delete(name);
   const store = tabStore();
   if (fixesOf(name, store) === undefined) return;
   try {
     const { fixes: _, ...saved } = JSON.parse(store?.getItem(DRAFT + name) ?? '') as Saved<unknown>;
-    store?.setItem(DRAFT + name, JSON.stringify(saved));
+    store?.setItem(DRAFT + name, JSON.stringify({ ...saved, ...(lookFirst ? { lookFirst } : {}) }));
   } catch {
     // A shorter text fits where the longer one was.
   }
@@ -135,10 +136,10 @@ export function loadDraft<T>(store: DraftStore | null, name: string, initial: T)
       const saved = JSON.parse(raw) as Partial<Saved<T>>;
       const known = typeof saved.key === 'string' && saved.key !== '';
       if (known && saved.draft !== undefined) {
-        const { opened, sentFor, askDay } = saved;
+        const { opened, sentFor, askDay, lookFirst } = saved;
         return {
           key: saved.key!, draft: saved.draft, ...(typeof saved.sent === 'string' && saved.sent !== '' ? { sent: saved.sent } : {}),
-          ...(typeof opened?.at === 'number' ? { opened } : {}), ...(sentFor ? { sentFor } : {}), ...(askDay ? { askDay } : {}),
+          ...(typeof opened?.at === 'number' ? { opened } : {}), ...(sentFor ? { sentFor } : {}), ...(askDay ? { askDay } : {}), ...(lookFirst ? { lookFirst } : {}),
         };
       }
     }
@@ -197,9 +198,9 @@ let lastRestored: string | null = null;
 /** Fix put this draft back last, and it is still there: for a page that opens for it and does not show its form at once. */
 export const wasRestored = (name: string): boolean => lastRestored === name && !isHeld(name, tabStore()) && draftInProgress(name);
 
-/** The second half: the draft can be read, and a form under `name` that is open reads it. */
-export function sayRestored(name: string): void {
-  letGo(name);
+/** The second half: the draft can be read, and a form under `name` that is open reads it. `lookFirst`: see {@link Saved}. */
+export function sayRestored(name: string, lookFirst = false): void {
+  letGo(name, lookFirst);
   lastRestored = name;
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(DRAFT_RESTORED, { detail: name }));
 }
@@ -231,6 +232,8 @@ export const formOpen = (name: string): boolean => (openForms.get(name) ?? 0) > 
 /** The form that has each key, so the parts it draws with its key find what went from it earlier. */
 const formOf = new Map<string, string>();
 export const formNameOf = (key: string): string | undefined => formOf.get(key);
+/** The draft under `name` came back to its form, and nobody knows what became of its entry (issue #1824). */
+export const isToLookFirst = (name: string | undefined): boolean => name !== undefined && loadDraft<unknown>(tabStore(), name, null).lookFirst === true;
 /** What went from the form of `key` more than 6 days ago with no answer (issue #1734). */
 export const sentEarlierBy = (key: string): SentEarlier[] => (tabStore() === null ? [] : sentEarlierFrom(formOf.get(key) ?? ''));
 /** The person has looked: nothing waits for its answer any more. What is typed in the form stays. */
@@ -387,7 +390,7 @@ export function usePersistedDraft<T>(
       setMended(false);
       setSentBefore(null);
       setSentDraft(null);
-      setSaved({ key: back.key, draft: back.draft, ...(isDated ? { opened: back.opened ?? openedNow() } : {}), ...(back.askDay ? { askDay: back.askDay } : {}) });
+      setSaved({ key: back.key, draft: back.draft, ...(isDated ? { opened: back.opened ?? openedNow() } : {}), ...(back.askDay ? { askDay: back.askDay } : {}), ...(back.lookFirst ? { lookFirst: true } : {}) });
     };
     window.addEventListener(DRAFT_RESTORED, hear);
     return () => window.removeEventListener(DRAFT_RESTORED, hear);
@@ -437,10 +440,10 @@ export function usePersistedDraft<T>(
     setSaved(sent);
   }, [store, name]);
   const handTo = useCallback((other: string, next: T) => {
-    const { key, opened, askDay } = current.current;
+    const { key, opened, askDay, lookFirst } = current.current;
     if (keyMayBeRecorded(key) || draftInProgress(other, store)) return;
     // It is the same entry still, for the day it was opened on here (third review of #1843).
-    saveDraft(store, other, { key, draft: next, ...(opened ? { opened } : {}), ...(askDay ? { askDay } : {}) });
+    saveDraft(store, other, { key, draft: next, ...(opened ? { opened } : {}), ...(askDay ? { askDay } : {}), ...(lookFirst ? { lookFirst } : {}) });
     markInProgress(store, other, true);
     done.current = true;
     finishedAs.current = JSON.stringify(latest.current);

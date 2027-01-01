@@ -5,7 +5,7 @@ import { dropHeldDraft, halfFixed, sayRestored } from '../areas/staff/retail/ide
 import { useSayDone } from '../areas/staff/retail/toast';
 import { formIsOfShop } from './entry-state';
 import { useOffline, useOutbox, type Offline } from './offline-context';
-import type { OutboxItem } from './outbox';
+import { mayBeRecorded, type OutboxItem } from './outbox';
 
 // Issue #1824: Fix of a refused entry keeps its draft in the tab and then takes the entry off the phone. An app that closed between the two left it in both
 // places, where it could be recorded twice. So the next start finishes what Fix began, or leaves the entry in the list and the form empty.
@@ -18,13 +18,16 @@ async function finish({ engine }: Offline, name: string, id: string, shop: strin
   await engine.load();
   const item = engine.snapshot().items.find((i) => i.id === id);
   if (!item) {
-    // It was off the phone already, so the draft is all there is of it. What was discarded in another tab is not wanted any more.
-    if ((await engine.settledAs(id)) === 'discarded') dropHeldDraft(name);
-    else sayRestored(name);
+    // It was off the phone already, so the draft is all there is of it. What was discarded in another tab is not wanted any more. An entry that Fix took off has
+    // its sign; with none at all something else became of it, maybe it was sent, so the form asks to look first.
+    const how = await engine.settledAs(id);
+    if (how === 'discarded') dropHeldDraft(name);
+    else sayRestored(name, how === undefined);
     return undefined;
   }
   // The form of another shop is not seen from here: in the list the entry says which shop it is of, and Fix goes there.
-  const mayGo = item.state === 'failed' && !(formIsOfShop(item) && shop !== undefined && shop !== item.branchId);
+  // Fix is not offered for one that may be recorded: another tab sent it again meanwhile and had no answer. Under a new key it could be recorded twice.
+  const mayGo = item.state === 'failed' && !mayBeRecorded(item) && !(formIsOfShop(item) && shop !== undefined && shop !== item.branchId);
   const back = mayGo ? await engine.takeBack(id, 'fixed').catch(() => undefined) : undefined;
   if (back) sayRestored(name);
   else dropHeldDraft(name);

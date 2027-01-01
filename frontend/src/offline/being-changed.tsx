@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { draftKey, forgetDraft, sayRestored } from '../areas/staff/retail/idempotency';
+import { draftKey, forgetDraft, formNameOf, isToLookFirst, sayRestored } from '../areas/staff/retail/idempotency';
 import { businessToday, daysBefore, showDayMonth } from '../api/business-day';
 import { whatItIs } from '../areas/staff/retail/entry-nouns';
 import { Amounts } from '../components/Amounts';
@@ -94,6 +94,11 @@ export function newDayWords(changing: OutboxItem | undefined, todayOnly: boolean
 export function newTimeWords(changing: OutboxItem | undefined, day: string, today: string): string | undefined {
   if (!changing || !refusedForItsTime(changing)) return undefined;
   return day === today ? 'It will be saved as an entry of today.' : `It will be dated ${showDayMonth(day)}. Check the date before you save it.`;
+}
+
+/** What a form says whose entry left the phone in the middle of Fix, when nobody knows what became of it (issue #1824). `shown`: for a form that keeps no draft under its key. */
+export function LookFirst({ formKey, shown = isToLookFirst(formNameOf(formKey)) }: { formKey: string; shown?: boolean }) {
+  return shown ? <p role="status" className="alert alert-warning">The app closed while you were fixing this. Check the list before you save it: it may be recorded already.</p> : null;
 }
 
 /** At the top of a form that changes a waiting entry: which one, that it waits for Save, and the way to leave it. `onLeft`: for a form that keeps no draft; `note`: what else the change does. */

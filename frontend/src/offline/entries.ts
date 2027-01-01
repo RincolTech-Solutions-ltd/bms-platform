@@ -235,14 +235,17 @@ export function fixDraftOf(item: OutboxItem): unknown {
   };
 }
 
+/** ADR-257 decision 9. */
+const MINUTES_BEHIND_MS = 60 * 60_000;
 /**
  * The server refused the entry because the clock of the phone was behind, and the day it was made is also the day on which the phone was last online before it
- * (fourth review of #1843). Such a clock was most likely off by minutes, so that day is a better guess than today. Nobody knows it, so the form asks to look at it.
+ * (fourth review of #1843). The clock was behind by at least the time between the two, so only when that is short was it most likely off by minutes, and that day a
+ * better guess than today. Hours between them are a phone that is a day behind (review of #1858). Nobody knows it, so the form asks to look at it.
  */
 function minutesBehind(item: OutboxItem): boolean {
   const asOf = Date.parse((item.entry?.body.offline as { online_as_of?: string } | undefined)?.online_as_of ?? '');
   const made = Date.parse(item.occurredAt);
-  return made < asOf && businessToday(new Date(made)) === businessToday(new Date(asOf));
+  return made < asOf && asOf - made < MINUTES_BEHIND_MS && businessToday(new Date(made)) === businessToday(new Date(asOf));
 }
 
 const FORM_DAYS = ['date', 'transferDate', 'purchasedOn', 'paidOn'];
