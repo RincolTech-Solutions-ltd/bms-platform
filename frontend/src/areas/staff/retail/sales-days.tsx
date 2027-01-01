@@ -30,7 +30,7 @@ import { Problem, money, useIsPhone } from './ui';
 const FIRST_SALES = 10;
 
 /** Sales paid in cash leave out what the Cash book line "Cash sales and payments" also counts, so the list says so (issue #1877). */
-export const CASH_SALES_NOTE = 'Payments on credit sales and delivery fees taken in cash are not in this list, so it can come to less than the Cash book.';
+export const CASH_SALES_NOTE = 'Payments on credit sales and delivery fees taken in cash are not in this list, so it can differ from the Cash book.';
 
 const amountOf = (g: SalesSummaryGroup, view: ReportView): number | undefined => (view === 'profit' ? g.profit_minor : (g.total_minor ?? 0));
 const shown = (minor: number | undefined) => (minor === undefined ? undefined : money(minor));

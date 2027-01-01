@@ -157,8 +157,15 @@ describe('the ways to My requests', () => {
     followApprovalAsks(client);
     await new MutationObserver(client, { mutationFn: async () => ({ id: 'e1' }) }).mutate();
     expect(client.getQueryState(['me', 'k'])?.isInvalidated).toBe(false);
-    await new MutationObserver(client, { mutationFn: async () => ({ executed: false, approval_id: 'w9' }) }).mutate();
-    expect(client.getQueryState(['me', 'k'])?.isInvalidated).toBe(true);
+    await new MutationObserver(client, { mutationFn: async () => ({ executed: true, outcome: { executed: true } }) }).mutate();
+    expect(client.getQueryState(['me', 'k'])?.isInvalidated).toBe(false);
+    // A shop's answer, a savings or investment answer, and a loan's, which wraps it.
+    for (const sent of [{ executed: false, approval_id: 'w9' }, { executed: false, approval_request_id: 'w9' }, { executed: false, outcome: { approval_request_id: 'w9' } }]) {
+      client.setQueryData(['me', 'k'], { ...seller, asks_approval: false });
+      expect(client.getQueryState(['me', 'k'])?.isInvalidated).toBe(false);
+      await new MutationObserver(client, { mutationFn: async (): Promise<unknown> => sent }).mutate();
+      expect(client.getQueryState(['me', 'k'])?.isInvalidated, JSON.stringify(sent)).toBe(true);
+    }
   });
   it('is what the sentence after sending opens, at that request', async () => {
     open('/staff/approvals', <WaitingForApproval what="The expense is not in the cash book yet." see="w1" />);
