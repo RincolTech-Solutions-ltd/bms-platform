@@ -160,7 +160,7 @@ The web image serves the bundle in three classes, which `frontend/Caddyfile` kee
 
 | Path | Cache-Control | Missing file |
 |---|---|---|
-| `/assets/*` and `/workbox-*.js`, everything the build names with a content hash | `public, max-age=31536000, immutable` | the same path in `/srv/previous` (earlier builds, ADR-078), else 404, `no-store` |
+| `/assets/*` and `/workbox-*.js` (releases before #1687 only), everything the build names with a content hash | `public, max-age=31536000, immutable` | the same path in `/srv/previous` (earlier builds, ADR-078), else 404, `no-store` |
 | `/app-config.json`, built from the container's environment | `no-cache` | not applicable, it is a `respond` and never reads the disk |
 | everything else (`/`, every route, `sw.js`, `push-sw.js`, `robots.txt`, the BMS icons) | `no-cache` | `/index.html`, so the router takes over |
 

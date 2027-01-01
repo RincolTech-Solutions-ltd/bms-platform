@@ -1523,7 +1523,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   build's list and checksums as `assets/offline-worker-<hash>.js`, the one script `sw.js` imports (`offlineFiles` in `frontend/vite.config.ts`).
   `public/offline-sw.js` copies, takes packs, then single files; an update cut short is kept; an earlier build comes back only when
   `/app-build.json` names it six times; only an install makes room on a full phone, and only after the workers in use said their build. `workerTookOver` says nothing for the page's own build. `keep-assets` keeps a pack one day. A new script the
-  worker needs goes into `WORKER_SOURCES`, never into `importScripts`. Tests: `offline/offline-sw.test.ts`, `auto-update.dom.test.tsx`,
+  worker needs goes into `WORKER_SOURCES`, never into `importScripts`; `inlineWorkboxRuntime` stays on, or a lost file leaves an empty worker installed (#1687). Tests: `offline/offline-sw.test.ts`, `auto-update.dom.test.tsx`,
   `layout/switch-by-itself.sw.test.ts`, `scripts/check-help-precache.mjs`, `deploy/tests/keep-assets-test.sh`.
 - **Built (the installed app opens with the data off, issue #1053, ADR-150, FR-RET-110, NFR-OFF-01, NFR-OFF-12, for the pilot shop):** PWA
   only, no migration, no endpoint, no permission. Every script, style, font and help picture of a build, its page too, is listed in
@@ -2460,7 +2460,8 @@ and delete it later: a commit is permanent.
   member and no loan; staff (`lending.loans.create`) start the usual application with it (`loan_request_id`), or refuse and block, and see what a changed one said before; refuse whatever PostgreSQL would refuse before the number is looked at; 90 days' retention; `docs/specs/loan-request-link.md`.
 - **Built (retail and wholesale apart in the sales reports, issue #1817, ADR-255, FR-RET-156):** no migration, no permission, no setting. `retail_sale_lines.price_list_id` decides, line by
   line; no list is Retail. `sold_as` on `GET /retail/reports/sales-analysis` (net of returns, with the items) and as a level and a filter of `GET /retail/sales/summary` (as its total
-  counts). **Never split by the sale's own list**: an item the list has no price for is Retail. Nothing is sent or drawn when nothing was sold at a list. Tests: `RetailSoldAsIT`,
+  counts). **Never split by the sale's own list**: an item the list has no price for is Retail.
+  **A sale from a customer order names the list its price was agreed at, or none** (`SalesService.Agreement.ordered`, issue #1820), never the delivery day's. Nothing is sent or drawn when nothing was sold at a list. Tests: `RetailSoldAsIT`,
   `ScreenExportsSoldAsIT`, `sales-items.dom.test.tsx`.
 - **Built (a package with no price of its own in a list follows the single unit, issue #1621, ADR-246):** no migration. `SalesPricing.decide` takes what a line is
   sold in (`Sold`) and is the one place on the server that prices it; `resolvedHere` in `offline/price-lists.ts` does the same on the phone, both by the cases of
