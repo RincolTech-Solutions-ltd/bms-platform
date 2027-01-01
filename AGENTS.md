@@ -2441,8 +2441,10 @@ and delete it later: a commit is permanent.
   (five `agency_*` tables, permissions `core.agency.count` and `core.agency.read_all`), module `core.agency`, routes `/agency/*`. Every route asks
   `core.agency.count`; `read_all` widens it and sets up the lines. The day row is locked for every write; counts are append only. **Nothing here
   posts to the ledger or the cash book.** Online only, `Idempotency.once`. Frontend: `areas/staff/agency/` (Today, lines, days), `api/agency.ts`
-  (typed by hand until the next `make openapi`), the Money row through `agencyLink` and `useAgencyOn`. Tests: `AgencyIT`, `DaySumsTest`,
-  `state.test.ts`, `today.dom.test.tsx`.
+  (typed by hand until the next `make openapi`), the Money row through `agencyLink` and `useAgencyOn`. A count is put right by its maker on the
+  day the count was made, later by `read_all`; Today and the Day page offer it only when `may_correct_*` says so. Page tours in
+  `tour/tours-agency.ts`. Tests: `AgencyIT`, `DaySumsTest`, `state.test.ts`, `today.dom.test.tsx`, `tours-agency.test.tsx`,
+  `layout/agency.layout.test.ts`.
 
 - **Built (what is new, issue #1623, ADR-244, FR-UXN-43):** PWA only, no API, no migration. A pull request with something a person can newly see
   or do adds one file to `frontend/src/whats-new/entries/` (`entries.test.ts` says what is wrong with it). `entries.ts` (the list, `forPerson`,

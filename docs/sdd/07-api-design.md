@@ -2088,9 +2088,9 @@ whole units of the business's currency. The writes take `Idempotency-Key` (chapt
 | POST | `/agency/lines` | `core.agency.read_all` | `{name}`; 201 `AgencyLine`; 409 `duplicate_line` |
 | PATCH | `/agency/lines/{line_id}` | `core.agency.read_all` | `{name?, active?}`; a stop answers `last_float_minor` |
 | GET | `/agency/today?branch_id=&business_date=` | `core.agency.count` | `AgencyDay`: state, lines to count, hint, counts with earlier revisions, movements, sums, `open_yesterday`, who may put right; the date is today or yesterday |
-| POST | `/agency/counts` | `core.agency.count` | `{branch_id, business_date, kind, revision, cash_minor, floats[]}`; 409 `already_counted`, `count_changed`; 403 `not_yours_to_correct`; 422 `day_not_open`, `morning_not_counted`, `no_lines`, `floats` `do_not_match` |
+| POST | `/agency/counts` | `core.agency.count` | `{branch_id, business_date, kind, revision, cash_minor, floats[]}`; 409 `already_counted`, `count_changed`; 403 `not_yours_to_correct` (a revision by someone other than its maker, or by the maker after the day the count was made, without `read_all`); 422 `day_not_open`, `morning_not_counted`, `no_lines`, `floats` `do_not_match` |
 | POST | `/agency/movements` | `core.agency.count` | `{branch_id, business_date, direction, amount_minor, purpose, note?}`; 422 `day_closed`, `day_not_open`, `purpose` `not_for_direction` |
-| GET | `/agency/days?month=&branch_id=` | `core.agency.count` | `AgencyDayList`: rows, totals (short, over, commission, not closed), `covers`; own days only without `read_all` |
+| GET | `/agency/days?month=&branch_id=` | `core.agency.count` | `AgencyDayList`: rows, totals (short, over, commission, not closed), `covers`; own days only without `read_all`; reads the counts of that month only |
 | GET | `/agency/days/{day_id}` | `core.agency.count` | `AgencyDay`; 404 for somebody else's day without `read_all` |
 
 ## 7.12 Example: record a repayment

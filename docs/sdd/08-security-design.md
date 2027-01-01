@@ -502,7 +502,7 @@ Notes:
   money put in or taken out, and shows the caller's own days; `core.agency.read_all` widens every agent banking route to every person's days
   and is the route permission of setting up the lines. It gives nothing alone: every route also asks `core.agency.count`. The Owner and
   administrators (TA) hold both in every business from the migration; Cashier (CA) and Till and banking (TL) hold `core.agency.count`, so the
-  people at the counter can count once the Owner adds a line. A count is put right by its maker on the same business day, otherwise only with
+  people at the counter can count once the Owner adds a line. A count is put right by its maker on the day the count was made, otherwise only with
   `core.agency.read_all` at the branch.
   It is read only and no control against arithmetic: who sees both prices of an item can work out its profit.
 - Retail AI brief (issue #422, migration `V125`, ADR-037 as amended): `retail.advisor.use` reads the shop brief on Home
