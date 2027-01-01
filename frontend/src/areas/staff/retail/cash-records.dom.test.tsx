@@ -216,18 +216,15 @@ describe('a cash list of a person who saved their own order of levels (issue #16
   const user = listUser(me);
   const everyDay = (c: QueryClient) => c.setQueryData(['retail', 'bankings', [branch], '', today], bankings);
 
-  it('opens on the levels in that order, on every day, with All first, never day by day', () => {
+  // Issue #1873: a saved order no longer opens the levels; everybody starts on the days until they tap By shop.
+  it('opens on the days though an order was saved, with By shop where Group by stood', () => {
     writeChainOf(user, 'bankings', ['year', 'month', 'day']);
-    draw(<BankingRecords />, everyDay);
-    expect(screen.getByRole('button', { name: 'Days: Every day' })).toBeTruthy();
-    expect(screen.queryByText('Earlier days')).toBeNull();
-    const rows = [...document.querySelectorAll('.list-row')].map((r) => r.textContent ?? '');
-    expect(rows[0]).toMatch(/^All/);
-    // The levels in the saved order, opened on the newest month as a cash list does (issue #816), with All first on that level.
-    expect(screen.getByRole('navigation', { name: 'Where you are' }).textContent).toContain(today.slice(0, 4));
-    expect(rows.slice(1).every((r) => /^\w{3} \d+ \w{3} /.test(r))).toBe(true);
-    // The same money as the day view: every record not voided, once, on the All row.
-    expect(rows[0]).toContain('UGX 16,000');
+    draw(<BankingRecords />, seedBankings);
+    expect(screen.getByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
+    expect(rowsOf('Earlier days').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'By shop' })).toBeTruthy();
+    expect(document.querySelector('[data-tour="list-group-by"]')).toBeNull();
   });
 
   it('keeps Day by day, on its last 30 days, for a person who chose it', () => {
@@ -243,17 +240,12 @@ describe('a cash list of a person who saved their own order of levels (issue #16
     expect(rowsOf('Earlier days').length).toBeGreaterThan(0);
   });
 
-  it('goes back to the last 30 days when Day by day is tapped from the every-day start, and keeps that choice (review of #1615)', () => {
-    writeChainOf(user, 'bankings', ['year', 'month', 'day']);
+  it('opens the steps over every day with one tap on By shop, and keeps that tap (issue #1873)', () => {
     draw(<BankingRecords />, (c) => { everyDay(c); seedBankings(c); });
-    expect(screen.getByRole('button', { name: 'Days: Every day' })).toBeTruthy();
-    fireEvent.click(document.body.querySelector('[data-tour="list-group-by"]') as HTMLElement);
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Day by day/ }));
-    expect(screen.getByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
-    expect(rowsOf('Earlier days').length).toBeGreaterThan(0);
-    expect(figure()).toContain('UGX 16,000');
-    expect(readKept(user, 'bankings.by')).toBe('days');
-    expect(new URLSearchParams(window.location.search).get('days')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'By shop' }));
+    expect(readKept(user, 'bankings.by')).toBe('levels');
+    expect(screen.getByRole('button', { name: 'By day' })).toBeTruthy();
+    expect(screen.queryByText('Earlier days')).toBeNull();
   });
 
   // The other cash lists share CashRecords; each is drawn with its own saved order and its own every-day records.
@@ -268,19 +260,13 @@ describe('a cash list of a person who saved their own order of levels (issue #16
     { list: 'repayments', key: ['retail', 'repayments', [branch], '', today], rows: two((id, on, amount) => ({ id: `r${id}`, branch_id: branch, paid_on: on, amount_minor: amount, party_id: `p${id}`, party_name: `Test Owner 0${id}`, advance_id: 'a1' })), node: <RepaymentList onOpen={() => undefined} /> },
     { list: 'advances', key: ['retail', 'advances', [branch], false, '', today], rows: two((id, on, amount) => ({ ...day, business_date: on, id: `a${id}`, advance_no: `ADV-00000${id}`, principal_minor: amount, balance_minor: 0, repaid_minor: amount })), node: <AllAdvances onOpen={() => undefined} onOwing={() => undefined} /> },
   ];
-  it.each(LISTS)('opens $list on its saved order, on every day, All first', ({ list, key, rows, node }) => {
+  // Issue #1873: a saved order opens nothing by itself; every list starts on its days, By shop one tap away.
+  it.each(LISTS)('opens $list on its days though an order was saved', ({ list, key, rows, node }) => {
     writeChainOf(user, list, list === 'repayments' ? ['year', 'month', 'person'] : ['year', 'month', 'day']);
-    draw(node, (c) => { c.setQueryData(key, rows); c.setQueryData(['retail', 'advances', [branch], true, undefined, undefined], []); });
-    expect(screen.getByRole('button', { name: 'Days: Every day' })).toBeTruthy();
-    expect(screen.queryByText('Earlier days')).toBeNull();
-    // The saved order: year, then month, opened on the newest month (issue #816), whose rows are its days, with All first over both records.
-    expect(screen.getByRole('navigation', { name: 'Where you are' }).textContent).toContain(today.slice(0, 4));
-    const shown = [...document.querySelectorAll('.list-row')].map((r) => r.textContent ?? '');
-    expect(shown[0]).toMatch(/^All.*UGX 7,000/);
-    expect(shown.slice(1).length).toBeGreaterThan(0);
-    // Repayments have no day level (REPAYMENT_ORDER): the person who repaid is saved under the month instead.
-    const under = list === 'repayments' ? /^Test Owner 0\d/ : /^\w{3} \d+ \w{3} /;
-    expect(shown.slice(1).every((r) => under.test(r))).toBe(true);
+    draw(node, (c) => { c.setQueryData([...(key as unknown[]).slice(0, -2), from, today], rows); c.setQueryData(['retail', 'advances', [branch], true, undefined, undefined], []); });
+    expect(screen.queryByRole('button', { name: 'Days: Every day' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Where you are' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'By shop' })).toBeTruthy();
   });
 
   // Review of #1615 (item B): Savings links to that day's expenses with `?day=`; the link names the day, so it opens on it.
@@ -305,12 +291,11 @@ describe('a cash list of a person who saved their own order of levels (issue #16
     expect([days?.from, days?.name]).toEqual([from, 'Last 30 days']);
   });
 
-  it('opens the Expenses report on every day for a person who saved the report\'s own order', () => {
+  it('opens the Expenses report on its last 30 days though the person saved the report\'s own order (issue #1873)', () => {
     writeChainOf(user, 'expensesReport', ['year', 'month', 'day']);
-    draw(<ExpensesReportScreen />, (c) => c.setQueryData(['retail', 'expenses', [branch], '', today], [{ ...day, id: 'e1', amount_minor: 4000, item_name: 'Test Fuel' }]), me, '/staff/retail/expenses/report');
-    expect(screen.getByRole('button', { name: 'Days: Every day' })).toBeTruthy();
-    // The report starts at the top of its levels: the years.
-    expect(document.querySelector('.list-row')?.textContent ?? '').toMatch(new RegExp(`^${today.slice(0, 4)}.*UGX 4,000`));
+    draw(<ExpensesReportScreen />, (c) => c.setQueryData(['retail', 'expenses', [branch], from, today], [{ ...day, id: 'e1', amount_minor: 4000, item_name: 'Test Fuel' }]), me, '/staff/retail/expenses/report');
+    expect(screen.getByRole('button', { name: 'Days: Last 30 days' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Days: Every day' })).toBeNull();
   });
 
   it('opens the Expenses report on its last 30 days for a person who saved only the Expenses list\'s order', () => {

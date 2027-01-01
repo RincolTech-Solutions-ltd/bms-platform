@@ -422,6 +422,8 @@ describe('the menu opens the report that is already open (issue #1861)', () => {
   /** Credit sales (Show) and the Cash book have no Group by; Past purchases and Past usage have no order one tap away, only the flat list. */
   const NO_GROUP_BY = ['/staff/retail/credit-sales', '/staff/retail/cash-summary'];
   const NO_ORDER = [...NO_GROUP_BY, '/staff/retail/restocks', '/staff/retail/usage-history'];
+  /** The Expenses report opens on its own levels, as it always did, and has no days to go back to (issue #1873). */
+  const NO_DAYS = ['/staff/retail/expenses-report'];
   const flatOrDays = /^(By day|Flat list)$/;
   /** Back, then the steps as they opened: every day, no days button, nothing read of fewer days. */
   const backToTheStart = async (route: string, opened: { days: string | null; froms: unknown[] }) => {
@@ -441,7 +443,7 @@ describe('the menu opens the report that is already open (issue #1861)', () => {
   it.each(Object.entries(pages))('%s: Day by day, then Back, is the steps over every day again (issue #1868)', async (path, route) => {
     await open(path, route);
     const opened = await opening(path);
-    if (NO_GROUP_BY.includes(path)) return;
+    if (NO_GROUP_BY.includes(path) || NO_DAYS.includes(path)) return;
     await choose(flatOrDays);
     await waitFor(() => expect(document.querySelector('.rt-level-head')).toBeNull());
     await backToTheStart(ROUTES[path] ?? 'steps', opened);
@@ -462,7 +464,7 @@ describe('the menu opens the report that is already open (issue #1861)', () => {
     // Where the steps have no days button, the days are taken in Day by day (or the flat list), one step further.
     let steps = 0;
     if (!daysNow()) {
-      if (NO_GROUP_BY.includes(path)) return;
+      if (NO_GROUP_BY.includes(path) || NO_DAYS.includes(path)) return;
       await choose(flatOrDays);
       steps += 1;
     }
@@ -682,7 +684,13 @@ describe('By day and By shop, one tap each way (issue #1873)', () => {
     expect(document.querySelector('.rt-level-head')).toBeNull();
   });
 
-  it.each(CASH.filter((r) => r[0] !== 'Advances'))('has the same switch on %s, kept on the phone', async (name, node, path) => {
+  it('opens the Expenses report on its own levels, as it always did, with no button to leave them', async () => {
+    show(<ExpensesReportScreen />, '/staff/retail/expenses-report');
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Days: / })).toBeTruthy());
+    expect(screen.queryByRole('button', { name: 'By shop' })).toBeNull();
+  });
+
+  it.each(CASH.filter((r) => r[0] !== 'Advances' && r[0] !== 'the Expenses report'))('has the same switch on %s, kept on the phone', async (name, node, path) => {
     show(node, path);
     await tapSwitch('By shop');
     expect(await rows()).toHaveLength(3);

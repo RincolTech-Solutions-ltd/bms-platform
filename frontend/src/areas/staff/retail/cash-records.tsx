@@ -219,8 +219,8 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   };
 
   const chain = byLevels ? visitOrder : readChainOf<CashLevel>(user, list, levels, known);
-  // A business on the levels offers Day by day on the Expenses report too (issue #1868).
-  const byDays = (!report || byLevels) && by === 'days';
+  // The Expenses report opens on its own levels, as it always did: it has no days to leave (issue #1873).
+  const byDays = !report && by === 'days';
   const first = {
     label: owing ? 'Largest first' : 'Day by day', on: byDays,
     onPick: () => {
