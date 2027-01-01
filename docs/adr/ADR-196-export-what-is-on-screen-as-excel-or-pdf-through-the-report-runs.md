@@ -488,7 +488,13 @@ carries a reason): the purchase line keeps only the new price. An item the purch
 purchase, or the price it was made with when it was made with the purchase. Nothing is guessed: no price in the history prints blank, and
 the file says so. (4) `purchase_id`, with `for_staff` only (422 otherwise), makes the file of one purchase the caller may open (404
 otherwise), the shop on screen only when one is chosen: the opened purchase's **Send to staff** asks for it as a PDF and hands it to the
-phone's share options, else downloads it. **Better:** an owner can send the staff a report without the margins. **Worse:** the app reads
-the file from its signed download address to share it; where the storage does not allow that read, the PDF downloads instead. **Watch
-for:** a new cost or profit column in either file must stay behind `profit` and out of the staff branch. No migration, no new permission,
-no new route. **Verified:** `ScreenExportsForStaffIT`, `ScreenExportsTest`, `for-staff.dom.test.tsx`.
+phone's share options, else downloads it. (5) The page reads that PDF from the app's own address, `GET /exports/{run_id}/file`,
+not from the signed storage address: the Content-Security-Policy lets the page read only its own host and the bucket has no CORS rule,
+and neither is loosened. The route runs the documents module's own checks and audit entry of a signed address
+(`Documents.serveReportFile`, the one reader of the bytes, no second storage client), and serves at most 10 MB; a larger file answers
+413 and is still taken from the Export sheet. A share the phone refuses because the PDF took a few seconds (iPhone asks for a tap)
+turns the button into **Share the PDF**, which shares the held file inside its own tap. **Better:** an owner can send the staff a report
+without the margins, and the share options really open. **Worse:** the file passes through the app server once (a small file, at most
+10 MB, held in memory for the answer). **Watch for:** a new cost or profit column in either file must stay behind `profit` and out of the
+staff branch. No migration, no new permission; one new read route. **Verified:** `ScreenExportsForStaffIT`, `ExportFileIT`,
+`ScreenExportsTest`, `SuspendedTenantInterceptorTest`, `for-staff.dom.test.tsx`.

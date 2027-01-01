@@ -13,7 +13,8 @@ import { StaffContext } from '../context';
 // the phone's share options, else downloads it. Fabricated ids, numbers and names.
 
 const { ExportButton, exportsClient, FOR_STAFF_HINT } = await import('../../../app/ui/ExportButton');
-const { SendToStaff, SEND_AGAIN, SENT_DOWNLOADED } = await import('./send-to-staff');
+const { SendToStaff, SEND_TO_STAFF, SHARE_PDF, SENT_DOWNLOADED } = await import('./send-to-staff');
+const { api } = await import('../../../api/client');
 
 const PURCHASE = { id: '00000000-0000-4000-8000-0000000000p1', purchase_no: 'P000001', status: 'posted', lines: [] } as unknown as Purchase;
 const READY = { id: 'run-1', export_key: 'retail.export.restocks', format: 'pdf', status: 'ready', document_id: 'doc-1', file_name: 'Test Shop Past purchases for staff.pdf' };
@@ -33,11 +34,13 @@ function screenOf(node: ReactElement, branch: string = ALL_BRANCHES) {
 }
 
 function madeReady() {
-  // A one-purchase file is ready at once here; the wait for a slower one is the Export sheet's own loop.
+  // A one-purchase file is ready at once here; the wait for a slower one is the Export sheet's own loop. The PDF comes from the
+  // app's own address (GET /exports/{run_id}/file), never from the storage host.
   const create = vi.spyOn(exportsClient, 'create').mockResolvedValue(READY);
-  vi.spyOn(exportsClient, 'fileUrl').mockResolvedValue('/files/staff.pdf');
-  vi.stubGlobal('fetch', vi.fn(async () => new Response('%PDF', { status: 200, headers: { 'content-type': 'application/pdf' } })));
-  return create;
+  const file = vi.spyOn(api as unknown as { GET: (path: string, init?: unknown) => Promise<unknown> }, 'GET')
+    .mockImplementation(async () => ({ data: new Blob(['%PDF'], { type: 'application/pdf' }), response: new Response(null, { status: 200 }) }));
+  const fileUrl = vi.spyOn(exportsClient, 'fileUrl');
+  return { create, file, fileUrl };
 }
 
 describe('For staff in the Export sheet', () => {
@@ -73,8 +76,8 @@ describe('For staff in the Export sheet', () => {
 });
 
 describe('Send to staff on one purchase', () => {
-  it('makes the PDF for staff of this purchase and the shop on screen, and opens the share options', async () => {
-    const create = madeReady();
+  it('makes the PDF for staff of this purchase and the shop on screen, reads it from the app, and shares it at once', async () => {
+    const { create, file, fileUrl } = madeReady();
     const share = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { ...navigator, share, canShare: () => true });
     const shop = mockMe('admin').branches?.[1]?.id ?? '';
@@ -84,10 +87,14 @@ describe('Send to staff on one purchase', () => {
     expect(create.mock.calls[0]).toEqual(['retail.export.restocks', 'pdf', { purchase_id: PURCHASE.id, for_staff: 'true', branch_id: [shop] }]);
     const shared = (share.mock.calls[0] as unknown as [{ files: File[] }])[0];
     expect(shared.files[0]?.name).toBe(READY.file_name);
+    expect(file).toHaveBeenCalledWith('/api/v1/exports/{run_id}/file', { params: { path: { run_id: READY.id } }, parseAs: 'blob' });
+    expect(fileUrl).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: SEND_TO_STAFF })).toBeTruthy();
   });
 
   it('covers every shop when the page is on all of them, and downloads where the browser cannot share files', async () => {
-    const create = madeReady();
+    const { create } = madeReady();
+    const page = window.location.href;
     vi.stubGlobal('navigator', { ...navigator, share: undefined, canShare: undefined });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:staff', revokeObjectURL: () => undefined }));
@@ -95,18 +102,35 @@ describe('Send to staff on one purchase', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send to staff' }));
     expect(await screen.findByText(SENT_DOWNLOADED)).toBeTruthy();
     expect(click).toHaveBeenCalled();
+    // Downloaded from the file held here: the page is not left (an installed iPhone app would close).
+    expect(window.location.href).toBe(page);
     expect(create.mock.calls[0]?.[2]).toEqual({ purchase_id: PURCHASE.id, for_staff: 'true', branch_id: undefined });
   });
 
-  it('asks for a second tap when the phone refuses the share after the wait, and shares the same PDF then', async () => {
-    const create = madeReady();
+  it('turns into Share the PDF when the phone refuses the share after the wait, and that tap shares the same PDF at once', async () => {
+    const { create, file } = madeReady();
     const share = vi.fn().mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' })).mockResolvedValueOnce(undefined);
     vi.stubGlobal('navigator', { ...navigator, share, canShare: () => true });
     screenOf(<SendToStaff purchase={PURCHASE} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Send to staff' }));
-    expect(await screen.findByText(SEND_AGAIN)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Send to staff' }));
-    await waitFor(() => expect(share).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole('button', { name: SEND_TO_STAFF }));
+    const next = await screen.findByRole('button', { name: SHARE_PDF });
+    fireEvent.click(next);
+    // Called in the tap itself, before any answer is awaited.
+    expect(share).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('button', { name: SEND_TO_STAFF })).toBeTruthy();
     expect(create).toHaveBeenCalledTimes(1);
+    expect(file).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says plainly when the server could not give the file', async () => {
+    madeReady().file.mockImplementation(async () => ({ data: undefined, error: undefined, response: new Response(null, { status: 500 }) }));
+    const share = vi.fn();
+    vi.stubGlobal('navigator', { ...navigator, share, canShare: () => true });
+    screenOf(<SendToStaff purchase={PURCHASE} />);
+    fireEvent.click(screen.getByRole('button', { name: SEND_TO_STAFF }));
+    expect(await screen.findByText('Could not read the file.')).toBeTruthy();
+    expect(share).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: SEND_TO_STAFF })).toBeTruthy();
   });
 });

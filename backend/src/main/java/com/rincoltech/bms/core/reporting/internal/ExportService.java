@@ -1,5 +1,6 @@
 package com.rincoltech.bms.core.reporting.internal;
 
+import com.rincoltech.bms.core.documents.Documents;
 import com.rincoltech.bms.core.operations.Idempotency;
 import com.rincoltech.bms.core.reporting.ReportDefinition.Prepared;
 import com.rincoltech.bms.core.reporting.ScreenExport;
@@ -13,9 +14,11 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A screen's Export (issue #1243, ADR-196): one endpoint family over the report-run engine. A request is checked as a report
@@ -34,6 +37,8 @@ class ExportService {
     private final ReportsProperties limits;
     private final Idempotency idempotency;
     private final CurrentTenant tenant;
+    private final Documents documents;
+    private final TransactionTemplate reading;
     private final boolean wake;
 
     ExportService(
@@ -44,6 +49,8 @@ class ExportService {
             ReportsProperties limits,
             Idempotency idempotency,
             CurrentTenant tenant,
+            Documents documents,
+            PlatformTransactionManager transactions,
             @Value("${bms.reports.runner-enabled:true}") boolean runnerEnabled) {
         this.runs = runs;
         this.store = store;
@@ -52,6 +59,9 @@ class ExportService {
         this.limits = limits;
         this.idempotency = idempotency;
         this.tenant = tenant;
+        this.documents = documents;
+        this.reading = new TransactionTemplate(transactions);
+        this.reading.setReadOnly(true);
         // The integration tests switch the runner's job off and drive its tick themselves; they are not woken either.
         this.wake = runnerEnabled;
     }
@@ -86,6 +96,35 @@ class ExportService {
                 .map(ScreenExport.class::cast)
                 .orElseThrow(ApiException::notFound);
         return view(run, def);
+    }
+
+    // JUSTIFICATION-A3: one new read of the export's own file (issue #1881), beside get, with its size limit.
+    /**
+     * The largest file the app serves itself (issue #1881): far over what one purchase, or a month of one shop's purchases,
+     * makes as a PDF. A larger file answers 413 {@code file_too_large}; the Export sheet still takes it by its signed address.
+     */
+    static final long SERVED_MAX_BYTES = 10L * 1024 * 1024;
+
+    /**
+     * Issue #1881: the file of the caller's ready export, read through the documents module with the checks and the audit of
+     * its signed address. Another person's run, another business's and one that does not exist are the same 404; a run not
+     * ready yet is 409 {@code export_not_ready}; an expired one is 410 {@code report_expired} from the documents module. No
+     * transaction is held while the bytes are read.
+     */
+    Documents.ServedFile file(UUID id, boolean ended) {
+        Principal principal = CurrentPrincipal.require();
+        Run run = reading.execute(s -> store.find(id))
+                .filter(r -> r.requestedBy().equals(principal.userId()))
+                .filter(r -> registry.find(r.reportKey()).filter(ScreenExport.class::isInstance).isPresent())
+                .orElseThrow(ApiException::notFound);
+        if (!"ready".equals(run.status()) || run.documentId() == null) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "export_not_ready",
+                    "Export not ready",
+                    "The file is not ready yet. Wait a moment, then try again.");
+        }
+        return documents.serveReportFile(run.documentId(), ended, SERVED_MAX_BYTES);
     }
 
     private ScreenExport export(String key) {

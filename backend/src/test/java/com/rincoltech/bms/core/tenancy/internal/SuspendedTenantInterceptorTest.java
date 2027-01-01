@@ -66,6 +66,31 @@ class SuspendedTenantInterceptorTest {
         assertThat(refusal("suspended", DOWNLOAD_URL)).isEqualTo("tenant_suspended");
     }
 
+    // JUSTIFICATION-A3: one new test for the one new path the interceptor now knows.
+    /** Issue #1881: the app's own read of an export's file, a GET, follows the signed address's rule exactly. */
+    @Test
+    void anExportFileReadIsMarkedWhenEndedAndRefusedWhenSuspendedLikeADownloadAddress() throws Exception {
+        String file = "/api/v1/exports/7f1c2b3a-0000-4000-8000-000000000002/file";
+        MockHttpServletRequest ended = get("ended", file);
+        assertThat(interceptor.preHandle(ended, new MockHttpServletResponse(), null))
+                .isTrue();
+        assertThat(ended.getAttribute(Documents.ENDED_BUSINESS_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
+        assertThatThrownBy(() -> interceptor.preHandle(get("suspended", file), new MockHttpServletResponse(), null))
+                .hasFieldOrPropertyWithValue("code", "tenant_suspended");
+        assertThat(interceptor.preHandle(get("closing", file), new MockHttpServletResponse(), null))
+                .isTrue();
+        // The export's status stays a plain read.
+        assertThat(interceptor.preHandle(
+                        get("suspended", file.replace("/file", "")), new MockHttpServletResponse(), null))
+                .isTrue();
+    }
+
+    MockHttpServletRequest get(String status, String path) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", path);
+        request.setAttribute(TenantResolutionFilter.STATUS_ATTRIBUTE, status);
+        return request;
+    }
+
     /** Issue #647: a suspended or ended business may still sign out, here and everywhere, as for a lost phone. */
     @Test
     void signingOutPassesWhenSuspendedOrEnded() {

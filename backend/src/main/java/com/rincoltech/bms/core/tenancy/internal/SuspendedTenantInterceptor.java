@@ -36,8 +36,10 @@ class SuspendedTenantInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         Object status = request.getAttribute(TenantResolutionFilter.STATUS_ATTRIBUTE);
+        // Issue #1881: the app's own read of an export's file is a download like a signed address, whatever its method.
+        boolean servedFile = EXPORT_FILE.matcher(request.getRequestURI()).matches();
         if (!"suspended".equals(status) && !"ended".equals(status) && !"closing".equals(status)
-                || SAFE_METHODS.contains(request.getMethod())
+                || SAFE_METHODS.contains(request.getMethod()) && !servedFile
                 || staffSessionPath(request.getRequestURI())
                 || LOAN_REQUEST.equals(request.getRequestURI())) {
             return true;
@@ -47,7 +49,8 @@ class SuspendedTenantInterceptor implements HandlerInterceptor {
             if (exportPath(path)
                     || dataExportPath(path)
                     || CLOSURE_CANCEL.equals(path)
-                    || DOWNLOAD_URL.matcher(path).matches()) {
+                    || DOWNLOAD_URL.matcher(path).matches()
+                    || servedFile) {
                 return true;
             }
             throw new ApiException(
@@ -68,7 +71,7 @@ class SuspendedTenantInterceptor implements HandlerInterceptor {
             if (exportPath(request.getRequestURI()) || dataExportPath(request.getRequestURI())) {
                 return true;
             }
-            if (DOWNLOAD_URL.matcher(request.getRequestURI()).matches()) {
+            if (DOWNLOAD_URL.matcher(request.getRequestURI()).matches() || servedFile) {
                 request.setAttribute(Documents.ENDED_BUSINESS_ATTRIBUTE, Boolean.TRUE);
                 return true;
             }
@@ -106,6 +109,9 @@ class SuspendedTenantInterceptor implements HandlerInterceptor {
 
     /** Passed on only so the documents module decides which document an ended business may sign (ADR-074). */
     private static final Pattern DOWNLOAD_URL = Pattern.compile("^/api/v1/documents/[0-9a-fA-F-]{36}/download-url$");
+
+    /** The file of an export served by the app (issue #1881): the same rule as a signed address, suspended included. */
+    private static final Pattern EXPORT_FILE = Pattern.compile("^/api/v1/exports/[0-9a-fA-F-]{36}/file$");
 
     static boolean staffSessionPath(String path) {
         return path.startsWith("/api/v1/auth/staff/")

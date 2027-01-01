@@ -96,6 +96,12 @@ export const exportsClient = {
     const result = await api.POST('/api/v1/documents/{document_id}/download-url', { params: { path: { document_id: documentId } } });
     return (unwrapExport(result, 'Could not prepare the download.') as { url?: string }).url ?? '';
   },
+  /** The file of a ready export, from the app's own address (issue #1881), so the page may read it and share it. */
+  async file(runId: string): Promise<Blob> {
+    // Untyped until the lead regenerates schema.d.ts from CI's openapi.json; then this becomes api.GET('/api/v1/exports/{run_id}/file', ...).
+    const get = api.GET as unknown as (path: string, init: { params: { path: { run_id: string } }; parseAs: 'blob' }) => Promise<{ data?: Blob; error?: unknown; response: Response }>;
+    return unwrapExport(await get('/api/v1/exports/{run_id}/file', { params: { path: { run_id: runId } }, parseAs: 'blob' }), 'Could not read the file.');
+  },
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

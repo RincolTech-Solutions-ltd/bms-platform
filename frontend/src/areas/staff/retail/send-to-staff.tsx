@@ -4,21 +4,27 @@ import type { Purchase } from '../../../api/retail';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { POLL_MS, WAIT_MS, exportsClient, type ExportRun } from '../../../app/ui/ExportButton';
 import { Hint } from '../../../app/ui/Hint';
-import { shareOrDownload } from './receipt-share';
+import { download, shareOrDownload } from './receipt-share';
 import { Problem, useBranchView } from './ui';
 
 // Send to staff on one opened purchase (issue #1881, ADR-196 addendum For staff): the file for staff of Past purchases, for this
 // purchase only (and only the shop on screen, when the page is on one), as a PDF: each item, its quantity, unit and selling
-// price, the old and the new price where the purchase changed it, and no buying price, supplier or amount paid. The phone's
-// share options open with it, as a receipt's do; a browser that cannot share files downloads it.
+// price, the old and the new price where the purchase changed it, and no buying price, supplier or amount paid. The PDF is read
+// from the app's own address (GET /exports/{run_id}/file), never from the storage host, which the page may not read. The
+// phone's share options open with it, as a receipt's do; a browser that cannot share files downloads it from the file held
+// here, without leaving the page. A phone that refuses the share because the PDF took a few seconds to make (the tap is
+// over by then) turns the button into Share the PDF: that tap shares the held file at once, inside the tap.
 
 export const SEND_TO_STAFF = 'Send to staff';
+export const SHARE_PDF = 'Share the PDF';
 export const SENT_DOWNLOADED = 'This browser cannot share files, so the PDF was downloaded. Send it from your downloads.';
-export const SEND_AGAIN = 'The PDF is ready. Tap Send to staff again to send it.';
+export const SHARE_REFUSED = 'Your phone would not open its share options, so the PDF was downloaded. Send it from your downloads.';
 export const TOO_LONG = 'The PDF is taking long to make. Try again in a minute.';
 
 /** How long the button waits for the file: three times the Export sheet's wait, one purchase is a small file. */
 const MOST_MS = WAIT_MS * 3;
+
+type Outcome = 'shared' | 'downloaded' | 'closed' | 'refused';
 
 const nameOf = (e: unknown) => (typeof e === 'object' && e !== null && 'name' in e ? String((e as { name: unknown }).name) : '');
 
@@ -37,46 +43,76 @@ async function madeFile(purchaseId: string, shop: string | undefined): Promise<E
   return run;
 }
 
+/** Hands the file to the share options (or downloads it); a closed sheet and a refused one are answers, not errors. */
+async function handOver(file: File, title: string): Promise<Outcome> {
+  try {
+    return await shareOrDownload(file, title, title);
+  } catch (e) {
+    if (nameOf(e) === 'AbortError') return 'closed';
+    if (nameOf(e) === 'NotAllowedError') return 'refused';
+    throw e;
+  }
+}
+
 export function SendToStaff({ purchase }: { purchase: Purchase }) {
   const { all, branchId } = useBranchView();
   const shop = !all && branchId ? branchId : undefined;
+  const title = titleOf(purchase);
   const [note, setNote] = useState<string | null>(null);
-  // The PDF once made, for this shop: a second tap shares it at once, inside the tap, which a phone that refused the first asks for.
+  const [refused, setRefused] = useState(false);
+  const [failed, setFailed] = useState<unknown>(null);
+  // The PDF once made, for this shop: the next tap shares it at once, inside the tap, which a phone that refused the first asks for.
   const held = useRef<{ shop: string | undefined; file: File } | null>(null);
+  const heldFile = () => (held.current && held.current.shop === shop ? held.current.file : null);
+  const answered = (how: Outcome) => {
+    setRefused(how === 'refused');
+    setNote(how === 'downloaded' ? SENT_DOWNLOADED : null);
+  };
   // toast-exempt: saves nothing: it makes a file for the person and shares or downloads it, and says which under the button
   const send = useMutation({
-    mutationFn: async (): Promise<'shared' | 'downloaded' | 'closed' | 'again'> => {
-      let file = held.current && held.current.shop === shop ? held.current.file : null;
-      if (!file) {
-        const run = await madeFile(purchase.id ?? '', shop);
-        const url = await exportsClient.fileUrl(run.document_id ?? '');
-        const answer = await fetch(url).catch(() => null);
-        if (!answer?.ok) {
-          // The file could not be read here to share it: the signed address downloads it instead.
-          window.location.assign(url);
-          return 'downloaded';
-        }
-        file = new File([await answer.blob()], run.file_name, { type: 'application/pdf' });
-        held.current = { shop, file };
-      }
-      try {
-        return await shareOrDownload(file, titleOf(purchase), titleOf(purchase));
-      } catch (e) {
-        if (nameOf(e) === 'AbortError') return 'closed';
-        if (nameOf(e) === 'NotAllowedError') return 'again';
-        throw e;
-      }
+    mutationFn: async (): Promise<Outcome> => {
+      const run = await madeFile(purchase.id ?? '', shop);
+      const blob = await exportsClient.file(run.id);
+      const file = new File([blob], run.file_name, { type: 'application/pdf' });
+      held.current = { shop, file };
+      return handOver(file, title);
     },
-    onMutate: () => setNote(null),
-    onSuccess: (how) => setNote(how === 'downloaded' ? SENT_DOWNLOADED : how === 'again' ? SEND_AGAIN : null),
+    onMutate: () => {
+      setNote(null);
+      setFailed(null);
+    },
+    onSuccess: answered,
   });
+  const tap = () => {
+    const file = heldFile();
+    if (!file) {
+      send.mutate();
+      return;
+    }
+    setNote(null);
+    setFailed(null);
+    const second = refused;
+    // navigator.share runs now, in this tap, not after a wait.
+    handOver(file, title).then((how) => {
+      if (how === 'refused' && second) {
+        // Refused inside a tap as well: the phone will not share it, so the held file is saved instead.
+        download(file);
+        setRefused(false);
+        setNote(SHARE_REFUSED);
+        return;
+      }
+      answered(how);
+    }, setFailed);
+  };
   return (
     <div className="stack">
       <p className="cluster">
-        <BusyButton type="button" className="btn-secondary" busy={send.isPending} onClick={() => send.mutate()}>{SEND_TO_STAFF}</BusyButton>
+        <BusyButton type="button" className={refused && heldFile() ? 'btn-primary' : 'btn-secondary'} busy={send.isPending} onClick={tap}>
+          {refused && heldFile() ? SHARE_PDF : SEND_TO_STAFF}
+        </BusyButton>
       </p>
       {note && <Hint full>{note}</Hint>}
-      <Problem error={send.error} />
+      <Problem error={send.error ?? failed} />
     </div>
   );
 }
