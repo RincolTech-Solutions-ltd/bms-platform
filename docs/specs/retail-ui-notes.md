@@ -3350,9 +3350,10 @@ ADR-242, FR-RET-149.
 ## Reports that open by shop, year, month and day (issue #1861, ADR-259)
 
 - **The setting** is on Retail settings, How reports open: "By shop, year, month and day" or "Day by day, this week". It is the business's, for everyone.
-- **Which reports:** All sales, Credit sales, Expenses, the Expenses report, Shop savings, Banking, Cash withdrawals, Advances (All advances first), Repayments,
-  Past purchases, Past usage and damage, and the Cash book (the last 12 months).
+- **Which reports:** All sales, Credit sales, Past purchases, Past usage and damage, and the Cash book (the last 12 months; a row shows the
+  last closing, each shop's own added together, or Not counted). The cash lists open as before for now and follow once the server adds up their steps.
 - **The screen of a level** is the way back, the level's name with what it covers, All, and the rows, each a name and one amount. Counts are in the records.
 - **Behind the small buttons:** Group by (with Day by day), Filter (Sales or Profit too), Export, and on a long level the search. No days button while every day is shown.
-- **For the visit, in the address:** `by`, `order`, `days`, and `as=flat` for the flat list. Nothing is kept on the phone.
-- In code: `reports-open.ts` (`useReportsByLevels`, `useVisitOrder`, `useVisitView`), and `plain` on a list's view.
+- **For the visit, in the address:** `by`, `show`, `order`, `days`, and `as=flat` for the flat list. Nothing is kept on the phone. An address with no view is the levels; the menu's link to the open report starts it at its first level.
+- **Until the choice is known** the report shows Loading, never the days first.
+- In code: `reports-open.ts` (`useReportsByLevels`, `useVisitOrder`, `useVisitView`), `reportPage` around the page of each report, and `plain` on a list's view.

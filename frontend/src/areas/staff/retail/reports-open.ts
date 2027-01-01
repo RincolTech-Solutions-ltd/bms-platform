@@ -8,8 +8,9 @@ import { allPlaces } from '../page-scope';
 import { branchesWhere, capabilityOn } from './permissions';
 
 // How a business's dated reports open (issue #1861, ADR-259): its own choice, kept with its settings and told to every phone in /me, so it
-// is in hand with no internet too. By the levels, every dated report opens at its first level over every day, for everyone, whatever a phone
-// kept from before. What a person changes then is for that visit only, so it lives in the address and nowhere else.
+// is in hand with no internet too. By the levels, All sales, Credit sales, Past purchases, Past usage and the Cash book open at their first
+// level over every day, for everyone, whatever a phone kept from before; the cash lists follow once the server adds up their steps. What a
+// person changes then is for that visit only, so it lives in the address and nowhere else.
 
 /** The name /me lists while the business's reports open by shop, year, month and day. */
 export const REPORTS_BY_LEVELS = 'reports_by_levels';

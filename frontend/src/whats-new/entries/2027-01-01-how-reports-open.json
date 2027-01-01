@@ -1,5 +1,5 @@
 {
-  "text": "Choose in Retail settings how reports open: by shop, year and month, or day by day.",
+  "text": "Sales, purchases, usage and the Cash book can open by shop and year; money lists follow.",
   "to": "/staff/retail/settings",
   "module": "retail",
   "needs": ["core.settings.manage"]

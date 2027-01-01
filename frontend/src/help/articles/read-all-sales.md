@@ -17,7 +17,7 @@ All sales opens on this week: the total at the top, then today's sales, then eac
 6. To go by shop, year, month, salesperson, item and more, tap **Day by day** and choose. Tap a row to go one level down, and a name in the line at the top to go back up. **Day by day** in the same place brings the days back. With up to 31 days chosen you see those days at once, newest first; the year and the month come only with more days.
 7. To find one buyer or one item, tap **Filter**.
 
-> Do you want every report to open by shop, then year, month and day, one step on each screen? An administrator chooses it under **Retail settings**, **How reports open**. It counts for everyone in the business, on every phone. **Day by day** is then still there, one tap away.
+> Do you want All sales to open by shop, then year, month and day, one step on each screen? An administrator chooses it under **Retail settings**, **How reports open**. Credit sales, Past purchases, Past usage and the Cash book then open the same way. Expenses, Banking and the other money lists open as before for now; they follow later. It counts for everyone in the business, on every phone. **Day by day** is then still there, one tap away.
 
 > If you set your own order of levels, All sales opens on it, on every day, with **All** first on every level. Choose **Day by day** if you would rather open on the days: that is kept too.
 

@@ -102,8 +102,9 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
     static final String OWN_SHOP_STOCK_ONLY = "own_shop_stock_only";
 
     /**
-     * Issue #1861 (ADR-259): how every dated report of the business opens, for every person on every phone: {@code levels}, by shop,
-     * year, month and day, or {@code days}, the default, day by day over the last few.
+     * Issue #1861 (ADR-259): how All sales, Credit sales, Past purchases, Past usage and the Cash book open, for every person on every
+     * phone: {@code levels}, by shop, year, month and day, or {@code days}, the default, day by day over the last few. The money lists
+     * follow once the server adds up their steps.
      */
     static final String REPORTS_OPEN = "reports_open";
 

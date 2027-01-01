@@ -73,7 +73,7 @@ owner switched it off): My stock shows every shop's quantity of each item to eve
 changes it either. And it holds `low_stock_level` (issue #1125, ADR-165; whole, 0 to 100,000, default 10): an item with no level
 of its own is low at this many or fewer on the stock lists, Home, the dashboard and the sale screen; at 0 such an item is low
 only when out of stock. A profile never changes it. And it holds `reports_open` (issue #1861, ADR-259; `days`, the default, or `levels`): how
-every dated report of the business opens; while it is `levels`, `/me` lists `reports_by_levels`. A profile never changes it.
+the dated reports of the business open (FR-RET-158 names them); while it is `levels`, `/me` lists `reports_by_levels`. A profile never changes it.
 
 ### 1.2 The tenant profile switch: the kind of business
 

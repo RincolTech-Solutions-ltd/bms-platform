@@ -3192,9 +3192,9 @@ Accepted (this list is the ADR index):
 - ADR-228 amendment (2026-12-27, #1614): a person who saved their own order of levels opens All sales, the cash lists, the Expenses
   report and Past purchases on those levels, on every day, never on the day view; Day by day chosen is kept (`opensOnLevels`,
   `opensWide` in `remembered.ts`, `hasOwnChain`, `hasOwnOrder`).
-- ADR-259 The business chooses how its dated reports open (Accepted, #1861; amends ADR-228, 236 and 237): `reports_open` in the retail settings
-  group, `days` or `levels`, told in `/me` as `reports_by_levels`; on `levels` every dated report opens at its first level over every day, and
-  nothing a phone kept is read (`reports-open.ts`).
+- ADR-259 The business chooses how its dated reports open (Accepted, #1861; amends ADR-228 and 236): `reports_open` in the retail settings
+  group, `days` or `levels`, told in `/me` as `reports_by_levels`; on `levels` All sales, Credit sales, Past purchases, Past usage and the
+  Cash book open at their first level over every day, and nothing a phone kept is read (`reports-open.ts`); the cash lists follow.
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.

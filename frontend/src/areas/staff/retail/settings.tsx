@@ -194,7 +194,7 @@ export function OtherShopsSetting({ read, onSaved }: { read: CapabilitiesRead; o
 
 // JUSTIFICATION-A3: the business's choice of two ways issue #1861 asks for; no existing setting form holds it.
 /**
- * Issue #1861 (ADR-259): how every dated report of the business opens, for everyone on every phone. Saved with the settings version like
+ * Issue #1861 (ADR-259): how the dated reports of the business open, for everyone on every phone. Saved with the settings version like
  * every other retail setting; /me is read again at once, so this phone follows without a new sign-in.
  */
 export function ReportsOpenSetting({ read, onSaved }: { read: CapabilitiesRead; onSaved?: () => void }) {
@@ -218,8 +218,8 @@ export function ReportsOpenSetting({ read, onSaved }: { read: CapabilitiesRead; 
     <fieldset className="stack" data-tour="retail-reports-open">
       <legend>How reports open</legend>
       <SettingRow type="radio" group="retail-reports-open" value="levels" title="By shop, year, month and day" hint="One step on each screen, over every day." checked={chosen === 'levels'} onChange={() => setChosen('levels')} />
-      <SettingRow type="radio" group="retail-reports-open" value="days" title="Day by day, this week" hint="Money lists such as Expenses show the last 30 days." checked={chosen === 'days'} onChange={() => setChosen('days')} />
-      <Hint>For everyone, on every phone.</Hint>
+      <SettingRow type="radio" group="retail-reports-open" value="days" title="Day by day, this week" hint="The newest day first." checked={chosen === 'days'} onChange={() => setChosen('days')} />
+      <Hint>All sales, Credit sales, Past purchases, Past usage and the Cash book, for everyone on every phone. Expenses and the other money lists follow later.</Hint>
       <Problem error={save.error && new Error(changeFailureText(save.error))} />
       <p className="cluster">
         <BusyButton type="button" className="rt-primary" busy={save.isPending} disabled={chosen === saved} onClick={() => save.mutate()}>

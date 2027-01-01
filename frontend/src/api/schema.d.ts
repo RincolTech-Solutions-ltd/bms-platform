@@ -17525,7 +17525,7 @@ export interface components {
             profile?: "shops" | "stores_and_shops" | "wholesale" | "wholesale_and_shops";
             purchasing?: boolean;
             /**
-             * @description Issue #1861 (ADR-259): how every dated report of the business opens, on every phone: days (the default), day by day; levels, by shop, year, month and day. While it is levels, /me lists reports_by_levels
+             * @description Issue #1861 (ADR-259): how All sales, Credit sales, Past purchases, Past usage and the Cash book open, for everyone in the business (the money lists follow): days (the default), day by day; levels, by shop, year, month and day. While it is levels, /me lists reports_by_levels
              * @enum {string}
              */
             reports_open?: "days" | "levels";
@@ -27941,7 +27941,7 @@ export interface components {
             profile?: "shops" | "stores_and_shops" | "wholesale" | "wholesale_and_shops";
             purchasing?: boolean;
             /**
-             * @description How every dated report of the business opens (issue #1861)
+             * @description How All sales, Credit sales, Past purchases, Past usage and the Cash book open; the money lists follow (issue #1861)
              * @enum {string}
              */
             reports_open?: "days" | "levels";

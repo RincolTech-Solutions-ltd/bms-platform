@@ -133,9 +133,9 @@ class CapabilitiesController {
             @Schema(
                     allowableValues = {"days", "levels"},
                     description =
-                            "Issue #1861 (ADR-259): how every dated report of the business opens, on every phone: days (the"
-                                    + " default), day by day; levels, by shop, year, month and day. While it is levels, /me lists"
-                                    + " reports_by_levels")
+                            "Issue #1861 (ADR-259): how All sales, Credit sales, Past purchases, Past usage and the Cash book"
+                                    + " open, for everyone in the business (the money lists follow): days (the default), day by"
+                                    + " day; levels, by shop, year, month and day. While it is levels, /me lists reports_by_levels")
             String reportsOpen) {}
 
     /** Omitted fields are unchanged; choosing a profile first writes its preset of the flags. */
@@ -185,7 +185,9 @@ class CapabilitiesController {
 
             @Schema(
                     allowableValues = {"days", "levels"},
-                    description = "How every dated report of the business opens (issue #1861)")
+                    description =
+                            "How All sales, Credit sales, Past purchases, Past usage and the Cash book open; the money lists"
+                                    + " follow (issue #1861)")
             String reportsOpen) {}
 
     /**
