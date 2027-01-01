@@ -235,6 +235,13 @@ export function UsageHistoryPage() {
   // ADR-122: how far from the shop each entry was made, for the owner only (asked for the entries, not the lines).
   const usage = (m: StockMovement) => (m.source_type === 'retail.usage' ? (m.source_id ?? '') : '');
   const where = useEntryDistances('usage', items.map(usage), holds(me, ENTRY_LOCATION));
+  const takeDays = (range: { from: string; to: string }) => {
+    if (steps) return setStepped(range.from === chosenFrom && range.to === chosenTo ? null : { from: range.from, to: range.to });
+    setFrom(range.from);
+    setTo(range.to);
+    // Opened from a link (issue #798): the address follows the days chosen, so a reload keeps them and not the old ones.
+    if (linked) go('/staff/retail/usage-history', { from: range.from, to: range.to, ...(kindWord ? { kind: kindWord } : {}) }, true);
+  };
   const itemSearchBox = (
     <div data-tour="usage-history-filters">
       <SearchBox id="usage-history-item-search" label="Item (start of a word in its name, or its code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
@@ -253,13 +260,7 @@ export function UsageHistoryPage() {
   return (
     <Gate screen="stock" title="Past usage and damage">
       {!plain && <Hint>Every item taken out of stock as used in the shop or damaged. Choose the days, the branch at the top, or one item. An entry undone stays here marked Undone and counts in no total.</Hint>}
-      <PageDays from={from} to={to} named="Last 30 days" openStart={byLevels} bare={plain && from === '' && to === today} tour="usage-history-days" onChange={(range) => {
-        if (steps) return setStepped(range.from === chosenFrom && range.to === chosenTo ? null : { from: range.from, to: range.to });
-        setFrom(range.from);
-        setTo(range.to);
-        // Opened from a link (issue #798): the address follows the days chosen, so a reload keeps them and not the old ones.
-        if (linked) go('/staff/retail/usage-history', { from: range.from, to: range.to, ...(kindWord ? { kind: kindWord } : {}) }, true);
-      }} />
+      <PageDays from={from} to={to} named="Last 30 days" openStart={byLevels} bare={plain && from === '' && to === today} tour="usage-history-days" onChange={takeDays} />
       {plain ? (
         <ListGroupBy<UsageLevel> label="Show" chain={shown} order={USAGE_ORDER} names={USAGE_NAMES} onChange={view.setChain} levels={false} before={<><ViewSwitch view={view.view} onChange={view.setView} />{itemSearchBox}</>} />
       ) : itemSearchBox}
@@ -290,7 +291,7 @@ export function UsageHistoryPage() {
       {page.data && items.length === 0 && kind !== 'missing' && (
         <EmptyState
           text="Nothing was used or damaged in these dates."
-          action={canUse(me, 'usage') ? { label: 'Record usage or damage', to: '/staff/retail/usage' } : { label: 'Show the last year', onClick: () => { setFrom(lastDays(365, today).from); setTo(today); } }}
+          action={canUse(me, 'usage') ? { label: 'Record usage or damage', to: '/staff/retail/usage' } : { label: 'Show the last year', onClick: () => takeDays({ from: lastDays(365, today).from, to: today }) }}
         />
       )}
       <ul style={{ listStyle: 'none', padding: 0 }} data-tour="usage-history-list">

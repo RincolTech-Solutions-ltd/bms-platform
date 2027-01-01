@@ -48,12 +48,14 @@ export function together(groups: readonly CashGroup[]): CashGroup {
 }
 
 /** What the records of the last step are read with: the shops, the days and what was opened above. */
-export interface StepRead { branchIds?: string[]; from?: string; to?: string; categoryId?: string; itemId?: string; personId?: string }
+export interface StepRead { branchIds?: string[]; from?: string; to?: string; categoryId?: string; itemId?: string; personId?: string; cashOnly?: boolean }
 
 interface StepsProps<T extends RecordLike> {
   list: CashList;
   /** The shops read where none is opened: every one the person may read on the steps. */
   scope: string[] | undefined;
+  /** Only the cash of the drawer, as a line of a Cash book day counts it (issue #1870). */
+  cashOnly: boolean;
   /** The records are of one shop, so its step is left out. */
   oneShop: boolean;
   levels: readonly CashLevel[];
@@ -74,7 +76,7 @@ interface StepsProps<T extends RecordLike> {
   record: (row: T) => ReactNode;
 }
 
-export function CashSteps<T extends RecordLike>({ list, scope, oneShop, levels, known, what, totalWord, empty, figures, range, exporting, first, read, row, record }: StepsProps<T>) {
+export function CashSteps<T extends RecordLike>({ list, scope, cashOnly, oneShop, levels, known, what, totalWord, empty, figures, range, exporting, first, read, row, record }: StepsProps<T>) {
   const { me } = useStaff();
   const shopName = useBranchName();
   // The order of the visit, in the address; a phone's kept order and place are neither read nor written (useListView, issue #1861).
@@ -83,7 +85,7 @@ export function CashSteps<T extends RecordLike>({ list, scope, oneShop, levels, 
     name: `cash-${list}`,
     plurals: CASH_PLURALS,
     fetch: (level, _chain, sel, _page, signal) => retail.cashSteps({
-      list: SERVER_LIST[list], level, branchIds: sel.branchId ? [sel.branchId] : scope, from: sel.from, to: sel.to, categoryId: sel.categoryId, itemId: sel.itemId, personId: sel.personId, signal,
+      list: SERVER_LIST[list], level, branchIds: sel.branchId ? [sel.branchId] : scope, from: sel.from, to: sel.to, categoryId: sel.categoryId, itemId: sel.itemId, personId: sel.personId, ...(cashOnly ? { cashOnly } : {}), signal,
     }).then((p) => ({ covers: p.covers, items: (p.items ?? []).map((s) => stepOf(level, s)) })),
     title: (level, g, sel) => (level === 'branch' ? g.label || shopName(g.key) : cashTitle(level, g, sel)),
     figures: (_level, g) => cashFigures(g, what, totalWord),
@@ -97,16 +99,16 @@ export function CashSteps<T extends RecordLike>({ list, scope, oneShop, levels, 
     <>
       <ListGroupBy chain={view.chain} order={known} usual={levels} names={CASH_NAMES} hidden={oneShop ? ['branch'] : []} first={first} onChange={view.setChain} />
       <ListChain<CashLevel, CashGroup>
-        exporting={exporting} kind={kind} filterKey={[list, scope ?? null]} chain={withoutShop(view.chain, oneShop)} enabled view={view} rootLabel="All records" range={range}
-        renderRows={(sel) => <StepRecords list={list} sel={sel} scope={scope} figures={figures} empty={empty} read={read} row={row} record={record} />}
+        exporting={exporting} kind={kind} filterKey={[list, scope ?? null, cashOnly]} chain={withoutShop(view.chain, oneShop)} enabled view={view} rootLabel="All records" range={range}
+        renderRows={(sel) => <StepRecords list={list} sel={sel} scope={scope} cashOnly={cashOnly} figures={figures} empty={empty} read={read} row={row} record={record} />}
       />
     </>
   );
 }
 
 /** The records of the last step, read then and only then; one named in the address opens in their place. */
-function StepRecords<T extends RecordLike>({ list, sel, scope, figures, empty, read, row, record }: Pick<StepsProps<T>, 'list' | 'scope' | 'figures' | 'empty' | 'read' | 'row' | 'record'> & { sel: ListSelection }) {
-  const at: StepRead = { branchIds: sel.branchId ? [sel.branchId] : scope, from: sel.from, to: sel.to, categoryId: sel.categoryId, itemId: sel.itemId, personId: sel.personId };
+function StepRecords<T extends RecordLike>({ list, sel, scope, cashOnly, figures, empty, read, row, record }: Pick<StepsProps<T>, 'list' | 'scope' | 'cashOnly' | 'figures' | 'empty' | 'read' | 'row' | 'record'> & { sel: ListSelection }) {
+  const at: StepRead = { branchIds: sel.branchId ? [sel.branchId] : scope, from: sel.from, to: sel.to, categoryId: sel.categoryId, itemId: sel.itemId, personId: sel.personId, ...(cashOnly ? { cashOnly } : {}) };
   const query = useQuery({ queryKey: ['retail', `cash-${list}`, 'records', at], queryFn: ({ signal }) => read(at, signal) });
   const rows = rowsIn(query.data ?? [], sel, figures);
   const [id, , closeRecord] = useAddressRecord('record');

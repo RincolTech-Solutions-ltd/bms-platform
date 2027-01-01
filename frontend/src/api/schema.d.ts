@@ -6592,7 +6592,7 @@ export interface paths {
         };
         /**
          * Expenses, newest first
-         * @description ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         * @description cash_only keeps the expenses paid from the drawer, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["listRetailExpenses"];
         put?: never;
@@ -8384,7 +8384,7 @@ export interface paths {
         };
         /**
          * Every repayment of the advances, newest entered first, with the advance and who repaid (issue #1277)
-         * @description Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         * @description Dated by paid_on (from and to); voided repayments are listed and marked. cash_only keeps the repayments in cash, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["listRetailRepayments"];
         put?: never;
@@ -8555,7 +8555,7 @@ export interface paths {
         };
         /**
          * One step of a cash list opened by its levels, each row with what it comes to (issue #1868, FR-RET-158)
-         * @description list is expenses, savings, bankings, withdrawals, advances or repayments (dated by paid_on, under the person who repaid); level is branch, person (who entered the record), year, month or day, and category or item for expenses. branch_id, from, to, category_id, item_id and person_id are what was opened above; the nil id opens the records that name none. Voided records are counted apart and in no total; a savings row has no total where the caller may not see one of its amounts (ADR-115). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         * @description list is expenses, savings, bankings, withdrawals, advances or repayments (dated by paid_on, under the person who repaid); level is branch, person (who entered the record), year, month or day, and category or item for expenses. branch_id, from, to, category_id, item_id and person_id are what was opened above; the nil id opens the records that name none. cash_only keeps the expenses paid from the drawer or the repayments in cash, as the Cash book counts them (issue #1870); another list with it is a field problem. Voided records are counted apart and in no total; a savings row has no total where the caller may not see one of its amounts (ADR-115). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["getRetailCashSteps"];
         put?: never;
@@ -39187,6 +39187,7 @@ export interface operations {
                 category_id?: string;
                 item_id?: string;
                 include_voided?: boolean;
+                cash_only?: boolean;
                 limit?: number;
                 cursor?: string;
             };
@@ -42487,6 +42488,7 @@ export interface operations {
                 party_id?: string;
                 from?: string;
                 to?: string;
+                cash_only?: boolean;
                 limit?: number;
                 cursor?: string;
             };
@@ -42714,6 +42716,7 @@ export interface operations {
                 category_id?: string;
                 item_id?: string;
                 person_id?: string;
+                cash_only?: boolean;
             };
             header?: never;
             path?: never;

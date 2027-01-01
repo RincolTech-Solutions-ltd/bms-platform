@@ -23,7 +23,7 @@ import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, enteredBy, voidOffered } from './cash-state';
 import { cashExport, DateField, ImportedBadge, Saved, VoidRow, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
-import { CashRecords, useCashDays, useCashScope, usePlace } from './cash-records';
+import { CashRecords, useCashDays, useCashOnly, useCashScope, usePlace } from './cash-records';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { dayName } from './sales-days-state';
 import { keepSent, sentAs } from '../../../api/sent-keys';
@@ -381,16 +381,18 @@ export function RepaymentList({ onOpen }: { onOpen: (id: string) => void }) {
   const { scope, steps } = useCashScope('repayments');
   const byLevels = useReportsByLevels();
   const days = useCashDays('repayments');
+  const [cashOnly, everyWay] = useCashOnly();
   const query = useQuery({
-    queryKey: ['retail', 'repayments', scope, days.from, days.to],
-    queryFn: () => retail.listRepayments({ branchIds: scope, from: days.from, to: days.to }),
+    queryKey: ['retail', 'repayments', scope, days.from, days.to, ...(cashOnly ? ['cash'] : [])],
+    queryFn: () => retail.listRepayments({ branchIds: scope, from: days.from, to: days.to, ...(cashOnly ? { cashOnly } : {}) }),
     select: repaymentRows,
     enabled: !steps,
   });
   return (
     <CashRecords
       query={query}
-      read={(at) => retail.listRepayments({ branchIds: at.branchIds, from: at.from, to: at.to, partyId: at.personId }).then(repaymentRows)}
+      read={(at) => retail.listRepayments({ branchIds: at.branchIds, from: at.from, to: at.to, partyId: at.personId, ...(at.cashOnly ? { cashOnly: true } : {}) }).then(repaymentRows)}
+      cashOnly={cashOnly ? { words: 'Showing only the repayments paid in cash.', every: 'Show every repayment', onEvery: everyWay } : undefined}
       days={days}
       list="repayments"
       scope={scope}
@@ -499,8 +501,9 @@ export function AdvanceList({ onOpen }: { onOpen: (id: string) => void }) {
   const [showing, setShowing] = useAddressText<AdvanceShow>('tab', usual, (raw) => SHOW.some((s) => s.value === raw), true, false, start);
   const pick = (next: AdvanceShow) => {
     setShowing(next);
-    // Each list opens at its own start: a day or a person opened in the last one is not in this one.
-    writeParams({ on: null, by: null, who: null, [DRILL_PARAM]: null, ...(byLevels ? { order: null, days: null } : {}) }, false);
+    // Each list opens at its own start: a day or a person opened in the last one is not in this one, nor the day, shop and cash of the
+    // Cash book's line that opened the last one (issue #1870).
+    writeParams({ on: null, by: null, who: null, day: null, branch: null, paid: null, [DRILL_PARAM]: null, ...(byLevels ? { order: null, days: null } : {}) }, false);
   };
   return (
     <section aria-label={showing === 'repayments' ? 'Repayments' : 'Advances'}>

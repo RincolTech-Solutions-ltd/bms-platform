@@ -85,7 +85,10 @@ How the reports of a business open is not a habit of one phone. It is how that b
    and the Cash book keep the days taken in the address too (the Cash book in both kinds of business), so Back from a list opened from a day
    finds that day again. A record at the last step names its shop when the records there are of more than one.
 6. **A line of a Cash book day opens its list on that day, in that shop (issue #1870),** in both kinds of business: `?day=` and `?branch=`,
-   day by day, so the total there is the amount tapped. Banked opens the banking records (the Banking report says what is still to bank);
-   Advances paid out opens every advance, and Advance repayments received the repayments. Cash sales and payments opens All sales with Cash
+   day by day, so the total there is the amount tapped. Banked opens the banking records (the Banking report says what is still to bank),
+   or the Banking report for a person who may not record the banking; Advances paid out opens every advance. Expenses and Advance
+   repayments received count only the cash of the drawer, so their lists open with `?paid=cash`: the server's `cash_only` keeps the
+   expenses paid from the drawer and the repayments in cash, in the records and on the steps, and the list says so at the top with one tap
+   to show every record. Show on Advances forgets the line's day, shop and cash. Cash sales and payments opens All sales with Cash
    chosen: that is the cash sales of the day, without the payments on credit sales and the delivery fees the line also counts, for which All
    sales has no filter. The shop a link names stands until the person chooses another at the top.

@@ -50708,7 +50708,7 @@
     },
     "/api/v1/retail/expenses" : {
       "get" : {
-        "description" : "ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
+        "description" : "cash_only keeps the expenses paid from the drawer, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
         "operationId" : "listRetailExpenses",
         "parameters" : [ {
           "in" : "query",
@@ -50756,6 +50756,14 @@
         }, {
           "in" : "query",
           "name" : "include_voided",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cash_only",
           "required" : false,
           "schema" : {
             "default" : false,
@@ -55802,7 +55810,7 @@
     },
     "/api/v1/retail/repayments" : {
       "get" : {
-        "description" : "Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
+        "description" : "Dated by paid_on (from and to); voided repayments are listed and marked. cash_only keeps the repayments in cash, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
         "operationId" : "listRetailRepayments",
         "parameters" : [ {
           "in" : "query",
@@ -55838,6 +55846,14 @@
           "schema" : {
             "format" : "date",
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cash_only",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
           }
         }, {
           "in" : "query",
@@ -56264,7 +56280,7 @@
     },
     "/api/v1/retail/reports/cash/steps" : {
       "get" : {
-        "description" : "list is expenses, savings, bankings, withdrawals, advances or repayments (dated by paid_on, under the person who repaid); level is branch, person (who entered the record), year, month or day, and category or item for expenses. branch_id, from, to, category_id, item_id and person_id are what was opened above; the nil id opens the records that name none. Voided records are counted apart and in no total; a savings row has no total where the caller may not see one of its amounts (ADR-115). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
+        "description" : "list is expenses, savings, bankings, withdrawals, advances or repayments (dated by paid_on, under the person who repaid); level is branch, person (who entered the record), year, month or day, and category or item for expenses. branch_id, from, to, category_id, item_id and person_id are what was opened above; the nil id opens the records that name none. cash_only keeps the expenses paid from the drawer or the repayments in cash, as the Cash book counts them (issue #1870); another list with it is a field problem. Voided records are counted apart and in no total; a savings row has no total where the caller may not see one of its amounts (ADR-115). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
         "operationId" : "getRetailCashSteps",
         "parameters" : [ {
           "in" : "query",
@@ -56330,6 +56346,14 @@
           "schema" : {
             "format" : "uuid",
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cash_only",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
           }
         } ],
         "responses" : {

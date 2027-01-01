@@ -389,7 +389,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
         return expenseRow(row);
       })),
     listExpenses: (q) =>
-      delay(newestFirst(expenses.filter((r) => inWindow(r, q) && (!q.categoryId || r.category_id === q.categoryId) && (!q.itemId || r.item_id === q.itemId))).map(expenseRow)),
+      delay(newestFirst(expenses.filter((r) => inWindow(r, q) && (!q.categoryId || r.category_id === q.categoryId) && (!q.itemId || r.item_id === q.itemId) && (!q.cashOnly || fromDrawer(r)))).map(expenseRow)),
     voidExpense: (id, reason, key) => run(() => once(`void|${key}`, { id, reason }, () => expenseRow(voidIt(expenses.find((r) => r.id === id), reason)))),
     // Issue #830: as the server's one transaction, every refusal comes before the old expense is voided.
     replaceExpense: (id, body, key) =>
@@ -426,7 +426,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
       delay(newestFirst(advances.filter((r) => inWindow(r, q) && (!q.partyId || r.party_id === q.partyId))).map((r) => advanceRow(r)).filter((a) => !q.openOnly || (a.balance_minor ?? 0) > 0)),
     // Issue #1277: every repayment, dated by the day it was paid, with its advance and who repaid; voided ones listed.
     listRepayments: (q) =>
-      delay(newestFirst(repayments.filter((r) => inWindow(r, { ...q, includeVoided: true }))).flatMap((r) => {
+      delay(newestFirst(repayments.filter((r) => inWindow(r, { ...q, includeVoided: true }) && (!q.cashOnly || r.method === 'cash'))).flatMap((r) => {
         const a = advances.find((x) => x.id === r.advance_id);
         if (!a || (q.partyId && a.party_id !== q.partyId)) return [];
         return [{ ...repayRow(r), advance_no: a.advance_no, party_id: a.party_id, party_name: parties.find((p) => p.id === a.party_id)?.name }];
@@ -582,7 +582,7 @@ export function createCashbookMock(env: CashbookEnv): Pick<RetailApi, Keys> {
     // As the server: the rows of one step from the very records the list reads, voided ones counted apart, a total only where
     // every amount under it is shown. The shop's name is the phone's own.
     cashSteps: async (q) => {
-      const read = { branchIds: q.branchIds, from: q.from, to: q.to, includeVoided: true };
+      const read = { branchIds: q.branchIds, from: q.from, to: q.to, includeVoided: true, ...(q.cashOnly ? { cashOnly: true } : {}) };
       const mine = (rows: CashRowLike[], figures: CashFigures<CashRowLike>) => cashGroups(rows, q.level, { categoryId: q.categoryId, itemId: q.itemId, personId: q.personId }, figures, () => '');
       const amount = (r: { amount_minor?: number }) => r.amount_minor;
       const groups = q.list === 'expenses'

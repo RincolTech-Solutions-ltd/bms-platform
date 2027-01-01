@@ -234,6 +234,7 @@ class ExpensesExport implements ScreenExport {
                     uuidOf(p.get("category_id")),
                     uuidOf(p.get("item_id")),
                     false,
+                    false,
                     after,
                     afterId,
                     PAGE);

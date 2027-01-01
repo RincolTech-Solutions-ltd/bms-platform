@@ -655,6 +655,58 @@ describe('a line of a Cash book day opens its list on that day, in that shop (is
     expect(dated.every((c) => c.q.to === day && c.q.branchId === other && c.q.paymentMethod === 'cash')).toBe(true);
   });
 
+  // JUSTIFICATION-A3: the screen tests the second review of #1869 asks for, tests only.
+  // Review 2 of #1869: the line counts only the expenses paid from the drawer and the repayments in cash, so its list does too.
+  const CASH_ONLY = [
+    ['the Expenses report', <ExpensesReportScreen />, '/staff/retail/expenses-report', 'Showing only the expenses paid from the cash drawer.', 'Show every expense'],
+    ['Repayments', <AdvanceList onOpen={nothing} />, '/staff/retail/advances?tab=repayments', 'Showing only the repayments paid in cash.', 'Show every repayment'],
+  ] as const;
+  const CASH_ONLY_BOTH = CASH_ONLY.flatMap(([name, ...c]) => [[name, 'on the steps', ...c, me], [name, 'day by day', ...c, usual]] as const);
+
+  it.each(CASH_ONLY_BOTH)('narrows %s %s to the cash a line counts, says so at the top, and takes it away in one tap', async (name, _, node, path, words, every, who) => {
+    show(node, `${at(path)}&paid=cash`, who);
+    await waitFor(() => expect(calls.list.some((c) => c.route === RECORDS[name])).toBe(true));
+    expect(calls.list.filter((c) => c.route === RECORDS[name]).every((c) => c.q.cashOnly === true)).toBe(true);
+    expect(screen.getByRole('status').textContent).toContain(words);
+    calls.list.length = 0;
+    fireEvent.click(screen.getByRole('button', { name: every }));
+    await waitFor(() => expect(calls.list.some((c) => c.route === RECORDS[name])).toBe(true));
+    expect(calls.list.filter((c) => c.route === RECORDS[name]).every((c) => !c.q.cashOnly)).toBe(true);
+    expect(screen.queryByText(words)).toBeNull();
+    expect(window.location.search).not.toContain('paid=');
+  });
+
+  it.each(CASH_ONLY)('keeps %s to the cash on the steps the server adds up', async (name, node, path, words) => {
+    show(node, `${path}${path.includes('?') ? '&' : '?'}paid=cash`);
+    await rows();
+    const asked = calls.list.filter((c) => c.route === 'steps');
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((c) => c.q.cashOnly === true && c.q.list === RECORDS[name])).toBe(true);
+    expect(screen.getByRole('status').textContent).toContain(words);
+  });
+
+  it('takes the last year in the flat list of Past usage on the steps, over the days taken before (review 2 of #1869)', async () => {
+    const reader = { ...me, permissions: (me.permissions ?? []).filter((p) => p !== 'retail.usage.report') } as Me;
+    show(<UsageHistoryPage />, `/staff/retail/usage-history?as=flat&days=${day}~${day}`, reader);
+    await waitFor(() => expect(askedFrom('usageList')).toContain(day));
+    fireEvent.click(await screen.findByRole('button', { name: 'Show the last year' }));
+    await waitFor(() => expect(String(askedFrom('usageList').at(-1)) < '2025-11-01').toBe(true));
+  });
+
+  it.each([['on the steps', me], ['day by day', usual]] as [string, Me][])('forgets the day and shop of the line when Show takes another list of Advances, %s', async (_, who) => {
+    show(<AdvanceList onOpen={nothing} />, at('/staff/retail/advances'), who);
+    await waitFor(() => expect(calls.list.some((c) => c.route === 'advances')).toBe(true));
+    calls.list.length = 0;
+    if (who === me) {
+      fireEvent.click(await screen.findByRole('button', { name: /^Show: / }));
+      fireEvent.click(await within(await screen.findByRole('dialog')).findByRole('button', { name: /^Repayments/ }));
+    } else fireEvent.click(await screen.findByRole('radio', { name: /^Repayments/ }));
+    await waitFor(() => expect(calls.list.some((c) => c.route === (who === me ? 'steps' : 'repayments'))).toBe(true));
+    expect(window.location.search).not.toMatch(/(^|[?&])(day|branch)=/);
+    const read = calls.list.filter((c) => c.route === (who === me ? 'steps' : 'repayments')).map((c) => c.q);
+    expect(read.some((q) => q.from === day || JSON.stringify(q.branchIds) === JSON.stringify([other]))).toBe(false);
+  });
+
   it.each([['on the steps', me], ['day by day', usual]] as [string, Me][])('finds the same days on Back to the Cash book, %s', async (_, who) => {
     const first = show(<CashSummary />, '/staff/retail/cash-summary', who);
     fireEvent.click(await screen.findByRole('button', { name: /^Days: / }));

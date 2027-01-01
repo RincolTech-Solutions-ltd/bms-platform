@@ -57,7 +57,7 @@ class RepaymentsExport extends CashRecordsExport<ListedRepaymentRow> {
     @Override
     List<ListedRepaymentRow> page(
             Prepared run, List<UUID> branches, LocalDate from, LocalDate to, Instant after, UUID afterId) {
-        return repo.repaymentPage(branches, null, from, to, after, afterId, PAGE);
+        return repo.repaymentPage(branches, null, from, to, false, after, afterId, PAGE);
     }
 
     @Override

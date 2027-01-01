@@ -83,6 +83,17 @@ export interface CashRecordsProps<T extends RecordLike> {
    * levels, the list's own read (`query`) waits (useCashScope) and only the last step's records are read, with this.
    */
   read?: (at: StepRead, signal?: AbortSignal) => Promise<T[]>;
+  /** Only the cash of the drawer (useCashOnly): said at the top, with the way to every record; the steps are asked for it too. */
+  cashOnly?: { words: string; every: string; onEvery: () => void };
+}
+
+/**
+ * Issue #1870: a line of a Cash book day counts only the expenses paid from the drawer and the repayments in cash, so it opens their list
+ * with `?paid=cash` and the list comes to the amount tapped. One tap takes it away.
+ */
+export function useCashOnly(): [boolean, () => void] {
+  const [cash, setCash] = useAddressValue('paid', false, (on) => (on ? 'cash' : null), (raw) => (raw === 'cash' ? true : undefined));
+  return [cash, () => setCash(false)];
 }
 
 const ONE_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -173,7 +184,13 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
 
   // Every day on the steps: the years and the months are the choice of days, so no button stands over them (issue #1861).
   const bare = steps && days?.from === '' && days.to === today;
-  const daysButton = days && !ownDays && <PageDays bare={bare} from={days.from} to={days.to} named={days.name} openStart tour={tour && `${tour}-days`} onChange={days.set} />;
+  const only = props.cashOnly && (
+    <div role="status" className="alert alert-info" data-testid="cash-only">
+      <p>{props.cashOnly.words}</p>
+      <button type="button" className="btn-sm" onClick={props.cashOnly.onEvery}>{props.cashOnly.every}</button>
+    </div>
+  );
+  const daysButton = <>{days && !ownDays && <PageDays bare={bare} from={days.from} to={days.to} named={days.name} openStart tour={tour && `${tour}-days`} onChange={days.set} />}{only}</>;
   if (query.data === undefined && !steps) {
     return (
       <>
@@ -241,7 +258,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
       <>
         {daysButton}
         <CashSteps<T>
-          list={list} scope={props.scope} oneShop={branchId !== null || passed} levels={levels} known={known} what={what} totalWord={totalWord} empty={empty} figures={figures}
+          list={list} scope={props.scope} cashOnly={props.cashOnly !== undefined} oneShop={branchId !== null || passed} levels={levels} known={known} what={what} totalWord={totalWord} empty={empty} figures={figures}
           range={{ ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) }} exporting={exporting} first={first} read={props.read} row={(row, several) => rowOf(row, 'dated', several)} record={(row) => <CashRecordView key={row.id} row={row} {...props} />}
         />
       </>

@@ -17,7 +17,7 @@ import { Covers } from '../covers';
 import { type FiguresCover } from '../covers-words';
 import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
-import { CashRecords, useCashDays, useCashScope } from './cash-records';
+import { CashRecords, useCashDays, useCashOnly, useCashScope } from './cash-records';
 import { reportPage } from './report-page';
 import { DateField, Saved, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { amountOrNull, recordsWord, voidLandsOn, voidOffered, type CashFigures } from './cash-state';
@@ -350,15 +350,17 @@ const EXPENSE_FIGURES: CashFigures<Expense> = {
 function ExpenseTree({ days, scope, steps, list, report, onVoided }: { days: ReportDays; scope: string[] | undefined; /** On the steps the server adds up (issue #1868): the records of the last one only. */ steps: boolean; list: 'expenses' | 'expensesReport'; report?: boolean; onVoided?: (message: string) => void }) {
   const { me } = useStaff();
   const mayVoid = useMayVoid();
+  const [cashOnly, everyWay] = useCashOnly();
   const query = useQuery({
-    queryKey: ['retail', 'expenses', scope, days.from, days.to],
-    queryFn: () => retail.listExpenses({ branchIds: scope, from: days.from, to: days.to, includeVoided: true }),
+    queryKey: ['retail', 'expenses', scope, days.from, days.to, ...(cashOnly ? ['cash'] : [])],
+    queryFn: () => retail.listExpenses({ branchIds: scope, from: days.from, to: days.to, includeVoided: true, ...(cashOnly ? { cashOnly } : {}) }),
     enabled: !steps,
   });
   return (
     <CashRecords
       query={query}
-      read={(at) => retail.listExpenses({ branchIds: at.branchIds, from: at.from, to: at.to, categoryId: at.categoryId, itemId: at.itemId, includeVoided: true })}
+      read={(at) => retail.listExpenses({ branchIds: at.branchIds, from: at.from, to: at.to, categoryId: at.categoryId, itemId: at.itemId, includeVoided: true, ...(at.cashOnly ? { cashOnly: true } : {}) })}
+      cashOnly={cashOnly ? { words: 'Showing only the expenses paid from the cash drawer.', every: 'Show every expense', onEvery: everyWay } : undefined}
       days={days}
       ownDays={report}
       report={report}
