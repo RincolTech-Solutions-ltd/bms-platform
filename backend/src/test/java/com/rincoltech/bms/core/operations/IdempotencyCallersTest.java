@@ -31,6 +31,7 @@ class IdempotencyCallersTest {
 
     /** Caller (path under com/rincoltech/bms) to its number of call sites and its module's cross-person test. */
     private static final Map<String, Caller> CALLERS = new TreeMap<>(Map.ofEntries(
+            caller("core/agency/internal/AgencyService", 2, "core/agency/internal/AgencyIT"),
             caller("core/payments/internal/IntentService", 1, "core/payments/internal/UnallocatedReceiptsIT"),
             caller("core/payments/internal/ReceiptService", 2, "core/payments/internal/UnallocatedReceiptsIT"),
             caller("core/reporting/internal/RunService", 1, "core/reporting/internal/ReportRunsIT"),

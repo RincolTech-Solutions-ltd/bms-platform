@@ -1,6 +1,6 @@
 import { createContext, createElement, useContext, useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 
-// One note about the internet on a page (issue #1864, ADR-260 decision 8). A page may hold several notes that each open by saying the phone is
+// One note about the internet on a page (issue #1864, ADR-261 decision 8). A page may hold several notes that each open by saying the phone is
 // offline (a form's own note, a part not on the phone, the Saved at line): the first one keeps those words, the later ones leave them out and say
 // only the rest of their sentence. Every such note goes through Reach (not-the-internet.ts), so a new one follows the rule by itself.
 

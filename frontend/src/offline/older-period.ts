@@ -4,7 +4,7 @@ import { keptForReading } from './read-cache';
 import { useDeviceOnline } from '../app/refresh-button';
 import { useOnline } from './offline-context';
 
-// An older period in place of a choice not kept (issue #1864, ADR-260 decision 7). "This month" opened yesterday is another period today, as its
+// An older period in place of a choice not kept (issue #1864, ADR-261 decision 7). "This month" opened yesterday is another period today, as its
 // last day is today. With no internet, when the phone keeps no copy of the chosen days but keeps an older copy of the same report for the same shop
 // (the copy is this person's own, ADR-116), the page moves to the days of that copy: its days button and its Saved at line say those days, so it is
 // never taken for today's. Periods are never mixed: every dated read of the page must have a copy of the same days. Back online, the choice returns.
@@ -105,7 +105,8 @@ export function useOlderPeriodShown(): OlderPeriod | null {
 /**
  * For a days button: with no internet and the choice `choice` (a name such as "This month", none for days picked by hand) not kept, moves the page to
  * the newest older days kept, through `move` (no name: those days are not the choice). Back online, or on a new choice, the choice comes back.
- * Returns `picked`, to be called when the person takes other days, so the choice is not brought back over them.
+ * Returns `picked`, to be called when the person takes other days, so the choice is not brought back over them and, until the phone is online
+ * again, no older days are put in place of what they took.
  */
 export function useOlderPeriod(from: string, to: string, choice: string | undefined, move: (range: { from: string; to: string }, name?: string) => void, choiceDays: (name: string) => { from: string; to: string } | undefined): () => void {
   // The same check as the offline banner and the Saved at line (useReportOffline).
@@ -115,8 +116,13 @@ export function useOlderPeriod(from: string, to: string, choice: string | undefi
   // A days button drawn with no query cache (a part tested on its own) has nothing kept to look at.
   const cache = useContext(QueryClientContext)?.getQueryCache();
   const [instead, setInstead] = useState<OlderPeriod | null>(null);
+  // Days the person takes with no internet are their own tap: they say that they need the internet, never older days (issue #1749).
+  const [chose, setChose] = useState(false);
   const subscribe = useCallback((notify: () => void) => cache?.subscribe(notify) ?? (() => undefined), [cache]);
-  const found = useSyncExternalStore(subscribe, () => (cache && offline && instead === null && choice !== undefined ? olderDays(cache.getAll(), from, to) : ''), () => '');
+  const found = useSyncExternalStore(subscribe, () => (cache && offline && !chose && instead === null && choice !== undefined ? olderDays(cache.getAll(), from, to) : ''), () => '');
+  useEffect(() => {
+    if (!offline) setChose(false);
+  }, [offline]);
   const moveRef = useRef(move);
   moveRef.current = move;
   const daysRef = useRef(choiceDays);
@@ -142,5 +148,6 @@ export function useOlderPeriod(from: string, to: string, choice: string | undefi
   return useCallback(() => {
     setInstead(null);
     tell(null);
+    setChose(true);
   }, []);
 }

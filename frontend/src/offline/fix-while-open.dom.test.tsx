@@ -251,6 +251,24 @@ describe('Fix while the page of the form is open and something else stands in th
     expect(await page().findByDisplayValue('400')).toBeTruthy();
   });
 
+  // Issue #1770: another tab may have been first. Then only an entry that still stands as not recorded says that the tap changed nothing.
+  it.each([['still not recorded', 'failed', true], ['waiting to be sent again', 'queued', false]] as const)('Fix that takes nothing off, of an entry that is %s', async (_, state, said) => {
+    const phone = phoneOf();
+    const f = FORMS[0]!;
+    await anotherOf(phone, f);
+    const refused = { ...phone.items()[0]!, state: 'failed' as const, attempts: 1, error: { code: 'validation_failed', message: 'Test refusal.' } };
+    await phone.store.putItem(refused);
+    await act(() => phone.engine.load());
+    open(phone, f.page(), other);
+    vi.spyOn(phone.store, 'settle').mockImplementationOnce(async () => {
+      await phone.store.putItem(state === 'failed' ? refused : { ...refused, state, attempts: 0, error: undefined });
+      return undefined;
+    });
+    await fixOf('k-wait');
+    expect(phone.items().map((i) => i.state)).toEqual([state]);
+    expect(within(screen.getByTestId('row-k-wait')).queryByText('This could not be changed. Try again.') !== null).toBe(said);
+  });
+
   it.each(['part', 'full'] as const)('a payment of a sale (%s): its page shows only the two buttons, or opens after Fix', async (way) => {
     const phone = phoneOf();
     const pay = { kind: 'sale-payment' as const, name: payDraftOf(uid, 'sale-1', way), draft: { amount: way === 'part' ? '300' : '900', method: 'cash', paidOn: today }, to: '/staff/retail/sales/sale-1' };
@@ -1253,5 +1271,92 @@ describe('Fix while a save of that form has no answer yet', () => {
     expect(JSON.parse(inDraft(f) || '{}')).toMatchObject({ key: 'k-fixed' });
     expect(page().queryByTestId('kept-on-phone')).toBeNull();
     expect(page().getAllByRole('button', { name: f.button }).filter((b) => b.getAttribute('type') === 'submit')).toHaveLength(1);
+  });
+
+  // Issue #1827: what is said of an entry that Fix opened, and what stays of it.
+  describe('savings of a day that has savings already, opened with Fix', () => {
+    const day = (extra: object) => Object.assign(retail, { savingsSuggestion: async () => ({ business_date: today, suggested_minor: 90, suggestion_token: 't1', total_sold_minor: 500, daily_profit_minor: 90, existing_id: 'sv-1', existing_amount_minor: 500, may_change_amount: true, ...extra }) });
+    const line = () => page().findByTestId('savings-cannot');
+
+    it.each([['typed', '270', undefined, 'UGX 270'], ['left to the suggestion', '', 120, 'UGX 120']])('a refused one whose amount was %s: says so with the amount, and Clear empties the form', async (_, amount, suggested, words) => {
+      day({});
+      const phone = phoneOf(true);
+      await refusedOne(phone, sent.savings, { date: today, amount, reason: '', other: '', ...(suggested ? { suggested } : {}) });
+      open(phone, sent.savings.page());
+      await page().findByText(/Savings are already recorded for this shop on this day/);
+      expect(page().queryByTestId('savings-cannot')).toBeNull();
+      await fixOf('k-wait');
+      expect((await line()).textContent).toContain(`The savings of ${words} in this form cannot be saved, because this day has savings already.`);
+      await act(async () => void fireEvent.click(page().getByRole('button', { name: 'Clear this form' })));
+      expect(page().queryByTestId('savings-cannot')).toBeNull();
+      expect(sessionStorage.getItem(`retail-draft-busy:${sent.savings.name}`)).toBeNull();
+      expect(inDraft(sent.savings)).not.toContain('"270"');
+    });
+
+    it('one that waits on the phone: says so, and its own box has the way to leave it', async () => {
+      day({});
+      const phone = phoneOf(true);
+      await anotherOf(phone, { ...sent.savings, draft: sent.savings.fixed });
+      open(phone, sent.savings.page());
+      await fixOf('k-wait');
+      expect((await line()).textContent).toContain('UGX 270');
+      expect(page().queryByRole('button', { name: 'Clear this form' })).toBeNull();
+      expect(within(page().getByTestId('being-changed')).getByRole('button', { name: 'Send as it was' })).toBeTruthy();
+    });
+
+    it('a day without savings has no such line', async () => {
+      day({ existing_id: undefined, existing_amount_minor: undefined });
+      const phone = phoneOf(true);
+      await refusedOne(phone, sent.savings, sent.savings.fixed);
+      open(phone, sent.savings.page());
+      await fixOf('k-wait');
+      expect(await page().findByDisplayValue('270')).toBeTruthy();
+      expect(page().queryByTestId('savings-cannot')).toBeNull();
+    });
+  });
+
+  /** The form holds another entry by the time the answer comes, as from Fix. */
+  const replace = (f: Form) => act(() => {
+    saveDraft(tabWork, f.name, { key: 'k-fixed', draft: f.draft });
+    sayRestored(f.name);
+  });
+
+  it('an expense that waits for an administrator, when the form holds another one by then: the app says it', async () => {
+    const f = FORMS[0]!;
+    const phone = phoneOf(true);
+    typed(f.name, f.draft);
+    open(phone, f.page());
+    let end: (v: unknown) => void = () => undefined;
+    online.mockImplementationOnce(() => new Promise((resolve) => { end = resolve as never; }));
+    await submit(f.button);
+    await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+    replace(f);
+    await act(async () => { end({ approval_id: 'ap-1', status: 'pending', amount_minor: 400 }); await new Promise((done) => setTimeout(done, 30)); });
+    expect(toasts()).toContain('The expense of UGX 400 is sent for approval. It is not in the cash book until an administrator approves it.');
+    expect(page().queryByRole('region', { name: 'Expense sent for approval' })).toBeNull();
+    expect(JSON.parse(inDraft(f))).toMatchObject({ key: 'k-fixed' });
+  });
+
+  it.each(['an expense', 'a delivery', 'damaged stock'].flatMap((form) => (['it is saved', ENDS[1]] as const).map((how) => ({ ...formOf(form), how }))))('$form with a photo, when $how and the form holds another one by then: its photo goes with it, and a photo chosen since stays', async ({ how, ...f }) => {
+    const photo = (name: string) => new File([new Uint8Array([137, 80, 78, 71])], name, { type: 'image/png' });
+    const added = vi.fn(async () => undefined);
+    const ahead = vi.fn(async () => ({ photo_id: 'doc-1' }));
+    Object.assign(retail, { sendExpenseReceiptPhoto: ahead, addReceiptPhoto: added });
+    const phone = phoneOf(true);
+    typed(f.name, f.draft);
+    open(phone, f.page());
+    const pick = async (label: string, file: File) => fireEvent.change(await page().findByLabelText(label), { target: { files: [file] } });
+    const [first, second] = [photo('first.png'), photo('second.png')];
+    await pick('Add receipt photo', first);
+    const end = held();
+    await submit(f.button);
+    await waitFor(() => expect(online).toHaveBeenCalledTimes(1));
+    replace(f);
+    // The photo of the one that is on its way is not one of the entry that came in.
+    await pick('Add receipt photo', second);
+    await end(how);
+    expect(page().getByLabelText('Change receipt photo')).toBeTruthy();
+    if (f.kind === 'expense') expect(ahead.mock.calls.map((c) => (c as unknown[])[0])).toEqual([first]);
+    else expect(added.mock.calls.map((c) => (c as unknown[])[2])).toEqual(how === 'it is saved' ? [first] : []);
   });
 });

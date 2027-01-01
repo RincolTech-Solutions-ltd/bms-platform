@@ -3,6 +3,7 @@ import { lenderOnly, lenderTabs } from '../areas/staff/lender';
 import { showReceivePayments } from '../areas/staff/payments/state';
 import { MONEY_SCREENS, canUse, screensFor, showRetail } from '../areas/staff/retail/permissions';
 import type { Tour, TourStep } from './model';
+import { AGENCY_TOURS } from './tours-agency';
 import { APPLICATION_TOURS } from './tours-applications';
 import { CUSTOMER_TOURS, KYC_SENTENCE } from './tours-customers';
 import { LENDING_MORE_TOURS } from './tours-lending-more';
@@ -366,7 +367,7 @@ export const adminWelcome: Tour = {
       needs: ['retail.sale.read', 'retail.credit.write_off'],
       optional: true,
       title: 'A buyer who will never pay',
-      body: 'Open the credit sale and tap Write off. Give the reason. The debt becomes a loss on that day. The sale stays on record and reads Written off.',
+      body: 'Open the credit sale and tap Write off. The debt becomes a loss on that day. The sale stays on record and reads Written off.',
     },
     {
       id: 'sales-grouping',
@@ -396,7 +397,7 @@ export const adminWelcome: Tour = {
       needs: STOCKTAKE,
       optional: true,
       title: 'Change an item',
-      body: 'Tap Change on an item to change its quantity, its name or its selling price in one place. On a phone, tap the item first. A new quantity asks why with one tap. The old figure stays in its history and does not count as lost or damaged stock.',
+      body: 'Tap Change on an item to change its quantity, its name, its selling price or its buying price in one place. On a phone, tap the item first. A new quantity asks why with one tap. The old figure stays in its history and does not count as lost or damaged stock.',
     },
     {
       id: 'void-restock',
@@ -406,7 +407,7 @@ export const adminWelcome: Tour = {
       needs: [RESTOCK],
       optional: true,
       title: 'Fix a purchase entered wrongly',
-      body: 'Open Past purchases, tap Correct this purchase and give the reason. The stock, the books and the prices go back. The purchase stays in the list as Voided. Then enter it again with the right quantity.',
+      body: 'Open Past purchases, tap Correct this purchase, then Void and enter it again. The stock, the books and the prices go back. The purchase stays in the list as Voided, and you enter it with the right quantity.',
     },
     {
       id: 'controls',
@@ -764,14 +765,15 @@ export const restocksPage: Tour = {
   // Show and group icon on the days line; a choice that is not the usual one shows under the dates (review of #1162).
   // Version 6: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   // Version 7: the page opens on the purchases of the days, one row each; the days are beside the title (issue #1509).
-  version: 7,
+  // Version 8: a level opens onto its purchases where the business opens its reports by the levels (issue #1861).
+  version: 8,
   audience: (me) => held(me, RESTOCK),
   autoStart: false,
   page: '/staff/retail/restocks',
   steps: [
-    { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', title: 'Choose the days', body: 'Tap here to choose the days. The big amount is what you bought in them. Every purchase is kept, even a voided one.' },
-    { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Open a purchase', body: 'Tap a purchase to see its items. There you can tap Edit, or Correct this purchase if it was entered wrongly.' },
-    { id: 'grouped-view', target: 'list-group-by', module: 'retail', optional: true, title: 'Show and group', body: 'Tap the Show and group icon. Choose Flat list or Grouped, or show only the voided ones. Choose the order of shop, year, month, day, supplier, category and item. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out. We remember your choice.' },
+    { id: 'restocks-filters', target: 'restocks-filters', module: 'retail', optional: true, title: 'Choose the days', body: 'Tap here to choose the days. The big amount is what you bought in them. Every purchase is kept, even a voided one.' },
+    { id: 'restocks-list', target: 'restocks-list', module: 'retail', optional: true, title: 'Open a purchase', body: 'Tap a line to open it. A purchase shows its items. There you can tap Edit, or Correct this purchase if it was entered wrongly.' },
+    { id: 'grouped-view', target: 'list-group-by', module: 'retail', optional: true, title: 'Show and group', body: 'Tap the Show and group icon. Choose Flat list or Grouped, or show only the voided ones. Choose the order of shop, year, month, day, supplier, category and item. On a phone tap what comes first; More choices has the rest. On a laptop move a line up or down, or take it out.' },
   ],
 };
 
@@ -798,14 +800,15 @@ export const salesPage: Tour = {
   // you came is one line starting with All, which goes back to the top, with no Start again (issue #1159, review of #1162).
   // Version 7: on a phone Group by is one tap, with More choices for the rest (issue #1444).
   // Version 8: it opens day by day on this week; the days, the way of paying and the way it is grouped are in sight (issue #1509).
-  version: 8,
+  // Version 9: says no days it opens on, since the business chooses how its reports open (issue #1861).
+  version: 9,
   audience: (me) => held(me, 'retail.sale.read'),
   autoStart: false,
   page: '/staff/retail/sales',
   steps: [
-    { id: 'days', target: 'sales-range', module: 'retail', title: 'Choose the days', body: 'All sales opens on this week. Tap here for today, this month or any other days. We remember your choice.' },
+    { id: 'days', target: 'sales-range', module: 'retail', optional: true, title: 'Choose the days', body: 'Tap here for today, this week, this month or any other days.' },
     { id: 'paid', target: 'sales-paid', module: 'retail', optional: true, title: 'How it was paid', body: 'Tap Cash, MoMo, Bank or Credit to see only those sales. The big amount follows.' },
-    { id: 'group-by', target: 'sales-group-by', module: 'retail', optional: true, title: 'Day by day, or another way', body: 'Tap here to go by shop, year, month, salesperson, category or item instead. More choices has the full order. Choose Day by day to come back.' },
+    { id: 'group-by', target: 'days-or-steps', module: 'retail', optional: true, title: 'By shop, or by day', body: 'Tap By shop to go by shop, year, month, salesperson, day and item. By day, in the same place, brings the days back. Other ways to group are under Filter.' },
     { id: 'filters', target: 'sales-filters', module: 'retail', title: 'Filter', body: 'Tap Filter to find the sales of one buyer or with one item, or to group them by amount.' },
     { id: 'groups', target: 'sales-groups', module: 'retail', title: 'Open a sale or a day', body: 'Tap a sale to open it: what was sold, what is still owed, the receipt. Tap a day, or a line of any other level, to see what is in it. A sale number on another page, such as a credit note, opens that sale too.' },
   ],
@@ -2315,7 +2318,7 @@ const dynamicSegments = (tour: Tour) => (tour.page ?? '').split('/').filter((par
  * segment (`goods-received/new`) must come before its `$` sibling (`goods-received/$receiptId`): the tours with fewer `$` segments go
  * first (the sort is stable, so the order inside each group is the order written). route-coverage.test.ts proves it for every route.
  */
-export const TOURS: readonly Tour[] = [...CORE_TOURS, ...RETAIL_REPORT_TOURS, ...RETAIL_CASH_TOURS, ...RETAIL_PURCHASING_TOURS, ...RETAIL_ORDER_TOURS, ...RETAIL_QUICK_ADD_TOURS, ...LENDING_MORE_TOURS, ...APPLICATION_TOURS, ...PUBLIC_TOURS, ...OPERATOR_TOURS]
+export const TOURS: readonly Tour[] = [...CORE_TOURS, ...RETAIL_REPORT_TOURS, ...RETAIL_CASH_TOURS, ...RETAIL_PURCHASING_TOURS, ...RETAIL_ORDER_TOURS, ...RETAIL_QUICK_ADD_TOURS, ...LENDING_MORE_TOURS, ...APPLICATION_TOURS, ...PUBLIC_TOURS, ...OPERATOR_TOURS, ...AGENCY_TOURS]
   .map((tour, order) => ({ tour, order }))
   .sort((a, b) => dynamicSegments(a.tour) - dynamicSegments(b.tour) || a.order - b.order)
   .map(({ tour }) => tour);

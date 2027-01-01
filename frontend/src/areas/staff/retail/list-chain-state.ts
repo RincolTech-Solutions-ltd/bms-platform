@@ -76,6 +76,7 @@ export type CashList = 'expenses' | 'bankings' | 'savings' | 'withdrawals' | 'ad
 
 /** Past usage and damage grouped as the old app did (issue #816), with the year and the day around the month (issue #1139). */
 export const USAGE_ORDER: readonly UsageLevel[] = ['branch', 'year', 'month', 'day', 'category', 'item'];
+export const USAGE_NAMES: Record<UsageLevel, string> = { branch: 'Shop', year: 'Year', month: 'Month', day: 'Day', category: 'Product category', item: 'Item' };
 export const USAGE_PLURALS: Record<UsageLevel, string> = { branch: 'shops', year: 'years', month: 'months', day: 'days', category: 'categories', item: 'items' };
 
 /**
@@ -98,6 +99,8 @@ export const cashLevelsFor = (list: CashList, owner: boolean, usual: readonly Ca
   (owner && CASH_PERSON_LISTS.includes(list) ? CASH_PERSON_LEVELS : usual);
 /** Issue #1277 (gap 8): every repayment of the advances, by the person who repaid, then the year and the month. */
 export const REPAYMENT_ORDER: readonly CashLevel[] = ['person', 'year', 'month'];
+/** Issue #1868: where the business opens its reports by the levels, the shops first, then the days, the person who repaid among them. */
+export const REPAYMENT_BY_SHOP: readonly CashLevel[] = ['branch', 'year', 'month', 'person', 'day'];
 export const EXPENSE_ORDER: readonly CashLevel[] = ['branch', 'year', 'month', 'category', 'day'];
 /** Every level an expense list offers in its Group by, the item last (it is not in the usual order). */
 export const EXPENSE_LEVELS: readonly CashLevel[] = [...EXPENSE_ORDER, 'item'];

@@ -3,7 +3,7 @@
 ## Status
 
 Accepted (issue #976, asked by a pilot shop on 28 Nov 2026: "You can't see the reports when you are offline", which AppSheet
-did). Amends ADR-116 (decisions 1, 4 and 7) and NFR-OFF-09. Amended by ADR-260 (issue #1864: every other report too). No migration, no endpoint, no permission.
+did). Amends ADR-116 (decisions 1, 4 and 7) and NFR-OFF-09. Amended by ADR-261 (issue #1864: every other report too). No migration, no endpoint, no permission.
 
 ## Context
 
@@ -45,7 +45,7 @@ Three ways were weighed:
 4. **Never shown as live.** A read put back from the phone is remembered with the time it was loaded (`isSavedCopy` in
    `read-cache.ts`) until the server answers it again. Online, while a report still shows such a copy, the line reads "Saved at
    28 Nov 2026 14:05. Getting the latest figures." and goes only once the server's answer has replaced the copy; when that
-   read fails it says "Saved at 28 Nov 2026 14:05. The latest figures could not be loaded, so these may be old." instead. The memory is
+   read fails it says "Saved at 28 Nov 2026 14:05. The latest figures could not be loaded, so these may be old." instead. Both are said only of figures on the page: a read that puts none there (whether an item has sizes, whether there is a first sale) brings no line, and sales that could not be read say "The sales could not be loaded." and why, with Try again (issue #1810). The memory is
    cleared with the kept reads at sign-out and when the rights change.
    *Since #1535:* a read put back is always asked for again when a screen uses it with internet, however young the copy is.
    Reads that count as fresh for some minutes were not, so the line on All sales never went away when the app was opened

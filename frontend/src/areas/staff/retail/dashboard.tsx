@@ -16,9 +16,10 @@ import { canUse } from './permissions';
 import { ChangeLine, ChartLegend, CompareLine, RangeChart, RangePicker } from './range-ui';
 import { DEFAULT_RANGE, daysBetween, previousWords, rangeQuery, rangeTitle, readRange, shortDate, writeRange, type RangeChoice } from './range-state';
 import { BranchLink, ScreenLink } from './screen-link';
-import { Problem, money, useReportBranchName, useBranchView, useIsPhone } from './ui';
+import { Problem, money, useReportBranchName, useBranchView } from './ui';
 import { showDate } from './maths';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable } from '../../../app/ui/PhoneRows';
 
 // The owner dashboard on the retail home (issue #149, the range of issue #428). It shows only what the server sent: profit
 // figures need retail.profit.read, stock figures retail.stock.read, and what neither permission allows is simply not drawn.
@@ -99,7 +100,6 @@ export function DashboardView({ data, nameOf, choice = DEFAULT_RANGE, onChoice, 
   /** True while the figures of a newly picked range load; the ones shown are still those of `data.range`. */
   updating?: boolean;
 }) {
-  const phone = useIsPhone();
   const range = data.range;
   const stock = data.stock;
   const shops = data.shops ?? [];
@@ -226,33 +226,40 @@ export function DashboardView({ data, nameOf, choice = DEFAULT_RANGE, onChoice, 
 
       <h3>By shop</h3>
       {shops.length === 0 ? <p className="empty-state">No sales or stock to show yet. Buy stock or record a sale and each shop shows here.</p> : (
-        <div className="table-wrap" tabIndex={0}><table>
+        <WideTable label="By shop" heads={['Shop', 'Sales']} rows={shops.map((s) => ({
+          key: s.branch_id ?? '',
+          title: <BranchLink branchId={s.branch_id}>{nameOf(s.branch_id)}</BranchLink>,
+          note: (
+            <>
+              {s.range_sales_minor !== undefined && s.previous_sales_minor !== undefined && <ChangeLine now={s.range_sales_minor} before={s.previous_sales_minor} words={before} />}
+              {withBefore && s.previous_sales_minor !== undefined && <span className="rt-line">Before <Amounts>{money(s.previous_sales_minor)}</Amounts></span>}
+              {s.out_of_stock !== undefined && <span className="rt-line">{s.out_of_stock} out, {s.low_stock ?? 0} low now</span>}
+            </>
+          ),
+          amount: s.range_sales_minor !== undefined ? money(s.range_sales_minor) : 'n/a',
+          state: s.range_gross_profit_minor !== undefined ? `Profit ${money(s.range_gross_profit_minor)}` : undefined,
+        }))}><table>
           <thead>
             <tr>
               <th>Shop</th>
               <th className="num">Sales</th>
-              {withBefore && !phone && <th className="num">Before</th>}
-              {shopProfit && !phone && <th className="num">Profit</th>}
-              {shopStock && !phone && <th className="num">Out / low now</th>}
+              {withBefore && <th className="num">Before</th>}
+              {shopProfit && <th className="num">Profit</th>}
+              {shopStock && <th className="num">Out / low now</th>}
             </tr>
           </thead>
           <tbody>
             {shops.map((s) => (
               <tr key={s.branch_id}>
-                <td>
-                  <BranchLink branchId={s.branch_id}>{nameOf(s.branch_id)}</BranchLink>
-                  {phone && s.range_sales_minor !== undefined && s.previous_sales_minor !== undefined && <><br /><ChangeLine now={s.range_sales_minor} before={s.previous_sales_minor} words={before} /></>}
-                  {phone && s.range_gross_profit_minor !== undefined && <><br /><span className="hint">Profit <Amounts>{money(s.range_gross_profit_minor)}</Amounts></span></>}
-                  {phone && s.out_of_stock !== undefined && <><br /><span className="hint">{s.out_of_stock} out, {s.low_stock ?? 0} low now</span></>}
-                </td>
+                <td><BranchLink branchId={s.branch_id}>{nameOf(s.branch_id)}</BranchLink></td>
                 <td className="num">{s.range_sales_minor !== undefined ? money(s.range_sales_minor) : 'n/a'}</td>
-                {withBefore && !phone && <td className="num">{s.previous_sales_minor !== undefined ? money(s.previous_sales_minor) : 'n/a'}</td>}
-                {shopProfit && !phone && <td className="num">{s.range_gross_profit_minor !== undefined ? money(s.range_gross_profit_minor) : ''}</td>}
-                {shopStock && !phone && <td className="num">{s.out_of_stock !== undefined ? `${s.out_of_stock} / ${s.low_stock ?? 0}` : ''}</td>}
+                {withBefore && <td className="num">{s.previous_sales_minor !== undefined ? money(s.previous_sales_minor) : 'n/a'}</td>}
+                {shopProfit && <td className="num">{s.range_gross_profit_minor !== undefined ? money(s.range_gross_profit_minor) : ''}</td>}
+                {shopStock && <td className="num">{s.out_of_stock !== undefined ? `${s.out_of_stock} / ${s.low_stock ?? 0}` : ''}</td>}
               </tr>
             ))}
           </tbody>
-        </table></div>
+        </table></WideTable>
       )}
 
       {stock && (

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, getRouteApi } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { ListSwitches, SettingRow } from '../../../app/ui/SettingRow';
 import { LineTable } from '../../../app/ui/LineTable';
 import { PageTitle } from '../../../app/ui/PageFrame';
 import { ExportButton } from '../../../app/ui/ExportButton';
@@ -97,10 +98,7 @@ export function SupplierBillsPage() {
       <Problem error={list.query.error} />
       <div data-tour="bills-search">
         <SearchBox id="search-bills" label="Search by our number, the supplier's invoice number or the supplier" search={search} fetching={list.finding} count={list.query.data ? list.rows.length : undefined} more={list.query.hasNextPage} />
-        <label>
-          <input type="checkbox" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} />
-          <span>Only invoices that are still owed</span>
-        </label>
+        <ListSwitches><SettingRow type="switch" title="Only invoices that are still owed" checked={openOnly} onChange={(e) => setOpenOnly(e.target.checked)} /></ListSwitches>
       </div>
       {/* Issue #1317 (ADR-196): every invoice under the search and the switch on screen; the search is kept masked. */}
       {exporting}

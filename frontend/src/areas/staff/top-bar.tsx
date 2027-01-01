@@ -20,7 +20,7 @@ import { useBackCloses } from '../../app/back';
 import { useIsPhone } from '../../components/side-menu';
 import { mustSetUp } from './two-step/state';
 import { BranchOptions, ShopLogo } from './branch-picker';
-import { usePath, useSaid } from './covers';
+import { usePath, useEveryShop, useSaid } from './covers';
 import { allOf, placesWord } from './covers-words';
 import { alwaysCovers } from './page-scope';
 
@@ -39,7 +39,8 @@ export function BranchTitle({ me, branch, onChoose }: { me: Me; branch: string |
   const active = branches.find((b) => b.id === branch);
   // Issue #1401: a page that always counts every shop says so here, and has nothing to choose.
   const path = usePath();
-  const always = alwaysCovers(me, path, useSaid(path));
+  const said = useSaid(path);
+  const always = useEveryShop(path) ?? alwaysCovers(me, path, said);
   const choices = always ? 0 : branches.length + (me.all_branches ? 1 : 0);
   const name = active ? branchLabel(active) : branch === ALL_BRANCHES ? allOf(placesWord(me)) : choices > 1 ? 'Choose a shop' : '';
   // With shops to tell apart the code has a place of its own, which a long name never takes (issue #1526).

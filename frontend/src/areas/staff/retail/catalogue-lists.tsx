@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, createLazyRoute, useNavigate } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
+import { ListSwitches, SettingRow } from '../../../app/ui/SettingRow';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { ChangedMeanwhile, isStale, useEditForm } from '../../../app/ui/edit-form';
 import { retail, type Category, type Unit, type UsualPackRequest } from '../../../api/retail';
@@ -160,7 +161,7 @@ function NamedList({ noun, plural, list, create, update, withPrefix = false, sec
   const rows = useQuery({ queryKey: ['retail', 'catalogue', plural], queryFn: list });
   const back = useComeBack();
   const all = rows.data ?? [];
-  // Issue #830: a deleted (switched off) row is hidden until Show deleted is ticked.
+  // Issue #830: a deleted (switched off) row is hidden until Show deleted is on.
   const [showDeleted, setShowDeleted] = useState(false);
   const deletedCount = all.filter((r) => r.active === false).length;
   const shown = showDeleted ? all : all.filter((r) => r.active !== false);
@@ -323,9 +324,7 @@ function NamedList({ noun, plural, list, create, update, withPrefix = false, sec
       <Problem error={rows.error} />
       {rows.data && rows.data.length === 0 && <p className="empty-state">No {plural} yet. {sections ? 'Add the first one below.' : `Add the first one with Add a ${noun}.`}</p>}
       {deletedCount > 0 && (
-        <label htmlFor={`show-deleted-${plural}`}>
-          <input id={`show-deleted-${plural}`} type="checkbox" checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} /> Show deleted ({deletedCount})
-        </label>
+        <ListSwitches><SettingRow type="switch" title={`Show deleted (${deletedCount})`} checked={showDeleted} onChange={(e) => setShowDeleted(e.target.checked)} /></ListSwitches>
       )}
       {sections ? sections.map((s, i) => (
         <section key={s.key} className="stack" aria-labelledby={`${plural}-${s.key}`} data-testid={`${plural}-${s.key}`}>

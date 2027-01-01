@@ -92,7 +92,9 @@ const PICTURES_PENDING = ['take-goods-back', 'change-quantity-name-or-price', 's
   // Minimum profit (issue #1787) ships as text first.
   'set-a-minimum-profit',
   // Loan requests from customers (issue #1823) ships as text first.
-  'let-customers-ask-for-a-loan-online'];
+  'let-customers-ask-for-a-loan-online',
+  // Agent banking and mobile money (issue #1878) ships as text first.
+  'count-agent-banking'];
 
 describe('the help corpus', () => {
   // The ceiling was 30; since 27 Oct 2026 every question a tester asks that the app did not answer gets an article, so it was 40.

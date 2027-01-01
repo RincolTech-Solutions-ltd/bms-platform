@@ -216,7 +216,7 @@ describe('what the grouped stock is worth (issue #1397, FR-RET-143)', () => {
 
   it('says the totals are of the items shown once a filter is on', async () => {
     await grouped();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Show only negative stock' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Show only negative stock' }));
     await heading('All shops: what the items shown are worth');
     expect(document.body.textContent).toContain('Totals for the items shown, not the price of one item.');
     expect(document.body.textContent).not.toContain('Totals for the stock on the shelf');
@@ -469,6 +469,8 @@ describe('the purchases of the days chosen (issue #1509)', () => {
     listPurchases.mockResolvedValue({ items: [] });
     show(<RestocksPage />, hq);
     expect(await screen.findByText('No purchases in these days.')).toBeTruthy();
+    // The steps count every day, so their button stays (review 2 of #1880).
+    expect(screen.getByRole('button', { name: /^By (shop|year): / })).toBeTruthy();
     // Nothing to group or to leave out (review of #1524), and one tap to every day, kept in the address.
     expect(screen.queryByRole('button', { name: /^Show and group/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'See every day' }));

@@ -115,7 +115,8 @@ class RetailCashbookRoutesIT extends IntegrationTest {
             "/reports/cash/banking",
             "/reports/cash/expenses",
             "/reports/cash/savings",
-            "/reports/cash/advances"
+            "/reports/cash/advances",
+            "/reports/cash/steps?list=expenses&level=branch"
         }) {
             assertThat(cb.get(path, "retail.sale.read,retail.stock.read").getStatusCode())
                     .as(path)

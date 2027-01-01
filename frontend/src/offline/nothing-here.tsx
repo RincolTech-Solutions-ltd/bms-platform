@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useSyncExternalStore } from 'react';
 import { Reach } from './not-the-internet';
 import { keptForReading, neverKept } from './read-cache';
 
-// What stands in place of every Loading while there is no internet (issue #1864, ADR-260). A wait with no end is never called loading.
+// What stands in place of every Loading while there is no internet (issue #1864, ADR-261). A wait with no end is never called loading.
 
 /** The page is one that the phone keeps, and nothing of it is kept yet. */
 export const NOTHING_YET = 'There is no internet, and this is not saved on this phone yet. Open it once with internet and it is here next time.';

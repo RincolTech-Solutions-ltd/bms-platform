@@ -445,6 +445,27 @@ li.item-shop {
   margin: 0 0 var(--space-1);
 }
 
+/* The note on price lists and the way to the minimum profit share one line, so the first screen keeps its items. Large text puts them under each other. */
+.ps-notes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  margin: 0 0 var(--space-1);
+}
+
+.ps-notes > .hint {
+  flex: 1 1 8rem;
+  margin: 0;
+}
+
+.ps-notes > a {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-height: var(--tap);
+}
+
 .ps .find-bar .ps-headings {
   padding-top: var(--space-1);
 }
@@ -1331,10 +1352,6 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   margin: var(--space-2) 0;
 }
 
-.cat-controls .cat-switch {
-  margin: 0;
-}
-
 .cat-group {
   margin: 0;
 }
@@ -1483,6 +1500,21 @@ th[scope='rowgroup'] .cat-head {
 .rt-trail-line > .rt-group-trail {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* Issue #1861: what the level on screen is, over rows that are a name and an amount alone. */
+.rt-level-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--space-3);
+  margin: 0 0 var(--space-2);
+}
+
+.rt-level-head > h2 {
+  margin: 0;
+  font-size: var(--text-base);
 }
 
 /* The Cash summary's level rows (issue #1164): cash in, cash out and expected under the name, each with its word, wrapping

@@ -36,6 +36,8 @@ afterEach(() => {
 });
 
 const admin = mockMe('admin');
+/** The same person where the business asks for no reasons, the default (ADR-148). */
+const easy = { ...admin, require_change_reasons: false };
 const seller = mockMe('sales');
 const branch = admin.branches?.[0]?.id ?? '';
 const today = '2026-10-20';
@@ -84,6 +86,29 @@ describe('who is offered the write-off', () => {
 });
 
 describe('the form', () => {
+  // Issue #1865: the reason only says why; the permission and the second administrator are what guard a write-off.
+  it('writes off with nothing typed while the business asks for no reasons, and still says what happens', async () => {
+    writeOffSale.mockResolvedValue({ executed: true, write_off: { unpaid_minor: 10000 } });
+    screenOf(easy, <WriteOffSaleAction sale={owing} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Write off' }));
+    expect(screen.queryByLabelText(/Why will this buyer not pay/)).toBeNull();
+    expect(screen.getByTestId('write-off-warning').textContent).toContain('cannot be undone');
+    expect(screen.getByTestId('write-off-checker').textContent).toBe(WRITE_OFF_CHECKER);
+    fireEvent.click(screen.getByRole('button', { name: 'Write off' }));
+    await waitFor(() => expect(writeOffSale).toHaveBeenCalledWith('s1', '', expect.any(String)));
+    expect(await screen.findByText(/Cleared UGX 10,000 owed as a bad debt/)).toBeTruthy();
+  });
+
+  it('sends a short note as typed while the business asks for no reasons', async () => {
+    writeOffSale.mockResolvedValue({ executed: true, write_off: { unpaid_minor: 10000 } });
+    screenOf(easy, <WriteOffSaleAction sale={owing} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Write off' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: ' left ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Write off' }));
+    await waitFor(() => expect(writeOffSale).toHaveBeenCalledWith('s1', 'left', expect.any(String)));
+  });
+
   it('asks for a reason, says what happens in plain words and sends one request', async () => {
     let finish: (v: unknown) => void = () => undefined;
     writeOffSale.mockReturnValue(new Promise((resolve) => { finish = resolve; }));

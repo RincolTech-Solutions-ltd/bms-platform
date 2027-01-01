@@ -566,9 +566,11 @@ class StockService {
             return;
         }
         java.util.function.Function<StockRepository.MovedSince, String> named =
-                m -> (m.description() == null ? m.code() : m.description()) + " ("
-                        + m.qty().abs().stripTrailingZeros().toPlainString()
-                        + (m.qty().signum() < 0 ? " out)" : " in)");
+                m -> (m.description() == null ? m.code() : m.description())
+                        + (m.qty().signum() == 0
+                                ? " (in and out)"
+                                : " (" + m.qty().abs().stripTrailingZeros().toPlainString()
+                                        + (m.qty().signum() < 0 ? " out)" : " in)"));
         List<String> theirs = moved.stream().filter(m -> !m.own()).map(named).toList();
         List<String> yours = moved.stream()
                 .filter(StockRepository.MovedSince::own)

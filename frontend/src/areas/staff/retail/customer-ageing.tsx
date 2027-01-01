@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, createLazyRoute } from '@tanstack/react-router';
+import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import { retailAnalytics, type Ageing, type AgeingCustomer, type CustomerAgeing } from '../../../api/retail-analytics';
+import { retailAnalytics, type AgeingCustomer, type CustomerAgeing } from '../../../api/retail-analytics';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { foldText } from '../../../app/ui/fold';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
@@ -10,12 +10,15 @@ import { Covers } from '../covers';
 import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { Bars, Choice, Empty, Section } from './analytics-ui';
-import { oldestLateWords, termsWords } from './account-state';
+import { termsWords } from './account-state';
 import { canOpenAccount } from './permissions';
 import { ScreenLink } from './screen-link';
-import { Gate, Problem, money, useBranchView, useIsPhone } from './ui';
+import { Gate, Problem, money, useBranchView } from './ui';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable } from '../../../app/ui/PhoneRows';
+import { AccountLink, BUCKETS, ageParts, lateState, termsPart } from './ageing-rows';
+import { salesWord } from './sales-grouped-state';
 
 // Customer ageing (customer_accounts capability, ADR-033, issue #196): what each credit buyer with a record owes, by days past
 // the due date, with their limit and terms. It reads the same sales and buckets as Credit control. A buyer is marked over the
@@ -23,14 +26,6 @@ import { Amounts } from '../../../components/Amounts';
 // all of them. The search narrows the rows already loaded (the Top number sets how many); it is the shared live search box.
 
 const TOPS = [10, 20, 50, 100].map((n) => ({ value: n, label: `Top ${n}` }));
-
-const BUCKETS: { key: keyof Ageing; label: string }[] = [
-  { key: 'not_due_minor', label: 'Not yet due' },
-  { key: 'days1_to30_minor', label: '1 to 30 days late' },
-  { key: 'days31_to60_minor', label: '31 to 60 days late' },
-  { key: 'days61_to90_minor', label: '61 to 90 days late' },
-  { key: 'over90_minor', label: 'Over 90 days late' },
-];
 
 /** The rows whose name holds every word of `term`, ignoring case and accents; all of them for an empty term. */
 export function matchingBuyers(rows: readonly AgeingCustomer[], term: string): AgeingCustomer[] {
@@ -43,7 +38,6 @@ export function matchingBuyers(rows: readonly AgeingCustomer[], term: string): A
 
 /** The report as a table: one row a buyer, the most owed first. `accounts` adds the link to each buyer's account. */
 export function CustomerAgeingView({ data, rows, accounts = false }: { data: CustomerAgeing; rows?: readonly AgeingCustomer[]; accounts?: boolean }) {
-  const phone = useIsPhone();
   const totals = data.totals ?? { owed_minor: 0 };
   const shown = rows ?? data.customers ?? [];
   return (
@@ -56,32 +50,39 @@ export function CustomerAgeingView({ data, rows, accounts = false }: { data: Cus
       <Section title="By buyer" hint="The buyers owing the most first.">
         {shown.length === 0 ? <Empty>Nobody owes anything.</Empty> : (
           <>
-            <div className="table-wrap" tabIndex={0}><table>
+            <WideTable label="By buyer" heads={['Buyer', 'Owes']} rows={shown.map((b) => ({
+              key: b.customer_id ?? '',
+              title: b.name,
+              note: salesWord(b.sale_count ?? 0),
+              amount: money(b.ageing?.owed_minor ?? 0),
+              state: lateState(b.oldest_overdue_days),
+              parts: [termsPart(b.terms_days), ...ageParts(b.ageing, b.credit_limit_minor)],
+              action: accounts && b.customer_id ? <AccountLink customerId={b.customer_id} name={b.name} button /> : undefined,
+              below: b.over_limit === true ? <span className="rt-flag">Above the credit limit</span> : undefined,
+            }))}><table>
               <thead>
                 <tr>
                   <th>Buyer</th>
                   <th className="num">Owes</th>
-                  {!phone && <th className="num">Limit</th>}
-                  {!phone && BUCKETS.map((b) => <th key={b.key} className="num">{b.label}</th>)}
-                  {phone && <th className="num">Oldest late</th>}
+                  <th className="num">Limit</th>
+                  {BUCKETS.map((b) => <th key={b.key} className="num">{b.label}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {shown.map((b) => (
                   <tr key={b.customer_id} data-testid={`ageing-${b.customer_id}`}>
                     <td>
-                      {accounts && b.customer_id ? <Link to="/staff/retail/accounts/$customerId" params={{ customerId: b.customer_id }} aria-label={`Open the account of ${b.name}`}>{b.name}</Link> : b.name}
-                      <br /><span className="hint">{b.sale_count} {b.sale_count === 1 ? 'sale' : 'sales'}. {termsWords(b.terms_days)}</span>
+                      {accounts && b.customer_id ? <AccountLink customerId={b.customer_id} name={b.name} /> : b.name}
+                      <br /><span className="hint">{salesWord(b.sale_count ?? 0)}. {termsWords(b.terms_days)}</span>
                       {b.over_limit === true && <><br /><span className="rt-flag">Above the credit limit</span></>}
                     </td>
                     <td className="num">{money(b.ageing?.owed_minor ?? 0)}</td>
-                    {!phone && <td className="num">{b.credit_limit_minor !== undefined ? money(b.credit_limit_minor) : ''}</td>}
-                    {!phone && BUCKETS.map((x) => <td key={x.key} className="num">{b.ageing?.[x.key] ? money(b.ageing[x.key] ?? 0) : ''}</td>)}
-                    {phone && <td className="num">{oldestLateWords(b.oldest_overdue_days)}</td>}
+                    <td className="num">{b.credit_limit_minor !== undefined ? money(b.credit_limit_minor) : ''}</td>
+                    {BUCKETS.map((x) => <td key={x.key} className="num">{b.ageing?.[x.key] ? money(b.ageing[x.key] ?? 0) : ''}</td>)}
                   </tr>
                 ))}
               </tbody>
-            </table></div>
+            </table></WideTable>
             {(data.customer_count ?? 0) > (data.customers ?? []).length && <p className="hint">Showing {(data.customers ?? []).length} of {data.customer_count}. Raise the Top number to see more.</p>}
           </>
         )}

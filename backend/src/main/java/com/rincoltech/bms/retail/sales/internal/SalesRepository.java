@@ -657,7 +657,8 @@ class SalesRepository {
                 s.device(),
                 s.hasReceiptPhoto(),
                 s.edit(),
-                s.sellerName());
+                s.sellerName(),
+                s.waiting());
     }
 
     private static Sale header(ResultSet rs) throws SQLException {
@@ -723,6 +724,7 @@ class SalesRepository {
                                         ? null
                                         : rs.getDate("money_day").toLocalDate()),
                 // Issue #1509: named by SalesService where the caller may know it.
+                null,
                 null);
     }
 

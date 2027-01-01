@@ -9,9 +9,9 @@ export class LookAgain extends Error {}
 
 const ANOTHER_DAY = 'It is another day now.';
 /** Why it stopped: the day only when it is another one, for the form or for today. */
-const whyStopped = (anotherDay: boolean, amount: boolean): string =>
-  amount ? `${anotherDay ? ANOTHER_DAY + ' Check the amount' : 'The amount is another one now. Check it'}, then tap Save again.`
-    : `${anotherDay ? ANOTHER_DAY : 'Not saved yet.'} Check the form, then tap Save again.`;
+const whyStopped = (anotherDay: boolean, amount: boolean, button: string): string =>
+  amount ? `${anotherDay ? ANOTHER_DAY + ' Check the amount' : 'The amount is another one now. Check it'}, then tap ${button} again.`
+    : `${anotherDay ? ANOTHER_DAY : 'Not saved yet.'} Check the form, then tap ${button} again.`;
 
 interface OnTime<S> {
   /** How the form sends, where that is more than a plain `mutate()`. */
@@ -24,6 +24,8 @@ interface OnTime<S> {
   dayNow?: () => string;
   /** What is saved, naming its record: the subject of "was not saved". */
   what: string;
+  /** What the button says, where that is not Save. */
+  button?: string;
 }
 
 /**
@@ -35,7 +37,7 @@ interface OnTime<S> {
  * it was not saved, and what was typed is still in the form.
  */
 export function useOnTime<S extends { isPending: boolean; error: Error | null; reset: () => void; mutate: (...args: never[]) => void }>(
-  save: S, { go = (s) => (s.mutate as () => void)(), blocked = () => false, seen, dayNow = businessToday, what }: OnTime<S>,
+  save: S, { go = (s) => (s.mutate as () => void)(), blocked = () => false, seen, dayNow = businessToday, what, button = 'Save' }: OnTime<S>,
 ): Omit<S, 'mutate' | 'error'> & { mutate: () => void; error: Error | null } {
   const online = useOnline();
   const [waiting, setWaiting] = useState(false);
@@ -61,7 +63,7 @@ export function useOnTime<S extends { isPending: boolean; error: Error | null; r
       const tap = asked.current;
       asked.current = null;
       if (!tap) return;
-      if (anotherDay(tap)) tap.tell(`${latest.current.what} was not saved. ${ANOTHER_DAY} Open the form again and tap Save.`);
+      if (anotherDay(tap)) tap.tell(`${latest.current.what} was not saved. ${ANOTHER_DAY} Open the form again and tap ${button}.`);
       else latest.current.go(latest.current.save);
     });
   };
@@ -72,7 +74,7 @@ export function useOnTime<S extends { isPending: boolean; error: Error | null; r
     asked.current = null;
     const now = latest.current;
     const amount = tap.seen !== now.seen;
-    if (amount || now.blocked()) setStopped({ why: new LookAgain(whyStopped(anotherDay(tap), amount)), seen: now.seen, blocked: now.blocked() });
+    if (amount || now.blocked()) setStopped({ why: new LookAgain(whyStopped(anotherDay(tap), amount, button)), seen: now.seen, blocked: now.blocked() });
     else now.go(now.save);
   }, [waiting]);
   // The form was changed since: the words are not about it any more. Not asked while it is drawn, when the form does not know yet whether it may go.

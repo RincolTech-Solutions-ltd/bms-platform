@@ -108,6 +108,29 @@
   }
 }
 
+/* Switches over a list (issue #1810): side by side where there is room, so each stands beside its words and not across the page. */
+/* Over the margin that a form's label has on a page of the shop. */
+.list-switches.list-switches > .set-row {
+  margin: 0;
+}
+
+@media (min-width: 720px) {
+  .list-switches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-6);
+  }
+
+  .list-switches > .set-row + .set-row {
+    border-top: 0;
+  }
+
+  .list-switches > .set-row > .set-words {
+    flex: 0 1 auto;
+  }
+}
+
 .set-row-box.set-row-box {
   flex-wrap: wrap;
 }

@@ -646,6 +646,11 @@ figure. An item switched off, or a package not sold any more, stays as it was or
 the lines says why, and Put it back as it was ordered does that. A price typed stays when the customer is chosen or changed: the line says "Changed from UGX 4,400." and offers Use the list price.
 With no network the lines say "Price not known", and Check the prices again asks once more.
 
+Issue #1865: the Change sheet has the buying price in a box under the selling price, for whoever may change prices and sees profit. It is the
+last price paid. Under it stand the average of the shop, which profit uses and only buying changes, the last purchase, and the link to
+Past purchases. Someone who sees profit and may not change prices reads the average with no box. Both prices go in one change, and one
+reason is asked for both where the business asks for reasons.
+
 Issues #1628 and #1625: the Change sheet of an item has the same row under the selling price, one line high and with no edge of its own, saved by the sheet's Save as a part of
 its own ("Saved. Wholesale price, UGX 900 for one piece."). A price too low is said under its field once the typing rests (300 ms): "Too low to sell at: the lowest
 price allowed is UGX 950.", or without the figure for someone who may not see profit. A unit priced only from 10 says "Under 10 pieces sell at the retail price; from 10
@@ -757,7 +762,7 @@ need `core.settings.manage`. Each page has a breadcrumb and a live search where 
   read earlier is refused right above the bar. On Approvals the row of an order has **Open the order**.
   A refused order says "This order was not approved.", who refused it, on which day and why, above Send, until it is sent again or changed (issue
   #1835). When somebody else's change closed the request, whoever asked reads "This order was not sent." and why in that place. Somebody who may not open
-  the approvals finds on Approvals only why their own requests were closed; the page never says to ask again. The list has a chip **Waits for approval** beside Draft, which leaves those orders out. "Add a second administrator" leads whoever may manage staff to Staff.
+  the approvals finds on My requests what they sent and why one was closed (issue #1850); the page never says to ask again. The list has a chip **Waits for approval** beside Draft, which leaves those orders out. "Add a second administrator" leads whoever may manage staff to Staff.
   On Goods received "Held, not costed" and the number go under the supplier's name where a phone has no room for a readable part of it.
   On the list of orders the number of items and the expected day are each whole or left out (`parts` of `RecordLine`), never cut.
 - **Receive goods** (`/purchase-orders/$orderId/receive`) and **Receive without an order** (`/goods-received/new`) are one form: the branch or store
@@ -908,7 +913,7 @@ again under the sale's lock; the screens only save a round trip and say each ref
 
 ## Write off a debt (#340, ADR-043)
 
-- **Write off** on an opened credit sale that still owes (`retail.credit.write_off` at the sale's branch; not on an imported, voided, paid or already written off sale). The form asks why the buyer will not pay (at least five characters), says in plain words that the amount is treated as lost, that the sale stays on record and reads Written off, that it leaves the owing and overdue lists and that it cannot be undone, and has one button, Write off, and one way back, Keep the debt. The answer is "Sent to a second administrator to approve" when the business has a limit and the debt reaches it, or, with no limit set, whenever two or more administrators count; a business with one administrator writes off at once, and the screen says it was done without a second person. The Idempotency-Key is kept with the draft like the payment form's.
+- **Write off** on an opened credit sale that still owes (`retail.credit.write_off` at the sale's branch; not on an imported, voided, paid or already written off sale). The form asks why the buyer will not pay (at least five characters where the business asks for reasons, else Add a note, issue #1865), says in plain words that the amount is treated as lost, that the sale stays on record and reads Written off, that it leaves the owing and overdue lists and that it cannot be undone, and has one button, Write off, and one way back, Keep the debt. The answer is "Sent to a second administrator to approve" when the business has a limit and the debt reaches it, or, with no limit set, whenever two or more administrators count; a business with one administrator writes off at once, and the screen says it was done without a second person. The Idempotency-Key is kept with the draft like the payment form's.
 - The opened sale reads Written off with the day, the amount and the reason; a written off sale offers no payment, void or return. The customer statement lists the write-off as a credit. Daily profit shows a Debts written off column once there is one.
 - Tests: `write-off.dom.test.tsx`, `sale-actions-state` helpers; the mock answers with the server's rules.
 
@@ -924,8 +929,8 @@ again under the sale's lock; the screens only save a round trip and say each ref
 - **Everywhere else.** The staff bar picker lists the open branches from `/me` and tags a branch that keeps no goods "(no stock)"; the staff area does not start on
   it unless it is all the user has or the user chose it last (cash book). The sale, move-stock, stock-take and usage screens use `useStockingBranch` and
   `BranchRequired stocking`: on a branch that keeps no goods they say so and offer the branches that do. The restock, purchase order and goods receipt forms, the move-stock
-  destination and the restock branch of a return list only branches that keep goods. My stock in All branches leaves closed branches out, says "N closed shops
-  with stock hidden. Show them" when some are, and marks a closed column "(closed)"; the stock-by-location report keeps them with a Closed badge.
+  destination and the restock branch of a return list only branches that keep goods. My stock in All branches leaves closed branches out, has the switch Show closed shops with "N closed shops
+  with stock left out" under it when some are (issue #1810), and marks a closed column "(closed)"; the stock-by-location report keeps them with a Closed badge.
 - **Tours.** The welcome tour is version 8 (a "Your branches" step for whoever may read branches); `page-branches` is the page tour.
 - **Tests.** `branches/state.test.ts` (the rules), `branches/branches.dom.test.tsx` (hidden then shown closed branches, the badge and reason, confirm once, the warning
   and reason, refusals in plain words, reopen, the stocking switch, a reader sees no action), `retail/not-stocking.test.tsx`, `auth/branch.test.ts`, `tour/*`.
@@ -991,8 +996,8 @@ shows an action only to someone who may take it; the server decides again.
 
 - **One name per item (#352).** On the Items form (add and change), pressing Save first asks the server for similar names
   (`GET /retail/products/similar`). The same name in the same unit shows "This product already exists: <name> (code). Open it?" with Open it,
-  Change the name and, for an administrator (`core.settings.manage`) only, Add anyway: it asks "Why is this a different item?" (5 characters at
-  least), keeps the reason with the item and saves. Anyone else sees no Add anyway. A close name shows "An item with a similar name exists. Check you
+  Change the name and, for an administrator (`core.settings.manage`) only, Add anyway: one tap, with Add a note under it, or, where the business
+  asks for reasons, "Why is this a different item?" (5 characters at least). What was said is kept with the item (issue #1865). Anyone else sees no Add anyway. A close name shows "An item with a similar name exists. Check you
   are not adding the same item twice." with each neighbour, an Open button on each, "This is a different item, save it" and Change the name; the
   same name in another unit is listed there as "the same name in another unit". Editing the description or unit clears the panels and asks
   again; an edit that leaves both alone saves at once. If the server refuses at the moment of saving (someone else added the name), the same
@@ -1003,7 +1008,7 @@ shows an action only to someone who may take it; the server decides again.
   number, date, supplier, payment, total and each line with its quantity; a line entered in a unit that is not the item's usual one adds "Entered in
   metre but this item is kept in roll? If that is wrong, correct this restock and enter it again in the right unit." **Correct this restock**
   (for someone who holds `retail.purchase.create` at every branch it touched; otherwise a line says why not) opens a form with what a void does
-  in plain words, a reason (5 characters at least) and three buttons: **Void and enter it again**, **Void only** and Keep the restock. The reason
+  in plain words, a reason (5 characters at least where the business asks for reasons, else Add a note) and three buttons: **Void and enter it again**, **Void only** and Keep the restock. The reason
   and the `Idempotency-Key` are kept per restock in the tab (`usePersistedDraft`), so a lost answer and a retry send the same key; one request
   however often a button is pressed. A refusal shows the server's words (stock sold or moved, paid, imported). Void and enter it again goes to
   `/staff/retail/restock?again=<id>`: the restock form opens with the same supplier, date, payment and lines (quantities in the unit they were
@@ -1535,7 +1540,7 @@ stock list shows it on its own row.
   keeps its name and category). Each item keeps its code, price, stock and history. Tour `page-sizes-join` version 4 follows the
   steps; `page-products` is version 3 with a Join step.
 - **A name another item has** (on Add an item with sizes and colours and on Join) is refused in plain words naming the one that
-  exists; an administrator may use it anyway with a reason.
+  exists; an administrator may use it anyway, with a reason only where the business asks for reasons.
 - **A size's own edit form** shows its name, category and unit as the item's, with a link to change them on the item's page, and lets
   the size, colour, code and on sale change. A card in the Items list shows the size and colour and **All sizes and colours**.
 - **All sales, Credit sales and Past restocks (grouped)**: the Item level shows an item with sizes once, every size and colour
@@ -1859,6 +1864,11 @@ the items show only while you search, and go away once one is picked. Every item
   change from another tab writes the merge back when it holds more than that tab stored, so a reload anywhere keeps it. After Commit the count a success screen (the kit's
   `SuccessScreen`) says **Stock updated for N items** with how many went up, went down and matched and the first five
   changes in words ("Test Lamp: 2 pieces more"), with **Start another count** and **Back to My stock**, and a success toast.
+- **Count stock: a count is saved once, whoever is looking (issue #1828, ADR-258).** A person who leaves the page during a save and comes back
+  while it runs sees "Your last count is still being saved." above the button, which waits (the Review link at the top is away). When the
+  save ends, the numbers it took leave the sheet, which says "The count you saved has left this page"; on another page the app's own message says
+  "Stock updated for N items". A number typed during the save stays. When no answer came, the page finds out by itself when it opens and before the
+  next review; the person does nothing. A number typed during that question is not reviewed unseen: "Your counts changed. Review them again." Items that moved since a save nobody could ask about come back empty, with the line that asks to count them again.
 - **Count stock: the server checks big drops too (issue #636).** **Commit the count** sends the product ids of the ticked lines,
   and the server refuses a commit that leaves out a big drop with 409 `big_drop_not_acknowledged`, naming the lines, so a draft
   committed from another tab or the API never writes one unasked. The screen shows the server's words under the button.
@@ -2010,12 +2020,12 @@ profile, refreshed when the app comes online, at sign-in and every 15 minutes (`
   error under it for a read the network dropped, and the Refresh button says only **Offline**. The copy is per business and
   person, only as the server answered, capped, never lending, thrown away when the person's rights or branches change, and goes
   at sign-out.
-- **Every other report offline** (issue #1864, ADR-260): each money and stock report and list opens with the figures last seen on the phone for the
+- **Every other report offline** (issue #1864, ADR-261): each money and stock report and list opens with the figures last seen on the phone for the
   same period and shop. `Gate` draws the line under the title, "Saved at 28 Nov 2026 14:05, you are offline. These are the figures this phone saw
   last." With nothing kept every `Loading` and `SkeletonList` says "There is no internet, and this is not saved on this phone yet. Open it once with
   internet and it is here next time." A new screen uses those two and never a loading line of its own. When This month (or another named choice) is
   not kept but older days are, the days button moves to those days and the line reads "Saved at 30 Nov 2026 18:05, you are offline. This shows 1 Nov
-  to 30 Nov 2026 as it was then, not this month, which is not on this phone." (ADR-260 decision 7). A page says once that it is offline: a later note
+  to 30 Nov 2026 as it was then, not this month, which is not on this phone." (ADR-261 decision 7). A page says once that it is offline: a later note
   leaves out "You are offline." or "There is no internet, and" and keeps the rest; write a new note's offline words at its start and through `Reach`
   so it follows this by itself (decision 8).
 - **Reports offline** (issue #976, ADR-133): All sales, Sales analysis, Daily profit and Cash book show the copy last loaded
@@ -2099,6 +2109,16 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   answer: "A payment of UGX 300 (cash) was sent and may already be recorded. Check the payments before you enter it again."
   **Repay an advance**: after **Record another repayment** the form is empty; an advance chosen in it, or a waiting repayment opened by Fix, shows in it as
   on that advance's own page (issue #1829). When that advance is repaid by now, the form says "The advance it is for is not one that still owes."
+  **After Send as it was**, a payment or a repayment shows **Saved on this phone** again, with **Fix**, **Discard** and **Done**, never a fresh form (issue #1824).
+  A refused one after **Leave as it was** too, with **Send again**.
+  **When the app closed in the middle of Fix** of a refused entry, the next start finishes it: the entry leaves the list and is in its form, and the app says "An
+  expense of UGX 400 that you were fixing is in its form. It is not saved yet." When that cannot be done, or the entry may be
+  recorded by then, it stays in the list and the form is empty. When nobody knows what became of the entry, the form has it and says "The app closed while you were
+  fixing this. Check the list before you save it: it may be recorded already."
+  **Savings for a day that has savings already**: "The savings of UGX 270 in this form cannot be saved, because this day has savings already.", with **Clear this
+  form** (issue #1827). A day chosen anew in the date box is another way on, as before.
+  **When the form holds another entry by the time an answer comes**, an expense that waits for an administrator is said by the app: "The expense of UGX 400 is sent for
+  approval. It is not in the cash book until an administrator approves it." The receipt photo goes with the entry it was chosen for, and one chosen since stays.
 - **What a change cannot keep is said first** (issue #1815). A payment of an earlier day on a sale counted when the buyer pays: "The money was taken on
   30 Dec. If you save the change, the payment is dated today. To keep the first day, tap Send as it was.", in the note at the top. Someone who may not
   enter earlier days reads after it "It must be sent today: tomorrow that day is too far back.", and for a day further back, in the place of both, "Send
@@ -2131,7 +2151,7 @@ damage keep working with no network, in the same outbox, count and dot as Sell.
   (its cash banked) reads, for anyone but the owner, "Not recorded: That day's till is closed. Ask the owner to enter it."
 - A draft left from an earlier day saves offline as an entry of the day it is kept for who may not choose a date, and on Usage. Who may
   (`retail.entry.backdate`) has the date box offline too on Banking, Withdrawals, Advances, Repayments, Buy stock and Move stock, and an earlier
-  day asks for its reason before it is saved (issue #1864, ADR-260). On Expenses and Savings the
+  day asks for its reason before it is saved (issue #1864, ADR-261). On Expenses and Savings the
   draft's day shows in the Date box and is the entry's day (issue #1041); one older than the 7 days is today again, with the
   note under the box, as online.
 - **A chosen day** (issue #1041): an expense or savings kept on the phone for an earlier day says so in what was kept
@@ -2285,7 +2305,7 @@ Since issue #1511 (ADR-236) the Shop card is gone: its figures are the first fig
 - **While an action waits** (void a sale, correct a quantity, record an expense): a neutral note, not a success: "Sent for
   approval. <what> Nothing changes until an administrator approves it." and the row "See it, or cancel it, on Approvals". The void
   button stays away; the expense form offers Record another expense.
-- **Approvals** names every action in words ("Void a sale", "Correct a stock quantity", "Record an expense"); an unknown type keeps
+- **Approvals** names every action in words ("Delete a sale", "Correct a stock quantity", "Record an expense"); an unknown type keeps
   its identifier.
 - **Retail settings** returns Hint (#575) now links to the returns row of the approval rules ("Set a returns limit in Approval
   rules").
@@ -2571,6 +2591,10 @@ below it, with no way to see every item sold that day in one list, the way "View
 
 ## Minimum profit by cost band (issue #1022, ADR-020 decision 5 as amended)
 
+Found from two more places since issue #1865: the app's search (minimum price, minimum profit, lowest price) and **Set the minimum profit** on
+Prices and stock, beside the note on price lists so that the first screen keeps its 6 items. Both open this part of Retail settings
+(`#minimum-profit`) for whoever may open the settings and change prices.
+
 The pilot shop's owner showed the app side by side with AppSheet, which warns under the Selling price box at once; the new app only
 refused at Record sale, and only against cost. Sell and Edit this sale now call a small server check (`price-floor-state.ts`,
 `useFloorChecks`), debounced about 300ms after the last key, while the price, quantity or pack changes: it answers only yes or
@@ -2832,8 +2856,9 @@ server writes "Sold at another price", "Price changed", "Edited", "Voided" and s
 price floor's red line and every permission line stay exactly as they were. Delete this sale already had an optional reason
 with a default; with reasons off it sends only what is typed, so the server keeps "Voided" for every delete. A credit sale over the
 buyer's limit is still stopped once: with reasons off the red box says "This sale is over the buyer's limit by UGX X.
-Sell anyway?" with one Sell anyway button, nothing to type; with reasons on it asks why, as before. The new order and new quotation forms never had a reason box. The bad-debt write-off, the offline discard and the duplicate item name keep their required
-words (ADR-148 decision 4). An earlier date with no note sends "Earlier date", so an entry kept offline still says the day was
+Sell anyway?" with one Sell anyway button, nothing to type; with reasons on it asks why, as before. The new order and new quotation forms never had a reason box. The offline discard keeps its required words (ADR-148 decision 4); the
+bad-debt write-off, the second item with the same name and Correct this purchase follow the setting since issue #1865, and the last
+of the three was only ever asked by the page. An earlier date with no note sends "Earlier date", so an entry kept offline still says the day was
 chosen. Tests: `change-reasons.dom.test.tsx`.
 
 ## Add an item right under the last line (issue #1048, pilot shop owner, ADR-149, FR-RET-109)
@@ -2902,8 +2927,8 @@ wrapped hint keep every line the height it landed with).
   stock, orders, quotations, labels and the purchasing screens do not list one. Online, Sell and Buy stock list only a new item
   the server already has. A sale or delivery saved online that still names one not sent yet is kept on the phone and goes after
   it; a credit sale of one says "This sale has a new item that is not sent yet. Wait a moment for it to be sent, or choose cash,
-  mobile money or bank." An administrator fixing an item refused for a name already in the list sees "Or add it anyway: why it
-  is a different item" under the price.
+  mobile money or bank." An administrator fixing an item refused for a name already in the list sees the tick "Add it
+  anyway, it is a different item" under the price, or, where the business asks for reasons, "Or add it anyway: why it is a different item".
 - **Said before anything is typed:** offline, Add it here on Count stock reads "Not in the list? You are offline, and adding a
   new item on this screen needs the internet. Connect, then add it here."; Quick add and Items show at the top "You are
   offline. Quick add needs the internet. To add an item now, use Not in the list? Add it here on Sell or Buy stock: it is kept
@@ -3223,6 +3248,7 @@ lead widened it the same day: no page cluttered, a report is a report. Now:
 - **An edited expense** opens as it was saved: saving voids the old one, so Back never lands on it. Cancel goes back to the old one.
 - **Group by** has Day by day first (Largest first on Still owing). A person's own order of levels is kept, and so is the last choice.
   A person who saved an order and never chose the view opens on the levels, on every day (issue #1614); Day by day chosen is kept.
+  A business that opens its reports by the levels comes before both (issue #1861, below).
 - **Where each control went.** Void on Banking, Shop savings and Cash withdrawals: the row "Void this ..." at the end of the opened record.
   Edit and Delete on an expense: the rows "Edit this expense" and "Delete this expense" there. Open on an advance: the row itself. Repay:
   the bar of the opened advance. Void on an advance and on a repayment: rows at the end of the advance. The receipt photo: in the opened expense.
@@ -3336,6 +3362,21 @@ ADR-242, FR-RET-149.
   rows came while a sheet was open stood one level above its address: the month instead of its days (`cash-summary-drill.dom.test.tsx`).
 - Tests: `sales-days.dom.test.tsx`, `layout/cash-lists.layout.test.ts` (rows with days of last year), `layout/compact-header.layout.test.ts` (the 1st of a month).
 
+## My requests (issue #1850, ADR-015)
+
+- **Who**: somebody who may send a thing for approval (`asks_approval` of `/me`) and may not open Approvals has **My requests** under Today in the
+  menu, on More on a phone, and in the search. Whoever opens Approvals finds their own there, as before, and has no second entry. An older notice
+  that leads to Approvals goes on to My requests at the same request.
+- **What**: Waiting for approval, each request with what was asked, its amount, when it was sent and **Cancel my request**; under it the requests that
+  were closed, with the reason. Nothing to approve or refuse. Cancelled at the moment it was approved, the row says "This request was approved before
+  you cancelled it, so it was not cancelled." and the button goes. An answer that got lost is read back from the list. Offline the button is left out
+  and the note at the top says why.
+- **The sentence after sending** ("See it, or cancel it, on My requests") leads to that request, for a sale, an expense, a quantity and a purchase
+  order.
+- **The record says that it waits**: a sale at its top, to everybody who may read it, for deleting it, a return and writing off its debt, and it is not
+  offered to be deleted a second time; Expenses above the list, the person's own expenses of the shop in use, since an expense is in no record before
+  it is approved.
+
 ## Today on a phone with the wrong date (issue #1842, ADR-257)
 
 - **Today** is the business's day by the server's time, which each answer of the server tells. Only while that is not known does the phone's date count.
@@ -3345,7 +3386,9 @@ ADR-242, FR-RET-149.
 - An entry that already waits on the phone keeps its time and its day.
 - **A date nobody touched is the day the form was opened on**, by the server's time, also when that is heard after the form was opened. Left open past midnight the form shows "Yesterday" and is saved on that day. A day picked in
   the date box stays (`useDayDraft`, never `businessToday()` in the draft of a form). An advance or an invoice chosen after midnight does not move it either.
-- **Fix of an entry that was refused for its time** opens on today when nobody chose the day. An entry or a draft left by an older version of the app does not say who chose: one that was today on the phone as it was kept nobody chose,
+- **The lending forms, a new order and a quotation** follow the same rule (issue #1846): `useDayDraft` with `daily` (a lending draft opened again on a later day starts on today and says so), `from` (a quotation ends 30 days
+  after the day it was opened on) and `none` (an order may go without a delivery day).
+- **Fix of an entry that was refused for its time** opens on today when nobody chose the day. On a phone that was only minutes behind (the entry was made on the day the phone was last online, less than an hour before that by its own clock) it keeps the day it was made, with the same line to check the date. An entry or a draft left by an older version of the app does not say who chose: one that was today on the phone as it was kept nobody chose,
   and any other keeps its day and says "It will be dated 24 Dec. Check the date before you save it."
 - **Save after the phone slept** waits up to 4 seconds for the server's time, with the button busy, and then saves without a second tap (`useOnTime`). When the answer changed the amount filled in, or the form
   asks for more, nothing is sent and the form says why in its error box: "It is another day now. Check the amount, then tap Save again.", "It is another day now. Check the form, then tap Save again.", or, on the same day, "The
@@ -3354,3 +3397,19 @@ ADR-242, FR-RET-149.
 - A period that a report was opened with stays until it is chosen again.
 - In code: `businessToday()` and `useBusinessToday()` for the day, `businessNow()` for the time of a new entry, never `new Date()`. `phoneClockWrong()` for the words.
 - Tests: `offline/wrong-phone-date.dom.test.tsx` (a sale, an account, an advance; a day behind, a day ahead and right; online and offline), `offline/untouched-day.dom.test.tsx` (every dated form, opened before the server is heard, after a sleep and over midnight).
+
+## Reports that open by shop, year, month and day (issue #1861, ADR-259)
+
+- **No setting any more (issue #1873).** The day view is as it was. One button with words, in the pick-menu look without the arrow: **By shop** (**By year** with one shop) on the days, **By day** on the steps, the last tap kept per report on the phone. On All sales it takes the place of "Day by day" and its list (beside the amount on a phone, beside the days on a laptop, where the icon stood on the steps); on the other reports it stands with their tools beside the days, Past purchases and Past usage included (review of #1880). Its words name the step the tap really opens on (the order in the address, else the usual one), never an order a phone saved; its accessible name starts with its words and says what it does ("By shop: see totals by shop, year and month"). The order of the steps and All items are under Filter on All sales and Credit sales. On the steps of the money lists there is no icon to change the grouping (it stays on their day view); an address that names another order still opens in it. On Past purchases and Past usage By shop and By day are not in the Show sheets; on their steps the Show icon stays for which purchases, the item search and the flat list, which have no other place there. The Expenses report keeps its own levels and Group by. On the money lists By shop stands on the days also when they hold no record, for the steps count every shop and every day. On a phone it and the days beside it take 8px at their sides, so the title, the days, By shop and Export stay on one row, as with the icon.
+- **Which reports:** All sales, Credit sales, Past purchases, Past usage and damage, and the Cash book (the last 12 months; a row shows the
+  last closing, each shop's own added together, or Not counted). Issue #1868: the seven cash lists too (Expenses, the Expenses report,
+  Shop savings, Banking, Cash withdrawals, Advances on All advances, Repayments), each step added up on the server
+  (`GET /retail/reports/cash/steps`, `cash-steps.tsx`) and the records read only at the last step, narrowed by the path. Expenses go
+  shop, year, month, category, day; Repayments shop, year, month, person, day; the rest shop, year, month, day. Still owing keeps its own view.
+- **The screen of a level** is the way back, the level's name with what it covers, All, and the rows, each a name and one amount. Counts are in the records.
+- **Beside the title:** By day with words; behind the small buttons Filter (Sales or Profit too), Export, and on a long level the search. No days button while every day is shown.
+- **For the visit, in the address:** `by`, `show`, `order`, `days`, and `as=flat` for the flat list. Nothing is kept on the phone. An address with no view is the levels; the menu's link to the open report starts it at its first level.
+- **Back undoes one change** (issue #1868): Day by day, another order, the flat list and other days are each a step, chosen in a sheet in place of the sheet's own step. An address with no `days` is the days the report opened on (every day on the steps), never the last ones taken. A record at the last step names its shop when the records there are of more than one.
+- **A line of a Cash book day** (issue #1870, both kinds of business) opens its list with `?day=` and `?branch=` (`onTheDay` in `cash-day.tsx`, `useLinkedShop` in `cash-ui.tsx`), day by day: Banked the banking records (the Banking report for a person who may not record the banking; it reads `day` with `useWindow` and the shop with `useLinkedShop`, and a choice of days takes `day` out of the address), Advances paid out `tab=all`, repayments `tab=repayments&paid=cash`, Expenses `paid=cash` (`useCashOnly` in `cash-records.tsx`: the server's `cash_only`, a note at the top "Showing only the expenses paid from the cash drawer." or "Showing only the repayments paid in cash." with Show every expense or Show every repayment, in the look of Stock's one-item note; the list's Export sends `cash_only=true` so the file holds what is on screen; the Expenses report's Totals view is not narrowed and says "The totals count every expense, whatever it was paid from."; Show on Advances forgets `day`, `branch` and `paid`), Cash sales and payments All sales with `paid=cash` (cash sales only: the payments on credit sales and the delivery fees have no filter there). The Cash book keeps its days in the address, so Back finds the day.
+- **Until the choice is known** the report shows Loading, never the days first.
+- In code: `reports-open.ts` (`useOpensOnSteps`, `keepSteps`, `useVisitOrder`, `useVisitView`), `reportPage` around the page of each report, and `plain` on a list's view.

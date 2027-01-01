@@ -9,6 +9,7 @@ import { StaffContext } from '../src/areas/staff/context';
 import { ExpenseRecords } from '../src/areas/staff/retail/expenses';
 import '../src/app/theme.css';
 import '../src/app/ui/index.css';
+import { stubCashSteps } from './cash-steps-stub';
 import { layoutRouter } from './router';
 
 // The page cash-totals.layout.test.ts lays out in a real browser (issue #816): the expense records of every shop grouped by shop,
@@ -29,6 +30,8 @@ const rows: Expense[] = [
 ];
 const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
 client.setQueryData(['retail', 'expenses', undefined, daysBefore(today, 29), today], rows);
+// The steps (by=levels, issue #1873) are added up on the server: its stand-in adds up these same records.
+stubCashSteps({ expenses: rows });
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <RouterContextProvider router={layoutRouter('/staff/retail/expenses')}>

@@ -105,7 +105,7 @@ export const RETAIL_PURCHASING_TOURS: readonly Tour[] = [
   page('supplier-bills', 'supplier-bills', payer, [
     step('help', 'bills-help', 'What an invoice is', 'A supplier invoice says what a supplier wants to be paid for goods you received.'),
     step('new', 'bills-new', 'Record an invoice', 'Tap New supplier invoice. Choose the supplier, tick the goods it is for and type what the paper says.'),
-    step('search', 'bills-search', 'Find an invoice', 'Type our number, the supplier\'s invoice number or the supplier. Tick the box to see only what is still owed.'),
+    step('search', 'bills-search', 'Find an invoice', 'Type our number, the supplier\'s invoice number or the supplier. You can also see only what is still owed.'),
     step('list', 'bills-list', 'Your invoices', 'Tap Open to see an invoice, pay it, or take a credit note against it.'),
   ]),
   page('supplier-bill-new', 'supplier-bills/new', payer, [

@@ -743,9 +743,11 @@ const READ_BY_THE_PAGE: Record<string, Record<string, string>> = {
   'areas/staff/insights/page.tsx': { grain: 'a filter', officer: 'a filter', product: 'a filter', range: 'a filter', rows: 'rows to read, no form', tab: 'a tab' },
   'areas/staff/page-menu.tsx': { item: 'which menu to show' },
   'areas/staff/retail/advances.tsx': { advance: 'a record: AdvanceDetail has it as its key, Repay an advance is in RECORD_IN_QUERY', show: 'an old link', tab: 'which list to show', who: 'the person whose advances are listed, no form' },
-  'areas/staff/retail/banking.tsx': { earlier: 'the day up to which cash is not banked, no record' },
-  'areas/staff/retail/cash-records.tsx': { by: 'how the list is grouped', day: 'a day to look at', on: 'a day to look at', record: 'a record: CashRecordView has it as its key' },
-  'areas/staff/retail/cash-summary.tsx': { day: 'a day to look at' },
+  'areas/staff/retail/banking.tsx': { day: 'a day to look at', earlier: 'the day up to which cash is not banked, no record' },
+  'areas/staff/retail/cash-records.tsx': { by: 'how the list is grouped', day: 'a day to look at', on: 'a day to look at', paid: 'a filter: the cash of the drawer alone', record: 'a record: CashRecordView has it as its key' },
+  'areas/staff/retail/cash-steps.tsx': { record: 'a record: CashRecordView has it as its key' },
+  'areas/staff/retail/cash-summary.tsx': { by: 'how the list is grouped', day: 'a day to look at', days: 'a filter' },
+  'areas/staff/retail/cash-ui.tsx': { branch: 'the shop a link names, no form' },
   'areas/staff/retail/cash-why.tsx': { branch: 'a shop to look at', day: 'a day to look at' },
   'areas/staff/retail/catalogue-import.tsx': { shop: 'the shop to start with' },
   'areas/staff/retail/catalogue-products.tsx': { category: 'a filter', item: 'a record: both its forms have the item as their key', packs: 'a line of help', price: 'moved at once to ?item=', unit: 'a filter' },
@@ -759,8 +761,9 @@ const READ_BY_THE_PAGE: Record<string, Record<string, string>> = {
   'areas/staff/retail/prices-to-check.tsx': { delivery: 'a filter' },
   'areas/staff/retail/quick-add.tsx': { name: 'the name to start a new item with' },
   'areas/staff/retail/remembered.ts': { days: 'a filter' },
+  'areas/staff/retail/reports-open.ts': { as: 'the flat list for the visit, no record' },
   'areas/staff/retail/restock.tsx': { again: 'a record: in RECORD_IN_QUERY', edit: 'a record: in RECORD_IN_QUERY' },
-  'areas/staff/retail/restocks.tsx': { show: 'a filter' },
+  'areas/staff/retail/restocks.tsx': { by: 'how the list is grouped', show: 'a filter' },
   'areas/staff/retail/sale-pictures.tsx': { pick: 'how items are shown' },
   'areas/staff/retail/sale.tsx': { branch: 'the shop to sell from', item: 'an item to put in the cart' },
   'areas/staff/retail/sales.tsx': {
@@ -776,7 +779,7 @@ const READ_BY_THE_PAGE: Record<string, Record<string, string>> = {
   'areas/staff/retail/supplier-payables.tsx': { who: 'the supplier whose debt is shown, no form' },
   'areas/staff/retail/transfer.tsx': { '*': 'goods to start a new stock move with' },
   'areas/staff/retail/transfers.tsx': { move: 'a record: TransferDetail has it as its key' },
-  'areas/staff/retail/usage-history.tsx': { branch: 'a filter', from: 'a filter', kind: 'a filter', to: 'a filter' },
+  'areas/staff/retail/usage-history.tsx': { branch: 'a filter', by: 'how the list is grouped', days: 'a filter', from: 'a filter', kind: 'a filter', to: 'a filter' },
 };
 
 const SRC = join(__dirname, '..');

@@ -39,6 +39,8 @@ it.each([
   ['The internet dropped before the answer came. Tap Save to check.', 'BMS did not answer. Tap Save to check.'],
   ['There is no connection, so what they already owe cannot be known now.', 'BMS cannot be reached, so what they already owe cannot be known now.'],
   ['No network. Add the photo once you are online.', 'BMS cannot be reached. Add the photo once BMS answers again.'],
+  ['It can be put right here once the phone is online and the sale is read again.', 'It can be put right here once BMS answers again and the sale is read again.'],
+  ['No items are saved on this phone yet. Items are saved while the phone is online.', 'No items are saved on this phone yet. Items are saved while BMS answers.'],
   ['Connect, then do it here.', 'When BMS answers again, do it here.'],
   ['Not saved. Connect to the internet, then save the count.', 'Not saved. When BMS answers again, save the count.'],
 ])('%s, said with a dead worker', (words, said) => expect(reachWords(words, true)).toBe(said));
@@ -48,7 +50,7 @@ const OWN = ['app/refresh-button.tsx', 'app/updating-screen.tsx', 'app/ui/EmptyC
 const OWN_NAMES = ['ASK_OFFLINE', 'NOT_SAVED_WORDS', 'PATIENT_LOADING_LABEL', 'WHY_SELLS'];
 /** These only hand the words on, to a place that puts them through the helper: the notice of the update and the list of Add many. */
 const HANDS_ON: Record<string, string> = { 'app/auto-update.tsx': 'flashHint', 'areas/staff/retail/add-many.tsx': 'setResult' };
-const BLAMES = /\bno (internet|network)\b|\bno connection\b(?! to the server)|\byou are (offline|online|connected)\b|\bthere is internet\b|\binternet (is (back|off|down|gone)|dropped)\b|\bback online\b|\bconnect, then\b/i;
+const BLAMES = /\b(no|without( the)?) (internet|network)\b(?! too)|\bwithout a connection\b|\b(this|the|your) phone is (not )?(offline|online|connected)\b|\byou are not (online|connected)\b|\bnot connected to the internet\b|\bconnection (was|is) (lost|gone)\b|\bno connection\b(?! to the server)|\byou are (offline|online|connected)\b|\bthere is internet\b|\binternet (is (back|off|down|gone|not )|dropped)\b|\bback online\b|\bconnect, then\b/i;
 
 /** The words of a text as a person reads them: over lines, in a template and in pieces joined with +. A value in between counts as nothing. */
 function wordsOf(n: ts.Node): string | null {
@@ -143,6 +145,16 @@ describe('the test above hears a sentence without the helper', () => {
     '<p>It shows when you are online.</p>',
     "<p>{n ? 'Sent when there is internet.' : ''}</p>",
     '<p>The internet is off.</p>',
+    '<p>This phone is offline.</p>',
+    '<p>Your phone is not online.</p>',
+    '<p>It is sent once the phone is online.</p>',
+    '<p>Without internet this is old.</p>',
+    '<p>Nothing can be paid without the internet.</p>',
+    '<p>Without a connection this is old.</p>',
+    '<p>The internet is not working.</p>',
+    '<p>You are not online.</p>',
+    '<p>Not connected to the internet.</p>',
+    '<p>The connection was lost.</p>',
     '<p>You are offline, so BMS cannot be reached.</p>',
     '<p><Reach>You are offline.</Reach> It is sent when you are back online.</p>',
     '<p>\n  You are\n  offline.\n</p>',
@@ -160,7 +172,7 @@ describe('the test above hears a sentence without the helper', () => {
     expect(missed(source).bare).toHaveLength(1);
   });
 
-  it.each(['<p><Reach>You are offline.</Reach></p>', "<p>{reach('You are offline.')}</p>", '<p>This needs the internet.</p>', '<p>No connection to the server.</p>'])('and leaves alone %s', (shown) => {
+  it.each(['<p><Reach>You are offline.</Reach></p>', "<p>{reach('You are offline.')}</p>", '<p>This needs the internet.</p>', '<p>No connection to the server.</p>', '<p>It works without the internet too.</p>'])('and leaves alone %s', (shown) => {
     expect(missed({ 'a.tsx': `export const Page = () => <div>${shown}</div>;` }).bare).toEqual([]);
   });
 });

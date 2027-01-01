@@ -4,15 +4,20 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { businessToday, lastDays, retail, type EntryDistance, type StockMovement, type UsageLevel, type UsageSummaryGroup } from '../../../api/retail';
-import { ListChain, ViewSwitch, timeTitle, useListView, type TreeKind } from './list-chain';
-import { USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
+import { ListChain, ListGroupBy, ViewSwitch, timeTitle, useListView, type TreeKind } from './list-chain';
+import { ReportTool } from '../../../app/ui/PeriodPicker';
+import { DaysOrSteps } from './shop-rail';
+import { reportPage } from './report-page';
+import { keepSteps, useFirstStep, useOpensOnSteps, useReportShops } from './reports-open';
+import { USAGE_NAMES, USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
 import { PageDays } from '../../../app/ui/ReportHead';
+import { DRILL_PARAM, useAddressText, useAddressValue, writeParams } from '../../../app/back';
 import { SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { Hint } from '../../../app/ui/Hint';
 import { EmptyState } from '../../../app/ui/EmptyState';
 import { useStaff } from '../context';
-import { ENTRY_LOCATION, USAGE_REPORT, canUse, holds, holdsAt } from './permissions';
+import { ENTRY_LOCATION, PROFIT, USAGE_REPORT, canUse, holds, holdsAt } from './permissions';
 import { ReceiptPhoto } from './receipt-photo';
 import { useEntryDistances, whereWords } from './entry-location';
 import { UndoUsageAction, UndoneMark, undoneWords } from './usage-undo';
@@ -119,7 +124,13 @@ export function kindsWord(g: UsageSummaryGroup): string {
   return parts.join(', ');
 }
 
-const usageKind = (filter: { productId: string }): TreeKind<UsageLevel, UsageSummaryGroup> => ({
+const usageKind = (filter: {
+  productId: string;
+  /** Issue #1861: the rows are a name and an amount, so All has one too. */
+  plain: boolean;
+  /** The person may see what the stock cost somewhere: only then do the rows carry an amount at buying price (review of #1863). */
+  cost: boolean;
+}): TreeKind<UsageLevel, UsageSummaryGroup> => ({
   name: 'usage',
   plurals: USAGE_PLURALS,
   fetch: (level, chain, sel, page, signal) =>
@@ -137,6 +148,12 @@ const usageKind = (filter: { productId: string }): TreeKind<UsageLevel, UsageSum
     ),
   }),
   nothing: 'Nothing was used or damaged here.',
+  ...(filter.cost ? { amountWords: 'at buying price' } : {}),
+  allFigures: (items, _sel, hasMore, above, aboveMissing) => {
+    if (!filter.plain || aboveMissing || (!above && hasMore)) return null;
+    const costs = (above ? [above] : items).map((g) => g.cost_minor);
+    return costs.every((c) => c !== undefined) ? { amount: <Money minor={costs.reduce((sum, c) => sum + c, 0)} /> } : null;
+  },
 });
 
 /**
@@ -170,29 +187,54 @@ export function UsageHistoryPage() {
   // Issue #798: a count on Stock health opens this page on its days and its branch (`?from=&to=&branch=`).
   const { search: asked, go } = useAddress();
   const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
-  const [from, setFrom] = useState(day(asked.from) ?? lastDays(30, today).from);
-  const [to, setTo] = useState(day(asked.to) ?? today);
+  // Issue #1873: the page as it always was, until this person taps By shop on this phone; then the steps over every day, until By day. A
+  // link that names the days or one kind opens the page as it always was.
+  const { me } = useStaff();
+  const linked = asked.from !== undefined || asked.to !== undefined || asked.kind !== undefined;
+  const opens = useOpensOnSteps('usage') && !linked ? 'levels' : 'days';
+  const [by, setBy] = useAddressText<'days' | 'levels'>('by', opens, (raw) => raw === 'days' || raw === 'levels', true, false, opens);
+  const steps = by === 'levels';
+  const [chosenFrom, setFrom] = useState(day(asked.from) ?? lastDays(30, today).from);
+  const [chosenTo, setTo] = useState(day(asked.to) ?? today);
+  // Issue #1868: on the steps, days taken on the page are a step of their own in the address, so Back goes back to the days it opened on.
+  const [stepped, setStepped] = useAddressValue<{ from: string; to: string } | null>('days', null, (d) => (d ? `${d.from}~${d.to}` : null), (raw) => {
+    const [, a = '', b] = /^(\d{4}-\d{2}-\d{2})?~(\d{4}-\d{2}-\d{2})$/.exec(raw) ?? [];
+    return b && a <= b ? { from: a, to: b } : undefined;
+  });
+  const from = steps ? (stepped?.from ?? '') : chosenFrom;
+  const to = steps ? (stepped?.to ?? today) : chosenTo;
+  const choose = (next: boolean) => {
+    setBy(next ? 'levels' : 'days');
+    // One step for the tap: each view starts on its own days, order and place.
+    writeParams({ days: null, order: null, as: null, [DRILL_PARAM]: null }, false);
+    keepSteps(me, 'usage', next);
+  };
   const askedBranch = typeof asked.branch === 'string' && asked.branch !== '' ? asked.branch : undefined;
   // `?kind=used|damaged|missing` (a count on Stock health) shows only that kind, in the flat list, until Show used and damaged.
   // Issue #863: missing is the short lines of committed stock counts, the rows behind Found missing.
   const [kind, setKind] = useState<UsageKind | undefined>(KINDS.find((k) => k.word === asked.kind)?.kind);
   const kindWord = KINDS.find((k) => k.kind === kind)?.word;
   const unknownBranch = useBranchFromAddress(askedBranch, go, '/staff/retail/usage-history', { from, to, ...(kindWord ? { kind: kindWord } : {}) });
-  const { me } = useStaff();
-  const { all, branchId } = useBranchView();
+  const top = useBranchView();
   const nameOf = useBranchName();
   const itemBox = useLiveSearch();
   const itemSearch = itemBox.term;
   const [productId, setProductId] = useState('');
   useEffect(() => setProductId(''), [itemSearch]);
   const products = useQuery({ queryKey: ['retail', 'products', 'all', itemSearch], queryFn: ({ signal }) => retail.listProducts({ query: itemSearch, signal }), enabled: itemSearch !== '', placeholderData: keepPreviousData });
-  const branch = all ? undefined : (branchId ?? undefined);
-  const ready = (all || branchId !== null) && from <= to;
   // Issue #816: Flat list as it always was, or Grouped with the server's totals; issue #1139: shop, year, month, day, then
   // category and item, as All sales opens, the shop left out when one is chosen at the top of the page.
-  const view = useListView<UsageLevel>(listUser(me), 'usage', USAGE_ORDER);
-  const shown = withoutShop([...USAGE_ORDER], branch !== undefined);
+  const view = useListView<UsageLevel>(listUser(me), 'usage', USAGE_ORDER, USAGE_ORDER, undefined, undefined, undefined, steps);
+  const firstStep = useFirstStep('retail.stock.read', USAGE_ORDER, USAGE_NAMES);
   const grouped = view.view === 'grouped' && kind === undefined;
+  // Issue #1861: on the levels the shops are the first step, whichever is chosen at the top; a link that names a shop keeps to it.
+  const shops = useReportShops('retail.stock.read', steps && grouped && askedBranch === undefined);
+  const all = top.all || shops.every;
+  const branch = all ? undefined : (top.branchId ?? undefined);
+  const ready = (all || branch !== undefined) && from <= to;
+  const shown = withoutShop([...USAGE_ORDER], branch !== undefined || shops.passed);
+  // Only the level on screen: the explanation, the item search and the flat list are behind one small icon.
+  const plain = view.plain && grouped;
   const page = useInfiniteQuery({
     queryKey: ['retail', 'usage-history', from, to, branch ?? 'all', productId, kind ?? 'both'],
     queryFn: ({ pageParam, signal }) => retail.usageHistory({ from, to, ...(branch ? { branchId: branch } : {}), ...(productId ? { productId } : {}), ...(kind ? { kind } : {}), ...(pageParam ? { cursor: pageParam } : {}), signal }),
@@ -205,28 +247,40 @@ export function UsageHistoryPage() {
   // ADR-122: how far from the shop each entry was made, for the owner only (asked for the entries, not the lines).
   const usage = (m: StockMovement) => (m.source_type === 'retail.usage' ? (m.source_id ?? '') : '');
   const where = useEntryDistances('usage', items.map(usage), holds(me, ENTRY_LOCATION));
+  const takeDays = (range: { from: string; to: string }) => {
+    if (steps) return setStepped(range.from === '' && range.to === today ? null : { from: range.from, to: range.to });
+    setFrom(range.from);
+    setTo(range.to);
+    // Opened from a link (issue #798): the address follows the days chosen, so a reload keeps them and not the old ones.
+    if (linked) go('/staff/retail/usage-history', { from: range.from, to: range.to, ...(kindWord ? { kind: kindWord } : {}) }, true);
+  };
+  const itemSearchBox = (
+    <div data-tour="usage-history-filters">
+      <SearchBox id="usage-history-item-search" label="Item (start of a word in its name, or its code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
+      {itemSearch !== '' && (
+        <>
+          <label htmlFor="usage-history-item">Choose the item</label>
+          {/* empty: a filter of what the search found; Any of these is always there. */}
+          <select id="usage-history-item" value={productId} onChange={(e) => setProductId(e.target.value)}>
+            <option value="">Any of these</option>
+            {(products.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.description} ({p.code})</option>)}
+          </select>
+        </>
+      )}
+    </div>
+  );
   return (
     <Gate screen="stock" title="Past usage and damage">
-      <Hint>Every item taken out of stock as used in the shop or damaged. Choose the days, the branch at the top, or one item. An entry undone stays here marked Undone and counts in no total.</Hint>
-      <PageDays from={from} to={to} named="Last 30 days" tour="usage-history-days" onChange={(range) => {
-        setFrom(range.from);
-        setTo(range.to);
-        // Opened from a link (issue #798): the address follows the days chosen, so a reload keeps them and not the old ones.
-        if (asked.from !== undefined || asked.to !== undefined || asked.kind !== undefined) go('/staff/retail/usage-history', { from: range.from, to: range.to, ...(kindWord ? { kind: kindWord } : {}) }, true);
-      }} />
-      <div data-tour="usage-history-filters">
-        <SearchBox id="usage-history-item-search" label="Item (start of a word in its name, or its code)" search={itemBox} fetching={products.isPlaceholderData || products.isFetching} count={itemSearch !== '' && products.data ? products.data.length : undefined} />
-        {itemSearch !== '' && (
-          <>
-            <label htmlFor="usage-history-item">Choose the item</label>
-            {/* empty: a filter of what the search found; Any of these is always there. */}
-            <select id="usage-history-item" value={productId} onChange={(e) => setProductId(e.target.value)}>
-              <option value="">Any of these</option>
-              {(products.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.description} ({p.code})</option>)}
-            </select>
-          </>
-        )}
-      </div>
+      {!plain && <Hint>Every item taken out of stock as used in the shop or damaged. Choose the days, the branch at the top, or one item. An entry undone stays here marked Undone and counts in no total.</Hint>}
+      <PageDays from={from} to={to} named="Last 30 days" openStart={steps} bare={plain && from === '' && to === today} tour="usage-history-days" onChange={takeDays} />
+      {/* Issue #1873: one button with words beside the days, By shop (By year with one shop) on the days and By day on the steps, one tap each
+          way. One kind asked by a link is a list of its own, with its own way out. */}
+      {kind === undefined && <ReportTool><DaysOrSteps days={!steps} first={firstStep} onChange={choose} /></ReportTool>}
+      {/* On the steps the Show icon stays: the item search and the flat list have no other place there. */}
+      {plain ? (
+        <ListGroupBy<UsageLevel> label="Show" chain={shown} order={USAGE_ORDER} names={USAGE_NAMES} onChange={view.setChain} levels={false} before={<><ViewSwitch view={view.view} onChange={view.setView} />{itemSearchBox}</>} />
+      ) : itemSearchBox}
+      {plain && productId !== '' && <p className="hint">Only: {(products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch}</p>}
       {unknownBranch !== null && <p className="hint" data-testid="branch-not-yours">That branch cannot be opened here (it is closed, or not one you work at), so this is the branch you are using.</p>}
       {from > to && <p className="hint" role="status">The first day is after the last day. Choose the days again.</p>}
       {kind !== undefined && (
@@ -235,12 +289,12 @@ export function UsageHistoryPage() {
           <button type="button" className="btn-sm" onClick={() => { setKind(undefined); go('/staff/retail/usage-history', { from, to }, true); }}>Show used and damaged</button>
         </div>
       )}
-      {kind === undefined && <ViewSwitch view={view.view} onChange={view.setView} />}
+      {kind === undefined && !plain && <ViewSwitch view={view.view} onChange={view.setView} />}
       {/* Issue #1139: grouped is how the page opens (year, month, day, as All sales); the tour's list step points at either view. */}
       {grouped && ready && (
         <div data-tour="usage-history-list">
           <ListChain<UsageLevel, UsageSummaryGroup>
-            kind={usageKind({ productId })} filterKey={{ productId }} chain={shown} enabled={ready} view={view} rootLabel="Past usage and damage"
+            kind={usageKind({ productId, plain, cost: holds(me, PROFIT) })} filterKey={{ productId }} chain={shown} enabled={ready} view={view} rootLabel="Past usage and damage"
             range={{ from, to, ...(branch ? { branchId: branch } : {}) }}
             renderRows={(sel) => <UsageRows sel={sel} all={all} nameOf={nameOf} />}
           />
@@ -253,7 +307,7 @@ export function UsageHistoryPage() {
       {page.data && items.length === 0 && kind !== 'missing' && (
         <EmptyState
           text="Nothing was used or damaged in these dates."
-          action={canUse(me, 'usage') ? { label: 'Record usage or damage', to: '/staff/retail/usage' } : { label: 'Show the last year', onClick: () => { setFrom(lastDays(365, today).from); setTo(today); } }}
+          action={canUse(me, 'usage') ? { label: 'Record usage or damage', to: '/staff/retail/usage' } : { label: 'Show the last year', onClick: () => takeDays({ from: lastDays(365, today).from, to: today }) }}
         />
       )}
       <ul style={{ listStyle: 'none', padding: 0 }} data-tour="usage-history-list">
@@ -267,4 +321,4 @@ export function UsageHistoryPage() {
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/usage-history')({ component: UsageHistoryPage });
+export const Route = createLazyRoute('/staff/retail/usage-history')({ component: reportPage(UsageHistoryPage) });

@@ -237,10 +237,23 @@ export function fixDraftOf(item: OutboxItem): unknown {
   };
 }
 
+/** ADR-257 decision 9. */
+const MINUTES_BEHIND_MS = 60 * 60_000;
+/**
+ * The server refused the entry because the clock of the phone was behind, and the day it was made is also the day on which the phone was last online before it
+ * (fourth review of #1843). The clock was behind by at least the time between the two, so only when that is short was it most likely off by minutes, and that day a
+ * better guess than today. Hours between them are a phone that is a day behind (review of #1858). Nobody knows it, so the form asks to look at it.
+ */
+function minutesBehind(item: OutboxItem): boolean {
+  const asOf = Date.parse((item.entry?.body.offline as { online_as_of?: string } | undefined)?.online_as_of ?? '');
+  const made = Date.parse(item.occurredAt);
+  return made < asOf && asOf - made < MINUTES_BEHIND_MS && businessToday(new Date(made)) === businessToday(new Date(asOf));
+}
+
 const FORM_DAYS = ['date', 'transferDate', 'purchasedOn', 'paidOn'];
 /**
  * What Fix of `item` puts in its form, and what is known of its day (issue #1842). A day nobody chose is empty in the form: of an entry refused for its time, so it
- * is saved as one of today, as the server asks; any other stays on the day it has (`opened`). An older version did not keep whether the day was chosen: then
+ * is saved as one of today, as the server asks, unless the phone was only minutes behind (`minutesBehind`); any other stays on the day it has (`opened`). An older version did not keep whether the day was chosen: then
  * nobody chose one that was today on the phone as the entry was made, and any other stays, and the form asks to look at it (`askDay`). Payments always kept
  * a chosen day alone.
  */
@@ -255,6 +268,7 @@ export function fixOf(item: OutboxItem): { draft: unknown; day: { opened?: { at:
   const opened = { at: Date.now() };
   if (dayChosen === undefined) return { draft, day: refused && day ? { opened, askDay: day } : {} };
   if (dayChosen || !field || !day) return { draft, day: field ? { opened } : {} };
+  if (refused && onItsDay && day !== businessToday() && minutesBehind(item)) return { draft, day: { opened, askDay: day } };
   return { draft: { ...(draft as object), [field]: '' }, day: refused ? {} : { opened: { at: Date.parse(item.occurredAt), day } } };
 }
 

@@ -1,0 +1,6 @@
+{
+  "text": "Correct a purchase, write off a debt or use a name twice without typing a reason.",
+  "to": "/staff/retail/restocks",
+  "module": "retail",
+  "needs_any": ["retail.purchase.create", "retail.credit.write_off"]
+}

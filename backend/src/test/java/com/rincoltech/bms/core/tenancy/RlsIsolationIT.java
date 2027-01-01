@@ -858,6 +858,32 @@ public class RlsIsolationIT {
                         INSERT INTO lending_loan_request_blocks (id, tenant_id, phone_e164, blocked_by, blocked_at)
                         VALUES (?, ?, '+256700000008', ?, now())
                         """).params(UUID.randomUUID(), t.tenantId(), user).update();
+        // Agent banking: a line, a day, its morning count with the line's float, and money put in (migration V210,
+        // #1878).
+        // JUSTIFICATION-A3: five new tenant tables each need one factory row here
+        // (everyTenantOwnedTableHasAFactoryRow).
+        UUID agencyLine = UUID.randomUUID();
+        UUID agencyDay = UUID.randomUUID();
+        UUID agencyCount = UUID.randomUUID();
+        owner.sql("""
+                        INSERT INTO agency_lines (id, tenant_id, name, position, created_by, created_at)
+                        VALUES (?, ?, 'Test Bank A', 1, ?, now())
+                        """).params(agencyLine, t.tenantId(), user).update();
+        owner.sql("""
+                        INSERT INTO agency_days (id, tenant_id, branch_id, business_date, currency, opened_by, opened_at)
+                        VALUES (?, ?, ?, DATE '2026-02-17', 'UGX', ?, now())
+                        """).params(agencyDay, t.tenantId(), t.headOffice(), user).update();
+        owner.sql("""
+                        INSERT INTO agency_counts (id, tenant_id, day_id, kind, revision, cash_minor, counted_by, counted_at)
+                        VALUES (?, ?, ?, 'morning', 1, 10000, ?, now())
+                        """).params(agencyCount, t.tenantId(), agencyDay, user).update();
+        owner.sql("""
+                        INSERT INTO agency_count_floats (tenant_id, count_id, line_id, amount_minor) VALUES (?, ?, ?, 20000)
+                        """).params(t.tenantId(), agencyCount, agencyLine).update();
+        owner.sql("""
+                        INSERT INTO agency_movements (id, tenant_id, day_id, direction, amount_minor, purpose, made_by, made_at)
+                        VALUES (?, ?, ?, 'in', 5000, 'own_money', ?, now())
+                        """).params(UUID.randomUUID(), t.tenantId(), agencyDay, user).update();
         // A repayment brought in from a paper register (ADR-071, #466).
         owner.sql("""
                         INSERT INTO lending_brought_in_repayments (id, tenant_id, loan_id, line_no, value_date,

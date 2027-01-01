@@ -15,8 +15,10 @@ import { Covers } from '../covers';
 import { asOf } from '../covers-words';
 import { alreadyBankedLabel, bankingPrefill } from './banking-state';
 import { amountOrNull, clockTime, dateFields, flagWords, groupByShopMonth, voidOffered, warningWords, type BankingFlag } from './cash-state';
-import { cashExport, DateField, ImportedBadge, Saved, VoidRow, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
-import { CashRecords, useCashDays } from './cash-records';
+import { cashExport, DateField, ImportedBadge, Saved, VoidRow, Warnings, WindowFields, useEntryDate, useLeave, useLeftBox, useLinkedShop, useMayVoid, useReadScope, useSavedFor, useWindow } from './cash-ui';
+import { CashRecords, ONE_DAY, useCashDays, useCashScope } from './cash-records';
+import { useAddressValue } from '../../../app/back';
+import { reportPage } from './report-page';
 import { keepSent, sentAs } from '../../../api/sent-keys';
 import { SaveButton, SentEarlier, UnsureEntry, dayNote } from './clear-form';
 import { earlierCash } from './close-day-state';
@@ -261,17 +263,19 @@ export function BankingResult({ saved, shop = '' }: { saved: Banking; shop?: str
 export const bankingWarnings = (saved: Banking): string[] => (saved.warnings ?? []).map(warningWords).filter((w): w is string => w !== null);
 
 export function BankingRecords({ onVoided }: { onVoided?: (message: string) => void }) {
-  const scope = useReadScope();
+  const { scope, steps } = useCashScope('bankings');
   const days = useCashDays('bankings');
   const mayVoid = useMayVoid();
   const query = useQuery({
     queryKey: ['retail', 'bankings', scope, days.from, days.to],
     queryFn: () => retail.listBankings({ branchIds: scope, from: days.from, to: days.to, includeVoided: true }),
+    enabled: !steps,
   });
   return (
     <section aria-label="Banking records" data-tour="banking-records">
       <CashRecords
         query={query}
+        read={(at) => retail.listBankings({ branchIds: at.branchIds, from: at.from, to: at.to, includeVoided: true })}
         days={days}
         list="bankings"
         scope={scope}
@@ -317,7 +321,7 @@ export function BankingScreen() {
   );
 }
 
-export const Route = createLazyRoute('/staff/retail/banking')({ component: BankingScreen });
+export const Route = createLazyRoute('/staff/retail/banking')({ component: reportPage(BankingScreen) });
 
 /** Add banking (issue #1142, ADR-169): the form alone, then the done screen with Record another deposit and Done. */
 export function AddBankingScreen() {
@@ -455,8 +459,13 @@ export function BankingReportView({ days, current = true }: { days: BankingDay[]
 export function BankingReportScreen() {
   const { me } = useStaff();
   const today = useBusinessToday();
-  const scope = useReadScope();
-  const window = useWindow();
+  // A line of a Cash book day (issue #1870) names its day and shop: the report reads them, until the person chooses days or a shop.
+  const [day, setDay] = useAddressValue('day', '', (d) => d || null, (raw) => (ONE_DAY.test(raw) ? raw : undefined), false);
+  const linked = useLinkedShop();
+  const chosen = useReadScope();
+  const scope = linked ? [linked] : chosen;
+  const days = useWindow(30, day || undefined);
+  const window = { ...days, setFrom: (v: string) => { setDay(''); days.setFrom(v); }, setTo: (v: string) => { setDay(''); days.setTo(v); } };
   const report = useQuery({
     queryKey: ['retail', 'banking-report', scope, window.from, window.to],
     queryFn: () => retail.bankingReport({ branchIds: scope, ...window.query }),

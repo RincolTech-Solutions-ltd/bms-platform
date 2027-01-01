@@ -27,6 +27,7 @@ import org.springframework.stereotype.Component;
  * (1 to 24, default 4) and {@code slow_mover_min_sold} (units sold in 90 days, 0 to 1,000,000, default 0 meaning off),
  * and the business's low stock level {@code low_stock_level} (issue #1125, ADR-165: 0 to 100,000, default 10), and the
  * selling window of the low stock count {@code low_stock_selling_days} (issue #1289, ADR-203: 0 to 365, default 30, 0 off).
+ * How a dated report opens is each person's own tap on their phone (issue #1873, ADR-259 as amended), not a setting here.
  */
 @Component
 class RetailCapabilityGroup implements ModuleSettingsGroup {
@@ -182,6 +183,7 @@ class RetailCapabilityGroup implements ModuleSettingsGroup {
                         MAX_LOW_STOCK_SELLING_DAYS,
                         DEFAULT_LOW_STOCK_SELLING_DAYS));
         out.put(OTHER_SHOPS_STOCK, !Boolean.FALSE.equals(current.get(OTHER_SHOPS_STOCK)));
+        // Issue #1873: a reports_open stored before (ADR-259 as amended) is not carried over; nothing reads it.
         List<FieldProblem> problems = new ArrayList<>();
         proposed.forEach((key, value) -> {
             if (key.equals(OTHER_SHOPS_STOCK)) {

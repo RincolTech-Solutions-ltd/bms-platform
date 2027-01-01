@@ -9,7 +9,7 @@ import { LEVEL_NAMES, addLevel, dropLevel, droppedLevels, moveLevel, type ChainL
 // person moves a level up or down, takes it out, or puts it back; the choice is kept for them by the screen. Buttons
 // rather than dragging, so it works with a thumb on a phone and with a keyboard.
 
-export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: usualOrder = levels, onChange, names = LEVEL_NAMES as Record<string, string>, tour = 'sales-group-by', first, also }: {
+export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: usualOrder = levels, onChange, names = LEVEL_NAMES as Record<string, string>, tour = 'sales-group-by', first, also, icon = false }: {
   chain: L[];
   /** The levels this person may use, in the usual order. */
   levels: readonly L[];
@@ -21,6 +21,8 @@ export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: u
   tour?: string;
   /** The page's own way of listing, the first choice of the sheet (All sales' Day by day, issue #1509): one button on every width. */
   first?: { label: string; on: boolean; onPick: () => void };
+  /** Issue #1861: one small icon button, where the page shows nothing but the level. */
+  icon?: boolean;
   /** A second way of listing of the page's own, under the first (All sales' All items, issue #1616). */
   also?: { label: string; on: boolean; onPick: () => void };
 }) {
@@ -52,15 +54,24 @@ export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: u
     </>
   );
   // One tap chooses, and the full order is behind More choices (issue #1444): on a phone, and everywhere on a page with a way of its own.
-  if (phone || first) {
+  if (phone || first || also || icon) {
     const by = chain.map((l) => (names[l] ?? l).toLowerCase());
-    const now = first ? (first.on ? first.label : also?.on ? also.label : byWords(names[chain[0] ?? ''] ?? '')) : `Group by ${by.slice(0, 2).join(', then ')}`;
+    const order = by.slice(0, 2).join(', then ');
+    const now = first ? (first.on ? first.label : also?.on ? also.label : byWords(names[chain[0] ?? ''] ?? '')) : also?.on ? also.label : `Group by ${order}`;
+    // Issue #1873: behind Filter the button names what it holds, as the one with a way of the page's own did.
+    const said = `Group by: ${first || also?.on ? now : order}`;
     return (
       <>
-        <button type="button" className="btn-ghost pick-menu" aria-haspopup="dialog" aria-label={first ? `Group by: ${now}` : undefined} data-tour={tour} onClick={() => setOpen(true)}>
-          <span>{now}</span>
-          {icons.chevron}
-        </button>
+        {icon ? (
+          <button type="button" className="btn-ghost report-tool" aria-haspopup="dialog" aria-label={first ? `Group by: ${now}` : now} title="Group by" data-tour={tour} onClick={() => setOpen(true)}>
+            {icons.groupBy}
+          </button>
+        ) : (
+          <button type="button" className="btn-ghost pick-menu" aria-haspopup="dialog" aria-label={said} data-tour={tour} onClick={() => setOpen(true)}>
+            <span>{now}</span>
+            {icons.chevron}
+          </button>
+        )}
         <Sheet open={open} onClose={() => setOpen(false)} title="Group by">
           <GroupPick
             chain={chain} levels={levels} usual={usualOrder} names={names} onPick={(next) => { setOpen(false); onChange(next); }}

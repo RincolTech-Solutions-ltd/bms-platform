@@ -1,3 +1,4 @@
+import { LineTable } from '../../../app/ui/LineTable';
 import { HowPaid, MONEY_WAYS } from '../../../app/ui/HowPaid';
 import { qtyWords } from './units-state';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,11 +14,12 @@ import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { EmptyState, Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { ClearForm, SentEarlier } from './clear-form';
-import { newIdempotencyKey, usePersistedDraft } from './idempotency';
+import { CheckDay } from './cash-ui';
+import { newIdempotencyKey, useDayDraft } from './idempotency';
 import { showDate } from './maths';
 import {
   SOURCES, blankDeliver, blankOrder, buildDeliverRequest, buildOrderRequest, deliverFigures, deliverProblem, feeOf, isOpen, itemsTotal,
-  lookupKey, nextSteps, notedTyped, orderProblem, PAY_CHOICES, payChoicesFor, pricingProblem, sourceLabel, stepOf, type DeliverForm, type OrderDraft,
+  lookupKey, nextSteps, notedTyped, orderProblem, PAY_CHOICES, payChoicesFor, pricingProblem, sourceLabel, stepOf, type DeliverForm, type OrderDraft, NO_DAY,
 } from './orders-state';
 import { PRICE_OVERRIDE, UNITS, capabilityOn, holdsAt } from './permissions';
 import { totalInstead, useOrderPrices } from './order-prices';
@@ -39,6 +41,7 @@ import { Figures } from '../../../app/ui/Figures';
 import { DateField } from '../../../app/ui/DateField';
 import { Amounts } from '../../../components/Amounts';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
+import { useOnTime } from '../../../app/ui/useOnTime';
 import { useLateWords, useTypedBox } from '../../../app/ui/late-words';
 
 // Customer orders with delivery (issue #385, ADR-052): orders that come by WhatsApp, Instagram, Facebook, a phone call or at the
@@ -80,7 +83,11 @@ export function DeliverPanel({ order, onDone }: { order: Order; onDone: (d: Deli
   return (
     <fieldset data-testid="deliver-panel" {...typed.on}>
       <legend>Delivered</legend>
-      <p className="hint">Items <Amounts>{money(order.items_total_minor ?? 0)}</Amounts> and delivery <Amounts>{money(order.delivery_fee_minor ?? 0)}</Amounts>: <strong><Amounts>{money(order.total_minor ?? 0)}</Amounts></strong></p>
+      <Figures rows={[
+        { label: 'Items', value: money(order.items_total_minor ?? 0) },
+        { label: 'Delivery', value: money(order.delivery_fee_minor ?? 0) },
+        { label: 'Total', value: money(order.total_minor ?? 0), strong: true },
+      ]} />
       <HowPaid id={`pay-${order.id}`} ways={payChoicesFor(order)} value={form.choice} onChange={(choice) => setForm({ ...form, choice })} />
       <p className="hint" role="status">{PAY_CHOICES.find((c) => c.value === form.choice)?.label}.</p>
       {(form.choice === 'part' || form.choice === 'account') && (
@@ -217,12 +224,23 @@ export function OrderSummary({ order, branchName }: { order: Order; branchName?:
         {order.delivered_by ? `, taken by ${order.delivered_by}` : ''}
         {branchName ? <>, from <BranchLink branchId={order.branch_id}>{branchName}</BranchLink></> : ''}
       </p>
-      <ul style={{ listStyle: 'none', padding: 0 }}>
-        {(order.lines ?? []).map((l) => (
-          <li key={l.line_no} className="hint">{qtyWords(l.qty ?? '0', l.unit)} <ItemLink productId={l.product_id}>{l.description}</ItemLink> at <Amounts>{money(l.unit_price_minor ?? 0)}</Amounts> = <Amounts>{money(l.line_total_minor ?? 0)}</Amounts></li>
-        ))}
-      </ul>
-      <p className="hint">Items <Amounts>{money(order.items_total_minor ?? 0)}</Amounts>, delivery <Amounts>{money(order.delivery_fee_minor ?? 0)}</Amounts>, <strong>total <Amounts>{money(order.total_minor ?? 0)}</Amounts></strong></p>
+      <div className="table-wrap" tabIndex={0}>
+        <LineTable
+          rows={order.lines ?? []}
+          keyOf={(l, i) => l.line_no ?? i}
+          columns={[
+            { head: 'Item', is: 'item', cell: (l) => <ItemLink productId={l.product_id}>{l.description}</ItemLink> },
+            { head: 'Qty', is: 'qty', cell: (l) => qtyWords(l.qty ?? '0', l.unit) },
+            { head: 'Price', is: 'price', cell: (l) => money(l.unit_price_minor ?? 0) },
+            { head: 'Total', is: 'total', cell: (l) => money(l.line_total_minor ?? 0) },
+          ]}
+        />
+      </div>
+      <Figures rows={[
+        { label: 'Items', value: money(order.items_total_minor ?? 0) },
+        { label: 'Delivery', value: money(order.delivery_fee_minor ?? 0) },
+        { label: 'Total', value: money(order.total_minor ?? 0), strong: true },
+      ]} />
       {order.notes && <p className="hint">{order.notes}</p>}
       {order.status === 'delivered' && <p className="hint">Delivered {showDate(order.delivered_on)}, sale <SaleLink saleId={order.sale_id}>{order.sale_no}</SaleLink></p>}
       {order.sale_voided && <p className="hint">The sale was voided, and its delivery fee with it.</p>}
@@ -247,7 +265,8 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
   const { me } = useStaff();
   const delivering = (useContext(Delivering)?.id ?? null) !== null;
   const today = useBusinessToday();
-  const { key, draft, setDraft, finish, discard } = usePersistedDraft<OrderDraft>(`order:${me.user_id ?? ''}:${branchId}`, blankOrder(branchId, today));
+  const { key, draft: typed, setDraft, finish, discard, sending, filled, chooseDay, dayNow, askDay } = useDayDraft<'deliveryDate', OrderDraft>(`order:${me.user_id ?? ''}:${branchId}`, 'deliveryDate', blankOrder(branchId, ''), undefined, { none: NO_DAY });
+  const draft = filled(typed);
   const unitsOn = capabilityOn(me, 'retail', UNITS);
   const phoneKey = lookupKey(draft.phone);
   const found = useQuery({
@@ -261,14 +280,18 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
   const prices = useOrderPrices(branchId, draft.customerId, lines);
   const reasonsAsked = useChangeReasons();
   const shown: OrderDraft = { ...draft, lines: pricedLines(lines, prices.pricing?.resolved) };
-  const save = useMutation({
-    mutationFn: () => retailOrders.create(buildOrderRequest(shown, prices.pricing, prices.unpriced), key),
+  const what = 'The new order';
+  const save = useOnTime(useMutation({
+    mutationFn: () => {
+      sending();
+      return retailOrders.create(buildOrderRequest(shown, prices.pricing, prices.unpriced), key);
+    },
     onSuccess: (o) => {
       finish();
       onSaved(o);
     },
-    meta: { success: (o: Order) => (o.order_no ? `Order ${o.order_no} saved` : 'Order saved'), what: 'The new order', key },
-  });
+    meta: { success: (o: Order) => (o.order_no ? `Order ${o.order_no} saved` : 'Order saved'), what, key },
+  }), { blocked: () => problem !== null, dayNow, what });
   const newCustomers = useNewCustomers(key);
   const update = (patch: Partial<OrderDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const setLine = (i: number, patch: { qty?: string; price?: string; typed?: boolean; reason?: string }) => setDraft((d) => ({ ...d, lines: d.lines.map((l, n) => (n === i ? { ...l, ...patch } : l)) }));
@@ -353,7 +376,8 @@ export function OrderForm({ branchId, onSaved }: { branchId: string; onSaved: (o
         <legend>Delivery</legend>
         <label htmlFor="order-place">Deliver to (leave empty if the customer collects at the shop)</label>
         <input id="order-place" value={draft.place} maxLength={300} onChange={(e) => update({ place: e.target.value })} />
-        <DateField id="order-date" label="Delivery day" min={today} value={draft.deliveryDate} onChange={(deliveryDate) => update({ deliveryDate })} />
+        <DateField id="order-date" label="Delivery day" min={today} value={draft.deliveryDate} onChange={chooseDay} />
+        {askDay && <CheckDay day={draft.deliveryDate} words="The delivery is on" />}
         <label htmlFor="order-fee">Delivery fee (paid when the goods arrive)</label>
         <MoneyAmountInput id="order-fee" value={draft.fee} onChange={(v) => update({ fee: v })} />
         <label htmlFor="order-notes">Notes (optional, for example the colour or the time)</label>

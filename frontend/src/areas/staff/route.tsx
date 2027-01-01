@@ -40,6 +40,7 @@ import { StaffContext, useOptionalStaff } from './context';
 import { FeatureSearch } from './feature-search';
 import { ListBack, PageMenu, useListBar } from './page-menu';
 import { PlanNotice } from './plan';
+import { useAgencyOn } from './agency/state';
 import { FOOT_LINKS, helpLink, roleOf, staffMenu, useMenuCounts } from './menu';
 import { litRow } from './page-home';
 import { useSells } from './retail/nav';
@@ -519,7 +520,8 @@ function useStaffGroups(me: Me) {
   const sells = useSells(me);
   const counts = useMenuCounts(me);
   const ask = useAskEnabled();
-  return staffMenu(me, { sells, counts, ask });
+  const agency = useAgencyOn(me);
+  return staffMenu(me, { sells, counts, ask, agency });
 }
 
 /** The one row that is lit on the page on screen (page-home.ts, issue #1505): detail pages light the row they belong to. */

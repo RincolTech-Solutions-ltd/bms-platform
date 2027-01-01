@@ -105,7 +105,7 @@ describe('a shop outside me.branches (issue #1582)', () => {
       } as never;
     });
     show(<ValuationPage />);
-    const toggle = await screen.findByRole('checkbox', { name: /Show closed shops/ });
+    const toggle = await screen.findByRole('switch', { name: /Show closed shops/ });
     expect(asked).toEqual([false]);
     expect((toggle as HTMLInputElement).checked).toBe(false);
     expect(toggle.closest('label')?.textContent).toContain('1 closed shop with stock left out');
@@ -124,7 +124,7 @@ describe('a shop outside me.branches (issue #1582)', () => {
     vi.spyOn(retail, 'valuation').mockResolvedValue({ as_of: today, currency: 'UGX', ...totals, categories: [], rows: [], branches: [openLine], closed_branches: 0 } as never);
     show(<ValuationPage />);
     await screen.findByRole('heading', { name: 'By branch' });
-    expect(screen.queryByRole('checkbox', { name: /Show closed shops/ })).toBeNull();
+    expect(screen.queryByRole('switch', { name: /Show closed shops/ })).toBeNull();
   });
 
   it('Export of Stock value holds the closed shops only while they are shown, and says which it holds', async () => {
@@ -132,7 +132,7 @@ describe('a shop outside me.branches (issue #1582)', () => {
     vi.spyOn(retail, 'valuation').mockImplementation(async ({ includeClosed }) => ({ as_of: today, currency: 'UGX', ...totals, categories: [], rows: [], branches: [line], closed_branches: includeClosed ? 0 : 1 }) as never);
     const create = vi.spyOn(exportsClient, 'create').mockRejectedValue(new Error('stop here'));
     show(<ValuationPage />);
-    const toggle = await screen.findByRole('checkbox', { name: /Show closed shops/ });
+    const toggle = await screen.findByRole('switch', { name: /Show closed shops/ });
     fireEvent.click(screen.getByRole('button', { name: 'Export' }));
     expect(await screen.findByText(/without closed shops/)).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: /Excel/ }));

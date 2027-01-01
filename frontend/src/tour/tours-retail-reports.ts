@@ -89,12 +89,13 @@ export const usageHistoryPage: Tour = {
   // (issue #1159, review of #1162). Version 4: the branch is chosen in the one place every page has it (issue #1505).
   // Version 5: the days are one button beside the title (issue #1507).
   // Version 6: up to 31 days are listed themselves, with no year and month first (issue #1837).
-  version: 6,
+  // Version 7: says no days it opens on, since the business chooses how its reports open (issue #1861).
+  version: 7,
   audience: (me) => held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/usage-history',
   steps: [
-    retail({ id: 'days', target: 'usage-history-days', title: 'Pick the days', body: 'It opens on the last 30 days. Tap here to choose other days.' }),
+    retail({ id: 'days', target: 'usage-history-days', title: 'Pick the days', body: 'Tap here to choose the days.' }),
     retail({ id: 'filters', target: 'usage-history-filters', title: 'Find the record', body: 'Type the start of a word in an item name to see only that item. The branch at the top picks the shop.' }),
     retail({ id: 'list', target: 'usage-history-list', title: 'What was taken out', body: 'Tap a day, then the category and the item. With more than 31 days you choose the year and the month first. Each line says the item, how many, the day and the reason. Choose Flat list to see every line, newest first.' }),
   ],

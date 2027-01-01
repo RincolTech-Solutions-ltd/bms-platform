@@ -102,6 +102,17 @@ const staffApprovalsRoute = createRoute({ getParentRoute: () => staffRoute, path
   screenFile(() => import('../areas/staff/approvals')).then((m) => m.Route),
 );
 
+const staffMyRequestsRoute = createRoute({ getParentRoute: () => staffRoute, path: '/my-requests', staticData: { crumb: 'My requests' } }).lazy(() =>
+  screenFile(() => import('../areas/staff/my-requests')).then((m) => m.Route),
+);
+
+// Agent banking and mobile money (issue #1878, ADR-260): Today, the lines, the days and one day.
+const agencyScreen = <P extends string>(path: P, crumb: string) => createRoute({ getParentRoute: () => staffRoute, path, staticData: { crumb } });
+const staffAgencyRoute = agencyScreen('/agency', 'Agent banking').lazy(() => screenFile(() => import('../areas/staff/agency/today')).then((m) => m.Route));
+const staffAgencyLinesRoute = agencyScreen('/agency/lines', 'Banks and networks').lazy(() => screenFile(() => import('../areas/staff/agency/lines')).then((m) => m.Route));
+const staffAgencyDaysRoute = agencyScreen('/agency/days', 'Agent banking days').lazy(() => screenFile(() => import('../areas/staff/agency/days')).then((m) => m.Route));
+const staffAgencyDayRoute = agencyScreen('/agency/days/$dayId', 'Agent banking day').lazy(() => screenFile(() => import('../areas/staff/agency/days')).then((m) => m.DayRoute));
+
 const staffSetupRoute = createRoute({ getParentRoute: () => staffRoute, path: '/setup', staticData: { crumb: 'Business set-up' } }).lazy(() =>
   screenFile(() => import('../areas/staff/setup')).then((m) => m.Route),
 );
@@ -555,7 +566,7 @@ export const router = createRouter({
     forgotPasswordRoute,
     resetPasswordRoute,
     acceptInvitationRoute,
-    staffRoute.addChildren([staffHomeRoute, staffMoneyRoute, staffMoreRoute, staffKitRoute, staffApprovalsRoute, staffSetupRoute, staffBranchesRoute, staffTwoStepPolicyRoute, staffApprovalRulesRoute, staffBusinessNotificationsRoute, staffBillingRoute, staffCloseRoute, staffReferralsRoute, staffImportsSignOffRoute, staffImportRunsRoute, staffImportRunRoute, staffImportProblemsRoute, staffOwnTwoStepRoute, staffRetailRoute.addChildren([
+    staffRoute.addChildren([staffHomeRoute, staffMoneyRoute, staffMoreRoute, staffKitRoute, staffApprovalsRoute, staffMyRequestsRoute, staffAgencyRoute, staffAgencyLinesRoute, staffAgencyDaysRoute, staffAgencyDayRoute, staffSetupRoute, staffBranchesRoute, staffTwoStepPolicyRoute, staffApprovalRulesRoute, staffBusinessNotificationsRoute, staffBillingRoute, staffCloseRoute, staffReferralsRoute, staffImportsSignOffRoute, staffImportRunsRoute, staffImportRunRoute, staffImportProblemsRoute, staffOwnTwoStepRoute, staffRetailRoute.addChildren([
         retailHomeRoute,
         retailSaleRoute,
         retailCreditSalesRoute,

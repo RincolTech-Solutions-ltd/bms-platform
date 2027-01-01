@@ -4,8 +4,8 @@ import { openLayout, settle } from './open';
 
 // All sales as a bare AppSheet list (issue #1060) in a real browser, on a small phone 360 wide and 640 high: the list is
 // the first thing on the screen, so its first row (All) and the first shop are visible without scrolling, the filters
-// stay behind the closed Filter sheet, and each row is the catalogue's ListRow (issue #1062): the name on the left, the
-// count in small grey text under it and ONE amount on the right, at least 56px, the page never scrolling sideways. Down at
+// stay behind the closed Filter sheet, and each row is the catalogue's ListRow (issue #1062): the name on the left and ONE
+// amount on the right (the steps say no count, issue #1873), at least 56px, the page never scrolling sideways. Down at
 // the items of a day, an item with a 60 character name shows the whole name and its amount without overlap, with the All
 // row visible without scrolling. The page is layout/sales-bare-list.html.
 
@@ -32,6 +32,41 @@ async function open(width: number, height: number): Promise<Page> {
   return page;
 }
 
+// JUSTIFICATION-A3: the layout test issue #1873 asks for; a test only, on the fixture that already draws All sales on a phone.
+// Issue #1873: one button with words, By day on the steps where the icon stood and By shop on the days where Day by day stood, inside
+// the phone at 360px and with large text, never a two-word switch, and the page never wider than the phone.
+describe.each([[360, '100%'], [360, '200%']])('By day and By shop on a phone %ipx wide, text at %s (#1873)', (width, text) => {
+  it('stands inside the phone on both views, with no arrow', async () => {
+    const page = await open(width, 640);
+    await page.addStyleTag({ content: `html { font-size: ${text}; }` });
+    // The button's name starts with its words and says what it does (review of #1880).
+    const box = async (name: RegExp) => page.getByRole('button', { name }).evaluate((b) => {
+      const r = b.getBoundingClientRect();
+      return { left: r.left, right: r.right, arrow: b.querySelector('svg') !== null };
+    });
+    const title = async () => page.locator('.page-title > h1').evaluate((h) => {
+      const r = h.getBoundingClientRect();
+      return { left: r.left, right: r.right };
+    });
+    const steps = await box(/^By day:/);
+    expect(steps.left, 'inside the phone').toBeGreaterThanOrEqual(0);
+    expect(steps.right, 'inside the phone').toBeLessThanOrEqual(width);
+    expect(steps.arrow, 'no small arrow').toBe(false);
+    expect((await title()).right, 'the title stays inside the phone').toBeLessThanOrEqual(width);
+    await page.getByRole('button', { name: /^By day:/ }).click();
+    await page.locator('.key-figure').waitFor();
+    const days = await box(/^By shop:/);
+    expect(days.left, 'inside the phone').toBeGreaterThanOrEqual(0);
+    expect(days.right, 'inside the phone').toBeLessThanOrEqual(width);
+    const head = await title();
+    expect(head.left, 'the title is not pushed off').toBeGreaterThanOrEqual(0);
+    expect(head.right, 'the title is not pushed off').toBeLessThanOrEqual(width);
+    expect(await page.getByRole('radio', { name: 'By day' }).count(), 'no two-word switch').toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'the page never scrolls sideways').toBeLessThanOrEqual(width);
+    await page.close();
+  });
+});
+
 describe.each([[360, 640], [412, 732]])('All sales on a phone %ipx wide and %ipx high (#1060)', (width, height) => {
   it('shows the first row without scrolling, with the filters closed', async () => {
     const page = await open(width, height);
@@ -53,19 +88,19 @@ describe.each([[360, 640], [412, 732]])('All sales on a phone %ipx wide and %ipx
     await page.close();
   });
 
-  it('draws each row as the name, the count in small grey text under it and one amount on the right, 56px high', async () => {
+  // Issue #1873: the steps are added up on the server and say no count; a row is its name and its amount.
+  it('draws each row as the name and one amount on the right, no count under it, 56px high', async () => {
     const page = await open(width, height);
     const rows = await page.locator('.rt-drill-list .list-row').evaluateAll((els) =>
       els.map((el) => {
         const box = el.getBoundingClientRect();
         const title = el.querySelector('.list-row-title')?.getBoundingClientRect();
-        const meta = el.querySelector<HTMLElement>('.list-row-meta');
         const totals = el.querySelectorAll<HTMLElement>('.list-row-amount');
         const total = totals[0]?.getBoundingClientRect();
         return {
           height: box.height, right: box.right, amounts: totals.length, text: el.textContent ?? '',
-          metaBelowTitle: meta && title ? meta.getBoundingClientRect().top >= title.bottom - 1 : false,
-          metaSmall: meta ? parseFloat(getComputedStyle(meta).fontSize) < parseFloat(getComputedStyle(el).fontSize) : false,
+          named: title !== undefined && title.width > 0,
+          meta: el.querySelectorAll('.list-row-meta').length,
           totalRight: total && title ? total.left >= title.left : false,
           totalInside: total ? total.right <= box.right + 0.5 : false,
         };
@@ -76,8 +111,8 @@ describe.each([[360, 640], [412, 732]])('All sales on a phone %ipx wide and %ipx
       expect(r.height, 'at least 56px, as the catalogue').toBeGreaterThanOrEqual(56);
       expect(r.right, 'inside the phone').toBeLessThanOrEqual(width);
       expect(r.amounts, 'one amount per row').toBe(1);
-      expect(r.metaBelowTitle, 'the count sits under the name').toBe(true);
-      expect(r.metaSmall, 'the count is in small text').toBe(true);
+      expect(r.named, 'the row has its name').toBe(true);
+      expect(r.meta, 'no count under the name on the steps').toBe(0);
       expect(r.totalRight, 'the amount is on the right').toBe(true);
       expect(r.totalInside, 'the amount stays inside the row').toBe(true);
       expect(r.text, 'no sentence of figures').not.toContain('profit');

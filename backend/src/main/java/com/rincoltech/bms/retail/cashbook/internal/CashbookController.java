@@ -13,6 +13,7 @@ import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.BankingPage;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.BankingReport;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.BankingRequest;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.CashDailyReport;
+import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.CashSteps;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.Expense;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.ExpensePage;
 import com.rincoltech.bms.retail.cashbook.internal.CashbookApi.ExpenseReport;
@@ -73,6 +74,7 @@ class CashbookController {
     private final AdvanceService advances;
     private final CashReportsService reports;
     private final CashGapService gaps;
+    private final CashStepsService steps;
 
     CashbookController(
             SavingsService savings,
@@ -80,13 +82,15 @@ class CashbookController {
             ExpenseService expenses,
             AdvanceService advances,
             CashReportsService reports,
-            CashGapService gaps) {
+            CashGapService gaps,
+            CashStepsService steps) {
         this.savings = savings;
         this.banking = banking;
         this.expenses = expenses;
         this.advances = advances;
         this.reports = reports;
         this.gaps = gaps;
+        this.steps = steps;
     }
 
     /**
@@ -330,7 +334,8 @@ class CashbookController {
             summary = "Expenses, newest first",
             operationId = "listRetailExpenses",
             description =
-                    "ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied")
+                    "cash_only keeps the expenses paid from the drawer, as the Cash book counts them (issue #1870)."
+                            + " ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied")
     ExpensePage listExpenses(
             @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,
             @RequestParam(name = "from", required = false) LocalDate from,
@@ -338,9 +343,10 @@ class CashbookController {
             @RequestParam(name = "category_id", required = false) UUID categoryId,
             @RequestParam(name = "item_id", required = false) UUID itemId,
             @RequestParam(name = "include_voided", required = false, defaultValue = "false") boolean includeVoided,
+            @RequestParam(name = "cash_only", required = false, defaultValue = "false") boolean cashOnly,
             @RequestParam(name = "limit", required = false) Integer limit,
             @RequestParam(name = "cursor", required = false) String cursor) {
-        return expenses.list(branchIds, from, to, categoryId, itemId, includeVoided, limit, cursor);
+        return expenses.list(branchIds, from, to, categoryId, itemId, includeVoided, cashOnly, limit, cursor);
     }
 
     @PostMapping("/expenses/{expense_id}/void")
@@ -445,7 +451,8 @@ class CashbookController {
                     "Every repayment of the advances, newest entered first, with the advance and who repaid (issue #1277)",
             operationId = "listRetailRepayments",
             description =
-                    "Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's."
+                    "Dated by paid_on (from and to); voided repayments are listed and marked. cash_only keeps the repayments in"
+                            + " cash, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's."
                             + " Besides the permission of the route the caller needs retail.till.close (Can close the till and do the"
                             + " banking), else 403 permission_denied")
     RepaymentPage listRepayments(
@@ -453,9 +460,10 @@ class CashbookController {
             @RequestParam(name = "party_id", required = false) UUID partyId,
             @RequestParam(name = "from", required = false) LocalDate from,
             @RequestParam(name = "to", required = false) LocalDate to,
+            @RequestParam(name = "cash_only", required = false, defaultValue = "false") boolean cashOnly,
             @RequestParam(name = "limit", required = false) Integer limit,
             @RequestParam(name = "cursor", required = false) String cursor) {
-        return advances.listRepayments(branchIds, partyId, from, to, limit, cursor);
+        return advances.listRepayments(branchIds, partyId, from, to, cashOnly, limit, cursor);
     }
 
     @PostMapping("/advances/{advance_id}/void")
@@ -569,6 +577,37 @@ class CashbookController {
             @RequestParam(name = "group_by", required = false) String groupBy,
             @RequestParam(name = "include_voided", required = false, defaultValue = "false") boolean includeVoided) {
         return reports.expenses(branchIds, from, to, groupBy, includeVoided);
+    }
+
+    // JUSTIFICATION-A3: the new route of issue #1868; no cash book route adds up one step of a list.
+    @GetMapping("/reports/cash/steps")
+    @RequiresPermission("retail.cashbook.read")
+    @Operation(
+            summary =
+                    "One step of a cash list opened by its levels, each row with what it comes to (issue #1868, FR-RET-158)",
+            operationId = "getRetailCashSteps",
+            description =
+                    "list is expenses, savings, bankings, withdrawals, advances or repayments (dated by paid_on, under the"
+                            + " person who repaid); level is branch, person (who entered the record), year, month or day, and category or"
+                            + " item for expenses. branch_id, from, to, category_id, item_id and person_id are what was opened above; the"
+                            + " nil id opens the records that name none. cash_only keeps the expenses paid from the drawer or the"
+                            + " repayments in cash, as the Cash book counts them (issue #1870); another list with it is a field"
+                            + " problem. Voided records are counted apart and in no total; a savings row"
+                            + " has no total where the caller may not see one of its amounts (ADR-115). ADR-055: the cash book is the"
+                            + " till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do"
+                            + " the banking), else 403 permission_denied")
+    CashSteps steps(
+            @RequestParam(name = "list") String list,
+            @RequestParam(name = "level") String level,
+            @RequestParam(name = "branch_id", required = false) List<UUID> branchIds,
+            @RequestParam(name = "from", required = false) LocalDate from,
+            @RequestParam(name = "to", required = false) LocalDate to,
+            @RequestParam(name = "category_id", required = false) UUID categoryId,
+            @RequestParam(name = "item_id", required = false) UUID itemId,
+            @RequestParam(name = "person_id", required = false) UUID personId,
+            @RequestParam(name = "cash_only", required = false, defaultValue = "false") boolean cashOnly) {
+        return steps.steps(
+                list, level, branchIds, from, to, new CashStepsService.Opened(categoryId, itemId, personId, cashOnly));
     }
 
     @GetMapping("/reports/cash/savings")

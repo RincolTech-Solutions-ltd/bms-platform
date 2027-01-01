@@ -15,6 +15,32 @@
       "capabilities": []
     },
     {
+      "path": "/staff/agency",
+      "label": "Agent banking",
+      "hint": "Bank and mobile money floats, counted morning and evening",
+      "words": [
+        "agent banking",
+        "bank agent",
+        "float",
+        "mobile money",
+        "mobile money agent",
+        "agent float",
+        "deposits and withdrawals",
+        "cash and float",
+        "short",
+        "over",
+        "commission",
+        "morning count",
+        "evening count"
+      ],
+      "needs": [
+        "core.agency.count",
+        "core.agency.read_all"
+      ],
+      "modules": [],
+      "capabilities": []
+    },
+    {
       "path": "/staff/approvals",
       "label": "Approvals",
       "hint": "",
@@ -1528,6 +1554,28 @@
         "retail.till.close",
         "retail.usage.report",
         "retail.withdrawal.record"
+      ],
+      "modules": [
+        "retail"
+      ],
+      "capabilities": []
+    },
+    {
+      "path": "/staff/retail/settings#minimum-profit",
+      "label": "Minimum profit by cost",
+      "hint": "The least a sale may bring, by what the item cost",
+      "words": [
+        "minimum price",
+        "lowest price",
+        "least price",
+        "least profit",
+        "smallest profit",
+        "price floor",
+        "too low"
+      ],
+      "needs": [
+        "core.settings.manage",
+        "retail.price.edit"
       ],
       "modules": [
         "retail"

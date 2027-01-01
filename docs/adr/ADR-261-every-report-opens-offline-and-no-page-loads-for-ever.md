@@ -1,4 +1,4 @@
-# ADR-260: Every report opens offline, and no page loads for ever
+# ADR-261: Every report opens offline, and no page loads for ever
 
 ## Status
 
@@ -35,7 +35,9 @@ decision 13), so only the phone stood in the way.
    area sets, so a page cannot forget it. A page the phone keeps says "There is no internet, and this is not saved on this phone yet. Open it once
    with internet and it is here next time."; any other "There is no internet, and this is not kept on this phone. It opens when you are back
    online."; the other parts of the same page "Not on this phone yet." While the phone's own copy is still being read it says Loading.
-   `no-endless-loading.dom.test.tsx` opens every retail route of the app's own route table with nothing kept, for an owner and a seller.
+   `no-endless-loading.dom.test.tsx` opens every retail and agent banking route of the app's own route table with nothing kept, for an owner
+   and a seller. Agent banking stays online only and keeps nothing on the phone (ADR-260 decision 9): its pages say that it needs the internet, or
+   the second sentence above, never a blank page.
 6. **The date box stays.** Banking, Withdrawals, Advances, Repayments, Buy stock and Move stock show offline the date box they show online, to the
    same people (`retail.entry.backdate`). An earlier day asks for its reason before it is saved, and goes with it in the outbox; the server judges it
    as chosen online. A day with no reason is not sent, and the entry is of the day it was made, as before. Who may not choose sees no box.
@@ -44,7 +46,9 @@ decision 13), so only the phone stood in the way.
    newest of those: the days button says them ("1 to 30 Nov", or "Last month"), and the line at the top says "Saved at 30 Nov 2026 18:05, you are
    offline. This shows 1 Nov to 30 Nov 2026 as it was then, not this month, which is not on this phone." Periods are never mixed: older days are
    taken only when every read of the page that carries the chosen days has a copy of the same older days; a read not yet switched on (Explain this
-   before its tap) does not count. Days picked by hand are a choice of those exact days and never move. Back online, the choice comes back and is
+   before its tap) does not count. Days picked by hand are a choice of those exact days and never move. Only the choice the page opened with moves:
+   a choice the person taps while offline is their own, and its page says that it needs the internet, never the days seen before (issue #1749,
+   `sales-chain.dom.test.tsx`). Back online, the choice comes back and is
    read again. The days button (`usePeriodButton`) does it, so every dated report has it by itself (`offline/older-period.ts`). Nothing new is kept:
    the copy is the person's own, under ADR-116.
 8. **One note about the internet on a page.** A page can hold several notes that each open by saying the phone is offline: a form's own note, the

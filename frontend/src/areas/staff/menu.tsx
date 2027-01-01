@@ -3,6 +3,7 @@ import type { Me } from '../../api/client';
 import { NewBadge } from '../../app/ui/NewBadge';
 import { icons } from '../../components/icons';
 import type { MenuGroup, MenuLink, MenuSection } from '../../components/side-menu';
+import { agencyLink } from './agency/state';
 import { useOptionalStaff } from './context';
 import { YOUR_DATA } from './export-notice';
 import { homeParts, homeSummaryQuery } from './home-cards';
@@ -67,7 +68,8 @@ const count = (n: number | undefined, words = '') => (n && n > 0 ? `${n > 99 ? '
  * The menu's groups for the session, in order; a group the session has nothing in is left out by the menu. `sells` is useSells
  * (false while every branch the session may sell at is a store), `counts` the figures of useMenuCounts and `ask` useAskEnabled.
  */
-export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: boolean; counts?: MenuCounts; ask?: boolean }): MenuGroup[] {
+export function staffMenu(me: Me, { sells, counts = {}, ask = false, agency = false }: { sells: boolean; counts?: MenuCounts; ask?: boolean; /** useAgencyOn: a bank or network is in use. */ agency?: boolean }): MenuGroup[] {
+  const agencyRow = agencyLink(me, agency);
   const permissions = me.permissions ?? [];
   const retail = showRetail(me);
   // Reports is the shop's page of figures and every shop page; a lending business without the shop has its own Reports page, which
@@ -86,6 +88,8 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
         sells && shopRow(me, 'sale', ['sale']),
         shopRow(me, 'orders', ['orders'], { count: count(counts.orders) }),
         permissions.includes('core.approvals.read') && { to: '/staff/approvals', label: 'Approvals', icon: icons.approve, tour: 'nav-approvals' },
+        // Issue #1850: whoever sends something for approval and may not read the approvals finds their own requests here.
+        !permissions.includes('core.approvals.read') && me.asks_approval === true && { to: '/staff/my-requests', label: 'My requests', icon: icons.inbox, hint: 'What you sent for approval' },
       ],
     },
     {
@@ -113,6 +117,8 @@ export function staffMenu(me: Me, { sells, counts = {}, ask = false }: { sells: 
         shopRow(me, 'supplierPayables', ['supplierPayables']),
         shopRow(me, 'savings', ['savings']),
         shopRow(me, 'advances', ['advances']),
+        // Issue #1878 (ADR-260): agent banking and mobile money floats, in a business with lending, retail or both.
+        agencyRow && { ...agencyRow, icon: icons.agency },
       ],
     },
     {

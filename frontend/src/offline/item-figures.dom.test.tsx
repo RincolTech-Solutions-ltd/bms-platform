@@ -497,7 +497,7 @@ describe('the totals of Stores and shops', () => {
   });
 
   // Issue #1618: a new filter asks a list of its own, and until it answers the rows of the last one stand there, one of them new.
-  const onlyNegative = () => fireEvent.click(screen.getByRole('checkbox', { name: 'Show only negative stock' }));
+  const onlyNegative = () => fireEvent.click(screen.getByRole('switch', { name: 'Show only negative stock' }));
 
   it('nor when the filter is changed while the list is behind, until the filtered list is in', async () => {
     await open();

@@ -217,6 +217,19 @@ class RetailCapabilityGroupTest {
                 .isInstanceOf(ApiException.class);
     }
 
+    /**
+     * Issue #1873 (ADR-259 as amended): how a report opens is each person's tap on their phone. A reports_open stored before is
+     * ignored: not carried into the group, and /me names nothing for it.
+     */
+    @Test
+    void aReportsOpenStoredBeforeIsIgnored() {
+        Map<String, Object> stored = Map.of("reports_open", "levels");
+        Map<String, Object> normalised = group.normalise(stored, Map.of());
+        assertThat(normalised).doesNotContainKey("reports_open");
+        assertThat(group.enabledCapabilities(stored)).doesNotContain("reports_by_levels");
+        assertThat(group.enabledCapabilities(normalised)).isEmpty();
+    }
+
     /** Issue #1540: a phone learns at the next renewal of its sign-in that other shops' stock is hidden. */
     @Test
     void meListsOwnShopStockOnlyWhileTheOwnerHidesOtherShopsStock() {

@@ -514,6 +514,7 @@ class ExpenseService {
             UUID categoryId,
             UUID itemId,
             boolean includeVoided,
+            boolean cashOnly,
             Integer limit,
             String cursor) {
         List<UUID> filter = CurrentPrincipal.require().branchFilter(CashbookSupport.READ, branchIds);
@@ -526,6 +527,7 @@ class ExpenseService {
                 categoryId,
                 itemId,
                 includeVoided,
+                cashOnly,
                 after == null ? null : after.at(),
                 after == null ? null : after.id(),
                 size + 1);

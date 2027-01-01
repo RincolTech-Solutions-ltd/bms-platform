@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { ListSwitches, SettingRow } from '../../../app/ui/SettingRow';
 import { SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { ListChips, ListFilter, ListHeader, type ListChip } from '../../../app/ui/ListHeader';
 import { PickMenu } from '../../../app/ui/PickMenu';
@@ -516,40 +517,18 @@ export function StockPage() {
   const narrowing = { pending: result.isPlaceholderData, searching: query !== '', filterKey: [all ? 'all' : branchId, query, categoryId, negativeOnly, level, showInactive].join('|') };
   const closedHidden = !quiet && all && !grouped && !showClosed ? (many.data?.closed_branches ?? 0) : 0;
   // The same controls on a laptop's page and in a phone's Filter sheet (issue #1395).
-  const checks = (
-    <>
-      {/* Review of #1300: Not selling has filters of its own; the stock list's ones are left out there. */}
-      {!quiet && (
-        <>
-          <label style={{ fontWeight: 400 }}>
-            <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={negativeOnly} onChange={(e) => setNegativeOnly(e.target.checked)} />
-            Show only negative stock
-          </label>
-          <label style={{ fontWeight: 400 }}>
-            <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
-            Show inactive items
-          </label>
-        </>
+  const closedShops = many.data?.closed_branches ?? 0;
+  // Review of #1300: Not selling has filters of its own; the stock list's ones are left out there.
+  const checks = !quiet && (
+    <ListSwitches>
+      <SettingRow type="switch" title="Show only negative stock" checked={negativeOnly} onChange={(e) => setNegativeOnly(e.target.checked)} />
+      <SettingRow type="switch" title="Show inactive items" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+      {all && !grouped && canCost && <SettingRow type="switch" title="Show value" checked={showValue} onChange={(e) => setShowValue(e.target.checked)} />}
+      {all && grouped && <SettingRow type="switch" title="Include closed shops that still hold stock" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />}
+      {all && !grouped && (showClosed || closedShops > 0) && (
+        <SettingRow type="switch" title="Show closed shops" hint={showClosed ? undefined : `${closedShops} closed ${closedShops === 1 ? 'shop' : 'shops'} with stock left out`} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
       )}
-      {!quiet && all && !grouped && canCost && (
-        <label style={{ fontWeight: 400 }}>
-          <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showValue} onChange={(e) => setShowValue(e.target.checked)} />
-          Show value
-        </label>
-      )}
-      {!quiet && all && grouped && (
-        <label style={{ fontWeight: 400 }}>
-          <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
-          Include closed shops that still hold stock
-        </label>
-      )}
-      {!quiet && all && !grouped && (showClosed || (many.data?.closed_branches ?? 0) > 0) && (
-        <label style={{ fontWeight: 400 }}>
-          <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
-          {showClosed ? 'Showing closed branches' : `${many.data?.closed_branches ?? 0} closed ${many.data?.closed_branches === 1 ? 'shop' : 'shops'} with stock hidden. Show them`}
-        </label>
-      )}
-    </>
+    </ListSwitches>
   );
   const notices = (
     <>

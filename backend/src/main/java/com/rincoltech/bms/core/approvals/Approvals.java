@@ -98,6 +98,13 @@ public interface Approvals {
     record Asked(UUID subjectId, ApprovalWaiting waiting) {}
 
     /**
+     * Issue #1850: whether the caller has anything to do with asking: they may send something that the business's rules put to a
+     * second person, or a request of theirs still waits (the rule was switched off since). For the menu, which offers the page
+     * of their own requests only then.
+     */
+    boolean callerAsks();
+
+    /**
      * As {@link #request(ActionRequest)}, weighed against the rule the caller already read to decide to ask (ADR-091), so the rule
      * is read once: a switch saved between the caller's read and this call cannot run at once an action the caller will answer as
      * waiting. The request then waits for a checker as the caller decided.

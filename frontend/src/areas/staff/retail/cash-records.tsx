@@ -7,17 +7,21 @@ import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { PageColumns } from '../../../app/ui/PageFrame';
 import { PageDays, reportChoices, shortRange } from '../../../app/ui/ReportHead';
+import { ReportTool } from '../../../app/ui/PeriodPicker';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { Loading } from '../../../components/states';
 import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { allPlaces } from '../page-scope';
 import { allCashGroup, cashGroups, clockTime, enteredBy, recordsWord, rowsIn, type CashFigures, type CashGroup } from './cash-state';
-import { ImportedBadge, RecordsByShop, type RecordLike } from './cash-ui';
+import { ImportedBadge, RecordsByShop, useLinkedShop, useReadScope, type RecordLike } from './cash-ui';
+import { CashSteps, type StepRead } from './cash-steps';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { ListGroupBy, type ListExport } from './list-chain';
-import { CASH_NAMES, CASH_ORDER, cashLevelsFor, hasOwnOrder, listUser, readChainOf, writeChainOf, type CashLevel, type CashList } from './list-chain-state';
-import { keep, opensOnLevels, opensWide, useAddressReportDays, type ReportDays } from './remembered';
+import { CASH_NAMES, CASH_ORDER, cashLevelsFor, listUser, readChainOf, writeChainOf, type CashLevel, type CashList } from './list-chain-state';
+import { useFirstStep, useReportShops, useVisitOrder } from './reports-open';
+import { keep, opensOnLevels, useAddressReportDays, type ReportDays } from './remembered';
+import { DaysOrSteps } from './shop-rail';
 import { dayName, whenWords } from './sales-days-state';
 import { CASHBOOK_READ } from './permissions';
 import { Problem, money, useBranchName } from './ui';
@@ -77,9 +81,25 @@ export interface CashRecordsProps<T extends RecordLike> {
   /** One plain list with the largest amount owed first, in place of the days. */
   owing?: boolean;
   tour?: string;
+  /**
+   * Issue #1868: the records of one step, read as the list itself reads them. On the steps of a business that opens its reports by the
+   * levels, the list's own read (`query`) waits (useCashScope) and only the last step's records are read, with this.
+   */
+  read?: (at: StepRead, signal?: AbortSignal) => Promise<T[]>;
+  /** Only the cash of the drawer (useCashOnly): said at the top, with the way to every record; the steps are asked for it too. */
+  cashOnly?: { words: string; every: string; onEvery: () => void };
 }
 
-const ONE_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/**
+ * Issue #1870: a line of a Cash book day counts only the expenses paid from the drawer and the repayments in cash, so it opens their list
+ * with `?paid=cash` and the list comes to the amount tapped. One tap takes it away.
+ */
+export function useCashOnly(): [boolean, () => void] {
+  const [cash, setCash] = useAddressValue('paid', false, (on) => (on ? 'cash' : null), (raw) => (raw === 'cash' ? true : undefined));
+  return [cash, () => setCash(false)];
+}
+
+export const ONE_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** A link names one day (`?day=`, Savings to that day's expenses): the list opens on it, day by day, like a drill-down place opens the levels. */
 const linkedDay = (): boolean => typeof window !== 'undefined' && ONE_DAY.test(new URLSearchParams(window.location.search).get('day') ?? '');
@@ -88,21 +108,51 @@ const linkedDay = (): boolean => typeof window !== 'undefined' && ONE_DAY.test(n
  * The days of a cash list, the last 30 to start with, remembered by name (issue #1509). A link may name one day (`?day=`); days chosen
  * afterwards take its place in the address too, so they stand when the person comes back from a record or a form. Issue #1614: a person
  * who saved their own order of levels and never chose the view opens on the levels, so on every day; a link that names a day never
- * does, and Still owing (`owing`) keeps its own rule, as in CashRecords.
+ * does, and Still owing (`owing`) keeps its own rule, as in CashRecords. Issue #1868: so does everyone of a business that opens its
+ * reports by the levels, and a choice of days is then for this visit only.
  */
 export function useCashDays(list: CashList, owing = false): ReportDays {
-  const user = listUser(useStaff().me);
-  const [wide] = useState(() => !linkedDay() && opensWide(user, list, !owing && hasOwnOrder(user, list)));
-  const kept = useAddressReportDays(list, 'Last 30 days', wide);
+  // Back from the days to the steps, whose address names no days, is every day again, never the 30 days the days took (issue #1868).
+  const [by] = useCashBy(list, owing);
+  // The steps open on every day; the days on the person's last choice of days, as they always did.
+  const [wide] = useState(() => !owing && by === 'levels');
+  const kept = useAddressReportDays(list, 'Last 30 days', wide, !owing && by === 'levels', !owing && by === 'levels');
   const [day, setDay] = useAddressValue('day', '', (d) => d || null, (raw) => (ONE_DAY.test(raw) ? raw : undefined), false);
   return {
     ...kept,
     ...(day ? { from: day, to: day, name: undefined } : {}),
-    set: (range, name) => {
-      kept.set(range, name);
+    set: (range, name, options) => {
+      kept.set(range, name, options);
       setDay('');
     },
   };
+}
+
+/**
+ * The days or the steps, in the address: what the list opens on, and the change of it. Issue #1873: the view this person last tapped on
+ * this phone (`<list>.by`), the days until then; Still owing (`owing`) keeps its own rule, Largest first unless the levels were chosen
+ * (ADR-237). A link that names a day opens on that day, whatever was chosen. An address that says neither (the menu's link) is the view
+ * the page opened on.
+ */
+function useCashBy(list: CashList, owing: boolean) {
+  const user = listUser(useStaff().me);
+  const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || (!linkedDay() && opensOnLevels(user, list, false)) ? 'levels' : 'days'));
+  return useAddressText<'days' | 'levels'>('by', opening, (raw) => raw === 'days' || raw === 'levels', true, false, owing ? 'days' : opening);
+}
+
+/**
+ * The shops a cash list is read from, and whether it stands on the steps that the server adds up (issue #1868): there, in a business that
+ * opens its reports by the levels, every shop the person may read, whichever is chosen at the top, and the list's own read of every
+ * record waits (`steps`). Day by day, and in any other business, the shop chosen at the top as before.
+ */
+export function useCashScope(list: CashList, owing = false): { scope: string[] | undefined; steps: boolean } {
+  const chosen = useReadScope();
+  // A link that names a shop (a line of a Cash book day, issue #1870) reads that shop, until the person chooses at the top.
+  const linked = useLinkedShop();
+  const [by] = useCashBy(list, owing);
+  const steps = !owing && by === 'levels';
+  const every = useReportShops(CASHBOOK_READ, steps).every;
+  return { scope: linked ? [linked] : every ? undefined : chosen, steps };
 }
 
 export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
@@ -114,10 +164,16 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   // The one shop that was read, never the one chosen at the top: a link may name another (Savings to its day's expenses).
   const branchId = props.scope?.length === 1 ? props.scope[0]! : null;
   const known = props.known ?? cashLevelsFor(list, me.is_owner === true, levels);
-  // Issue #1614: a saved order opens the levels; Still owing (`owing`) keeps its own rule, Largest first unless the levels were chosen (ADR-237).
-  // A link that names a day opens on that day, day by day, whatever was saved or chosen.
-  const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || (!linkedDay() && opensOnLevels(user, list, !owing && hasOwnOrder(user, list))) ? 'levels' : 'days'));
-  const [by, setBy] = useAddressText<'days' | 'levels'>('by', opening, (raw) => raw === 'days' || raw === 'levels', true, false, 'days');
+  const [by, setBy] = useCashBy(list, owing);
+  // Issues #1868 and #1873: the levels are steps added up on the server, and what is chosen on them is for this visit only.
+  const byLevels = !owing;
+  const steps = byLevels && by === 'levels' && props.read !== undefined;
+  const { passed } = useReportShops(CASHBOOK_READ, steps);
+  const [visitOrder, setVisitOrder] = useVisitOrder(known, levels);
+  // The words name the step the tap opens on: the order in the address (else the usual one), the shops left out where a link names one
+  // (useCashScope: the steps read that shop alone).
+  const linkedShop = useLinkedShop();
+  const firstStep = useFirstStep(CASHBOOK_READ, linkedShop ? visitOrder.filter((l) => l !== 'branch') : visitOrder, CASH_NAMES);
   const [on, openDay, closeDay] = useAddressRecord('on');
   const [id, openRecord, closeRecord] = useAddressRecord('record');
   const range = days ? { from: days.from, to: days.to } : {};
@@ -126,12 +182,20 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   const record = id === null ? undefined : all.find((r) => r.id === id);
   const settled = query.data !== undefined && !query.isFetching;
   const asked = { settled, fetchNextPage: () => undefined };
-  useMissingChoice(id !== null && !record, asked, closeRecord);
-  useMissingChoice(on !== null && !rows.some((r) => r.business_date === on), asked, closeDay);
+  useMissingChoice(!steps && id !== null && !record, asked, closeRecord);
+  useMissingChoice(!steps && on !== null && !rows.some((r) => r.business_date === on), asked, closeDay);
   const place = usePlace(`${id ?? ''}|${on ?? ''}`);
 
-  const daysButton = days && !ownDays && <PageDays from={days.from} to={days.to} named={days.name} openStart tour={tour && `${tour}-days`} onChange={days.set} />;
-  if (query.data === undefined) {
+  // Every day on the steps: the years and the months are the choice of days, so no button stands over them (issue #1861).
+  const bare = steps && days?.from === '' && days.to === today;
+  const only = props.cashOnly && (
+    <div role="status" className="alert alert-info" data-testid="cash-only">
+      <p>{props.cashOnly.words}</p>
+      <button type="button" className="btn-sm" onClick={props.cashOnly.onEvery}>{props.cashOnly.every}</button>
+    </div>
+  );
+  const daysButton = <>{days && !ownDays && <PageDays bare={bare} from={days.from} to={days.to} named={days.name} openStart tour={tour && `${tour}-days`} onChange={days.set} />}{only}</>;
+  if (query.data === undefined && !steps) {
     return (
       <>
         {daysButton}
@@ -141,7 +205,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   }
   const failed = query.error ? <Problem error={query.error} /> : null;
 
-  if (id !== null) {
+  if (id !== null && !steps) {
     if (!record) return <Loading />;
     const title = words(record).title;
     const crumbs = [...(on ? [{ key: 'on', label: dayName(on, today) }] : []), { key: 'record', label: title }];
@@ -160,11 +224,12 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
     if (onOpen) onOpen(row);
     else openRecord(row.id ?? '');
   };
-  const rowOf = (row: T, head: 'day' | 'dated' | 'plain' = 'plain') => {
+  // `several`: the rows stand for more than one shop, so each says its own (the last step says so of the records it read, issue #1868).
+  const rowOf = (row: T, head: 'day' | 'dated' | 'plain' = 'plain', several = shops) => {
     const w = words(row);
     const day = row.business_date ?? '';
     // A day's row says the day and what it was; the rest is in the record, so the row stays low.
-    const about = [head === 'day' && w.title, head === 'dated' && shortRange(day, day, today), ...(head === 'day' ? [] : w.about ?? []), shops && nameOf(row.branch_id), row.historical && 'from the old app'].filter(Boolean).join(', ');
+    const about = [head === 'day' && w.title, head === 'dated' && shortRange(day, day, today), ...(head === 'day' ? [] : w.about ?? []), several && nameOf(row.branch_id), row.historical && 'from the old app'].filter(Boolean).join(', ');
     const amount = w.amountMinor ?? figures.amount?.(row);
     return (
       <ListRow
@@ -174,22 +239,47 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
     );
   };
 
-  const chain = readChainOf<CashLevel>(user, list, levels, known);
+  const chain = byLevels ? visitOrder : readChainOf<CashLevel>(user, list, levels, known);
+  // The Expenses report opens on its own levels, as it always did: it has no days to leave (issue #1873).
   const byDays = !report && by === 'days';
   const first = {
     label: owing ? 'Largest first' : 'Day by day', on: byDays,
     onPick: () => {
       setBy('days');
-      writeParams({ [DRILL_PARAM]: null }, false);
-      // Issue #1614: kept as a choice, so a saved order of levels never takes its place. Still owing keeps its old rule (no choice stored).
+      writeParams({ [DRILL_PARAM]: null, ...(byLevels ? { order: null } : {}) }, false);
+      // Kept as the person's choice for the next visit (issue #1873). Still owing keeps its old rule (no choice stored).
       keep(user, `${list}.by`, owing ? null : 'days');
       // Every day was the levels' start, not a choice: the days go back to the usual 30, so the unpaged list never sums all of history.
-      if (days && days.from === '' && days.name === undefined) {
+      if (days && days.from === '' && (days.name === undefined || byLevels)) {
         const usual = reportChoices(today).find((c) => c.label === 'Last 30 days');
-        if (usual) days.set({ from: usual.from, to: usual.to }, usual.label);
+        if (usual) days.set({ from: usual.from, to: usual.to }, usual.label, byLevels ? { push: false } : undefined);
       }
     },
   };
+  const toSteps = (next: CashLevel[]) => {
+    keep(user, `${list}.by`, 'levels');
+    if (byLevels) {
+      // Issue #1868: for this visit only, on the steps, over every day unless the person took other days than the usual ones. One step for
+      // the tap: leaving the days is the step, the order and the days go into it.
+      setBy('levels');
+      setVisitOrder(next, { push: false });
+      if (days?.name === 'Last 30 days') days.set({ from: '', to: today }, undefined, { push: false });
+      return;
+    }
+    writeChainOf(user, list, next);
+    setBy('levels');
+  };
+  if (steps && props.read) {
+    return (
+      <>
+        {daysButton}
+        <CashSteps<T>
+          list={list} scope={props.scope} cashOnly={props.cashOnly !== undefined} oneShop={branchId !== null || passed} levels={levels} known={known} what={what} totalWord={totalWord} empty={empty} figures={figures}
+          range={{ ...(range.from ? { from: range.from } : {}), ...(range.to ? { to: range.to } : {}) }} exporting={exporting} first={first} report={report} read={props.read} row={(row, several) => rowOf(row, 'dated', several)} record={(row) => <CashRecordView key={row.id} row={row} {...props} />}
+        />
+      </>
+    );
+  }
   if (!byDays) {
     return (
       <>
@@ -268,15 +358,12 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
     <>
       {daysButton}
       {failed}
-      {(rows.length > 0 || days === undefined) && (
-        <ListGroupBy
-          chain={chain} order={known} usual={levels} names={CASH_NAMES} hidden={branchId ? ['branch'] : []} first={first}
-          onChange={(next) => {
-            writeChainOf(user, list, next);
-            keep(user, `${list}.by`, 'levels');
-            setBy('levels');
-          }}
-        />
+      {byLevels && byDays ? (
+        // Issue #1873: where Group by and its Day by day stood, one button that opens the steps; their order is chosen on them. Also on days
+        // with no record here: the steps count every shop the person may see, and other days.
+        <ReportTool><DaysOrSteps days first={firstStep} onChange={() => toSteps(chain)} /></ReportTool>
+      ) : (rows.length > 0 || days === undefined) && (
+        <ListGroupBy chain={chain} order={known} usual={levels} names={CASH_NAMES} hidden={branchId ? ['branch'] : []} first={first} onChange={toSteps} />
       )}
       {exporting && rows.length > 0 && <ExportButton exportKey={exporting.key} what={exporting.what} params={exporting.params(on || owing ? undefined : 'day', on ? { from: on, to: on } : range)} />}
       {on && <DrillTrail crumbs={[{ key: on, label: dayName(on, today) }]} onRoot={closeDay} onJump={() => undefined} backButton={false} />}

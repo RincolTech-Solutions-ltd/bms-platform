@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { compactMinor, formatValue } from './format';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable } from '../../../app/ui/PhoneRows';
 
 // Small SVG charts for the insights page (#153): no chart library. Each is drawn at the width of
 // its container in pixels (so text stays legible on a 390px phone), coloured only through CSS
@@ -79,7 +80,12 @@ export function ChartTable({ caption, series, points, kind, currency }: {
   return (
     <details className="iv-table">
       <summary className="iv-noprint">Show as table</summary>
-      <div className="table-wrap" role="region" aria-label={caption} tabIndex={0}>
+      <WideTable named label={caption} heads={['Period', series[0]?.label ?? '']} rows={points.map((p) => ({
+        key: p.label,
+        title: p.label,
+        amount: formatValue(p.values[0] ?? null, kind, currency),
+        parts: series.length > 1 ? series.slice(1).map((s, i): [string, string] => [s.label, formatValue(p.values[i + 1] ?? null, kind, currency)]) : undefined,
+      }))}>
         <table>
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -101,7 +107,7 @@ export function ChartTable({ caption, series, points, kind, currency }: {
             ))}
           </tbody>
         </table>
-      </div>
+      </WideTable>
     </details>
   );
 }

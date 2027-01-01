@@ -8,16 +8,18 @@ import { StaffContext } from '../areas/staff/context';
 import { OfflineProvider, type Offline } from '../offline/offline-context';
 import { PageNotices } from '../offline/one-notice';
 
-// Any page of the retail part, drawn from the app's own route table, so a test over every page has a new route by itself.
+// Any page of the retail part and of agent banking, drawn from the app's own route table, so a test over every page has a new route by itself.
 
-/** The address of every retail page, with `$name` for a record. */
-export const RETAIL_ROUTES = Object.keys(app.routesByPath).filter((p) => p === '/staff/retail' || p.startsWith('/staff/retail/'));
+const inPart = (p: string, part: string) => p === part || p.startsWith(`${part}/`);
+/** The address of every retail and agent banking page, with `$name` for a record. */
+export const RETAIL_ROUTES = Object.keys(app.routesByPath).filter((p) => inPart(p, '/staff/retail') || inPart(p, '/staff/agency'));
 
 const CAPABILITIES = ['branch_roles', 'units', 'price_lists', 'customer_accounts', 'documents', 'purchasing', 'returns', 'transfer_receipt', 'evening_report'];
-/** A person of a business that has every part of retail switched on. */
+/** A person of a business that has every part of retail switched on; the owner counts and sees all agent banking, a seller counts. */
 export function meWithEverything(role: 'admin' | 'sales'): Me {
   const me: Me = mockMe(role);
-  return { ...me, module_capabilities: { ...me.module_capabilities, retail: CAPABILITIES } } as Me;
+  const agency = role === 'admin' ? ['core.agency.count', 'core.agency.read_all'] : ['core.agency.count'];
+  return { ...me, permissions: [...(me.permissions ?? []), ...agency], module_capabilities: { ...me.module_capabilities, retail: CAPABILITIES } } as Me;
 }
 
 type Lazy = { lazyFn?: () => Promise<{ options: { component?: RouteComponent } }>; options: { component?: RouteComponent; validateSearch?: never } };

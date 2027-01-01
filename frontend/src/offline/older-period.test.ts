@@ -2,7 +2,7 @@ import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import { olderDays, otherDays } from './older-period';
 
-// Issue #1864, ADR-260 decision 7: offline, a choice not kept moves to the newest older days of the same report and shop, never a mix of periods.
+// Issue #1864, ADR-261 decision 7: offline, a choice not kept moves to the newest older days of the same report and shop, never a mix of periods.
 
 describe('otherDays', () => {
   const wanted = ['retail', 'evaluation', 'summary', '2026-12-01', '2026-12-16'];

@@ -97,7 +97,7 @@ describe('My stock with buying prices and no profit', () => {
   it('says with Show value what the stock cost, never what it is worth', async () => {
     vi.spyOn(retail, 'listStockAllBranches').mockResolvedValue(every);
     show(<StockPage />, withCosts, ALL_BRANCHES);
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Show value' }));
+    fireEvent.click(await screen.findByRole('switch', { name: 'Show value' }));
     await waitFor(() => expect(document.body.textContent).toContain('cost UGX 18,000'));
     // The heading of a category still adds up the selling prices anybody here reads, as it does without the tick.
     expect(document.body.textContent).not.toContain('worth UGX 24,000, cost');

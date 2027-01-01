@@ -7,13 +7,14 @@ import { SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { Loading } from '../../../components/states';
 import {
-  ALL_LEVELS, LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, periodOf, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
+  ALL_LEVELS, DEFAULT_CHAIN, LEVEL_PLURALS, emptyChainWords, isTimeLevel, overLines, pathKey, periodOf, readChain, selectGroup, shutGroup, toggleGroup, trailOf, wholeSalesNote, writeChain,
   type ChainLevel, type ChainList, type OpenGroups, type Selection,
 } from './sales-chain-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, LevelSearch, clearDrillPath, filterByTitle, fittedView, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath, type Fit,
+  ALL_KEY, DayShortcuts, DrillTrail, LevelHead, LevelSearch, notEveryones, clearDrillPath, filterByTitle, fittedView, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath, type Fit,
 } from './drill-ui';
 import { fitPath, levelsFor, spanOf } from './few-days';
+import { useVisitOrder } from './reports-open';
 import { searchTitle, timeTitle } from './list-chain';
 import { heldWhile } from './held-answer';
 import { salesWord, shareOf } from './sales-grouped-state';
@@ -39,14 +40,19 @@ export type ChainFilter = Omit<SalesSummaryQuery, 'level' | 'chain' | 'from' | '
 const whole: Fit = (open) => open;
 
 /** The chain this user chose and the groups that are open; changing the chain closes everything. */
-export function useChainView(user: string, list: ChainList, initialOpen?: OpenGroups) {
-  const [chain, setChainState] = useState<ChainLevel[]>(() => readChain(user, list));
+export function useChainView(user: string, list: ChainList, initialOpen?: OpenGroups, steps = false) {
+  // Issues #1861 and #1873: on the steps each visit starts at the first one, in the usual order; what a phone kept of the order or the place
+  // is neither read nor written, and an order taken now is for this visit, in the address.
+  const plain = steps;
+  const [kept, setChainState] = useState<ChainLevel[]>(() => readChain(user, list));
+  const [visit, setVisit] = useVisitOrder(ALL_LEVELS, DEFAULT_CHAIN);
+  const chain = plain ? visit : kept;
   // Issue #933: the sale page can hand back exactly what All sales had open (initialOpen) for this same business day (or
   // nothing, once that handback is stale), which wins over the address and a remembered path; otherwise (a fresh visit) the remembered path is read, so long as it still matches the
   // chain in use (a changed Group by order discards it). Issue #1075: a path already in the address (a reload, Back from a
   // sale) wins over both.
   const drill = useDrillOpen(
-    () => initialOpen ?? readDrillPath(user, list, chain),
+    () => initialOpen ?? (plain ? new Map<string, string>() : readDrillPath(user, list, chain)),
     (open) => pathUsesLevels(open, ALL_LEVELS),
     initialOpen !== undefined,
   );
@@ -55,12 +61,21 @@ export function useChainView(user: string, list: ChainList, initialOpen?: OpenGr
   // next choice made here is this screen's own again, so from then on it is remembered exactly as a fresh visit's
   // would be (a refresh after drilling somewhere else must land there, not back on the handback's own day).
   const persists = useRef(initialOpen === undefined);
-  useEffect(() => { if (persists.current) writeDrillPath(user, list, open); }, [user, list, open]);
+  useEffect(() => { if (persists.current && !plain) writeDrillPath(user, list, open); }, [user, list, open, plain]);
   return {
     chain,
-    setChain: (next: ChainLevel[]) => {
-      setChainState(next);
-      writeChain(user, list, next);
+    /** Each row is its name and one amount (issue #1861). */
+    plain,
+    /**
+     * `push: false`: the tap already took its step (Day by day back to the levels). `steps`: the same tap leaves the days for the steps, so the
+     * order is the visit's, in the address, and what this phone saved is left as it was (review of #1880).
+     */
+    setChain: (next: ChainLevel[], options?: { push?: boolean; steps?: boolean }) => {
+      if (plain || options?.steps) setVisit(next, options);
+      else {
+        setChainState(next);
+        writeChain(user, list, next);
+      }
       drill.reset();
       if (persists.current) clearDrillPath(user, list);
       persists.current = true;
@@ -224,12 +239,12 @@ const marginOf = (group: SalesSummaryGroup): MarginFigures => ({ salesMinor: gro
  * neutral meter filled to the margin. The percent is text; the meter only repeats it, with its own label. No sales is a hyphen
  * and no meter.
  */
-function MarginLine({ group, tag }: { group: SalesSummaryGroup; tag?: 'best' | 'lowest' }) {
+function MarginLine({ group, tag, alone = false }: { group: SalesSummaryGroup; tag?: 'best' | 'lowest'; /** Nothing stands before it. */ alone?: boolean }) {
   const percent = marginPercent(marginOf(group));
   const filled = percent === null ? 0 : Math.min(100, Math.max(0, percent));
   return (
     <>
-      {', '}<span className="rt-margin">{marginWords(marginOf(group))}</span>
+      {!alone && ', '}<span className="rt-margin">{marginWords(marginOf(group))}</span>
       {percent === null && <span className="visually-hidden"> no sales, so no margin</span>}
       {tag && <>{', '}<span className="rt-margin-tag">{TAG_WORDS[tag]}</span></>}
       {percent !== null && (
@@ -247,7 +262,7 @@ function MarginLine({ group, tag }: { group: SalesSummaryGroup; tag?: 'best' | '
 /** One row of a level, drawn as the catalogue draws an item (issue #1062, ListRow): the name in full on its own line,
  * wrapping when long, the count in small grey text under it, one amount on the right and a chevron, at least 56px. In the
  * profit view a row whose profit the server sent also says its margin (issue #1252). */
-function Row({ title, group, lines, levelTotal, profitView = false, tag, onClick }: {
+function Row({ title, group, lines, levelTotal, profitView = false, tag, plain = false, onClick }: {
   title: string;
   /** Absent: the figure is not whole yet (a later page, a parent still loading), so the row shows the name alone. */
   group?: SalesSummaryGroup;
@@ -256,12 +271,15 @@ function Row({ title, group, lines, levelTotal, profitView = false, tag, onClick
   profitView?: boolean;
   /** The best or lowest margin of the level's rows. */
   tag?: 'best' | 'lowest';
+  /** The name and the amount alone (issue #1861): no count; the margin stays in the profit view, and how a way of paying did. */
+  plain?: boolean;
   onClick?: () => void;
 }) {
   const amount = group && rowAmount(group, profitView);
+  const bare = plain && amount !== undefined && levelTotal === undefined;
   const meta = group && (profitView && group.profit_minor !== undefined
-    ? <>{rowMeta(group, lines, levelTotal)}<MarginLine group={group} tag={tag} /></>
-    : rowMeta(group, lines, levelTotal));
+    ? <>{!bare && rowMeta(group, lines, levelTotal)}<MarginLine group={group} tag={tag} alone={bare} /></>
+    : bare ? undefined : rowMeta(group, lines, levelTotal));
   return <ListRow title={title} meta={meta} amount={amount !== undefined ? money(amount) : undefined} onClick={onClick} />;
 }
 
@@ -441,7 +459,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   return (
     <>
       {place}
-      <Covers of={query.data?.pages[0]?.covers} days={showRange(sel.from ?? '', sel.to ?? '')} />
+      <LevelHead name={view.plain ? LEVEL_PLURALS[level] : undefined}>{(!view.plain || notEveryones(query.data?.pages[0]?.covers)) && <Covers of={query.data?.pages[0]?.covers} days={view.plain ? undefined : showRange(sel.from ?? '', sel.to ?? '')} />}</LevelHead>
       <LevelPicker
         level={level} items={items} sel={sel} parent={parent} query={query} view={view}
         levelTotal={levelTotal} profitView={profitView} marginSort={marginSort} above={above} allGroup={allGroup} offersAll={offersAll} few={!chain.includes('year') && !chain.includes('month')}
@@ -490,19 +508,19 @@ function LevelPicker({ level, items, sel, parent, query, view, levelTotal, profi
           {/* Issue #1410: the only year there is says the same as All, so it is said once; so does the only day of a few (issue #1837). */}
           {offersAll && !((level === 'year' || (level === 'day' && few)) && items.length === 1 && !query.hasNextPage) && (
             <Row
-              title="All" group={allGroup} profitView={profitView}
+              title="All" group={allGroup} profitView={profitView} plain={view.plain}
               lines={above ? overLines(above.level, above.sel) : false}
               onClick={() => view.toggle(pathKey(parent, level, ALL_KEY), `All ${LEVEL_PLURALS[level]}`)}
             />
           )}
           {shown.map((g) => (
-            <Row key={g.key} title={title(g)} group={g} lines={lines} levelTotal={level === 'method' ? levelTotal : undefined} profitView={profitView} tag={tags.get(g.key ?? '')} onClick={() => view.toggle(pathKey(parent, level, g.key ?? ''), title(g))} />
+            <Row key={g.key} title={title(g)} group={g} lines={lines} levelTotal={level === 'method' ? levelTotal : undefined} profitView={profitView} plain={view.plain} tag={tags.get(g.key ?? '')} onClick={() => view.toggle(pathKey(parent, level, g.key ?? ''), title(g))} />
           ))}
         </ul>
       )}
       </SearchResults>
       {/* Today and Yesterday right under the rows (above Show earlier days), so All is the first row on the day screen too (issue #1060). */}
-      {level === 'day' && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathKey(parent, level, day), label)} />}
+      {level === 'day' && !view.plain && <DayShortcuts from={sel.from} to={sel.to} onPick={(day, label) => view.toggle(pathKey(parent, level, day), label)} />}
       {query.hasNextPage && (
         <button type="button" disabled={query.isFetchingNextPage || query.isPlaceholderData} onClick={() => void query.fetchNextPage()}>
           {query.isFetchingNextPage ? 'Loading' : `Show ${isTimeLevel(level) ? 'earlier' : 'more'} ${LEVEL_PLURALS[level]}`}

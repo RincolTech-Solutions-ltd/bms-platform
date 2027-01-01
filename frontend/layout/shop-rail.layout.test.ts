@@ -77,7 +77,7 @@ describe.each([360, 390, 412])('the shop list on a phone %ipx wide (#975)', (wid
     const profit = page.getByRole('radio', { name: 'Profit' });
     expect((await profit.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
     await profit.click();
-    await page.getByRole('columnheader', { name: 'Profit' }).first().waitFor();
+    await page.locator('.phone-rows-heads', { hasText: 'Profit' }).first().waitFor();
     await settle(page.locator('.shop-rail'));
     expect((await chips(page)).map((c) => c.total)).toEqual(['UGX 123,511,789', 'UGX 40,000', 'UGX 123,456,789', 'UGX 0', 'UGX 15,000']);
     expect(await pageWidth(page), 'the page never scrolls sideways').toBeLessThanOrEqual(width);

@@ -92,7 +92,7 @@ export function usePeriodButton({ from, to, onChange, maxDays, openStart = false
   // Back can bring other days than the ones taken last: then the page's own name for them is said (Last 12 months on Insights).
   const covers = (name: string | undefined) => choices.find((c) => c.label === name && c.from === from && c.to === to)?.label;
   const now = covers(taken) ?? covers(named) ?? periodName(from, to, today);
-  // Offline, a choice not kept on the phone shows the older days kept instead, and says so (issue #1864, ADR-260 decision 7).
+  // Offline, a choice not kept on the phone shows the older days kept instead, and says so (issue #1864, ADR-261 decision 7).
   const choice = choices.some((c) => c.label === now && c.from !== '') ? now : undefined;
   const picked = useOlderPeriod(from, to, choice, onChange, (name) => choices.find((c) => c.label === name));
   const show = (range: { from: string; to: string }, name?: string) => {
@@ -115,8 +115,8 @@ export function usePeriodButton({ from, to, onChange, maxDays, openStart = false
 }
 
 /** The days button of a list further down the page, put beside the page's title, with the place of the list's icon buttons after it. */
-export function PageDays({ tools, ...days }: DaysProps & { /** The page's own icon button (Totals). */ tools?: ReactNode }) {
-  return <BesideTitle><PeriodButton {...days} /><ReportToolsSlot>{tools}</ReportToolsSlot></BesideTitle>;
+export function PageDays({ tools, bare = false, ...days }: DaysProps & { /** The page's own icon button (Totals). */ tools?: ReactNode; /** Every day by its levels (issue #1861): the years and months are the choice, so the button is left out. */ bare?: boolean }) {
+  return <BesideTitle>{!bare && <PeriodButton {...days} />}<ReportToolsSlot>{tools}</ReportToolsSlot></BesideTitle>;
 }
 
 /** The quiet last line of the one-tap choices, as Group by has it (group-pick.tsx). */

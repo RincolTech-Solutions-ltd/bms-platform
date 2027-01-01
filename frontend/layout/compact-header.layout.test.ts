@@ -17,7 +17,10 @@ const HEIGHT = 900;
 const TOP_BAR = 72;
 const LIMIT = HEIGHT * 0.45;
 const ROWS = 'main .rt-drill-list .list-row, main .rt-card';
-/** The cash lists open day by day (issue #1513): their levels are one choice of Group by, named in the address. */
+/**
+ * The cash lists open day by day (issue #1513): their levels are the steps the server adds up (issue #1873, layout/cash-steps-stub.ts),
+ * named in the address; they open on the first step.
+ */
 const AT: Record<string, string> = { expenses: '&by=levels', savings: '&by=levels', banking: '&by=levels', withdrawals: '&by=levels', advances: '&tab=all&by=levels' };
 
 beforeAll(async () => {
@@ -76,21 +79,23 @@ describe.each(PAGES)('the %s list at 412 by 900 (#1159)', (name) => {
 });
 
 // Issue #1837: on the 1st the newest month has one day, and the last 30 days are of other months, and of another year on 1 January. They are
-// all on the screen at once, one line each.
-describe.each([['2026-12-01', 'Mon 30 Nov'], ['2027-01-01', 'Thu 31 Dec']] as const)('the first day of a month, %s', (day, before) => {
+// all on the screen at once, one line each. Issue #1873: By day is the view that lists the days; the steps open on the shops.
+describe.each([['2026-12-01', 'Yesterday, 30 Nov'], ['2027-01-01', 'Yesterday, 31 Dec']] as const)('the first day of a month, %s', (day, before) => {
   it.each([412, 360])('lists the days of every month in the chosen days, each name on one line, at %i wide', async (width) => {
     const page = await browser.newPage({ viewport: { width, height: HEIGHT }, hasTouch: true, isMobile: true });
     await onDay(page, day);
-    await openLayout(page, 'layout/compact-header.html?page=banking&by=levels', page.locator('main .rt-drill-list .list-row'));
+    await openLayout(page, 'layout/compact-header.html?page=banking&by=days', page.locator('main .list-row'));
     await settle(page.locator('main'));
     expect(await page.locator('main .rt-group-trail').count(), 'nothing opened').toBe(0);
-    const names = page.locator('main .rt-drill-list .list-row-title');
-    expect((await names.allInnerTexts()).slice(0, 3)).toEqual(['All', expect.stringMatching(/ 1 (Dec|Jan)$/), before]);
+    const names = page.locator('main .list-row .list-row-title');
+    expect((await names.allInnerTexts()).slice(0, 2)).toEqual([expect.stringMatching(/^Today, 1 (Dec|Jan)$/), before]);
     expect(await names.evaluateAll((all) => all.filter((t) => t.getBoundingClientRect().height > parseFloat(getComputedStyle(t).lineHeight) * 1.5).map((t) => t.textContent)), 'names over two lines').toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/first-of-${day}-${width}.png` });
-    await page.locator('main .rt-drill-list .list-row').filter({ hasText: before }).click();
-    expect(await page.locator('main .rt-group-trail').innerText()).toContain(before);
+    await page.locator('main .list-row').filter({ hasText: before }).click();
+    // The one record of that day opens, under the way back to the list, with its date in full.
+    expect(await page.locator('main .rt-group-trail').innerText()).toContain('Cash banked');
+    expect(await page.locator('main').innerText()).toContain(`${before.replace('Yesterday, ', '')} ${Number(day.slice(0, 4)) - (day.endsWith('01-01') ? 1 : 0)}`);
     await page.close();
   });
 });

@@ -4,6 +4,150 @@
  */
 
 export interface paths {
+    "/api/v1/agency/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The morning or evening count, or a count put right (FR-AGB-02, FR-AGB-04, FR-AGB-05)
+         * @description Needs Idempotency-Key. A first count (revision 0) is for today, or for yesterday's evening while that day is open; 409 already_counted when somebody counted first. To put a count right send its current revision: the one who made it may on the same day, a holder of core.agency.read_all on any day (else 403 not_yours_to_correct). 422 morning_not_counted, day_not_open, floats_do_not_match
+         */
+        post: operations["createAgencyCount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agency/days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The days of a month, with short, over and commission (FR-AGB-06, FR-AGB-07)
+         * @description Without core.agency.read_all only the days the caller counted or moved money on. A day opened and never closed is state open (Not closed)
+         */
+        get: operations["listAgencyDays"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agency/days/{day_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One day opened: by line, every movement, who and when (FR-AGB-06)
+         * @description 404 for a day of somebody else without core.agency.read_all
+         */
+        get: operations["getAgencyDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agency/lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The banks and mobile money networks (FR-AGB-01)
+         * @description An empty list means agent banking is off in this business: nobody added a line yet
+         */
+        get: operations["listAgencyLines"];
+        put?: never;
+        /**
+         * Add a bank or network (FR-AGB-01)
+         * @description 409 duplicate_line when a line in use has the same name, whatever its case and spaces
+         */
+        post: operations["createAgencyLine"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agency/lines/{line_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a line, stop using it, or start it again (FR-AGB-01)
+         * @description A line stopped with money on it is still counted the same evening where the morning counted it, and left out from the next morning; last_float_minor says what it held at its last count
+         */
+        patch: operations["updateAgencyLine"];
+        trace?: never;
+    };
+    "/api/v1/agency/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Money put into the counter or taken out of it (FR-AGB-02)
+         * @description Needs Idempotency-Key. Today, or yesterday while that day is open; a closed day takes one only from a holder of core.agency.read_all (else 422 day_closed). A float topped up from the counter's own cash is not one
+         */
+        post: operations["createAgencyMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agency/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One branch's counter today, or yesterday while its evening is still to count (FR-AGB-02)
+         * @description business_date may be today or yesterday; 403 outside the caller's branches
+         */
+        get: operations["getAgencyToday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approvals": {
         parameters: {
             query?: never;
@@ -28,8 +172,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's own requests, of any branch, that ended stale in the last 7 days because of somebody else and were not asked for again by them, with the reason in decision_note */
+        /** The caller's own requests, of any branch, that ended stale in the last 7 days, not by their own change of the record, and were not asked for again by them, with the reason in decision_note */
         get: operations["listClosedApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own requests that wait now, newest first, in the branches they work at */
+        get: operations["listMyApprovals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6592,7 +6753,7 @@ export interface paths {
         };
         /**
          * Expenses, newest first
-         * @description ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         * @description cash_only keeps the expenses paid from the drawer, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["listRetailExpenses"];
         put?: never;
@@ -8384,7 +8545,7 @@ export interface paths {
         };
         /**
          * Every repayment of the advances, newest entered first, with the advance and who repaid (issue #1277)
-         * @description Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         * @description Dated by paid_on (from and to); voided repayments are listed and marked. cash_only keeps the repayments in cash, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["listRetailRepayments"];
         put?: never;
@@ -8538,6 +8699,26 @@ export interface paths {
          * @description ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
          */
         get: operations["getRetailCashSavingsReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/retail/reports/cash/steps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One step of a cash list opened by its levels, each row with what it comes to (issue #1868, FR-RET-158)
+         * @description list is expenses, savings, bankings, withdrawals, advances or repayments (dated by paid_on, under the person who repaid); level is branch, person (who entered the record), year, month or day, and category or item for expenses. branch_id, from, to, category_id, item_id and person_id are what was opened above; the nil id opens the records that name none. cash_only keeps the expenses paid from the drawer or the repayments in cash, as the Cash book counts them (issue #1870); another list with it is a field problem. Voided records are counted apart and in no total; a savings row has no total where the caller may not see one of its amounts (ADR-115). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied
+         */
+        get: operations["getRetailCashSteps"];
         put?: never;
         post?: never;
         delete?: never;
@@ -10946,6 +11127,184 @@ export interface components {
             /** Format: int32 */
             version?: number;
         };
+        /** @description A morning or evening count; earlier holds what it said before it was put right */
+        AgencyCount: {
+            /** Format: int64 */
+            cash_minor?: number;
+            /** Format: date-time */
+            counted_at?: string;
+            /** Format: uuid */
+            counted_by?: string;
+            counted_by_name?: string;
+            earlier?: components["schemas"]["AgencyCount"][];
+            floats?: components["schemas"]["AgencyFloat"][];
+            /** Format: int32 */
+            revision?: number;
+            /** Format: int64 */
+            total_minor?: number;
+        };
+        AgencyCountRequest: {
+            /** Format: uuid */
+            branch_id: string;
+            /** Format: date */
+            business_date: string;
+            /** Format: int64 */
+            cash_minor: number;
+            floats: components["schemas"]["AgencyFloat"][];
+            kind: string;
+            /**
+             * Format: int32
+             * @description 0 for the first count of its kind that day; the current revision to put it right
+             */
+            revision: number;
+        };
+        AgencyDay: {
+            /** Format: uuid */
+            branch_id?: string;
+            /** Format: date */
+            business_date?: string;
+            currency?: string;
+            /** Format: uuid */
+            day_id?: string;
+            evening?: components["schemas"]["AgencyCount"];
+            hint?: components["schemas"]["AgencyHint"];
+            /** @description The lines to count: every line in use, and any line of the morning count stopped since */
+            lines?: components["schemas"]["AgencyLine"][];
+            may_correct_evening?: boolean;
+            may_correct_morning?: boolean;
+            morning?: components["schemas"]["AgencyCount"];
+            movements?: components["schemas"]["AgencyMovement"][];
+            /**
+             * Format: date
+             * @description Yesterday's day of this branch, when it was opened and never closed and today has not started
+             */
+            open_yesterday?: string;
+            /**
+             * Format: int64
+             * @description The start less the last evening count when they differ; null when they agree or nothing to compare
+             */
+            start_differs_minor?: number;
+            /** @enum {string} */
+            state?: "not_started" | "open" | "closed";
+            sums?: components["schemas"]["AgencySums"];
+        };
+        AgencyDayList: {
+            covers?: components["schemas"]["FiguresCover"];
+            currency?: string;
+            items?: components["schemas"]["AgencyDayRow"][];
+            totals?: components["schemas"]["AgencyMonthTotals"];
+        };
+        AgencyDayRow: {
+            /** Format: uuid */
+            branch_id?: string;
+            branch_name?: string;
+            /** Format: date */
+            business_date?: string;
+            closed_by_name?: string;
+            /** Format: uuid */
+            day_id?: string;
+            /** Format: int64 */
+            difference_minor?: number;
+            opened_by_name?: string;
+            result?: string;
+            /** @enum {string} */
+            state?: "open" | "closed";
+        };
+        AgencyFloat: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: uuid */
+            line_id: string;
+            readonly name?: string;
+        };
+        /** @description The last evening count of the branch, shown in the morning and never saved unless confirmed */
+        AgencyHint: {
+            /** Format: date */
+            business_date?: string;
+            /** Format: int64 */
+            cash_minor?: number;
+            floats?: components["schemas"]["AgencyFloat"][];
+            /** Format: int64 */
+            total_minor?: number;
+        };
+        /** @description A bank or mobile money network the counter holds a float on */
+        AgencyLine: {
+            active?: boolean;
+            /** Format: uuid */
+            id?: string;
+            /**
+             * Format: int64
+             * @description On a stop: the float on the line at its last count at any branch; null when never counted
+             */
+            last_float_minor?: number;
+            name?: string;
+        };
+        AgencyLineList: {
+            items?: components["schemas"]["AgencyLine"][];
+        };
+        /** @description A new name, or active false to stop using the line (true starts it again) */
+        AgencyLinePatch: {
+            active?: boolean;
+            name?: string;
+        };
+        AgencyLineRequest: {
+            name: string;
+        };
+        AgencyMonthTotals: {
+            /** Format: int64 */
+            commission_minor?: number;
+            /** Format: int32 */
+            not_closed?: number;
+            /** Format: int64 */
+            over_minor?: number;
+            /** Format: int64 */
+            short_minor?: number;
+        };
+        AgencyMovement: {
+            /** Format: int64 */
+            amount_minor?: number;
+            direction?: string;
+            /** Format: uuid */
+            id?: string;
+            /** Format: date-time */
+            made_at?: string;
+            /** Format: uuid */
+            made_by?: string;
+            made_by_name?: string;
+            note?: string;
+            purpose?: string;
+        };
+        AgencyMovementRequest: {
+            /** Format: int64 */
+            amount_minor: number;
+            /** Format: uuid */
+            branch_id: string;
+            /** Format: date */
+            business_date: string;
+            direction: string;
+            note?: string;
+            /** @enum {string} */
+            purpose: "own_money" | "from_bank" | "commission" | "to_owner" | "to_bank" | "expense" | "other";
+        };
+        AgencySums: {
+            /** Format: int64 */
+            counted_minor?: number;
+            /**
+             * Format: int64
+             * @description Counted less expected: below zero is short, above zero is over
+             */
+            difference_minor?: number;
+            /** Format: int64 */
+            expected_minor?: number;
+            /** Format: int64 */
+            put_in_minor?: number;
+            /** @enum {string} */
+            result?: "correct" | "short" | "over";
+            /** Format: int64 */
+            start_minor?: number;
+            /** Format: int64 */
+            taken_out_minor?: number;
+        };
         AllocateReceiptRequest: {
             /**
              * @description What the money is put on: lending.loan_repayment or lending.savings_deposit
@@ -12038,7 +12397,7 @@ export interface components {
              * @description Each variant's cost unless it has its own. A variant left with none or 0 is refused with 422 cost_required (issue #1161, ADR-174)
              */
             cost_minor?: number;
-            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name */
+            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name */
             duplicate_reason?: string;
             /** @description The item's name, as Baby romper */
             name: string;
@@ -12077,7 +12436,7 @@ export interface components {
              */
             cost_minor?: number;
             description: string;
-            /** @description Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason of at least 5 characters, stored on the product. Without it that is refused with 422 duplicate_product_name. */
+            /** @description Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason, stored on the product: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name. */
             duplicate_reason?: string;
             /** @description Issue #689 (ADR-106): packages made with the item in its transaction, checked as POST /products/{id}/units checks them; all are saved with the item or none is */
             packs?: components["schemas"]["RetailPackRequest"][];
@@ -15365,6 +15724,8 @@ export interface components {
         };
         Me: {
             all_branches?: boolean;
+            /** @description True when the user may send something that the approval rules put to a second person, or a request of theirs still waits (issue #1850): the PWA offers My requests only then */
+            asks_approval?: boolean;
             branches?: components["schemas"]["MeBranch"][];
             /**
              * Format: int32
@@ -17776,6 +18137,50 @@ export interface components {
             name: string;
             /** @description Issue #1039, ADR-147: when a party of this kind and name (case blind, trimmed) is switched off, true switches that same party back on and answers it (200) instead of 409 party_switched_off; it needs retail.expense.manage. Ignored when no switched-off party has the name. */
             switch_on?: boolean;
+        };
+        RetailCashStep: {
+            /**
+             * Format: int64
+             * @description The records counted, voided ones left out
+             */
+            count?: number;
+            /**
+             * Format: date
+             * @description A year, a month or a day: its first day
+             */
+            from?: string;
+            /**
+             * Format: int64
+             * @description Of the records counted, those brought in from the old app
+             */
+            imported_count?: number;
+            /** @description The shop, person, category or item id, or the year (2026), month (2026-10) or day; the nil id for records that name no person, category or item */
+            key?: string;
+            label?: string;
+            /**
+             * Format: int64
+             * @description Advances only: what is still owed of the advances counted
+             */
+            owed_minor?: number;
+            /**
+             * Format: date
+             * @description A year, a month or a day: its last day
+             */
+            to?: string;
+            /**
+             * Format: int64
+             * @description What the records counted come to; absent when the caller may not see the amount of one of them (savings, ADR-115)
+             */
+            total_minor?: number;
+            /** Format: int64 */
+            voided_count?: number;
+        };
+        RetailCashSteps: {
+            covers?: components["schemas"]["FiguresCover"];
+            currency?: string;
+            items?: components["schemas"]["RetailCashStep"][];
+            level?: string;
+            list?: string;
         };
         RetailCashVoidRequest: {
             /** @description Needed while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Voided' is kept (ADR-148) */
@@ -20374,7 +20779,7 @@ export interface components {
              * @description The item's category; by default the first item's
              */
             category_id?: string;
-            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name */
+            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name */
             duplicate_reason?: string;
             items: components["schemas"]["RetailJoinItem"][];
             /** @description The item's name; required for a new item */
@@ -20748,7 +21153,7 @@ export interface components {
             /** @description The colour or print of the stock the item holds now */
             colour?: string;
             colours?: string[];
-            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name */
+            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name */
             duplicate_reason?: string;
             /** @description The size of the stock the item holds now */
             size?: string;
@@ -23643,6 +24048,8 @@ export interface components {
             voided_at?: string;
             /** Format: uuid */
             voided_by?: string;
+            /** @description Issue #1850: what was asked for on this sale and waits for approval now (its deletion, a return, writing it off); on the read of one sale only, absent when nothing waits */
+            waiting?: components["schemas"]["RetailSaleWaiting"][];
             write_off?: components["schemas"]["RetailSaleWriteOffInfo"];
         };
         /** @description Something that changed while a sale was offline (ADR-067) */
@@ -23978,6 +24385,14 @@ export interface components {
             voided_by?: string;
             /** Format: date */
             voided_on?: string;
+        };
+        /** @description Issue #1850: what was asked for on this sale and waits for approval now (its deletion, a return, writing it off); on the read of one sale only, absent when nothing waits */
+        RetailSaleWaiting: {
+            /** @description retail_sale_void, retail_sale_return or retail_sale_write_off */
+            action_type?: string;
+            /** Format: uuid */
+            approval_id?: string;
+            may_cancel?: boolean;
         };
         /** @description A credit sale whose unpaid part was written off as a loss */
         RetailSaleWriteOffInfo: {
@@ -26619,8 +27034,8 @@ export interface components {
             write_off?: components["schemas"]["RetailWriteOff"];
         };
         RetailWriteOffRequest: {
-            /** @description Why the debt is written off; at least 5 characters, kept with the write-off and in the audit */
-            reason: string;
+            /** @description Why the debt is written off, kept with the write-off and in the audit. At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Written off' is kept (ADR-148) */
+            reason?: string;
         };
         ReversalRequestOutcome: {
             /** Format: uuid */
@@ -27953,7 +28368,7 @@ export interface components {
         UpdateRetailFamilyRequest: {
             /** Format: uuid */
             category_id?: string;
-            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name */
+            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name */
             duplicate_reason?: string;
             name?: string;
         };
@@ -27970,7 +28385,7 @@ export interface components {
              */
             code?: string;
             description?: string;
-            /** @description Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason of at least 5 characters, stored on the product. Without it that is refused with 422 duplicate_product_name. */
+            /** @description Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason, stored on the product: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name. */
             duplicate_reason?: string;
             /** Format: uuid */
             unit_id?: string;
@@ -28112,6 +28527,196 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    createAgencyCount: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgencyCountRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyDay"];
+                };
+            };
+        };
+    };
+    listAgencyDays: {
+        parameters: {
+            query: {
+                month: string;
+                branch_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyDayList"];
+                };
+            };
+        };
+    };
+    getAgencyDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                day_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyDay"];
+                };
+            };
+        };
+    };
+    listAgencyLines: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyLineList"];
+                };
+            };
+        };
+    };
+    createAgencyLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgencyLineRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyLine"];
+                };
+            };
+        };
+    };
+    updateAgencyLine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                line_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgencyLinePatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyLine"];
+                };
+            };
+        };
+    };
+    createAgencyMovement: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgencyMovementRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyDay"];
+                };
+            };
+        };
+    };
+    getAgencyToday: {
+        parameters: {
+            query: {
+                branch_id: string;
+                business_date?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyDay"];
+                };
+            };
+        };
+    };
     listApprovals: {
         parameters: {
             query?: {
@@ -28139,6 +28744,26 @@ export interface operations {
         };
     };
     listClosedApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPage"];
+                };
+            };
+        };
+    };
+    listMyApprovals: {
         parameters: {
             query?: never;
             header?: never;
@@ -39113,6 +39738,7 @@ export interface operations {
                 category_id?: string;
                 item_id?: string;
                 include_voided?: boolean;
+                cash_only?: boolean;
                 limit?: number;
                 cursor?: string;
             };
@@ -42413,6 +43039,7 @@ export interface operations {
                 party_id?: string;
                 from?: string;
                 to?: string;
+                cash_only?: boolean;
                 limit?: number;
                 cursor?: string;
             };
@@ -42625,6 +43252,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetailSavingsReport"];
+                };
+            };
+        };
+    };
+    getRetailCashSteps: {
+        parameters: {
+            query: {
+                list: string;
+                level: string;
+                branch_id?: string[];
+                from?: string;
+                to?: string;
+                category_id?: string;
+                item_id?: string;
+                person_id?: string;
+                cash_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetailCashSteps"];
                 };
             };
         };

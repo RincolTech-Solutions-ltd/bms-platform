@@ -42,12 +42,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function show(page: ReactElement) {
+function show(page: ReactElement, who = me) {
   const router = createRouter({ routeTree: appRouter.routeTree, history: createMemoryHistory({ initialEntries: ['/staff/retail'] }) });
   return render(
     <RouterContextProvider router={router}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <StaffContext.Provider value={{ me, branch: shop }}>{page}</StaffContext.Provider>
+        <StaffContext.Provider value={{ me: who, branch: shop }}>{page}</StaffContext.Provider>
       </QueryClientProvider>
     </RouterContextProvider>,
   );
@@ -88,8 +88,10 @@ describe('a report on a phone', () => {
   it('Daily profit leaves out lines of UGX 0 and the days with nothing in them', () => {
     const day = (date: string, sales: number) => ({ date, branch_id: shop, sales_minor: sales, cost_of_sales_minor: sales / 2, usage_cost_minor: 0, stocktake_difference_minor: 0, profit_minor: sales / 2 });
     const { container } = show(<ProfitTable report={{ from: daysBefore(today, 1), to: today, profit_minor: 500, rows: [day(today, 1000), day(daysBefore(today, 1), 0)] } as never} />);
-    expect(container.textContent).not.toContain('UGX 0');
-    expect(container.textContent).toContain('Cost UGX 500');
+    // The full table, which a phone draws on paper only, has every column.
+    const rows = container.querySelector('.phone-rows')?.textContent ?? '';
+    expect(rows).not.toMatch(/UGX 0(?!\d)/);
+    expect(rows).toContain('CostUGX 500');
     expect(container.textContent).toContain('Nothing sold or spent on 1 of these days.');
   });
 
@@ -191,12 +193,14 @@ describe('a report on a phone', () => {
   it('All sales says a single year once, and both All and the years when there are two', async () => {
     const year = (key: string) => ({ key, from: `${key}-01-01`, to: `${key}-12-31`, sales_count: 3, total_minor: 9000 });
     const summary = vi.spyOn(retail, 'salesSummary').mockResolvedValue({ items: [year('2026')] } as never);
-    const page = show(<AllSales />);
+    // The steps start on the years for a person who sees one shop; for one who sees more, on the shops (issue #1861).
+    const oneShop = { ...me, permission_scopes: { ...me.permission_scopes, 'retail.sale.read': { all_branches: false, branch_ids: [shop] } } };
+    const page = show(<AllSales />, oneShop);
     expect(await screen.findByRole('button', { name: /^2026/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^All\b(?! sales)/ })).toBeNull();
     page.unmount();
     summary.mockResolvedValue({ items: [year('2026'), year('2025')] } as never);
-    show(<AllSales />);
+    show(<AllSales />, oneShop);
     expect(await screen.findByRole('button', { name: /^2025/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /^All\b(?! sales)/ })).toBeTruthy();
   });

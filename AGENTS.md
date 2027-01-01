@@ -875,7 +875,7 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (entry mistakes corrected inside the app, issues #351 and #352, ADR-044):** migration `V63` (the first free number after `V62`): `bms_name_key`, the
   generated `retail_products.name_key` and `duplicate_reason`, `retail_purchase_voids` and `retail_stock_corrections`; no new permission. A product name is kept once per
   unit (a key that folds case, accents, spaces and punctuation): create and edit refuse a repeat with 422 `duplicate_product_name` naming the existing item, an
-  administrator (`core.settings.manage`) may add it anyway with a reason kept on the product, `GET /retail/products/similar` gives the close names the form warns
+  administrator (`core.settings.manage`) may add it anyway with a reason kept on the product (in one tap while the business asks for no reasons, #1865), `GET /retail/products/similar` gives the close names the form warns
   about, the CSV import skips a repeated name and the pilot importer reports an anomaly. `POST /retail/purchases/{id}/void` reverses a restock's movements and entries
   in one transaction, gives its prices back while it is still the latest price event, is refused in plain words when its stock moved, it is imported or a supplier
   payment stands against it, and leaves the restock in place, shown as voided (cash returns to the cash book on the day of the void; a voided credit restock is not
@@ -1128,7 +1128,12 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   `stock-correct.tsx`. It saves with `retail.correctStock`, `saveOver` with `retail.updateProduct`, and `saveOver` with `priceOver`
   (`catalogue-products.tsx`, shared with the price form and its offline entry), one after another, the later over the version the earlier left.
   The item's page has the one-row bar, follows the shop chosen at the top, and is no longer in `ALL_SHOPS_PAGES`. Quantities with a unit go
-  through `qtyWords`. Tests: `change-item.dom.test.tsx`, `item-page.dom.test.tsx`, `layout/item-page.layout.test.ts`.
+  through `qtyWords`. Tests: `change-item.dom.test.tsx`, `item-page.dom.test.tsx`, `layout/item-page.layout.test.ts`. Since #1865 the last price
+  paid is a field too (`retail.price.edit` with `retail.profit.read`), sent with the selling price in one `POST .../prices`; it moves no average
+  (`RetailAverageCostIT`).
+- **Built (a way to the minimum profit, issue #1865, FR-RET-100):** PWA only. The part of Retail settings is a section with an address,
+  `/staff/retail/settings#minimum-profit` (`MINIMUM_PROFIT`, `maySetMinimumProfit` in `retail/permissions.ts`): an entry of the app's search
+  ("minimum price", "minimum profit", "lowest price") and a link on Prices and stock. Tests: `feature-search-state.test.ts`, `prices-and-stock.dom.test.tsx`.
 - **Built (My stock by category in one line, issue #1444, FR-UXN-19):** PWA only, no migration, no API change, no permission. On a
   phone `GroupedStock` draws `WorthLines` (`retail/stock-worth.tsx`) and gives the amounts' widths to `WorthHeadings` in `ListHeader`;
   `PickMenu` (`app/ui/PickMenu.tsx`) is the one-tap menu, `GroupPick` (`retail/group-pick.tsx`) the same for `ListGroupBy` and the
@@ -1516,8 +1521,9 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
   (`keep`, `need`, the fixed reasons of `ChangeReasons.Fixed`): on, refused as before; off, a missing reason keeps a fixed one
   in the same column, so Controls groups it. A new reason on a retail route must use it, and a new reason box on a screen the
   shared `ReasonField` with `useChangeReasons()` (`frontend/src/areas/staff/retail/change-reasons.tsx`, ui-rules rule 35).
-  Permissions, the minimum profit, the date rules, approvals, the bad-debt write-off, the offline discard and the duplicate
-  name are unchanged. Tests: `RetailChangeReasonsIT`, `change-reasons.dom.test.tsx`.
+  Permissions, the minimum profit, the date rules, approvals and the offline discard are unchanged. Since #1865 a write-off keeps
+  "Written off", and a second item with the same name is confirmed by the tap: the app sends `SAME_NAME` (`catalogue-names.tsx`), which the
+  server takes as no reason while reasons are on. Tests: `RetailChangeReasonsIT`, `RetailSaleWriteOffIT`, `RetailProductNamesIT`, `change-reasons.dom.test.tsx`.
 - **Built (Add an item right under the last line, issue #1048, ADR-149, FR-RET-109, for the pilot shop):** no migration, no endpoint,
   no permission. `AddItemBelow` and `openItemPicker` (`frontend/src/app/ui/ItemCombobox.tsx`) draw "Add an item" under the last
   line of every screen with an item search above its lines and open that screen's own picker (full screen on a phone, a card on
@@ -2236,6 +2242,7 @@ package; `internal` is closed. Tables of a vertical are prefixed with its key (`
 | `core.ai` (ADR-037, issue #220, migration `V51`) | The `LlmClient` port and one OpenAI-compatible adapter, the `AiGateway` every caller uses (tenant switch, platform allow-list, daily token and cost caps checked before any network call, an optional daily limit of calls of one purpose counted with the reservation (issue #1207), circuit breaker, 30 second budget), the `ai_calls` log of counts and a request hash and never text, the settings group `ai` through `AiSettings`, a recording stub refused outside dev and test, and `LlmClientFactory`, the same adapter for a caller with its own providers (Ask BMS, ADR-096); for Ask your business the port `AssistantModel` over the native Messages API and `AssistantQuestions` with its own allowance in `ai_questions` (`V195`, ADR-220); off by default (`docs/runbooks/ai-assistant.md`); depends on no vertical | FR-AIA | 6.13 `ai_calls` | none |
 | `core.help` (ADR-096, issue #20, migration `V108`) | Ask BMS: the help articles read from the app's files with its revision, the question scrub, full-text retrieval filtered to the asker, the provider chain Gemini, Groq, DeepSeek (never Claude) through `core.ai.LlmClientFactory`, the answer cache, the daily question cap and the spend log; off unless `BMS_HELP_ASK_TENANTS` names the business (`docs/runbooks/ask-bms.md`); the ports `FigureNotes` (ADR-170) and `FigureQuestions` (questions about the business's own figures, the model picking one report query of a vertical's fixed list, behind the AI assistant's gate, ADR-176); answers from the app map (`AppMap`, `AppMapFallback`: `frontend/src/words/app-map.json` from feature search, the screens the asker may open, one line through Ask BMS's chain held to the assistant's caps by `core.ai.LlmClient.Caps`, purpose `help_fallback`) when no article answers, the help gaps (`help_gaps`, migration `V177`) and their public port `HelpGaps` for the operator's weekly list (ADR-189, issue #1242) | HLP | 6.5 `help_ask_questions`, `help_ask_tickets`, `help_ask_spend`, `help_ask_answers`, `help_gaps` | 7.11.28 |
 | `core.jobs` | db-scheduler tasks, per-tenant job runner (ADR-008) | 5.4.4 | `scheduled_tasks` | none |
+| `core.agency` (ADR-260, issue #1878, migration `V210`) | Agent banking and mobile money counted every morning and evening: the lines (banks or networks), one day per branch, append-only counts with revisions, money put in or taken out, short or over, the month's history; in the core so lending only, retail only and both use it; never posts to the ledger | AGB | 6.5 `agency_*` | 7.11.29 |
 | `core.operations` | `/version`, readiness, database role guard, the `Idempotency-Key` protocol | NFR-SEC-03 | none | 7.8, 7.11.1 |
 | `lending.manifest` | The vertical's registration with the core | 5.4.3 | none | none |
 | `lending` members | Members, KYC, next of kin, relationships | MEM | 6.7 | 7.11.11 |
@@ -2429,6 +2436,15 @@ and delete it later: a commit is permanent.
   under 720px on a screen (`.has-phone-rows`), never on paper; `insights/late-loans.tsx` the late loans on a phone. The base seed
   now stores the appraisal of every application it makes appraised. Tests: `application.dom.test.tsx`, `loan-top.dom.test.tsx`,
   `layout/loan-pages.layout.test.ts`, `InsightsGoldenIT`, `LoanDecisionIT`, `LendingSeedIT`.
+
+- **Built (agent banking and mobile money counted morning and evening, issue #1878, ADR-260, FR-AGB-01 to FR-AGB-08):** migration `V210`
+  (five `agency_*` tables, permissions `core.agency.count` and `core.agency.read_all`), module `core.agency`, routes `/agency/*`. Every route asks
+  `core.agency.count`; `read_all` widens it and sets up the lines. The day row is locked for every write; counts are append only. **Nothing here
+  posts to the ledger or the cash book.** Online only, `Idempotency.once`. Frontend: `areas/staff/agency/` (Today, lines, days), `api/agency.ts`
+  (typed by hand until the next `make openapi`), the Money row through `agencyLink` and `useAgencyOn`. A count is put right by its maker on the
+  day the count was made, later by `read_all`; Today and the Day page offer it only when `may_correct_*` says so. Page tours in
+  `tour/tours-agency.ts`. Tests: `AgencyIT`, `DaySumsTest`, `state.test.ts`, `today.dom.test.tsx`, `tours-agency.test.tsx`,
+  `layout/agency.layout.test.ts`.
 
 - **Built (what is new, issue #1623, ADR-244, FR-UXN-43):** PWA only, no API, no migration. A pull request with something a person can newly see
   or do adds one file to `frontend/src/whats-new/entries/` (`entries.test.ts` says what is wrong with it). `entries.ts` (the list, `forPerson`,
@@ -3192,6 +3208,13 @@ Accepted (this list is the ADR index):
 - ADR-228 amendment (2026-12-27, #1614): a person who saved their own order of levels opens All sales, the cash lists, the Expenses
   report and Past purchases on those levels, on every day, never on the day view; Day by day chosen is kept (`opensOnLevels`,
   `opensWide` in `remembered.ts`, `hasOwnChain`, `hasOwnOrder`).
+- ADR-259 The business chooses how its dated reports open (Accepted, #1861; amends ADR-228 and 236; amended by #1873): no setting any
+  more; one button with words in the same place on every dated report, By shop (By year with one shop) on the days and By day on the
+  steps, never both at once, one tap each way, its accessible name starting with its words, the last tap kept per report on the phone
+  (`useOpensOnSteps`, `keepSteps` in `reports-open.ts`, `DaysOrSteps` in `shop-rail.tsx`; Credit sales keeps Show); its words name the
+  step the tap really opens on, never an order a phone saved; on the steps All sales, Credit sales, Past
+  purchases, Past usage and the Cash book stand at their first level over every day; the seven cash lists too (#1868),
+  their steps added up by `GET /retail/reports/cash/steps` and their records read only at the last step (`cash-steps.tsx`).
 - ADR-236 The app opens on today, and one page closes the day (Accepted, #1511; amends ADR-132, 076 and 168): Home first for everyone,
   with what was sold today, four quick buttons and what needs somebody; the Cash book opens on today; Close the day
   (`/staff/retail/close-day`, `closeSteps`) says what is left to do and saves nothing itself.
@@ -3203,6 +3226,8 @@ Accepted (this list is the ADR index):
   every list of before, on for a new Wholesale; a list that is not open is in no answer to a seller; a sale made offline before it was closed is recorded and marked.
 - ADR-256 A customer's loan request is not an application (Accepted, #1823): its own table and module, one open request per number, no look at the
   members on the public route, the same answer for every number, and staff turn it into a normal application or refuse it.
+- ADR-258 A count is saved once, and leaves the sheet whoever is looking (Accepted, #1828; builds on ADR-154 and ADR-158): the device notes which numbers each
+  save took (`count-saves.ts`); a save without an answer is discarded on the server, or judged by `since`, before its numbers go again.
 - ADR-255 Retail and wholesale are counted by line, by the price list that gave the price (Accepted, #1817; builds on ADR-033 and ADR-243): a price changed by hand
   stays with its list, an item with no price in the list is Retail; the rows add up to the total of the page they are on.
 - ADR-252 A help video never covers the app it shows, and the recorder refuses one that is not right (Accepted, #1773; amends ADR-183

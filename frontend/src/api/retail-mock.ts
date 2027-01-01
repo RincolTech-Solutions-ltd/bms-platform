@@ -510,7 +510,7 @@ export function createMockRetail(): RetailApi {
     if ((reason ?? '').trim() === '') {
       refuse(422, 'duplicate_product_name', `This product already exists: ${same.description} (${same.code}).`, { existing_id: same.id, existing_code: same.code, existing_name: same.description, may_add_anyway: true });
     }
-    if ((reason ?? '').trim().length < 5) refuse(422, 'validation_failed', 'Give a reason of at least 5 characters.');
+    if (mockMe('admin').require_change_reasons && (reason ?? '').trim().length < 5) refuse(422, 'validation_failed', 'Give a reason of at least 5 characters.');
   };
   // The stock history of this mock instance (issue #351): restocks, their voids and quantity corrections, in order.
   const stockLog: StockMovement[] = [];

@@ -10,9 +10,7 @@ import { ALL_BRANCHES } from '../../../auth/branch';
 import { StaffContext } from '../context';
 import { RecordsByShop, type RecordLike } from './cash-ui';
 import { CashDays, CashSummary } from './cash-summary';
-import { writeDrillPath } from './drill-ui';
 import { REPAYMENT_ORDER, EXPENSE_ORDER, writeChainOf, writeView, type CashLevel, type CashList } from './list-chain-state';
-import { writeChain } from './sales-chain-state';
 import { keep } from './remembered';
 
 // Issue #1837: on the 1st of a month "Last 7 days" opened on today alone, and the other days were three taps away. Few days (up to 31) are
@@ -66,7 +64,21 @@ const { retail } = await import('../../../api/retail');
 const { RestocksPage } = await import('./restocks');
 const { UsageHistoryPage } = await import('./usage-history');
 
-const me = mockMe('admin');
+const admin = mockMe('admin');
+// All sales with one shop, so its steps start on the years (issue #1873: for whoever may see several shops they start on the shops).
+const solo = { ...admin, all_branches: false, branches: admin.branches?.slice(0, 1) } as typeof admin;
+let me = admin;
+/**
+ * Issue #1873: on the steps the days are for the visit, in the address, never kept on the phone; a test that opened them on days the phone
+ * kept opens them on those days in the address. An address that already names days keeps them.
+ */
+const daysInAddress = (name: string) => {
+  const span = { 'Last 7 days': '2026-12-26~2027-01-01', Today: '2027-01-01~2027-01-01' }[name] ?? '';
+  const q = new URLSearchParams(window.location.search);
+  if (q.has('days') || q.has('drill')) return;
+  q.set('days', span);
+  window.history.replaceState(window.history.state, '', `/?${q.toString()}`);
+};
 const user = me.user_id ?? 'staff';
 const shop = me.branches?.[0]?.id ?? '';
 /** The lines of a day with nothing on them. */
@@ -98,6 +110,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   at('2027-01-01');
   localStorage.clear();
+  me = admin;
   asked.length = 0;
   data = DAYS.map((day, i) => ({ day, seller: i % 2 ? 'Test Seller 02' : 'Test Seller 01', category: 'Test Cables', item: 'Test Cable 2m', supplier: 'Test Supplier 01', amount: 1000 * (i + 1) }));
   // Every test on an entry of its own, so Back never lands on a place of the test before.
@@ -110,7 +123,7 @@ afterEach(() => {
 
 /** The pages that ask the server level by level, opened on their levels with these days. */
 const PAGES: { name: string; open: (days: string) => ReactElement; order: string[] }[] = [
-  { name: 'All sales', order: ['day', 'seller', 'category', 'item'], open: (days) => { salesByLevels(me); keep(user, 'sales.days', days); return <AllSales />; } },
+  { name: 'All sales', order: ['day', 'seller', 'category', 'item'], open: (days) => { me = solo; salesByLevels(me); daysInAddress(days); return <AllSales />; } },
   { name: 'Past purchases', order: ['day', 'supplier', 'category', 'item'], open: (days) => { writeView(user, 'restocks', 'grouped'); keep(user, 'restocks.days', days); return <RestocksPage />; } },
 ];
 
@@ -152,6 +165,9 @@ describe('All sales: a place from before', () => {
   const MONTH: [string, string] = ['month:2026-12', 'December 2026'];
   const SELLER: [string, string] = ['seller:Test Seller 02', 'Test Seller 02'];
   const week = '&by=levels&days=2026-12-26~2027-01-01';
+  beforeEach(() => {
+    me = solo;
+  });
 
   it('a link to a day by year and month opens that day, in the address too', async () => {
     window.history.replaceState({ __TSR_index: entry * 100 }, '', linkTo([YEAR, MONTH, SELLER, ['day:2026-12-31', 'Thursday 31 December 2026']], week));
@@ -170,12 +186,11 @@ describe('All sales: a place from before', () => {
     expect(crumbs()).toEqual([]);
   });
 
-  it('a remembered place opens the same, and Back from it is the days', async () => {
-    const path = new Map([['/year:2026', '2026'], ['/year:2026/month:2026-12', 'December 2026'], ['/year:2026/month:2026-12/day:2026-12-30', 'Wednesday 30 December 2026']]);
-    writeChain(user, 'all', ['year', 'month', 'day', 'item']);
-    writeDrillPath(user, 'all', path);
+  // Issue #1873: the steps read no order or place kept on the phone (as #1861 had it); the visit's order and place are in the address.
+  it('a place in the address opens the same, and Back from it is the days', async () => {
+    window.history.replaceState({ __TSR_index: entry * 100 }, '', `/?${week.slice(1)}&order=year.month.day.item`);
+    window.history.pushState({ __TSR_index: entry * 100 + 1 }, '', linkTo([YEAR, MONTH, ['day:2026-12-30', 'Wednesday 30 December 2026']], `${week}&order=year.month.day.item`));
     salesByLevels(me);
-    keep(user, 'sales.days', 'Last 7 days');
     render(inApp(<AllSales />));
     await waitFor(() => expect(crumbs()).toEqual(['All', 'Wednesday 30 December 2026']));
     await still();
@@ -185,12 +200,11 @@ describe('All sales: a place from before', () => {
   });
 
   // The usual order has the salesperson over the day, and few days the day over the salesperson: each Back is the level the line at the top names.
-  it('Back from a remembered salesperson and day is that day, then the days', async () => {
-    const path = linkTo([YEAR, MONTH, SELLER, ['day:2026-12-31', 'Thursday 31 December 2026']]);
-    writeChain(user, 'all', ['year', 'month', 'seller', 'day', 'category', 'item']);
-    writeDrillPath(user, 'all', new Map((JSON.parse(new URLSearchParams(path.slice(path.indexOf('?'))).get('drill') ?? '[]') as [string, string][]).reduce<[string, string][]>((all, [part, label]) => [...all, [`${all.at(-1)?.[0] ?? ''}/${part}`, label]], [])));
+  it('Back from a salesperson and day in the address is that day, then the days', async () => {
+    window.history.replaceState({ __TSR_index: entry * 100 }, '', `/?${week.slice(1)}&order=year.month.seller.day.category.item`);
+    window.history.pushState({ __TSR_index: entry * 100 + 1 }, '', linkTo([['day:2026-12-31', 'Thursday 31 December 2026']], `${week}&order=year.month.seller.day.category.item`));
+    window.history.pushState({ __TSR_index: entry * 100 + 2 }, '', linkTo([YEAR, MONTH, SELLER, ['day:2026-12-31', 'Thursday 31 December 2026']], `${week}&order=year.month.seller.day.category.item`));
     salesByLevels(me);
-    keep(user, 'sales.days', 'Last 7 days');
     render(inApp(<AllSales />));
     await waitFor(() => expect(crumbs()).toEqual(['All', 'Thursday 31 December 2026', 'Test Seller 02']));
     await still();
@@ -203,9 +217,8 @@ describe('All sales: a place from before', () => {
   });
 
   it('with the days made longer an opened day stays open, under its year and month', async () => {
-    writeChain(user, 'all', ['year', 'month', 'day', 'item']);
+    window.history.replaceState({ __TSR_index: entry * 100 }, '', `/?days=2026-12-26~2027-01-01&order=year.month.day.item`);
     salesByLevels(me);
-    keep(user, 'sales.days', 'Last 7 days');
     render(inApp(<AllSales />));
     await shows('All', ...SEVEN);
     fireEvent.click(row('Wed 30 Dec'));
@@ -222,9 +235,8 @@ describe('All sales: a place from before', () => {
   });
 
   it('by salesperson the days come under each person', async () => {
-    writeChain(user, 'all', ['seller', 'branch', 'year', 'month', 'day', 'category', 'item']);
+    window.history.replaceState({ __TSR_index: entry * 100 }, '', `/?days=2026-12-26~2027-01-01&order=seller.branch.year.month.day.category.item`);
     salesByLevels(me);
-    keep(user, 'sales.days', 'Last 7 days');
     render(inApp(<AllSales />));
     await shows('All', 'Test Seller 02', 'Test Seller 01');
     fireEvent.click(row('Test Seller 01'));

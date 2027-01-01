@@ -224,7 +224,8 @@ left, the branch, the period, the person's roles.
     narrow screen) when the outbox is not empty. While an entry failed (refused or given up) that comes first (issue #1762): a warning
     icon in place of the dot, how many need attention in place of how many wait, and "2 entries need your attention" as the heading
     of the sheet, with online or offline in words below it. A failed entry never stands under a green dot, and neither does an expired sign-in
-    ("Sign in again", issue #1766). The sign shows too for a sale that a manager discarded. Opening the sheet reads the outbox again, since another
+    ("Sign in again", issue #1766). The sign shows too for a sale that a manager discarded. With nothing else waiting it is then a
+    circled cross and not the dot, since a narrow bar has room for the mark and the number only (issue #1770). Opening the sheet reads the outbox again, since another
     tab may have changed it. Tapping it opens a sheet
     listing queued and failed sales (time, branch, total, the reason of a failure), a Sync now button and, for a holder of
     `retail.offline.resolve`, the failures other people reported. It is mounted in `frontend/src/areas/staff/route.tsx`, not in
@@ -272,7 +273,7 @@ left, the branch, the period, the person's roles.
     chooses the day, the phone's clock does, so the backdate check of #831 does
     not apply to it; past them it is the owner's. Within the 7 days a stock move or usage may land on a day already banked,
     as an offline sale may; it shows in that day's records. Offline the forms show the date box to whoever has it online, and an
-    earlier day goes with its reason (issue #1864, ADR-260 decision 6; until then only Expenses and Savings, ADR-137 decision 8). Buy stock's
+    earlier day goes with its reason (issue #1864, ADR-261 decision 6; until then only Expenses and Savings, ADR-137 decision 8). Buy stock's
     `purchased_on` is still required by its route and not used for such an entry. A banking's or withdrawal's time sent with
     it is not used either: the server sets it, which means the server judges it (the lead's decision on the third review of
     #839): the phone's `occurred_at`, a time ahead of the server made now and one behind refused, as above; a `banked_at`

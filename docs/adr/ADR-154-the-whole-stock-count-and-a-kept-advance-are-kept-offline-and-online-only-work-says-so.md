@@ -73,7 +73,7 @@ Two ways were weighed for the count:
    counter's own included, whatever it is (a sale, a delivery, a move, usage, Quick add, a count; round 6), and a line with
    `since` is judged even without the count's own offline block; a line counted again is judged from its new count. A count with a carried line is reviewed on the
    phone and sent with those times, online too. A movement that nets
-   to nothing (2 sold, 2 back) is no clash. The phone shows the refusal with Fix, which puts the counts back on Count stock,
+   to nothing (2 sold, 2 back) is no clash, except on a line with `since`, or when one of them is a count (issue #1828, ADR-258). The phone shows the refusal with Fix, which puts the counts back on Count stock,
    merged into a count in progress there (an item recounted there since keeps its newer count: the counts brought back are
    as old as the refused count), with the server's words naming the items to check; the items the refusal names come back
    empty, on the list, to be counted again (round 3), and so do the items this phone moved after the count (round 4); the

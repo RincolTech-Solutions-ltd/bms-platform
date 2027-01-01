@@ -1,0 +1,6 @@
+{
+  "text": "See what you sent for approval, and cancel it, on My requests.",
+  "to": "/staff/my-requests",
+  "module": "retail",
+  "needs": ["retail.expense.record"]
+}

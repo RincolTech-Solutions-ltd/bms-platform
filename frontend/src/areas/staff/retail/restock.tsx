@@ -46,7 +46,7 @@ import { EditNeedsInternet, KeptOnPhone, OfflineFormNote, isKept, useEntrySave, 
 import { keptWords } from '../../../offline/entries';
 import { asOfWords, useSavedStock, type SavedStock } from '../../../offline/saved-stock';
 import { useKeptRecords } from '../../../offline/offline-context';
-import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, RECEIPT_LATER, ReceiptPhotoChoice, bounded, receiptRowValue, sendReceiptPhotoAfter } from './receipt-photo';
+import { RECEIPT_KEPT, RECEIPT_KEPT_NOTE, RECEIPT_LATER, ReceiptPhotoChoice, bounded, receiptRowValue, sendReceiptPhotoAfter, useFormPhoto } from './receipt-photo';
 import { useChangeReasons } from './change-reasons';
 import { PricesToCheckNote } from './prices-to-check';
 import { Amounts } from '../../../components/Amounts';
@@ -347,7 +347,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const queryClient = useQueryClient();
   const branches = (me.branches ?? []).filter((b) => b.id && b.stocks_goods !== false);
   // A restock entered again after a void (issue #351) has a draft of its own, so a restock in progress is never overwritten.
-  const { key, draft, setDraft, finish, discard, sending, day: purchasedOn, chooseDay, dayNow, forFix, askDay } = useDayDraft<'purchasedOn', RestockDraft>(draftName ?? `restock:${me.user_id ?? ''}`, 'purchasedOn', initial ? withoutTypedSupplier(initial) : {
+  const { key, draft, setDraft, finish, discard, sending, name: formName, day: purchasedOn, chooseDay, dayNow, forFix, askDay } = useDayDraft<'purchasedOn', RestockDraft>(draftName ?? `restock:${me.user_id ?? ''}`, 'purchasedOn', initial ? withoutTypedSupplier(initial) : {
     supplierId: '', purchasedOn: '', method: 'cash', lines: [],
   }, withoutTypedSupplier);
   const { supplierId, method, lines } = draft;
@@ -387,7 +387,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const body = resent ?? built;
   // Issue #819: the optional receipt photo goes after the delivery is saved and said, never holding the form, and never with one
   // kept on the phone; it is cleared on every save, so it never goes with the next delivery.
-  const [receipt, setReceipt] = useState<File | null>(null);
+  const { photo: receipt, setPhoto: setReceipt, sending: photoGoes, sent: photoWent } = useFormPhoto(formName);
   const [photoRefused, setPhotoRefused] = useState(false);
   // Issue #1045: Save was pressed, so a missing supplier says so under its field; never before, as the items come first.
   const [tried, setTried] = useState(false);
@@ -408,6 +408,7 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
   const save = useOnTime(useMutation({
     onMutate: () => {
       sending();
+      photoGoes();
       keepSent(key, replaces ? asEdit(replaces) : editAgain ? asEdit(edited) : draft, body);
     },
     meta: { success: ({ saved }: { saved: Purchase }) => (replaces ? 'Delivery updated' : saved?.purchase_no ? `Purchase ${saved.purchase_no} saved` : 'Purchase saved'), what, key },
@@ -444,20 +445,20 @@ export function RestockForm({ onSaved, draftName, fixSearch, fromEdit = false, i
     },
     onSuccess: (result) => {
       const replaced = entries.replaced();
-      setReceipt(null);
+      const went = photoWent();
       setTried(false);
       setLeftLines(new Set());
       if (!isKept(result)) {
         // Edit (issue #830): with no new photo chosen, the edited delivery keeps the photo of the one it replaces, as an expense does.
         const old = 'old' in result ? result.old : undefined;
-        if (receipt || !old?.id || !old.has_receipt_photo) sendReceiptPhotoAfter('delivery', result.saved.id, receipt, sayDone);
+        if (went || !old?.id || !old.has_receipt_photo) sendReceiptPhotoAfter('delivery', result.saved.id, went, sayDone);
         else void bounded((signal) => retail.receiptPhoto('delivery', old.id ?? '', signal)).then((b) => sendReceiptPhotoAfter('delivery', result.saved.id, new File([b], 'receipt', { type: b.type }), sayDone), () => sayDone(RECEIPT_LATER));
       }
       entry.saved();
       if (isKept(result)) {
         // As an expense says it (ADR-124): no photo is kept on the phone, so it is added from the record.
-        setPhotoLeft(receipt !== null);
-        if (receipt) sayDone(RECEIPT_KEPT);
+        setPhotoLeft(went !== null);
+        if (went) sayDone(RECEIPT_KEPT);
         if (!replaced) discard();
         return;
       }

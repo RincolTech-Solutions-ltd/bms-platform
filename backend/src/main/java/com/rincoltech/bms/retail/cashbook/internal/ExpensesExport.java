@@ -33,6 +33,7 @@ class ExpensesExport implements ScreenExport {
     static final String KEY = "retail.export.expenses";
     static final List<String> LEVELS = List.of("branch", "year", "month", "category", "day", "item");
     static final int PAGE = 500;
+    static final String CASH_ONLY = "cash_only";
 
     private final CashbookRepository repo;
     private final CashReportsService reports;
@@ -76,7 +77,12 @@ class ExpensesExport implements ScreenExport {
                 true,
                 List.of(
                         new Param("category_id", "text", false, "The category opened above."),
-                        new Param("item_id", "text", false, "The item opened above.")));
+                        new Param("item_id", "text", false, "The item opened above."),
+                        new Param(
+                                CASH_ONLY,
+                                "text",
+                                false,
+                                "true for those paid from the cash drawer only (issue #1870).")));
     }
 
     @Override
@@ -102,6 +108,9 @@ class ExpensesExport implements ScreenExport {
         normal.put(ScreenExports.TO, range[1].toString());
         putId(normal, params, "category_id");
         putId(normal, params, "item_id");
+        if ("true".equalsIgnoreCase(String.valueOf(params.get(CASH_ONLY)))) {
+            normal.put(CASH_ONLY, "true");
+        }
         ScreenExports.stamp(
                 normal,
                 ScreenExports.shopWords(List.copyOf(names.names().values()), asked.isEmpty()),
@@ -218,6 +227,9 @@ class ExpensesExport implements ScreenExport {
         });
         rows.total(null, "Total", null, null, total[0], null, null, null);
         out.note("Deleted expenses are left out.");
+        if ("true".equals(run.params().get(CASH_ONLY))) {
+            out.note("Only the expenses paid from the cash drawer.");
+        }
     }
 
     /** Every live expense under the screen's filters, newest first, a page at a time. */
@@ -234,6 +246,7 @@ class ExpensesExport implements ScreenExport {
                     uuidOf(p.get("category_id")),
                     uuidOf(p.get("item_id")),
                     false,
+                    "true".equals(p.get(CASH_ONLY)),
                     after,
                     afterId,
                     PAGE);

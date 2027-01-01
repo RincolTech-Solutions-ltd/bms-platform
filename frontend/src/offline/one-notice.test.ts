@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { noticeScope, opensOffline, withoutOpener } from './one-notice';
 
-// Issue #1864, ADR-260 decision 8: one note about the internet on a page; a later note leaves out its opening words and keeps the rest.
+// Issue #1864, ADR-261 decision 8: one note about the internet on a page; a later note leaves out its opening words and keeps the rest.
 
 describe('withoutOpener', () => {
   it('leaves out the words that say the phone is offline, and keeps the rest of the sentence', () => {

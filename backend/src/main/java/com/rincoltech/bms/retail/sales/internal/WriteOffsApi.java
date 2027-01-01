@@ -2,7 +2,6 @@ package com.rincoltech.bms.retail.sales.internal;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -15,11 +14,10 @@ final class WriteOffsApi {
 
     @Schema(name = "RetailWriteOffRequest")
     record WriteOffRequest(
-            @NotBlank
-            @Size(min = 5, max = 300)
+            @Size(max = 300)
             @Schema(
                     description =
-                            "Why the debt is written off; at least 5 characters, kept with the write-off and in the audit")
+                            "Why the debt is written off, kept with the write-off and in the audit. At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Written off' is kept (ADR-148)")
             String reason) {}
 
     @Schema(name = "RetailWriteOff")

@@ -527,6 +527,415 @@
           }
         }
       },
+      "AgencyCount" : {
+        "description" : "A morning or evening count; earlier holds what it said before it was put right",
+        "properties" : {
+          "cash_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "counted_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "counted_by" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "counted_by_name" : {
+            "type" : "string"
+          },
+          "earlier" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyCount"
+            },
+            "type" : "array"
+          },
+          "floats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyFloat"
+            },
+            "type" : "array"
+          },
+          "revision" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "AgencyCountRequest" : {
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "cash_minor" : {
+            "format" : "int64",
+            "maximum" : 1000000000000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "floats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyFloat"
+            },
+            "maxItems" : 50,
+            "minItems" : 0,
+            "type" : "array"
+          },
+          "kind" : {
+            "pattern" : "morning|evening",
+            "type" : "string"
+          },
+          "revision" : {
+            "description" : "0 for the first count of its kind that day; the current revision to put it right",
+            "format" : "int32",
+            "minimum" : 0,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "branch_id", "business_date", "cash_minor", "floats", "kind", "revision" ]
+      },
+      "AgencyDay" : {
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "day_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "evening" : {
+            "$ref" : "#/components/schemas/AgencyCount"
+          },
+          "hint" : {
+            "$ref" : "#/components/schemas/AgencyHint"
+          },
+          "lines" : {
+            "description" : "The lines to count: every line in use, and any line of the morning count stopped since",
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyLine"
+            },
+            "type" : "array"
+          },
+          "may_correct_evening" : {
+            "type" : "boolean"
+          },
+          "may_correct_morning" : {
+            "type" : "boolean"
+          },
+          "morning" : {
+            "$ref" : "#/components/schemas/AgencyCount"
+          },
+          "movements" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyMovement"
+            },
+            "type" : "array"
+          },
+          "open_yesterday" : {
+            "description" : "Yesterday's day of this branch, when it was opened and never closed and today has not started",
+            "format" : "date",
+            "type" : "string"
+          },
+          "start_differs_minor" : {
+            "description" : "The start less the last evening count when they differ; null when they agree or nothing to compare",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "state" : {
+            "enum" : [ "not_started", "open", "closed" ],
+            "type" : "string"
+          },
+          "sums" : {
+            "$ref" : "#/components/schemas/AgencySums"
+          }
+        }
+      },
+      "AgencyDayList" : {
+        "properties" : {
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyDayRow"
+            },
+            "type" : "array"
+          },
+          "totals" : {
+            "$ref" : "#/components/schemas/AgencyMonthTotals"
+          }
+        }
+      },
+      "AgencyDayRow" : {
+        "properties" : {
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "branch_name" : {
+            "type" : "string"
+          },
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "closed_by_name" : {
+            "type" : "string"
+          },
+          "day_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "difference_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "opened_by_name" : {
+            "type" : "string"
+          },
+          "result" : {
+            "type" : "string"
+          },
+          "state" : {
+            "enum" : [ "open", "closed" ],
+            "type" : "string"
+          }
+        }
+      },
+      "AgencyFloat" : {
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "maximum" : 1000000000000000,
+            "minimum" : 0,
+            "type" : "integer"
+          },
+          "line_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "name" : {
+            "readOnly" : true,
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount_minor", "line_id" ]
+      },
+      "AgencyHint" : {
+        "description" : "The last evening count of the branch, shown in the morning and never saved unless confirmed",
+        "properties" : {
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "cash_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "floats" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyFloat"
+            },
+            "type" : "array"
+          },
+          "total_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "AgencyLine" : {
+        "description" : "A bank or mobile money network the counter holds a float on",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "last_float_minor" : {
+            "description" : "On a stop: the float on the line at its last count at any branch; null when never counted",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AgencyLineList" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AgencyLine"
+            },
+            "type" : "array"
+          }
+        }
+      },
+      "AgencyLinePatch" : {
+        "description" : "A new name, or active false to stop using the line (true starts it again)",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "maxLength" : 60,
+            "minLength" : 1,
+            "type" : "string"
+          }
+        }
+      },
+      "AgencyLineRequest" : {
+        "properties" : {
+          "name" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ]
+      },
+      "AgencyMonthTotals" : {
+        "properties" : {
+          "commission_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "not_closed" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "over_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "short_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "AgencyMovement" : {
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "direction" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "made_at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "made_by" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "made_by_name" : {
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "purpose" : {
+            "type" : "string"
+          }
+        }
+      },
+      "AgencyMovementRequest" : {
+        "properties" : {
+          "amount_minor" : {
+            "format" : "int64",
+            "maximum" : 1000000000000000,
+            "minimum" : 1,
+            "type" : "integer"
+          },
+          "branch_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "business_date" : {
+            "format" : "date",
+            "type" : "string"
+          },
+          "direction" : {
+            "pattern" : "in|out",
+            "type" : "string"
+          },
+          "note" : {
+            "maxLength" : 120,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "purpose" : {
+            "enum" : [ "own_money", "from_bank", "commission", "to_owner", "to_bank", "expense", "other" ],
+            "pattern" : "own_money|from_bank|commission|to_owner|to_bank|expense|other",
+            "type" : "string"
+          }
+        },
+        "required" : [ "amount_minor", "branch_id", "business_date", "direction", "purpose" ]
+      },
+      "AgencySums" : {
+        "properties" : {
+          "counted_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "difference_minor" : {
+            "description" : "Counted less expected: below zero is short, above zero is over",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "expected_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "put_in_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "result" : {
+            "enum" : [ "correct", "short", "over" ],
+            "type" : "string"
+          },
+          "start_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "taken_out_minor" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
       "AllocateReceiptRequest" : {
         "properties" : {
           "purpose" : {
@@ -2974,7 +3383,7 @@
             "type" : "integer"
           },
           "duplicate_reason" : {
-            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name",
+            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
@@ -3076,7 +3485,7 @@
             "type" : "string"
           },
           "duplicate_reason" : {
-            "description" : "Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason of at least 5 characters, stored on the product. Without it that is refused with 422 duplicate_product_name.",
+            "description" : "Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason, stored on the product: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name.",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
@@ -10111,6 +10520,10 @@
           "all_branches" : {
             "type" : "boolean"
           },
+          "asks_approval" : {
+            "description" : "True when the user may send something that the approval rules put to a second person, or a request of theirs still waits (issue #1850): the PWA offers My requests only then",
+            "type" : "boolean"
+          },
           "branches" : {
             "items" : {
               "$ref" : "#/components/schemas/MeBranch"
@@ -15148,6 +15561,73 @@
         },
         "required" : [ "kind", "name" ]
       },
+      "RetailCashStep" : {
+        "properties" : {
+          "count" : {
+            "description" : "The records counted, voided ones left out",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "from" : {
+            "description" : "A year, a month or a day: its first day",
+            "format" : "date",
+            "type" : "string"
+          },
+          "imported_count" : {
+            "description" : "Of the records counted, those brought in from the old app",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "key" : {
+            "description" : "The shop, person, category or item id, or the year (2026), month (2026-10) or day; the nil id for records that name no person, category or item",
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "owed_minor" : {
+            "description" : "Advances only: what is still owed of the advances counted",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "to" : {
+            "description" : "A year, a month or a day: its last day",
+            "format" : "date",
+            "type" : "string"
+          },
+          "total_minor" : {
+            "description" : "What the records counted come to; absent when the caller may not see the amount of one of them (savings, ADR-115)",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "voided_count" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        }
+      },
+      "RetailCashSteps" : {
+        "properties" : {
+          "covers" : {
+            "$ref" : "#/components/schemas/FiguresCover"
+          },
+          "currency" : {
+            "type" : "string"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/RetailCashStep"
+            },
+            "type" : "array"
+          },
+          "level" : {
+            "type" : "string"
+          },
+          "list" : {
+            "type" : "string"
+          }
+        }
+      },
       "RetailCashVoidRequest" : {
         "properties" : {
           "reason" : {
@@ -19699,7 +20179,7 @@
             "type" : "string"
           },
           "duplicate_reason" : {
-            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name",
+            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
@@ -20415,7 +20895,7 @@
             "type" : "array"
           },
           "duplicate_reason" : {
-            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name",
+            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
@@ -25897,6 +26377,13 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "waiting" : {
+            "description" : "Issue #1850: what was asked for on this sale and waits for approval now (its deletion, a return, writing it off); on the read of one sale only, absent when nothing waits",
+            "items" : {
+              "$ref" : "#/components/schemas/RetailSaleWaiting"
+            },
+            "type" : "array"
+          },
           "write_off" : {
             "$ref" : "#/components/schemas/RetailSaleWriteOffInfo"
           }
@@ -26489,6 +26976,22 @@
           "voided_on" : {
             "format" : "date",
             "type" : "string"
+          }
+        }
+      },
+      "RetailSaleWaiting" : {
+        "description" : "Issue #1850: what was asked for on this sale and waits for approval now (its deletion, a return, writing it off); on the read of one sale only, absent when nothing waits",
+        "properties" : {
+          "action_type" : {
+            "description" : "retail_sale_void, retail_sale_return or retail_sale_write_off",
+            "type" : "string"
+          },
+          "approval_id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "may_cancel" : {
+            "type" : "boolean"
           }
         }
       },
@@ -31420,13 +31923,12 @@
       "RetailWriteOffRequest" : {
         "properties" : {
           "reason" : {
-            "description" : "Why the debt is written off; at least 5 characters, kept with the write-off and in the audit",
+            "description" : "Why the debt is written off, kept with the write-off and in the audit. At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Written off' is kept (ADR-148)",
             "maxLength" : 300,
-            "minLength" : 5,
+            "minLength" : 0,
             "type" : "string"
           }
-        },
-        "required" : [ "reason" ]
+        }
       },
       "ReversalRequestOutcome" : {
         "properties" : {
@@ -34413,7 +34915,7 @@
             "type" : "string"
           },
           "duplicate_reason" : {
-            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name",
+            "description" : "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
@@ -34458,7 +34960,7 @@
             "type" : "string"
           },
           "duplicate_reason" : {
-            "description" : "Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason of at least 5 characters, stored on the product. Without it that is refused with 422 duplicate_product_name.",
+            "description" : "Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason, stored on the product: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name.",
             "maxLength" : 300,
             "minLength" : 0,
             "type" : "string"
@@ -34782,6 +35284,271 @@
   },
   "openapi" : "3.1.0",
   "paths" : {
+    "/api/v1/agency/counts" : {
+      "post" : {
+        "description" : "Needs Idempotency-Key. A first count (revision 0) is for today, or for yesterday's evening while that day is open; 409 already_counted when somebody counted first. To put a count right send its current revision: the one who made it may on the same day, a holder of core.agency.read_all on any day (else 403 not_yours_to_correct). 422 morning_not_counted, day_not_open, floats_do_not_match",
+        "operationId" : "createAgencyCount",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AgencyCountRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyDay"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The morning or evening count, or a count put right (FR-AGB-02, FR-AGB-04, FR-AGB-05)",
+        "tags" : [ "agency" ]
+      }
+    },
+    "/api/v1/agency/days" : {
+      "get" : {
+        "description" : "Without core.agency.read_all only the days the caller counted or moved money on. A day opened and never closed is state open (Not closed)",
+        "operationId" : "listAgencyDays",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "month",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyDayList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The days of a month, with short, over and commission (FR-AGB-06, FR-AGB-07)",
+        "tags" : [ "agency" ]
+      }
+    },
+    "/api/v1/agency/days/{day_id}" : {
+      "get" : {
+        "description" : "404 for a day of somebody else without core.agency.read_all",
+        "operationId" : "getAgencyDay",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "day_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyDay"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "One day opened: by line, every movement, who and when (FR-AGB-06)",
+        "tags" : [ "agency" ]
+      }
+    },
+    "/api/v1/agency/lines" : {
+      "get" : {
+        "description" : "An empty list means agent banking is off in this business: nobody added a line yet",
+        "operationId" : "listAgencyLines",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyLineList"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The banks and mobile money networks (FR-AGB-01)",
+        "tags" : [ "agency" ]
+      },
+      "post" : {
+        "description" : "409 duplicate_line when a line in use has the same name, whatever its case and spaces",
+        "operationId" : "createAgencyLine",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AgencyLineRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyLine"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Add a bank or network (FR-AGB-01)",
+        "tags" : [ "agency" ]
+      }
+    },
+    "/api/v1/agency/lines/{line_id}" : {
+      "patch" : {
+        "description" : "A line stopped with money on it is still counted the same evening where the morning counted it, and left out from the next morning; last_float_minor says what it held at its last count",
+        "operationId" : "updateAgencyLine",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "line_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AgencyLinePatch"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyLine"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Rename a line, stop using it, or start it again (FR-AGB-01)",
+        "tags" : [ "agency" ]
+      }
+    },
+    "/api/v1/agency/movements" : {
+      "post" : {
+        "description" : "Needs Idempotency-Key. Today, or yesterday while that day is open; a closed day takes one only from a holder of core.agency.read_all (else 422 day_closed). A float topped up from the counter's own cash is not one",
+        "operationId" : "createAgencyMovement",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AgencyMovementRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyDay"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Money put into the counter or taken out of it (FR-AGB-02)",
+        "tags" : [ "agency" ]
+      }
+    },
+    "/api/v1/agency/today" : {
+      "get" : {
+        "description" : "business_date may be today or yesterday; 403 outside the caller's branches",
+        "operationId" : "getAgencyToday",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "business_date",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AgencyDay"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "One branch's counter today, or yesterday while its evening is still to count (FR-AGB-02)",
+        "tags" : [ "agency" ]
+      }
+    },
     "/api/v1/approvals" : {
       "get" : {
         "operationId" : "listApprovals",
@@ -34863,7 +35630,26 @@
             "description" : "OK"
           }
         },
-        "summary" : "The caller's own requests, of any branch, that ended stale in the last 7 days because of somebody else and were not asked for again by them, with the reason in decision_note",
+        "summary" : "The caller's own requests, of any branch, that ended stale in the last 7 days, not by their own change of the record, and were not asked for again by them, with the reason in decision_note",
+        "tags" : [ "approvals" ]
+      }
+    },
+    "/api/v1/approvals/mine" : {
+      "get" : {
+        "operationId" : "listMyApprovals",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApprovalPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The caller's own requests that wait now, newest first, in the branches they work at",
         "tags" : [ "approvals" ]
       }
     },
@@ -50631,7 +51417,7 @@
     },
     "/api/v1/retail/expenses" : {
       "get" : {
-        "description" : "ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
+        "description" : "cash_only keeps the expenses paid from the drawer, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
         "operationId" : "listRetailExpenses",
         "parameters" : [ {
           "in" : "query",
@@ -50679,6 +51465,14 @@
         }, {
           "in" : "query",
           "name" : "include_voided",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cash_only",
           "required" : false,
           "schema" : {
             "default" : false,
@@ -55725,7 +56519,7 @@
     },
     "/api/v1/retail/repayments" : {
       "get" : {
-        "description" : "Dated by paid_on (from and to); voided repayments are listed and marked. ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
+        "description" : "Dated by paid_on (from and to); voided repayments are listed and marked. cash_only keeps the repayments in cash, as the Cash book counts them (issue #1870). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
         "operationId" : "listRetailRepayments",
         "parameters" : [ {
           "in" : "query",
@@ -55761,6 +56555,14 @@
           "schema" : {
             "format" : "date",
             "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cash_only",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
           }
         }, {
           "in" : "query",
@@ -56182,6 +56984,100 @@
           }
         },
         "summary" : "Savings per shop and day (FR-RET-29)",
+        "tags" : [ "retail-cashbook" ]
+      }
+    },
+    "/api/v1/retail/reports/cash/steps" : {
+      "get" : {
+        "description" : "list is expenses, savings, bankings, withdrawals, advances or repayments (dated by paid_on, under the person who repaid); level is branch, person (who entered the record), year, month or day, and category or item for expenses. branch_id, from, to, category_id, item_id and person_id are what was opened above; the nil id opens the records that name none. cash_only keeps the expenses paid from the drawer or the repayments in cash, as the Cash book counts them (issue #1870); another list with it is a field problem. Voided records are counted apart and in no total; a savings row has no total where the caller may not see one of its amounts (ADR-115). ADR-055: the cash book is the till's. Besides the permission of the route the caller needs retail.till.close (Can close the till and do the banking), else 403 permission_denied",
+        "operationId" : "getRetailCashSteps",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "list",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "level",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "branch_id",
+          "required" : false,
+          "schema" : {
+            "items" : {
+              "format" : "uuid",
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        }, {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "format" : "date",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "category_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "item_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "person_id",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cash_only",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetailCashSteps"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "One step of a cash list opened by its levels, each row with what it comes to (issue #1868, FR-RET-158)",
         "tags" : [ "retail-cashbook" ]
       }
     },

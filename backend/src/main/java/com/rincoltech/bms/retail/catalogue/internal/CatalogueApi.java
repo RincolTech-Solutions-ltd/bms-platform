@@ -286,7 +286,8 @@ final class CatalogueApi {
 
     static final String DUPLICATE_REASON =
             "Issue #352: only an administrator (core.settings.manage) may add or rename a product to a"
-                    + " name another product of the same unit has, and then with a reason of at least 5 characters, stored on the product."
+                    + " name another product of the same unit has, and then with a reason, stored on the product: at least 5 characters while"
+                    + " the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148)."
                     + " Without it that is refused with 422 duplicate_product_name.";
 
     @Schema(name = "RetailSimilarProduct")
@@ -1395,8 +1396,8 @@ final class CatalogueApi {
 
     static final String ITEM_DUPLICATE_REASON =
             "Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items"
-                    + " without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at"
-                    + " least 5 characters. Without it that is refused with 422 duplicate_product_name";
+                    + " without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at"
+                    + " least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name";
 
     @Schema(name = "RetailJoinItem", description = "An item without sizes that becomes one size or colour of the item")
     record JoinItem(

@@ -6,7 +6,7 @@ import { accessOf, forgetInMemory, keepReads, restore, type ReadCache } from './
 import { memoryStore, scopeOf } from './store';
 import { testOffline } from './test-kit';
 
-// Issue #1864, ADR-260 decision 7: "This month" opened on an earlier day is another period today. With no internet the page shows the older days
+// Issue #1864, ADR-261 decision 7: "This month" opened on an earlier day is another period today. With no internet the page shows the older days
 // kept, says those days and when they were saved at the top, never as today's, and goes back to This month once online. Figures are made up.
 
 vi.setConfig({ testTimeout: 30_000 });

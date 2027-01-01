@@ -2,13 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { ExportButton } from '../../../app/ui/ExportButton';
 import { Link, createLazyRoute } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
-import { retailAnalytics, type Ageing, type CreditControl } from '../../../api/retail-analytics';
+import { retailAnalytics, type CreditControl } from '../../../api/retail-analytics';
 import { SkeletonList } from '../../../components/states';
 import { Covers, useSaysCovers } from '../covers';
 import { asOf } from '../covers-words';
 import { useStaff } from '../context';
 import { Bars, Choice, Empty, MAX_RANGE_DAYS, Section, ToSales, rangeProblem } from './analytics-ui';
-import { oldestLateWords } from './account-state';
 import { canOpenAccount, canUse } from './permissions';
 import { RowChevron } from '../../../app/ui/ListRow';
 import { Gate, Problem, money, useBranchName, useBranchView, useIsPhone } from './ui';
@@ -21,6 +20,9 @@ import { NothingIn, usePeriodButton } from '../../../app/ui/ReportHead';
 import { useRemembered, useReportDays } from './remembered';
 import { SaleLink } from './screen-link';
 import { Amounts } from '../../../components/Amounts';
+import { WideTable } from '../../../app/ui/PhoneRows';
+import { AccountLink, BUCKETS, ageParts, lateState } from './ageing-rows';
+import { salesWord } from './sales-grouped-state';
 
 // Credit control (issue #149, step 4): what credit buyers owe, how late it is, and what was paid in a
 // range. The owing and overdue tests are those of the credit sales list (a completed credit sale whose
@@ -29,13 +31,7 @@ import { Amounts } from '../../../components/Amounts';
 const TOPS = [10, 20, 50, 100].map((n) => ({ value: n, label: `Top ${n}` }));
 const SORTS = [{ value: 'amount', label: 'Biggest first' }, { value: 'age', label: 'Oldest first' }] as const;
 
-const BUCKETS: { key: keyof Ageing; label: string }[] = [
-  { key: 'not_due_minor', label: 'Not yet due' },
-  { key: 'days1_to30_minor', label: '1 to 30 days late' },
-  { key: 'days31_to60_minor', label: '31 to 60 days late' },
-  { key: 'days61_to90_minor', label: '61 to 90 days late' },
-  { key: 'over90_minor', label: 'Over 90 days late' },
-];
+const paymentsWord = (n: number | undefined) => `${n ?? 0} ${n === 1 ? 'payment' : 'payments'}`;
 
 const METHODS: Record<string, string> = { cash: 'Cash', mobile_money: 'Mobile money', bank: 'Bank' };
 const methodName = (m?: string) => METHODS[m ?? ''] ?? m ?? '';
@@ -71,32 +67,39 @@ export function CreditControlView({ data, nameOf, sort, accounts = false, days }
       {shown(buyers) && <Section title="Who owes" hint="The buyers owing the most first.">
         {buyers.length === 0 ? <Empty>Nobody owes anything.</Empty> : (
           <>
-            <div className="table-wrap" tabIndex={0}><table>
+            <WideTable label="Who owes" heads={['Buyer', 'Owes']} rows={buyers.map((b) => ({
+              key: b.customer_id ?? b.name ?? '',
+              title: b.name,
+              note: salesWord(b.sale_count ?? 0),
+              amount: money(b.ageing?.owed_minor ?? 0),
+              state: lateState(b.oldest_overdue_days),
+              parts: ageParts(b.ageing, accounts ? b.credit_limit_minor : undefined),
+              action: accounts && b.customer_id ? <AccountLink customerId={b.customer_id} name={b.name} button /> : undefined,
+              below: accounts && b.over_limit === true ? <span className="rt-flag">Above the credit limit</span> : undefined,
+            }))}><table>
               <thead>
                 <tr>
                   <th>Buyer</th>
                   <th className="num">Owes</th>
-                  {accounts && !phone && <th className="num">Limit</th>}
-                  {!phone && BUCKETS.map((b) => <th key={b.key} className="num">{b.label}</th>)}
-                  {phone && <th className="num">Oldest late</th>}
+                  {accounts && <th className="num">Limit</th>}
+                  {BUCKETS.map((b) => <th key={b.key} className="num">{b.label}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {buyers.map((b) => (
                   <tr key={b.customer_id ?? b.name}>
                     <td>
-                      {accounts && b.customer_id ? <Link to="/staff/retail/accounts/$customerId" params={{ customerId: b.customer_id }} aria-label={`Open the account of ${b.name}`}>{b.name}</Link> : b.name}
-                      <br /><span className="hint">{b.sale_count} {b.sale_count === 1 ? 'sale' : 'sales'}</span>
+                      {accounts && b.customer_id ? <AccountLink customerId={b.customer_id} name={b.name} /> : b.name}
+                      <br /><span className="hint">{salesWord(b.sale_count ?? 0)}</span>
                       {accounts && b.over_limit === true && <><br /><span className="rt-flag">Above the credit limit</span></>}
                     </td>
                     <td className="num">{money(b.ageing?.owed_minor ?? 0)}</td>
-                    {accounts && !phone && <td className="num">{b.credit_limit_minor !== undefined ? money(b.credit_limit_minor) : ''}</td>}
-                    {!phone && BUCKETS.map((x) => <td key={x.key} className="num">{b.ageing?.[x.key] ? money(b.ageing[x.key] ?? 0) : ''}</td>)}
-                    {phone && <td className="num">{oldestLateWords(b.oldest_overdue_days)}</td>}
+                    {accounts && <td className="num">{b.credit_limit_minor !== undefined ? money(b.credit_limit_minor) : ''}</td>}
+                    {BUCKETS.map((x) => <td key={x.key} className="num">{b.ageing?.[x.key] ? money(b.ageing[x.key] ?? 0) : ''}</td>)}
                   </tr>
                 ))}
               </tbody>
-            </table></div>
+            </table></WideTable>
             {(data.buyer_count ?? 0) > buyers.length && <p className="hint">Showing {buyers.length} of {data.buyer_count}. Raise the Top number to see more.</p>}
           </>
         )}
@@ -105,19 +108,25 @@ export function CreditControlView({ data, nameOf, sort, accounts = false, days }
       {shown(overdue) && <Section title="Overdue sales" hint={sort === 'age' ? 'Oldest first.' : 'Biggest amount first.'}>
         {overdue.length === 0 ? <Empty>Nothing is overdue.</Empty> : (
           <>
-            <div className="table-wrap" tabIndex={0}><table>
-              <thead><tr><th>Sale</th>{!phone && <th>Due</th>}<th className="num">Late</th><th className="num">Owes</th></tr></thead>
+            <WideTable label="Overdue sales" heads={['Buyer', 'Owes']} rows={overdue.map((o) => ({
+              key: o.sale_id ?? '',
+              title: accounts && o.customer_id ? <AccountLink customerId={o.customer_id} name={o.buyer_name} /> : o.buyer_name,
+              note: <><SaleLink saleId={o.sale_id} credit>{o.sale_no}</SaleLink>, {shopOf(o.branch_id)}, due {showDate(o.due_date)}</>,
+              amount: money(o.outstanding_minor ?? 0),
+              state: `${o.days_overdue} days late`,
+            }))}><table>
+              <thead><tr><th>Sale</th><th>Due</th><th className="num">Late</th><th className="num">Owes</th></tr></thead>
               <tbody>
                 {overdue.map((o) => (
                   <tr key={o.sale_id}>
-                    <td>{accounts && o.customer_id ? <Link to="/staff/retail/accounts/$customerId" params={{ customerId: o.customer_id }} aria-label={`Open the account of ${o.buyer_name}`}>{o.buyer_name}</Link> : o.buyer_name}<br /><span className="hint"><SaleLink saleId={o.sale_id} credit>{o.sale_no}</SaleLink>, {shopOf(o.branch_id)}{phone ? `, due ${showDate(o.due_date)}` : ''}</span></td>
-                    {!phone && <td>{showDate(o.due_date)}</td>}
+                    <td>{accounts && o.customer_id ? <AccountLink customerId={o.customer_id} name={o.buyer_name} /> : o.buyer_name}<br /><span className="hint"><SaleLink saleId={o.sale_id} credit>{o.sale_no}</SaleLink>, {shopOf(o.branch_id)}</span></td>
+                    <td>{showDate(o.due_date)}</td>
                     <td className="num">{o.days_overdue} days</td>
                     <td className="num">{money(o.outstanding_minor ?? 0)}</td>
                   </tr>
                 ))}
               </tbody>
-            </table></div>
+            </table></WideTable>
             {(data.overdue_count ?? 0) > overdue.length && <p className="hint">Showing {overdue.length} of {data.overdue_count}. Raise the Top number to see more.</p>}
           </>
         )}
@@ -128,23 +137,23 @@ export function CreditControlView({ data, nameOf, sort, accounts = false, days }
         {payments.length === 0 ? <Empty>No payment was received in this range.</Empty> : (
           <>
             <p className="rt-total"><Covers of={data.covers} days={showRange(data.from ?? '', data.to ?? '')} />Received <Amounts>{money(data.payments_minor ?? 0)}</Amounts></p>
-            <div className="table-wrap"><table>
+            <WideTable label="Payments by method" rows={(data.payments_by_method ?? []).map((m) => ({ key: m.method ?? '', title: methodName(m.method), note: paymentsWord(m.count), amount: money(m.amount_minor ?? 0) }))}><table>
               <thead><tr><th>Method</th><th className="num">Payments</th><th className="num">Amount</th></tr></thead>
               <tbody>
                 {(data.payments_by_method ?? []).map((m) => (
                   <tr key={m.method}><td>{methodName(m.method)}</td><td className="num">{m.count}</td><td className="num">{money(m.amount_minor ?? 0)}</td></tr>
                 ))}
               </tbody>
-            </table></div>
+            </table></WideTable>
             <h3>By day</h3>
-            <div className="table-wrap" tabIndex={0}><table>
+            <WideTable label="Payments by day" rows={payments.map((p) => ({ key: `${p.date}-${p.method}`, title: showDate(p.date), note: `${methodName(p.method)}, ${paymentsWord(p.count)}`, amount: money(p.amount_minor ?? 0) }))}><table>
               <thead><tr><th>Day</th><th>Method</th><th className="num">Payments</th><th className="num">Amount</th></tr></thead>
               <tbody>
                 {payments.map((p) => (
                   <tr key={`${p.date}-${p.method}`}><td>{showDate(p.date)}</td><td>{methodName(p.method)}</td><td className="num">{p.count}</td><td className="num">{money(p.amount_minor ?? 0)}</td></tr>
                 ))}
               </tbody>
-            </table></div>
+            </table></WideTable>
           </>
         )}
       </Section>
