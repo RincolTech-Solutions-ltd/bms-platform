@@ -536,11 +536,13 @@ class ApprovalService implements Approvals {
             case EXPIRED ->
                 throw ApiException.rule("approval_expired", "The request expired and can no longer be approved.");
             case STALE ->
-                throw ApiException.rule("subject_changed", transactions.execute(status -> find(approvalId)
-                        .map(r -> r.decisionNote() + " Ask "
-                                + (r.requestedByName() == null ? "whoever asked" : r.requestedByName())
-                                + " to send it again.")
-                        .orElseThrow(ApiException::notFound)));
+                throw ApiException.rule(
+                        "subject_changed",
+                        transactions.execute(status -> find(approvalId)
+                                .map(r -> r.decisionNote() + " Ask "
+                                        + (r.requestedByName() == null ? "whoever asked" : r.requestedByName())
+                                        + " to send it again.")
+                                .orElseThrow(ApiException::notFound)));
         };
     }
 

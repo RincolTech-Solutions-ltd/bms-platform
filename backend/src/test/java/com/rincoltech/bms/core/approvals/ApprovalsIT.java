@@ -232,7 +232,8 @@ class ApprovalsIT extends IntegrationTest {
         assertThat(stale.getBody().get("code").asString()).isEqualTo("subject_changed");
         assertThat(status(approval)).isEqualTo("stale");
         assertThat(action.executionsOf(subject)).isZero();
-        // Issue #1835: the checker reads what happened and whom to ask; whoever asked reads the reason, until they ask again.
+        // Issue #1835: the checker reads what happened and whom to ask; whoever asked reads the reason, until they ask
+        // again.
         String reason = "The record changed after approval was asked for, so nothing was done.";
         assertThat(stale.getBody().get("detail").asString())
                 .startsWith(reason + " Ask ")

@@ -28092,6 +28092,8 @@ export interface operations {
                 status?: string[];
                 action_type?: string[];
                 branch_id?: string[];
+                /** @description true: only the caller's own requests of any branch that ended stale in the last 7 days and were not asked again since, with the reason in decision_note; the other filters do not count */
+                closed?: boolean;
                 limit?: number;
                 cursor?: string;
             };

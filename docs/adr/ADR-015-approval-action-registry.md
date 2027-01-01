@@ -85,6 +85,10 @@ a repayment the checker never saw, a sale voided after it moved. So every action
 it `FOR UPDATE` and takes its locks in the order `execute` takes them (the payment order before the loan, the
 account or the receipt), which adds no new order and so no new deadlock. The request itself is locked first, as
 before; whatever holds the subject and ends a request skips one that is being decided. Left without a lock,
-because `execute` refuses every such change under its own locks: the void of a return (its version moves only
-when it is voided), the allocation and the refund of a held payment (it moves only when it is settled), and the
-actions without a version (an expense, a stock correction, a statement line, a statement fee).
+because `execute` refuses every such change itself. Under its own locks: the void of a return (its version moves only
+when it is voided), the allocation and the refund of a held payment (it moves only when it is settled), a stock
+correction and a statement fee. Without a lock: a statement line, which takes none, a unique key refuses a second mark.
+An expense has no record before it is approved, so there is nothing that could change.
+
+A request that ends because its subject changed keeps the reason in `decision_note` (issue #1835): the checker reads
+it with whom to ask, and whoever asked reads it on Approvals until the same is asked for again.
