@@ -195,6 +195,9 @@ export const scriptName = (name: string): string => (BLOCKED_WORDS.test(name) ? 
 
 /** How sw.js is generated. */
 export const WORKER_FILE: VitePWAOptions['workbox'] = {
+  // Workbox's own code stands in sw.js (issue #1687). As a file of its own it makes the script import the rest in a promise: with the internet gone
+  // at that moment the script still ended well, and the browser installed a worker with nothing in it, which kept the new version away.
+  inlineWorkboxRuntime: true,
   // The push and notification-click handlers (ADR-050, public/push-sw.js) and the offline shell (public/offline-sw.js: every page, the
   // saving of the build's files and its readiness, ADR-150) run inside the generated worker. Both come in one file named by its
   // content (offlineFiles above), imported first so its fetch listener answers before workbox's.

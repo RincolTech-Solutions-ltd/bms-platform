@@ -477,30 +477,31 @@ const saysOffline = () => typeof navigator !== 'undefined' && navigator.onLine =
  * (`BMS_TAKE_OVER`, public/offline-sw.js): a waiting one at once, an installing one as soon as it is installed, and again
  * every TAKE_OVER_EVERY_MS until `limitMs`. Without that ask "Load the page again" waited out the limit and reloaded into the
  * old app, which the server refused again (#1578). `found` hears of a new worker that has not taken over yet. Says how it ended: a worker
- * took `over`, there was `none`, or its install `failed`, `away` when the internet was away meanwhile. `trusted`: the server has answered
+ * took `over`, there was `none`, or its install or the ask for it `failed`, `away` when the internet was away meanwhile. `trusted`: the server has answered
  * although the phone says it is offline, so that word says nothing.
  */
 async function updateWorker(checkMs: number, limitMs: number, found: (next: ServiceWorker) => void, trusted: boolean): Promise<'over' | 'none' | 'failed' | 'away'> {
   const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : undefined;
   if (!sw) return 'none';
-  const regs = await sw.getRegistrations();
-  await Promise.race([Promise.all(regs.map((r) => r.update().catch(() => undefined))), wait(checkMs)]);
-  const reg = regs.find((r) => r.installing ?? r.waiting);
-  const next = reg?.installing ?? reg?.waiting;
-  if (!reg || !next) return 'none';
-  found(next);
-  // Failed before anybody could listen: nothing would tell of it any more.
-  if (next.state === 'redundant') return 'failed';
-  let asking: ReturnType<typeof setInterval> | undefined;
-  let tookOver = false;
   let away = false;
   // The browser tells of the shortest moment; a server out of reach is only known by the app's own word.
   const gone = () => void (away = true);
   const page = typeof window === 'undefined' ? undefined : window;
   page?.addEventListener('offline', gone);
   const looking = setInterval(() => !trusted && isOffline() && gone(), LOOK_EVERY_MS);
+  let asking: ReturnType<typeof setInterval> | undefined;
   try {
-    tookOver = await new Promise<boolean>((resolve) => {
+    const regs = await sw.getRegistrations();
+    let refused = false;
+    await Promise.race([Promise.all(regs.map((r) => r.update().catch(() => void (refused = true)))), wait(checkMs)]);
+    const reg = regs.find((r) => r.installing ?? r.waiting);
+    const next = reg?.installing ?? reg?.waiting;
+    // A file of the worker itself that did not come leaves no new worker to look at, only an ask that failed (issue #1687).
+    if (!reg || !next) return !refused ? 'none' : away ? 'away' : 'failed';
+    found(next);
+    // Failed before anybody could listen: nothing would tell of it any more.
+    if (next.state === 'redundant') return 'failed';
+    const tookOver = await new Promise<boolean>((resolve) => {
       sw.addEventListener('controllerchange', () => resolve(true), { once: true });
       const takeOver = () => {
         if (asking !== undefined) return;
@@ -519,12 +520,12 @@ async function updateWorker(checkMs: number, limitMs: number, found: (next: Serv
         else if (next.state === 'redundant') resolve(false);
       });
     });
+    return tookOver ? 'over' : away ? 'away' : 'failed';
   } finally {
     clearInterval(asking);
     clearInterval(looking);
     page?.removeEventListener('offline', gone);
   }
-  return tookOver ? 'over' : away ? 'away' : 'failed';
 }
 
 /**

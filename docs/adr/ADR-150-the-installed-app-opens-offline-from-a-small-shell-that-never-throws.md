@@ -22,6 +22,8 @@ screen did not open can ask for the server's copy (`Bms-Fresh`), which takes the
 **Amended by issue #1687 (29 Dec 2026):** the worker lets go of every answer it does not use, and gives up a file being saved when the line is silent
 (ADR-088 decision 14). An answer left unread stopped an install in Chrome after three of them.
 
+**Amended by issue #1687, opened again (1 Jan 2027):** decision 14 below is added: a worker whose own code did not come is not installed.
+
 ## Context
 
 ADR-146 made every request carry a deadline and the start-up open the saved profile, and proved it in a real browser, but the
@@ -182,6 +184,19 @@ Three ways were weighed:
     the worker in charge, and one that is installed and waits, which build they are, and gives up every other build's files. It goes by their own
     answer and by no note in a cache: a full phone refuses notes too, so a note can name the build before. When one of them does not answer, a
     worker from before #1541 for example, nothing is deleted and the install fails. With still no room it stops asking for more.
+
+14. **A worker is whole or it is not installed (added by #1687).** `sw.js` imports the worker's code from a second file (decision 11). When that file does not
+    come, the script must fail, for then a browser throws the new worker away and the one in charge stays. Workbox's usual output did not fail: it keeps its own code in a
+    file `workbox-<hash>.js` and loads everything in a promise, so the import failed after the script had already ended well. The browser installed a worker that
+    listens to nothing.
+    - **On an update** it waited for good and kept the new version away (ADR-088 decision 14).
+    - **On a first visit** it was worse: it took charge at once, answered nothing and saved nothing, so the app did not open with the data off, and `sw.js` was the same at each later
+      opening, so nothing mended it before the next release. This follows from the same cause; whether a phone in use had it is not known.
+    - **Now workbox's code stands in `sw.js`** (`inlineWorkboxRuntime`), and the import runs while the script does. A lost file makes the script fail, and the next ask
+      begins anew. `sw.js` grows from about 1 KB to 5 KB compressed; one file less is asked for.
+    - **A phone that holds an empty worker now** gets a whole one with the release that brings this, since its `sw.js` is another.
+    - `src/offline/worker-file.test.ts` generates `sw.js` with our own settings and runs it with that file missing. `update-cover.sw.test.ts` and
+      `offline-cold-start.sw.test.ts` do the same in a browser, for an update and for a first visit.
 
 ## Consequences
 
