@@ -38,6 +38,7 @@ vi.mock('../../../api/retail', async (original) => {
 
 const { RetailError } = await import('../../../api/retail');
 const { ProductForm } = await import('./catalogue-products');
+const { NameTaken } = await import('./catalogue-variants');
 
 afterEach(() => {
   cleanup();
@@ -46,6 +47,8 @@ afterEach(() => {
 });
 
 const admin = mockMe('admin');
+/** The same person where the business asks for no reasons, the default (ADR-148). */
+const easy = { ...admin, require_change_reasons: false };
 const manager = { ...mockMe('admin'), permissions: (mockMe('admin').permissions ?? []).filter((p) => p !== 'core.settings.manage') };
 const branch = admin.branches?.[0]?.id ?? '';
 const socket = { id: 'p5', code: 'P005', description: 'Double socket 13A', unit: 'piece', active: true, distance: 0, same_unit: true };
@@ -104,6 +107,38 @@ describe('the same name', () => {
     await waitFor(() => expect(createProduct).toHaveBeenCalledTimes(1));
     expect(createProduct.mock.calls[0]?.[0]).toMatchObject({ description: 'Double socket 13A', duplicate_reason: 'Other brand, same name' });
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  });
+
+  // Issue #1865: the administrator still says it is meant, by the tap; the words only say why.
+  it('is added anyway in one tap while the business asks for no reasons', async () => {
+    similarProducts.mockResolvedValue({ exact: [socket], similar: [] });
+    createProduct.mockResolvedValue({ id: 'new', code: 'NEW-1', description: 'Double socket 13A', version: 1 });
+    screenOf(easy, <ProductForm onSaved={() => undefined} onCancel={() => undefined} />);
+    await fillIn('Double socket 13A');
+    fireEvent.click(addButton());
+    await screen.findByTestId('name-exists');
+    expect(screen.queryByLabelText(/Why is this a different item/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add anyway' }));
+    await waitFor(() => expect(createProduct).toHaveBeenCalledTimes(1));
+    expect(createProduct.mock.calls[0]?.[0]).toMatchObject({ duplicate_reason: 'Same name, different item' });
+  });
+
+  it('is used anyway for an item with sizes in one tap too, with the note typed, and never by anyone else', () => {
+    const error = new RetailError('x', 422, 'duplicate_product_name', { existing_id: 'p9', existing_code: 'P009', existing_name: 'Test shirt', may_add_anyway: true });
+    const onAnyway = vi.fn();
+    screenOf(easy, <NameTaken error={error} busy={false} onAnyway={onAnyway} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Use this name anyway' }));
+    expect(onAnyway).toHaveBeenLastCalledWith('Same name, different item');
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'red' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use this name anyway' }));
+    expect(onAnyway).toHaveBeenLastCalledWith('red');
+    cleanup();
+    screenOf(admin, <NameTaken error={error} busy={false} onAnyway={onAnyway} />);
+    expect((screen.getByRole('button', { name: 'Use this name anyway' }) as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    screenOf({ ...manager, require_change_reasons: false }, <NameTaken error={error} busy={false} onAnyway={onAnyway} />);
+    expect(screen.queryByRole('button', { name: 'Use this name anyway' })).toBeNull();
   });
 
   it('shows the server\'s refusal if the name was taken a moment after the check', async () => {

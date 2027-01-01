@@ -169,6 +169,7 @@ class RetailProductNamesIT extends IntegrationTest {
         assertThat(manager.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         assertThat(manager.getBody().get("code").asString()).isEqualTo("permission_denied");
 
+        RetailTestSupport.askForReasons(t);
         ResponseEntity<JsonNode> tooShort = create("NM-2", "Test Bulb", metres, "no", ADMINISTRATOR);
         assertThat(tooShort.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(tooShort.getBody().get("errors").get(0).get("field").asString())
@@ -201,6 +202,47 @@ class RetailProductNamesIT extends IntegrationTest {
                         .query(String.class)
                         .optional())
                 .isEmpty();
+    }
+
+    /**
+     * Issue #1865 (ADR-148): the administrator still says that a second item of one name is meant, and needs no words of their own
+     * for it while the business asks for no reasons. The app sends its fixed words for that tap, which are no reason once it does.
+     */
+    @Test
+    void frRet106ASecondItemOfOneNameIsConfirmedInOneTapWhileNoReasonsAreAskedFor() {
+        create("NM-1", "Test Bulb", metres, null, ADMINISTRATOR);
+        assertThat(create("NM-2", "Test Bulb", metres, null, ADMINISTRATOR)
+                        .getBody()
+                        .get("code")
+                        .asString())
+                .as("said first, whoever adds it")
+                .isEqualTo("duplicate_product_name");
+        assertThat(create("NM-2", "Test Bulb", metres, "Same name, different item", ADMIN)
+                        .getStatusCode())
+                .as("an administrator only")
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        UUID second = RetailTestSupport.id(
+                create("NM-2", "Test Bulb", metres, "Same name, different item", ADMINISTRATOR));
+        UUID third = RetailTestSupport.id(create("NM-3", "Test Bulb", metres, " red ", ADMINISTRATOR));
+        assertThat(reasonOf(second)).isEqualTo("Same name, different item");
+        assertThat(reasonOf(third)).as("a short note as typed").isEqualTo("red");
+
+        RetailTestSupport.askForReasons(t);
+        for (String words : new String[] {"Same name, different item", "red"}) {
+            ResponseEntity<JsonNode> refused = create("NM-4", "Test Bulb", metres, words, ADMINISTRATOR);
+            assertThat(refused.getStatusCode()).as(words).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+            assertThat(refused.getBody().get("errors").get(0).get("field").asString())
+                    .isEqualTo("duplicate_reason");
+        }
+    }
+
+    String reasonOf(UUID product) {
+        return TestDatabase.owner()
+                .sql("SELECT duplicate_reason FROM retail_products WHERE id = ?")
+                .param(product)
+                .query(String.class)
+                .single();
     }
 
     @Test

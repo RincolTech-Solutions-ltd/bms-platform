@@ -493,10 +493,86 @@ class RetailSaleWriteOffIT extends IntegrationTest {
         assertThat(credit.get("unpaid_minor").asLong()).isEqualTo(balances);
     }
 
+    // ---- the reason (issue #1865, ADR-148) ------------------------------------------------------------
+
+    /** The write-off of a sale with exactly this body: no reason at all when it is empty. */
+    ResponseEntity<JsonNode> writeOffAs(UUID sale, Map<String, Object> body) {
+        return api.postKeyed(
+                "/sales/" + sale + "/write-off", body, MANAGER, "*", UUID.randomUUID().toString());
+    }
+
+    /** The audit row of a sale's write-off: who, and what it holds. */
+    Map<String, Object> audited(UUID sale) {
+        return TestDatabase.owner()
+                .sql("SELECT actor_user_id::text AS by, data::text AS data FROM audit_log WHERE tenant_id = ?"
+                        + " AND action = 'retail.sale.written_off' AND entity_id = ?")
+                .params(t.tenantId(), sale)
+                .query()
+                .singleRow();
+    }
+
+    @Test
+    void frRet106AWriteOffNeedsNoTypedReasonByDefaultAndKeepsWrittenOffWithWhoAndWhen() {
+        UUID none = creditSale(1, 1);
+        ResponseEntity<JsonNode> r = writeOffAs(none, Map.of());
+        assertThat(r.getStatusCode()).as("%s", r.getBody()).isEqualTo(HttpStatus.CREATED);
+        JsonNode w = r.getBody().get("write_off");
+        assertThat(w.get("reason").asString()).isEqualTo("Written off");
+        assertThat(w.get("created_by").asString()).isNotBlank();
+        assertThat(w.get("created_at").asString()).isNotBlank();
+        assertThat(audited(none).get("by")).isEqualTo(w.get("created_by").asString());
+        assertThat(audited(none).get("data").toString()).contains("Written off");
+
+        UUID blank = creditSale(1, 1);
+        assertThat(writeOffAs(blank, Map.of("reason", "  ")).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(sale(blank).get("write_off").get("reason").asString()).isEqualTo("Written off");
+
+        UUID shortNote = creditSale(1, 1);
+        assertThat(writeOffAs(shortNote, Map.of("reason", " left ")).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        assertThat(sale(shortNote).get("write_off").get("reason").asString()).isEqualTo("left");
+
+        // Only the words went: the permission still decides.
+        assertThat(api.postKeyed(
+                                "/sales/" + creditSale(1, 1) + "/write-off",
+                                Map.of(),
+                                RetailTestSupport.SALES,
+                                "*",
+                                UUID.randomUUID().toString())
+                        .getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void frRet106AWriteOffIsRefusedWithNoReasonWhileTheOwnerAsksForOne() {
+        RetailTestSupport.askForReasons(t);
+        UUID s = creditSale(1, 1);
+        ResponseEntity<JsonNode> r = writeOffAs(s, Map.of());
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(r.getBody().get("errors").get(0).get("field").asString()).isEqualTo("reason");
+        assertThat(sale(s).has("write_off")).isFalse();
+    }
+
+    @Test
+    void frRet106AWriteOffWithNothingTypedStillWaitsForTheSecondAdministratorWhoApprovesItAsItWasAsked() {
+        activeAdmins(2);
+        UUID s = creditSale(1, 1);
+        ResponseEntity<JsonNode> asked = writeOffAs(s, Map.of());
+        assertThat(asked.getStatusCode()).as("%s", asked.getBody()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(sale(s).has("write_off")).isFalse();
+        // Turned on between the two: what was checked once is not checked again.
+        RetailTestSupport.askForReasons(t);
+        String approval = asked.getBody().get("approval_id").asString();
+        assertThat(decide(approval, new RetailTestSupport(http, t)).getStatusCode())
+                .isEqualTo(HttpStatus.OK);
+        assertThat(sale(s).get("write_off").get("reason").asString()).isEqualTo("Written off");
+    }
+
     // ---- rules and permissions ----------------------------------------------------------------------
 
     @Test
     void itNeverDeletesAndRefusesTheWrongSales() {
+        RetailTestSupport.askForReasons(t);
         UUID s = creditSale(2, 1);
         assertThat(writeOff(s, "abc", MANAGER).getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(writeOff(s, "     ab     ", MANAGER).getStatusCode())

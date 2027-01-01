@@ -52,6 +52,8 @@ afterEach(() => {
 });
 
 const admin = mockMe('admin');
+/** The same person where the business asks for no reasons, the default (ADR-148). */
+const easy = { ...admin, require_change_reasons: false };
 const seller = mockMe('sales');
 const branch = admin.branches?.[0]?.id ?? '';
 const other = admin.branches?.[1]?.id ?? '';
@@ -159,6 +161,26 @@ describe('the unit hint on Buy stock (issue #1080)', () => {
 });
 
 describe('correcting a restock', () => {
+  // Issue #1865 (ADR-148): the reason only says why, so it is a note while the business does not ask for reasons.
+  it('voids with nothing typed while the business asks for no reasons, and sends a note when one is typed', async () => {
+    voidPurchase.mockResolvedValue({ ...restock, status: 'voided' });
+    const done = vi.fn();
+    screenOf(easy, <CorrectPanel purchase={restock} onDone={done} onCancel={() => undefined} />);
+    expect(screen.queryByLabelText(/Why is it being corrected/)).toBeNull();
+    expect(again().disabled).toBe(false);
+    fireEvent.click(only());
+    await waitFor(() => expect(voidPurchase).toHaveBeenCalledTimes(1));
+    expect(voidPurchase.mock.calls[0]?.slice(0, 2)).toEqual(['r1', '']);
+    await waitFor(() => expect(done).toHaveBeenCalledWith(null));
+    cleanup();
+    screenOf(easy, <CorrectPanel purchase={restock} onDone={done} onCancel={() => undefined} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
+    fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: ' ten ' } });
+    fireEvent.click(again());
+    await waitFor(() => expect(voidPurchase).toHaveBeenCalledTimes(2));
+    expect(voidPurchase.mock.calls[1]?.slice(0, 2)).toEqual(['r1', 'ten']);
+  });
+
   it('needs a reason of at least five characters before either button works', () => {
     screenOf(admin, <CorrectPanel purchase={restock} onDone={() => undefined} onCancel={() => undefined} />);
     expect(again().disabled).toBe(true);
