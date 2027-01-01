@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Approval, Me } from '../../api/client';
@@ -175,12 +176,15 @@ describe('the person\'s own requests that were closed (issue #1835)', () => {
     cleanup();
     closed = [];
     page({ permissions: [] });
-    expect(await screen.findByText(/^None of your requests was closed\./)).toBeTruthy();
+    expect(await screen.findByText(/^Nothing to show\./)).toBeTruthy();
   });
   it('leads to the order for whoever may open it', async () => {
     closed = [one({ action_type: 'retail_purchase_order', subject_id: 'po-1', decision_note: 'The order was cancelled.' })];
-    page({ permissions: ['retail.purchase.create'], module_capabilities: { retail: { purchasing: true } } as unknown as Me['module_capabilities'] });
-    expect((await screen.findByText('Open the order')).closest('a')).toBeTruthy();
+    const buyer = { permissions: ['retail.purchase.create'], module_capabilities: { retail: ['purchasing'] } } as unknown as Me;
+    const root = createRootRoute({ component: () => <StaffContext.Provider value={{ me: buyer, branch: 'b1' }}><Approvals /></StaffContext.Provider> });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/'] }) });
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={router} /></QueryClientProvider>);
+    expect((await screen.findByRole('link', { name: 'Open the order' })).getAttribute('href')).toBe('/staff/retail/purchase-orders/po-1');
     cleanup();
     page({ permissions: [] });
     await region();

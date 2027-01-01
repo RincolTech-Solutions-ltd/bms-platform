@@ -185,6 +185,7 @@ final class OrdersApi {
             Boolean approverAvailable,
 
             Refused refused,
+            RequestClosed requestClosed,
 
             @Schema(description = "Send as If-Match when editing")
             int version) {}
@@ -203,6 +204,18 @@ final class OrdersApi {
             Instant at,
 
             @Schema(description = "Why, in the words of whoever refused it")
+            String note) {}
+
+    @Schema(
+            name = "RetailPurchaseOrderRequestClosed",
+            description =
+                    "Why the caller's own last request to send this order was closed without an answer, on one draft order; gone once it is"
+                            + " sent again, and absent when they changed it themselves")
+    record RequestClosed(
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            Instant at,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
             String note) {}
 
     @Schema(name = "RetailPurchaseOrderList")

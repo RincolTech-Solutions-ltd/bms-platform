@@ -54,6 +54,12 @@ class RenewalAction implements ApprovalAction {
         return "lending.loans.renew_approve";
     }
 
+    /** A loan is renewed once, and only by a request, so asking again cannot do it twice (issue #1835). */
+    @Override
+    public boolean askAgainWhenChanged() {
+        return true;
+    }
+
     @Override
     public boolean thresholdApplies() {
         return false;

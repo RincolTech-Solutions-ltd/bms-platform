@@ -31,11 +31,10 @@ public interface Approvals {
 
     /**
      * Issue #1811: as {@link #markStale}, for a subject the caller changed or cancelled themselves: the audit entry names the
-     * caller, not the maker as the system. Issue #1835: the approvers, and whoever asked, hear once that it no longer waits; the caller, who did it, does not.
-     *
-     * @param path the app route of the record, where the person who asked reads it
+     * caller, not the maker as the system. Issue #1835: the approvers, and whoever asked, hear once that it no longer waits; the caller, who did it, does not,
+     * and the note is kept on the request only for a maker who is somebody else (the audit entry always has it).
      */
-    boolean endAsChanged(String actionType, java.util.UUID subjectId, String note, String path);
+    boolean endAsChanged(String actionType, java.util.UUID subjectId, String note);
 
     /**
      * Issue #918: ends the request of this action still pending on this subject whose expiry has passed as {@code expired}
@@ -70,6 +69,14 @@ public interface Approvals {
 
     /** @param byName the full name of whoever refused it, or {@code null} when the person is gone */
     record Refusal(String byName, java.time.Instant at, String note) {}
+
+    /**
+     * Issue #1835: why the caller's own last request of this action on this subject was closed without an answer; empty when the
+     * last request is somebody else's or ended otherwise, and when the caller closed it themselves. For the record's own page.
+     */
+    java.util.Optional<Closed> closed(String actionType, UUID subjectId);
+
+    record Closed(java.time.Instant at, String note) {}
 
     /**
      * Issue #1811: what the caller may do with a request that waits: exactly the {@code can_decide} and {@code can_cancel} of the

@@ -238,6 +238,25 @@ class ApprovalService implements Approvals {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Closed> closed(String actionType, UUID subjectId) {
+        UUID me = CurrentPrincipal.require().userId();
+        return jdbc.sql("""
+                        SELECT requested_by, status, decided_at, decision_note FROM approval_requests
+                         WHERE action_type = ? AND subject_id = ? ORDER BY requested_at DESC, id DESC LIMIT 1
+                        """)
+                .params(actionType, subjectId)
+                .query((rs, n) -> "stale".equals(rs.getString("status"))
+                                && me.equals(rs.getObject("requested_by", UUID.class))
+                                && rs.getString("decision_note") != null
+                        ? Optional.of(
+                                new Closed(rs.getTimestamp("decided_at").toInstant(), rs.getString("decision_note")))
+                        : Optional.<Closed>empty())
+                .optional()
+                .flatMap(c -> c);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public Reader reader(UUID approvalId) {
         Principal principal = CurrentPrincipal.require();
         return find(approvalId)
@@ -305,9 +324,9 @@ class ApprovalService implements Approvals {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean endAsChanged(String actionType, UUID subjectId, String note, String path) {
+    public boolean endAsChanged(String actionType, UUID subjectId, String note) {
         List<Row> ended = endStale(actionType, subjectId, note, true);
-        ended.forEach(r -> tellItEnded(r, path));
+        ended.forEach(this::tellItEnded);
         return !ended.isEmpty();
     }
 
@@ -315,7 +334,7 @@ class ApprovalService implements Approvals {
      * Issue #1835: the approvers, the same audience as when it began to wait, hear that it no longer does, and whoever asked
      * that it was not answered. Each once, the request being the event; never whoever changed it, who was told on the page.
      */
-    private void tellItEnded(Row row, String path) {
+    private void tellItEnded(Row row) {
         UUID by = CurrentPrincipal.require().userId();
         String label = action(row.actionType()).label();
         events.publishEvent(new PushNotice(
@@ -325,16 +344,17 @@ class ApprovalService implements Approvals {
                         checkers(action(row.actionType()), row.branchId(), row.requestedBy(), row.payload()), by),
                 Map.of("action_label", label, "path", "/staff/approvals")));
         if (!row.requestedBy().equals(by)) {
-            tellAsker(row, path);
+            tellAsker(row);
         }
     }
 
-    private void tellAsker(Row row, String path) {
+    private void tellAsker(Row row) {
+        ApprovalAction action = action(row.actionType());
         events.publishEvent(new PushNotice(
                 "core.approval_request_ended",
                 row.id().toString(),
                 new PushNotice.Users(Set.of(row.requestedBy())),
-                Map.of("action_label", action(row.actionType()).label(), "path", path)));
+                Map.of("action_label", action.label(), "path", action.page(row.subjectId()))));
     }
 
     /** Who is told of a request: whoever may decide such a one in its branch, without the maker. */
@@ -353,7 +373,11 @@ class ApprovalService implements Approvals {
                 .query(this::map)
                 .list();
         for (Row row : pending) {
-            setStatus(row, "stale", null, note, clock.now());
+            // Issue #1835: who changed it themselves needs no reason, so their own request is not listed to them as
+            // closed.
+            boolean own = byCaller
+                    && row.requestedBy().equals(CurrentPrincipal.require().userId());
+            setStatus(row, "stale", null, own ? null : note, clock.now());
             Map<String, Object> after = new LinkedHashMap<>();
             after.put("status", "stale");
             after.put("action_type", row.actionType());
@@ -483,6 +507,8 @@ class ApprovalService implements Approvals {
             Map.entry("lending.investment", "The investment"),
             Map.entry("lending.investment_transaction", "The investment"),
             Map.entry("lending.collateral", "The collateral"),
+            Map.entry("core.unallocated_receipt", "The held payment"),
+            Map.entry("core.payment_statement_row", "The statement line"),
             Map.entry("core.payment_intent", "The payment or its account"),
             Map.entry("core.import_run", "The import"),
             Map.entry("retail.sale", "The sale"),
@@ -539,9 +565,11 @@ class ApprovalService implements Approvals {
                 throw ApiException.rule(
                         "subject_changed",
                         transactions.execute(status -> find(approvalId)
-                                .map(r -> r.decisionNote() + " Ask "
-                                        + (r.requestedByName() == null ? "whoever asked" : r.requestedByName())
-                                        + " to send it again.")
+                                .map(r -> !action(r.actionType()).askAgainWhenChanged()
+                                        ? r.decisionNote()
+                                        : r.decisionNote() + " Ask "
+                                                + (r.requestedByName() == null ? "whoever asked" : r.requestedByName())
+                                                + " to send it again.")
                                 .orElseThrow(ApiException::notFound)));
         };
     }
@@ -553,7 +581,7 @@ class ApprovalService implements Approvals {
             return;
         }
         setStatus(row, "stale", null, e.getMessage(), clock.now());
-        tellAsker(row, "/staff/approvals");
+        tellAsker(row);
         Map<String, Object> after = new LinkedHashMap<>();
         after.put("status", "stale");
         after.put("action_type", row.actionType());
@@ -609,7 +637,7 @@ class ApprovalService implements Approvals {
                             + " changed after approval was asked for, so nothing was done.",
                     now);
             audit.record(transition(row, "core.approval.stale", "stale"));
-            tellAsker(row, "/staff/approvals");
+            tellAsker(row);
             return Decided.STALE;
         }
         try {
@@ -771,7 +799,8 @@ class ApprovalService implements Approvals {
 
     /**
      * Issue #1835: the caller's own requests that were closed without an answer, because what they were about changed: the newest of
-     * the last days, with the reason, until the same is asked for again.
+     * the last days, with the reason, until they ask for the same record again. What was closed by themselves has no reason and is left
+     * out. Read by any member of staff, so nothing but their own may ever come out of it.
      */
     @Transactional(readOnly = true)
     ApprovalPage closed() {
@@ -783,7 +812,7 @@ class ApprovalService implements Approvals {
                                  WHERE r.requested_by = ? AND r.status = 'stale' AND r.decided_at > ? AND r.decision_note IS NOT NULL
                                    AND NOT EXISTS (SELECT 1 FROM approval_requests n
                                                     WHERE n.action_type = r.action_type AND n.subject_id = r.subject_id
-                                                      AND n.requested_at > r.requested_at)
+                                                      AND n.requested_by = r.requested_by AND n.requested_at > r.requested_at)
                                  ORDER BY r.decided_at DESC, r.id DESC LIMIT ?
                                 """)
                         .params(principal.userId(), Timestamp.from(clock.now().minus(VALIDITY)), DEFAULT_LIMIT)

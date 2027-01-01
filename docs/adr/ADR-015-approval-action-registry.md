@@ -90,5 +90,10 @@ when it is voided), the allocation and the refund of a held payment (it moves on
 correction and a statement fee. Without a lock: a statement line, which takes none, a unique key refuses a second mark.
 An expense has no record before it is approved, so there is nothing that could change.
 
-A request that ends because its subject changed keeps the reason in `decision_note` (issue #1835): the checker reads
-it with whom to ask, and whoever asked reads it on Approvals until the same is asked for again.
+A request that ends because its subject changed keeps the reason in `decision_note` (issue #1835): the checker
+reads it, and whoever asked reads it, on the record's own page (`ApprovalAction.page`) or on Approvals, for 7 days or
+until they ask for the same record again. Neither is told to ask again in general, since the thing may be done already:
+an expense is a new record each time, a receipt may be settled, a fee posted. Only an action that says so
+(`askAgainWhenChanged`: it is about one record, which refuses to be done twice) names whom to ask.
+When whoever asked made the change, no reason is kept on the request, only in the audit entry. Reading one's own closed
+requests needs no permission (`GET /approvals/closed`), because most who ask do not hold `core.approvals.read`.

@@ -512,7 +512,7 @@ documents slice is on main). The choices the design left open:
    everybody who may read it (`pending_approval_id`), and whether the reader may decide it is worked out by the approvals module, never
    guessed by the page; the approval reads the order's version with the order locked, so a change being saved at that moment is found and never sent; a second send is refused in plain words (409 `order_waits_for_approval`).
    A refused order says by whom and why (`refused`) while its version is the one that was refused; a change or a cancel tells the approvers
-   and whoever asked, once; the list and the Excel file know `waits_for_approval` as a state, never stored (issue #1835). With no threshold set there is no checker: the default
+   and whoever asked, once, and whoever asked reads why on the order (`request_closed`); the list and the Excel file know `waits_for_approval` as a state, never stored (issue #1835). With no threshold set there is no checker: the default
    is open, as for customer returns, and the purchasing settings screen says so. The checker is none of the people who made the order: the author (`created_by`), the last
    editor (`updated_by`, recorded on every draft edit and fixed once sent) and the sender; the approvals module excludes the
    sender and the action's `conflictedDeciders` the other two, so whoever wrote a draft cannot approve it after a colleague

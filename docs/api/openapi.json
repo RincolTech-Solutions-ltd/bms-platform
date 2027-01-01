@@ -23875,6 +23875,9 @@
           "refused" : {
             "$ref" : "#/components/schemas/RetailPurchaseOrderRefused"
           },
+          "request_closed" : {
+            "$ref" : "#/components/schemas/RetailPurchaseOrderRequestClosed"
+          },
           "sent_at" : {
             "format" : "date-time",
             "type" : "string"
@@ -24129,6 +24132,19 @@
           }
         },
         "required" : [ "lines", "supplier_id" ]
+      },
+      "RetailPurchaseOrderRequestClosed" : {
+        "description" : "Why the caller's own last request to send this order was closed without an answer, on one draft order; gone once it is sent again, and absent when they changed it themselves",
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "at", "note" ]
       },
       "RetailPurchasePage" : {
         "properties" : {
@@ -34797,14 +34813,6 @@
             "type" : "array"
           }
         }, {
-          "description" : "true: only the caller's own requests of any branch that ended stale in the last 7 days and were not asked again since, with the reason in decision_note; the other filters do not count",
-          "in" : "query",
-          "name" : "closed",
-          "required" : false,
-          "schema" : {
-            "type" : "boolean"
-          }
-        }, {
           "in" : "query",
           "name" : "limit",
           "required" : false,
@@ -34833,6 +34841,25 @@
           }
         },
         "summary" : "Requests the caller may decide or made (FR-APR-05)",
+        "tags" : [ "approvals" ]
+      }
+    },
+    "/api/v1/approvals/closed" : {
+      "get" : {
+        "operationId" : "listClosedApprovals",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ApprovalPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The caller's own requests, of any branch, that ended stale in the last 7 days because of somebody else and were not asked for again by them, with the reason in decision_note",
         "tags" : [ "approvals" ]
       }
     },

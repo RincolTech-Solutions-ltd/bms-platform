@@ -11,6 +11,7 @@ import { PURCHASE_APPROVE, PURCHASE_CREATE, canUse, holdsAt } from './permission
 import { canCancelOrder, canEditOrder, canReceiveOrder, canSendOrder, canShareOrder, inLineUnit, orderStateWords, orderWaits, sentWords } from './purchasing-state';
 import { Facts, ReasonPanel, StatusBadge, SupplierOwed, useActionKeys } from './purchasing-ui';
 import { showDate } from './transfers';
+import { showWhen } from '../../../api/business-day';
 import { useToast as useToastOf } from './toast';
 import { Problem, WaitingForApproval, errorWords, money, requestAnchor, useBranchName } from './ui';
 import { BranchLink, ItemLink } from './screen-link';
@@ -146,7 +147,13 @@ export function PurchaseOrderPage() {
   // Said where Send is: whoever opens the order reads who refused it and why, until it is sent again or changed (issue #1835).
   const refused = o && canSendOrder(o) && o.refused && (
     <div role="status" className="alert alert-info" data-testid="order-refused">
-      <p><strong>This order was not approved.</strong> {o.refused.by_name ?? 'The approver'} refused it on {showDate(o.refused.at)}{o.refused.note ? `: ${o.refused.note}` : '.'}</p>
+      <p><strong>This order was not approved.</strong> {o.refused.by_name ?? 'The approver'} refused it on {showWhen(o.refused.at)}{o.refused.note ? `: ${o.refused.note}` : '.'}</p>
+    </div>
+  );
+  // Somebody else's change ended the request: whoever asked reads it here (issue #1835).
+  const requestClosed = o && canSendOrder(o) && !o.refused && o.request_closed && (
+    <div role="status" className="alert alert-info" data-testid="order-request-closed">
+      <p><strong>This order was not sent.</strong> Your request for approval was closed on {showWhen(o.request_closed.at)}. {o.request_closed.note}</p>
     </div>
   );
   const refusal = send.error instanceof RetailError && send.error.code === 'order_waits_for_approval' && !request && order.dataUpdatedAt > send.submittedAt ? null : send.error;
@@ -165,13 +172,13 @@ export function PurchaseOrderPage() {
       )}
       {o && <PurchaseOrderView order={o} nameOf={nameOf} payable={canUse(me, 'supplierPayments')} />}
       {approves && !mayAct && decide}
-      {!mayAct && refused}
+      {!mayAct && (refused || requestClosed)}
       {o && mayAct && (
         <div className="stack" data-tour="order-actions">
           <p className="cluster">
             {canEditOrder(o) && <Link className="btn-sm" to="/staff/retail/purchase-orders/$orderId/edit" params={{ orderId }}>Change this order</Link>}
           </p>
-          {refused}
+          {refused || requestClosed}
           {refusal && <BesideSave key={send.submittedAt}>{errorWords(refusal)}</BesideSave>}
           {approves && decide}
           {canSendOrder(o) && <ActionBar><BusyButton type="button" className="rt-primary" busy={send.isPending} onClick={() => send.mutate()}>Send to the supplier</BusyButton></ActionBar>}

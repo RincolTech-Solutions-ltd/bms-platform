@@ -47,6 +47,13 @@ export const ACTION_WORDS: Record<string, string> = {
   investment_funding: 'Take in an investment',
   investment_early_withdrawal: 'Pay out an investment early',
   investment_reversal: 'Reverse an investment entry',
+  collateral_release: 'Give collateral back',
+  unallocated_allocation: 'Use a held payment',
+  unallocated_refund: 'Refund a held payment',
+  statement_fee: 'Record a provider fee',
+  statement_line_outside: 'Mark a statement line as not ours',
+  gateway_payment_reversal: 'Reverse a payment',
+  import_commit: 'Import data',
 };
 
 /**
@@ -84,6 +91,13 @@ export function What({ item }: { item: Approval }) {
   );
 }
 
+/** The order a request is about, for whoever may open it; the order then says itself what became of it. */
+function OpenOrder({ item }: { item: Approval }) {
+  const me = useOptionalStaff()?.me;
+  if (item.action_type !== 'retail_purchase_order' || !item.subject_id || !me || !canUse(me, 'purchaseOrders')) return null;
+  return <>{' '}<Link className="nowrap" to="/staff/retail/purchase-orders/$orderId" params={{ orderId: item.subject_id }}>Open the order</Link></>;
+}
+
 export function Row({ item, id }: { item: Approval; id: string }) {
   const online = useOnline();
   // No link to a page that would not open: the loan and the item need lending on and the right to read them (issue #1412).
@@ -91,6 +105,8 @@ export function Row({ item, id }: { item: Approval; id: string }) {
   const queryClient = useQueryClient();
   const [note, setNote] = useState('');
   const [message, setMessage] = useState<string | null>(null);
+  // The request ended meanwhile: the sentence stays, and nothing is offered that would be refused (issue #1835).
+  const [over, setOver] = useState(false);
   const decide = useMutation({
     mutationFn: async (kind: 'approve' | 'reject' | 'cancel') => {
       const path = { params: { path: { approval_id: id } } };
@@ -108,7 +124,12 @@ export function Row({ item, id }: { item: Approval; id: string }) {
       if (error) throw error;
     },
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['approvals'] }),
-    onError: (error) => setMessage(problemOf(error).detail ?? 'The decision failed.'),
+    onError: async (error) => {
+      const problem = problemOf(error);
+      setMessage(problem.detail ?? 'The decision failed.');
+      if (problem.code === 'subject_changed') setOver(true);
+      else if (await getApproval(id).then((r) => r.status !== 'pending', () => false)) setOver(true);
+    },
     meta: {
       success: (_: unknown, kind: 'approve' | 'reject' | 'cancel') =>
         kind === 'approve' ? 'Request approved' : kind === 'reject' ? 'Request rejected' : 'Request cancelled', what: (_kind: string) => 'The answer to the request'
@@ -138,12 +159,7 @@ export function Row({ item, id }: { item: Approval; id: string }) {
               Approving moves the amount shown, what the borrower still owes on the loan, to a new loan for a new period. No money is paid out.
             </Hint>
           )}
-          {item.action_type === 'retail_purchase_order' && item.subject_id && me && canUse(me, 'purchaseOrders') && (
-            <>
-              {' '}
-              <Link className="nowrap" to="/staff/retail/purchase-orders/$orderId" params={{ orderId: item.subject_id }}>Open the order</Link>
-            </>
-          )}
+          <OpenOrder item={item} />
           {item.action_type === 'collateral_release' && item.subject_id && (!me || showCollateral(me)) && (
             <>
               {' '}
@@ -158,7 +174,7 @@ export function Row({ item, id }: { item: Approval; id: string }) {
       <td data-label="Decision" className="cell-stack">
         <div className="decision">
           {/* Issue #1055 (ADR-154, review of #1059): no decision is started offline; the note at the top says why. */}
-          {item.can_decide && online && (
+          {item.can_decide && !over && online && (
             <>
               <input placeholder="Note (required to reject)" aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} />{' '}
               <BusyButton className="btn-primary" busy={decide.isPending && decide.variables === 'approve'} disabled={decide.isPending} onClick={() => decide.mutate('approve')}>
@@ -169,7 +185,7 @@ export function Row({ item, id }: { item: Approval; id: string }) {
               </BusyButton>
             </>
           )}
-          {item.can_cancel && online && (
+          {item.can_cancel && !over && online && (
             <BusyButton busy={decide.isPending && decide.variables === 'cancel'} disabled={decide.isPending} onClick={() => decide.mutate('cancel')}>
               Cancel my request
             </BusyButton>
@@ -182,21 +198,31 @@ export function Row({ item, id }: { item: Approval; id: string }) {
   );
 }
 
-/** The person's own requests that were closed because what they were about changed: why, and what to do (issue #1835). Gone once it is asked again. */
-function Closed() {
+/**
+ * The person's own requests that somebody else's change closed (issue #1835): what happened, and no advice to ask again, since it may be
+ * done already. `alone` is the page of somebody who may not open the approvals themselves.
+ */
+function Closed({ alone }: { alone?: boolean }) {
   const closed = useQuery({ queryKey: ['approvals', 'closed'], queryFn: listClosedApprovals });
   const items = closed.data?.items ?? [];
-  if (items.length === 0) return null;
+  if (items.length === 0) {
+    if (!alone) return null;
+    if (closed.isPending) return <SkeletonList label="Loading your requests" />;
+    if (closed.isError) return <p role="alert" className="alert alert-danger">Could not load your requests.</p>;
+    return <EmptyState title="Nothing to show.">When a request of yours is closed before it is approved, this page says why.</EmptyState>;
+  }
   return (
     <section aria-label="Your requests that were closed">
       <h2>Your requests that were closed</h2>
+      <p className="hint">Nothing was done on these requests.</p>
       <ul className="stack" style={{ listStyle: 'none', padding: 0 }}>
         {items.map((item) => (
           <li key={item.id} className="alert alert-info">
             <p>
               <strong>{ACTION_WORDS[item.action_type ?? ''] ?? 'A request'}</strong>
               {item.amount_minor != null && item.currency && <>, <Amounts>{formatMinor(item.amount_minor, item.currency)}</Amounts></>}, {showWhen(item.decided_at)}.{' '}
-              {item.decision_note} Send it again if it is still needed.
+              {item.decision_note}
+              <OpenOrder item={item} />
             </p>
           </li>
         ))}
@@ -205,7 +231,19 @@ function Closed() {
   );
 }
 
+/** Whoever asks for something may read why it was closed; the queue itself needs the right to read approvals (issue #1835). */
 export function Approvals() {
+  const { me } = useStaff();
+  if ((me.permissions ?? []).includes('core.approvals.read')) return <Queue />;
+  return (
+    <main>
+      <PageTitle title="Approvals" />
+      <Closed alone />
+    </main>
+  );
+}
+
+function Queue() {
   const { branch } = useStaff();
   const pending = useQuery({
     queryKey: ['approvals', branch],

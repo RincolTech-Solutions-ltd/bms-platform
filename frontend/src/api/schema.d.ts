@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals/closed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own requests, of any branch, that ended stale in the last 7 days because of somebody else and were not asked for again by them, with the reason in decision_note */
+        get: operations["listClosedApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approvals/{approval_id}": {
         parameters: {
             query?: never;
@@ -22557,6 +22574,7 @@ export interface components {
             pending_approval_id?: string;
             receipts?: components["schemas"]["RetailPurchaseOrderReceiptRef"][];
             refused?: components["schemas"]["RetailPurchaseOrderRefused"];
+            request_closed?: components["schemas"]["RetailPurchaseOrderRequestClosed"];
             /** Format: date-time */
             sent_at?: string;
             /** Format: uuid */
@@ -22695,6 +22713,12 @@ export interface components {
             ordered_on?: string;
             /** Format: uuid */
             supplier_id: string;
+        };
+        /** @description Why the caller's own last request to send this order was closed without an answer, on one draft order; gone once it is sent again, and absent when they changed it themselves */
+        RetailPurchaseOrderRequestClosed: {
+            /** Format: date-time */
+            at: string;
+            note: string;
         };
         RetailPurchasePage: {
             items?: components["schemas"]["RetailPurchase"][];
@@ -28092,11 +28116,29 @@ export interface operations {
                 status?: string[];
                 action_type?: string[];
                 branch_id?: string[];
-                /** @description true: only the caller's own requests of any branch that ended stale in the last 7 days and were not asked again since, with the reason in decision_note; the other filters do not count */
-                closed?: boolean;
                 limit?: number;
                 cursor?: string;
             };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalPage"];
+                };
+            };
+        };
+    };
+    listClosedApprovals: {
+        parameters: {
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;

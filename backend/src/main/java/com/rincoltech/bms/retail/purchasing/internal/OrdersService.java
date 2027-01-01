@@ -24,6 +24,7 @@ import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.OrderOutcome;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.OrderRequest;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.ReceiptRef;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.Refused;
+import com.rincoltech.bms.retail.purchasing.internal.OrdersApi.RequestClosed;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersRepository.LineRow;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersRepository.NewLine;
 import com.rincoltech.bms.retail.purchasing.internal.OrdersRepository.NewOrder;
@@ -186,8 +187,7 @@ class OrdersService {
         }
         // Issue #1811: what was asked is no longer what the order says, so the request ends now and the draft can be
         // sent again, instead of waiting for a checker who could only find it changed (FR-APR-08).
-        approvals.endAsChanged(
-                PurchaseOrderAction.TYPE, id, "The order was changed after it was sent for approval.", page(id));
+        approvals.endAsChanged(PurchaseOrderAction.TYPE, id, "The order was changed after it was sent for approval.");
         audit.record(new AuditLog.Entry(
                 "retail.purchase_order.updated",
                 ORDER,
@@ -272,7 +272,7 @@ class OrdersService {
         if (repo.markCancelled(id, CurrentPrincipal.require().userId(), reason) == 0) {
             throw new ApiException(HttpStatus.CONFLICT, "order_closed", "Order closed", "This order is closed.");
         }
-        approvals.endAsChanged(PurchaseOrderAction.TYPE, id, "The order was cancelled.", page(id));
+        approvals.endAsChanged(PurchaseOrderAction.TYPE, id, "The order was cancelled.");
         audit.record(new AuditLog.Entry(
                 "retail.purchase_order.cancelled",
                 ORDER,
@@ -371,11 +371,6 @@ class OrdersService {
 
     // ---- Helpers ---------------------------------------------------------------------------
 
-    /** The order's page in the app. */
-    private static String page(UUID id) {
-        return "/staff/retail/purchase-orders/" + id;
-    }
-
     /** The order if the caller may see it: it is for a branch of their scope, else 404. */
     OrderRow visible(UUID id, boolean lock) {
         Principal principal = CurrentPrincipal.require();
@@ -455,6 +450,13 @@ class OrdersService {
                         .map(x -> new Refused(x.byName(), x.at(), x.note()))
                         .orElse(null)
                 : null;
+        // Why the caller's own request was closed, when somebody else changed the order or it could not be sent.
+        RequestClosed requestClosed = detail && waiting == null && o.status().equals("draft")
+                ? approvals
+                        .closed(PurchaseOrderAction.TYPE, o.id())
+                        .map(x -> new RequestClosed(x.at(), x.note()))
+                        .orElse(null)
+                : null;
         List<OrderLine> ls = List.of();
         List<ReceiptRef> receipts = null;
         if (detail) {
@@ -494,6 +496,7 @@ class OrdersService {
                 reader == null ? null : reader.canCancel(),
                 reader == null ? null : reader.approverAvailable(),
                 refused,
+                requestClosed,
                 o.version());
     }
 
