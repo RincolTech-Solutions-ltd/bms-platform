@@ -1,0 +1,5 @@
+{
+  "text": "Agent banking: add all your banks and networks on one page, then start counting.",
+  "to": "/staff/agency",
+  "needs": ["core.agency.read_all"]
+}

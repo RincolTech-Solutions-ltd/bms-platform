@@ -23,7 +23,12 @@ const moved = vi.fn();
 vi.mock('../../../api/agency', () => ({
   agencyApi: {
     lines: async () => lines,
-    addLine: async (name: string) => { added(name); return { id: 'l9', name, active: true }; },
+    addLine: async (name: string) => {
+      added(name);
+      const line = { id: `l${lines.length + 9}`, name, active: true };
+      lines = [...lines, line];
+      return line;
+    },
     changeLine: vi.fn(),
     today: async () => today,
     count: async (body: unknown, key: string) => { counted(body, key); return { ...today, morning: { revision: 1, cash_minor: 100000, floats: [], total_minor: 150000, counted_at: '', earlier: [] }, state: 'open', sums: { ...today.sums, start_minor: 150000 } }; },
@@ -85,6 +90,7 @@ describe('agent banking Today', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(added).toHaveBeenCalledWith('Test Network B'));
     cleanup();
+    lines = [];
     open(counter);
     expect(await screen.findByText('The owner has not added a bank or mobile money network yet.')).toBeTruthy();
   });
@@ -114,6 +120,59 @@ describe('agent banking Today', () => {
     const answer = await screen.findByRole('status', { name: '' });
     expect(answer.textContent).toBe('UGX 20,000 missing');
     expect(screen.getByText('Expected')).toBeTruthy();
+  });
+
+  // JUSTIFICATION-A3: the three first-use faults of the review on a phone (#1878), each failing without its change.
+  it('FR-AGB-03: the answer is the key figure of the page, its state said by words and a sign, not by colour alone', async () => {
+    const c = { revision: 1, cash_minor: 100000, floats: [], total_minor: 130000, counted_at: '', earlier: [] };
+    today = day({ state: 'closed', morning: { ...c, total_minor: 150000 }, evening: c, sums: { start_minor: 150000, put_in_minor: 0, taken_out_minor: 0, expected_minor: 150000, counted_minor: 130000, difference_minor: -20000, result: 'short' } });
+    open(counter);
+    const answer = await screen.findByRole('status', { name: '' });
+    expect(answer.closest('.key-figure-value')).toBeTruthy();
+    expect(answer.querySelector('[aria-hidden="true"] svg')).toBeTruthy();
+    expect(answer.className).toContain('agency-answer-short');
+    cleanup();
+    today = { ...today, evening: { ...c, total_minor: 150000 }, sums: { ...today.sums, counted_minor: 150000, difference_minor: 0, result: 'correct' } };
+    open(counter);
+    const right = await screen.findByRole('status', { name: '' });
+    expect(right.textContent).toBe('All correct');
+    expect(right.closest('.key-figure-value')).toBeTruthy();
+    expect(right.className).toContain('agency-answer-good');
+  });
+
+  it('FR-AGB-01: the first page stays after the first bank, lists what was added, and starts the count only on Start counting', async () => {
+    lines = [];
+    open(owner);
+    expect(screen.queryByRole('button', { name: 'Start counting' })).toBeNull();
+    fireEvent.change(await screen.findByLabelText(/Bank or network/), { target: { value: 'Test Bank A' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await screen.findByRole('button', { name: 'Start counting' });
+    expect(screen.getByRole('list', { name: 'Added so far' }).textContent).toContain('Test Bank A');
+    expect(screen.queryByRole('form', { name: 'Morning count' })).toBeNull();
+    fireEvent.change(screen.getByLabelText(/Next bank or network/), { target: { value: 'Test Network B' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Added so far' }).textContent).toContain('Test Network B'));
+    expect(added).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Start counting' }));
+    expect(await screen.findByRole('form', { name: 'Morning count' })).toBeTruthy();
+    expect(screen.queryByLabelText(/bank or network/i)).toBeNull();
+  });
+
+  it('FR-AGB-01: an added name leaves a clean field, not marked wrong, with the cursor in it', async () => {
+    lines = [];
+    open(owner);
+    const field = await screen.findByLabelText(/Bank or network/);
+    fireEvent.change(field, { target: { value: 'Test Bank A' } });
+    fireEvent.blur(field);
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await screen.findByRole('button', { name: 'Start counting' });
+    const next = screen.getByLabelText(/Next bank or network/) as HTMLInputElement;
+    expect(next.value).toBe('');
+    expect(next.getAttribute('aria-invalid')).not.toBe('true');
+    expect(screen.queryByText('Type a name')).toBeNull();
+    expect(document.activeElement).toBe(next);
+    fireEvent.blur(next);
+    expect(screen.queryByText('Type a name')).toBeNull();
   });
 
   // JUSTIFICATION-A3: three new cases the review asked for (#1879), each failing without its change.

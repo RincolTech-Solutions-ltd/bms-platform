@@ -536,3 +536,84 @@
   color: var(--color-warning);
   font-weight: var(--weight-bold);
 }
+
+/* Agent banking (issue #1878, areas/staff/agency). The evening's answer is the key figure's value: words that may wrap, a check or a
+   warning sign before them in the colour of the state, so the state is read from the words and the sign, never the colour alone. */
+.agency-answer {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.agency-answer-icon {
+  display: inline-flex;
+  flex: none;
+  width: 0.85em;
+  height: 0.85em;
+  margin-top: 0.1em;
+}
+
+.agency-answer-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.agency-answer-good .agency-answer-icon {
+  color: var(--color-success);
+}
+
+.agency-answer-short .agency-answer-icon {
+  color: var(--color-danger);
+}
+
+.agency-answer-over .agency-answer-icon {
+  color: var(--color-warning);
+}
+
+/* The second action (money put in or taken out) and the quiet corrections under it, one column of equal buttons on a phone. */
+.agency-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+@media (max-width: 719px) {
+  .agency-actions {
+    align-items: stretch;
+  }
+}
+
+/* The quiet line that the count stays out of the books, well apart from the last button above it. */
+.agency-apart {
+  margin-top: var(--space-6);
+}
+
+/* Banks and networks: each name full width from the page's edge, level with the title, its buttons on one row under it. */
+.agency-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agency-line {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) 0;
+}
+
+.agency-line + .agency-line {
+  border-top: 1px solid var(--color-border);
+}
+
+.agency-line-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.agency-line-actions .btn {
+  white-space: nowrap;
+}

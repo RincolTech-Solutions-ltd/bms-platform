@@ -19,12 +19,12 @@ export const agencyTodayPage: Tour = {
 
 export const agencyDaysPage: Tour = {
   id: 'page-agency-days',
-  version: 1,
+  version: 2,
   audience: mayCount,
   autoStart: false,
   page: '/staff/agency/days',
   steps: [
-    { id: 'month', target: 'agency-month', title: 'A month at a time', body: 'The arrows move a month back or forward. On top: the month\'s short, over and commission.' },
+    { id: 'month', target: 'agency-month', title: 'A month at a time', body: 'Tap the month to choose another. On top: the month\'s short, over and commission.' },
     { id: 'rows', target: 'agency-days', title: 'A row a day', body: 'Each day says All correct, missing or extra, and who closed it. Not closed means the evening was never counted. Tap a day to see its counts.' },
   ],
 };
