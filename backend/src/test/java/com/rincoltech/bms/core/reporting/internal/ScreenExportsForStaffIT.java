@@ -38,8 +38,8 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
 
     static final String SALES = "retail.export.sales";
     static final String RESTOCKS = "retail.export.restocks";
-    static final String OWNER = perms(
-            "retail.sale.read", "retail.sale.all_sellers", "retail.profit.read", "retail.purchase.create");
+    static final String OWNER =
+            perms("retail.sale.read", "retail.sale.all_sellers", "retail.profit.read", "retail.purchase.create");
     static final String NO_PROFIT = perms("retail.sale.read", "retail.sale.all_sellers", "retail.purchase.create");
     static final String ONE = "Test Product ST-01";
     static final String TWO_ITEM = "Test Product ST-02";
@@ -57,7 +57,9 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
     Biz biz() {
         TestDatabase.Fixture t = TestDatabase.tenant("stf", false, true);
         RetailTestSupport api = new RetailTestSupport(http, t);
-        String etag = api.get("/settings/capabilities", "core.settings.manage").getHeaders().getETag();
+        String etag = api.get("/settings/capabilities", "core.settings.manage")
+                .getHeaders()
+                .getETag();
         ScreenExportsSlice3gIT.ok(api.call(
                 HttpMethod.PUT,
                 "/settings/capabilities",
@@ -67,7 +69,8 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
                 etag == null ? Map.of() : Map.of("If-Match", etag)));
         UUID one = api.product("ST-01", 1_234, 2_000);
         UUID two = api.product("ST-02", 567, 900);
-        // One purchase over two shops: ST-01 2 at the head office and 1 at shop two, its price set to 2,500; ST-02 4 at the
+        // One purchase over two shops: ST-01 2 at the head office and 1 at shop two, its price set to 2,500; ST-02 4 at
+        // the
         // head office, its price left as it was.
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("purchased_on", "2026-10-08");
@@ -94,8 +97,7 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
     /** No cost or profit word outside the file's own line saying it leaves them out, and no secret figure in any cell. */
     static void holdsNoCostOrProfit(XlsxReader book) {
         String all = text(book, true).replace(ScreenExports.STAFF_NOTE, "");
-        assertThat(all.toLowerCase(java.util.Locale.ENGLISH))
-                .doesNotContain("profit", "cost", "buying", "margin");
+        assertThat(all.toLowerCase(java.util.Locale.ENGLISH)).doesNotContain("profit", "cost", "buying", "margin");
         for (XlsxReader.Sheet sheet : book.sheets) {
             for (Map<String, String> row : rows(sheet)) {
                 assertThat(row.values()).as("a cell of %s", sheet.name()).doesNotContainAnyElementsOf(SECRET);
@@ -171,15 +173,20 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
         JsonNode staff = made(b.t(), owner, OWNER, SALES, params("level", "day", "for_staff", "true"));
         JsonNode own = made(b.t(), owner, OWNER, SALES, params("level", "day"));
         assertThat(staff.get("id").asString()).isNotEqualTo(own.get("id").asString());
-        assertThat(staff.get("document_id").asString()).isNotEqualTo(own.get("document_id").asString());
+        assertThat(staff.get("document_id").asString())
+                .isNotEqualTo(own.get("document_id").asString());
         assertThat(own.get("file_name").asString()).doesNotContain("for staff");
-        // The file for staff is refused later to nobody it was not refused to before: a downloader who lost profit read still
+        // The file for staff is refused later to nobody it was not refused to before: a downloader who lost profit read
+        // still
         // gets it, the owner's own file is theirs no longer.
-        assertThat(downloadUrl(b.t(), owner, NO_PROFIT, staff).getStatusCode().value()).isEqualTo(200);
-        assertThat(downloadUrl(b.t(), owner, NO_PROFIT, own).getStatusCode().value()).isEqualTo(404);
+        assertThat(downloadUrl(b.t(), owner, NO_PROFIT, staff).getStatusCode().value())
+                .isEqualTo(200);
+        assertThat(downloadUrl(b.t(), owner, NO_PROFIT, own).getStatusCode().value())
+                .isEqualTo(404);
         JsonNode staffBuys = made(b.t(), owner, OWNER, RESTOCKS, params("for_staff", "true"));
         JsonNode ownBuys = made(b.t(), owner, OWNER, RESTOCKS, Map.of());
-        assertThat(staffBuys.get("id").asString()).isNotEqualTo(ownBuys.get("id").asString());
+        assertThat(staffBuys.get("id").asString())
+                .isNotEqualTo(ownBuys.get("id").asString());
     }
 
     @Test
@@ -188,7 +195,9 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
         UUID seller = UUID.randomUUID();
         XlsxReader book = workbook(b.t(), seller, NO_PROFIT, SALES, params("level", "item"));
         String text = text(book, true);
-        assertThat(text).doesNotContain("Profit", "for staff", "Items sold by shop").contains("Sales by item");
+        assertThat(text)
+                .doesNotContain("Profit", "for staff", "Items sold by shop")
+                .contains("Sales by item");
         assertThat(first(book).name()).startsWith("Sales by item");
     }
 
@@ -204,7 +213,8 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
         // No supplier and no amount paid: the purchases' own sheets are not in it.
         assertThat(text(book, true).toLowerCase(java.util.Locale.ENGLISH)).doesNotContain("supplier", "paid by");
         assertThat(book.sheets)
-                .noneMatch(s -> s.name().startsWith("Past purchases") || s.name().startsWith("Purchase lines"));
+                .noneMatch(
+                        s -> s.name().startsWith("Past purchases") || s.name().startsWith("Purchase lines"));
         XlsxReader.Sheet items = first(book);
         assertThat(items.name()).startsWith("Items that came in");
         assertThat(figure(items, ONE, SHOP_TWO)).isEqualByComparingTo("1");
@@ -221,7 +231,9 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
         assertThat(changed).isLessThan(same);
         assertThat(rows.get(same).values()).noneMatch(v -> v.startsWith("Was "));
         Map<String, Object> run = stored(made);
-        assertThat(String.valueOf(run.get("scope"))).contains("\"for_staff\": true").doesNotContain("cost");
+        assertThat(String.valueOf(run.get("scope")))
+                .contains("\"for_staff\": true")
+                .doesNotContain("cost");
     }
 
     @Test
@@ -241,7 +253,12 @@ class ScreenExportsForStaffIT extends ScreenExportsItSupport {
         assertThat(figure(first(book), ONE, "Quantity")).isEqualByComparingTo("1");
 
         // One purchase is for staff only, and only for someone who may open it.
-        assertThat(ask(b.t(), owner, OWNER, RESTOCKS, params("purchase_id", b.purchase().toString()))
+        assertThat(ask(
+                                b.t(),
+                                owner,
+                                OWNER,
+                                RESTOCKS,
+                                params("purchase_id", b.purchase().toString()))
                         .getStatusCode()
                         .value())
                 .isEqualTo(422);

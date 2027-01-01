@@ -66,7 +66,7 @@ public final class ScreenExports {
         return params != null && forStaff(params) ? report + " for staff" : report;
     }
 
-    private static final DateTimeFormatter DAY =DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH);
 
     /** The longest file name, extension excluded: well inside what Windows, iOS and Android accept. */

@@ -110,7 +110,8 @@ class RestocksExport implements ScreenExport {
         if (from != null && to != null && from.isAfter(to)) {
             throw ReportParams.invalid(ScreenExports.FROM, "from is after to.");
         }
-        // JUSTIFICATION-A3: issue #1881's two parameters, for staff and one purchase, each frozen and checked at the request.
+        // JUSTIFICATION-A3: issue #1881's two parameters, for staff and one purchase, each frozen and checked at the
+        // request.
         boolean staff = ScreenExports.forStaff(params);
         UUID purchaseId = purchaseOf(params);
         if (purchaseId != null && !staff) {

@@ -143,7 +143,8 @@ class SalesExport implements ScreenExport {
         List<UUID> asked = ReportParams.uuids(params, ScreenExports.BRANCHES);
         List<UUID> filter = principal.branchFilter(PERMISSION, asked.isEmpty() ? null : asked);
         boolean mayProfit = SalesSummaryService.profitVisible(principal, filter);
-        // Issue #1881: a file for staff is made as for a person who may see no profit, whatever the caller may see. All sales
+        // Issue #1881: a file for staff is made as for a person who may see no profit, whatever the caller may see. All
+        // sales
         // only; Credit sales keeps its file as it is.
         boolean staff = !credit() && ScreenExports.forStaff(params);
         boolean profit = mayProfit && !staff;
@@ -323,7 +324,8 @@ class SalesExport implements ScreenExport {
         List<Group> shopGroups = whole(summaries.groups(spec(run, "branch", branches, profit)));
         Map<UUID, String> shopNames = new LinkedHashMap<>();
         shopGroups.forEach(g -> shopNames.put(UUID.fromString(g.key()), g.label()));
-        // Issue #1881: a file for staff opens on each item sold with its quantity and amount in each shop, whatever the view.
+        // Issue #1881: a file for staff opens on each item sold with its quantity and amount in each shop, whatever the
+        // view.
         if (Boolean.TRUE.equals(run.scope().get(ScreenExports.FOR_STAFF))) {
             out.note(ScreenExports.STAFF_NOTE);
             writeStaffItems(run, out, branches, shopNames);
@@ -423,7 +425,8 @@ class SalesExport implements ScreenExport {
         writeSales(run, out, branches, profit, shopNames, lists);
     }
 
-    // JUSTIFICATION-A3: issue #1881's new table; ShopColumns holds one figure per shop and this one holds two (quantity, amount).
+    // JUSTIFICATION-A3: issue #1881's new table; ShopColumns holds one figure per shop and this one holds two
+    // (quantity, amount).
     /**
      * Issue #1881: each item sold, with its quantity and amount in each shop and in all, under every filter of the file. The
      * amounts add up down the columns; quantities are in each item's own unit, so only each row adds them across the shops.

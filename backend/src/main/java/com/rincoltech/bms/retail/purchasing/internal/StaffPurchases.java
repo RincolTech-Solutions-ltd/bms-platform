@@ -56,9 +56,8 @@ final class StaffPurchases {
     /** Writes the table from these purchases, oldest first; voided ones and shops outside the file are left out. */
     void write(ReportOutput out, Prepared run, List<Purchase> purchases) {
         Map<UUID, String> shops = PurchaseExports.shops(run);
-        List<Purchase> kept = purchases.stream()
-                .filter(x -> !"voided".equals(x.status()))
-                .toList();
+        List<Purchase> kept =
+                purchases.stream().filter(x -> !"voided".equals(x.status())).toList();
         Map<String, SellAround> prices = new HashMap<>();
         repo.sellAround(kept.stream().map(Purchase::id).toList())
                 .forEach(s -> prices.put(s.purchaseId() + ":" + s.productId(), s));
@@ -92,7 +91,8 @@ final class StaffPurchases {
                 }
             }
         }
-        List<UUID> columns = shops.keySet().stream().filter(withFigures::contains).toList();
+        List<UUID> columns =
+                shops.keySet().stream().filter(withFigures::contains).toList();
         boolean several = columns.size() > 1;
         List<Column> heads = new ArrayList<>(List.of(
                 new Column("item", "Item", Kind.TEXT),
@@ -130,8 +130,9 @@ final class StaffPurchases {
             unknown |= item.sell == null;
             table.row(cells.toArray());
         }
-        out.note("Quantities are in each item's usual unit, and the selling price is per that unit. Voided purchases are"
-                + " left out.");
+        out.note(
+                "Quantities are in each item's usual unit, and the selling price is per that unit. Voided purchases are"
+                        + " left out.");
         if (unknown) {
             out.note("An item with no selling price in its price history shows none.");
         }
