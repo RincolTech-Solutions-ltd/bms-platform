@@ -1,4 +1,5 @@
 import { Fragment, useId, useRef, useState, type ReactNode } from 'react';
+import { ListSwitches, SettingRow } from '../../../app/ui/SettingRow';
 import { milliOf, qtyString } from './maths';
 import { quantityIn } from './units-state';
 import { Hint } from '../../../app/ui/Hint';
@@ -134,7 +135,6 @@ export function useCategoryGroups<T>(o: {
 
 /** The switch and, when grouped, Expand all and Collapse all. `paged` adds the hint that only the loaded items are grouped. */
 export function GroupControls<T>({ state, paged = false }: { state: CategoryGroups<T>; paged?: boolean }) {
-  const id = useId();
   // A list with a single category has nothing to group: the switch stays out of the way, unless it is off.
   if (state.grouped && state.groups.length < state.minGroups) return null;
   const all = state.groups.every((g) => state.isOpen(g.key));
@@ -142,10 +142,7 @@ export function GroupControls<T>({ state, paged = false }: { state: CategoryGrou
   return (
     <>
       <div className="cluster cat-controls">
-        <label htmlFor={`${id}-switch`} className="cat-switch">
-          <input id={`${id}-switch`} type="checkbox" checked={state.grouped} onChange={(e) => state.setGrouped(e.target.checked)} />
-          Group by category
-        </label>
+        <ListSwitches><SettingRow type="switch" title="Group by category" checked={state.grouped} onChange={(e) => state.setGrouped(e.target.checked)} /></ListSwitches>
         {state.grouped && (
           <>
             <button type="button" className="btn-sm" disabled={all} onClick={() => state.setAll(true)}>Expand all</button>

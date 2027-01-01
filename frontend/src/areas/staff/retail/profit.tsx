@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
 import { businessToday, lastDays, retail, type DailyProfit, type DailyProfitRow, type Valuation } from '../../../api/retail';
+import { ListSwitches, SettingRow } from '../../../app/ui/SettingRow';
 import { showDate, showPercent, showQty } from './maths';
 import { SkeletonList } from '../../../components/states';
 import { KeyFigure, KeyFigureRow } from '../../../app/ui/KeyFigure';
@@ -194,7 +195,7 @@ export function BranchTotals({ valuation, nameOf }: { valuation: Valuation; name
 
 export function ValuationPage() {
   const { all, branchId } = useBranchView();
-  // ADR-041 amendment (issue #1582): a closed shop is left out of the stock totals unless Show closed shops is ticked.
+  // ADR-041 amendment (issue #1582): a closed shop is left out of the stock totals unless Show closed shops is on.
   const [showClosed, setShowClosed] = useState(false);
   const includeClosed = all && showClosed;
   const valuation = useQuery({
@@ -214,11 +215,9 @@ export function ValuationPage() {
           {/* Issue #1311 (ADR-196): Export takes the shop on screen, and closed shops only while they are shown (issue #1582); cost only where this person may see it. */}
           <ExportButton exportKey="retail.export.valuation" what={`the stock value on screen, every item${all && !showClosed && hidden > 0 ? ', without closed shops' : ''}`} params={{ branch_id: !all && branchId ? [branchId] : undefined, include_closed: includeClosed ? 'yes' : undefined }} />
           {all && (showClosed || hidden > 0) && (
-            <label style={{ fontWeight: 400 }}>
-              <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
-              Show closed shops
-              {!showClosed && <span className="hint"> ({hidden} closed {hidden === 1 ? 'shop' : 'shops'} with stock left out)</span>}
-            </label>
+            <ListSwitches>
+              <SettingRow type="switch" title="Show closed shops" hint={showClosed ? undefined : `${hidden} closed ${hidden === 1 ? 'shop' : 'shops'} with stock left out`} checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+            </ListSwitches>
           )}
           <div data-tour="valuation-figures">
           <Problem error={valuation.error} />

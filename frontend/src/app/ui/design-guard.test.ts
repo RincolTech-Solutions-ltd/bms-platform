@@ -1709,3 +1709,20 @@ describe('design guard, the compact report header (issue #1159)', () => {
     }
   });
 });
+
+// Rule 64 (issue #1810): what shows, hides or groups at once is the one rounded switch (SettingRow type="switch"), never a tick.
+describe('a tick that acts at once', () => {
+  /** The words right after or around a tick, or in its `title`. */
+  const ticks = (text: string) => [...text.matchAll(/<input\b[^>]*type="checkbox"(?:[^>]|=>)*\/>([^<]*)/g)].map((m) => (m[1] as string).trim());
+  /** These wait for the button under them. */
+  const WAITS = ['Show the prices on the delivery note'];
+  const acts = (words: string) => /^\{?[^a-z]*(Show|Hide|Include|Only|Group by)\b/.test(words) && !WAITS.includes(words);
+
+  it('is found by its words', () => {
+    expect(ticks('<label><input type="checkbox" checked={a} onChange={(e) => set(e.target.checked)} />\n  Show closed shops\n</label>').filter(acts)).toEqual(['Show closed shops']);
+    expect(ticks('<input type="checkbox" checked={a} /> I agree').filter(acts)).toEqual([]);
+  });
+  it('is on no page', () => {
+    expect(components.flatMap((path) => ticks(readFileSync(path, 'utf8')).filter(acts).map((words) => `${relative(SRC, path)}: ${words}`))).toEqual([]);
+  });
+});

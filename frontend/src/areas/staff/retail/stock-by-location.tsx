@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useState } from 'react';
+import { ListSwitches, SettingRow } from '../../../app/ui/SettingRow';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { retail, type LocationBranch, type LocationRow, type StockByLocation } from '../../../api/retail';
@@ -186,10 +187,7 @@ export function StockByLocationPage() {
       <div data-tour="location-search">
         <SearchBox id="location-search" label="Search by name, code or category" search={search} fetching={finding} count={report.data?.items?.length} />
       </div>
-      <label style={{ fontWeight: 400 }}>
-        <input type="checkbox" style={{ width: 'auto', minHeight: 24, marginRight: 8 }} checked={negativeOnly} onChange={(e) => setNegativeOnly(e.target.checked)} />
-        Show only negative stock
-      </label>
+      <ListSwitches><SettingRow type="switch" title="Show only negative stock" checked={negativeOnly} onChange={(e) => setNegativeOnly(e.target.checked)} /></ListSwitches>
       <ClosedNotCounted count={report.data?.closed_branches} />
       <div data-tour="location-report">
         {report.isPending && <SkeletonList label="Loading stock" />}

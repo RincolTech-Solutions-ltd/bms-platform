@@ -27,6 +27,26 @@ const shot = async (page: Page, name: string) => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
 
+/** Each switch over the list: its row, where the words end and where the switch stands. */
+const switchRows = (page: Page) => page.locator('.list-switches .set-row').evaluateAll((all) => all.map((row) => {
+  const box = row.getBoundingClientRect(), control = row.querySelector('.switch')?.getBoundingClientRect(), words = row.querySelector('.set-words')?.getBoundingClientRect();
+  return { words: row.textContent ?? '', top: box.top, bottom: box.bottom, right: box.right, height: box.height, end: control?.right ?? 0, apart: (control?.left ?? 0) - (words?.right ?? 0), line: getComputedStyle(row).borderTopWidth };
+}));
+
+it('has the switches side by side on a laptop, each beside its words (issue #1810)', async () => {
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  await openLayout(page, 'layout/stock-list.html', page.locator('.list-switches .switch').first());
+  await settle(page.locator('.list-switches').first());
+  const rows = await switchRows(page);
+  expect(rows.length).toBeGreaterThanOrEqual(2);
+  for (const r of rows) {
+    expect(r.top, r.words).toBe(rows[0]?.top);
+    expect(r.apart, r.words).toBeLessThanOrEqual(16.5);
+    expect(r.line, r.words).toBe('0px');
+  }
+  await page.close();
+});
+
 const SIZES = [
   { width: 412, height: 915, least: { open: 7, scrolled: 9 } },
   { width: 393, height: 760, least: { open: 7, scrolled: 9 } },
@@ -64,6 +84,20 @@ describe.each(SIZES)('My stock at $width by $height', ({ width, height, least })
         const gap = Math.max(b.box.left - a.box.right, a.box.left - b.box.right, b.box.top - a.box.bottom, a.box.top - b.box.bottom);
         expect(gap, `${a.name} to ${b.name}`).toBeGreaterThanOrEqual(7.5);
       }
+    }
+    await page.close();
+  });
+
+  it('has the switches of the filters as rows, each switch at the end of its words (issue #1810)', async () => {
+    const page = await open(browser, { width, height });
+    await page.getByRole('button', { name: 'Filter' }).click();
+    await settle(page.locator('.sheet-panel'));
+    const rows = await switchRows(page);
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    for (const [i, r] of rows.entries()) {
+      expect(r.height, r.words).toBeGreaterThanOrEqual(47.5);
+      expect(r.right - r.end, `${r.words}: the switch ends the row`).toBeLessThanOrEqual(0.5);
+      if (i > 0) expect(r.top, `${r.words} stands under the row before it`).toBeGreaterThanOrEqual((rows[i - 1]?.bottom ?? 0) - 0.5);
     }
     await page.close();
   });

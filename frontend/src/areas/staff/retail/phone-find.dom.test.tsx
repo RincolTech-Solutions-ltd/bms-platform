@@ -253,7 +253,7 @@ describe('My stock', () => {
     const line = (await screen.findByText('Test cable 2.5mm')).closest('li') as HTMLElement;
     expect(line.textContent).toContain('4 rolls');
     // The category filter stands for the groups.
-    expect(screen.queryByRole('checkbox', { name: 'Group by category' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Group by category' })).toBeNull();
   });
 });
 

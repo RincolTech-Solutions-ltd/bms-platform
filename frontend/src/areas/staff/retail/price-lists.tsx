@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createLazyRoute } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ListSwitches, SettingRow } from '../../../app/ui/SettingRow';
 import { NoResults, SearchBox, SearchResults } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { LIST_PRICE_KEYS, RETAIL_CURRENCY, retail, type PriceList, type PriceListItem, type Product } from '../../../api/retail';
@@ -330,7 +331,7 @@ function Items({ busyElsewhere = false, list, showCost, startWith }: { /** Anoth
       )}
       <EndPrice list={list} item={ending} today={today} busy={end.isPending} error={failure} onEnd={(x) => end.mutate(x)} onClose={(changed) => { setEnding(null); setFailure(null); if (changed) refresh(); }} />
       <SearchBox id="price-search" label="Search prices by item name or code" search={search} fetching={finding} count={rows.data ? items.length : undefined} more={rows.hasNextPage} />
-      <label><input type="checkbox" checked={ended} onChange={(e) => setEnded(e.target.checked)} /> Show ended prices</label>
+      <ListSwitches><SettingRow type="switch" title="Show ended prices" checked={ended} onChange={(e) => setEnded(e.target.checked)} /></ListSwitches>
       {rows.isPending && <p className="loading">Loading</p>}
       <Problem error={rows.error} />
       {rows.data && items.length === 0 && (query ? <NoResults term={query} onClear={search.clear} noun="prices" /> : <p className="empty-state">No prices in this list yet. Items without a price are sold at the retail price.</p>)}

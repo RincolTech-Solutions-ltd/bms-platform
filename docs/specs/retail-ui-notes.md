@@ -920,8 +920,8 @@ again under the sale's lock; the screens only save a round trip and say each ref
 - **Everywhere else.** The staff bar picker lists the open branches from `/me` and tags a branch that keeps no goods "(no stock)"; the staff area does not start on
   it unless it is all the user has or the user chose it last (cash book). The sale, move-stock, stock-take and usage screens use `useStockingBranch` and
   `BranchRequired stocking`: on a branch that keeps no goods they say so and offer the branches that do. The restock, purchase order and goods receipt forms, the move-stock
-  destination and the restock branch of a return list only branches that keep goods. My stock in All branches leaves closed branches out, says "N closed shops
-  with stock hidden. Show them" when some are, and marks a closed column "(closed)"; the stock-by-location report keeps them with a Closed badge.
+  destination and the restock branch of a return list only branches that keep goods. My stock in All branches leaves closed branches out, has the switch Show closed shops with "N closed shops
+  with stock left out" under it when some are (issue #1810), and marks a closed column "(closed)"; the stock-by-location report keeps them with a Closed badge.
 - **Tours.** The welcome tour is version 8 (a "Your branches" step for whoever may read branches); `page-branches` is the page tour.
 - **Tests.** `branches/state.test.ts` (the rules), `branches/branches.dom.test.tsx` (hidden then shown closed branches, the badge and reason, confirm once, the warning
   and reason, refusals in plain words, reopen, the stocking switch, a reader sees no action), `retail/not-stocking.test.tsx`, `auth/branch.test.ts`, `tour/*`.
