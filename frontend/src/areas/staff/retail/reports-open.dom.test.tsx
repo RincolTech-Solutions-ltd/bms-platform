@@ -292,7 +292,7 @@ describe('a business that opens its reports by shop, year, month and day (issue 
       await waitFor(() => expect(trail()?.textContent).toMatch(new RegExp(next.source.slice(1))));
     }
     const sales = await screen.findAllByRole('button', { name: /^22 Oct 2026/ });
-    expect(sales.map((b) => (b.textContent ?? '').replace(/\s+/g, ' ').trim())).toEqual(['22 Oct 2026, 04:05 5 x UGX 500, Cash UGX 2,500', '22 Oct 2026, 05:05 5 x UGX 500, Credit UGX 2,500']);
+    expect(sales.map((b) => (b.textContent ?? '').replace(/\s+/g, ' ').trim())).toEqual(['22 Oct 2026, 04:05 5 x UGX 500 UGX 2,500 Cash', '22 Oct 2026, 05:05 5 x UGX 500 UGX 2,500 Credit']);
     expect(screen.queryByText('Return goods')).toBeNull();
     expect(screen.queryByText('S-1')).toBeNull();
     const go = vi.spyOn(lastRouter as { navigate: () => Promise<void> }, 'navigate').mockResolvedValue(undefined);

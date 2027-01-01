@@ -452,12 +452,15 @@ function SaleLines({ sel, filter, group, products, onOpen, profitView = false, r
             <Card>
               <RowList label="Sales">
                 {rows.map(({ sale, line }) => {
-                  const when = [showDate(sale.sale_date), saleTime(sale.created_at)].filter(Boolean).join(', ');
                   const what = `${enteredQty(line)} x ${money(enteredPriceMinor(line))}`;
+                  const on = sale.sale_date ?? '';
+                  const when = [showDate(on), saleTime(sale.created_at)].filter(Boolean).join(', ');
+                  // With no item chosen the row is named by its item, and the day is short so that it stays one line on a phone.
+                  const named = !sel.itemId && line.description;
                   return (
                     <ListRow
-                      key={`${sale.id}-${line.id ?? line.line_no}`} title={sel.itemId ? when : (line.description ?? when)} meta={[!sel.itemId && when, what, methodLabel(sale.payment_method)].filter(Boolean).join(', ')}
-                      amount={money(line.line_total_minor ?? 0)} onClick={() => onOpen(sale.id ?? '')}
+                      key={`${sale.id}-${line.id ?? line.line_no}`} title={named || when} meta={named ? `${shortRange(on, on, businessToday())}, ${what}` : what}
+                      amount={money(line.line_total_minor ?? 0)} tag={methodLabel(sale.payment_method)} onClick={() => onOpen(sale.id ?? '')}
                     />
                   );
                 })}
