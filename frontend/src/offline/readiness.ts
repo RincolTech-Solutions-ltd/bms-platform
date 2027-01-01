@@ -98,6 +98,9 @@ export function onWorkerSilent(changed: () => void): () => void {
   return () => void hearsOfIt.delete(changed);
 }
 
+/** One function for every time, so the browser keeps one listener however often a worker goes silent and recovers (issue #1770). */
+const lookAtTheNewOne = () => void lookAtWorker();
+
 /**
  * Asks the worker in charge, without the network, whether it is there. One that says nothing for WHICH_BUILD_MS is called silent, and asked a few
  * times more, since a slow phone may take longer to start it. Asked with every ping, so it is known before two late pings say offline.
@@ -106,7 +109,7 @@ export function lookAtWorker(): Promise<void> {
   const say = (now: boolean) => {
     if (now === silent) return;
     silent = now;
-    if (now) navigator.serviceWorker?.addEventListener?.('controllerchange', () => void lookAtWorker(), { once: true });
+    if (now) navigator.serviceWorker?.addEventListener?.('controllerchange', lookAtTheNewOne, { once: true });
     hearsOfIt.forEach((changed) => changed());
   };
   return (looking ??= (async () => {

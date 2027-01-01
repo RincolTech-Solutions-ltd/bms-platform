@@ -332,8 +332,18 @@ describe('what the button and the list left out (issue #1766)', () => {
     show(await made([item('a', 1, { state: 'discarded' })]));
     const button = screen.getByRole('button', { name: 'Online, 1 discarded' });
     expect([...button.querySelectorAll('.sync-word')].map((e) => e.textContent)).toEqual(['Online', '1 discarded']);
+    // Where the bar has room for the mark and the number alone, it is not the "1" of a sale that waits (issue #1770).
+    const mark = screen.getByTestId('sync-dot');
+    expect(mark.dataset.state).toBe('discarded');
+    expect(mark.querySelector('svg')).toBeTruthy();
+    expect(button.querySelector('.sync-dot')).toBeNull();
     open();
     expect(screen.getByRole('list', { name: 'Discarded by a manager' })).toBeTruthy();
+  });
+
+  it('keeps the dot while a sale waits beside a discarded one', async () => {
+    show(await made([item('a', 1, { state: 'discarded' }), item('b', 2)]));
+    expect(screen.getByTestId('sync-dot').dataset.state).toBe('online');
   });
 
   it.each([

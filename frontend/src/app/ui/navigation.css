@@ -1170,6 +1170,20 @@ img.menu-shop-logo {
   background: var(--color-warning);
 }
 
+/* A sale that a manager discarded, and nothing that waits (issue #1770): its own mark in place of the dot. */
+/* It is drawn larger than the dot, to be read, and takes the dot's room, so the shop's name beside it keeps its own. */
+.sync-gone {
+  flex: none;
+  display: inline-flex;
+  margin: -4px;
+  color: var(--color-text-muted);
+}
+
+.sync-gone > svg {
+  width: 20px;
+  height: 20px;
+}
+
 /* Something failed (issue #1762): the warning icon in place of the dot, on the button and before the heading of the sheet. */
 .sync-attention {
   color: var(--color-danger);

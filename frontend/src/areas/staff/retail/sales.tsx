@@ -1,6 +1,7 @@
 import { hashKey, keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isSavedCopy } from '../../../offline/read-cache';
 import { Link, createLazyRoute, useRouter } from '@tanstack/react-router';
+import { ListSwitches, SettingRow } from '../../../app/ui/SettingRow';
 import { BranchLink, BuyerLink, ItemLink, useAddress, useBuyerOpens } from './screen-link';
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { LineTable } from '../../../app/ui/LineTable';
@@ -917,12 +918,7 @@ export function AllSales() {
           ...sellers.map((p) => ({ value: p.id, label: p.name })),
         ]} />
       )}
-      {!allItems && (
-        <label className="rt-amount-switch">
-          <input type="checkbox" checked={byAmount} onChange={(e) => setByAmount(e.target.checked)} />
-          Group by amount
-        </label>
-      )}
+      {!allItems && <ListSwitches><SettingRow type="switch" title="Group by amount" checked={byAmount} onChange={(e) => setByAmount(e.target.checked)} /></ListSwitches>}
       {byAmount && !allItems && <Hint>The sales {daily ? 'of a day' : 'under each group'} are grouped by {view === 'profit' ? 'their profit' : 'their sale amount'}, smallest first.</Hint>}
     </>
   );

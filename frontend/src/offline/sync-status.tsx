@@ -150,7 +150,11 @@ export function SyncStatus({ quiet = false, opener }: { quiet?: boolean; opener?
             </>
           ) : (
             <>
-              <span className={`sync-dot sync-dot-${state}`} data-testid="sync-dot" data-state={state} aria-hidden="true" />
+              {/* Nothing waits and a manager discarded something: a mark of its own, since a narrow bar has only the mark and the number (issue #1770).
+                  Offline, the banner under the bar says so. */}
+              {list.length === 0 && gone > 0
+                ? <span className="sync-gone" data-testid="sync-dot" data-state="discarded" aria-hidden="true">{icons.discarded}</span>
+                : <span className={`sync-dot sync-dot-${state}`} data-testid="sync-dot" data-state={state} aria-hidden="true" />}
               {/* The state in words beside the dot, so it never rests on colour alone (WCAG 1.4.1); the button's name says it all. */}
               <span className="sync-word" data-testid="sync-word" aria-hidden="true">
                 {DOT_WORDS[state]}

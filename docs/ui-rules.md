@@ -781,7 +781,9 @@ back to what opened it.
 
 64. A settings page is plain rows (issue #1412). Each setting is one `SettingRow` (`frontend/src/app/ui/SettingRow.tsx`): its name on the
     first line, one short line about it under the name, its control at the end, and the whole row is its label, at least 48px high. A setting that
-    counts the moment it is tapped is the rounded switch (`type="switch"`, issue #1795); one that waits for a Save, one of a list, and words a
+    counts the moment it is tapped is the rounded switch (`type="switch"`, issue #1795), and so is what shows, hides or groups a list at once, on any page
+    (Show closed shops, Show ended prices, Group by category; issue #1810): those stand in `ListSwitches`, a row each on a phone and side by side on a wide
+    screen, and the words stay the same on and off. `app/ui/design-guard.test.ts` refuses a tick that says Show, Hide, Include, Only or Group by. One that waits for a Save, one of a list, and words a
     person agrees to are a tick. While it could not be read whether it is on, or not yet, no switch is drawn (`unknown`): an empty one says Off. A
     choice of one is the same row with a round mark, and a number or a time stands in a small box at the end (`SettingBox`). What needs
     more words than one line keeps them behind the info button (`Hint`). Related rows are one card (`rt-card`) under one heading, a

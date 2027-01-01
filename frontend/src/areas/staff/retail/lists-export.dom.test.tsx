@@ -63,7 +63,7 @@ describe('the main lists export what is on screen (issue #1317)', () => {
   it('Supplier invoices sends its search and the still owed switch', async () => {
     screenOf(<SupplierBillsPage />);
     await typed("Search by our number, the supplier's invoice number or the supplier", 'Test Supplier');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Only invoices that are still owed' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Only invoices that are still owed' }));
     const call = await exported('retail.export.supplier_bills');
     expect(call?.[0]).toBe('retail.export.supplier_bills');
     expect(call?.[2]).toMatchObject({ q: 'Test Supplier', open_only: 'true' });

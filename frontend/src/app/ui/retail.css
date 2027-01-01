@@ -1352,10 +1352,6 @@ button.ps-line[aria-expanded='true'] .list-row-chevron > svg {
   margin: var(--space-2) 0;
 }
 
-.cat-controls .cat-switch {
-  margin: 0;
-}
-
 .cat-group {
   margin: 0;
 }

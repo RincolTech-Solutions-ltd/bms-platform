@@ -153,8 +153,11 @@ export function changeFailureText(error: unknown, queryClient?: QueryClient): st
   return errorWords(error);
 }
 
-/** What went wrong, and `retry` as its Try again under it, so neither is ever there without the other. */
-export function Problem({ error, retry }: { error: unknown; retry?: () => void }) {
+/**
+ * What went wrong, and `retry` as its Try again under it, so neither is ever there without the other. `what` says first what is not on the
+ * page, where nothing else there does.
+ */
+export function Problem({ error, retry, what }: { error: unknown; retry?: () => void; what?: string }) {
   // While the notice above the page says the sign-in could not be checked, with a Try again of its own, a list that is read again by itself
   // says nothing (issue #1816). Anything else that failed keeps its words and its button.
   const noticeUp = useSyncExternalStore(onSignInPause, signInPause, signInPause) !== null;
@@ -164,7 +167,7 @@ export function Problem({ error, retry }: { error: unknown; retry?: () => void }
   if (noticeUp && words === SIGN_IN_READ && reads?.getAll().some((q) => q.state.error === error && readsItselfAgain(q))) return null;
   return (
     <>
-      <p role="alert" className="alert alert-danger">{words}</p>
+      <p role="alert" className="alert alert-danger">{what ? `${what} ${words}` : words}</p>
       {retry && <button type="button" onClick={retry}>Try again</button>}
     </>
   );

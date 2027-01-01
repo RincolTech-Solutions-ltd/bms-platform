@@ -237,6 +237,28 @@ describe('the reports with no internet (#976)', () => {
     forgetInMemory(client);
   });
 
+  it.each([['with a server that does not answer', true], ['with no internet', false]])('says nothing of old figures on All sales with none on the page, %s (issue #1810)', async (_, reachable) => {
+    const { AllSales } = await import('../areas/staff/retail/sales');
+    localStorage.clear();
+    const store = memoryStore();
+    const first = newClient();
+    const keeper = keepReads(first, store, SCOPE, accessOf(me), () => Date.now(), 0);
+    show(first, <AllSales />, true);
+    await waitFor(async () => expect(JSON.stringify((await store.readCache(SCOPE))?.entries ?? [])).toContain('variant-level'));
+    keeper.stop();
+    cleanup();
+    // Of all that the page read, only whether there are sizes and colours was kept: no figure of these days.
+    const copy = await store.readCache(SCOPE);
+    online = false;
+    onlineManager.setOnline(reachable);
+    const second = newClient();
+    restore(second, { ...copy!, entries: copy!.entries.filter((e) => e.queryKey.includes('variant-level')) }, Date.now(), accessOf(me));
+    show(second, <AllSales />, reachable);
+    if (reachable) expect((await screen.findAllByRole('alert'))[0]?.textContent).toMatch(/^The sales could not be loaded\. /);
+    else expect((await screen.findAllByTestId('nothing-saved')).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('saved-report')).toBeNull();
+  });
+
   it('takes the line away on All sales opened again at once with internet, though some reads still count as fresh (#1535)', async () => {
     const { AllSales } = await import('../areas/staff/retail/sales');
     const store = memoryStore();

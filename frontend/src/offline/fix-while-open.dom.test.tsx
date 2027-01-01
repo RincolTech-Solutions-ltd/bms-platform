@@ -251,6 +251,24 @@ describe('Fix while the page of the form is open and something else stands in th
     expect(await page().findByDisplayValue('400')).toBeTruthy();
   });
 
+  // Issue #1770: another tab may have been first. Then only an entry that still stands as not recorded says that the tap changed nothing.
+  it.each([['still not recorded', 'failed', true], ['waiting to be sent again', 'queued', false]] as const)('Fix that takes nothing off, of an entry that is %s', async (_, state, said) => {
+    const phone = phoneOf();
+    const f = FORMS[0]!;
+    await anotherOf(phone, f);
+    const refused = { ...phone.items()[0]!, state: 'failed' as const, attempts: 1, error: { code: 'validation_failed', message: 'Test refusal.' } };
+    await phone.store.putItem(refused);
+    await act(() => phone.engine.load());
+    open(phone, f.page(), other);
+    vi.spyOn(phone.store, 'settle').mockImplementationOnce(async () => {
+      await phone.store.putItem(state === 'failed' ? refused : { ...refused, state, attempts: 0, error: undefined });
+      return undefined;
+    });
+    await fixOf('k-wait');
+    expect(phone.items().map((i) => i.state)).toEqual([state]);
+    expect(within(screen.getByTestId('row-k-wait')).queryByText('This could not be changed. Try again.') !== null).toBe(said);
+  });
+
   it.each(['part', 'full'] as const)('a payment of a sale (%s): its page shows only the two buttons, or opens after Fix', async (way) => {
     const phone = phoneOf();
     const pay = { kind: 'sale-payment' as const, name: payDraftOf(uid, 'sale-1', way), draft: { amount: way === 'part' ? '300' : '900', method: 'cash', paidOn: today }, to: '/staff/retail/sales/sale-1' };
