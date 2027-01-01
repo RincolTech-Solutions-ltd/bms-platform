@@ -80,7 +80,8 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/sales-analysis': ['analysis', 'best sellers', 'report', 'seller'],
   '/staff/retail/margins': ['margin', 'markup', 'price change', 'profit'],
   '/staff/retail/stock-health': ['reorder', 'dead stock', 'slow', 'running out', 'low stock'],
-  '/staff/retail/credit-control': ['credit', 'owe', 'late', 'overdue', 'debt', 'collect', 'bbanja'],
+  // Issue #1876: Credit owed was Home's name for what customers owe; the card is Customers who owe now and opens this page.
+  '/staff/retail/credit-control': ['credit', 'owe', 'late', 'overdue', 'debt', 'collect', 'bbanja', 'credit owed'],
   '/staff/retail/evaluation': ['evaluation', 'business evaluation', 'worth', 'profit', 'net worth'],
   '/staff/retail/controls': ['controls', 'void', 'fraud', 'theft', 'cancelled', 'price changed', 'written off'],
   '/staff/retail/catalogue': ['catalogue', 'catalog', 'item', 'product', 'list'],
@@ -112,7 +113,8 @@ export const SYNONYMS: Record<string, readonly string[]> = {
   '/staff/retail/supplier-credits': ['send back', 'return to supplier', 'credit note'],
   '/staff/retail/branch-roles': ['store', 'shop', 'branch', 'warehouse'],
   '/staff/retail/settings': ['settings', 'features', 'switch on', 'options', 'kind of business', 'wholesale', 'stores and shops'],
-  '/staff/retail/catalogue/products': ['item', 'product', 'price', 'change price', 'ebintu'],
+  // Issue #1876: an item's button is Change, no longer Edit.
+  '/staff/retail/catalogue/products': ['item', 'product', 'price', 'change price', 'ebintu', 'edit item', 'change item'],
   // Issue #1083: the menu's Cartons and boxes, Items with the line that says a pack is added inside its item.
   '/staff/retail/catalogue/products?packs=yes': ['carton', 'box', 'pack', 'packet', 'bale', 'dozen', 'roll', 'sack', 'bag', 'crate', 'tray'],
   '/staff/retail/catalogue/categories': ['category', 'group'],
@@ -148,7 +150,7 @@ export const ACTIONS: { to: string; hash?: string; label: string; hint: string; 
   // Issue #1150 (ADR-177): no menu row; a link row on Purchase orders, whose permission and switch it shares.
   { to: '/staff/retail/reorder', label: 'Running out', hint: 'Items that run out before the next delivery, and the orders to send', may: (me) => showRetail(me) && canUse(me, 'reorder'), synonyms: ['reorder', 'running out', 'order more', 'supplier order', 'whatsapp order'] },
   // Issue #1151 (ADR-179): no menu row; a step of Credit control (its link row), which the owner always opens.
-  { to: '/staff/retail/credit-collector', label: 'Collect credit', hint: 'Remind buyers who owe and track their promises', may: (me) => showRetail(me) && canUse(me, 'creditCollector'), synonyms: ['remind', 'reminder', 'chase', 'promise to pay', 'debtors', 'collect debt'] },
+  { to: '/staff/retail/credit-collector', label: 'Collect credit', hint: 'Remind customers who owe and track their promises', may: (me) => showRetail(me) && canUse(me, 'creditCollector'), synonyms: ['remind', 'reminder', 'chase', 'promise to pay', 'debtors', 'collect debt'] },
   // Issue #1207 (ADR-186): no menu row; a link row on Categories, whose permissions the owner always holds.
   { to: '/staff/retail/catalogue/tidy-names', label: 'Tidy my names', hint: 'Merge duplicate categories and tidy item names', may: (me) => showRetail(me) && canUse(me, 'tidyNames'), synonyms: ['tidy names', 'duplicate category', 'merge categories', 'spelling', 'rename items', 'clean up names'] },
   { to: '/staff/users/new', label: 'Invite someone', hint: 'Add a member of staff', may: canManageUsers, synonyms: ['invite', 'add staff', 'new user', 'add user', 'abakozi'] },

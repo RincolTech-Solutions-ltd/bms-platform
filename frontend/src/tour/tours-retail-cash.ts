@@ -41,7 +41,8 @@ export const productsPage: Tour = {
   // Version 10: the filter says Deleted only and Show deleted too, the old app's words (issue #830).
   // Version 11: on a phone the categories and Show are chips and a sheet, and the + adds (issue #1402).
   // Version 12: the quantity, the name and the price change in one sheet (issue #1472).
-  version: 12,
+  // Version 13: the item's button on a laptop is Change, as everywhere else, no longer Edit (issue #1876).
+  version: 13,
   audience: (me) => held(me, CATALOGUE) && held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/catalogue/products',
@@ -51,9 +52,9 @@ export const productsPage: Tour = {
     step({ id: 'sizes', target: 'product-add-sizes', title: 'Sizes and colours', body: 'Sell one design in several sizes or prints? Tap here and type the sizes and the colours once. Each one gets its own price, stock and item code.' }),
     step({ id: 'join', target: 'product-join-sizes', title: 'One item per size?', body: 'If you typed each size as its own item, tap here to join them. Each keeps its stock and history.' }),
     step({ id: 'filters', target: 'product-filters', title: 'Narrow the list', body: 'Choose Deleted only or Show deleted too to see items you no longer sell.' }),
-    step({ id: 'edit', target: 'product-list', title: 'Change an item', body: 'Tap an item on a phone, or Edit on a laptop, to change its name, category or single unit. Moving it to another category keeps its item code. Tap My stock to see how much of it you hold.' }),
+    step({ id: 'edit', target: 'product-list', title: 'Change an item', body: 'Tap an item on a phone, or Change on a laptop, to change its name, category or single unit. Moving it to another category keeps its item code. Tap My stock to see how much of it you hold.' }),
     // Issue #412: the low-stock level is on the item's page, under Edit.
-    step({ id: 'minimum', target: 'product-list', title: 'Warn me when stock is below', body: 'Open an item to set when you are told it is running low. On a phone tap the item; on a laptop tap Edit. Set one level for every shop and store, or a different one for a shop. With no level, you are told when it would run out within 14 days.' }),
+    step({ id: 'minimum', target: 'product-list', title: 'Warn me when stock is below', body: 'Open an item to set when you are told it is running low. On a phone tap the item; on a laptop tap Change. Set one level for every shop and store, or a different one for a shop. With no level, you are told when it would run out within 14 days.' }),
     step({ id: 'price', target: 'product-list', needs: [PRICE_EDIT], optional: true, title: 'Change a price', body: 'Open an item and tap Change quantity, name or price. On a laptop, Change price is also in the list. The old price stays in its history, so earlier sales keep the price they were made at.' }),
   ],
 };
@@ -144,7 +145,8 @@ export const tidyNamesPage: Tour = {
 export const categoryPage: Tour = {
   id: 'page-category',
   // Version 2: the app always makes the item code, never typed (issue #562).
-  version: 2,
+  // Version 3: the item's button is Change, no longer Edit (issue #1876).
+  version: 3,
   audience: (me) => held(me, CATALOGUE) && held(me, STOCK_READ),
   autoStart: false,
   page: '/staff/retail/catalogue/categories/$categoryId',
@@ -152,7 +154,7 @@ export const categoryPage: Tour = {
     step({ id: 'codes', target: 'category-codes', title: 'Item codes', body: 'Every item added here gets a code that starts with the category\'s letters, such as BLB-0001, BLB-0002. You never have to make one up.' }),
     step({ id: 'add', target: 'category-add-item', title: 'Add an item here', body: 'Tap here to add an item to this category. There is no category to pick: it goes here, and the app gives it the next number.' }),
     step({ id: 'prefix', target: 'category-prefix', title: 'Change the letters', body: 'Tap here to change the code start. New items use the new letters. Items made before keep their codes.' }),
-    step({ id: 'items', target: 'category-items', title: 'Its items', body: 'These are the items in this category. Tap Edit on one to change it, or to move it to another category. It keeps its code.' }),
+    step({ id: 'items', target: 'category-items', title: 'Its items', body: 'These are the items in this category. Tap Change on one to change it, or to move it to another category. It keeps its code.' }),
   ],
 };
 

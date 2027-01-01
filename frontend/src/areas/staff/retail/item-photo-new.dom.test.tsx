@@ -135,7 +135,7 @@ describe('a photo while adding an item on Items', () => {
     const said = 'Test bulb 12W added as BLB-0002. The photo was not saved. Add it from Edit on the item.';
     expect((await screen.findAllByText(said)).length).toBeGreaterThan(0);
     expect(createProduct).toHaveBeenCalledTimes(1);
-    expect(await screen.findByRole('button', { name: 'Edit Test bulb 12W' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Change Test bulb 12W' })).toBeTruthy();
   });
 
   it('sends no photo when none is chosen, and refuses a file that is not a photo before anything is sent', async () => {
@@ -154,7 +154,7 @@ describe('the photo on Edit', () => {
     items = [made];
     getProduct.mockResolvedValue(made);
     open(<ProductsPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit Test bulb 12W' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Change Test bulb 12W' }));
     const photo = await screen.findByLabelText('Add a photo');
     const form = photo.closest('form') as HTMLFormElement;
     const description = within(form).getByLabelText(/^Description/);

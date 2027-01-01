@@ -283,7 +283,7 @@ describe('Items', () => {
     expect(row.textContent).toContain('2 cartons and 3 pieces');
     expect(row.textContent).toContain('Test Cables. Sell UGX 4,500');
     expect(row.textContent).toContain('27 pieces');
-    expect(screen.queryByRole('button', { name: 'Edit Test cable 2.5mm' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change Test cable 2.5mm' })).toBeNull();
     fireEvent.click(row);
     await waitFor(() => expect(getProduct).toHaveBeenCalledWith('p1'));
   });
@@ -291,7 +291,7 @@ describe('Items', () => {
   it('on a laptop keeps the cards with their buttons', async () => {
     phoneWidth(false);
     show(<ProductsPage />);
-    expect(await screen.findByRole('button', { name: 'Edit Test cable 2.5mm' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Change Test cable 2.5mm' })).toBeTruthy();
   });
 
   // JUSTIFICATION-A3: the Items half of the chip and filter cases the round 2 review of #703 asked for.

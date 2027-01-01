@@ -645,8 +645,8 @@ describe('selling or buying in cartons (issue #630)', () => {
   it('puts in bold only labels the screens really show', () => {
     const cartons = articleById(CARTONS)!;
     const labels = boldIn([...cartons.steps.map((s) => s.text), ...cartons.notes]);
-    // Edit is the button on the item list.
-    for (const label of labels.filter((l) => l !== 'Edit')) expect(screens, label).toMatch(whole(label));
+    // Change is the button on the item list (issue #1876: it was Edit), so every label is found as it is.
+    for (const label of labels) expect(screens, label).toMatch(whole(label));
   });
 });
 

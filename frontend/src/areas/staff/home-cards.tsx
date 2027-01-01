@@ -28,6 +28,7 @@ import { MorningBriefCard } from './insights/morning-brief';
 import { canUseAdvisor, showInsights } from './insights/permissions';
 import type { HelpTipKey } from '../../app/help-tips';
 import { Amounts } from '../../components/Amounts';
+import { WORDS } from '../../app/glossary';
 
 // Home for the modules the business uses (issue #471, ADR-072): for a shop, today and what needs somebody (home-today.tsx, issue #1511,
 // ADR-236); Lending with the loans due today, those in arrears and the lending requests waiting for approval. A business with
@@ -165,7 +166,7 @@ function TakingsCard({ home }: { home: Summary }) {
 function CreditCard({ home }: { home: Summary }) {
   const owed = home.data?.credit_owed;
   return (
-    <SummaryCard id="home-credit" title="Credit owed" covers={<Covers of={home.data?.covers} days={asOf(home.data?.date)} />} home={home} link={<Link className="link-row" to="/staff/retail/credit-control">Open credit control<RowChevron /></Link>}>
+    <SummaryCard id="home-credit" title={WORDS.customersWhoOwe} covers={<Covers of={home.data?.covers} days={asOf(home.data?.date)} />} home={home} link={<Link className="link-row" to="/staff/retail/credit-control">Open credit control<RowChevron /></Link>}>
       {() =>
         !owed?.owed_minor ? (
           <p className="hint">No customer owes you money.</p>

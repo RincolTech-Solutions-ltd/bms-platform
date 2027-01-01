@@ -502,7 +502,7 @@ describe('the shop summary cards (issue #485)', () => {
 
   it('shows what customers owe, how many, and the oldest due date, linking to credit control', async () => {
     show(both);
-    const credit = await screen.findByRole('article', { name: 'Credit owed' });
+    const credit = await screen.findByRole('article', { name: 'Customers who owe' });
     expect(await within(credit).findByText('3 customers')).toBeTruthy();
     expect(credit.textContent).toContain('450,000');
     expect(credit.textContent).toContain('2 Oct 2026');
@@ -560,7 +560,7 @@ describe('the shop summary cards (issue #485)', () => {
     expect(await within(shop).findByText('3 items are low on stock')).toBeTruthy();
     expect(within(shop).getByText('4 orders are open')).toBeTruthy();
     expect(within(shop).queryByText('Sold today')).toBeNull();
-    for (const name of ['Takings today', 'Credit owed', 'Top items', 'Each shop today']) expect(card(name)).toBeNull();
+    for (const name of ['Takings today', 'Customers who owe', 'Top items', 'Each shop today']) expect(card(name)).toBeNull();
     expect(calls.home).toHaveBeenCalledTimes(1);
     expect(calls.board).not.toHaveBeenCalled();
   });
@@ -575,7 +575,7 @@ describe('the shop summary cards (issue #485)', () => {
     });
     show(both);
     expect(await screen.findByText('No money taken yet today.')).toBeTruthy();
-    expect(text('Credit owed')).toContain('No customer owes you money.');
+    expect(text('Customers who owe')).toContain('No customer owes you money.');
     expect(text('Top items')).toContain('Nothing sold yet today.');
     fireEvent.click(within(card('Top items') as HTMLElement).getByRole('button', { name: 'This week' }));
     expect(text('Top items')).toContain('Nothing sold yet this week.');
@@ -588,7 +588,7 @@ describe('the shop summary cards (issue #485)', () => {
     const shop = await screen.findByRole('region', { name: 'Your shop today' });
     expect(await within(shop).findByText('3 items are low on stock')).toBeTruthy();
     expect(within(shop).queryByText('Sold today')).toBeNull();
-    for (const name of ['Takings today', 'Credit owed', 'Top items', 'Each shop today']) expect(card(name)).toBeNull();
+    for (const name of ['Takings today', 'Customers who owe', 'Top items', 'Each shop today']) expect(card(name)).toBeNull();
     expect(screen.queryByText('No money taken yet today.')).toBeNull();
     expect(screen.queryByText('No customer owes you money.')).toBeNull();
     cleanup();
@@ -597,7 +597,7 @@ describe('the shop summary cards (issue #485)', () => {
     show(both);
     expect(await screen.findByRole('article', { name: 'Takings today' })).toBeTruthy();
     await screen.findByText('Cash');
-    expect(card('Credit owed')).toBeNull();
+    expect(card('Customers who owe')).toBeNull();
   });
 
   it('draws no Takings card for a session that sees everybody\'s sales but not the cash summary', async () => {
@@ -605,7 +605,7 @@ describe('the shop summary cards (issue #485)', () => {
     calls.home.mockResolvedValue({ ...HOME, takings: undefined });
     show(supervisor);
     expect(card('Takings today')).toBeNull();
-    expect(await screen.findByRole('article', { name: 'Credit owed' })).toBeTruthy();
+    expect(await screen.findByRole('article', { name: 'Customers who owe' })).toBeTruthy();
     expect(card('Takings today')).toBeNull();
   });
 
@@ -625,7 +625,7 @@ describe('the shop summary cards (issue #485)', () => {
     show(both);
     const takings = await screen.findByRole('article', { name: 'Takings today' });
     expect(await within(takings).findByText('Could not load')).toBeTruthy();
-    expect(text('Credit owed')).toContain('Could not load');
+    expect(text('Customers who owe')).toContain('Could not load');
   });
 });
 
@@ -667,7 +667,7 @@ describe('what the cards of Home cover (issue #1401)', () => {
     await waitFor(() => expect(document.querySelector('[data-tour="home-sold"] .covers')?.textContent).toBe('Town Shop, as of 23 Oct 2026'));
     for (const row of [/low on stock/, /orders? (?:is|are) open/]) expect(within(today() as HTMLElement).getByRole('link', { name: row }).textContent).toContain('All shops');
     // A copy saved on the phone names its own day, never today.
-    for (const name of ['Takings today', 'Credit owed', 'Top items']) expect(covers(name)).toEqual(['Town Shop, as of 23 Oct 2026']);
+    for (const name of ['Takings today', 'Customers who owe', 'Top items']) expect(covers(name)).toEqual(['Town Shop, as of 23 Oct 2026']);
   });
 });
 

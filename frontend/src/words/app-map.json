@@ -712,7 +712,9 @@
         "product",
         "price",
         "change price",
-        "ebintu"
+        "ebintu",
+        "edit item",
+        "change item"
       ],
       "needs": [
         "retail.catalogue.manage",
@@ -830,7 +832,7 @@
     {
       "path": "/staff/retail/credit-collector",
       "label": "Collect credit",
-      "hint": "Remind buyers who owe and track their promises",
+      "hint": "Remind customers who owe and track their promises",
       "words": [
         "remind",
         "reminder",
@@ -858,7 +860,8 @@
         "overdue",
         "debt",
         "collect",
-        "bbanja"
+        "bbanja",
+        "credit owed"
       ],
       "needs": [
         "retail.sale.read"
