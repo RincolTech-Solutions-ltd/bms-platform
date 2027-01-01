@@ -105,7 +105,8 @@ class AgencyController {
                             + " 409 already_counted when somebody counted first. To put a count right send its current revision: the"
                             + " one who made it may on the same day, a holder of core.agency.read_all on any day (else 403"
                             + " not_yours_to_correct). 422 morning_not_counted, day_not_open, floats_do_not_match")
-    ResponseEntity<Day> count(@RequestHeader(name = KEY, required = false) String key, @Valid @RequestBody CountRequest request) {
+    ResponseEntity<Day> count(
+            @RequestHeader(name = KEY, required = false) String key, @Valid @RequestBody CountRequest request) {
         return ok(service.count(key, request));
     }
 
@@ -131,8 +132,7 @@ class AgencyController {
                     "Without core.agency.read_all only the days the caller counted or moved money on. A day opened and never closed is"
                             + " state open (Not closed)")
     DayList days(
-            @RequestParam("month") String month,
-            @RequestParam(name = "branch_id", required = false) UUID branchId) {
+            @RequestParam("month") String month, @RequestParam(name = "branch_id", required = false) UUID branchId) {
         return service.days(month, branchId);
     }
 

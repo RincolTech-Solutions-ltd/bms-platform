@@ -81,7 +81,8 @@ class AgencyIT extends IntegrationTest {
                 .as("no line, no agent banking: off")
                 .isZero();
 
-        ResponseEntity<JsonNode> twice = call(t, HttpMethod.POST, BASE + "/lines", owner, BOTH, "*", null, Map.of("name", " test bank a "));
+        ResponseEntity<JsonNode> twice =
+                call(t, HttpMethod.POST, BASE + "/lines", owner, BOTH, "*", null, Map.of("name", " test bank a "));
         assertThat(twice.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(twice.getBody().get("code").asString()).isEqualTo("duplicate_line");
 
@@ -93,7 +94,15 @@ class AgencyIT extends IntegrationTest {
 
     @Test
     void fr_agb_07_onlyTheOneWhoSeesAllDaysSetsUpTheLines() {
-        assertThat(call(t, HttpMethod.POST, BASE + "/lines", counter, COUNT, t.headOffice().toString(), null, Map.of("name", "X"))
+        assertThat(call(
+                                t,
+                                HttpMethod.POST,
+                                BASE + "/lines",
+                                counter,
+                                COUNT,
+                                t.headOffice().toString(),
+                                null,
+                                Map.of("name", "X"))
                         .getStatusCode())
                 .isEqualTo(HttpStatus.FORBIDDEN);
     }
@@ -138,9 +147,11 @@ class AgencyIT extends IntegrationTest {
     @Test
     void fr_agb_02_theEveningNeedsTheMorningAndEveryLine() {
         clock.set(EVENING);
-        ResponseEntity<JsonNode> noMorning = countCall(counter, COUNT, t.headOffice(), "morning", today(), 0, 1, Map.of(bank, 1L), "evening");
+        ResponseEntity<JsonNode> noMorning =
+                countCall(counter, COUNT, t.headOffice(), "morning", today(), 0, 1, Map.of(bank, 1L), "evening");
         assertThat(noMorning.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
-        ResponseEntity<JsonNode> missingLine = countCall(counter, COUNT, t.headOffice(), "morning", today(), 0, 1, Map.of(bank, 1L), "morning");
+        ResponseEntity<JsonNode> missingLine =
+                countCall(counter, COUNT, t.headOffice(), "morning", today(), 0, 1, Map.of(bank, 1L), "morning");
         assertThat(missingLine.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
@@ -152,7 +163,15 @@ class AgencyIT extends IntegrationTest {
         JsonNode next = today(counter, t.headOffice());
         assertThat(next.get("open_yesterday").asString()).isEqualTo("2026-12-16");
         ResponseEntity<JsonNode> closed = countCall(
-                counter, COUNT, t.headOffice(), "evening", "2026-12-16", 0, 100_000, Map.of(bank, 0L, network, 0L), null);
+                counter,
+                COUNT,
+                t.headOffice(),
+                "evening",
+                "2026-12-16",
+                0,
+                100_000,
+                Map.of(bank, 0L, network, 0L),
+                null);
         assertThat(closed.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(closed.getBody().get("business_date").asString()).isEqualTo("2026-12-16");
         assertThat(closed.getBody().get("state").asString()).isEqualTo("closed");
@@ -174,7 +193,8 @@ class AgencyIT extends IntegrationTest {
                 who = people.get(turn.get(0) % 2);
                 turn.set(0, turn.get(0) + 1);
             }
-            return countCall(who, COUNT, t.headOffice(), "evening", today(), 0, 90_000, Map.of(bank, 0L, network, 0L), null);
+            return countCall(
+                    who, COUNT, t.headOffice(), "evening", today(), 0, 90_000, Map.of(bank, 0L, network, 0L), null);
         });
         assertThat(Api.count(statuses, HttpStatus.OK)).isEqualTo(1);
         assertThat(Api.count(statuses, HttpStatus.CONFLICT)).isEqualTo(1);
@@ -196,15 +216,32 @@ class AgencyIT extends IntegrationTest {
         assertThat(byOther.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         JsonNode fixed = count(counter, "evening", 100_000, Map.of(bank, 0L, network, 0L), 1);
         assertThat(fixed.get("evening").get("revision").asInt()).isEqualTo(2);
-        assertThat(fixed.get("evening").get("earlier").get(0).get("cash_minor").asLong()).isEqualTo(80_000);
+        assertThat(fixed.get("evening").get("earlier").get(0).get("cash_minor").asLong())
+                .isEqualTo(80_000);
         assertThat(fixed.get("sums").get("result").asString()).isEqualTo("correct");
 
         clock.set(MORNING.plus(Duration.ofDays(1)));
         ResponseEntity<JsonNode> late = countCall(
-                counter, COUNT, t.headOffice(), "evening", "2026-12-16", 2, 90_000, Map.of(bank, 0L, network, 0L), null);
-        assertThat(late.getStatusCode()).as("the next day only the owner puts it right").isEqualTo(HttpStatus.FORBIDDEN);
+                counter,
+                COUNT,
+                t.headOffice(),
+                "evening",
+                "2026-12-16",
+                2,
+                90_000,
+                Map.of(bank, 0L, network, 0L),
+                null);
+        assertThat(late.getStatusCode())
+                .as("the next day only the owner puts it right")
+                .isEqualTo(HttpStatus.FORBIDDEN);
         ResponseEntity<JsonNode> byOwner = call(
-                t, HttpMethod.POST, BASE + "/counts", owner, BOTH, "*", key(),
+                t,
+                HttpMethod.POST,
+                BASE + "/counts",
+                owner,
+                BOTH,
+                "*",
+                key(),
                 countBody(t.headOffice(), "evening", "2026-12-16", 2, 90_000, Map.of(bank, 0L, network, 0L)));
         assertThat(byOwner.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(byOwner.getBody().get("evening").get("earlier").size()).isEqualTo(2);
@@ -213,8 +250,8 @@ class AgencyIT extends IntegrationTest {
     @Test
     void fr_agb_01_aLineStoppedWithMoneyOnItIsStillCountedTheSameEveningAndLeftOutTheNextMorning() {
         count(counter, "morning", 100_000, Map.of(bank, 50_000L, network, 0L), 0);
-        ResponseEntity<JsonNode> stopped = call(
-                t, HttpMethod.PATCH, BASE + "/lines/" + bank, owner, BOTH, "*", null, Map.of("active", false));
+        ResponseEntity<JsonNode> stopped =
+                call(t, HttpMethod.PATCH, BASE + "/lines/" + bank, owner, BOTH, "*", null, Map.of("active", false));
         assertThat(stopped.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(stopped.getBody().get("last_float_minor").asLong()).isEqualTo(50_000);
 
@@ -236,22 +273,48 @@ class AgencyIT extends IntegrationTest {
         clock.set(EVENING);
         count(counter, "evening", 100_000, Map.of(bank, 0L, network, 0L), 0);
 
-        JsonNode mine = call(t, HttpMethod.GET, BASE + "/days?month=2026-12", counter, COUNT, t.headOffice().toString(), null, null)
+        JsonNode mine = call(
+                        t,
+                        HttpMethod.GET,
+                        BASE + "/days?month=2026-12",
+                        counter,
+                        COUNT,
+                        t.headOffice().toString(),
+                        null,
+                        null)
                 .getBody();
         assertThat(mine.get("items").size()).isEqualTo(1);
-        JsonNode notMine = call(t, HttpMethod.GET, BASE + "/days?month=2026-12", other, COUNT, t.headOffice().toString(), null, null)
+        JsonNode notMine = call(
+                        t,
+                        HttpMethod.GET,
+                        BASE + "/days?month=2026-12",
+                        other,
+                        COUNT,
+                        t.headOffice().toString(),
+                        null,
+                        null)
                 .getBody();
         assertThat(notMine.get("items").size()).isZero();
         String dayId = mine.get("items").get(0).get("day_id").asString();
-        assertThat(call(t, HttpMethod.GET, BASE + "/days/" + dayId, other, COUNT, t.headOffice().toString(), null, null)
+        assertThat(call(
+                                t,
+                                HttpMethod.GET,
+                                BASE + "/days/" + dayId,
+                                other,
+                                COUNT,
+                                t.headOffice().toString(),
+                                null,
+                                null)
                         .getStatusCode())
                 .isEqualTo(HttpStatus.NOT_FOUND);
 
-        JsonNode all = call(t, HttpMethod.GET, BASE + "/days?month=2026-12", owner, BOTH, "*", null, null).getBody();
+        JsonNode all = call(t, HttpMethod.GET, BASE + "/days?month=2026-12", owner, BOTH, "*", null, null)
+                .getBody();
         assertThat(all.get("items").get(0).get("difference_minor").asLong()).isEqualTo(-7_000);
         assertThat(all.get("totals").get("short_minor").asLong()).isEqualTo(7_000);
         assertThat(all.get("totals").get("commission_minor").asLong()).isEqualTo(7_000);
-        JsonNode day = call(t, HttpMethod.GET, BASE + "/days/" + dayId, owner, BOTH, "*", null, null).getBody();
+        JsonNode day = call(t, HttpMethod.GET, BASE + "/days/" + dayId, owner, BOTH, "*", null, null)
+                .getBody();
         assertThat(day.get("movements").get(0).get("made_by_name").asString()).startsWith("Test Staff");
     }
 
@@ -259,41 +322,57 @@ class AgencyIT extends IntegrationTest {
     void fr_agb_07_aDayNeverClosedIsShownAsNotClosed() {
         count(counter, "morning", 100_000, Map.of(bank, 0L, network, 0L), 0);
         clock.set(MORNING.plus(Duration.ofDays(3)));
-        JsonNode all = call(t, HttpMethod.GET, BASE + "/days?month=2026-12", owner, BOTH, "*", null, null).getBody();
+        JsonNode all = call(t, HttpMethod.GET, BASE + "/days?month=2026-12", owner, BOTH, "*", null, null)
+                .getBody();
         assertThat(all.get("items").get(0).get("state").asString()).isEqualTo("open");
         assertThat(all.get("totals").get("not_closed").asInt()).isEqualTo(1);
     }
 
     @Test
     void fr_agb_06_anotherBranchIsRefusedAndAnotherBusinessSeesNothing() {
-        ResponseEntity<JsonNode> elsewhere = countCall(
-                counter, COUNT, t.secondBranch(), "morning", today(), 0, 1, Map.of(bank, 0L, network, 0L), null);
+        // The counter's scope is the head office; the count names the second branch.
+        ResponseEntity<JsonNode> elsewhere = call(
+                t,
+                HttpMethod.POST,
+                BASE + "/counts",
+                counter,
+                COUNT,
+                t.headOffice().toString(),
+                key(),
+                countBody(t.secondBranch(), "morning", today(), 0, 1, Map.of(bank, 0L, network, 0L)));
         assertThat(elsewhere.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
 
         count(counter, "morning", 100_000, Map.of(bank, 0L, network, 0L), 0);
         TestDatabase.Fixture b = TestDatabase.tenant("agencyb", true, false);
         UUID bOwner = Api.staff(b, Api.email("agency-b-owner"), new Api.Role("tenant_admin", null));
-        assertThat(call(b, HttpMethod.GET, BASE + "/lines", bOwner, BOTH, "*", null, null).getBody().get("items").size())
+        assertThat(call(b, HttpMethod.GET, BASE + "/lines", bOwner, BOTH, "*", null, null)
+                        .getBody()
+                        .get("items")
+                        .size())
                 .isZero();
         assertThat(call(b, HttpMethod.GET, BASE + "/days?month=2026-12", bOwner, BOTH, "*", null, null)
                         .getBody()
                         .get("items")
                         .size())
                 .isZero();
-        ResponseEntity<JsonNode> theirs = countCall(
-                bOwner, BOTH, b.headOffice(), "morning", today(), 0, 1, Map.of(bank, 0L), b, null);
-        assertThat(theirs.getStatusCode()).as("a line of another business is unknown").isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
+        ResponseEntity<JsonNode> theirs =
+                countCall(bOwner, BOTH, b.headOffice(), "morning", today(), 0, 1, Map.of(bank, 0L), b, null);
+        assertThat(theirs.getStatusCode())
+                .as("a line of another business is unknown")
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     @Test
     void fr_agb_08_aShopWithoutLendingCountsTheSameWay() {
         TestDatabase.Fixture shop = TestDatabase.tenant("agencyshop", false, true);
         UUID boss = Api.staff(shop, Api.email("agency-shop-owner"), new Api.Role("tenant_admin", null));
-        String line = call(shop, HttpMethod.POST, BASE + "/lines", boss, BOTH, "*", null, Map.of("name", "Test Network C"))
+        String line = call(
+                        shop, HttpMethod.POST, BASE + "/lines", boss, BOTH, "*", null, Map.of("name", "Test Network C"))
                 .getBody()
                 .get("id")
                 .asString();
-        ResponseEntity<JsonNode> morning = countCall(boss, BOTH, shop.headOffice(), "morning", today(), 0, 10_000, Map.of(line, 20_000L), shop, null);
+        ResponseEntity<JsonNode> morning = countCall(
+                boss, BOTH, shop.headOffice(), "morning", today(), 0, 10_000, Map.of(line, 20_000L), shop, null);
         assertThat(morning.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(morning.getBody().get("sums").get("start_minor").asLong()).isEqualTo(30_000);
     }
@@ -303,20 +382,47 @@ class AgencyIT extends IntegrationTest {
         count(counter, "morning", 100_000, Map.of(bank, 0L, network, 0L), 0);
         String k = key();
         Map<String, Object> body = movementBody("in", 10_000, "from_bank");
-        assertThat(call(t, HttpMethod.POST, BASE + "/movements", counter, COUNT, t.headOffice().toString(), k, body)
+        assertThat(call(
+                                t,
+                                HttpMethod.POST,
+                                BASE + "/movements",
+                                counter,
+                                COUNT,
+                                t.headOffice().toString(),
+                                k,
+                                body)
                         .getStatusCode())
                 .isEqualTo(HttpStatus.OK);
-        ResponseEntity<JsonNode> again = call(t, HttpMethod.POST, BASE + "/movements", counter, COUNT, t.headOffice().toString(), k, body);
+        ResponseEntity<JsonNode> again = call(
+                t,
+                HttpMethod.POST,
+                BASE + "/movements",
+                counter,
+                COUNT,
+                t.headOffice().toString(),
+                k,
+                body);
         assertThat(again.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(again.getBody().get("movements").size()).isEqualTo(1);
-        ResponseEntity<JsonNode> noKey = call(t, HttpMethod.POST, BASE + "/movements", counter, COUNT, t.headOffice().toString(), null, body);
+        ResponseEntity<JsonNode> noKey = call(
+                t,
+                HttpMethod.POST,
+                BASE + "/movements",
+                counter,
+                COUNT,
+                t.headOffice().toString(),
+                null,
+                body);
         assertThat(noKey.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
 
     // ---- Helpers ---------------------------------------------------------------------------------
 
     String today() {
-        return clock.instant().atZone(java.time.ZoneId.of("Africa/Kampala")).toLocalDate().toString();
+        return clock.instant()
+                .atZone(java.time.ZoneId.of("Africa/Kampala"))
+                .toLocalDate()
+                .toString();
     }
 
     static String key() {
@@ -324,13 +430,15 @@ class AgencyIT extends IntegrationTest {
     }
 
     JsonNode addLine(TestDatabase.Fixture f, String name) {
-        ResponseEntity<JsonNode> r = call(f, HttpMethod.POST, BASE + "/lines", owner, BOTH, "*", null, Map.of("name", name));
+        ResponseEntity<JsonNode> r =
+                call(f, HttpMethod.POST, BASE + "/lines", owner, BOTH, "*", null, Map.of("name", name));
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CREATED);
         return r.getBody();
     }
 
     JsonNode today(UUID who, UUID branch) {
-        ResponseEntity<JsonNode> r = call(t, HttpMethod.GET, BASE + "/today?branch_id=" + branch, who, COUNT, branch.toString(), null, null);
+        ResponseEntity<JsonNode> r =
+                call(t, HttpMethod.GET, BASE + "/today?branch_id=" + branch, who, COUNT, branch.toString(), null, null);
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
         return r.getBody();
     }
@@ -352,7 +460,8 @@ class AgencyIT extends IntegrationTest {
             long cash,
             Map<String, Long> floats,
             String kindOverride) {
-        return countCall(who, perms, branch, kindOverride == null ? kind : kindOverride, date, revision, cash, floats, t, null);
+        return countCall(
+                who, perms, branch, kindOverride == null ? kind : kindOverride, date, revision, cash, floats, t, null);
     }
 
     ResponseEntity<JsonNode> countCall(
@@ -366,10 +475,19 @@ class AgencyIT extends IntegrationTest {
             Map<String, Long> floats,
             TestDatabase.Fixture f,
             Object unused) {
-        return call(f, HttpMethod.POST, BASE + "/counts", who, perms, branch.toString(), key(), countBody(branch, kind, date, revision, cash, floats));
+        return call(
+                f,
+                HttpMethod.POST,
+                BASE + "/counts",
+                who,
+                perms,
+                branch.toString(),
+                key(),
+                countBody(branch, kind, date, revision, cash, floats));
     }
 
-    static Map<String, Object> countBody(UUID branch, String kind, String date, int revision, long cash, Map<String, Long> floats) {
+    static Map<String, Object> countBody(
+            UUID branch, String kind, String date, int revision, long cash, Map<String, Long> floats) {
         List<Map<String, Object>> lines = new ArrayList<>();
         floats.forEach((line, amount) -> lines.add(Map.of("line_id", line, "amount_minor", amount)));
         Map<String, Object> body = new LinkedHashMap<>();
@@ -394,12 +512,26 @@ class AgencyIT extends IntegrationTest {
 
     void move(UUID who, String direction, long amount, String purpose) {
         ResponseEntity<JsonNode> r = call(
-                t, HttpMethod.POST, BASE + "/movements", who, COUNT, t.headOffice().toString(), key(), movementBody(direction, amount, purpose));
+                t,
+                HttpMethod.POST,
+                BASE + "/movements",
+                who,
+                COUNT,
+                t.headOffice().toString(),
+                key(),
+                movementBody(direction, amount, purpose));
         assertThat(r.getStatusCode()).as(String.valueOf(r.getBody())).isEqualTo(HttpStatus.OK);
     }
 
     ResponseEntity<JsonNode> call(
-            TestDatabase.Fixture f, HttpMethod method, String path, UUID user, String perms, String branches, String key, Object body) {
+            TestDatabase.Fixture f,
+            HttpMethod method,
+            String path,
+            UUID user,
+            String perms,
+            String branches,
+            String key,
+            Object body) {
         HttpHeaders h = new HttpHeaders();
         h.add("X-Tenant", f.slug());
         h.add("X-Dev-User-Id", user.toString());

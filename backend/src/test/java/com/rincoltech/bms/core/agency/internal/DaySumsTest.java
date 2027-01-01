@@ -9,8 +9,9 @@ class DaySumsTest {
 
     @Test
     void fr_agb_03_countedEqualToExpectedIsAllCorrect() {
-        // Morning: cash 200,000 and floats 300,000 and 100,000. 50,000 put in from the owner's pocket, 20,000 taken out for
-        // an expense. Deposits and withdrawals only move money between cash and float, so the evening total is 630,000.
+        // Morning: cash 200,000 and floats 300,000 and 100,000. 50,000 put in from the owner's pocket,
+        // 20,000 taken out for an expense. Deposits and withdrawals only move money between cash and
+        // float, so the evening total is 630,000.
         DaySums sums = DaySums.of(600_000L, 50_000, 20_000, 630_000L);
         assertThat(sums.start()).isEqualTo(600_000L);
         assertThat(sums.expected()).isEqualTo(630_000L);

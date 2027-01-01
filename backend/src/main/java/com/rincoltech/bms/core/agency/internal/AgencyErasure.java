@@ -21,6 +21,7 @@ class AgencyErasure implements PersonalDataEraser {
 
     @Override
     public int erase() {
-        return jdbc.sql("UPDATE agency_movements SET note = NULL WHERE note IS NOT NULL").update();
+        return jdbc.sql("UPDATE agency_movements SET note = NULL WHERE note IS NOT NULL")
+                .update();
     }
 }

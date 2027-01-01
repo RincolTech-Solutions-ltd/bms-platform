@@ -91,7 +91,8 @@ class AgencyService {
     @Transactional(readOnly = true)
     LineList lines() {
         return new LineList(jdbc.sql("SELECT id, name, active FROM agency_lines ORDER BY active DESC, position, name")
-                .query((rs, n) -> new Line(rs.getObject("id", UUID.class), rs.getString("name"), rs.getBoolean("active"), null))
+                .query((rs, n) ->
+                        new Line(rs.getObject("id", UUID.class), rs.getString("name"), rs.getBoolean("active"), null))
                 .list());
     }
 
@@ -120,13 +121,15 @@ class AgencyService {
     Line patchLine(UUID id, LinePatch p) {
         Line before = jdbc.sql("SELECT id, name, active FROM agency_lines WHERE id = ? FOR UPDATE")
                 .param(id)
-                .query((rs, n) -> new Line(rs.getObject("id", UUID.class), rs.getString("name"), rs.getBoolean("active"), null))
+                .query((rs, n) ->
+                        new Line(rs.getObject("id", UUID.class), rs.getString("name"), rs.getBoolean("active"), null))
                 .optional()
                 .orElseThrow(ApiException::notFound);
         String name = p.name() == null ? before.name() : p.name().strip();
         boolean active = p.active() == null ? before.active() : p.active();
         if (name.isEmpty()) {
-            throw ApiException.validation(List.of(new FieldProblem("name", "blank", "Type the name of the bank or network.")));
+            throw ApiException.validation(
+                    List.of(new FieldProblem("name", "blank", "Type the name of the bank or network.")));
         }
         if (active && (!name.equalsIgnoreCase(before.name()) || !before.active())) {
             requireFreeName(name, id);
@@ -148,13 +151,11 @@ class AgencyService {
         Long lastFloat = jdbc.sql("""
                         SELECT f.amount_minor FROM agency_count_floats f JOIN agency_counts c ON c.id = f.count_id
                          WHERE f.line_id = ? ORDER BY c.counted_at DESC LIMIT 1
-                        """)
-                .param(id)
-                .query(Long.class)
-                .optional()
-                .orElse(null);
+                        """).param(id).query(Long.class).optional().orElse(null);
         audit.record(new AuditLog.Entry(
-                active == before.active() ? "core.agency.line_renamed" : active ? "core.agency.line_started" : "core.agency.line_stopped",
+                active == before.active()
+                        ? "core.agency.line_renamed"
+                        : active ? "core.agency.line_started" : "core.agency.line_stopped",
                 "agency.line",
                 id,
                 null,
@@ -167,10 +168,7 @@ class AgencyService {
         boolean taken = jdbc.sql("""
                         SELECT EXISTS (SELECT 1 FROM agency_lines
                                         WHERE active AND lower(btrim(name)) = lower(btrim(?)) AND id IS DISTINCT FROM ?)
-                        """)
-                .params(name, except)
-                .query(Boolean.class)
-                .single();
+                        """).params(name, except).query(Boolean.class).single();
         if (taken) {
             throw duplicate();
         }
@@ -178,7 +176,10 @@ class AgencyService {
 
     private static ApiException duplicate() {
         return new ApiException(
-                HttpStatus.CONFLICT, "duplicate_line", "Already on the list", "A bank or network in use already has that name.");
+                HttpStatus.CONFLICT,
+                "duplicate_line",
+                "Already on the list",
+                "A bank or network in use already has that name.");
     }
 
     // ---- Today -----------------------------------------------------------------------------------
@@ -217,7 +218,9 @@ class AgencyService {
         } else if (date.isAfter(today)) {
             throw notOpen();
         }
-        DayRecord day = first && morning ? ensureDay(r.branchId(), date, me.userId(), now.at()) : findDay(r.branchId(), date, true);
+        DayRecord day = first && morning
+                ? ensureDay(r.branchId(), date, me.userId(), now.at())
+                : findDay(r.branchId(), date, true);
         if (day == null) {
             throw morning ? notOpen() : morningMissing();
         }
@@ -264,9 +267,7 @@ class AgencyService {
             jdbc.sql("""
                             INSERT INTO agency_count_floats (tenant_id, count_id, line_id, amount_minor)
                             VALUES (current_setting('app.tenant_id')::uuid, ?, ?, ?)
-                            """)
-                    .params(countId, f.lineId(), f.amountMinor())
-                    .update();
+                            """).params(countId, f.lineId(), f.amountMinor()).update();
             total = Math.addExact(total, f.amountMinor());
         }
         if (!morning && day.closedAt() == null) {
@@ -291,8 +292,9 @@ class AgencyService {
 
     /** Every line in use, and the lines of the morning count stopped since (so the evening counts what the morning counted). */
     private Set<UUID> linesToCount(CountRecord morning) {
-        Set<UUID> lines = new LinkedHashSet<>(
-                jdbc.sql("SELECT id FROM agency_lines WHERE active").query(UUID.class).list());
+        Set<UUID> lines = new LinkedHashSet<>(jdbc.sql("SELECT id FROM agency_lines WHERE active")
+                .query(UUID.class)
+                .list());
         if (morning != null) {
             lines.addAll(morning.floats().keySet());
         }
@@ -355,7 +357,8 @@ class AgencyService {
         }
         if (day.closedAt() != null && !owner) {
             throw ApiException.rule(
-                    "day_closed", "This day is counted and closed. Ask the owner to add the money, or put the evening count right.");
+                    "day_closed",
+                    "This day is counted and closed. Ask the owner to add the money, or put the evening count right.");
         }
         UUID id = UUID.randomUUID();
         String note = r.note() == null || r.note().isBlank() ? null : r.note().strip();
@@ -363,7 +366,15 @@ class AgencyService {
                         INSERT INTO agency_movements (id, tenant_id, day_id, direction, amount_minor, purpose, note, made_by, made_at)
                         VALUES (?, current_setting('app.tenant_id')::uuid, ?, ?, ?, ?, ?, ?, ?)
                         """)
-                .params(id, day.id(), r.direction(), r.amountMinor(), r.purpose(), note, me.userId(), Timestamp.from(now.at()))
+                .params(
+                        id,
+                        day.id(),
+                        r.direction(),
+                        r.amountMinor(),
+                        r.purpose(),
+                        note,
+                        me.userId(),
+                        Timestamp.from(now.at()))
                 .update();
         audit.record(AuditLog.Entry.created(
                 "core.agency.money_" + r.direction(),
@@ -409,8 +420,12 @@ class AgencyService {
                   LEFT JOIN current_counts m ON m.day_id = d.id AND m.kind = 'morning'
                   LEFT JOIN current_counts e ON e.day_id = d.id AND e.kind = 'evening'
                  WHERE d.business_date BETWEEN :from AND :to
-                """ + (filter == null ? "" : " AND d.branch_id IN (:branches)") + " ORDER BY d.business_date DESC, b.name";
-        var statement = jdbc.sql(sql).param("me", me.userId()).param("from", ym.atDay(1)).param("to", ym.atEndOfMonth());
+                """ + (filter == null ? "" : " AND d.branch_id IN (:branches)")
+                + " ORDER BY d.business_date DESC, b.name";
+        var statement = jdbc.sql(sql)
+                .param("me", me.userId())
+                .param("from", ym.atDay(1))
+                .param("to", ym.atEndOfMonth());
         if (filter != null) {
             statement = statement.param("branches", filter);
         }
@@ -455,8 +470,11 @@ class AgencyService {
 
     @Transactional(readOnly = true)
     Day day(UUID id) {
-        DayRecord day = jdbc.sql(DAY + " WHERE id = ?").param(id).query(AgencyService::dayRecord).optional().orElseThrow(
-                ApiException::notFound);
+        DayRecord day = jdbc.sql(DAY + " WHERE id = ?")
+                .param(id)
+                .query(AgencyService::dayRecord)
+                .optional()
+                .orElseThrow(ApiException::notFound);
         Principal me = CurrentPrincipal.require();
         if (!me.may(COUNT, day.branchId())) {
             throw ApiException.notFound();
@@ -464,7 +482,11 @@ class AgencyService {
         if (!me.may(READ_ALL, day.branchId()) && !involved(day.id(), me.userId())) {
             throw ApiException.notFound();
         }
-        return view(day.branchId(), day.businessDate(), day, clock.today(tenant.profile().timezone()));
+        return view(
+                day.branchId(),
+                day.businessDate(),
+                day,
+                clock.today(tenant.profile().timezone()));
     }
 
     private boolean involved(UUID dayId, UUID user) {
@@ -540,12 +562,10 @@ class AgencyService {
                         SELECT f.count_id, f.line_id, f.amount_minor FROM agency_count_floats f
                           JOIN agency_counts c ON c.id = f.count_id
                          WHERE c.day_id = ? AND c.kind = ?
-                        """)
-                .params(dayId, kind)
-                .query(rs -> {
-                    floats.computeIfAbsent(rs.getObject("count_id", UUID.class), k -> new LinkedHashMap<>())
-                            .put(rs.getObject("line_id", UUID.class), rs.getLong("amount_minor"));
-                });
+                        """).params(dayId, kind).query(rs -> {
+            floats.computeIfAbsent(rs.getObject("count_id", UUID.class), k -> new LinkedHashMap<>())
+                    .put(rs.getObject("line_id", UUID.class), rs.getLong("amount_minor"));
+        });
         return jdbc.sql("""
                         SELECT c.id, c.revision, c.cash_minor, c.counted_by, u.full_name, c.counted_at
                           FROM agency_counts c LEFT JOIN users u ON u.id = c.counted_by
@@ -604,8 +624,8 @@ class AgencyService {
                 out = Math.addExact(out, m.amountMinor());
             }
         }
-        DaySums sums = DaySums.of(
-                morning == null ? null : morning.total(), in, out, evening == null ? null : evening.total());
+        DaySums sums =
+                DaySums.of(morning == null ? null : morning.total(), in, out, evening == null ? null : evening.total());
         Hint hint = hint(branchId, date, allLines);
         Long differs = hint != null && morning != null && hint.totalMinor() != morning.total()
                 ? morning.total() - hint.totalMinor()
@@ -658,7 +678,14 @@ class AgencyService {
 
     private static Count toCount(CountRecord r, Map<UUID, Line> lines, List<Count> earlier) {
         return new Count(
-                r.revision(), r.cash(), floats(r.floats(), lines), r.total(), r.countedBy(), r.countedByName(), r.countedAt(), earlier);
+                r.revision(),
+                r.cash(),
+                floats(r.floats(), lines),
+                r.total(),
+                r.countedBy(),
+                r.countedByName(),
+                r.countedAt(),
+                earlier);
     }
 
     private static List<FloatAmount> floats(Map<UUID, Long> floats, Map<UUID, Line> lines) {
