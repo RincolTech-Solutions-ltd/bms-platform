@@ -466,4 +466,19 @@ class RetailGroupedStockPurchasesIT extends IntegrationTest {
         assertThat(api.get("/stock/summary?group_by=item", ADMIN).getStatusCode())
                 .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT);
     }
+
+    /** Issue #1861: the steps Past purchases opens by, each adding up to the row tapped before it. */
+    @Test
+    void theRowsOfEveryStepOfThePurchasesAddUpToTheRowTappedBeforeIt() {
+        buy("cash", "2026-10-06", null, p2, 2_000, hq, "3");
+        buy("cash", "2025-12-31", supplier, p1, 1_000, hq, "2");
+        buy("credit", "2026-10-05", supplier, p2, 2_000, hq, "1");
+        String chain = "branch,year,month,day,supplier,category,item";
+        int opened = LevelsAddUp.walk(
+                (level, filters) ->
+                        body(api.get("/purchases/summary?group_by=" + chain + "&level=" + level + "&" + filters, ADMIN)),
+                List.of(chain.split(",")),
+                "total_minor");
+        assertThat(opened).isGreaterThan(20);
+    }
 }
