@@ -129,6 +129,8 @@ describe('the same name', () => {
     screenOf(easy, <NameTaken error={error} busy={false} onAnyway={onAnyway} />);
     fireEvent.click(screen.getByRole('button', { name: 'Use this name anyway' }));
     expect(onAnyway).toHaveBeenLastCalledWith('Same name, different item');
+    cleanup();
+    screenOf(easy, <NameTaken error={error} busy={false} onAnyway={onAnyway} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add a note' }));
     fireEvent.change(screen.getByLabelText('Note (optional)'), { target: { value: 'red' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use this name anyway' }));

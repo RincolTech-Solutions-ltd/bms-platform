@@ -119,6 +119,8 @@ export const PAYABLE_MANAGE = 'retail.payable.manage';
 export const SETTINGS_MANAGE = 'core.settings.manage';
 /** Prices: manual edit (ADR-020 decision 5); also the minimum profit bands of Retail settings (issue #1022). */
 export const PRICE_EDIT = 'retail.price.edit';
+/** Issue #1865: the minimum profit is a part of Retail settings; its heading, and where search and the link on Prices and stock lead. */
+export const MINIMUM_PROFIT = { to: '/staff/retail/settings', hash: 'minimum-profit', label: 'Minimum profit by cost' } as const;
 /** Issue #1145 (ADR-171): the page's name in its title, on its link row at the foot of Margins and in feature search. */
 export const PRICES_TO_CHECK = 'Prices to check';
 /** Issue #1384 (FR-RET-142): one name for the screen, its menu row, its link on Stock and search. */
@@ -329,6 +331,9 @@ export function canSeeCost(me: Pick<Me, 'permissions'>): boolean {
  */
 export const forForm = <T extends { cost_minor?: number }>(item: T, me: Pick<Me, 'permissions'>): T =>
   (item.cost_minor === undefined || canSeeProfit(me) ? item : { ...item, cost_minor: undefined });
+
+/** May set the minimum profit (issue #1865): Retail settings opens, and its part of the minimum profit shows. */
+export const maySetMinimumProfit = (me: Me): boolean => canUse(me, 'settings') && holds(me, PRICE_EDIT);
 
 /** The person may record a sale with no network (ADR-067): the one check of the offline banner and the Home line (issue #763). */
 export function recordsSalesOffline(me: Pick<Me, 'permissions' | 'module_capabilities' | 'modules'>): boolean {

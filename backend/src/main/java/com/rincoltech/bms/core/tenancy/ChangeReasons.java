@@ -92,7 +92,9 @@ public interface ChangeReasons {
         USED("Used"),
         DAMAGED("Damaged"),
         EARLIER_DATE("Earlier date"),
-        SAVINGS_CHANGED("Savings amount changed");
+        SAVINGS_CHANGED("Savings amount changed"),
+        WRITTEN_OFF("Written off"),
+        SAME_NAME("Same name, different item");
 
         private final String words;
 

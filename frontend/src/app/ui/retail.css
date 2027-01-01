@@ -445,6 +445,26 @@ li.item-shop {
   margin: 0 0 var(--space-1);
 }
 
+/* The note on price lists and the way to the minimum profit share one line, so the first screen keeps its items. */
+.ps-notes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-1);
+}
+
+.ps-notes > .hint {
+  flex: 1;
+  margin: 0;
+}
+
+.ps-notes > a {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--tap);
+}
+
 .ps .find-bar .ps-headings {
   padding-top: var(--space-1);
 }

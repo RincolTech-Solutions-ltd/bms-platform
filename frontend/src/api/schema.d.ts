@@ -12038,7 +12038,7 @@ export interface components {
              * @description Each variant's cost unless it has its own. A variant left with none or 0 is refused with 422 cost_required (issue #1161, ADR-174)
              */
             cost_minor?: number;
-            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name */
+            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name */
             duplicate_reason?: string;
             /** @description The item's name, as Baby romper */
             name: string;
@@ -12077,7 +12077,7 @@ export interface components {
              */
             cost_minor?: number;
             description: string;
-            /** @description Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason of at least 5 characters, stored on the product. Without it that is refused with 422 duplicate_product_name. */
+            /** @description Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason, stored on the product: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name. */
             duplicate_reason?: string;
             /** @description Issue #689 (ADR-106): packages made with the item in its transaction, checked as POST /products/{id}/units checks them; all are saved with the item or none is */
             packs?: components["schemas"]["RetailPackRequest"][];
@@ -20374,7 +20374,7 @@ export interface components {
              * @description The item's category; by default the first item's
              */
             category_id?: string;
-            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name */
+            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name */
             duplicate_reason?: string;
             items: components["schemas"]["RetailJoinItem"][];
             /** @description The item's name; required for a new item */
@@ -20748,7 +20748,7 @@ export interface components {
             /** @description The colour or print of the stock the item holds now */
             colour?: string;
             colours?: string[];
-            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name */
+            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name */
             duplicate_reason?: string;
             /** @description The size of the stock the item holds now */
             size?: string;
@@ -26619,8 +26619,8 @@ export interface components {
             write_off?: components["schemas"]["RetailWriteOff"];
         };
         RetailWriteOffRequest: {
-            /** @description Why the debt is written off; at least 5 characters, kept with the write-off and in the audit */
-            reason: string;
+            /** @description Why the debt is written off, kept with the write-off and in the audit. At least 5 characters while the Owner asks for reasons; optional when require_change_reasons is off, and then 'Written off' is kept (ADR-148) */
+            reason?: string;
         };
         ReversalRequestOutcome: {
             /** Format: uuid */
@@ -27953,7 +27953,7 @@ export interface components {
         UpdateRetailFamilyRequest: {
             /** Format: uuid */
             category_id?: string;
-            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason of at least 5 characters. Without it that is refused with 422 duplicate_product_name */
+            /** @description Issue #384, ADR-044 one level up: an item's name is kept once per unit against other items with sizes and items without; only an administrator (core.settings.manage) may use a name that exists, with a reason: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name */
             duplicate_reason?: string;
             name?: string;
         };
@@ -27970,7 +27970,7 @@ export interface components {
              */
             code?: string;
             description?: string;
-            /** @description Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason of at least 5 characters, stored on the product. Without it that is refused with 422 duplicate_product_name. */
+            /** @description Issue #352: only an administrator (core.settings.manage) may add or rename a product to a name another product of the same unit has, and then with a reason, stored on the product: at least 5 characters while the Owner asks for reasons, any words when require_change_reasons is off, such as the app's own 'Same name, different item' (ADR-148). Without it that is refused with 422 duplicate_product_name. */
             duplicate_reason?: string;
             /** Format: uuid */
             unit_id?: string;

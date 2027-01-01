@@ -16,9 +16,9 @@ import { BACKDATE, CREDIT_WRITE_OFF, SALE_VOID, holdsAt } from './permissions';
 import {
   IMPORTED_FULL, IMPORTED_SHORT, MIN_REASON, BLANK_PAY, buildPayRequest, fullPay, importedAndOwing, keyReused, owedMinor, payFailureWords, payFormOf, payProblem,
   saleMovedOn, settledDate, takesPayment, voidBlocked, deleteReasonOf, type PayDraft, type PayForm,
-  WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffReasonOf, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
+  WRITE_OFF_CHECKER, WRITE_OFF_PENDING, canWriteOff, writeOffAlreadyPending, writeOffFailureWords, writeOffMovedOn, writeOffAmount, writeOffWarning, writeOffWords, } from './sale-actions-state';
 import { Problem, Success, WaitingForApproval, buttonAmount, money } from './ui';
-import { useChangeReasons } from './change-reasons';
+import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
 import { KeptOnPhone, OfflineFormNote, SentNotRead, isKept, mayForget, useEntrySave, useKeptShown } from '../../../offline/keep-entry';
 import { useOutbox } from '../../../offline/offline-context';
 import { keptWords } from '../../../offline/entries';
@@ -350,7 +350,7 @@ export function VoidSaleAction({ sale, branchName }: { sale: Sale; branchName?: 
   }} onCancel={() => setOpen(false)} />;
 }
 
-/** The write-off form: a reason of at least five characters, what will happen in plain words, and one clear button. */
+/** The write-off form: why (a note while the business asks for no reasons, issue #1865, ADR-148), what will happen in plain words, and one clear button. */
 export function WriteOffFormView({ owed, fee, reason, busy, error, onReason, onWriteOff, onCancel }: {
   owed: number;
   /** The part of owed that is a delivery fee left on the account (issue #385). */
@@ -362,18 +362,18 @@ export function WriteOffFormView({ owed, fee, reason, busy, error, onReason, onW
   onWriteOff: (reason: string) => void;
   onCancel: () => void;
 }) {
-  const ready = writeOffReasonOf(reason);
+  const asked = useChangeReasons();
+  const ready = reasonToSend(asked, reason, MIN_REASON);
   return (
     <form
       className="stack"
       aria-label="Write off this debt"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready && !busy) onWriteOff(ready);
+        if (ready !== null && !busy) onWriteOff(ready);
       }}
     >
-      <label htmlFor="write-off-reason">Why will this buyer not pay? (at least {MIN_REASON} characters)</label>
-      <input id="write-off-reason" value={reason} maxLength={300} onChange={(e) => onReason(e.target.value)} />
+      <ReasonField id="write-off-reason" label={`Why will this buyer not pay? (at least ${MIN_REASON} characters)`} value={reason} onChange={onReason} asked={asked} />
       <p className="hint" data-testid="write-off-warning"><Amounts>{writeOffWarning(owed, fee)}</Amounts></p>
       <p className="hint" data-testid="write-off-checker">{WRITE_OFF_CHECKER}</p>
       <Problem error={error} />

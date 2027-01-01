@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { retail, type Category, type PriceList, type ProfitBands as Bands, type ProfitBandsUpdate } from '../../../api/retail';
 import { SkeletonList } from '../../../components/states';
 import { useStaff } from '../context';
-import { PRICELIST_MANAGE, PRICE_EDIT, PRICE_LISTS, capabilityOn, holds } from './permissions';
+import { PRICELIST_MANAGE, MINIMUM_PROFIT, PRICE_EDIT, PRICE_LISTS, capabilityOn, holds } from './permissions';
 import { Problem, changeFailureText, money, reloadIfStale } from './ui';
 import { BusyButton } from '../../../app/ui/BusyButton';
 import { DataPicker } from '../../../app/ui/DataPicker';
@@ -167,7 +167,7 @@ export function ProfitBandsForm({ bands, categories, priceLists, busy, error, on
         if (!problem && dirty && !busy) onSave(updateOf(general, sets));
       }}
     >
-      <h2>Minimum profit by cost</h2>
+      <h2>{MINIMUM_PROFIT.label}</h2>
       <Hint full>
         Set a minimum profit for each band of cost: a sale cannot go below the item&apos;s cost plus the minimum profit of its
         band. Leave the general bands empty to keep the old rule, where a sale only needs to be above cost.
@@ -277,7 +277,7 @@ export function ProfitBandsSettings() {
   });
   if (!on) return null;
   return (
-    <section className="rt-card" data-tour="profit-bands-settings">
+    <section id={MINIMUM_PROFIT.hash} className="rt-card" data-tour="profit-bands-settings">
       {read.isPending && <SkeletonList label="Loading minimum profit bands" />}
       <Problem error={read.error} />
       {read.data && (

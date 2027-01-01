@@ -42,7 +42,7 @@ const { retailMessage } = await import('../../../api/retail-errors');
 const { CorrectPanel, RestockCard } = await import('./restocks');
 const { RestockForm } = await import('./restock');
 const { DoneToast, doneToasts } = await import('./toast');
-const { chosenUnitHint, redraftOf, unitHint, voidReasonOf } = await import('./restock-correct-state');
+const { chosenUnitHint, redraftOf, unitHint } = await import('./restock-correct-state');
 
 afterEach(() => {
   cleanup();
@@ -190,8 +190,6 @@ describe('correcting a restock', () => {
     fireEvent.change(reason(), { target: { value: 'Entered twenty, there were ten' } });
     expect(again().disabled).toBe(false);
     expect(ready(only())).toBe(true);
-    expect(voidReasonOf('  abcde ')).toBe('abcde');
-    expect(voidReasonOf('abcd')).toBeNull();
   });
 
   it('voids once however often the button is pressed, says so in one toast, and keeps one key for a retry', async () => {

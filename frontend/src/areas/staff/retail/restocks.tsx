@@ -20,7 +20,8 @@ import { usePersistedDraft } from './idempotency';
 import { showDate } from './maths';
 import { holdsAt, PURCHASE_CREATE } from './permissions';
 import { ReceiptPhoto } from './receipt-photo';
-import { alreadyVoided, listIsStale, quantityWords, stateOf, voidReasonOf, MIN_VOID_REASON } from './restock-correct-state';
+import { ReasonField, reasonToSend, useChangeReasons } from './change-reasons';
+import { alreadyVoided, listIsStale, quantityWords, stateOf, MIN_VOID_REASON } from './restock-correct-state';
 import { Gate, Problem, Success, money, useBranchView, useProfitAccess } from './ui';
 import { ItemLink } from './screen-link';
 import { ListGroupBy, ViewSwitch, useListView } from './list-chain';
@@ -53,11 +54,13 @@ export function CorrectPanel({ purchase, onDone, onCancel }: { purchase: Purchas
   const navigate = useNavigateHere();
   const id = purchase.id ?? '';
   const { key, draft, setDraft, discard } = usePersistedDraft<{ reason: string }>(`restock-void:${me.user_id ?? ''}:${id}`, { reason: '' });
-  const ready = voidReasonOf(draft.reason);
+  // Issue #1865 (ADR-148): while the business asks for no reasons the words are a note, and the server keeps "Voided".
+  const asked = useChangeReasons();
+  const ready = reasonToSend(asked, draft.reason, MIN_VOID_REASON);
   // A second press before the first request has started must not send another one: the ref answers at once.
   const sending = useRef(false);
   const send = useMutation({
-    mutationFn: (again: boolean) => retail.voidPurchase(id, voidReasonOf(draft.reason) ?? '', key).then(() => again),
+    mutationFn: (again: boolean) => retail.voidPurchase(id, draft.reason.trim(), key).then(() => again),
     onSuccess: (again) => {
       discard();
       void queryClient.invalidateQueries({ queryKey: ['retail'] });
@@ -72,7 +75,7 @@ export function CorrectPanel({ purchase, onDone, onCancel }: { purchase: Purchas
     meta: { success: () => (purchase.purchase_no ? `Purchase ${purchase.purchase_no} voided` : 'Purchase voided'), what: `The void of ${purchase.purchase_no ? `purchase ${purchase.purchase_no}` : 'the purchase'}`, key },
   });
   const press = (again: boolean) => {
-    if (!ready || sending.current) return;
+    if (ready === null || sending.current) return;
     sending.current = true;
     send.mutate(again);
   };
@@ -83,8 +86,7 @@ export function CorrectPanel({ purchase, onDone, onCancel }: { purchase: Purchas
         Voiding takes the stock this purchase added back out, reverses what it posted and puts the prices back if nothing has changed them since.
         The purchase stays in this list, marked Voided. If fewer than its quantity are left at a branch it cannot be voided: use Change on the item in My stock instead.
       </p>
-      <label htmlFor={`void-${id}`}>Why is it being corrected? (at least {MIN_VOID_REASON} characters)</label>
-      <input id={`void-${id}`} value={draft.reason} maxLength={300} onChange={(e) => setDraft({ reason: e.target.value })} autoComplete="off" />
+      <ReasonField id={`void-${id}`} label={`Why is it being corrected? (at least ${MIN_VOID_REASON} characters)`} value={draft.reason} onChange={(reason) => setDraft({ reason })} asked={asked} />
       <Problem error={send.error} />
       <UnsureEntry save={send} formKey={key} onClear={() => { discard(); send.reset(); }} />
       <p className="cluster">

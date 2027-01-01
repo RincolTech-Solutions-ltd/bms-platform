@@ -1286,11 +1286,10 @@ class CatalogueService {
                     "Permission denied",
                     "Only an administrator can add a product whose name exists already.");
         }
-        if (why.length() < MIN_REASON) {
-            throw ApiException.validation(List.of(new FieldProblem(
-                    "duplicate_reason", "invalid", "Give a reason of at least " + MIN_REASON + " characters.")));
-        }
-        return why;
+        // ADR-148 as amended (issue #1865): with no reason asked for, the fixed words the app sends are the administrator's tap that
+        // it is meant. While the Owner asks for reasons those words are no reason, so an app that has not heard of it is refused.
+        ChangeReasons.Fixed tap = ChangeReasons.Fixed.SAME_NAME;
+        return reasons.need(why.equals(tap.words()) ? "" : why, MIN_REASON, tap, "duplicate_reason");
     }
 
     /**

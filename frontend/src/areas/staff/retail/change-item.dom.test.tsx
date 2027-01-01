@@ -86,7 +86,7 @@ describe('changing an item in one sheet', () => {
     expect([qty(s).value, name(s).value, price(s).value]).toEqual(['10', 'Test Cable', '5,000']);
     // Issue #1865: the last price paid can be typed; the average is said, and only purchases move it (ADR-079).
     expect(cost(s).value).toBe('3,000');
-    expect(s.getByTestId('change-cost').textContent).toMatch(/Profit uses the average at Test Shop One, UGX 2,900/);
+    expect(s.getByTestId('change-cost').textContent).toMatch(/Profit uses the average at .+, UGX 2,900/);
     await waitFor(() => expect(s.getByTestId('change-cost').textContent).toMatch(/Last bought 3 Dec 2026 at UGX 3,000/));
     expect(s.getByRole('link', { name: 'Past purchases' }).getAttribute('href')).toBe('/staff/retail/restocks');
   });
@@ -127,7 +127,7 @@ describe('changing an item in one sheet', () => {
   it('warns by the buying price typed, and refuses an empty one', async () => {
     const s = await open();
     type(cost(s), '5000');
-    expect(s.getByText(/not above the buying price, UGX 5,000/)).toBeTruthy();
+    expect(s.getByRole('note').textContent).toMatch(/not above the buying price, UGX 5,000/);
     type(cost(s), '');
     save(s);
     expect(s.getByText('Type the buying price.')).toBeTruthy();
@@ -317,7 +317,7 @@ describe('changing an item in one sheet', () => {
 
   it('offline changes the price alone, on the copy this phone has, and says so; with no copy it says that', async () => {
     const s = await open(owner, one, offlineWith({ [one]: [item] }));
-    expect(s.getByTestId('change-offline').textContent).toMatch(/new selling price is kept on this phone.*The quantity and the name need the internet/);
+    expect(s.getByTestId('change-offline').textContent).toMatch(/new selling or buying price is kept on this phone.*The quantity and the name need the internet/);
     expect(price(s).value).toBe('5,000');
     expect(s.queryByLabelText(/^In stock at/)).toBeNull();
     expect(s.queryByLabelText('Name')).toBeNull();

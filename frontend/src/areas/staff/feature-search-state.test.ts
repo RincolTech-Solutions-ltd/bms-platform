@@ -231,11 +231,12 @@ describe('feature search: the synonym table (issue #551)', () => {
 
   // Issue #1865: the owner looked for it and did not find it. It is a part of Retail settings, so the entry opens that part.
   it('finds the minimum profit by the words people type for it, for whoever may set it', () => {
-    for (const term of ['minimum price', 'minimum profit', 'lowest price']) expect(labels(everything, term)[0], term).toBe('Minimum profit by cost');
-    const found = findFeatures(featuresFor(everything, { sells: true }), 'minimum profit')[0];
+    const owner = { ...everything, permissions: [...new Set([...(everything.permissions ?? []), 'retail.price.edit', 'core.settings.manage'])] } as Me;
+    for (const term of ['minimum price', 'minimum profit', 'lowest price']) expect(labels(owner, term)[0], term).toBe('Minimum profit by cost');
+    const found = findFeatures(featuresFor(owner, { sells: true }), 'minimum profit')[0];
     expect(found && featureKey(found)).toBe('/staff/retail/settings#minimum-profit');
-    const noPrices = { ...everything, permissions: (everything.permissions ?? []).filter((p) => p !== 'retail.price.edit') } as Me;
-    const noSettings = { ...everything, permissions: (everything.permissions ?? []).filter((p) => p !== 'core.settings.manage') } as Me;
+    const noPrices = { ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'retail.price.edit') } as Me;
+    const noSettings = { ...owner, permissions: (owner.permissions ?? []).filter((p) => p !== 'core.settings.manage') } as Me;
     for (const me of [noPrices, noSettings]) expect(labels(me, 'minimum profit')).not.toContain('Minimum profit by cost');
   });
 
