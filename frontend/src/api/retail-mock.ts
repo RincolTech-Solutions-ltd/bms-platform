@@ -387,7 +387,7 @@ export function createMockRetail(): RetailApi {
   const roles = new Map<string, 'shop' | 'both'>();
   const located = new Set<string>();
   const roleOf = (branch: string): 'store' | 'shop' | 'both' => (storeBranches.includes(branch) ? 'store' : roles.get(branch) ?? 'both');
-  let caps: { value: Record<string, unknown>; version: number } = { value: { profile: 'shops', slow_mover_months: 4, slow_mover_min_sold: 0, other_shops_stock: true, low_stock_level: 10, reports_open: (import.meta.env.VITE_RETAIL_MOCK_CAPS ?? '').split(',').includes('reports_by_levels') ? 'levels' : 'days' }, version: 1 };
+  let caps: { value: Record<string, unknown>; version: number } = { value: { profile: 'shops', slow_mover_months: 4, slow_mover_min_sold: 0, other_shops_stock: true, low_stock_level: 10 }, version: 1 };
   // The wholesaler seed (walkthrough slice 2) is a business with its trade features on, as the wholesale kind of business sets them.
   if (SEED?.trade) caps = { value: { ...caps.value, profile: SEED.trade.profile, ...Object.fromEntries(SEED.trade.capabilities.map((k) => [k, true])) }, version: 1 };
   /** The business's low stock level as the server reads it (RetailCatalogue.lowStockLevel): the setting, else 10. */
@@ -2016,7 +2016,6 @@ export function createMockRetail(): RetailApi {
       if (typeof body.slow_mover_months === 'number') next.slow_mover_months = body.slow_mover_months;
       if (typeof body.slow_mover_min_sold === 'number') next.slow_mover_min_sold = body.slow_mover_min_sold;
       if (typeof body.other_shops_stock === 'boolean') next.other_shops_stock = body.other_shops_stock;
-      if (body.reports_open) next.reports_open = body.reports_open;
       // The business's low stock level (issue #1125): a whole number from 0 to 100,000, else the server's 422 (RetailCapabilityGroup).
       if (body.low_stock_level !== undefined) {
         const lvl = body.low_stock_level as unknown;

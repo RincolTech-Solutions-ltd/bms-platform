@@ -9,10 +9,11 @@ import { KeyFigure } from '../../../app/ui/KeyFigure';
 import { PageColumns } from '../../../app/ui/PageFrame';
 import { PeriodButton, shortRange } from '../../../app/ui/ReportHead';
 import { Covers } from '../covers';
-import { useAddressText } from '../../../app/back';
+import { DRILL_PARAM, useAddressText, writeParams } from '../../../app/back';
 import { useAddressReportDays } from './remembered';
 import { reportPage } from './report-page';
-import { useReportShops, useReportsByLevels } from './reports-open';
+import { keepSteps, useFirstStep, useOpensOnSteps, useReportShops } from './reports-open';
+import { DaysOrSteps } from './shop-rail';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useEffect, useRef, useState } from 'react';
 import { businessToday, retail, type Purchase, type PurchasesSummary } from '../../../api/retail';
@@ -217,13 +218,22 @@ export function RestocksPage() {
   const today = businessToday();
   const { me } = useStaff();
   // Issue #1614: grouped by the person's own order, never chosen, opens on every day, not on the last 30.
-  // Issue #1861: or because the business opens its reports by the levels.
-  const byLevels = useReportsByLevels();
-  const [wide] = useState(() => byLevels || opensOnOwnOrder(listUser(me), 'restocks'));
-  const { from, to, name, set } = useAddressReportDays('restocks', 'Last 30 days', wide, byLevels);
+  // Issue #1873: the page as it always was, until this person taps By shop on this phone; then the steps over every day, until By day.
+  const opens = useOpensOnSteps('restocks') ? 'levels' : 'days';
+  const [by, setBy] = useAddressText<'days' | 'levels'>('by', opens, (raw) => raw === 'days' || raw === 'levels', true, false, opens);
+  const steps = by === 'levels';
+  const [wide] = useState(() => opensOnOwnOrder(listUser(me), 'restocks'));
+  const { from, to, name, set } = useAddressReportDays('restocks', 'Last 30 days', wide, steps, steps);
+  const choose = (next: boolean) => {
+    setBy(next ? 'levels' : 'days');
+    // One step for the tap: each view starts on its own days, order and place.
+    writeParams({ days: null, order: null, as: null, [DRILL_PARAM]: null }, false);
+    keepSteps(me, 'restocks', next);
+  };
   // In the address, as the days picked by hand are, so Back from a purchase finds the list as it was.
   const [status, setStatus] = useAddressText<'all' | 'posted' | 'voided'>('show', 'all', (raw) => raw === 'posted' || raw === 'voided');
-  const list = useListView(listUser(me), 'restocks', PURCHASE_ORDER, PURCHASE_ALL);
+  const list = useListView(listUser(me), 'restocks', PURCHASE_ORDER, PURCHASE_ALL, undefined, undefined, undefined, steps);
+  const firstStep = useFirstStep(PURCHASE_CREATE, PURCHASE_ORDER, PURCHASE_NAMES);
   // Issue #384: the Size and colour level is offered once the business has an item with sizes and colours.
   const variants = useRestockVariantLevel(list.view === 'grouped');
   const order = variants ? PURCHASE_ALL : PURCHASE_ORDER;
@@ -232,7 +242,7 @@ export function RestocksPage() {
   // groups are that shop's (as the grouped stock list does).
   const chosenShop = useBranchView().branchId;
   // Issue #1861: on the levels the shops are the first step, whichever is chosen at the top.
-  const shops = useReportShops(PURCHASE_CREATE, list.view === 'grouped');
+  const shops = useReportShops(PURCHASE_CREATE, steps && list.view === 'grouped');
   const branchId = shops.every ? null : chosenShop;
   const chosen = kept.length > 0 ? kept : [...PURCHASE_ORDER];
   const chained = { ...list, chain: withoutShop(chosen, branchId !== null || shops.passed) };
@@ -273,9 +283,11 @@ export function RestocksPage() {
     <Gate screen="restock" title={WORDS.pastPurchases} head={<>{!(plain && everyDay) && <PeriodButton from={from} to={to} named={name} openStart tour="restocks-filters" onChange={set} />}<ReportToolsSlot /></>}>
       {/* Issue #1321 (ADR-196): the days, shop and status on screen, every purchase and line. */}
       <ExportButton exportKey="retail.export.restocks" what="the purchases on screen" params={{ branch_id: branchId ? [branchId] : undefined, from, to, status: only }} />
-      {/* The list or its groups, which purchases, and the Group by order are in the one sheet of the small Show and group icon. */}
+      {/* Issue #1873: By day and By shop in one row, first under the title on both views. */}
+      <div className="figure-choices report-by"><DaysOrSteps steps={steps} first={firstStep} onChange={choose} /></div>
+      {/* The list or its groups, which purchases, and the Group by order are in the one sheet of Show and group, in words. */}
       {!(none && status === 'all') && <ListGroupBy
-        label="Show and group" chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} levels={grouped}
+        words label="Show and group" chain={chosen} order={order} names={PURCHASE_NAMES} onChange={list.setChain} levels={grouped}
         before={(
           <>
             <ViewSwitch view={list.view} onChange={list.setView} />

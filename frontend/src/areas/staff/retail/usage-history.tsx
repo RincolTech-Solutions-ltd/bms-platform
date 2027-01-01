@@ -5,10 +5,11 @@ import { useEffect, useState } from 'react';
 import { businessToday, lastDays, retail, type EntryDistance, type StockMovement, type UsageLevel, type UsageSummaryGroup } from '../../../api/retail';
 import { ListChain, ListGroupBy, ViewSwitch, timeTitle, useListView, type TreeKind } from './list-chain';
 import { reportPage } from './report-page';
-import { useReportShops, useReportsByLevels } from './reports-open';
+import { keepSteps, useFirstStep, useOpensOnSteps, useReportShops } from './reports-open';
+import { DaysOrSteps } from './shop-rail';
 import { USAGE_NAMES, USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
 import { PageDays } from '../../../app/ui/ReportHead';
-import { useAddressValue } from '../../../app/back';
+import { DRILL_PARAM, useAddressText, useAddressValue, writeParams } from '../../../app/back';
 import { SearchBox } from '../../../app/ui/SearchBox';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { Hint } from '../../../app/ui/Hint';
@@ -184,26 +185,34 @@ export function UsageHistoryPage() {
   // Issue #798: a count on Stock health opens this page on its days and its branch (`?from=&to=&branch=`).
   const { search: asked, go } = useAddress();
   const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined);
-  // Issue #1861: a business that opens its reports by the levels starts on every day, unless a link names the days or one kind.
-  const byLevels = useReportsByLevels();
-  const [chosenFrom, setFrom] = useState(day(asked.from) ?? (byLevels && asked.kind === undefined ? '' : lastDays(30, today).from));
+  // Issue #1873: the page as it always was, until this person taps By shop on this phone; then the steps over every day, until By day. A
+  // link that names the days or one kind opens the page as it always was.
+  const { me } = useStaff();
+  const linked = asked.from !== undefined || asked.to !== undefined || asked.kind !== undefined;
+  const opens = useOpensOnSteps('usage') && !linked ? 'levels' : 'days';
+  const [by, setBy] = useAddressText<'days' | 'levels'>('by', opens, (raw) => raw === 'days' || raw === 'levels', true, false, opens);
+  const steps = by === 'levels';
+  const [chosenFrom, setFrom] = useState(day(asked.from) ?? lastDays(30, today).from);
   const [chosenTo, setTo] = useState(day(asked.to) ?? today);
-  // Issue #1868: on the levels, days taken on the page are a step of their own in the address, so Back goes back to the days it opened on.
+  // Issue #1868: on the steps, days taken on the page are a step of their own in the address, so Back goes back to the days it opened on.
   const [stepped, setStepped] = useAddressValue<{ from: string; to: string } | null>('days', null, (d) => (d ? `${d.from}~${d.to}` : null), (raw) => {
     const [, a = '', b] = /^(\d{4}-\d{2}-\d{2})?~(\d{4}-\d{2}-\d{2})$/.exec(raw) ?? [];
     return b && a <= b ? { from: a, to: b } : undefined;
   });
-  const linked = asked.from !== undefined || asked.to !== undefined || asked.kind !== undefined;
-  const steps = byLevels && !linked;
-  const from = steps && stepped ? stepped.from : chosenFrom;
-  const to = steps && stepped ? stepped.to : chosenTo;
+  const from = steps ? (stepped?.from ?? '') : chosenFrom;
+  const to = steps ? (stepped?.to ?? today) : chosenTo;
+  const choose = (next: boolean) => {
+    setBy(next ? 'levels' : 'days');
+    // One step for the tap: each view starts on its own days, order and place.
+    writeParams({ days: null, order: null, as: null, [DRILL_PARAM]: null }, false);
+    keepSteps(me, 'usage', next);
+  };
   const askedBranch = typeof asked.branch === 'string' && asked.branch !== '' ? asked.branch : undefined;
   // `?kind=used|damaged|missing` (a count on Stock health) shows only that kind, in the flat list, until Show used and damaged.
   // Issue #863: missing is the short lines of committed stock counts, the rows behind Found missing.
   const [kind, setKind] = useState<UsageKind | undefined>(KINDS.find((k) => k.word === asked.kind)?.kind);
   const kindWord = KINDS.find((k) => k.kind === kind)?.word;
   const unknownBranch = useBranchFromAddress(askedBranch, go, '/staff/retail/usage-history', { from, to, ...(kindWord ? { kind: kindWord } : {}) });
-  const { me } = useStaff();
   const top = useBranchView();
   const nameOf = useBranchName();
   const itemBox = useLiveSearch();
@@ -213,10 +222,11 @@ export function UsageHistoryPage() {
   const products = useQuery({ queryKey: ['retail', 'products', 'all', itemSearch], queryFn: ({ signal }) => retail.listProducts({ query: itemSearch, signal }), enabled: itemSearch !== '', placeholderData: keepPreviousData });
   // Issue #816: Flat list as it always was, or Grouped with the server's totals; issue #1139: shop, year, month, day, then
   // category and item, as All sales opens, the shop left out when one is chosen at the top of the page.
-  const view = useListView<UsageLevel>(listUser(me), 'usage', USAGE_ORDER);
+  const view = useListView<UsageLevel>(listUser(me), 'usage', USAGE_ORDER, USAGE_ORDER, undefined, undefined, undefined, steps);
+  const firstStep = useFirstStep('retail.stock.read', USAGE_ORDER, USAGE_NAMES);
   const grouped = view.view === 'grouped' && kind === undefined;
   // Issue #1861: on the levels the shops are the first step, whichever is chosen at the top; a link that names a shop keeps to it.
-  const shops = useReportShops('retail.stock.read', grouped && askedBranch === undefined);
+  const shops = useReportShops('retail.stock.read', steps && grouped && askedBranch === undefined);
   const all = top.all || shops.every;
   const branch = all ? undefined : (top.branchId ?? undefined);
   const ready = (all || branch !== undefined) && from <= to;
@@ -252,16 +262,18 @@ export function UsageHistoryPage() {
   );
   return (
     <Gate screen="stock" title="Past usage and damage">
+      {/* Issue #1873: By day and By shop in one row, first under the title on both views. */}
+      {kind === undefined && <div className="figure-choices report-by"><DaysOrSteps steps={steps} first={firstStep} onChange={choose} /></div>}
       {!plain && <Hint>Every item taken out of stock as used in the shop or damaged. Choose the days, the branch at the top, or one item. An entry undone stays here marked Undone and counts in no total.</Hint>}
-      <PageDays from={from} to={to} named="Last 30 days" openStart={byLevels} bare={plain && from === '' && to === today} tour="usage-history-days" onChange={(range) => {
-        if (steps) return setStepped(range.from === chosenFrom && range.to === chosenTo ? null : { from: range.from, to: range.to });
+      <PageDays from={from} to={to} named="Last 30 days" openStart={steps} bare={plain && from === '' && to === today} tour="usage-history-days" onChange={(range) => {
+        if (steps) return setStepped(range.from === '' && range.to === today ? null : { from: range.from, to: range.to });
         setFrom(range.from);
         setTo(range.to);
         // Opened from a link (issue #798): the address follows the days chosen, so a reload keeps them and not the old ones.
         if (linked) go('/staff/retail/usage-history', { from: range.from, to: range.to, ...(kindWord ? { kind: kindWord } : {}) }, true);
       }} />
       {plain ? (
-        <ListGroupBy<UsageLevel> label="Show" chain={shown} order={USAGE_ORDER} names={USAGE_NAMES} onChange={view.setChain} levels={false} before={<><ViewSwitch view={view.view} onChange={view.setView} />{itemSearchBox}</>} />
+        <ListGroupBy<UsageLevel> words label="Show" chain={shown} order={USAGE_ORDER} names={USAGE_NAMES} onChange={view.setChain} levels={false} before={<><ViewSwitch view={view.view} onChange={view.setView} />{itemSearchBox}</>} />
       ) : itemSearchBox}
       {plain && productId !== '' && <p className="hint">Only: {(products.data ?? []).find((p) => p.id === productId)?.description ?? itemSearch}</p>}
       {unknownBranch !== null && <p className="hint" data-testid="branch-not-yours">That branch cannot be opened here (it is closed, or not one you work at), so this is the branch you are using.</p>}

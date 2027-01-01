@@ -13,7 +13,7 @@ import {
   ALL_KEY, DayShortcuts, DrillTrail, LevelHead, LevelSearch, notEveryones, clearDrillPath, filterByTitle, fittedView, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath, type Fit,
 } from './drill-ui';
 import { fitPath, levelsFor, spanOf } from './few-days';
-import { useReportsByLevels, useVisitOrder } from './reports-open';
+import { useVisitOrder } from './reports-open';
 import { searchTitle, timeTitle } from './list-chain';
 import { heldWhile } from './held-answer';
 import { salesWord, shareOf } from './sales-grouped-state';
@@ -39,10 +39,10 @@ export type ChainFilter = Omit<SalesSummaryQuery, 'level' | 'chain' | 'from' | '
 const whole: Fit = (open) => open;
 
 /** The chain this user chose and the groups that are open; changing the chain closes everything. */
-export function useChainView(user: string, list: ChainList, initialOpen?: OpenGroups) {
-  // Issue #1861: a business that opens its reports by the levels starts each visit at the first one, in the usual order; what a phone kept
+export function useChainView(user: string, list: ChainList, initialOpen?: OpenGroups, steps = false) {
+  // Issues #1861 and #1873: on the steps each visit starts at the first one, in the usual order; what a phone kept of the order or the place
   // is neither read nor written, and an order taken now is for this visit, in the address.
-  const plain = useReportsByLevels();
+  const plain = steps;
   const [kept, setChainState] = useState<ChainLevel[]>(() => readChain(user, list));
   const [visit, setVisit] = useVisitOrder(ALL_LEVELS, DEFAULT_CHAIN);
   const chain = plain ? visit : kept;

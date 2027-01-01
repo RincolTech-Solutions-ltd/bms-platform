@@ -451,7 +451,7 @@ function StaffLayout() {
   const recoveryCodesLeft = profile.unused_recovery_codes ?? 0;
 
   return (
-    <StaffContext.Provider value={{ me: profile, branch, detailsComing: !live && !offlineMe && !me.isError && online, chooseBranch: choose, branchHeld, signOut: () => void signOut(), signingOut }}>
+    <StaffContext.Provider value={{ me: profile, branch, chooseBranch: choose, branchHeld, signOut: () => void signOut(), signingOut }}>
       <ExportPlaces.Provider value={(params) => placesOfExport(profile, params)}>
       <OfflineProvider value={offline}>
       <TourProvider me={profile} saveProgress={!mock} hold={firstOpen}>

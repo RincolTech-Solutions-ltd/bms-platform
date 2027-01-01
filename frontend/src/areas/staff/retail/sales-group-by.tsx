@@ -54,9 +54,9 @@ export function GroupBy<L extends string = ChainLevel>({ chain, levels, usual: u
     </>
   );
   // One tap chooses, and the full order is behind More choices (issue #1444): on a phone, and everywhere on a page with a way of its own.
-  if (phone || first || icon) {
+  if (phone || first || also || icon) {
     const by = chain.map((l) => (names[l] ?? l).toLowerCase());
-    const now = first ? (first.on ? first.label : also?.on ? also.label : byWords(names[chain[0] ?? ''] ?? '')) : `Group by ${by.slice(0, 2).join(', then ')}`;
+    const now = first ? (first.on ? first.label : also?.on ? also.label : byWords(names[chain[0] ?? ''] ?? '')) : also?.on ? also.label : `Group by ${by.slice(0, 2).join(', then ')}`;
     return (
       <>
         {icon ? (

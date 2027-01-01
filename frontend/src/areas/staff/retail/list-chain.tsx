@@ -11,7 +11,7 @@ import { icons } from '../../../components/icons';
 import { useLiveSearch } from '../../../app/ui/useLiveSearch';
 import { periodOf, shutGroup, toggleGroup, trailOf, type OpenGroups, type Picked } from './sales-chain-state';
 import { dayTitle, fitPath, levelsFor, spanOf } from './few-days';
-import { useReportsByLevels, useVisitOrder, useVisitView } from './reports-open';
+import { useVisitOrder, useVisitView } from './reports-open';
 import { periodTitle } from './sales-grouped-state';
 import {
   ALL_KEY, DayShortcuts, DrillTrail, LevelHead, LevelSearch, notEveryones, clearDrillPath, filterByTitle, fittedView, openChildKey, pathFollowsChain, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath, type Fit,
@@ -38,9 +38,6 @@ import { Problem } from './ui';
 
 const whole: Fit = (open) => open;
 
-/** The lists of this kind that open as the business chose (issue #1861). */
-const OPENS_BY_CHOICE: readonly ListName[] = ['restocks', 'usage', 'cashSummary'];
-
 /** The view the person chose and the chain, remembered per user and list; changing either closes everything. */
 export function useListView<L extends string>(
   user: string, list: ListName, order: readonly L[], known: readonly L[] = order, start?: (chain: L[]) => OpenGroups,
@@ -51,15 +48,14 @@ export function useListView<L extends string>(
    * out). A remembered or addressed path follows what is drawn, so it is checked against these; the chain stays Group by's.
    */
   drawn?: readonly L[],
-  /** Issue #1868: the steps of a cash list added up on the server open as the business chose, as the reports above do. */
-  byChoice = OPENS_BY_CHOICE.includes(list),
+  /** Issues #1861, #1868 and #1873: the list stands on its steps, as the person tapped: one level a screen. */
+  steps = false,
 ) {
   const [keptView, setViewState] = useState<ListView>(() => readView(user, list));
   const [kept, setChainState] = useState<L[]>(() => readChainOf(user, list, order, known));
-  // Issue #1861: a business that opens its dated reports by the levels starts each visit at the first one; what a phone kept is neither read
-  // nor written, and a view or an order taken now is for this visit, in the address. My stock is no dated report; a cash list whose records
-  // are in hand (Still owing) opens as before.
-  const plain = useReportsByLevels() && byChoice;
+  // On the steps each visit starts at the first one; what a phone kept is neither read nor written, and a view or an order taken now is for
+  // this visit, in the address. My stock is no dated report; a cash list whose records are in hand (Still owing) opens as before.
+  const plain = steps;
   const [visitView, setVisitView] = useVisitView();
   const [visitOrder, setVisitOrder] = useVisitOrder(known, order);
   const view = plain ? visitView : keptView;
@@ -133,15 +129,18 @@ export function ViewSwitch({ view, onChange }: { view: ListView; onChange: (view
  * (the flat list has none). `label` names the button and the sheet for what they hold (review of #1162: Past purchases' holds
  * the view and which purchases too, so it is Show and group).
  */
-export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [], before, levels = true, label = 'Group by', first }: {
+export function ListGroupBy<L extends string>({ chain: whole, order, usual: usualOrder = order, names, onChange: change, hidden = [], before, levels = true, label = 'Group by', first, words = false }: {
   chain: L[]; order: readonly L[]; usual?: readonly L[]; names: Record<L, string>; onChange: (next: L[]) => void; hidden?: readonly L[];
   before?: ReactNode; levels?: boolean; label?: string;
+  /** The button says its label instead of showing the icon (issue #1873: the dated reports). */
+  words?: boolean;
   /** The list's own way of listing, the first choice (Day by day, issue #1513): one tap chooses, on a laptop too. */
   first?: { label: string; on: boolean; onPick: () => void };
 }) {
   const [open, setOpen] = useState(false);
   const phone = useIsPhone();
-  const oneTap = phone || first !== undefined;
+  // With words and nothing else in the sheet (the cash lists' steps, issue #1873), one tap chooses too; other choices keep Done.
+  const oneTap = phone || first !== undefined || (words && before === undefined);
   const chain = whole.filter((l) => !hidden.includes(l));
   const onChange = (next: L[]) => {
     const merged = [...next];
@@ -178,12 +177,20 @@ export function ListGroupBy<L extends string>({ chain: whole, order, usual: usua
   return (
     <>
       <ReportTool>
-        <button
-          type="button" className="btn-ghost report-tool" data-tour="list-group-by" aria-haspopup="dialog"
-          aria-label={first?.on ? `${label}: ${first.label}` : levels ? `${label}: ${now}` : label} title={label} onClick={() => setOpen(true)}
-        >
-          {icons.groupBy}
-        </button>
+        {words ? (
+          // Issue #1873: on a dated report the button says what it holds; no icon alone.
+          <button type="button" className="btn-ghost pick-menu" data-tour="list-group-by" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+            <span>{label}</span>
+            {icons.chevron}
+          </button>
+        ) : (
+          <button
+            type="button" className="btn-ghost report-tool" data-tour="list-group-by" aria-haspopup="dialog"
+            aria-label={first?.on ? `${label}: ${first.label}` : levels ? `${label}: ${now}` : label} title={label} onClick={() => setOpen(true)}
+          >
+            {icons.groupBy}
+          </button>
+        )}
       </ReportTool>
       <Sheet open={open} onClose={() => setOpen(false)} title={label} actions={oneTap ? undefined : <button type="button" className="btn-primary" onClick={() => setOpen(false)}>Done</button>}>
         {before}

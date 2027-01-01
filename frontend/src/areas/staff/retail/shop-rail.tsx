@@ -106,6 +106,19 @@ export function ReportViewSwitch({ view, onChange }: { view: ReportView; onChang
   );
 }
 
+/**
+ * Issue #1873: the days or the steps of a dated report, two words in the look of Sales and Profit, in the same place on both, so the way
+ * back is where the way in was. `first` names the first step: the shops, or the years for a person who may see one shop.
+ */
+export function DaysOrSteps({ steps, first = 'shop', onChange }: { /** Null while neither is on screen (All items). */ steps: boolean | null; first?: string; onChange: (steps: boolean) => void }) {
+  return (
+    <Segmented
+      label="See" tour="days-or-steps" value={steps === null ? null : steps ? 'steps' : 'days'} onChange={(v) => onChange(v === 'steps')}
+      options={[{ value: 'days', label: 'By day' }, { value: 'steps', label: `By ${first}` }]}
+    />
+  );
+}
+
 /** The shop list beside (laptop) or above (phone) the report. `chosen` null is All. */
 export function ShopRail({ shops, view, chosen, onChoose, state = 'ready', children }: {
   shops: ShopFigures[];
