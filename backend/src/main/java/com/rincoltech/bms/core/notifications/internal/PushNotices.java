@@ -105,7 +105,7 @@ class PushNotices {
                     PushOutboxChannel.USER_PREFIX + person,
                     notice.template(),
                     params,
-                    "push:" + notice.template() + ":" + notice.eventRef() + ":" + person,
+                    key(notice.template(), notice.eventRef()) + person,
                     null,
                     expires));
         }
@@ -115,6 +115,7 @@ class PushNotices {
         return switch (audience) {
             case PushNotice.Holders h -> holders(h, ON_THE_ROAD.contains(template));
             case PushNotice.BranchStaff b -> branchStaff(b);
+            case PushNotice.ToldOf told -> toldOf(told);
             case PushNotice.AnyOf any -> {
                 Set<UUID> out = new LinkedHashSet<>();
                 for (PushNotice.Audience part : any.parts()) {
@@ -132,6 +133,26 @@ class PushNotices {
                 yield out;
             }
         };
+    }
+
+    /** What the key of every row of one notice starts with; the person ends it. */
+    private static String key(String template, String eventRef) {
+        return "push:" + template + ":" + eventRef + ":";
+    }
+
+    /** Asked person by person, so the unique index of the key answers it. */
+    private List<UUID> toldOf(PushNotice.ToldOf told) {
+        return jdbc.sql("""
+                        SELECT u.id FROM users u
+                         WHERE u.kind = 'staff' AND u.status = 'active'
+                           AND (CAST(? AS uuid) IS NULL OR u.id <> CAST(? AS uuid))
+                           AND EXISTS (SELECT 1 FROM push_subscriptions s
+                                        WHERE s.tenant_id = u.tenant_id AND s.user_id = u.id)
+                           AND EXISTS (SELECT 1 FROM notification_outbox o WHERE o.idempotency_key = ? || u.id::text)
+                        """)
+                .params(told.exceptUserId(), told.exceptUserId(), key(told.template(), told.eventRef()))
+                .query(UUID.class)
+                .list();
     }
 
     private boolean activeWithDevice(UUID userId) {

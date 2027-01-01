@@ -7981,7 +7981,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Purchase orders in the caller's branch scope, newest first, without lines (issue #198) */
+        /**
+         * Purchase orders in the caller's branch scope, newest first, without lines (issue #198)
+         * @description status is draft, waits_for_approval (a draft whose request waits for a checker, which draft leaves out), sent, partly_received, received or cancelled
+         */
         get: operations["listRetailPurchaseOrders"];
         put?: never;
         /** Raise a purchase order as a draft (issue #198); M */
@@ -22553,6 +22556,8 @@ export interface components {
              */
             pending_approval_id?: string;
             receipts?: components["schemas"]["RetailPurchaseOrderReceiptRef"][];
+            /** @description The refusal of the last request to send this order, on one draft order that stands as it was refused; gone once it is sent again or changed */
+            refused?: components["schemas"]["RetailPurchaseOrderRefused"];
             /** Format: date-time */
             sent_at?: string;
             /** Format: uuid */
@@ -22664,6 +22669,14 @@ export interface components {
             status?: string;
             /** Format: int64 */
             total_minor?: number;
+        };
+        RetailPurchaseOrderRefused: {
+            /** Format: date-time */
+            at: string;
+            /** @description The full name of whoever refused it */
+            by_name?: string;
+            /** @description Why, in the words of whoever refused it */
+            note?: string;
         };
         RetailPurchaseOrderRequest: {
             /**

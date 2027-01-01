@@ -31,9 +31,12 @@ public interface Approvals {
 
     /**
      * Issue #1811: as {@link #markStale}, for a subject the caller changed or cancelled themselves: the audit entry names the
-     * caller, not the maker as the system.
+     * caller, not the maker as the system. Issue #1835: whoever was told that the request waits, and whoever asked, hear once that
+     * it no longer does; the caller, who did it, does not.
+     *
+     * @param path the app route of the record, where the person who asked reads it
      */
-    boolean endAsChanged(String actionType, java.util.UUID subjectId, String note);
+    boolean endAsChanged(String actionType, java.util.UUID subjectId, String note, String path);
 
     /**
      * Issue #918: ends the request of this action still pending on this subject whose expiry has passed as {@code expired}
@@ -55,6 +58,19 @@ public interface Approvals {
      * own action type, for subjects the caller may already read.
      */
     java.util.Map<UUID, UUID> waiting(String actionType, java.util.Collection<UUID> subjectIds);
+
+    /** Issue #1835: as {@link #waiting}, every subject of this action with a request that waits now, for a list that filters on it. */
+    java.util.Set<UUID> waitingSubjects(String actionType);
+
+    /**
+     * Issue #1835: the last answer to the requests of this action on this subject, when it was a refusal and the subject is still
+     * what was refused ({@code subjectVersion}); empty once it was asked for again or changed. For a page that says on the record
+     * who refused it and why, to people who may read the record.
+     */
+    java.util.Optional<Refusal> refused(String actionType, UUID subjectId, int subjectVersion);
+
+    /** @param byName the full name of whoever refused it, or {@code null} when the person is gone */
+    record Refusal(String byName, java.time.Instant at, String note) {}
 
     /**
      * Issue #1811: what the caller may do with a request that waits: exactly the {@code can_decide} and {@code can_cancel} of the

@@ -184,8 +184,26 @@ final class OrdersApi {
                                     + " request waits")
             Boolean approverAvailable,
 
+            @Schema(
+                    description =
+                            "The refusal of the last request to send this order, on one draft order that stands as it was refused;"
+                                    + " gone once it is sent again or changed")
+            Refused refused,
+
             @Schema(description = "Send as If-Match when editing")
             int version) {}
+
+    @Schema(name = "RetailPurchaseOrderRefused")
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Refused(
+            @Schema(description = "The full name of whoever refused it")
+            String byName,
+
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
+            Instant at,
+
+            @Schema(description = "Why, in the words of whoever refused it")
+            String note) {}
 
     @Schema(name = "RetailPurchaseOrderList")
     @JsonInclude(JsonInclude.Include.NON_NULL)

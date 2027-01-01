@@ -23872,6 +23872,10 @@
             },
             "type" : "array"
           },
+          "refused" : {
+            "$ref" : "#/components/schemas/RetailPurchaseOrderRefused",
+            "description" : "The refusal of the last request to send this order, on one draft order that stands as it was refused; gone once it is sent again or changed"
+          },
           "sent_at" : {
             "format" : "date-time",
             "type" : "string"
@@ -24072,6 +24076,23 @@
             "type" : "integer"
           }
         }
+      },
+      "RetailPurchaseOrderRefused" : {
+        "properties" : {
+          "at" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "by_name" : {
+            "description" : "The full name of whoever refused it",
+            "type" : "string"
+          },
+          "note" : {
+            "description" : "Why, in the words of whoever refused it",
+            "type" : "string"
+          }
+        },
+        "required" : [ "at" ]
       },
       "RetailPurchaseOrderRequest" : {
         "properties" : {
@@ -54447,6 +54468,7 @@
     },
     "/api/v1/retail/purchase-orders" : {
       "get" : {
+        "description" : "status is draft, waits_for_approval (a draft whose request waits for a checker, which draft leaves out), sent, partly_received, received or cancelled",
         "operationId" : "listRetailPurchaseOrders",
         "parameters" : [ {
           "in" : "query",

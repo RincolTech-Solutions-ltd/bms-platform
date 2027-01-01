@@ -207,6 +207,37 @@ class ApprovalService implements Approvals {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public Set<UUID> waitingSubjects(String actionType) {
+        return new HashSet<>(jdbc.sql(
+                        "SELECT subject_id FROM approval_requests WHERE action_type = ? AND status = 'pending' AND expires_at > ?")
+                .params(actionType, Timestamp.from(clock.now()))
+                .query(UUID.class)
+                .list());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Refusal> refused(String actionType, UUID subjectId, int subjectVersion) {
+        return jdbc.sql("""
+                        SELECT r.status, r.subject_version, r.decided_at, r.decision_note, u.full_name
+                          FROM approval_requests r LEFT JOIN users u ON u.id = r.decided_by
+                         WHERE r.action_type = ? AND r.subject_id = ? ORDER BY r.requested_at DESC, r.id DESC LIMIT 1
+                        """)
+                .params(actionType, subjectId)
+                .query((rs, n) -> "rejected".equals(rs.getString("status"))
+                                && Integer.valueOf(subjectVersion)
+                                        .equals(rs.getObject("subject_version", Integer.class))
+                        ? Optional.of(new Refusal(
+                                rs.getString("full_name"),
+                                rs.getTimestamp("decided_at").toInstant(),
+                                rs.getString("decision_note")))
+                        : Optional.<Refusal>empty())
+                .optional()
+                .flatMap(r -> r);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public Reader reader(UUID approvalId) {
         Principal principal = CurrentPrincipal.require();
         return find(approvalId)
@@ -217,7 +248,7 @@ class ApprovalService implements Approvals {
                 .orElse(new Reader(false, false, false));
     }
 
-    /** Whether an active member of staff, neither the maker nor in conflict, holds what a checker needs in the request's branch. */
+    /** Whether an active member of staff, neither the maker nor in conflict, holds what a checker needs in the request's branch: as at sign-in, a role given for a closed branch counts for nothing. */
     private boolean somebodyMayDecide(Row r) {
         ApprovalAction action = actions.get(r.actionType());
         if (action == null) {
@@ -235,7 +266,9 @@ class ApprovalService implements Approvals {
                                     FROM user_role_assignments a
                                     JOIN role_permissions rp ON rp.role_key = a.role_key AND rp.permission_key IN (:needed)
                                    WHERE a.tenant_id = u.tenant_id AND a.user_id = u.id AND a.revoked_at IS NULL
-                                     AND (a.branch_id IS NULL OR a.branch_id = CAST(:branch AS uuid))) = :count)
+                                     AND (a.branch_id IS NULL
+                                          OR (a.branch_id = CAST(:branch AS uuid)
+                                              AND EXISTS (SELECT 1 FROM branches b WHERE b.id = a.branch_id AND b.status = 'active')))) = :count)
                         """)
                 .param("excluded", excluded)
                 .param("needed", needed)
@@ -267,16 +300,39 @@ class ApprovalService implements Approvals {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean markStale(String actionType, UUID subjectId, String note) {
-        return endStale(actionType, subjectId, note, false);
+        return !endStale(actionType, subjectId, note, false).isEmpty();
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean endAsChanged(String actionType, UUID subjectId, String note) {
-        return endStale(actionType, subjectId, note, true);
+    public boolean endAsChanged(String actionType, UUID subjectId, String note, String path) {
+        List<Row> ended = endStale(actionType, subjectId, note, true);
+        ended.forEach(r -> tellItEnded(r, path));
+        return !ended.isEmpty();
     }
 
-    private boolean endStale(String actionType, UUID subjectId, String note, boolean byCaller) {
+    /**
+     * Issue #1835: those who were told that the request waits hear that it no longer does, and whoever asked that it was not
+     * answered. Each once, the request being the event; never whoever changed it, who was told on the page.
+     */
+    private void tellItEnded(Row row, String path) {
+        UUID by = CurrentPrincipal.require().userId();
+        String label = action(row.actionType()).label();
+        events.publishEvent(new PushNotice(
+                "core.approval_ended",
+                row.id().toString(),
+                new PushNotice.ToldOf("core.approval_waiting", row.id().toString(), by),
+                Map.of("action_label", label, "path", "/staff/approvals")));
+        if (!row.requestedBy().equals(by)) {
+            events.publishEvent(new PushNotice(
+                    "core.approval_request_ended",
+                    row.id().toString(),
+                    new PushNotice.Users(Set.of(row.requestedBy())),
+                    Map.of("action_label", label, "path", path)));
+        }
+    }
+
+    private List<Row> endStale(String actionType, UUID subjectId, String note, boolean byCaller) {
         List<Row> pending = jdbc.sql(
                         "SELECT " + COLUMNS
                                 + " FROM approval_requests r LEFT JOIN users u ON u.id = r.requested_by"
@@ -304,7 +360,7 @@ class ApprovalService implements Approvals {
                 audit.record(entry, row.requestedBy(), "system");
             }
         }
-        return !pending.isEmpty();
+        return pending;
     }
 
     private static void checkAmount(ActionRequest request) {
@@ -458,7 +514,8 @@ class ApprovalService implements Approvals {
                 throw ApiException.rule("approval_expired", "The request expired and can no longer be approved.");
             case STALE ->
                 throw ApiException.rule(
-                        "subject_changed", "The subject changed since the request; the request is now stale.");
+                        "subject_changed",
+                        "It was changed after approval was asked for, so this request is closed and nothing was done. Ask for approval again.");
         };
     }
 

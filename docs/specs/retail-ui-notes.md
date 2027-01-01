@@ -755,6 +755,9 @@ need `core.settings.manage`. Each page has a breadcrumb and a live search where 
   is refused, taken back or past its expiry, when the page is next read. Whoever may decide it has **Approve or reject** in the bar, which opens that
   request on Approvals, whatever branch is in use; whoever asked has a link to see or cancel it; nobody else is led there. A second Send from a page
   read earlier is refused right above the bar. On Approvals the row of an order has **Open the order**.
+  A refused order says "This order was not approved.", who refused it, on which day and why, above Send, until it is sent again or changed (issue
+  #1835). The list has a chip **Waits for approval** beside Draft, which leaves those orders out. "Add a second administrator" leads whoever may manage staff to Staff.
+  On Goods received "Held, not costed" and the number go under the supplier's name where a phone has no room for a readable part of it.
   On the list of orders the number of items and the expected day are each whole or left out (`parts` of `RecordLine`), never cut.
 - **Receive goods** (`/purchase-orders/$orderId/receive`) and **Receive without an order** (`/goods-received/new`) are one form: the branch or store
   the goods go into (only branches in scope), the quantity of each line (pre-filled with what is still to come), its cost (pre-filled from the order)

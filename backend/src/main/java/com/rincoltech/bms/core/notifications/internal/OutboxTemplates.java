@@ -807,6 +807,17 @@ class OutboxTemplates {
                     new Template(
                             "An approval is waiting for you",
                             "{action_label} is waiting for your decision. Open Approvals to see it.")),
+            // Issue #1835: the request ended because what it was about was changed or cancelled; nobody decided it.
+            Map.entry(
+                    "core.approval_ended",
+                    new Template(
+                            "No approval needed any more",
+                            "{action_label}: what you were asked to approve was changed or cancelled. You have nothing to decide.")),
+            Map.entry(
+                    "core.approval_request_ended",
+                    new Template(
+                            "Your request for approval was closed",
+                            "{action_label}: what you sent for approval was changed or cancelled by someone else. Open it to see.")),
             // Issue #412, ADR-057: the everyday notices. Same lock-screen rule: no customer's name or phone, no amount.
             Map.entry(
                     "retail.order_new",

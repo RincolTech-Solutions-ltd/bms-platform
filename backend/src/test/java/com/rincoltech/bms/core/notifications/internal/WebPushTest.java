@@ -230,7 +230,9 @@ class WebPushTest {
                         "core.approval_policy_weakened",
                         "core.signin_policy_weakened",
                         "retail.transfer_dispatched",
-                        "core.approval_waiting");
+                        "core.approval_waiting",
+                        "core.approval_ended",
+                        "core.approval_request_ended");
         for (String key : OutboxTemplates.keys("push")) {
             Map<String, String> params = new HashMap<>();
             for (String name : OutboxTemplates.placeholders("push", key)) {

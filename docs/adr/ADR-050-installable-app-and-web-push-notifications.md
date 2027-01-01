@@ -135,7 +135,9 @@ protocol), who may be pushed to and how a device belongs to a person, which even
       the administrators, except the person who changed it;
     - a stock transfer sent to a branch with the transfer receipt capability: the holders of `retail.stock.transfer` at the
       destination branch, except the sender;
-    - an approval waiting: the holders of the action's checker permission at the request's branch, except the maker.
+    - an approval waiting: the holders of the action's checker permission at the request's branch, except the maker;
+    - a waiting approval that ended because its subject was changed or cancelled (issue #1835): whoever was told that it waits, and the
+      maker, each once, except the person who changed it.
 11. **A notification says what happened and where to look, nothing more.** The title and body come from a push template per
     key, never carry a name, a phone number, an identity number or an amount (a test fails a template that asks for one), are cut to 80
     and 200 characters, and a tap opens an app route: one leading slash, no scheme, no second slash, else the staff home. The service
