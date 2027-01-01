@@ -14,7 +14,7 @@ import { dayTitle, fitPath, levelsFor, spanOf } from './few-days';
 import { useReportsByLevels, useVisitOrder, useVisitView } from './reports-open';
 import { periodTitle } from './sales-grouped-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, LevelHead, LevelSearch, clearDrillPath, filterByTitle, fittedView, openChildKey, pathFollowsChain, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath, type Fit,
+  ALL_KEY, DayShortcuts, DrillTrail, LevelHead, LevelSearch, notEveryones, clearDrillPath, filterByTitle, fittedView, openChildKey, pathFollowsChain, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath, type Fit,
 } from './drill-ui';
 import {
   addTo, dropFrom, isTime, moveIn, pathOf, readChainOf, readView, selectIn, writeChainOf, writeView,
@@ -239,8 +239,6 @@ export interface TreeKind<L extends string, G extends TreeGroup> {
   plurals: Record<L, string>;
   /** What the amounts are where the page's title does not say it, after the level's name on plain rows: "cash in the shop". */
   amountWords?: string;
-  /** What a list summed on the phone covers, beside the level's name on plain rows. */
-  covers?: ReactNode;
   fetch: (level: L, chain: L[], sel: ListSelection, page: { to?: string; offset?: number }, signal?: AbortSignal) => Promise<Page<G>>;
   /**
    * Issue #816: the groups of a level summed from rows the screen already holds in full (the cash book lists are not paged),
@@ -434,8 +432,7 @@ function LevelList<L extends string, G extends TreeGroup>({ index, sel, parent, 
   return (
     <>
       <LevelHead name={view.plain ? [kind.plurals[level], kind.amountWords].filter(Boolean).join(', ') : undefined}>
-        {view.plain && kind.covers}
-        <Covers of={query.data?.pages[0]?.covers} days={query.data?.pages[0]?.covers && showRange(sel.from ?? '', sel.to ?? '')} />
+        {(!view.plain || notEveryones(query.data?.pages[0]?.covers)) && <Covers of={query.data?.pages[0]?.covers} days={view.plain ? undefined : query.data?.pages[0]?.covers && showRange(sel.from ?? '', sel.to ?? '')} />}
       </LevelHead>
       <Here<L> onHere={shared.onHere} level={level} sel={sel} />
       <LevelPicker<L, G>

@@ -12,11 +12,11 @@ import { useStaff } from '../context';
 import { Covers } from '../covers';
 import { allPlaces } from '../page-scope';
 import { allCashGroup, cashGroups, clockTime, enteredBy, recordsWord, rowsIn, type CashFigures, type CashGroup } from './cash-state';
-import { ImportedBadge, RecordsByShop, type RecordLike } from './cash-ui';
+import { ImportedBadge, RecordsByShop, useReadScope, type RecordLike } from './cash-ui';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { ListGroupBy, type ListExport } from './list-chain';
 import { CASH_NAMES, CASH_ORDER, cashLevelsFor, hasOwnOrder, listUser, readChainOf, writeChainOf, type CashLevel, type CashList } from './list-chain-state';
-import { useReportsByLevels, useVisitOrder } from './reports-open';
+import { useReportShops, useReportsByLevels, useVisitOrder } from './reports-open';
 import { keep, opensOnLevels, opensWide, useAddressReportDays, type ReportDays } from './remembered';
 import { dayName, whenWords } from './sales-days-state';
 import { CASHBOOK_READ } from './permissions';
@@ -107,6 +107,24 @@ export function useCashDays(list: CashList, owing = false): ReportDays {
   };
 }
 
+/** Day by day or the levels, in the address: what the list opens on, and the change of it. */
+function useCashBy(list: CashList, owing: boolean) {
+  const user = listUser(useStaff().me);
+  // Issue #1614: a saved order opens the levels; Still owing (`owing`) keeps its own rule, Largest first unless the levels were chosen (ADR-237).
+  // A link that names a day opens on that day, day by day, whatever was saved or chosen.
+  // Issue #1861: the business's own choice comes before both.
+  const byLevels = useReportsByLevels();
+  const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || (!linkedDay() && (byLevels ? !owing : opensOnLevels(user, list, !owing && hasOwnOrder(user, list)))) ? 'levels' : 'days'));
+  return useAddressText<'days' | 'levels'>('by', opening, (raw) => raw === 'days' || raw === 'levels', true, false, 'days');
+}
+
+/** The shops a cash list is read from: the one chosen at the top, and on the levels of a business that opens by them every shop (issue #1861). */
+export function useCashScope(list: CashList, owing = false): string[] | undefined {
+  const chosen = useReadScope();
+  const [by] = useCashBy(list, owing);
+  return useReportShops(CASHBOOK_READ, by === 'levels').every ? undefined : chosen;
+}
+
 export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   const { query, days, list, what, totalWord, empty, figures, levels = CASH_ORDER, exporting, words, onOpen, parts = [], beside, ownDays = false, report = false, owing = false, tour } = props;
   const { me } = useStaff();
@@ -116,13 +134,10 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
   // The one shop that was read, never the one chosen at the top: a link may name another (Savings to its day's expenses).
   const branchId = props.scope?.length === 1 ? props.scope[0]! : null;
   const known = props.known ?? cashLevelsFor(list, me.is_owner === true, levels);
-  // Issue #1614: a saved order opens the levels; Still owing (`owing`) keeps its own rule, Largest first unless the levels were chosen (ADR-237).
-  // A link that names a day opens on that day, day by day, whatever was saved or chosen.
-  // Issue #1861: the business's own choice comes before both.
   const byLevels = useReportsByLevels();
   const [visitOrder, setVisitOrder] = useVisitOrder(known, levels);
-  const [opening] = useState<'days' | 'levels'>(() => (currentDrill().size > 0 || (!linkedDay() && (byLevels ? !owing : opensOnLevels(user, list, !owing && hasOwnOrder(user, list)))) ? 'levels' : 'days'));
-  const [by, setBy] = useAddressText<'days' | 'levels'>('by', opening, (raw) => raw === 'days' || raw === 'levels', true, false, 'days');
+  const [by, setBy] = useCashBy(list, owing);
+  const { passed } = useReportShops(CASHBOOK_READ, by === 'levels');
   const [on, openDay, closeDay] = useAddressRecord('on');
   const [id, openRecord, closeRecord] = useAddressRecord('record');
   const range = days ? { from: days.from, to: days.to } : {};
@@ -203,7 +218,7 @@ export function CashRecords<T extends RecordLike>(props: CashRecordsProps<T>) {
         {daysButton}
         {failed}
         <RecordsByShop
-          rows={all} empty={empty} what={what} list={list} levels={levels} known={props.known} figures={owing ? { ...figures, amount: figures.owed, owed: undefined } : figures} totalWord={totalWord} range={range} fromTop={report || byLevels} exporting={exporting}
+          rows={all} empty={empty} what={what} list={list} levels={levels} known={props.known} figures={owing ? { ...figures, amount: figures.owed, owed: undefined } : figures} totalWord={totalWord} range={range} fromTop={report || byLevels} oneShop={byLevels ? branchId !== null || passed : undefined} exporting={exporting}
           first={report && !byLevels ? undefined : first} renderRow={(row) => rowOf(row, 'dated')}
         />
       </>

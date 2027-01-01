@@ -1,8 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { Me } from '../../../api/client';
 import { readParam, useAddressValue } from '../../../app/back';
+import { ALL_BRANCHES } from '../../../auth/branch';
 import { useOptionalStaff } from '../context';
-import { capabilityOn } from './permissions';
+import { useCountsEveryShop } from '../covers';
+import { allPlaces } from '../page-scope';
+import { branchesWhere, capabilityOn } from './permissions';
 
 // How a business's dated reports open (issue #1861, ADR-259): its own choice, kept with its settings and told to every phone in /me, so it
 // is in hand with no internet too. By the levels, every dated report opens at its first level over every day, for everyone, whatever a phone
@@ -18,6 +21,27 @@ export function useReportsByLevels(): boolean {
   const staff = useOptionalStaff();
   const [on] = useState(() => staff !== null && opensByLevels(staff.me));
   return on;
+}
+
+/** Which shops a report reads (`reads`: its permission), by the business's choice. */
+export interface ReportShops {
+  /** Every shop the person may see, whichever is chosen at the top: the shops are the first step. */
+  every: boolean;
+  /** The step of the shops is passed over: the person may see one. */
+  passed: boolean;
+}
+
+/**
+ * On the levels (`on`) the shops come first with the totals of all of them, also while one shop is chosen at the top, for whoever may see
+ * more than one; the place of the picker then says so, for the choice up there counts nothing here. Day by day follows the choice again.
+ */
+export function useReportShops(reads: string, on: boolean): ReportShops {
+  const staff = useOptionalStaff();
+  const levels = useReportsByLevels() && on;
+  const several = staff !== null && branchesWhere(staff.me, reads).length > 1;
+  const every = levels && several;
+  useCountsEveryShop(every && staff !== null && staff.branch !== ALL_BRANCHES ? allPlaces(staff.me, reads) : null);
+  return { every, passed: levels && !several };
 }
 
 const ORDER = 'order';

@@ -10,7 +10,7 @@ import {
   type ChainLevel, type ChainList, type OpenGroups, type Selection,
 } from './sales-chain-state';
 import {
-  ALL_KEY, DayShortcuts, DrillTrail, LevelHead, LevelSearch, clearDrillPath, filterByTitle, fittedView, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath, type Fit,
+  ALL_KEY, DayShortcuts, DrillTrail, LevelHead, LevelSearch, notEveryones, clearDrillPath, filterByTitle, fittedView, pathUsesLevels, readDrillPath, useDrillOpen, useMissingChoice, writeDrillPath, type Fit,
 } from './drill-ui';
 import { fitPath, levelsFor, spanOf } from './few-days';
 import { useReportsByLevels, useVisitOrder } from './reports-open';
@@ -454,7 +454,7 @@ function LevelList({ index, sel, parent, root, empty, above, ...shared }: Shared
   return (
     <>
       {place}
-      <LevelHead name={view.plain ? LEVEL_PLURALS[level] : undefined}><Covers of={query.data?.pages[0]?.covers} days={showRange(sel.from ?? '', sel.to ?? '')} /></LevelHead>
+      <LevelHead name={view.plain ? LEVEL_PLURALS[level] : undefined}>{(!view.plain || notEveryones(query.data?.pages[0]?.covers)) && <Covers of={query.data?.pages[0]?.covers} days={view.plain ? undefined : showRange(sel.from ?? '', sel.to ?? '')} />}</LevelHead>
       <LevelPicker
         level={level} items={items} sel={sel} parent={parent} query={query} view={view}
         levelTotal={levelTotal} profitView={profitView} marginSort={marginSort} above={above} allGroup={allGroup} offersAll={offersAll} few={!chain.includes('year') && !chain.includes('month')}

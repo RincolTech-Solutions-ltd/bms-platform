@@ -17,7 +17,7 @@ import { Covers } from '../covers';
 import { type FiguresCover } from '../covers-words';
 import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
-import { CashRecords, useCashDays } from './cash-records';
+import { CashRecords, useCashDays, useCashScope } from './cash-records';
 import { DateField, Saved, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
 import { amountOrNull, recordsWord, voidLandsOn, voidOffered, type CashFigures } from './cash-state';
 import type { ReportDays } from './remembered';
@@ -400,6 +400,7 @@ function ExpenseTree({ days, scope, list, report, onVoided }: { days: ReportDays
 
 export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => void }) {
   const pickerScope = useReadScope();
+  const readScope = useCashScope('expenses');
   const chosen = pickerScope?.[0] ?? '';
   // Issue #1001: Savings links here with ?day=YYYY-MM-DD&branch=<shop> to show that shop's expenses for that day. The link's shop stands
   // until the person chooses at the top; it is then taken out of the address, so Back from a record keeps the choice.
@@ -409,7 +410,7 @@ export function ExpenseRecords({ onVoided }: { onVoided?: (message: string) => v
   useEffect(() => {
     if (follows) setLinked('');
   });
-  const scope = follows ? pickerScope : [linked];
+  const scope = follows ? readScope : [linked];
   const days = useCashDays('expenses');
   return (
     <section aria-label="Expense records" data-tour="expense-records">
@@ -569,11 +570,14 @@ export type ReportView = 'days' | 'totals';
 const VIEWS: readonly ReportView[] = ['days', 'totals'];
 
 export function ExpensesReportScreen() {
-  const scope = useReadScope();
+  const chosen = useReadScope();
+  const everyShop = useCashScope('expensesReport');
   const days = useCashDays('expensesReport');
   const byLevels = useReportsByLevels();
   // The view is in the address (issue #1075, ADR-159), so Back from a record, or a reload, keeps it.
   const [view, setView] = useAddressText<ReportView>('view', 'days', (raw) => VIEWS.includes(raw as ReportView));
+  // The levels start at the shops; the totals are of the shop chosen at the top.
+  const scope = view === 'days' ? everyShop : chosen;
   const [by, setBy] = useState<ReportGroup>('category');
   const { show, toast } = useToast();
   const report = useQuery({

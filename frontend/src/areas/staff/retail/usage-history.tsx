@@ -4,7 +4,7 @@ import { createLazyRoute } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 import { businessToday, lastDays, retail, type EntryDistance, type StockMovement, type UsageLevel, type UsageSummaryGroup } from '../../../api/retail';
 import { ListChain, ListGroupBy, ViewSwitch, timeTitle, useListView, type TreeKind } from './list-chain';
-import { useReportsByLevels } from './reports-open';
+import { useReportShops, useReportsByLevels } from './reports-open';
 import { USAGE_NAMES, USAGE_ORDER, USAGE_PLURALS, listUser, withoutShop, type ListSelection } from './list-chain-state';
 import { PageDays } from '../../../app/ui/ReportHead';
 import { SearchBox } from '../../../app/ui/SearchBox';
@@ -187,20 +187,23 @@ export function UsageHistoryPage() {
   const kindWord = KINDS.find((k) => k.kind === kind)?.word;
   const unknownBranch = useBranchFromAddress(askedBranch, go, '/staff/retail/usage-history', { from, to, ...(kindWord ? { kind: kindWord } : {}) });
   const { me } = useStaff();
-  const { all, branchId } = useBranchView();
+  const top = useBranchView();
   const nameOf = useBranchName();
   const itemBox = useLiveSearch();
   const itemSearch = itemBox.term;
   const [productId, setProductId] = useState('');
   useEffect(() => setProductId(''), [itemSearch]);
   const products = useQuery({ queryKey: ['retail', 'products', 'all', itemSearch], queryFn: ({ signal }) => retail.listProducts({ query: itemSearch, signal }), enabled: itemSearch !== '', placeholderData: keepPreviousData });
-  const branch = all ? undefined : (branchId ?? undefined);
-  const ready = (all || branchId !== null) && from <= to;
   // Issue #816: Flat list as it always was, or Grouped with the server's totals; issue #1139: shop, year, month, day, then
   // category and item, as All sales opens, the shop left out when one is chosen at the top of the page.
   const view = useListView<UsageLevel>(listUser(me), 'usage', USAGE_ORDER);
-  const shown = withoutShop([...USAGE_ORDER], branch !== undefined);
   const grouped = view.view === 'grouped' && kind === undefined;
+  // Issue #1861: on the levels the shops are the first step, whichever is chosen at the top; a link that names a shop keeps to it.
+  const shops = useReportShops('retail.stock.read', grouped && askedBranch === undefined);
+  const all = top.all || shops.every;
+  const branch = all ? undefined : (top.branchId ?? undefined);
+  const ready = (all || branch !== undefined) && from <= to;
+  const shown = withoutShop([...USAGE_ORDER], branch !== undefined || shops.passed);
   // Only the level on screen: the explanation, the item search and the flat list are behind one small icon.
   const plain = view.plain && grouped;
   const page = useInfiniteQuery({

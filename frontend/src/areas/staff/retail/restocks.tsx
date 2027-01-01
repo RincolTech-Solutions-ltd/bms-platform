@@ -11,7 +11,7 @@ import { PeriodButton, shortRange } from '../../../app/ui/ReportHead';
 import { Covers } from '../covers';
 import { useAddressText } from '../../../app/back';
 import { useAddressReportDays } from './remembered';
-import { useReportsByLevels } from './reports-open';
+import { useReportShops, useReportsByLevels } from './reports-open';
 import { useCrumbLabel } from '../../../components/breadcrumbs';
 import { useEffect, useRef, useState } from 'react';
 import { businessToday, retail, type Purchase, type PurchasesSummary } from '../../../api/retail';
@@ -229,9 +229,12 @@ export function RestocksPage() {
   const kept = list.chain.filter((l) => variants || l !== 'variant');
   // Issue #1139: with one shop chosen at the top of the page the shop level would be a single row: it is left out, and the
   // groups are that shop's (as the grouped stock list does).
-  const { branchId } = useBranchView();
+  const chosenShop = useBranchView().branchId;
+  // Issue #1861: on the levels the shops are the first step, whichever is chosen at the top.
+  const shops = useReportShops(PURCHASE_CREATE, list.view === 'grouped');
+  const branchId = shops.every ? null : chosenShop;
   const chosen = kept.length > 0 ? kept : [...PURCHASE_ORDER];
-  const chained = { ...list, chain: withoutShop(chosen, branchId !== null) };
+  const chained = { ...list, chain: withoutShop(chosen, branchId !== null || shops.passed) };
   const grouped = list.view === 'grouped';
   const range = { from, to, ...(branchId ? { branchId } : {}) };
   const only = status === 'all' ? undefined : status;

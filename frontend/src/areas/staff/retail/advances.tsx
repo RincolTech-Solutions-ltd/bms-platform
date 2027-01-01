@@ -12,7 +12,7 @@ import { Card, ListRow, RowList } from '../../../app/ui/ListRow';
 import { shortRange } from '../../../app/ui/ReportHead';
 import { useBusinessToday } from '../../../app/ui/useBusinessToday';
 import { businessToday, retail, type Advance, type AdvanceReport, type Repayment, type RepaymentListed } from '../../../api/retail';
-import { REPAYMENT_ORDER } from './list-chain-state';
+import { REPAYMENT_BY_SHOP, REPAYMENT_ORDER } from './list-chain-state';
 import { useReportsByLevels } from './reports-open';
 import { Covers } from '../covers';
 import { asOf } from '../covers-words';
@@ -20,7 +20,7 @@ import { useOnTime } from '../../../app/ui/useOnTime';
 import { useStaff } from '../context';
 import { amountOrNull, dateFields, enteredBy, voidOffered } from './cash-state';
 import { cashExport, DateField, ImportedBadge, Saved, VoidRow, useEntryDate, useLeftBox, useLeave, useMayVoid, useReadScope, useSavedFor } from './cash-ui';
-import { CashRecords, useCashDays, usePlace } from './cash-records';
+import { CashRecords, useCashDays, useCashScope, usePlace } from './cash-records';
 import { DrillTrail, useMissingChoice } from './drill-ui';
 import { dayName } from './sales-days-state';
 import { keepSent, sentAs } from '../../../api/sent-keys';
@@ -377,7 +377,8 @@ const methodWords = (method: string | undefined): string => MONEY_WAYS.find((m) 
  * and the month under Group by; voided ones counted apart. Each opens its advance.
  */
 export function RepaymentList({ onOpen }: { onOpen: (id: string) => void }) {
-  const scope = useReadScope();
+  const scope = useCashScope('repayments');
+  const byLevels = useReportsByLevels();
   const days = useCashDays('repayments');
   const query = useQuery({
     queryKey: ['retail', 'repayments', scope, days.from, days.to],
@@ -393,7 +394,8 @@ export function RepaymentList({ onOpen }: { onOpen: (id: string) => void }) {
       what="repayment"
       totalWord="Repaid"
       empty="Nothing repaid in these days."
-      levels={REPAYMENT_ORDER}
+      // Issue #1861: by the levels the shops come first here too.
+      levels={byLevels ? REPAYMENT_BY_SHOP : REPAYMENT_ORDER}
       // Issue #1317 (ADR-196): the repayments of the shop, days and person on screen.
       exporting={cashExport('retail.export.repayments', 'the repayments on screen', scope)}
       figures={{ amount: (r) => r.amount_minor, person: (r) => ({ id: r.party_id, name: r.party_name }) }}
@@ -409,18 +411,17 @@ export function owingOutside(owing: readonly Advance[], range: { from: string; t
 }
 
 /** Every advance with a balance, whatever its day, so a debt is never hidden by the days (issue #1139). */
-function useOwing(enabled = true) {
-  const scope = useReadScope();
+function useOwing(scope: string[] | undefined, enabled = true) {
   return useQuery({ queryKey: ['retail', 'advances', scope, true, undefined, undefined], queryFn: () => retail.listAdvances({ branchIds: scope, openOnly: true }), enabled });
 }
 
 const advanceFigures = { amount: (a: Advance) => a.principal_minor, owed: (a: Advance) => a.balance_minor };
 
 function StillOwing({ onOpen }: { onOpen: (id: string) => void }) {
-  const scope = useReadScope();
+  const scope = useCashScope('advances', true);
   return (
     <CashRecords
-      query={useOwing()}
+      query={useOwing(scope)}
       list="advances"
       scope={scope}
       what="advance"
@@ -436,7 +437,7 @@ function StillOwing({ onOpen }: { onOpen: (id: string) => void }) {
 }
 
 export function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void; onOwing: () => void }) {
-  const scope = useReadScope();
+  const scope = useCashScope('advances');
   const days = useCashDays('advances');
   const query = useQuery({
     queryKey: ['retail', 'advances', scope, false, days.from, days.to],
@@ -445,7 +446,7 @@ export function AllAdvances({ onOpen, onOwing }: { onOpen: (id: string) => void;
   // The advances outside the days that still owe are said in one row, so the money owed is never quietly left out of what the list
   // shows (the same request as Still owing, so switching to it is instant). The row never just goes missing: it says it is checking,
   // or that it could not.
-  const owing = useOwing();
+  const owing = useOwing(scope);
   const outside = owingOutside(owing.data ?? [], days);
   // Every day holds them all: there is nothing to check outside it.
   const every = days.from === '' && days.to >= businessToday();
@@ -661,7 +662,7 @@ function Outstanding({ onOpen }: { onOpen: (id: string) => void }) {
   const report = useQuery({ queryKey: ['retail', 'advances-report', scope], queryFn: () => retail.advancesReport({ branchIds: scope }) });
   const [who, openWho, closeWho] = useAddressRecord('who');
   const place = usePlace(who ?? '');
-  const advances = useOwing(who !== null);
+  const advances = useOwing(scope, who !== null);
   const contactOf = usePartyContact();
   const person = who === null ? undefined : report.data?.items?.find((p) => p.party_id === who);
   useMissingChoice(who !== null && !person, { settled: report.data !== undefined && !report.isFetching, fetchNextPage: () => undefined }, closeWho);

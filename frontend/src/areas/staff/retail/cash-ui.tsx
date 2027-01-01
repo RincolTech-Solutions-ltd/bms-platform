@@ -344,7 +344,7 @@ export function cashExport(key: string, what: string, scope: string[] | undefine
  * summed from the very rows the list holds (the cash book lists are not paged); voided records are counted apart. Each record is
  * one row, drawn by `renderRow`, that opens it (CashRecords, issue #1513).
  */
-export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderRow, list, levels = CASH_ORDER, known, figures = {}, totalWord, range, fromTop = false, exporting, first }: {
+export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderRow, list, levels = CASH_ORDER, known, figures = {}, totalWord, range, fromTop = false, oneShop, exporting, first }: {
   rows: T[];
   empty: string;
   what: string;
@@ -366,6 +366,8 @@ export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderR
    * instead of opening the newest records.
    */
   fromTop?: boolean;
+  /** The records are of one shop, so its step is left out; absent, the shop chosen at the top says it. */
+  oneShop?: boolean;
   /** Issue #1243 (ADR-196): the list's Export, fed the level and selection on screen. */
   exporting?: ListExport<CashLevel>;
   /** The list's own way of listing, the first choice of Group by (Day by day, issue #1513). */
@@ -384,23 +386,22 @@ export function RecordsByShop<T extends RecordLike>({ rows, empty, what, renderR
   const setChain = plain ? setVisitOrder : setKept;
   // With one shop chosen at the top of the page the shop level would be a single row: it is left out (as All sales does).
   const { branchId } = useBranchView();
-  const shown = withoutShop(chain, branchId !== null);
+  const one = oneShop ?? branchId !== null;
+  const shown = withoutShop(chain, one);
   const within: ListSelection = { ...(range?.from ? { from: range.from } : {}), ...(range?.to ? { to: range.to } : {}) };
   if (rowsIn(rows, within).length === 0) return <p className="empty-state">{empty}</p>;
   // Its own component keyed by the newest records' path, so a list that first gets records, gets a newer month or a new period
   // opens its newest groups again instead of keeping the paths of rows no longer there. A report opened from the top keeps
   // its place across new records (the address and the remembered place hold it), and starts again with a new period.
   const newest = `${shown.join(',')}|${fromTop ? `top:${within.from ?? ''}:${within.to ?? ''}` : [...startOpen(rows, shown, figures, shopName, within).keys()].at(-1)}`;
-  return <RecordsTree key={newest} rows={rows} empty={empty} what={what} renderRow={renderRow} list={list} chain={chain} levels={shown} usual={levels} offered={offered} onChain={setChain} figures={figures} totalWord={totalWord} within={within} fromTop={fromTop} exporting={exporting} first={first} />;
+  return <RecordsTree key={newest} rows={rows} empty={empty} what={what} renderRow={renderRow} list={list} chain={chain} levels={shown} usual={levels} offered={offered} onChain={setChain} figures={figures} totalWord={totalWord} within={within} fromTop={fromTop} oneShop={one} exporting={exporting} first={first} />;
 }
 
-function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, list, chain, levels, usual, offered, onChain, figures, totalWord, within, fromTop, exporting, first }: Parameters<typeof RecordsByShop<T>>[0] & {
+function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, list, chain, levels, usual, offered, onChain, figures, totalWord, within, fromTop, oneShop, exporting, first }: Parameters<typeof RecordsByShop<T>>[0] & {
   chain: CashLevel[]; levels: readonly CashLevel[]; usual: readonly CashLevel[]; offered: readonly CashLevel[]; onChain: (next: CashLevel[]) => void; figures: CashFigures<T>; within: ListSelection;
 }) {
   const { me } = useStaff();
   const shopName = useBranchName();
-  // One shop chosen at the top: the shop level is neither drawn nor listed in Group by (it stays in the stored order).
-  const oneShop = useBranchView().branchId !== null;
   // Issue #1075: a path in the address (a reload, Back from a record) opens again only while it still names groups of these rows.
   const namesRows = (open: OpenGroups) => {
     let sel: ListSelection = within;
@@ -437,7 +438,7 @@ function RecordsTree<T extends RecordLike>({ rows, empty, what, renderRow, list,
     <>
     {/* Group by on the period's days line (issue #1142; issue #1159: a small icon opening a sheet): a new order is stored and closes everything (useListView), and the parent's new
         key draws a fresh tree that opens at the start of that order. */}
-    <ListGroupBy chain={chain} order={offered} usual={usual} names={CASH_NAMES} hidden={oneShop ? ['branch'] : []} first={first} onChange={(next) => { view.setChain(next); onChain(next); }} />
+    <ListGroupBy chain={chain} order={offered} usual={usual} names={CASH_NAMES} /* One shop: its level is neither drawn nor listed in Group by (it stays in the stored order). */ hidden={oneShop ? ['branch'] : []} first={first} onChange={(next) => { view.setChain(next); onChain(next); }} />
     <ListChain<CashLevel, CashGroup>
       exporting={exporting}
       kind={kind} filterKey={list} chain={[...levels]} enabled view={view} rootLabel="All records" range={within}

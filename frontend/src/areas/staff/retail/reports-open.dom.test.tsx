@@ -273,6 +273,17 @@ describe('a business that opens its reports by shop, year, month and day (issue 
     expect((await rows())[1]).toMatch(/^2026/);
   });
 
+  it('goes through the same steps by profit, with the profit on each row', async () => {
+    show(<AllSales />, '/staff/retail/sales?view=profit');
+    for (const next of [/^Test Shop One/, /^2026/, /^October/, /^Test Seller One/, /^Thu 22 Oct/, /^Test Cables/]) {
+      const row = await screen.findByRole('button', { name: next });
+      await waitFor(() => expect(row.textContent).toContain('UGX 1,200'));
+      fireEvent.click(row);
+      await waitFor(() => expect(trail()?.textContent).toMatch(new RegExp(next.source.slice(1))));
+    }
+    expect((await rows()).at(-1)).toMatch(/^Test Cable\b.*UGX 1,200/);
+  });
+
   it('ends on one row for each sale, which opens the sale, with no other button on it', async () => {
     show(<AllSales />, '/staff/retail/sales', me, ALL_BRANCHES);
     for (const next of [/^Test Shop One/, /^2026/, /^October/, /^Test Seller One/, /^Thu 22 Oct/, /^Test Cables/, /^Test Cable\b/]) {
@@ -287,17 +298,6 @@ describe('a business that opens its reports by shop, year, month and day (issue 
     const go = vi.spyOn(lastRouter as { navigate: () => Promise<void> }, 'navigate').mockResolvedValue(undefined);
     fireEvent.click(sales[0]!);
     expect(go).toHaveBeenCalledWith({ to: '/staff/retail/sales/$saleId', params: { saleId: 's1' } });
-  });
-
-  it('goes through the same steps by profit, with the profit on each row', async () => {
-    show(<AllSales />, '/staff/retail/sales?view=profit');
-    for (const next of [/^Test Shop One/, /^2026/, /^October/, /^Test Seller One/, /^Thu 22 Oct/, /^Test Cables/]) {
-      const row = await screen.findByRole('button', { name: next });
-      await waitFor(() => expect(row.textContent).toContain('UGX 1,200'));
-      fireEvent.click(row);
-      await waitFor(() => expect(trail()?.textContent).toMatch(new RegExp(next.source.slice(1))));
-    }
-    expect((await rows()).at(-1)).toMatch(/^Test Cable\b.*UGX 1,200/);
   });
 
   it('counts the shop chosen at the top again in Day by day', async () => {

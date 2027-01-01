@@ -22,17 +22,22 @@ How the reports of a business open is not a habit of one phone. It is how that b
 2. **Every phone learns of it in `/me`**, as the name `reports_by_levels` among the retail capabilities. `/me` is what the app keeps for
    offline use, so the choice is there with no internet. It is no right: `accessOf` leaves it out, so switching it throws no saved copy away.
 3. **With `levels`, every dated report opens at its first level, over every day, for everyone:** All sales, Credit sales, Expenses, the
-   Expenses report, Shop savings, Banking, Cash withdrawals, Advances, Repayments, Past purchases, Past usage and damage, and the Cash book. With one
-   shop chosen at the top the shops are left out, as before. The cash lists no longer open at the newest month. The Cash book opens over
+   Expenses report, Shop savings, Banking, Cash withdrawals, Advances, Repayments, Past purchases, Past usage and damage, and the Cash book. The
+   first level is the shops for whoever may see more than one, with the totals of all of them, also while one shop is chosen at the top; the
+   picker at the top then says every shop, because that is what is counted. Only a person who can see one shop starts at the years. Repayments
+   start at the shops too, then the person, the year and the month. The choice at the top counts again on Day by day. The cash lists no longer open at the newest month. The Cash book opens over
    the last 12 months, the most the server gives in one answer (366 days).
 4. **The business's choice comes before anything kept on a phone.** A view, an order of levels, a choice of days and a remembered place
    stored before are neither read nor written. What a person changes (Day by day, another order, other days, the flat list) is for that visit: it is in
    the address (`by`, `order`, `days`, `as`), so Back and a reload find it, and opening the report again starts at the business's choice.
 5. **A link that names a day opens that day**, and a link to one customer or person opens them, as before.
 6. **Only the level is on the screen.** A row is a name and one amount; the counts, what was voided and what came from the old app are in the
-   records below. Over the rows stand the level's name and what the figures cover (rule 54). The days button is left out while every day
+   records below. Over the rows stands the level's name. Shops and days are said there only when the person
+   narrowed them, or when the figures are not everybody's (own sales, some of the shops); the path walked and the picker say the rest of what rule 54
+   asks. The days button is left out while every day
    is shown, because the years and the months are that choice, and comes back with Day by day or with other days. Sales or Profit, the item
-   search of Past usage and the buyer search of Credit sales are behind the page's small buttons. A row whose amount the reader may not see keeps its count.
+   search of Past usage and the buyer search of Credit sales are behind the page's small buttons on the title's row, where Day by day is too. The last level of All sales is one row for each sale: when,
+   quantity and price, how it was paid and the amount. Tapping it opens the sale, where Return goods is for whoever may do it. A row whose amount the reader may not see keeps its count.
 7. **A business that leaves it at `days` sees no change.** The amendment of issue #1614 goes on for it.
 
 ## Consequences
@@ -41,6 +46,8 @@ How the reports of a business open is not a habit of one phone. It is how that b
 - A person in such a business who likes the days better taps Day by day at each visit. That is the price of one way for the whole business.
 - The newest year, month and day stay first. The old app listed January first.
 - The Cash book on the levels reads a year of days where it read one. It is one answer, and the days older than that are behind the days button.
-- Daily profit, the Banking report, Sales analysis, Margins, Credit control, the Orders report, Stock health and Controls have no levels of shop,
+- Daily profit opens as before. Its server answer is a row for each day and shop over at most 366 days, so years of it need the server to
+  add up by shop, year and month, as All sales does. Until then All sales with Profit chosen gives the profit on each row of the same steps.
+- The Banking report, Sales analysis, Margins, Credit control, the Orders report, Stock health and Controls have no levels of shop,
   year and month, so they open as before. Business evaluation already goes from the year down.
 - To undo it for a business, choose Day by day on the same card.

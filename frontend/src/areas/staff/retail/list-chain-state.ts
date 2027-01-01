@@ -99,6 +99,8 @@ export const cashLevelsFor = (list: CashList, owner: boolean, usual: readonly Ca
   (owner && CASH_PERSON_LISTS.includes(list) ? CASH_PERSON_LEVELS : usual);
 /** Issue #1277 (gap 8): every repayment of the advances, by the person who repaid, then the year and the month. */
 export const REPAYMENT_ORDER: readonly CashLevel[] = ['person', 'year', 'month'];
+/** The same with the shops first, where the business opens its reports by the levels (issue #1861). */
+export const REPAYMENT_BY_SHOP: readonly CashLevel[] = ['branch', ...REPAYMENT_ORDER];
 export const EXPENSE_ORDER: readonly CashLevel[] = ['branch', 'year', 'month', 'category', 'day'];
 /** Every level an expense list offers in its Group by, the item last (it is not in the usual order). */
 export const EXPENSE_LEVELS: readonly CashLevel[] = [...EXPENSE_ORDER, 'item'];
