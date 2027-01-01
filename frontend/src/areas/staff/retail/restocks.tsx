@@ -286,8 +286,8 @@ export function RestocksPage() {
       {/* Issue #1321 (ADR-196): the days, shop and status on screen, every purchase and line. */}
       <ExportButton exportKey="retail.export.restocks" what="the purchases on screen" params={{ branch_id: branchId ? [branchId] : undefined, from, to, status: only }} />
       {/* Issue #1873: one button with words beside the days, By shop (By year with one shop) on the days and By day on the steps, one tap
-          each way; on the steps it stays, so the way back is there with nothing in the days chosen. */}
-      {(!(none && status === 'all') || steps) && <ReportTool><DaysOrSteps days={!steps} first={firstStep} onChange={choose} /></ReportTool>}
+          each way. It stays with nothing bought in the days chosen: the steps count every day, and on them it is the way back. */}
+      <ReportTool><DaysOrSteps days={!steps} first={firstStep} onChange={choose} /></ReportTool>
       {/* The list or its groups, which purchases, and the Group by order are in the one sheet of the small Show and group icon. On the
           steps the order is not changed there: the sheet is Show, for which purchases and the flat list have no other place. */}
       {(!(none && status === 'all') || steps) && <ListGroupBy

@@ -895,9 +895,9 @@ export function AllSales() {
   const daysOrSteps = <DaysOrSteps days={daily} first={LEVEL_NAMES[firstStep].toLowerCase()} onChange={(steps) => (steps ? setLevels(stepsOrder) : showDays())} />;
   const cashOrProfit = offerProfit && <ReportViewSwitch view={view} onChange={(next) => setView(next)} />;
   // With nothing sold there is nothing to group and no profit to see, so the words that say so stand near the top. A way of paying keeps
-  // both, for the other ways may have sales, and the steps keep their button: it is the way back to the days.
+  // both, for the other ways may have sales. The button stays either way: the steps count every day, not only the days chosen here
+  // (review 2 of #1880), and on the steps it is the way back.
   const bare = nothing && method === '';
-  const grouping = !(bare && daily) && daysOrSteps;
   const sorting = view === 'profit' && by === 'levels' && <MarginSortSwitch sort={marginSort} onChange={setMarginSort} />;
   const filters = (
     <>
@@ -938,12 +938,12 @@ export function AllSales() {
   const head = !(open && !router) && (
     <>
       {!(plain && from === '' && days.to === '') && <PeriodButton from={from} to={to} named={picked} openStart tour="sales-range" onChange={(range, name) => { setPicked(name); setRange(range, name); }} />}
-      {(!phone || plain) && grouping}
+      {(!phone || plain) && daysOrSteps}
       <ListFilter tour="sales-filters" on={on} done="Show the sales" onClear={clear}>{plain && !bare && cashOrProfit}{sorting}{!bare && groupBy}{filters}</ListFilter>
       {(!phone || plain) && <ReportToolsSlot />}
     </>
   );
-  const switches = <>{!bare && !plain && cashOrProfit}{phone && !plain && grouping}</>;
+  const switches = <>{!bare && !plain && cashOrProfit}{phone && !plain && daysOrSteps}</>;
   // What emptied the list has its way out in the list's place: the search, else the item or the shop.
   const none = search.term ? <NoResults term={search.term} onClear={search.clear} noun="sales" />
     : itemFilter || shopName || sellerId ? <EmptyState text="No sales with this filter in these days." action={{ label: 'Clear the filter', onClick: clear }} /> : undefined;

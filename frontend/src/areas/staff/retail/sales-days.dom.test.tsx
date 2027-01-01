@@ -167,6 +167,8 @@ describe('All sales day by day (issue #1509)', () => {
     expect(screen.queryByRole('radiogroup')).toBeNull();
     expect(screen.queryByRole('radio', { name: 'Profit' })).toBeNull();
     expect(screen.getByRole('button', { name: /^Days: / })).toBeTruthy();
+    // The steps count every day, so they stay one tap away on a morning before the first sale (review 2 of #1880).
+    expect(screen.getByRole('button', { name: /^By (shop|year): / })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'See every day' }));
     await waitFor(() => expect(asked('method').at(-1)?.from).toBeUndefined());
   });

@@ -112,7 +112,7 @@ export function ReportViewSwitch({ view, onChange }: { view: ReportView; onChang
  */
 export function DaysOrSteps({ days, first = 'shop', onChange }: { /** The days are on screen. */ days: boolean; first?: string; onChange: (steps: boolean) => void }) {
   // The name starts with the words on the button and says what the tap does (review of #1880).
-  const name = days ? `By ${first}: see totals by ${first === 'year' ? 'year and month' : `${first}, year and month`}` : 'By day: see the list day by day again';
+  const name = days ? `By ${first}: see totals by ${first === 'year' || first === 'month' ? 'year and month' : `${first}, year and month`}` : 'By day: see the list day by day again';
   return (
     <button type="button" className="btn-ghost pick-menu" data-tour="days-or-steps" aria-label={name} onClick={() => onChange(days)}>
       <span>{days ? `By ${first}` : 'By day'}</span>
