@@ -4,7 +4,7 @@ import { businessToday, businessZone, daysBefore, showDayMonth } from '../api/bu
 import type { Connectivity } from './connectivity';
 import type { OfflineStore } from './store';
 import { newerRead } from './read-order';
-import { CATEGORIES_KEY, saysMore, searchedStock, stockAsk, unfilteredKey, type Whole } from './whole-stock';
+import { CATEGORIES_KEY, saysMore, searchedStock, stockAsk, unfilteredKey, type Whole } from './stock-lists';
 
 // Reading offline (issue #763, ADR-116, building on ADR-067): the figures last loaded on the screens a shop reads every day
 // are kept in the device store beside the catalogue copy, per business host and person, so the app opened with no network

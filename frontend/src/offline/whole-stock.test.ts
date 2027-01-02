@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AllBranchesStock, StockRow } from '../api/retail';
-import { madeFrom, rowOf, saysMore, searchedStock, stockAsk, unfilteredKey, wholeShop, withNewer, type StockAsk } from './whole-stock';
+import { saysMore, searchedStock, stockAsk, unfilteredKey, type StockAsk } from './stock-lists';
+import { madeFrom, rowOf, wholeShop, withNewer } from './whole-stock';
 
 // Issue #1391 (ADR-262): the rules by which every stock list is made from one. Every name and amount is made up.
 

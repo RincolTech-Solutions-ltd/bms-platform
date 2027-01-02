@@ -20,7 +20,8 @@ import { keepsPriceLists, listToRead, listsFor, savedPriceOf, withKeptPrices, wi
 import { followReads, nextStep, readAgain } from './read-order';
 import { accessOf, followConnectivity, forgetInMemory, keepReads, keptUnderOlderForm, rereadUnderNewRights, restore, usable, type ReadKeeper } from './read-cache';
 import { answerFromWhole, readInBackground } from './stock-on-phone';
-import { unfilteredKey, wholeShop } from './whole-stock';
+import { unfilteredKey } from './stock-lists';
+import { wholeShop } from './whole-stock';
 import { deviceStore, scopeOf, type Catalogue, type OfflineStore } from './store';
 import { SyncEngine, browserTabLock, type SyncDeps, type SyncSnapshot } from './sync-engine';
 

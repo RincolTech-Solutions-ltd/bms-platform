@@ -8,7 +8,7 @@ import { READ_CACHE_MAX_BYTES, entryOf, forgetInMemory, keepReads, restore, isSa
 import { STOCK_AGE_MS, STOCK_STARTS_AFTER_MS, answerFromWhole, readInBackground } from './stock-on-phone';
 import { memoryStore } from './store';
 import { testConnectivity } from './test-kit';
-import { CATEGORIES_KEY, unfilteredKey } from './whole-stock';
+import { CATEGORIES_KEY, unfilteredKey } from './stock-lists';
 
 // Issue #1391 (ADR-262): the whole stock list read in the background, put right, kept in its own record, and answered from. Made-up data.
 

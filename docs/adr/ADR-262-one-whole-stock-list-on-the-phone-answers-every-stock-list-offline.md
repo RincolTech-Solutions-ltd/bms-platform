@@ -62,6 +62,8 @@ shop's list (several times the size for the same figures), and the quantities in
 about 2 ms at 1,500 items and 7 ms at 5,000, and reading it back 3 ms and 15 ms, measured on a laptop in Node with the same way of copying as the
 browser's store; a cheap phone is several times slower. Both happen away from the first screen.
 
-**Watch for:** a new filter on the stock lists must be added to `stockAsk` and `madeFrom` (`offline/whole-stock.ts`), or it says offline that it is not on
-the phone. Two tabs of one person write the same record, and the last one stands. Only a person whose phone keeps reads (ADR-116) has the list: who may
+**Watch for:** a new filter on the stock lists must be added to `stockAsk` (`offline/stock-lists.ts`) and `madeFrom` (`offline/whole-stock.ts`), or it says offline that it is not on
+the phone. `offline/read-cache.ts` is in the script the app starts with, so it imports the keys
+of the stock lists from `offline/stock-lists.ts` and never `whole-stock.ts`, which brings the staff area's code (`shell-pack.test.ts`). The start script had come within
+a thousand characters of the size at which a pack is closed, so the pack of the shell (ADR-150) is now kept whole at any length. Two tabs of one person write the same record, and the last one stands. Only a person whose phone keeps reads (ADR-116) has the list: who may
 read stock but neither sells nor records anything has no copy, as before.

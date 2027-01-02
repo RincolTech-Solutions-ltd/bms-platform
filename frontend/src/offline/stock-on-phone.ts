@@ -5,7 +5,8 @@ import type { Connectivity } from './connectivity';
 import { figuresOf, holdInBackground, stockScope } from './item-figures';
 import { markSaved, putServerRows } from './read-cache';
 import { newerRead } from './read-order';
-import { CATEGORIES_KEY, addedSince, averagesIn, madeFrom, rowOf, stockAsk, unfilteredKey, wholeShop, withItemAt, withNewer, type StockAsk, type Whole } from './whole-stock';
+import { CATEGORIES_KEY, stockAsk, unfilteredKey, type StockAsk, type Whole } from './stock-lists';
+import { addedSince, averagesIn, madeFrom, rowOf, wholeShop, withItemAt, withNewer } from './whole-stock';
 
 // The whole stock list in the app (issue #1391, ADR-262): it is read quietly while there is internet, put right by every stock list read after
 // it, and with no internet every stock list the phone does not hold is made from it. The rules are in whole-stock.ts, the keeping in read-cache.ts.

@@ -498,8 +498,8 @@ The first customer is referred to only as **the pilot tenant**: a licensed money
 - **Built (My stock always opens offline, issue #1391, FR-RET-161, ADR-262):** PWA only, no migration, no API change. The All shops stock list with no
   filter (one shop's list for a person with one shop) is read in the background by `offline/stock-on-phone.ts` (`readInBackground`, same key and
   function as the page, about every half hour) and kept in its own record (`stock:<host>|<user id>`, at most `STOCK_MAX_BYTES`, 6,000,000 characters).
-  Offline `answerFromWhole` fills every stock list from it by the rules in `offline/whole-stock.ts` (`stockAsk`, `madeFrom`, `withNewer`); a new filter
-  of the stock lists goes there too. Searched stock lists, and lists the whole one covers, are not kept. Words for what it does not hold:
+  Offline `answerFromWhole` fills every stock list from it by the rules in `offline/whole-stock.ts` (`madeFrom`, `withNewer`) and the keys in `offline/stock-lists.ts` (`stockAsk`), the
+  only one of the two the start script may import; a new filter of the stock lists goes there too. Searched stock lists, and lists the whole one covers, are not kept. Words for what it does not hold:
   `areas/staff/retail/stock-offline.tsx`. Tests: `stock-always-offline.dom.test.tsx`, `stock-on-phone.test.ts`, `whole-stock.test.ts`.
 - **Built (the item page, issue #813, FR-RET-85, ADR-121):** no migration, no permission. `GET /retail/stock/items/{product_id}`
   (the item and its stock in each open branch the caller may read, a closed one only while it holds the item, the average buying
