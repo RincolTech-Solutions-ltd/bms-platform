@@ -12,6 +12,7 @@ import { writeView } from '../areas/staff/retail/list-chain-state';
 import { PricesAndStockPage } from '../areas/staff/retail/prices-and-stock';
 import { StockPage } from '../areas/staff/retail/stock';
 import { OfflineProvider, useOfflineSupport, type Offline, type OfflineServices } from './offline-context';
+import { accessOf } from './read-cache';
 import { memoryStore, scopeOf, type OfflineStore } from './store';
 import { testConnectivity, type TestConnectivity } from './test-kit';
 
@@ -247,3 +248,64 @@ describe('a large business', () => {
   });
 });
 
+describe('what the phone may not say', () => {
+  async function kept(me: Me, until = 'TST-0059') {
+    const store = memoryStore();
+    start(me, store, testConnectivity(true), null, <Blank />);
+    await waitFor(async () => expect(await written(store, me)).toContain(until));
+    shutDown();
+    return store;
+  }
+
+  it('the other shops of an item, when the owner keeps them to each shop', async () => {
+    const me = owner({ module_capabilities: { ...mockMe('admin').module_capabilities, retail: ['own_shop_stock_only'] } });
+    otherShops = false;
+    const store = await kept(me);
+    start(me, store, noInternet(), S3, <StockPage />, false);
+    expect(await row('Sample number9')).toMatch(/11/);
+    expect(document.body.textContent).not.toMatch(/Test Shop [124]/);
+  });
+
+  it('a buying price to a person who may not see it', async () => {
+    mayCost = false;
+    const me = owner();
+    const store = await kept(me);
+    expect(await written(store, me)).not.toContain('cost_minor');
+  });
+
+  it('a shop that was taken from the person since: the copy of before is not shown', async () => {
+    const store = await kept(owner());
+    const fewer = owner({ branches: SHOPS.slice(0, 2) as never });
+    start(fewer, store, noInternet(), S1, <StockPage />, false);
+    expect(await screen.findByText(NOT_HERE)).toBeTruthy();
+    expect(screen.queryByText('Sample number9')).toBeNull();
+  });
+
+  it('a person with one shop has the list of that shop, and the other shops are never asked for', async () => {
+    const me = owner({ branches: SHOPS.slice(0, 1) as never });
+    const store = await kept(me);
+    expect(asked.filter((a) => a.includes('/stock')).every((a) => a.includes(S1))).toBe(true);
+    start(me, store, noInternet(), S1, <StockPage />, false);
+    expect(await row('Sample number9')).toMatch(/9/);
+  });
+
+  it('that there are no inactive items: one line says they show online', async () => {
+    const me = owner();
+    const store = await kept(me);
+    start(me, store, noInternet(), S1, <StockPage />, false);
+    await row('Sample number9');
+    fireEvent.click(screen.getByRole('button', { name: /^Filter/ }));
+    fireEvent.click(await screen.findByRole('switch', { name: /inactive/i }));
+    expect((await screen.findByTestId('not-in-the-copy')).textContent).toBe('Inactive items show when you are online.');
+    await row('Sample number9');
+  });
+
+  it('that a list too long for the phone is merely not there yet', async () => {
+    const me = owner();
+    const store = memoryStore();
+    const scope = scopeOf('shop-one.example.test', me.user_id ?? '');
+    await store.putReadCache(scope, { savedAt: Date.now(), access: accessOf(me), entries: [], tooLong: true }, 'stock');
+    start(me, store, noInternet(), ALL_BRANCHES, <StockPage />, false);
+    expect(await screen.findByText('Your list of items is too long to keep on this phone. It shows when you are online.')).toBeTruthy();
+  });
+});
